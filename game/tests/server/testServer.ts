@@ -114,7 +114,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
   }
 }
 
-type Peer = Awaited<ReturnType<Awaited<ReturnType<typeof localServer>>['peer']>>
+export type Peer = Awaited<ReturnType<Awaited<ReturnType<typeof localServer>>['peer']>>
 export function session(match: string) {
   const watch = (p: Peer): Promise<Snapshot> => p.send('watch', { match })
   const history = async (p: Peer): Promise<HistoryPoint[]> => (await p.send('history', { match })).history

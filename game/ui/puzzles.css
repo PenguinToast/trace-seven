@@ -14,6 +14,8 @@
   margin: auto;
   padding: clamp(20px, 4vh, 45px) 4vw 60px;
 }
+.puzzleFilter { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.puzzleFilter button { min-width: 66px; font: 1.08rem cond; }
 .puzzleLibrary h1 { font-size: clamp(2.6rem, 5vw, 4rem); }
 .puzzleLibrary > header p { margin: 8px 0 22px; color: var(--dim); }
 .puzzleSides {
@@ -23,6 +25,7 @@
 }
 .puzzleSides section {
   display: grid;
+  align-self: start;
   grid-template-rows: auto;
   grid-auto-rows: 1fr;
   gap: 9px;
@@ -135,3 +138,6 @@
   .desk:has(.breakPicker) .compactIntel { display: inline; }
   .desk:has(.breakPicker) .puzzleActions button { gap: 0; display: block; }
 }
+.puzzleNotes ol { padding-left: 1.5em; margin: 6px 0 0; color: #dbebef; font: 1.05rem/1.46 bar; }
+.puzzleNotes li::marker { color: var(--c); font-family: cond; }
+.puzzleNotes li + li { padding-top: 9px; }

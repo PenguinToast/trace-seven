@@ -209,7 +209,7 @@ export function TableDialogs({ match, controls }: Props) {
           view={v}
           disabled={busy || !!waiting || !!snap.rewind}
           close={() => setReplace(undefined)}
-          confirm={(trash) => pressed(replace.key, true, trash)}
+          confirm={(trash) => pressed(replace.key, true, { trashInstalled: trash })}
         />
       )}
       {!replace?.serverInstall && !!replace?.replaces?.length && actions.includes(replace) && (

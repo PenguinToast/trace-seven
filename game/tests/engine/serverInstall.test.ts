@@ -31,7 +31,7 @@ test('planning an ice install trashes the same copies in one batch as manual sel
   assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 3, minimum: 1 })
   assert.equal(destination(g, incoming, 'hq').serverInstall, undefined)
   assert.deepEqual(g.project('runner').actions, [])
-  const planned = g.record('corp', a.key, [outer.uid, inner.uid])
+  const planned = g.record('corp', a.key, { trashInstalled: [outer.uid, inner.uid] })
   assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [middle, incoming])
   assert.equal(hosted.zone, 'discard')
   assert.equal(hosted.marks.byGame, 1)
@@ -75,18 +75,18 @@ test('invalid or unaffordable ice plans leave the action, click, and board intac
   const a = destination(g, incoming)
   a.serverInstall!.minimum = 0 // A projected quote cannot change the live menu.
   for (const uids of [[], [elsewhere.uid], [upgrade.uid], [incoming.uid], [inner.uid, inner.uid], ['missing']])
-    assert.throws(() => g.record('corp', a.key, uids), InvalidInstall)
-  assert.throws(() => g.apply('runner', a.key, [inner.uid]))
-  assert.throws(() => g.apply('corp', 'concede', [inner.uid]))
-  assert.throws(() => g.apply('corp', before.corp.actions.find((o) => o.kind === 'credit')!.key, []))
-  assert.throws(() => g.apply('corp', destination(g, incoming, 'new').key, []))
+    assert.throws(() => g.record('corp', a.key, { trashInstalled: uids }), InvalidInstall)
+  assert.throws(() => g.apply('runner', a.key, { trashInstalled: [inner.uid] }))
+  assert.throws(() => g.apply('corp', 'concede', { trashInstalled: [inner.uid] }))
+  assert.throws(() => g.apply('corp', before.corp.actions.find((o) => o.kind === 'credit')!.key, { trashInstalled: [] }))
+  assert.throws(() => g.apply('corp', destination(g, incoming, 'new').key, { trashInstalled: [] }))
   assert.deepEqual(g.frame(), before)
-  g.apply('corp', a.key, [inner.uid])
+  g.apply('corp', a.key, { trashInstalled: [inner.uid] })
   assert.equal(g.corp.credits, 0)
   assert.equal(g.corp.clicks, before.corp.corp.clicks - 1)
   assert.equal(elsewhere.zone, 'installed')
   assert.equal(upgrade.zone, 'installed')
-  assert.throws(() => g.apply('corp', a.key, [inner.uid]), /stale/)
+  assert.throws(() => g.apply('corp', a.key, { trashInstalled: [inner.uid] }), /stale/)
 })
 
 test('keep-all includes Cybersand credits, preserves manual funding, and expires before the next installation', () => {
@@ -102,7 +102,7 @@ test('keep-all includes Cybersand credits, preserves manual funding, and expires
   g.apply('corp', 'funding')
   const a = destination(g, incoming)
   assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 2, minimum: 0 })
-  const input = g.record('corp', a.key, [])
+  const input = g.record('corp', a.key, { trashInstalled: [] })
   assert.deepEqual(input.trashInstalled, [])
   const payment = g.project('corp')
   assert.match(payment.prompt!, /How many from Cybersand Harvester/)
@@ -126,7 +126,7 @@ test('Secure and Protect quotes its discount on the occupied destination only', 
   const a = destination(g)
   assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 1, minimum: 0 })
   const pool = g.corp.credits
-  g.apply('corp', a.key, [])
+  g.apply('corp', a.key, { trashInstalled: [] })
   assert.equal(g.corp.credits, pool - 1)
   assert.equal(incoming.zone, 'installed')
 })
@@ -143,7 +143,7 @@ test('Reanimation Protocol still asks how to split the discount after the select
   const a = destination(g)
   assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', minimum: 0 })
   const pool = g.corp.credits
-  g.apply('corp', a.key, [clear.uid])
+  g.apply('corp', a.key, { trashInstalled: [clear.uid] })
   assert.equal(clear.zone, 'discard')
   const split = g.project('corp')
   assert.match(split.prompt!, /Divide the install and rez discount/)
@@ -166,10 +166,10 @@ test('a region replaces only the old region and can trash other root cards in th
   const before = g.frame()
   a.serverInstall!.required!.length = 0
   for (const selection of [[], [asset.uid], [old.uid, guard.uid], [old.uid, old.uid]]) {
-    assert.throws(() => g.record('corp', a.key, selection), InvalidInstall)
+    assert.throws(() => g.record('corp', a.key, { trashInstalled: selection }), InvalidInstall)
     assert.deepEqual(g.frame(), before)
   }
-  g.apply('corp', a.key, [asset.uid, old.uid])
+  g.apply('corp', a.key, { trashInstalled: [asset.uid, old.uid] })
   const remote = g.servers.find((s) => s.id === server)!
   assert.deepEqual(remote.root, [next])
   assert.deepEqual(remote.ice, [guard])
@@ -189,7 +189,7 @@ test('A Teia offers a separate plan for the other remote, retaining its upgrade 
   start(g)
   const initial = destination(g, incoming, first.server)
   assert.deepEqual(initial.serverInstall, { server: first.server, zone: 'root', cost: 0, minimum: 0 })
-  g.apply('corp', initial.key, [])
+  g.apply('corp', initial.key, { trashInstalled: [] })
   const emptyBank = g.project('corp').actions.find((o) => o.card === ice.uid)!
   assert.equal(emptyBank.fixedServer, second.server)
   assert.equal(emptyBank.serverInstall, undefined)
@@ -199,7 +199,7 @@ test('A Teia offers a separate plan for the other remote, retaining its upgrade 
   assert.deepEqual(other.serverInstall, {
     server: second.server, zone: 'root', cost: 0, minimum: 0, required: [second.uid],
   })
-  g.apply('corp', other.key, [second.uid])
+  g.apply('corp', other.key, { trashInstalled: [second.uid] })
   assert.equal(followup.server, upgrade.server)
   assert.equal(followup.marks.noScore, g.serial)
   assert.equal(first.zone, 'installed')
@@ -226,7 +226,7 @@ function encounterBran() {
 test('keeping every layer with Brân installs inward from it and lets its next subroutine end the run', () => {
   const { g, inner, bran, next, choice } = encounterBran()
   const credits = g.corp.credits
-  g.apply('corp', choice.key, [])
+  g.apply('corp', choice.key, { trashInstalled: [] })
   assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [inner, next, bran])
   assert.equal(g.corp.credits, credits)
   assert.equal(g.run, undefined)
@@ -234,7 +234,7 @@ test('keeping every layer with Brân installs inward from it and lets its next s
 
 test('Brân can clear itself and an inner layer during its free inward install without firing remaining subs', () => {
   const { g, inner, bran, next, choice } = encounterBran()
-  g.apply('corp', choice.key, [bran.uid, inner.uid])
+  g.apply('corp', choice.key, { trashInstalled: [bran.uid, inner.uid] })
   assert.equal(g.run?.phase, 'movement')
   assert.equal(g.run?.position, 2)
   assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [next])

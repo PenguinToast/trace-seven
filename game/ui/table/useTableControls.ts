@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
 import { board, canKeepAll, cardChoices, isCardPick } from './board.ts'
 import { useBreakSelection } from './Subroutines.tsx'
-import type { Action, BreakPlan, Face, Side } from '../../types.ts'
+import type { Action, MovePlan, Face, Side } from '../../types.ts'
 import { sides, type Snapshot, retiredChapter } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import { recommend } from '../../ai.ts'
@@ -21,7 +21,7 @@ export type TableProps = {
   chapter?: Chapter
   opponent?: string
   waiting?: boolean
-  command?: (key: string, trashInstalled?: string[], breakPlan?: BreakPlan) => Promise<unknown>
+  command?: (key: string, plan?: MovePlan) => Promise<unknown>
   retry: () => void
   review?: ReactNode
   result: ReactNode
@@ -50,10 +50,20 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [replace, setReplace] = useState<Action>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<number | undefined>(undefined)
-  const actions = useMemo(
+  const allActions = useMemo(
     () => (!command ? [] : instruction ? v.actions.filter((a) => a.key === instruction.key) : v.actions),
     [v, !!command, instruction?.key],
   )
+  const discard = useMemo(() => {
+    if (instruction) return
+    const choices = allActions.filter(a => a.discardCount)
+    if (!choices.length) return
+    const end = choices[0].kind === 'end-turn'
+    // Leave playable hand abilities on the normal board until the window closes.
+    if (end && allActions.some(a => a.card && v[side].hand.some(f => f.uid === a.card))) return
+    return { end, choices, count: choices[0].discardCount! }
+  }, [allActions, instruction, v, side])
+  const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
   const menu = useMemo(() => board(v, actions, chosen), [v, actions, chosen])
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const decisionId = b.id + ':' + b.branch + ':' + b.revision
@@ -90,13 +100,13 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (!command || busy || waiting || snap.rewind || !action.serverInstall || !actions.includes(action)) return
     setReplace(action)
   }
-  const pressed = (key: string, confirmed = false, trashInstalled?: string[], breakPlan?: BreakPlan) => {
+  const pressed = (key: string, confirmed = false, plan: MovePlan = {}) => {
     if (!command || busy || waiting || snap.rewind) return
-    const a = actions.find((a) => a.key === key)
-    if (a?.serverInstall && trashInstalled === undefined) {
+    const a = allActions.find((a) => a.key === key)
+    if (a?.serverInstall && plan.trashInstalled === undefined) {
       if (!canKeepAll(a) || (editInstall && isCardPick(a))) return chooseInstall(a)
       // Includes selecting a card when an effect supplies the destination.
-      trashInstalled = []
+      plan = { ...plan, trashInstalled: [] }
     }
     if (!confirmed && a?.replaces?.length) {
       setReplace(a)
@@ -109,11 +119,11 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     cancel()
     inspect(undefined)
     if (popup !== 'timing') open('')
-    command(key, trashInstalled, breakPlan).finally(() => setBusy(false))
+    command(key, plan).finally(() => setBusy(false))
   }
   const breakSelected = (source: Action) => {
     const offer = breaks.sources.find(a => a === source)
-    if (offer) pressed(offer.key, false, undefined, { ice: offer.breakQuote.ice, subs: breaks.picked })
+    if (offer) pressed(offer.key, false, { breakPlan: { ice: offer.breakQuote.ice, subs: breaks.picked } })
   }
   const select = (f: Face) => {
     inspect(undefined)
@@ -154,7 +164,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       return
     focusAfter.current = undefined
     if (keyboardMove.current && document.activeElement === document.body)
-      document.querySelector<HTMLElement>('.task')?.focus({ preventScroll: true })
+      document.querySelector<HTMLElement>('.discardHand, .task')?.focus({ preventScroll: true })
   }, [busy, waiting, onMove, b.revision, popup])
   useEffect(() => {
     const keys = (e: KeyboardEvent) => {
@@ -290,7 +300,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
 
   return {
     board: {
-      v, actions, menu, chosen, zone, quick, target, drag, highlight, breaks, breakSelected,
+      v, actions, menu, chosen, zone, quick, target,
+      discard, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, highlight, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
       pressed, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setTarget, setDrag, setHighlight,
     },

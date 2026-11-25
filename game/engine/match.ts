@@ -9,7 +9,8 @@ import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
-import type { BreakPlan, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
+import type { MovePlan, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   Piece,
@@ -540,6 +541,7 @@ export class Match implements Game {
     const options: Option[] = list.map((p) => {
       if (!isVisible(side, p)) return { kind: 'select', label: this.hiddenName(p), card: p.uid }
       const a = action('select', title(p), p)
+      if (details?.discardCount) a.discardCount = details.discardCount
       if (side === p.owner && details?.installDiscount !== undefined) {
         if (details.server) a.fixedServer = details.server
         this.quoteInstall(a, p, details.installDiscount, details.server)
@@ -1523,7 +1525,17 @@ export class Match implements Game {
   private basics(side: Side): Option[] {
     const g = this,
       pl = g[side]
-    if (pl.clicks <= 0) return [action('end-turn', 'End turn')]
+    if (pl.clicks <= 0) {
+      const end = action('end-turn', 'End turn')
+      const size = g.handSize(side)
+      // Do not precommit cards across effects that resolve before the hand
+      // limit is checked. Those turns offer the picker in the discard phase.
+      if (!g.flags.skipDiscard && size >= 0 && pl.hand.length > size &&
+          !this.activeCards().some(p => def(p).on?.actionEnd) &&
+          !this.delayed.some(p => def(p).on?.actionEnd))
+        end.discardCount = pl.hand.length - size
+      return [end]
+    }
     const options: Option[] = []
     const add = (o: Option, cost = 1) => {
       if (cost > pl.clicks) return
@@ -1916,6 +1928,7 @@ export class Match implements Game {
           side,
           'Discard down to ' + size + ' cards',
           pl.hand.filter((t) => !discards.includes(t)),
+          false, undefined, { discardCount: pl.hand.length - discards.length - Math.max(0, size) },
         )
         if (p) discards.push(p)
       }
@@ -2571,11 +2584,14 @@ export class Match implements Game {
   }
   /** Persist this alongside the resulting frame. Simulations can use apply
    * directly to avoid constructing or retaining a replay transcript. */
-  record(side: Side, key: string, trashInstalled?: string[], breakPlan?: BreakPlan): ReplayInput {
+  record(side: Side, key: string, plan: MovePlan = {}): ReplayInput {
     const input = control(key) ? { control: key } : { choice: this.menu()[this.wireIndex(side, key)] }
     this.route = new TimingRoute()
     try {
-      this.apply(side, key, trashInstalled, breakPlan)
+      const { trashInstalled, breakPlan, discards } = plan
+      this.apply(side, key, plan)
+      if (input.choice !== undefined && discards !== undefined)
+        return { choice: input.choice, discards: discards.slice(), route: this.route.points }
       if (input.choice !== undefined && breakPlan !== undefined)
         return { choice: input.choice, breakPlan: { ice: breakPlan.ice, subs: breakPlan.subs.slice() }, route: this.route.points }
       if (input.choice !== undefined && trashInstalled !== undefined)
@@ -2606,13 +2622,18 @@ export class Match implements Game {
     }
     this.route = new TimingRoute(input.route)
     try {
-      this.apply(side, key, input.trashInstalled === undefined ? input.trashIce : input.trashInstalled, input.breakPlan)
+      this.apply(side, key, {
+        trashInstalled: input.trashInstalled ?? input.trashIce,
+        breakPlan: input.breakPlan, discards: input.discards,
+      })
       this.route.finish()
     } finally {
       this.route = undefined
     }
   }
-  apply(side: Side, key: string, trashInstalled?: string[], breakPlan?: BreakPlan) {
+  apply(side: Side, key: string, { trashInstalled, breakPlan, discards }: MovePlan = {}) {
+    if (discards !== undefined && (breakPlan !== undefined || trashInstalled !== undefined || control(key)))
+      throw new InvalidDiscard('Invalid discard plan')
     if (this.winner) throw Error('Match finished')
     if (breakPlan !== undefined && (trashInstalled !== undefined || control(key)))
       throw new InvalidBreak('Invalid subroutine selection')
@@ -2644,7 +2665,19 @@ export class Match implements Game {
       const option = d.options[i]
       const barrier = this.disclosure
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
-      if (trashInstalled === undefined) this.next(i)
+      if (discards !== undefined) {
+        validateDiscards(d, option, this[side].hand, discards)
+        if (option.kind === 'end-turn') this.next(i)
+        // Feed the ordinary discard choices in order. A lone forced card
+        // may already have been picked. Never consume an unrelated prompt.
+        for (const [j, uid] of discards.entries()) {
+          const next = this.current
+          if (next.phase !== 'choice' || next.side !== side) break
+          const target = next.options.findIndex(a => a.discardCount === discards.length - j && a.card === uid)
+          if (target < 0) break
+          this.next(target)
+        }
+      } else if (trashInstalled === undefined) this.next(i)
       else {
         this.installPlan = this.planServerInstall(option, trashInstalled)
         try {

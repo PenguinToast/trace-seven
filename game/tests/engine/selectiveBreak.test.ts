@@ -36,7 +36,7 @@ function key(g: Match, match: (a: Action) => boolean, side: Side = 'runner') {
 
 function select(g: Match, subs: number[], id?: string) {
   const a = g.project('runner').actions.find((a) => a.breakQuote && (!id || a.id === id))!
-  return g.record('runner', a.key, undefined, { ice: a.breakQuote!.ice, subs })
+  return g.record('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs } })
 }
 
 test('Partial break spends each boost separately and replays duplicate targets across Corp reactions', () => {
@@ -49,7 +49,7 @@ test('Partial break spends each boost separately and replays duplicate targets a
   assert.deepEqual(breakCost(a.breakQuote!, 2), { credits: 5, clicks: 0 })
   for (const invalid of [[], [3], [1, 1], [0, 1, 2]])
     assert.throws(() => select(g, invalid), InvalidBreak)
-  assert.throws(() => g.record('runner', a.key, undefined, { ice: 'other', subs: [0] }), InvalidBreak)
+  assert.throws(() => g.record('runner', a.key, { breakPlan: { ice: 'other', subs: [0] } }), InvalidBreak)
   assert.deepEqual(g.project('runner'), v)
   const input = select(g, [1, 2])
   const restored = start()
@@ -103,8 +103,8 @@ test('Lobisomem must pay the selected credit amount plus one power counter for t
   for (let i = 0; i < 2; i++) g.apply('runner', key(g, (a) => a.dynamic === 'pump'))
   const costTwo = key(g, (a) => a.breakQuote?.exact === 2)
   const ice = g.run!.ice!.uid
-  assert.throws(() => g.record('runner', costTwo, undefined, { ice, subs: [2] }), InvalidBreak)
-  g.record('runner', costTwo, undefined, { ice, subs: [1, 2] })
+  assert.throws(() => g.record('runner', costTwo, { breakPlan: { ice, subs: [2] } }), InvalidBreak)
+  g.record('runner', costTwo, { breakPlan: { ice, subs: [1, 2] } })
   assert.deepEqual(g.run!.subs.map((s) => s.broken), [false, true, true])
   assert.equal(g.rig[0].counters.power, 0)
   assert.equal(g.runner.credits, 6)
