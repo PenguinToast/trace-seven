@@ -1,0 +1,32 @@
+// Keep serialized game data as text. Reordering a deck's keys (e.g., in
+// jsonb) can change a seeded deal and make an existing save unreplayable.
+export const gameSchema = `
+  CREATE TABLE IF NOT EXISTS rooms(id text PRIMARY KEY, data text NOT NULL);
+  CREATE TABLE IF NOT EXISTS matches(id text PRIMARY KEY, c text NOT NULL, r text NOT NULL, data text NOT NULL);
+  CREATE INDEX IF NOT EXISTS matches_c ON matches(c);
+  CREATE INDEX IF NOT EXISTS matches_r ON matches(r);
+  CREATE TABLE IF NOT EXISTS steps(
+    id text, rev integer, parent integer NOT NULL, side text, key text, frame bytea NOT NULL,
+    PRIMARY KEY(id,rev)
+  );
+  CREATE TABLE IF NOT EXISTS decisions(
+    id text, rev integer, turn integer, phase text, label text, memory text, PRIMARY KEY(id,rev)
+  );
+  CREATE TABLE IF NOT EXISTS receipts(
+    owner text, id text, hash text NOT NULL, result text NOT NULL, PRIMARY KEY(owner,id)
+  );
+`
+
+export const accountSchema = `
+  CREATE TABLE IF NOT EXISTS accounts (
+    owner text PRIMARY KEY, username text UNIQUE NOT NULL, password text NOT NULL,
+    recovery text NOT NULL, profile text NOT NULL, version integer NOT NULL DEFAULT 1,
+    created timestamptz NOT NULL DEFAULT now()
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token text PRIMARY KEY, owner text NOT NULL REFERENCES accounts(owner) ON DELETE CASCADE,
+    expires timestamptz NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(owner);
+  CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
+`

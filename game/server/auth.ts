@@ -4,6 +4,7 @@ import pg from 'pg'
 import { WebSocket } from 'ws'
 import { cards, formats } from '../catalog.ts'
 import { chapterCount } from '../story/index.ts'
+import { accountSchema } from './schema.ts'
 import { accountOrigin, clientAddress, publicOrigin } from './network.ts'
 import { budget, send } from './transport.ts'
 import { limits } from './limits.ts'
@@ -184,19 +185,7 @@ export async function accounts(game: pg.Client) {
   const initialized = publicOrigin && (await game.query(
     "SELECT to_regclass('accounts') IS NOT NULL AND to_regclass('sessions') IS NOT NULL AS initialized",
   )).rows[0].initialized
-  if (!initialized) await game.query(`
-    CREATE TABLE IF NOT EXISTS accounts (
-      owner text PRIMARY KEY, username text UNIQUE NOT NULL, password text NOT NULL,
-      recovery text NOT NULL, profile text NOT NULL, version integer NOT NULL DEFAULT 1,
-      created timestamptz NOT NULL DEFAULT now()
-    );
-    CREATE TABLE IF NOT EXISTS sessions (
-      token text PRIMARY KEY, owner text NOT NULL REFERENCES accounts(owner) ON DELETE CASCADE,
-      expires timestamptz NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(owner);
-    CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
-  `)
+  if (!initialized) await game.query(accountSchema)
   await game.query('DELETE FROM sessions WHERE expires <= now()')
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   db.on('error', () => {

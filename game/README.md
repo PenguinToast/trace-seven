@@ -138,3 +138,14 @@ The [build manifest](public/manifest.json) identifies the release, deck IDs, car
 
 Card text, illustrations, frames and proper names remain the property of their respective owners. See the [asset provenance](../library/art/README.md). The local card library does not grant redistribution rights. Campaign illustrations were generated for this project. Barlow font licenses are in `public`. Dependency notices are in the [toolchain](../toolchain/NOTICES.md).
 
+## Tailnet deployment
+
+The production game uses the private origin `https://netrunner.home.penguintoast.net`. The [production workflow](../.github/workflows/production.yml) runs on the mini PC's repository-specific `netrunner-k3s` Actions runner when game inputs change on `main`. You can also dispatch it on `main` to rebuild. The home-infrastructure project manages the runner, PostgreSQL volume and credentials, Kubernetes workload, TLS, private DNS and Tailscale access grants.
+
+The workflow uses a sparse checkout and a single Buildx builder for testing and publication. The lockfile keys the dependency layer. Card art, voice clips and production dependencies have separate image layers. The build runs the rules suites and generates the browser bundle. The integration target adds the server tests to that same release and exercises them against a disposable database. A public-mode startup check uses the initialized schema and a separate runtime login. Successful builds publish `ghcr.io/penguintoast/netrunner:sha-<full-commit>` and export the BuildKit cache for the next runner.
+
+Build the production image from the **repository root** with `docker buildx build --load -f game/deploy/Dockerfile --target runtime -t netrunner:local .`. The image starts in `/srv/netrunner/game` as UID 1000. It listens on loopback port 4310 and expects a same-pod reverse proxy for HTTPS and WebSocket traffic. Set `PUBLIC_ORIGIN=https://netrunner.home.penguintoast.net` and `PUBLIC_REGISTRATION=1` for tailnet account creation.
+
+The same digest also gets a `main-<workflow-run-number>-<commit>` tag for automatic rollout. The run number is numeric and stable across retries. A registry watcher can select the greatest run number to keep a retry of an older push from rolling production back.
+
+Use one replica and the Kubernetes `Recreate` strategy. During startup, an init container runs `node --experimental-strip-types server/initDatabase.ts` with the schema owner's `DATABASE_URL` and the existing login name in `GAME_RUNTIME_ROLE`. The game container uses that login's own `DATABASE_URL`. The initializer takes the same writer lock as the server, preserves existing saves and grants access to the game tables. A rollout briefly disconnects players while the writer changes.
