@@ -1,0 +1,341 @@
+import { board, isCardPick } from './board.ts'
+import { choiceLabels } from './choiceLabels.ts'
+import { cards } from '../../catalog.ts'
+import type { Action } from '../../types.ts'
+import { rival } from '../../protocol.ts'
+import { Icon, text, title } from '../shared.tsx'
+import { RecentLog } from './matchLog.tsx'
+import { TableTalk } from './tableTalk.tsx'
+import { step } from '../../engine/timing.ts'
+import { capitalize, faceArt, here, spec } from './presentation.ts'
+import type { TableControls, TableProps } from './useTableControls.ts'
+
+type Props = {
+  match: Pick<TableProps, 'recorded' | 'snap' | 'waiting' | 'command' | 'retry' | 'review'>
+  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
+}
+
+export function DecisionPanel({ match, controls }: Props) {
+  const { recorded, snap, waiting, command, retry, review } = match
+  const { brief: b } = snap
+  const { covered, busy, onMove, back } = controls
+  const { instruction, scripted, tip } = controls.lesson
+  const { more, setMore, advice, requestHint } = controls.options
+  const { picks, showPicks } = controls.picker
+  const { priority, phase, stage, focus, attention, choosingSite, pointer } = controls.decision
+  const {
+    v, chosen, guide, taught, menu, target, control,
+    pressed, select, cancel, open, setTarget, setHighlight,
+  } = controls.board
+  const them = rival(v.side), our = v[v.side]
+  const link = (a: Action) =>
+    a.server ||
+    (v.phase === 'choice' && a.kind === 'choice' ? v.servers.find((s) => s.label === a.label)?.id : undefined)
+  const pointTo = (a?: Action) => {
+    setTarget((a && link(a)) || '')
+    setHighlight(a?.card || '')
+  }
+  const encountered =
+    v.run?.ice && ['encounter-ice', 'approach-ice'].includes(v.run.phase)
+      ? v.servers.flatMap((s) => s.ice).find((f) => f.uid === v.run?.ice)
+      : undefined
+  const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
+  const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
+  const access = v.phase === 'access' && !!focus && v.prompt === 'Access · ' + title(focus)
+  const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
+  const showStage = !basicTurn && (!recorded || v.winner || v.prompt || encountered)
+  const availableList = guide
+    ? guide.action
+      ? board(v, v.actions, chosen).primary.filter((a) => a === taught || !a.secondary)
+      : []
+    : more
+    ? [...menu.primary, ...menu.extra]
+    : menu.primary
+  const list = !chosen && picks?.automatic ? availableList.filter(a => !isCardPick(a)) : availableList
+  const notes = choiceLabels(v, list)
+  const fires = (a: Action) =>
+    !!liveSubs &&
+    a.kind === 'continue' &&
+    v.side === 'runner' &&
+    v.phase === 'encounter-ice' &&
+    v.run?.phase === 'encounter-ice'
+  function shortLabel(a: Action) {
+    if (v.pickProgress?.picked.length && a.label === 'Decline') return 'Done'
+    if (chosen && isCardPick(a) && a.card === chosen.uid) {
+      if (a.installCost != null) return 'Install · ' + a.installCost + ' cr'
+      return v.prompt === 'Choose the next card to access' ? 'Access this card' : 'Choose this card'
+    }
+    if (a.kind === 'credit' && a.label === 'Gain 1 credit') return '+1 credit'
+    if (a.kind === 'draw' && /^Draw \d+ cards?$/.test(a.label)) return a.label.replace(/ cards?$/, '')
+    if (access && focus && a.label.startsWith('Steal ' + title(focus)))
+      return a.label.replace('Steal ' + title(focus), 'Steal agenda')
+    if (
+      chosen?.id &&
+      chosen.id === a.id &&
+      ['play', 'score', 'rez', 'advance', 'trash-resource'].includes(a.kind)
+    )
+      return a.label.replace(' ' + title(chosen), '')
+  }
+  const btn = (a: Action) => (
+    <button
+      className={
+        (link(a) && link(a) === target ? 'aimed ' : '') +
+        (fires(a)
+          ? 'warn '
+          : a.kind === 'dynamic-ability' ||
+            a.label.startsWith('Steal ') ||
+            ['keep', 'score', 'steal'].includes(a.kind) ||
+            (!pointer && !choosingSite && list.length === 1) ||
+            (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
+          ? 'primary '
+          : '')
+      }
+      key={a.key}
+      {...control(a)}
+      data-kind={a.kind}
+      data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
+      aria-label={shortLabel(a) && !notes.has(a) && shortLabel(a) !== 'Done' ? text(a.label) : undefined}
+      {...here(guide?.action === a.key)}
+      disabled={!!guide && a !== taught}
+      onFocus={() => pointTo(a)}
+      onBlur={() => pointTo()}
+      onPointerEnter={() => pointTo(a)}
+      onPointerLeave={() => pointTo()}
+      onClick={() => pressed(a.key)}
+    >
+      {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
+      {text(
+        (!chosen &&
+        a.id &&
+        ['ability', 'dynamic-ability'].includes(a.kind) &&
+        !a.label.includes(cards[a.id].title)
+          ? cards[a.id].title + ' · '
+          : '') +
+          (fires(a)
+            ? 'Let ' + liveSubs + (liveSubs === 1 ? ' subroutine fire' : ' subroutines fire')
+            : a.kind === 'dynamic-ability'
+            ? a.label.replace('Fully break ' + (encountered ? title(encountered) : ''), 'Break all')
+            : shortLabel(a) ?? a.label) +
+            (notes.has(a) ? ' · ' + notes.get(a) : '') +
+            (a.kind === 'play' && a.clickCost && a.clickCost > 1 ? ' · ' + a.clickCost + ' clicks' : ''),
+      )}
+    </button>
+  )
+  return (
+    <aside className="desk" inert={covered}>
+      {!focus && <RecentLog view={v} open={() => open('log')} />}
+      <div
+        className="task"
+        tabIndex={-1}
+        role="region"
+        aria-label="Decision panel"
+        key={chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
+      >
+        <div className="row">
+          <small>
+            {instruction
+              ? 'Lesson · ' + instruction.number + ' / ' + instruction.total
+              : chosen
+              ? choosingSite
+                ? 'Install'
+                : 'Card'
+              : review
+              ? v.winner
+                ? 'Final board'
+                : 'Replay'
+              : onMove
+              ? access
+                ? 'Access'
+                : priority
+                ? 'Priority · ' + step(priority, v.active)
+                : snap.independent || b.runId === 'lessons'
+                ? 'Free play'
+                : v.phase === 'action'
+                ? 'Your turn'
+                : 'Your decision'
+              : capitalize(them) + ' deciding'}
+          </small>
+          {basicTurn && (
+            <strong className="clickCount">
+              {our.clicks} {our.clicks === 1 ? 'click' : 'clicks'} left
+            </strong>
+          )}
+          {!review && (
+            <button
+              className="bare compactLog"
+              aria-haspopup="dialog"
+              aria-label="Match log"
+              title="Match log (L)"
+              onClick={() => open('log')}
+            >
+              <Icon name="log" />
+            </button>
+          )}
+          {chosen && (
+            <button className="bare" onClick={back} data-guide={guide?.back}>
+              {guide?.back ? 'Back to lesson' : 'Back'}
+            </button>
+          )}
+        </div>
+        {review && recorded && !chosen && (
+          <p className="recorded" aria-live="polite">{text(capitalize(recorded))}</p>
+        )}
+        {focus && (
+          <>
+            <button className="bare focusCard" data-preview={faceArt(focus)} onClick={() => open('detail')}>
+              {faceArt(focus) && <img key={focus.id} src={faceArt(focus)} alt="" />}
+              <div>
+                <h3>{title(focus)}</h3>
+                <small>View full card ↗</small>
+              </div>
+            </button>
+            {focus.hosted?.map((f) => (
+              <button key={f.uid} data-preview={faceArt(f)} onClick={() => select(f)}>
+                {title(f)}
+              </button>
+            ))}
+          </>
+        )}
+        <div aria-live="polite">
+          {showStage && (!chosen || (instruction && !guide?.back)) && (!repeatTitle || instruction) && (
+            <h3>
+              {v.winner
+                ? capitalize(v.winner) + ' wins · ' + (v.reason || 'Finished')
+                : instruction
+                ? instruction.title
+                : v.prompt
+                ? text(v.prompt)
+                : encountered?.id
+                ? title(encountered)
+                : v.run || priority
+                ? phase
+                : onMove && !review
+                ? our.clicks
+                  ? our.clicks + (our.clicks === 1 ? ' click left' : ' clicks left')
+                  : 'Finish your turn'
+                : stage}
+            </h3>
+          )}
+          {!chosen && encountered?.id && (
+            <small className="iceStats">
+              {encountered.iceTypes?.join(' · ') || 'Ice'} · Strength {encountered.strength}
+            </small>
+          )}
+          {!chosen &&
+            encountered?.subs?.map((sub, i) => (
+              <div key={i} className={sub.broken ? 'broken' : sub.fired ? 'resolvedSub' : 'sub'}>
+                {sub.broken ? '× ' : sub.fired ? '✓ ' : '↳ '}
+                {text(sub.label)}
+              </div>
+            ))}
+          {instruction && !guide?.back && (
+            <p className="lessonText" id="lesson-instruction">
+              {instruction.text}
+            </p>
+          )}
+        </div>
+        {v.pickProgress && !chosen && (
+          <small role="status">{v.pickProgress.picked.length} / {v.pickProgress.limit} chosen</small>
+        )}
+        {pointer && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+          <p className="boardCue" role="status">
+            {pointer}
+          </p>
+        )}
+        {guide?.hint && (
+          <div className="guideHint" aria-live="polite">
+            <span aria-hidden="true">◆</span> {guide.hint}
+          </div>
+        )}
+        {snap.botError && (
+          <p>
+            {snap.botError} <button onClick={retry}>Retry</button>
+          </p>
+        )}
+        {tip && !chosen && !advice && <p className="cue">{tip}</p>}
+        {advice && (
+          <div className="hint">
+            <b>{text(advice.action.label)}</b> {advice.reason}
+          </div>
+        )}
+        <fieldset className="commands" disabled={!!waiting || busy || !!snap.rewind}>
+          {!chosen && picks && (picks.automatic || picks.items.length > 4) && (
+            <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
+              {picks.automatic ? 'Choose a card' : 'View eligible cards'} · {picks.items.length}
+            </button>
+          )}
+          {list.map((a) =>
+            a.kind === 'select' && a.id && !chosen ? (
+              <div className="candidate" key={a.key}>
+                {btn(a)}
+                <button
+                  title={'Inspect ' + cards[a.id].title}
+                  aria-label={'Inspect ' + cards[a.id].title}
+                  onClick={() => select({ id: a.id, uid: a.card! })}
+                >
+                  ⓘ
+                </button>
+              </div>
+            ) : (
+              btn(a)
+            ),
+          )}
+          {!guide && !!menu.extra.length && (
+            <button aria-expanded={more} onClick={() => setMore(!more)}>
+              {more ? 'Fewer options' : 'More options'}
+            </button>
+          )}
+        </fieldset>
+        {chosen && !advice && (!guide || guide.back) && (!chosen.id || spec(chosen)?.text) && (
+          <p className="rulesText">{chosen.id ? text(spec(chosen)!.text) : 'Facedown'}</p>
+        )}
+      </div>
+      <div className="tools" hidden={!!review}>
+        {command && !v.winner && (
+          <>
+            {snap.undo && (
+              <button disabled={!!snap.rewind || waiting || busy} onClick={() => pressed('undo')}>
+                ↶ Undo
+              </button>
+            )}
+            <TableTalk snap={snap} offline={waiting} />
+            {scripted && (
+              <button disabled={!!waiting || busy} onClick={() => open('free')}>
+                Free play
+              </button>
+            )}
+            {!scripted && (
+              <>
+                <button
+                  disabled={!!snap.rewind}
+                  aria-pressed={!!v.holding}
+                  title="Hold next response (H)"
+                  onClick={() => pressed('hold')}
+                >
+                  {v.holding ? 'Held' : 'Hold'}
+                </button>
+                {v.stops && (
+                  <button
+                    title="Paid ability stops"
+                    disabled={!!snap.rewind}
+                    onClick={() => open('timing')}
+                  >
+                    Timing
+                  </button>
+                )}
+                {onMove && !b.room && (
+                  <button onClick={advice ? cancel : requestHint} aria-pressed={!!advice}>
+                    {advice ? 'Hide hint' : 'Hint'}
+                  </button>
+                )}
+              </>
+            )}
+          </>
+        )}
+        <button aria-haspopup="dialog" onClick={() => open('match')}>
+          Match
+        </button>
+      </div>
+    </aside>
+  )
+}

@@ -1,0 +1,198 @@
+import { useEffect, useState } from 'react'
+import { tab, rpc, useStored, type Connection } from './client.ts'
+import { sides, rival, type RoomInfo } from '../protocol.ts'
+import type { Side } from '../types.ts'
+import { formats, validate, fixedList } from '../catalog.ts'
+import { Icon, Modal } from './shared.tsx'
+import { Selector, type Library } from './decks.tsx'
+
+export function Lobby({
+  conn,
+  all,
+  watch,
+  go,
+}: {
+  conn: Connection
+  all: Library
+  watch: (m: string) => void
+  go: (s: string) => void
+}) {
+  const [nickname, setName] = useStored('nickname', 'Guest')
+  const name = conn.user || nickname
+  const [target, open] = useState(new URLSearchParams(location.search).get('invite') || tab.get('room') || '')
+  const [privateRoom, setRoom] = useState<RoomInfo>()
+  const [code, setCode] = useState(''),
+    [creating, setCreate] = useState(false)
+  const [side, switchSide] = useState<Side>('runner'),
+    [pub, setPub] = useState(false),
+    [format, setFormat] = useState('starter')
+  const [copied, setCopied] = useState(false)
+  const { rooms } = conn.lobby
+  const r = rooms.find((x) => x.id === target) || (privateRoom?.id === target ? privateRoom : undefined)
+  useEffect(() => {
+    if (!r && target && conn.online) void rpc('inspect', { room: target }).then(setRoom)
+  }, [conn.online, target, !!r])
+  useEffect(() => {
+    if (r?.side) {
+      if (location.search) history.replaceState(null, '', '/')
+      tab.set('room', r.match ? '' : target)
+      if (r.match) watch(r.match)
+    }
+  }, [r?.match, r?.side, target])
+  const call = (op: string, o = {}) => rpc(op, { room: target, name, ...o })
+  const choose = (room: string) => {
+    tab.set('room', room)
+    setRoom(undefined)
+    open(room)
+    setCopied(false)
+    history.replaceState(null, '', '/')
+  }
+  const lists: Library = {}
+  if (r?.side)
+    for (const [k, d] of Object.entries(all)) {
+      if (d.side !== r.side || fixedList(d.format) !== fixedList(r.format)) continue
+      const proposal = { ...d, format: r.format }
+      if (!validate(proposal).length) lists[k] = proposal
+    }
+  const selected = Object.keys(lists).find(
+    (k) =>
+      lists[k].name === r?.deck?.name &&
+      lists[k].identity === r.deck.identity &&
+      JSON.stringify(lists[k].cards) === JSON.stringify(r.deck.cards),
+  )
+  return (
+    <section className="narrow sheet">
+      <small>Two players{conn.user && ' · ' + conn.user}</small>
+      <h1>{r ? r.title : 'Multiplayer'}</h1>
+      {!r?.side && !conn.user && (
+        <label>
+          Display name
+          <input maxLength={24} value={name} onChange={(e) => setName(e.target.value)} />
+        </label>
+      )}
+      {r ? (
+        <>
+          <div className="row wrap">
+            <b>
+              {formats[r.format]} · {r.private ? 'Invite only' : 'Open'}
+            </b>
+            <button
+              onClick={async () => {
+                if (navigator.clipboard)
+                  await navigator.clipboard.writeText(location.origin + '/?invite=' + r.id)
+                setCopied(true)
+              }}
+            >
+              {copied ? 'Invite code' : 'Copy invite'}
+            </button>
+            <code>{r.id}</code>
+          </div>
+          <div className="duel">
+            {sides.map((s) => (
+              <article key={s} className={s}>
+                <small>
+                  <Icon name={s} /> {s}
+                </small>
+                <h2>{r.seats[s]?.name || 'Open seat'}</h2>
+                {r.seats[s] ? (
+                  <p>
+                    {r.seats[s]?.account ? 'Account' : 'Guest'} ·{' '}
+                    {r.seats[s]?.online ? 'Online' : 'Disconnected'} ·{' '}
+                    {r.seats[s]?.ready ? 'Ready' : 'Preparing'}
+                  </p>
+                ) : (
+                  <button onClick={() => call(r.side ? 'switch' : 'join', { side: s })}>Take seat</button>
+                )}
+              </article>
+            ))}
+          </div>
+          <p>
+            Seats stay reserved during play.{' '}
+            {conn.user
+              ? 'Sign in on this server to reconnect.'
+              : 'Return to this server in the same browser profile to reconnect.'}
+          </p>
+          {r.side && (
+            <>
+              <Selector
+                lists={lists}
+                deck={selected || ''}
+                select={(k) => call('deck', { deck: lists[k] })}
+              />
+              <div className="row wrap">
+                <button
+                  className="primary"
+                  disabled={!r.deck}
+                  onClick={() => call('ready', { ready: !r.seats[r.side!]?.ready })}
+                >
+                  {r.seats[r.side]?.ready ? 'Cancel ready' : 'Ready'}
+                </button>
+                <button onClick={() => go('deck')}>Deck workshop</button>
+                <button onClick={() => call('leave').then(() => choose(''))}>Leave seat</button>
+              </div>
+            </>
+          )}
+          <button className="bare" onClick={() => choose('')}>
+            ← All rooms
+          </button>
+        </>
+      ) : (
+        <>
+          <div className="row wrap">
+            <button className="primary" onClick={() => setCreate(true)}>
+              Create room
+            </button>
+            <input placeholder="Invite code or link" value={code} onChange={(e) => setCode(e.target.value)} />
+            <button disabled={!code.trim()} onClick={() => choose(code.split('invite=').at(-1)!.trim())}>
+              Join
+            </button>
+          </div>
+          <h2>Rooms</h2>
+          {!rooms.length && <p>No public rooms yet.</p>}
+          <div className="list">
+            {rooms.map((x) => (
+              <button key={x.id} onClick={() => choose(x.id)}>
+                {x.title}
+                <small>
+                  {formats[x.format]} · {x.side ? 'Your table' : Object.keys(x.seats).length + ' / 2'}
+                </small>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {creating && (
+        <Modal close={() => setCreate(false)}>
+          <h2>Create room</h2>
+          <label>
+            Format
+            <select value={format} onChange={(e) => setFormat(e.target.value)}>
+              {Object.entries(formats).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button onClick={() => switchSide(rival(side))}>
+            <Icon name={side} />
+            {side} ⇄
+          </button>
+          <label>
+            <input type="checkbox" checked={pub} onChange={(e) => setPub(e.target.checked)} />
+            List publicly on this server
+          </label>
+          <button
+            className="primary"
+            onClick={async () => {
+              choose(await rpc('room', { name, format, side, private: !pub }))
+              setCreate(false)
+            }}
+          >
+            Create table
+          </button>
+        </Modal>
+      )}
+    </section>
+  )
+}

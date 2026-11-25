@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { cards, type Card } from '../catalog.ts'
+import { fullArt } from './cards/cardArt.ts'
+import { supported } from '../registry.ts'
+import type { Face } from '../types.ts'
+import { useStored, volume } from './client.ts'
+const symbols: Record<string, string> = {
+  credit: '₡',
+  click: '◆',
+  trash: 'Trash',
+  subroutine: '↳',
+  interrupt: '↯',
+  mu: 'MU',
+  recurring: '↻',
+  link: 'Link',
+}
+export function text(s: string) {
+  return s.replace(/\[([\w-]+)\]/g, (_, k) => symbols[k] || k)
+}
+export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedown'
+export const two = (n: number) => String(n).padStart(2, '0')
+export function Mark() {
+  return (
+    <svg viewBox="0 0 48 44" width="43" aria-hidden="true">
+      <path fill="currentColor" d="M2 39 13 5h7l12 21 6-21h8L35 39h-7L16 18l-6 21z" />
+      <path fill="#ff9d66" d="M23 5h10l-3 11z" />
+    </svg>
+  )
+}
+export function Icon({ name }: { name: string }) {
+  const d: Record<string, string> = {
+    camp: 'M3 18V6l6-3 6 3 6-3v15l-6 3-6-3-6 3v-3m6-15v15m6-12v15',
+    practice: 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 1-.01 0M12 10l2 2-2 2-2-2z',
+    deck: 'M3 7l9-5 9 5-9 5-9-5zm0 5 9 5 9-5M3 17l9 5 9-5',
+    lobby: 'M7 7l8 10m2-10L9 17M2 3h5v5H2zM17 3h5v5h-5zM10 16h5v5h-5z',
+    archive: 'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2',
+    sound: 'M3 10h4l5-5v14l-5-5H3zm13-2q4 4 0 8m3-11q7 7 0 14',
+    mute: 'M3 10h4l5-5v14l-5-5H3zm13-1 6 6m0-6-6 6',
+    settings: 'M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11M10 3v6m6 0v6m-9 0v6',
+    corp: 'M2 21h20M5 18V9l5 3v6m2 0V5l6-3v16',
+    runner: 'M13 2 4 14h7l-1 8 10-13h-8z',
+    arrow: 'M4 12h16m-6-6 6 6-6 6',
+    back: 'M20 12H4m6-6-6 6 6 6',
+    close: 'M5 5l14 14M19 5 5 19',
+    credits: 'M16 6H9L6 9v6l3 3h7M11 3v18m3-18v18',
+    hand: 'M9 4h11v16H9zM6 18 2 7l4-1',
+    log: 'M4 5h16M4 12h11M4 19h16',
+    play: 'M6 4v16l14-8z',
+    pause: 'M8 5v14M16 5v14',
+    replay: 'M4 4v6h6M4 10a8 8 0 1 1 1 7',
+  }
+  return (
+    <svg
+      aria-hidden="true"
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    >
+      <path d={d[name] || d.arrow} />
+    </svg>
+  )
+}
+export function Modal({
+  close,
+  children,
+  wide = false,
+}: {
+  close: () => void
+  children: ReactNode
+  wide?: boolean
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = ref.current!,
+      prev = document.activeElement as HTMLElement
+    d.showModal()
+    return () => {
+      d.close()
+      prev?.focus()
+    }
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className={wide ? 'wide' : ''}
+      onCancel={(e) => {
+        e.stopPropagation()
+        e.preventDefault()
+        close()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+    >
+      <div>
+        <button className="bare exit" aria-label="Close" onClick={close}>
+          <Icon name="close" />
+        </button>
+        {children}
+      </div>
+    </dialog>
+  )
+}
+type Rulings = Record<
+  string,
+  { row: number; verified: boolean; value: string; tests?: string[]; exception?: string }[]
+>
+let rulingData: Promise<Rulings> | undefined
+function RulingList({ id }: { id: string }) {
+  const [rows, setRows] = useState<Rulings[string]>([])
+  useEffect(() => {
+    rulingData ??= fetch('/rulings.json').then((r) => r.json())
+    void rulingData
+      .then((data) => setRows(data[id] || []))
+      .catch(() => {
+        rulingData = undefined
+      })
+  }, [id])
+  return rows.length ? (
+    <details>
+      <summary>NetrunnerDB rulings ({rows.length})</summary>
+      {rows.map((r) => (
+        <div key={r.row}>
+          <small>
+            {r.verified ? 'NSG verified' : 'Unverified ruling'} · {r.row}
+          </small>
+          <p className="rulesText">{text(r.value)}</p>
+          {r.tests && (
+            <details>
+              <summary>
+                {r.tests.some((x) => /fixture/i.test(x)) ? 'Tested with a fixture' : 'Engine test passed'}
+              </summary>
+              {r.tests.map((x) => (
+                <p key={x}>{x}</p>
+              ))}
+            </details>
+          )}
+          {r.exception && <p>{r.exception}</p>}
+        </div>
+      ))}
+    </details>
+  ) : null
+}
+export function Details({ card: c, face, children }: { card?: Card; face?: Face; children?: ReactNode }) {
+  if (c && face?.face) c = { ...c, ...c.faces[face.face - 1], faces: [c] }
+  return (
+    <div className="details">
+      {c && <img src={fullArt(c.art)} alt={c.title} />}
+      <div>
+        <small>{c ? c.type + ' / ' + c.subtypes.join(' • ') : 'Encrypted'}</small>
+        <h2>{c?.title || 'Facedown'}</h2>
+        <div className="numbers">
+          {c &&
+            Object.entries({
+              cost: c.cost,
+              strength: face?.strength ?? c.strength,
+              MU: c.memory,
+              advance: face?.advancement ?? c.advancement,
+              points: c.points,
+              trash: c.trash,
+              ...face?.counters,
+            })
+              .filter(([, n]) => n != null)
+              .map(([s, n]) => (
+                <b key={s}>
+                  {s} {n}
+                </b>
+              ))}
+        </div>
+        <p className="rulesText">{text(c?.text || '')}</p>
+        {c?.faces.map((x, i) => (
+          <details key={i}>
+            <summary>{x.title}</summary>
+            {text(x.text)}
+          </details>
+        ))}
+        {children}
+        {c && <RulingList id={c.id} />}
+        {c && (
+          <small>
+            {supported.has(c.id) ? 'Playable' : 'Catalog only'} · {c.set.replaceAll('_', ' ')} · {c.artist}
+          </small>
+        )}
+      </div>
+    </div>
+  )
+}
+export function Settings({ voices, setVoices }: { voices: number; setVoices: (value: number) => void }) {
+  const [music, setM] = useStored('music', 0.27),
+    [fx, setF] = useStored('effects', 0.55)
+  const [reduce, setR] = useStored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches)
+  useEffect(() => {
+    volume()
+    document.documentElement.classList.toggle('still', reduce)
+  }, [music, fx, reduce])
+  return (
+    <>
+      <h2>Settings</h2>
+      <label>
+        Music
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step=".01"
+          value={music}
+          onChange={(e) => setM(+e.target.value)}
+        />
+      </label>
+      <label>
+        Effects
+        <input type="range" min="0" max="1" step=".01" value={fx} onChange={(e) => setF(+e.target.value)} />
+      </label>
+      <label>
+        Campaign voices · {voices === 0 ? 'Off' : 'AI-generated'}
+        <input type="range" min="0" max="1" step=".01" value={voices} onChange={(e) => setVoices(+e.target.value)} />
+      </label>
+      <label>
+        <input type="checkbox" checked={reduce} onChange={(e) => setR(e.target.checked)} /> Reduce motion
+      </label>
+      <p>
+        Unofficial local game. Card design and illustrations belong to their respective creators. Rules and
+        card data from Null Signal Games and NetrunnerDB.
+      </p>
+      <a href="/rules" target="_blank">
+        Comprehensive rules ↗
+      </a>
+    </>
+  )
+}

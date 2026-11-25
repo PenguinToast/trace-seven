@@ -1,0 +1,116 @@
+.table .zones .pileReady,
+.table .site.pileReady {
+  border-color: var(--c);
+  color: var(--c);
+  box-shadow: inset 0 0 16px color-mix(in srgb, var(--c) 23%, transparent);
+  cursor: pointer;
+}
+.site.pileReady:is(:hover, :focus-within) {
+  outline: 2px solid var(--c);
+}
+.table .zones .pileReady {
+  border-radius: 4px;
+}
+.site .discardCue {
+  align-self: center;
+  background: var(--c);
+  color: #061921;
+  border-radius: 3px;
+  padding: 1px 9px;
+  font: 0.95rem cond;
+}
+.table .pile.eligible {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(218px, 100%), 1fr));
+  gap: 15px;
+  padding: 4px;
+}
+.eligible .face {
+  display: grid;
+  grid-template-columns: 65px 1fr;
+  grid-template-rows: auto 1fr;
+  text-align: left;
+  align-items: start;
+  padding: 6px;
+  gap: 5px 12px;
+  border-radius: 6px;
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+}
+.eligible .face:is(:hover, :focus-visible) {
+  scale: 1;
+}
+.eligible .cardart {
+  height: auto;
+  grid-row: 1 / 3;
+}
+.eligible .pileTitle {
+  padding: 5px 28px 2px 0;
+  font: 1.16rem/1.15 cond;
+}
+.eligible .cardChip {
+  position: static;
+  justify-self: start;
+}
+.eligible .peek {
+  inset: 4px 4px auto auto;
+}
+@media (max-width: 420px) {
+  .table .zones:has(.pileReady) {
+    flex-wrap: wrap;
+  }
+}
+
+.pickSheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 76dvh;
+}
+.pickSheet h2 {
+  margin: 0 28px 0 0;
+  font: 1.56rem/1.13 cond;
+  text-wrap: balance;
+}
+.pickSheet .pickSource {
+  align-self: start;
+  padding: 0;
+  color: var(--c);
+  font: 1rem cond;
+}
+.pickList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(216px,100%),1fr));
+  gap: 9px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pickList.searchable {
+  height: min(460px, 50dvh);
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(216px,100%),1fr));
+}
+.pickTile { position: relative; min-width: 0 }
+.pickCard {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: 58px minmax(0,1fr);
+  align-items: center;
+  padding: 6px;
+  gap: 12px;
+  text-align: left;
+}
+.pickCard img { width: 58px; border-radius: 5px }
+.pickCard strong { display: block; padding-right: 24px; font: 1.13rem/1.12 cond; overflow-wrap: anywhere }
+.pickCard small { display: block; margin: 5px 0; letter-spacing: normal; text-transform: none }
+.pickCard b { display: block; color: var(--c); font: 1rem cond }
+.pickTile .pickInfo { position: absolute; top: 1px; right: 1px; padding: 0; width: 34px; height: 34px }
+.pickFooter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px }
+.pickFooter .bare { margin-right: auto }
+@media(max-height: 430px) {
+  .pickSheet { max-height: none }
+  .pickList { max-height: 52dvh }
+}

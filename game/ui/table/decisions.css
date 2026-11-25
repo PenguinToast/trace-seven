@@ -1,0 +1,246 @@
+.desk {
+  gap: 0;
+}
+.task {
+  margin-top: auto;
+  border-top: 2px solid var(--c);
+  min-height: 0;
+  overflow: auto;
+  animation: slide 0.18s;
+}
+.task h3 {
+  margin: 0.45em 0 0.85em;
+}
+.task .row .bare,
+.tools button {
+  min-height: 32px;
+  font-size: 0.85rem;
+  padding: 5px;
+}
+.commands {
+  display: grid;
+  gap: 6px;
+}
+.commands:empty {
+  display: none;
+}
+.desk .clickCount {
+  margin-left: auto;
+  font: 1.14rem cond;
+}
+.task:has(.clickCount) .commands {
+  margin-top: 10px;
+}
+.table:not(.guided) .commands:has([data-kind=credit]):has([data-kind=draw]) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.table:not(.guided) .commands:has([data-kind=credit]):has([data-kind=draw]) > :not([data-kind=credit], [data-kind=draw]) {
+  grid-column: 1 / -1;
+}
+.commands button:is([data-kind=credit], [data-kind=draw]) {
+  gap: 6px;
+  padding-inline: 5px;
+  justify-content: center;
+}
+.commands button:is([data-kind=credit], [data-kind=draw]) svg {
+  width: 16px;
+}
+.task .rulesText:last-child {
+  margin: 10px 0 0;
+}
+.boardCue {
+  font: 1.09rem/1.2 cond;
+  color: var(--c);
+  margin: 8px 0;
+}
+.table :is([data-hint]:not(.sitename), .site:has(.sitename[data-hint])) {
+  outline: 3px solid #ffe194;
+  outline-offset: 2px;
+  clip-path: none;
+}
+.table .cardWrap:has([data-hint]) {
+  z-index: 7;
+}
+.commands button {
+  min-height: 40px;
+  justify-content: flex-start;
+  text-align: left;
+}
+.commands button.primary {
+  justify-content: center;
+  text-align: center;
+}
+.hint {
+  border-left: 2px solid var(--mint);
+  padding-left: 10px;
+  margin: 12px 0;
+}
+.hint b {
+  display: block;
+}
+.tools {
+  padding: 7px;
+  border-top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tools button {
+  flex: 1 0 29%;
+  background: #102230;
+}
+.focusCard.bare {
+  padding: 4px 0;
+  text-align: left;
+  justify-content: start;
+}
+.focusCard img {
+  width: 40%;
+  border-radius: 6px;
+  animation: flip 0.4s;
+}
+.task .rulesText,
+.sub,
+.broken {
+  font-size: 0.94rem;
+  line-height: 1.33;
+}
+.broken {
+  text-decoration: line-through;
+  color: #95abb7;
+}
+.sub,
+.broken {
+  margin-bottom: 8px;
+}
+.pile {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.overlay {
+  position: fixed;
+  inset: var(--nav) 0 0;
+  display: grid;
+  place-items: center;
+  z-index: 5;
+  overflow: auto;
+}
+.overlay .panel {
+  text-align: center;
+  width: min(94%, 610px);
+}
+.overlay svg,
+.overlay small {
+  display: block;
+  margin: 12px auto;
+  color: var(--c);
+}
+.overlay button {
+  margin: 5px;
+}
+.overlay:focus-visible {
+  outline: none !important;
+}
+.resultActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.overlay .resultActions button {
+  margin: 0;
+}
+@media (max-width: 600px) {
+  .resultActions > button {
+    flex: 1 0 calc(50% - 8px);
+    padding-inline: 8px;
+  }
+  .resultActions > .primary {
+    flex-basis: 100%;
+  }
+}
+.task .recorded {
+  margin: 6px 0 0;
+}
+.tools[hidden] {
+  display: none;
+}
+.scrub {
+  position: fixed;
+  inset: auto 0 0;
+  background: #0b1822f8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 2% max(8px, env(safe-area-inset-bottom));
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  z-index: 5;
+}
+.scrub .timeline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+}
+.timeline button {
+  flex: 0 0 42px;
+  padding: 4px;
+}
+.timeline small {
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.scrub > button:first-child {
+  color: var(--c);
+  border-color: currentColor;
+}
+.scrub select {
+  width: auto;
+  padding: 9px;
+}
+.scrub input {
+  flex: 1;
+  padding: 0;
+  min-height: 38px;
+}
+.replay {
+  height: calc(100dvh - var(--nav) - 62px);
+}
+@keyframes rain {
+  to {
+    transform: translate(-24px, 180px);
+  }
+}
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes slide {
+  from {
+    opacity: 0.4;
+    translate: 7px;
+  }
+}
+@keyframes flip {
+  from {
+    opacity: 0.4;
+    transform: perspective(400px) rotateY(68deg);
+  }
+}
+@keyframes pop {
+  40% {
+    scale: 1.19;
+    color: white;
+  }
+}
+.still *,
+.still *:after {
+  animation: none !important;
+  transition: none !important;
+}
+

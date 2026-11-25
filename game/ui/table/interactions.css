@@ -1,0 +1,293 @@
+label.timingOption:has(select) {
+  grid-template-columns: 1fr 106px;
+  margin: 5px 0;
+}
+.timingOption select {
+  padding: 6px;
+}
+
+.cardWrap {
+  display: block;
+  flex: none;
+  position: relative;
+}
+.cardWrap:is(:hover, :focus-within, .picked) {
+  z-index: 6;
+}
+.face.aimedCard {
+  box-shadow:
+    0 0 0 3px white,
+    0 0 26px var(--c);
+}
+.peek {
+  position: absolute;
+  z-index: 6;
+  top: -7px;
+  left: -8px;
+  border-radius: 100%;
+  min-height: 27px;
+  width: 27px;
+  padding: 0;
+  border-color: var(--c);
+  color: var(--c);
+  background: #102333;
+}
+.icebank .peek {
+  top: 25%;
+  left: -18%;
+}
+.icebank .cardWrap:has(.cardChip) .peek {
+  top: 47%;
+  left: -24%;
+}
+.icebank .face:has(.cardChip) .tokens {
+  inset: 0 0 auto auto;
+  transform-origin: top right;
+  transform: rotate(-90deg) translateY(-100%);
+}
+.icebank .face:has(.cardChip) .tokens b {
+  transform: none;
+}
+.site .peek {
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.site .cardWrap:is(:hover, :focus-within) .peek {
+  opacity: 1;
+}
+.cardChip {
+  position: absolute;
+  top: 35%;
+  left: -2px;
+  font: 600 0.95rem cond;
+  color: #051c24;
+  padding: 3px 7px;
+  background: var(--c);
+  box-shadow: 0 3px 8px #0007;
+  clip-path: var(--clip);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+.roots .cardChip,
+.rig .cardChip {
+  left: 50%;
+  translate: -50%;
+}
+.cardChip.activation {
+  width: max-content;
+  max-width: calc(100% + 6px);
+  font-size: clamp(12px, calc(var(--h) * 0.155), 0.95rem);
+  line-height: 1.08;
+  padding: 3px 4px;
+  white-space: normal;
+}
+.rig .cardChip.activation,
+.roots .cardChip.activation {
+  top: 50%;
+  translate: -50% -50%;
+}
+.icebank .cardChip {
+  top: 50%;
+  left: 18%;
+  translate: -50% -50%;
+  rotate: -90deg;
+}
+.flyingCard {
+  position: fixed;
+  pointer-events: none;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  box-shadow:
+    0 12px 38px #000a,
+    0 0 24px var(--c);
+  border-radius: 6%;
+}
+.still .flyingCard {
+  display: none;
+}
+.tokens b {
+  animation: pop 0.32s ease-out;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+.tokens .str {
+  color: white;
+  border-radius: 4px;
+  border-color: #bfd9fa;
+  background: #173d5d;
+}
+.site.reachable,
+.site.reachable small {
+  cursor: pointer;
+}
+.siteVerb {
+  position: absolute;
+  inset: auto auto 1px 50%;
+  translate: -50% 0;
+  z-index: 7;
+  pointer-events: none;
+  padding: 2px 9px;
+  border: 1px solid var(--c);
+  color: var(--c);
+  background: #06161f;
+  font: 600 0.86rem cond;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border-radius: 4px;
+  transition:
+    background-color 0.15s,
+    color 0.15s;
+}
+.reachable .icebank:has(> small) > small {
+  visibility: hidden;
+}
+.site.aimed,
+.site.reachable:focus-within,
+.commands button.aimed {
+  box-shadow:
+    0 0 0 2px var(--c),
+    inset 0 0 20px color-mix(in srgb, var(--c) 28%, transparent);
+}
+.site:is(.aimed, .target) .siteVerb {
+  color: #051723;
+  background: var(--c);
+}
+.site.addSite {
+  color: var(--c);
+  border: 1px dashed;
+  gap: 12px;
+}
+.site.addSite strong {
+  font-size: 2rem;
+}
+.resolvedSub {
+  opacity: 0.58;
+}
+.broken {
+  animation: disarm 0.39s ease-out;
+}
+@keyframes disarm {
+  from {
+    color: white;
+    transform: translateX(-6px);
+  }
+}
+@media (any-pointer: coarse) {
+  .site .peek {
+    opacity: 1;
+  }
+}
+@media (max-width: 850px) {
+  .table:not(.guided) .commands > :only-child {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .table:not(.guided) .focusCard img {
+    height: 50px;
+  }
+  .siteVerb {
+    padding-inline: 3px;
+    letter-spacing: 0;
+    font-size: 0.81rem;
+  }
+  .hand .cardWrap + .cardWrap {
+    margin-left: -12px;
+  }
+  .cardChip {
+    font-size: 0.85rem;
+    padding: 2px 6px;
+  }
+  .peek {
+    width: 30px;
+    min-height: 30px;
+  }
+}
+.iceStats {
+  display: block;
+  margin: -0.2em 0 0.7em;
+  color: var(--ember);
+}
+.commands .warn {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+.commands .warn:hover {
+  background: #572e20;
+}
+.commands .warn:only-child {
+  grid-column: 1/-1;
+}
+
+.tools .tableNote {
+  order: 1;
+  flex: 0 0 100%;
+  text-align: center;
+  color: var(--c);
+  min-width: 0;
+  padding: 6px 8px;
+}
+.tools .incoming,
+.historyList button[aria-pressed='true'] {
+  color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, #061424);
+  border-color: var(--c);
+}
+.tools .latestLine {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: none;
+}
+.talk h2 {
+  margin: 6px 0 16px;
+}
+.talk p {
+  color: #d1dde5;
+  line-height: 1.4;
+}
+.talk form {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+.talk form input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+}
+.talk [role='alert'] {
+  color: var(--ember);
+}
+.talk .proposal {
+  padding: 12px;
+  border: 1px solid var(--c);
+  border-radius: 6px;
+}
+.historyList,
+.chatLines {
+  overflow: auto;
+  max-height: 35dvh;
+  margin: 12px 0;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.historyList button {
+  width: 100%;
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  margin: 4px 0;
+}
+.chatLines div {
+  border-left: 2px solid var(--c);
+  padding: 3px 12px;
+  margin: 8px 0;
+}
+.chatLines small {
+  color: var(--c);
+  margin-right: 4px;
+}
+

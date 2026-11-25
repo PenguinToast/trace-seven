@@ -1,0 +1,133 @@
+import { cards } from '../../catalog.ts'
+import type { Side } from '../../types.ts'
+
+export type LogPart = {
+  kind: 'text' | 'card' | 'damage' | 'points' | 'credits' | 'tags' | 'counter' | 'server'
+  text: string
+  id?: string
+  face?: number
+}
+export type LogEvent = {
+  kind: 'damage' | 'score' | 'tags' | 'run' | 'ice' | 'economy' | 'result' | 'other'
+  side?: Side
+  parts: LogPart[]
+}
+
+// Use only the name printed in this seat's log. Looking at the board now
+// would reveal facedown cards or link an old event to the wrong copy.
+const names = new Map<string, LogPart>()
+for (const card of Object.values(cards)) {
+  names.set(card.title, { kind: 'card', text: card.title, id: card.id })
+  card.faces.forEach(({ title }, i) =>
+    names.set(title, { kind: 'card', text: title, id: card.id, face: i + 1 }),
+  )
+}
+
+const terms = {
+  counter: /[+−-]?\b\d+ (?:(?:virus|advancement|power|agenda|bad publicity) )?counters?\b/,
+  damage: /\b\d+ (?:net|meat|core) damage\b/,
+  points: /\b\d+ (?:agenda )?points?\b/,
+  credits: /\b\d+ (?:stealth )?credits?\b/,
+  tags: /\b\d+ tags?\b/,
+  server: /\b(?:HQ|R&D|Archives|Server \d+)\b/,
+}
+const keys = Object.keys(terms) as (keyof typeof terms)[]
+const highlights = new RegExp(keys.map((k) => '(' + terms[k].source + ')').join('|'), 'g')
+
+function prose(parts: LogPart[], text: string) {
+  let i = 0
+  for (const hit of text.matchAll(highlights)) {
+    if (hit.index > i) parts.push({ kind: 'text', text: text.slice(i, hit.index) })
+    const kind = keys.find((_, j) => hit[j + 1])!
+    const value = hit[0].replace(/^([+−-]?1 .*)s$/, '$1')
+    parts.push({ kind, text: value })
+    i = hit.index + hit[0].length
+  }
+  if (i < text.length) parts.push({ kind: 'text', text: text.slice(i) })
+}
+
+function nameOrText(parts: LogPart[], text: string) {
+  const card = names.get(text)
+  if (card) parts.push(card)
+  else prose(parts, text)
+}
+
+function list(parts: LogPart[], text: string) {
+  // Rejoin the comma in names such as Daeg, First Net-Cat.
+  const entries = text.split(/(, | \/ )/)
+  for (let i = 0; i < entries.length; i += 2) {
+    if (i) prose(parts, entries[i - 1])
+    const compound = i + 2 < entries.length && names.get(entries[i] + entries[i + 1] + entries[i + 2])
+    if (compound) {
+      parts.push(compound)
+      i += 2
+    } else nameOrText(parts, entries[i])
+  }
+}
+
+// Restrict links to known card slots. E.g. "End the run." is an instruction,
+// and a capitalized verb like "Shred" may also be a card name.
+const object =
+  /^((?:Corp|Runner) (?:plays|scores|steals|installs|rezzes|derezzes|forfeits|names|advances|swaps|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Spent \d+ credits? from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ)?$/
+const subject =
+  /^(.+?)( breaks \d+ subroutines?| moves to .+| gains .+| derezzed| leaves the game| loses its abilities .+| replaces this subroutine .+| targets .+)$/
+const lists = new Set(['Stack', 'R&D', 'Top of stack', 'Top of R&D', 'Set aside faceup'])
+
+function segment(parts: LogPart[], text: string) {
+  const action = object.exec(text)
+  if (action) {
+    prose(parts, action[1])
+    nameOrText(parts, action[2])
+    if (action[3]) prose(parts, action[3])
+    return
+  }
+  const group = /^(.+?)( reveals | hosts )(.+)$/.exec(text)
+  if (group) {
+    nameOrText(parts, group[1])
+    prose(parts, group[2])
+    list(parts, group[3])
+    return
+  }
+  const ability = subject.exec(text)
+  if (ability && names.has(ability[1])) {
+    nameOrText(parts, ability[1])
+    prose(parts, ability[2])
+    return
+  }
+  nameOrText(parts, text)
+}
+
+function classify(line: string, parts: LogPart[]): LogEvent['kind'] {
+  if (/^(Corp|Runner) (wins|concedes)\b/.test(line)) return 'result'
+  if (/^(Corp|Runner) (scores|steals|forfeits) /.test(line)) return 'score'
+  if (/^Runner suffers /.test(line)) return 'damage'
+  if (/^Runner (takes|removes) \d+ tags?\b/.test(line)) return 'tags'
+  if (/^(Access |Successful run |Run |Runner (runs |jacks out|redirects the run))/.test(line)) return 'run'
+  if (/^Encounter | breaks \d+ subroutine|^Corp installs ice /.test(line)) return 'ice'
+  if (parts.some((p) => p.id && cards[p.id].type === 'ice')) return 'ice'
+  if (/^Spent |\bgains? \d+ credits?\b/.test(line)) return 'economy'
+  return 'other'
+}
+
+export function parseLog(raw: string): LogEvent {
+  const line = raw
+    .replace(/^(corp|runner)\b/, (s) => (s === 'corp' ? 'Corp' : 'Runner'))
+    .replace(/^Spent (\d+) from /, 'Spent $1 credits from ')
+    .replace(/^Corp places (\d+) advancement on /, 'Corp places $1 advancement counters on ')
+  const parts: LogPart[] = []
+  const segments = line.split(' · ')
+  segments.forEach((chunk, i) => {
+    if (i) prose(parts, ' · ')
+    if (i && lists.has(segments[0])) list(parts, chunk)
+    else segment(parts, chunk)
+  })
+  const kind = classify(line, parts)
+  const side = /^Corp\b/.test(line)
+    ? 'corp'
+    : /^Runner\b|^Encounter /.test(line) || kind === 'run'
+    ? 'runner'
+    : parts[0]?.id
+    ? cards[parts[0].id].side
+    : undefined
+  return { kind, side, parts }
+}

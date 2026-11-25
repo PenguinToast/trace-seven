@@ -1,0 +1,212 @@
+# Netrunner · Beta test results
+
+## Smart timing and code reorganization
+
+Build `1-007b4518668625c9` passed type checking, all 626 tests and the production build. All 870 links from ruling records to passing assertions resolve to files in the new test tree.
+
+A sweep of all 613 definitions exercised 313 distinct sources of regular priority choices in synthetic game states. These include 65 Runner and 22 Corp paid ability cards, 188 cards that can be rezzed, 59 scoreable agendas and 8 pieces of ice with Runner break abilities. Categories overlap. Access decisions, prevention and triggered effects have separate prompts.
+
+In a comparison with `1-a6d5b4b1d8661cad`, the Runner used Cleaver on two rezzed Palisades protecting R&D and declined other plays. Each row adds one card. Counts include that player's paid windows and exclude the separate jack-out and access choices.
+
+| Additional card | Previous prompts | New prompts |
+| --- | ---: | ---: |
+| None | 2 | 2 |
+| Audrey v2 | 11 | 2 |
+| Hyperbaric | 11 | 2 |
+| Leech | 4 | 2 |
+| Coalescence | 11 | 2 |
+| Flip Switch | 11 | 2 |
+| Self-modifying Code | 11 | 5 |
+| Spin Doctor (Corp) | 9 | 1 |
+
+The [priority](tests/engine/priority.test.ts), [Runner](tests/engine/runnerTiming.test.ts) and [Corp](tests/engine/corpTiming.test.ts) suites cover manual overrides, pre-encounter decisions, fresh tags, hidden cards and combinations that still matter after a full break. Smart estimates access costs and leaves some unusual plays to manual timing.
+
+After the timing changes, the engine produced identical seat views, full views and undo eligibility before and after reorganization for all 65,318 frames across 310 seeded games. The AI retained the same decisions, hints and memory on 62,118 decisions across 300 games. The built stylesheet was byte-identical. Browser checks used engine snapshots over simulated connections to complete both guided matches and adjust Timing on desktop and touch. PostgreSQL integration tests exercised replay, rewind and archived engine recovery.
+
+## Second Shift
+
+Edition `second-shift.1` passed type checking, the production build and all 580 tests. Each of the 32 routes has the same deck pairings, levels and engine objectives as its predecessor. The independent campaign save records the actual result of each victory. Chapters 7 and 9 have separate scenes if the crew member opposing the player flatlines. A practice win cannot change the campaign journal. Earlier matches, including unfinished guided missions, stay available in free play under their original titles.
+
+Chromium playthroughs reached both endings. They covered 366 dialogue steps on the erasure route at 1440 × 900 and 359 on the commission route at 390 × 844, with desktop matches on both routes. The chapter 7 injury occurred in live play. A restored chapter 9 flatline from an earlier playthrough exercised the other injury scene at both sizes. The result, reloaded scene and journal agreed. Browser checks included speaking roles, playback labels, the journal, choices after reload and separation from a previous campaign profile. These checks do not measure player comprehension or playtime.
+
+The cel-style edition keeps the same saves and dialogue steps. The cover, 14 scene illustrations and five portraits total 5.1 MB in WebP. Chromium checks covered the scene crops at 375 × 667, 390 × 844, 834 × 1112, 1280 × 720, 1440 × 900 and 2560 × 1080. On both chapter 8 routes, Luz’s portrait changes after the match. Earlier journal entries retain the waveform. The running server delivered the production scripts, stylesheet and all 20 images byte for byte.
+
+See the [cover](design/cel-home.jpg), [phone dialogue](design/cel-ambulance-phone.jpg), [view inside the ice](design/cel-ice.jpg), [bus stop poster](design/cel-poster.jpg) and [street in the storm](design/cel-street.jpg).
+
+### Animated scenes and guided controls
+
+The updated edition passed type checking, all 580 tests and the production build. Chromium rendered motion in all 14 scenes at 1440 × 900 and 390 × 844. Checks included pausing for the journal, reduced motion, WebGL context loss and recovery, and continuing without WebGL. Characters update at about 12 poses per second. Across 600 browser animation frames sampled during four scenes, the longest interval was 10.4 ms. This measures browser scheduling on one machine after loading, not GPU presentation time or performance on a physical phone.
+
+The five standalone lessons and the three guided campaign encounters were checked through victory or a move in free play. Browser walkthroughs covered touch, keyboard, manual card confirmation, inspection, reload, rewind and free play. A separate fresh-profile replay followed the highlights through chapters 1–4, including two retries and a turn in free play. This replay stopped before chapter 5.
+
+Watch [the ambulance and the ice](design/second-shift-motion.mp4) or [installing ice and an agenda as the Corp](design/guided-corp.mp4).
+
+### Table controls
+
+The updated client passed type checking, all 583 tests and the production build. Three new tests check independent copies of Petty Cash in HQ and Archives, competing ways to use an agenda, and ordering Nico Campaign triggers. The local server delivered the rebuilt script and stylesheet byte for byte.
+
+Chromium replays reached both endings. Across two successive builds, the browser found controls for all 4,937 legal options sampled in 939 unguided decisions. Neither run found a move duplicated between the board and default command panel. Separate checks covered all five lessons with one-click actions enabled and disabled, hints, keyboard navigation across six servers, and multiplayer rewind and chat. The replay exposed overlapping ice. After the fix, selecting Brân 1.0 and rezzing inner ice succeeded with clicks or taps at the center of each card. These runs sample game states and use emulated touch.
+
+See [the Runner’s turn](design/board-runner.jpg) and [a Corp rez decision on a phone](design/board-ice-phone.jpg).
+
+### Full games, central servers and voices
+
+Chapters 8 and 9 use an ordinary deal on all 32 routes. The [comparison](story/RULES.md#testing) counts agenda victories separately from story objectives, flatlines and an exhausted R&D. Four seeded Chromium runs on desktop and phone covered both chapter 8 opponents and chapter 9. They used board controls for the briefing and mulligan and sent legal moves from the seat view to finish each match. All four reached an agenda victory and continued to the correct aftermath. The seeds were chosen to check victories. Win rates come from the separate campaign benchmark.
+
+The board follows [Null Signal’s Corp setup](https://nullsignal.games/l2p-decks-corp/). Checks covered the reversed view from the Runner’s seat, pile counts, keyboard navigation, remote placement, runs and installs. No engine or replay format change was required.
+
+The production build, type check, voice coverage check and 589 tests passed. All 451 audio files decoded and were served byte for byte, including a successful two-byte range request. Chromium checks exercised cancellation, mute, automatic advance, missing audio, modal pause and journal replay. Speech quality checks used automated transcription. [Preview the opening](design/second-shift-voices.mp4).
+
+### Archives and player accounts
+
+Release `last-address/1-42074325438970e4` passed type checking, all 588 tests and the production build. The PostgreSQL driver installed offline from included archives with an empty npm cache. The database integration tests use isolated schemas and run in `npm test`. Building the rules catalog needs no database.
+
+The local cutover imported 3 matches, 141 frames, 64 indexed decisions and 87 receipts. No rooms were open. The importer compared each returned row with its source. Replaying each match in its pinned engine reproduced every stored frame. A fresh SQLite snapshot and a PostgreSQL dump were retained privately. The dump passed a full read with `pg_restore`. The live client connected as a guest and opened the registration form and campaign.
+
+Isolated account checks covered guest seat transfer, revocation, restart, two-device sync, conflicting edits, password rotation, recovery and sign-out. Browser checks covered recovery key display under storage pressure and long usernames on small screens. Archives checks used real engine views for Petty Cash and a synthetic Heap selection. Tests covered identical copies in different zones, hidden cards, keyboard and touch controls, inspection, hints and the separate server targets for runs and installs.
+
+See [Archives on a phone](design/archives.jpg) and [account creation](design/create-account.png).
+
+## The Last Address · previous campaign measurements
+
+Release `last-address/1-845ce5ed7388af41` passed type checking, all 578 tests and the production build. Run the commands in this document inside `game`.
+
+Story edition `last-address.4` keeps the same match setups and choice values on all 32 routes. A Chromium walkthrough advanced through 259 dialogue and narration steps on the renewal route at 1440 × 900 and 258 on the closure route at 390 × 844. Both played their matches at desktop size, retried losses and reached the expected ending. An older save resumed at the start of its current scene, keeping the chapter and choices. Reloading after advancing restored the new reading position. See the [dialogue view](design/story-scene.jpg) and [phone recap](design/story-recap.jpg). These automated checks assess continuity and layout. Player comprehension has yet to be tested.
+
+Automated Chromium play reached both endings across two complete campaigns with opposite choices. The player followed the guided openings, then an Architect policy took over. The test allowed retries with an easier opponent. Run `python3 design/campaign.py` and `ALT=1 python3 design/campaign.py` against a disposable server as described below.
+
+All five lessons ran at 1440 × 900, 1250 × 700 and 390 × 844. Across 180 scripted player steps, the instruction and action fit on screen and the action received keyboard focus. Checks also covered reloading, leaving a script early and continuing to play after the last prompt. See the [breaker lesson](design/lesson.jpg) and [three-remote opening](design/records.jpg).
+
+### Chapter difficulty
+
+Each player policy made one unguided attempt per chapter on all 32 routes, repeated 16 times against the default chapter opponents. The first two deals repeat across routes. Wins by story objective are included in total wins.
+
+| Player policy | Attempts | Total wins | Wins by story objective |
+| --- | ---: | ---: | ---: |
+| Operator | 5,120 | 3,936 | 3,390 |
+| Architect | 5,120 | 4,111 | 3,485 |
+
+Both policies achieved all 12 objective variants. Architect won 101 of 256 Runner finales and 123 of 256 Corp finales. Human playtime, difficulty and learning outcomes remain unmeasured. See the [results by mission and matchup](bench/campaign-missions.csv) and [chapter guide with spoilers](story/RULES.md).
+
+```sh
+npm run check
+npm test
+npm run build
+node --experimental-strip-types story/benchmark.ts campaign-missions 16
+```
+
+## Previous beta measurements
+
+The remaining sections record release `last-address/1-c189bf4353b3908a`, before the mission and lesson changes. Measurements used Node 22.22.2 on an Apple M3 Max.
+
+## Playable cards by set
+
+These counts compare the executable registry with the bundled card pool. Each card counts once, even when it has several printings. A module can be playable while some interactions still resolve incorrectly.
+
+| Set | Playable | In pool |
+| --- | ---: | ---: |
+| System Gateway | 77 | 77 |
+| Elevation | 82 | 82 |
+| Vantage Point | 66 | 66 |
+| Rebellion Without Rehearsal | 65 | 65 |
+| The Automata Initiative | 65 | 65 |
+| Parhelion | 63 | 63 |
+| Midnight Sun | 65 | 65 |
+| Uprising | 65 | 65 |
+| Downfall | 65 | 65 |
+| **Total** | **613** | **613** |
+
+Included are 606 NSG designs and seven earlier designs reprinted by NSG. The two teaching identities are restricted to starter play.
+
+## Rulings and timing
+
+The [manifest](public/manifest.json) links **859 of 864** bundled NetrunnerDB records to passing assertions by file, line and behavior. Five records concern art, flavor or etiquette. There are no unclassified records. The inspector also shows the source verification flag, which is independent of our own test results. A fixture label appears on 261 records. Examples include stand-ins for historical cards outside this pool.
+
+A row can contain several questions. The test title identifies the behavior exercised. These counts do not establish complete coverage of all clauses, card pairings or the Comprehensive Rules. See [remaining risks](story/RULES.md). The build runs the tests and fails on missing or invalid references. There are no skipped tests.
+
+Tests cover both seats exchanging priority, the final click, terminal operations, rez and score timing, forced encounters, redirection, simultaneous triggers, prevention, persistent access effects and repeated payments inside a single break. One regression checks that Shackleton Grid can wait until Cleaver's second payment with **If able**. **Smart** asks once and remembers the decline during that break. Another checks that the Runner can request an opportunity to use Self-modifying Code between Corp clicks after passing earlier.
+
+## AI wins by side and difficulty
+
+Each cell gives **Corp wins / Runner wins**. All nine settings used the same 720 opening deals from 90 constructed deck pairs.
+
+| Corp ↓ / Runner → | Apprentice | Operator | Architect |
+| --- | ---: | ---: | ---: |
+| Apprentice | 391 / 329 | 357 / 363 | 295 / 425 |
+| Operator | 426 / 294 | 408 / 312 | 333 / 387 |
+| Architect | 441 / 279 | 424 / 296 | 370 / 350 |
+
+Difficulty improved each side's aggregate wins against every fixed opponent setting. The [6,480 games](bench/constructed.txt) included 1,670,742 decisions. Policy selection averaged 0.0196 ms across parallel workers. These timings exclude networking, persistence and rendering.
+
+See [AI experiments](AI.md) for the larger 21,600-game matched comparison, tests on altered decklists, outcomes of deliberately leaving agendas exposed, and the learned Runner model. The two seats stayed close overall in those Architect games, at 1,895 Corp wins and 1,705 Runner wins. Matchup differences were large.
+
+```sh
+WIDE=1 node --experimental-strip-types selfplay.ts 8 summit > results.txt
+node --experimental-strip-types metrics.ts results.txt
+```
+
+### Earlier defense experiment
+
+Before testing the wider deck pool, we compared the [original](bench/previous.ts) and [defensive](bench/guarded.ts) policies across 11 deck pairings. Turns ending with an agenda lacking active or affordable ice or Manegarm fell from 2,745 of 19,402 to 0 of 22,446 against the old Runners. [Results](bench/paired.jsonl) and the [earlier Gateway difficulty matrix](bench/difficulty.txt) are retained. The current policy deliberately relaxes the protection requirement for some asset-heavy decks.
+
+## Engine, recovery and campaign
+
+```sh
+npm ci --offline --ignore-scripts --no-audit --no-fund
+npm run check
+npm test
+npm run build
+node --experimental-strip-types fuzz.ts 5000 95000
+MANUAL=1 WINDOWS=1 node --experimental-strip-types fuzz.ts 800 100000
+node --experimental-strip-types story/benchmark.ts
+```
+
+An offline reinstall with a fresh npm cache, type checking, **546 tests** and the build passed.
+
+| Randomized matches | Completed | Decisions | Sampled restores | Errors |
+| --- | ---: | ---: | ---: | ---: |
+| Smart stops and automatic spending | 5,000 | 928,498 | 212 | 0 |
+| All stops and manual spending | 800 | 497,290 | 40 | 0 |
+
+The randomized play runs preceded adding deck composition and first-Double information to the AI views. All 611 constructed card IDs appeared as identities, choices or focused cards. Restores reproduced the board at decision 80. The sampler checks hidden hands, exclusive decision authority, counters, attachments and stalls. Seeds 95301 and 97583 revealed a bug in Urban Art Vernissage. Returning Living Mural now correctly trashes GAMEDRAGON Pro still attached to it.
+
+The [multiplayer tests](tests/server/network.test.ts) cover private access on restart, mixed revisions, approvals, cancellation, stale votes, chat limits and replay consent. The server can rewind an unfinished game to a recorded decision, including after hidden information was seen. The active path and bot memory roll back. Human knowledge and chat persist.
+
+The second teaching deal opens with Sure Gamble, Overclock and Carmen. The campaign benchmark covered 640 attempts over 32 routes. Both simulated player levels won the two fixed teaching deals. Median decisions across ten first attempts were 767 for Operator and 925 for Architect. This includes losses and excludes retries and reading. Human playtime remains unmeasured.
+
+## Browser play and animation
+
+The [desktop](design/game1440.jpg) and [phone](design/run390.jpg) checks used headless Chromium, mouse, keyboard and touch emulation. They covered both sides, direct plays, server targets under ice and root cards, linked highlights, install drags, destructive replacement, a one-click break with the wrong breaker hidden, and “Continue past ice.” A nine-card hand and discard selection worked at 1440 × 900, 390 × 844 and 720 × 450 at 2× scale. The last is comparable to the area available at 200% desktop zoom.
+
+Two independent seats used chat during a private R&D access. An incoming message preserved an inspection. The seats reconnected, approved a rewind, accessed the same card, finished, reviewed exports and consent, and completed a rematch. A solo rewind restored money and an earlier rig. A fresh profile completed all ten campaign chapters, reloading at choices and retrying losses on Apprentice. The walkthrough skipped dialogue and used Architect to choose the player's actions.
+
+### Frame delays
+
+Five fresh Chromium launches per condition sampled the first deal, inspecting and playing Sure Gamble, and a run. The probe measures intervals between animation frame callbacks without taking screenshots. The table gives the highest 95th percentile across all stages and trials. [Raw stage results](bench/animation.json) include browser long tasks.
+
+| Condition | Intervals | Highest stage p95 | Slowest | Intervals ≥ 50 ms | Long tasks |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previous fullscreen PixiJS overlay | 1,879 | 58.3 ms | 1,216.7 ms | 23 | 22 |
+| Same build, WebGL disabled | 2,718 | 9.3 ms | 33.6 ms | 0 | 0 |
+| Current CSS and Web Animations | 2,745 | 10.2 ms | 16.3 ms | 0 | 0 |
+
+Disabling WebGL in the old build removed the large delays in this environment. The new effects animate individual cards, counters and the run path. The client script shrank from 1,752,703 to 814,259 bytes. Real mobile devices, different graphics drivers and longer sessions may behave differently. The measurements do not establish a universal frame rate.
+
+### Reproduce the browser checks
+
+Use Python Playwright, Chromium and a disposable database. Start the server in one terminal.
+
+```sh
+schema="walk_$(date +%s)"
+./postgres run psql -X -c "CREATE SCHEMA $schema"
+DATABASE_URL="$(./postgres start)&options=-csearch_path%3D$schema" PORT=4334 AI_DELAY=110 npm start
+```
+
+Run the browser scripts from a second terminal. For the full campaign, use AI_DELAY=65 when starting the disposable server.
+
+```sh
+export URL=http://127.0.0.1:4334/
+for script in profile targets placement hand multiplayer walk campaign; do
+  python3 "design/$script.py" || break
+done
+```

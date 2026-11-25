@@ -1,0 +1,114 @@
+import type { TestContext } from 'node:test'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import { WebSocket } from 'ws'
+import pg from 'pg'
+import type { Snapshot, HistoryPoint } from '../../protocol.ts'
+
+export async function testDB(t: TestContext) {
+  const url = new URL(process.env.TEST_DATABASE_URL || process.env.DATABASE_URL!)
+  const schema = 'nr_test_' + randomUUID().replaceAll('-', '')
+  url.searchParams.set('options', '-csearch_path=' + schema)
+  const db = new pg.Client({ connectionString: url.href })
+  await db.connect()
+  await db.query('CREATE SCHEMA ' + schema)
+  t.after(async () => {
+    try {
+      await db.query('DROP SCHEMA ' + schema + ' CASCADE')
+    } finally {
+      await db.end()
+    }
+  })
+  return { db, url: url.href }
+}
+
+export async function localServer(t: TestContext) {
+  // Close the game before dropping its private test schema.
+  t.after(async () => {
+    if (server?.proc.exitCode === null && !server.proc.killed) await stop()
+  })
+  const { db, url } = await testDB(t)
+  const boot = async () => {
+    const proc = spawn(process.execPath, ['--experimental-strip-types', 'server.ts'], {
+      env: {
+        ...process.env,
+        PORT: '0',
+        AI_DELAY: '20',
+        DATABASE_URL: url,
+        DB: '',
+        PUBLIC_ORIGIN: '',
+        HOST: '127.0.0.1',
+      },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    })
+    const [line] = await Promise.race([
+      once(proc.stdout, 'data'),
+      once(proc, 'exit').then(() => {
+        throw Error('Test server failed to boot')
+      }),
+    ])
+    return {
+      proc,
+      url: String(line)
+        .match(/http:\/\/\S+/)![0]
+        .replace('http', 'ws'),
+    }
+  }
+  var server = await boot()
+  async function stop() {
+    const p = once(server.proc, 'exit')
+    server.proc.kill()
+    await p
+  }
+  const origin = () => server.url.replace(/^ws/, 'http')
+  async function connect(token: string, user?: string, cookie?: string) {
+    const ws = new WebSocket(server.url, cookie ? { origin: origin(), headers: { cookie } } : {})
+    await once(ws, 'open')
+    let lobby: any
+    const replies = new Map<string, (msg: any) => void>()
+    ws.on('message', (s) => {
+      const msg = JSON.parse(String(s))
+      if (msg.lobby) lobby = msg.lobby
+      if (msg.id) replies.get(msg.id)?.(msg)
+    })
+    ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token: token.repeat(64) }))
+    return {
+      token,
+      ws,
+      lobby: () => lobby,
+      send: (op: string, data: any = {}, id: string = randomUUID()) =>
+        new Promise<any>((ok, fail) => {
+          replies.set(id, (msg) => {
+            replies.delete(id)
+            if (msg.error) fail(Error(msg.error))
+            else ok(msg.value)
+          })
+          ws.send(JSON.stringify({ op, ...data, id }))
+        }),
+    }
+  }
+  return {
+    peer: (token: string) => connect(token),
+    signed: (user: string, cookie: string) => connect('', user, cookie),
+    db,
+    url: origin,
+    restart: async () => {
+      await stop()
+      server = await boot()
+    },
+  }
+}
+
+type Peer = Awaited<ReturnType<Awaited<ReturnType<typeof localServer>>['peer']>>
+export function session(match: string) {
+  const watch = (p: Peer): Promise<Snapshot> => p.send('watch', { match })
+  const history = async (p: Peer): Promise<HistoryPoint[]> => (await p.send('history', { match })).history
+  const stamp = (s: Snapshot) => ({ match, revision: s.brief.revision, branch: s.brief.branch })
+  const move = async (p: Peer, kind: string) => {
+    const state = await watch(p)
+    const key = state.view.actions.find((a) => a.kind === kind)?.key || kind
+    return p.send('move', { ...stamp(state), key })
+  }
+  return { watch, history, stamp, move }
+}

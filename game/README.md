@@ -1,0 +1,128 @@
+# Netrunner · Second Shift
+
+An unofficial, local-first two-player and single-player game. Start with **Begin campaign** or choose **Learn to play** to practice either side separately. A card with a price on it can be played in one click. Use ⓘ to read it first.
+
+During a lesson, follow the gold outline from a card to its server or ability. You can select the highlighted control with a click, a tap or Enter. **Settings → Reduce motion** keeps the outline steady and shows the campaign illustrations as stills. Character animation uses WebGL 2. Environmental effects and all game controls work without it.
+
+Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offline. Set the volume in **Settings → Campaign voices** or turn it all the way down for text only. **Auto** advances through the current scene and stops before a choice or match. Use **Recap & journal** to listen to earlier lines. [Listen to the opening scene](design/second-shift-quiet-opening.mp3).
+
+## Start
+
+From the parent workspace, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. Dependencies and all game assets are available locally. Requires Node 22.13+, npm 10+ and PostgreSQL. Tested with Node 22.22.2 and PostgreSQL 14. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset. On a fresh upgrade from SQLite, import the old save before starting a game.
+
+To reinstall and rebuild, run these commands inside `game`.
+
+```sh
+npm ci --offline --ignore-scripts --no-fund --no-audit
+npm run build
+npm run check
+npm test
+npm start
+```
+
+The lockfile uses the archives in `../toolchain/packages`. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. No Java, Jinteki code, online services, model credentials, or remote images are required.
+
+## Play
+
+- **Learn to play** has five scripted lessons using the real table. In the campaign, chapters 1, 2 and 4 offer step-by-step guidance by default. You can turn it off in the briefing or select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The two standalone starter games have ordinary win conditions.
+- **Story objectives** add ways to win and sometimes ways to lose. Click the gold panel to review them and look for diamonds on the relevant servers. Chapters 8 and 9 are full games as Runner and Corp respectively on every route. They have ordinary opening hands and no story cutoff. Normal Netrunner wins always advance the story. The [chapter guide](story/RULES.md) contains spoilers and simulated match results.
+
+- **Campaign** follows an ambulance crew and the doctor who designed São Paulo’s new rescue ice. Play ten chapters as Iara, a bioroid paramedic and Runner, and Dr. Célia Vale of Haas-Bioroid. You choose a side for the finale. Five decisions change later scenes, decks, opponents and endings. Open **Recap & journal** to catch up, check **Who’s who**, reread scenes, replay a completed mission in practice, or restart the story. During a match, open **Objective** and expand **Story so far**. Lowering difficulty leaves all endings available.
+- **Skirmish** lets you choose a preset or saved deck for either seat and set the AI's skill. Switch sides to play the same matchup from the other seat. The teaching decks come in fixed pairs. Constructed decks can face each other across formats. The server validates each list in its own format. Presets include nine original Standard decks, with strategies ranging from core damage traps to stealth runs.
+- **Deck workshop** lets you inspect cards and local rulings, preview or modify lists, paste a plain text decklist and test a legal build. Six Worlds decks from the [local collection](../library/meta-decks/README.md) keep their published identities and card counts. The three 2026 lists are Standard. The three 2025 lists use Open NSG because they include cards banned in the bundled Standard format. Drafts and saved copies are separate. The original lists stay intact.
+- **Multiplayer** uses an open room or private invite. A second browser profile can join on the same computer. For a friend on a trusted local network, launch with `HOST=0.0.0.0 ./play` from the parent directory and substitute the host computer's LAN address for 127.0.0.1. Use the same address each time. Choose a legal deck, then ready up. Both players must opt into a rematch.
+- **Match history** resumes games or opens the result. Select the decisive card to read its rules. **Final board** lets you inspect the table, open the match log or step back with **Previous move**. **Replay** starts at the opening deal. Both players must agree before either can see or export the opponent's perspective or the complete board. Solo replays offer all three views. Sharing cannot be withdrawn.
+
+### Controls and timing
+
+An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. Running with Conduit gives its additional accesses. Selecting R&D directly makes a basic run.
+
+Open **Match log** or press **L** to see events in play order, search or select a turn. **Highlights** shows agenda events, damage, tags and results. **Full turn** shows the events around a search result or highlight. Hover over a card name for a preview or select it for rules. Consecutive identical events show a repeat count. Replay logs stop at the selected move. Older recordings may omit events that exceeded their 18-line window in a single move or repeated without changing that window.
+
+Click a priced card in hand to play or install it. Drag to the rig or a server, or select a Corp install and tap its destination. Destructive replacements ask for confirmation. As Runner, click anywhere on a server marked **Run**, including its ice and root. Press **R** to focus a server, use the arrow keys to move and Enter to run. Click a breaker with a **Break** price to match strength and break all remaining subroutines. Each payment and reaction resolves separately.
+
+Open Archives when it shows **Plays**. Eligible discards appear first, with their current price. The discard buttons on the player panels open Archives or the Heap even when clicking the server would run or install there. Use ⓘ, Shift-click or right-click to inspect a card without playing it. Inspect a breaker to boost it or choose individual breaks. Cards marked with a price or **Score** act immediately. A ↗ opens a choice. Open **Match** to turn off one-click actions, view the log or concede. **?** opens the field guide. Tab and Enter work throughout the table. Escape backs out of a selection.
+
+When an effect offers cards outside the board, a chooser opens with the eligible copies. Choose a card directly, use ⓘ to read it, or select **View board** to look around without declining. **Choose a card** returns to the list. Long lists can be filtered by name, location, type or subtype. Hovering over a visible card, including one in a pile or search result, loads its full-size face.
+
+**Timing** sets private preferences for nine paid ability windows. Smart skips routine choices until they’re likely to matter. It remembers passes between opposing clicks and skips repeats of a declined effect during a full break. Unresolved subroutines, jack-out decisions and facedown cards on the attacked server still get stops. Selecting a card shows its other available plays.
+
+For an unusual play, such as trashing a grip card to Audrey before access or rezzing Rime early, press **Hold (H)** before continuing. To pause at a specific window, choose **If able** or **Always**. If able pauses for any legal play. Always pauses even with no plays. **Pass** skips that window, including rez, score and break opportunities. **Stop at all windows** includes more granular choices. **Choose credit sources** in Match lets you allocate payments manually. Automatic payment prefers eligible temporary and hosted credits.
+
+**Undo** immediately reverses an eligible credit or advance. **Rewind** lets you choose any earlier recorded decision on the active path of an unfinished game. In multiplayer, either seat may ask, play pauses and the opponent must agree. **Chat** stays open while you decide and keeps the latest 64 messages. The proposer can cancel without losing the current position. In solo play, rewinding restores earlier AI observations. Timing settings roll back too. Set the relevant window to If able or Always before repeating a move. Neither player can forget a revealed card. Finished matches cannot be rewound.
+
+### Saving and privacy
+
+Guest play works without an account. In the same browser profile and at the same address, choose **Sign in → Create account** to carry over matches, decks and campaign progress. This retires the old guest credential. Signing in to an existing account leaves the guest profile separate. Guest seats have no recovery if you clear site data. Names shown when taking a multiplayer seat are marked as an account or a guest alias.
+
+Save your recovery key somewhere private. Without the password or the key you cannot recover the account. Password changes and recovery sign out other devices. Saved decks and campaign choices sync to the same server. Non-conflicting edits merge. Review conflicting changes in **Player profile**. Unfinished drafts and pending edits stay local to the tab. Wait for **Synced** before closing it. Audio and accessibility settings stay on the device.
+
+After a game update, an unfinished match can continue if the current rules can reproduce its earlier decisions. New saves remember which play you chose and when the game paused or passed, even if the buttons move or their labels change. Smart applies the current timing preferences to new moves. If the server can’t safely continue, the recorded board, log and history stay available. Try **Rewind** to an earlier decision or start a new match. Completed replays use the recorded views and still respect both players’ sharing choices.
+
+### PostgreSQL and backups
+
+The local launcher needs the PostgreSQL command-line tools on the path and a regular Unix user. It uses peer authentication and a private Unix socket. The game connects as a non-superuser. The database keeps running after the game stops. Run `./postgres status` or `./postgres stop` inside `game`. Alternatively set `DATABASE_URL` to a dedicated PostgreSQL database where the game can create tables. `TEST_DATABASE_URL` can point tests at a separate database with permission to create temporary schemas. Each running game holds an exclusive writer lock on its schema.
+
+To migrate an older installation, stop the SQLite server. Keep the source database and any associated WAL together. Run the following from `game` before any new accounts or matches exist in the target.
+
+```sh
+npm run import-sqlite -- matches.sqlite
+npm start
+```
+
+The importer reads a consistent snapshot, checks each inserted row and commits in one transaction. It refuses to overwrite populated tables. Keep a backup of the source database. The server runs only the current engine. Older saves that stored button positions need an exact match for the board and menu preceding each move.
+
+For a private backup of the launcher-managed cluster, use the following commands inside `game`. Keep a protected copy of the dump on a separate disk, outside `public`. It includes private hands, chat, hashed credentials and the state of recovery keys at backup time.
+
+```sh
+umask 077
+./postgres run pg_dump -Fc --exclude-table-data=public.sessions -f "netrunner-$(date +%Y%m%d-%H%M%S).dump"
+```
+
+Restore to an empty database with `pg_restore --single-transaction --no-owner --dbname="$DATABASE_URL" backup.dump` before launching. Sessions are omitted so players must sign in again. A restored password or recovery key may predate a change. Accounts and guest ownership also revert to the backup date.
+
+### Hosting
+
+The server binds to loopback by default. `PORT` changes the HTTP port. Accounts work over loopback or behind an HTTPS reverse proxy. For HTTPS, set `PUBLIC_ORIGIN` to the exact external origin, preserve the Host header and forward WebSocket upgrades. Keep the HTTP backend private. Cleartext LAN connections support guests only. Use a trusted network.
+
+Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt). Recovery keys and random 14-day session tokens are stored as hashes. Session cookies are HttpOnly, SameSite Strict and Secure on HTTPS. Sign-in attempts are limited in memory. The host can access the database. This is a single-server game without hosted email recovery, public moderation, external monitoring or scheduled backups.
+
+## Where to make changes
+
+| Area | Start here |
+| --- | --- |
+| Rules and card effects | [Match](engine/match.ts) runs the turn and run sequences. [Card definitions](engine/cards) use the [card API](engine/api.ts). |
+| Smart pauses | [Priority policies](engine/priority/index.ts) decide whether to pause. [Breakers](engine/breakers.ts) generates and ranks legal plays. |
+| Hidden information | [Board projection](engine/projection.ts) controls card visibility. [Server projections](server/model.ts) control access to seats and match history. |
+| AI and hints | [AI entry point](ai.ts) and [strategy guide](AI.md) |
+| Multiplayer and recovery | [Server entry point](server.ts), [match storage](server/matchStore.ts) and [account handling](server/auth.ts) |
+| Recorded decisions | [Action identities](engine/choices.ts), [timing history](engine/replay.ts) and [save verification](server/recording.ts) |
+| Board interactions | [Table](ui/table/Table.tsx), [controls](ui/table/useTableControls.ts) and [card routing](ui/table/board.ts) |
+| Campaign | [Story](story/index.ts), [lessons](story/lessons.ts) and [scene UI](ui/campaign) |
+| Styles | [Stylesheet order](ui/style.css) and component styles alongside the UI |
+
+Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The server suite uses disposable PostgreSQL schemas. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.
+
+Replay schema 2 stores the chosen action and automatic timing decisions in `steps.key`. The compressed `steps.frame` holds the recorded views and a private list of action IDs for the pending menu. The server verifies the last board on restart. After an engine change it checks every board on the active branch, including hidden cards and deck order. Every pending button must still map to exactly one legal play. A compatible match adopts the current engine fingerprint when its next move or rewind commits. No database migration is needed.
+
+## Rules and content
+
+The independent TypeScript [engine](engine.ts) runs a coroutine for each active match. [Card programs](engine/api.ts) implement costs, queries, effects, modifiers and triggers. The [registry](registry.ts) maps canonical card IDs to modules. Suspensions yield ordered legal actions. An HMAC-based stream produces reproducible random choices and opaque handles. On recovery the server replays the active path of inputs and compares the board to its stored frame. Undo forks the input history. PostgreSQL transactions bind revisions, branches and duplicate command receipts to the seat. React renders cards and controls. CSS and the Web Animations API animate card movement, runs and scoring. Rules never wait for animation.
+
+The [build manifest](public/manifest.json) identifies the release, deck IDs, card IDs and ruling references. The build checks registration, art, decklists and that each ruling has a passing named test or an explicit exclusion. Data and legality use the [bundled NSG snapshot](../library/nsg/README.md) of November 16, 2026 and Comprehensive Rules 26.03. There are 606 NSG designs and seven reprints of earlier designs. No legacy-only card pool is required. Uprising booster entries are counted once. Open NSG is an unbanned house format.
+
+| Content | Count |
+| --- | ---: |
+| Canonical card definitions with modules | 613 |
+| System Gateway / Elevation / Vantage Point | 77 / 82 / 66 |
+| Other NSG expansions | 388 |
+| Local NetrunnerDB ruling records shown in the inspector | 864 |
+| Distinct ruling records referenced by passing tests | 859 |
+| Records concerning etiquette, art or flavor text | 5 |
+| Prebuilt legal lists | 23 |
+| Story chapters / choice paths / epilogue variants | 10 / 32 / 16 |
+
+**This is a playable beta.** Having a module for every card does not establish conformance with every interaction. Four identities have no in-game ability and use deck or game setup rules. Remaining risks include simultaneous triggers and replacement effects, nesting and changes of position during runs, trigger ownership, attachment movement, and deductions from skipped priority windows. Fast play is intentionally selective. The bots plan around their own lists. Architect also uses an offline model, trained on simulated games, to estimate whether a remote contains an agenda. [AI results](AI.md) compare strategies, difficulties and unfamiliar decks. Unfamiliar combinations can produce poor recommendations. See [campaign and card notes](story/RULES.md) and [acceptance results](CHECKS.md).
+
+Card text, illustrations, frames and proper names remain the property of their respective owners. See the [asset provenance](../library/art/README.md). The local card library does not grant redistribution rights. Campaign illustrations were generated for this project. Barlow font licenses are in `public`. Dependency notices are in the [toolchain](../toolchain/NOTICES.md).
+

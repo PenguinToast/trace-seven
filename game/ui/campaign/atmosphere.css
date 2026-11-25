@@ -1,0 +1,155 @@
+.atmosphere {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.atmosphere > div {
+  position: absolute;
+}
+.atmosphere svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.celLamp {
+  animation: cel-lamp ease-in-out infinite;
+}
+.celLamp.red {
+  background: radial-gradient(ellipse closest-side, #fff9be, #ff5546a0 20%, #fc293748 49%, transparent);
+}
+.celLamp.amber {
+  background: radial-gradient(ellipse closest-side, #ffffa781, #ffcb5627 58%, transparent);
+}
+.celLamp.blue {
+  background: radial-gradient(ellipse closest-side, #c6ffffae, #11cde262 25%, transparent);
+}
+.celLamp.storm {
+  animation-name: cel-storm;
+  background: radial-gradient(ellipse closest-side, #defdeb99, #95f1db4a 38%, transparent);
+}
+@keyframes cel-lamp {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  44%,
+  53% {
+    opacity: 0.92;
+  }
+}
+@keyframes cel-storm {
+  0%,
+  28%,
+  41%,
+  100% {
+    opacity: 0;
+  }
+  31% {
+    opacity: 0.82;
+  }
+  36% {
+    opacity: 0.21;
+  }
+}
+
+.celScope {
+  overflow: hidden;
+  color: #34faff;
+  background: linear-gradient(transparent, #001d2d 10%, #03435a 50%, #001d2d 90%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7% 93%, transparent);
+}
+.celScope.ice {
+  background: linear-gradient(transparent, #011824 7%, #05445b 50%, #011824 92%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 12% 88%, transparent);
+}
+.celScope.pulse {
+  background: linear-gradient(transparent, #071d25 18% 82%, transparent);
+  color: #45ffa0;
+}
+.celSweep {
+  width: 200%;
+  height: 100%;
+  animation:
+    cel-sweep 2.8s linear infinite,
+    cel-voice 4.3s ease-in-out infinite;
+}
+.celScope.ice .celSweep {
+  animation-duration: 3.8s, 7.2s;
+}
+.celScope.pulse .celSweep {
+  animation: cel-sweep 2.7s linear infinite;
+}
+@keyframes cel-sweep {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes cel-voice {
+  0%,
+  12%,
+  100% {
+    scale: 1 0.66;
+  }
+  27%,
+  73% {
+    scale: 1 0.96;
+  }
+  43%,
+  57% {
+    scale: 1 0.37;
+  }
+  83% {
+    scale: 1 0.56;
+  }
+}
+.celHeadlight {
+  background: radial-gradient(closest-side, #ffffdf, #ffe5b5 24%, #ffe5b595 35%, transparent);
+  animation: cel-headlight linear infinite;
+}
+@keyframes cel-headlight {
+  0% {
+    transform: translate(0, 0);
+    opacity: 0;
+  }
+  12%,
+  80% {
+    opacity: 0.9;
+  }
+  100% {
+    transform: translate(var(--dx), var(--dy));
+    opacity: 0;
+  }
+}
+.celRain {
+  overflow: hidden;
+  mask-image: radial-gradient(ellipse closest-side, #0004 44%, transparent);
+}
+.celRain > div {
+  height: 200%;
+  animation: cel-fall linear infinite;
+}
+@keyframes cel-fall {
+  from {
+    transform: translateY(-50%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.celSteam {
+  transform-origin: center bottom;
+  animation: cel-steam 4.8s ease-out infinite;
+}
+@keyframes cel-steam {
+  0% {
+    opacity: 0;
+    transform: scale(0.42) rotate(-8deg);
+  }
+  40% {
+    opacity: 0.48;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-32%) scale(1.25) rotate(17deg);
+  }
+}

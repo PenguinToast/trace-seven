@@ -1,0 +1,224 @@
+import { useMemo, type CSSProperties } from 'react'
+import { Icon } from '../shared.tsx'
+import { capitalize, here } from './presentation.ts'
+import { BoardCard } from './BoardCard.tsx'
+import type { BoardControls } from './useTableControls.ts'
+
+// The two-player mat, read from the Corp seat. Keep engine and replay order intact.
+const centrals: Record<string, { position: number; icon: string; zone: string }> = {
+  archives: { position: 0, icon: 'archive', zone: 'Discard' },
+  rd: { position: 1, icon: 'deck', zone: 'Deck' },
+  hq: { position: 2, icon: 'corp', zone: 'Hand' },
+}
+
+function Servers({ controls }: { controls: BoardControls }) {
+  const {
+    v, menu, siteRow, target, drag, guide, guidedPile, zone,
+    control, pressed, inspect, setTarget, setDrag,
+  } = controls
+  const side = v.side
+  const sites = useMemo(() => {
+    const row = [...v.servers].sort(
+      (a, b) => (centrals[a.id]?.position ?? 3) - (centrals[b.id]?.position ?? 3),
+    )
+    return side === 'corp' ? row : row.reverse()
+  }, [v.servers, side])
+  const newRemote = menu.targets.get('new')
+  return (
+    <div className="serverrow" ref={siteRow}>
+      <div className="sites" style={{ '--count': v.servers.length + Number(!!newRemote) } as CSSProperties}>
+        {sites.map((s) => {
+          const missionTarget = v.mission?.targets.includes(s.id)
+          const dest = menu.targets.get(s.id)
+          const archives = s.id === 'archives'
+          const available = archives && !dest && menu.piles.corp.size > 0
+          const central = centrals[s.id]
+          const publicZone = s.id === 'hq' ? v.corp.hand : archives ? v.corp.discard : undefined
+          const inspectSite = () =>
+            inspect({
+              title: s.label,
+              faces: [...s.root, ...s.ice, ...(publicZone || [])],
+              discard: archives ? 'corp' : undefined,
+            })
+          const armed = dest && dest.kind !== 'run'
+          const verb =
+            dest?.kind === 'run'
+              ? 'Run'
+              : dest?.replaces?.length
+              ? 'Replace'
+              : dest?.kind === 'play' || dest?.installCost != null
+              ? 'Install'
+              : 'Select'
+          return (
+            <section
+              key={s.id}
+              data-site={s.id}
+              data-objective={missionTarget || undefined}
+              className={
+                'site ' +
+                (v.run?.server === s.id ? 'invasion ' : '') +
+                (dest ? 'reachable ' : '') +
+                (available ? 'pileReady ' : '') +
+                (armed ? 'target ' : '') +
+                (target === s.id || guide?.server === s.id ? 'aimed' : '')
+              }
+              onPointerEnter={() => {
+                if (dest) setTarget(s.id)
+              }}
+              onPointerLeave={() => setTarget('')}
+              onFocus={() => {
+                if (dest) setTarget(s.id)
+              }}
+              onBlur={() => setTarget('')}
+              onDragOver={(e) => {
+                if (drag && drag === dest?.card) {
+                  e.preventDefault()
+                  setTarget(s.id)
+                }
+              }}
+              onDrop={(e) => {
+                if (drag && drag === dest?.card) {
+                  e.preventDefault()
+                  setDrag('')
+                  pressed(dest.key)
+                }
+              }}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (e.detail > 1) return
+                if (dest && !e.shiftKey) pressed(dest.key)
+                else inspectSite()
+              }}
+            >
+              {dest && (
+                <span aria-hidden="true" className="siteVerb">
+                  {verb}
+                  {dest.installCost != null && !dest.label.includes(' · ') && ' · ' + dest.installCost + '₡'}
+                  {dest.label.includes(' · ') &&
+                    ' · ' + dest.label.split(' · ').slice(1).join(' · ').replace(' cr', '₡')}
+                </span>
+              )}
+              <button
+                className="bare sitename"
+                {...control(dest)}
+                data-discard={archives && !dest ? 'corp' : undefined}
+                aria-haspopup={!dest ? 'dialog' : undefined}
+                {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
+                aria-label={
+                  dest
+                    ? (dest.kind === 'choice' ? 'Select ' : '') + dest.label
+                    : available
+                    ? 'Open Archives, ' + menu.piles.corp.size + ' available'
+                    : 'Inspect ' + s.label
+                }
+                aria-description={missionTarget ? 'Mission objective' : undefined}
+              >
+                <span>
+                  {s.marked && <b title="Runner mark">◎ </b>}
+                  {s.label}
+                </span>
+                <small>{s.id === 'rd' ? v.corp.deck : (publicZone ?? s.root).length}</small>
+              </button>
+              {available && <span className="discardCue">{v.phase === 'choice' ? 'Choose' : 'Plays'} ↗</span>}
+              <div className="roots">
+                {s.root.length ? (
+                  s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} />)
+                ) : (
+                  <button className="bare node" tabIndex={-1} aria-label={s.label}>
+                    <span>
+                      <Icon name={central?.icon ?? 'lobby'} />
+                    </span>
+                    <small>{central?.zone ?? 'Empty'}</small>
+                  </button>
+                )}
+              </div>
+              <div className="icebank">
+                {s.ice.length ? (
+                  s.ice.map((f) => (
+                    <div key={f.uid}><BoardCard face={f} controls={controls} destination={dest} /></div>
+                  ))
+                ) : (
+                  <small>◇ No ice</small>
+                )}
+              </div>
+            </section>
+          )
+        })}
+        {newRemote && (
+          <button
+            className={'site target addSite ' + (target === 'new' ? 'aimed' : '')}
+            data-site="new"
+            {...control(newRemote)}
+            aria-label={newRemote.label}
+            {...here(guide?.server === 'new')}
+            onPointerEnter={() => setTarget('new')}
+            onPointerLeave={() => setTarget('')}
+            onClick={() => pressed(newRemote.key)}
+            onDragOver={(e) => {
+              if (drag && drag === newRemote.card) {
+                e.preventDefault()
+                setTarget('new')
+              }
+            }}
+            onDrop={(e) => {
+              if (drag && drag === newRemote.card) {
+                e.preventDefault()
+                setDrag('')
+                pressed(newRemote.key)
+              }
+            }}
+          >
+            <strong>＋</strong> New remote
+            {newRemote.label.includes(' · ') && (
+              <small>{newRemote.label.split(' · ').at(-1)!.replace(' cr', '₡')}</small>
+            )}
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+type Props = { controls: BoardControls; covered: boolean; stage: string }
+
+export function Arena({ controls, covered, stage }: Props) {
+  const { v, drag, actions, setDrag, pressed } = controls
+  const side = v.side
+  const our = v[side]
+  const corp = <Servers controls={controls} />
+  const rig = (
+    <div
+      className={drag && side === 'runner' ? 'rig drops' : 'rig'}
+      onDragOver={(e) => {
+        if (drag && side === 'runner') e.preventDefault()
+      }}
+      onDrop={(e) => {
+        e.preventDefault()
+        const options = v.actions.filter((a) => a.card === drag && a.kind === 'play' && !a.server)
+        setDrag('')
+        if (options.length === 1 && actions.includes(options[0]) && side === 'runner') pressed(options[0].key)
+      }}
+    >
+      {v.rig.length ? (
+        <div>{v.rig.map((f) => <BoardCard key={f.uid} face={f} controls={controls} />)}</div>
+      ) : (
+        <small>—　Runner rig　—</small>
+      )}
+    </div>
+  )
+  return (
+    <main className="arena" inert={covered}>
+      {side === 'runner' ? corp : rig}
+      <div className={'divider ' + v.active}>
+        <small className={v.run ? 'runphase' : ''}>
+          {v.run ? '⚡ Run' : capitalize(v.active) + ' turn'}
+          {v.phase !== 'action' && '　/　' + stage}
+        </small>
+      </div>
+      {side === 'runner' ? rig : corp}
+      <div className="hand">
+        <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} />)}</div>
+      </div>
+    </main>
+  )
+}

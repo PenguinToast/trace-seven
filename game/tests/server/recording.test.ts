@@ -1,0 +1,105 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { deflateSync, inflateSync } from 'node:zlib'
+import { decks } from '../../catalog.ts'
+import type { Frame } from '../../types.ts'
+import { localServer, session } from './testServer.ts'
+
+const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
+
+test('Semantic saves survive menu edits, including buttons still open on the old board', async (t) => {
+  const { peer, db, restart } = await localServer(t)
+  let corp = await peer('a'), runner = await peer('b')
+  const room = await corp.send('room', { format: 'starter', side: 'corp', private: true })
+  await runner.send('join', { room, side: 'runner' })
+  for (const [seat, deck] of [[corp, 'starter-corp'], [runner, 'starter-runner']] as const) {
+    await seat.send('deck', { room, deck: decks[deck] })
+    await seat.send('ready', { room, ready: true })
+  }
+  const { match } = await corp.send('inspect', { room })
+  const { watch, move, stamp } = session(match)
+  await move(corp, 'keep')
+  const original = (await watch(runner)).view.runner.hand
+  const record = async () => JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data)
+  const stored = await record()
+  stored.version = 'earlier-engine'
+  await db.query('UPDATE matches SET data=$2 WHERE id=$1', [match, JSON.stringify(stored)])
+
+  // Simulate an older UI that numbered Mulligan before Keep, both on
+  // the already played Corp decision and on the still pending Runner one.
+  let oldKeep = ''
+  for (const row of (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [match])).rows) {
+    const { frame, menu }: { frame: Frame; menu: string[] } = JSON.parse(inflateSync(row.frame).toString())
+    const key = row.key && JSON.stringify({ ...JSON.parse(row.key), key: oldKeep })
+    const v = frame[frame.corp.decision]
+    oldKeep = v.actions.find((a) => a.kind === 'mulligan')!.key
+    assert.equal(menu.length, 2)
+    menu.reverse()
+    for (const view of [v, frame.omni!]) {
+      const keys = view.actions.map((a) => a.key)
+      view.actions.reverse().forEach((a, i) => {
+        a.key = keys[i]
+        a.label = 'Earlier wording: ' + a.kind
+      })
+      view.prompt = 'Earlier prompt'
+      view.log.push('Earlier text')
+      view.servers[0].label = 'Earlier name'
+    }
+    await db.query('UPDATE steps SET frame=$3,key=$4 WHERE id=$1 AND rev=$2', [
+      match, row.rev, deflateSync(JSON.stringify({ frame, menu })), key,
+    ])
+  }
+  await restart()
+  runner = await peer('b')
+  const pending = await watch(runner)
+  assert.equal(pending.view.actions.find((a) => a.kind === 'keep')!.key, oldKeep)
+  assert.equal((await record()).version, stored.version)
+  // Without the semantic input, the same raw key would now take a mulligan.
+  // Never guess what that button meant.
+  const past = (await db.query('SELECT key FROM steps WHERE id=$1 AND rev=1', [match])).rows[0].key
+  await db.query('UPDATE steps SET key=$2 WHERE id=$1 AND rev=1', [match, JSON.parse(past).key])
+  await assert.rejects(move(runner, 'keep'), /earlier rules/)
+  assert.deepEqual(await record(), stored)
+  await db.query('UPDATE steps SET key=$2 WHERE id=$1 AND rev=1', [match, past])
+  await runner.send('move', { ...stamp(pending), key: oldKeep })
+  assert.deepEqual((await watch(runner)).view.runner.hand, original)
+  assert.notEqual((await record()).version, stored.version)
+  await restart()
+  corp = await peer('a')
+  await move(corp, 'concede')
+  const replay = await corp.send('replay', { match, perspective: 'corp' })
+  assert.deepEqual(replay.decisions.slice(1, 3), ['corp · Earlier wording: keep', 'runner decision'])
+  assert.ok(!JSON.stringify(replay).includes('"menu":'))
+  assert.ok(!JSON.stringify(replay).includes('"input":'))
+})
+
+test('A divergent intermediate decision cannot be hidden by a matching final board', async (t) => {
+  const { peer, db, restart } = await localServer(t)
+  let corp = await peer('a')
+  const match = await corp.send('solo', solo)
+  const { move, watch, history, stamp } = session(match)
+  await move(corp, 'hold')
+  await move(corp, 'hold')
+  const state = await watch(corp)
+
+  // Both pairs of real commands leave the same board after the second
+  // toggle. Their first frames differ. Only the active branch must agree.
+  const alternate = await corp.send('solo', solo)
+  await session(alternate).move(corp, 'funding')
+  await session(alternate).move(corp, 'funding')
+  await db.query('UPDATE steps s SET key=a.key FROM steps a WHERE s.id=$1 AND a.id=$2 AND s.rev=a.rev', [match, alternate])
+  const record = async () => JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data)
+  const stored = await record()
+  stored.version = 'earlier-engine'
+  await db.query('UPDATE matches SET data=$2 WHERE id=$1', [match, JSON.stringify(stored)])
+  await restart()
+  corp = await peer('a')
+  await assert.rejects(move(corp, 'keep'), /earlier rules.*Start a new match/)
+  assert.deepEqual(await record(), stored)
+  assert.deepEqual(await watch(corp), state)
+  assert.equal((await history(corp)).length, 2)
+  await corp.send('rewind', { ...stamp(state), to: 0 })
+  assert.equal((await watch(corp)).brief.branch, 1)
+  assert.equal((await history(corp)).length, 0)
+  await move(corp, 'keep')
+})

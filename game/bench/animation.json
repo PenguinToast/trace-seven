@@ -1,0 +1,646 @@
+{
+  "Original": [
+    {
+      "trial": 0,
+      "stage": "open",
+      "count": 155,
+      "median": 8.4,
+      "p95": 16.8,
+      "max": 200.1,
+      "over50": 1,
+      "tasks": [
+        84,
+        121
+      ]
+    },
+    {
+      "trial": 0,
+      "stage": "inspect",
+      "count": 45,
+      "median": 8.4,
+      "p95": 16.7,
+      "max": 17.1,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 0,
+      "stage": "run",
+      "count": 100,
+      "median": 16.45,
+      "p95": 58.3,
+      "max": 1216.7,
+      "over50": 8,
+      "tasks": [
+        1214,
+        80,
+        51,
+        218
+      ]
+    },
+    {
+      "trial": 1,
+      "stage": "open",
+      "count": 169,
+      "median": 8.5,
+      "p95": 16.8,
+      "max": 116.6,
+      "over50": 1,
+      "tasks": [
+        61,
+        51
+      ]
+    },
+    {
+      "trial": 1,
+      "stage": "inspect",
+      "count": 90,
+      "median": 8.55,
+      "p95": 17.5,
+      "max": 224.9,
+      "over50": 1,
+      "tasks": [
+        229
+      ]
+    },
+    {
+      "trial": 1,
+      "stage": "run",
+      "count": 144,
+      "median": 8.8,
+      "p95": 17.2,
+      "max": 208.9,
+      "over50": 1,
+      "tasks": [
+        202
+      ]
+    },
+    {
+      "trial": 2,
+      "stage": "open",
+      "count": 167,
+      "median": 8.4,
+      "p95": 17.2,
+      "max": 124.1,
+      "over50": 1,
+      "tasks": [
+        64,
+        51
+      ]
+    },
+    {
+      "trial": 2,
+      "stage": "inspect",
+      "count": 92,
+      "median": 8.4,
+      "p95": 17.6,
+      "max": 183.4,
+      "over50": 2,
+      "tasks": [
+        233
+      ]
+    },
+    {
+      "trial": 2,
+      "stage": "run",
+      "count": 134,
+      "median": 8.8,
+      "p95": 25,
+      "max": 208.9,
+      "over50": 1,
+      "tasks": [
+        204
+      ]
+    },
+    {
+      "trial": 3,
+      "stage": "open",
+      "count": 163,
+      "median": 8.5,
+      "p95": 17,
+      "max": 125.4,
+      "over50": 1,
+      "tasks": [
+        65,
+        52
+      ]
+    },
+    {
+      "trial": 3,
+      "stage": "inspect",
+      "count": 85,
+      "median": 8.5,
+      "p95": 16.9,
+      "max": 250,
+      "over50": 1,
+      "tasks": [
+        246
+      ]
+    },
+    {
+      "trial": 3,
+      "stage": "run",
+      "count": 139,
+      "median": 8.8,
+      "p95": 17.5,
+      "max": 208.2,
+      "over50": 1,
+      "tasks": [
+        205
+      ]
+    },
+    {
+      "trial": 4,
+      "stage": "open",
+      "count": 162,
+      "median": 8.4,
+      "p95": 17.1,
+      "max": 125.1,
+      "over50": 1,
+      "tasks": [
+        68,
+        51
+      ]
+    },
+    {
+      "trial": 4,
+      "stage": "inspect",
+      "count": 92,
+      "median": 8.4,
+      "p95": 17.4,
+      "max": 191.6,
+      "over50": 2,
+      "tasks": [
+        237
+      ]
+    },
+    {
+      "trial": 4,
+      "stage": "run",
+      "count": 142,
+      "median": 8.55,
+      "p95": 17.1,
+      "max": 208.3,
+      "over50": 1,
+      "tasks": [
+        205
+      ]
+    }
+  ],
+  "Original with WebGL disabled": [
+    {
+      "trial": 0,
+      "stage": "open",
+      "count": 192,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 25.1,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 0,
+      "stage": "inspect",
+      "count": 144,
+      "median": 8.3,
+      "p95": 9.2,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 0,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.1,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "open",
+      "count": 194,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 24.8,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "inspect",
+      "count": 143,
+      "median": 8.3,
+      "p95": 9,
+      "max": 9.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.1,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "open",
+      "count": 188,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 33.6,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "inspect",
+      "count": 143,
+      "median": 8.3,
+      "p95": 9.1,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "run",
+      "count": 210,
+      "median": 8.3,
+      "p95": 9.1,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "open",
+      "count": 192,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 25.8,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "inspect",
+      "count": 143,
+      "median": 8.3,
+      "p95": 8.9,
+      "max": 9.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.1,
+      "max": 9.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "open",
+      "count": 189,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 32.5,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "inspect",
+      "count": 144,
+      "median": 8.3,
+      "p95": 9.1,
+      "max": 9.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.2,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    }
+  ],
+  "Current": [
+    {
+      "trial": 0,
+      "stage": "open",
+      "count": 194,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 16.8,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 0,
+      "stage": "inspect",
+      "count": 143,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 0,
+      "stage": "run",
+      "count": 210,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "open",
+      "count": 196,
+      "median": 8.3,
+      "p95": 9.2,
+      "max": 16.7,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "inspect",
+      "count": 144,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "open",
+      "count": 196,
+      "median": 8.3,
+      "p95": 8.9,
+      "max": 16.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "inspect",
+      "count": 144,
+      "median": 8.3,
+      "p95": 9,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 9.5,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "open",
+      "count": 197,
+      "median": 8.3,
+      "p95": 9.2,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "inspect",
+      "count": 143,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 9.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "run",
+      "count": 210,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "open",
+      "count": 197,
+      "median": 8.3,
+      "p95": 9,
+      "max": 16,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "inspect",
+      "count": 143,
+      "median": 8.3,
+      "p95": 9.2,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.3,
+      "max": 9.4,
+      "over50": 0,
+      "tasks": []
+    }
+  ],
+  "Deck-aware AI": [
+    {
+      "trial": 0,
+      "stage": "open",
+      "count": 199,
+      "median": 8.3,
+      "p95": 9.9,
+      "max": 15.8,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 0,
+      "stage": "inspect",
+      "count": 145,
+      "median": 8.3,
+      "p95": 9.6,
+      "max": 10.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 0,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.9,
+      "max": 10.2,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "open",
+      "count": 194,
+      "median": 8.3,
+      "p95": 10.1,
+      "max": 10.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "inspect",
+      "count": 143,
+      "median": 8.3,
+      "p95": 9.8,
+      "max": 10.2,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 1,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 9.9,
+      "max": 10.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "open",
+      "count": 194,
+      "median": 8.3,
+      "p95": 10,
+      "max": 10.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "inspect",
+      "count": 144,
+      "median": 8.3,
+      "p95": 9.8,
+      "max": 10.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 2,
+      "stage": "run",
+      "count": 210,
+      "median": 8.3,
+      "p95": 10.2,
+      "max": 10.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "open",
+      "count": 194,
+      "median": 8.3,
+      "p95": 9.9,
+      "max": 10.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "inspect",
+      "count": 145,
+      "median": 8.3,
+      "p95": 9.5,
+      "max": 10.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 3,
+      "stage": "run",
+      "count": 209,
+      "median": 8.3,
+      "p95": 10,
+      "max": 10.4,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "open",
+      "count": 196,
+      "median": 8.3,
+      "p95": 10,
+      "max": 16.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "inspect",
+      "count": 144,
+      "median": 8.3,
+      "p95": 9.9,
+      "max": 10.3,
+      "over50": 0,
+      "tasks": []
+    },
+    {
+      "trial": 4,
+      "stage": "run",
+      "count": 210,
+      "median": 8.3,
+      "p95": 10,
+      "max": 10.4,
+      "over50": 0,
+      "tasks": []
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+/** Hints and bots rank legal plays from a human seat's view of the board. */
+import type { Action, View } from './types.ts'
+import { context, observeDecision, rememberAction, type Difficulty, type Memory } from './ai/context.ts'
+import { corpStyle } from './ai/decks.ts'
+import { rank } from './ai/policy.ts'
+
+export type { Context, Difficulty, Memory } from './ai/context.ts'
+export { price } from './ai/encounters.ts'
+
+/** A hint has no access to the bot's memory and cannot modify it. */
+export function recommend(view: View): { action: Action; reason: string } | undefined {
+  const memory = view.side === 'corp' ? { corpStyle: corpStyle(view) } : {}
+  return rank(context(view, 'hard', memory))
+}
+
+/** The caller persists this seat's memory with the match and restores it on rewind. */
+export function choose(view: View, difficulty: Difficulty, memory: Memory): string {
+  const x = observeDecision(view, difficulty, memory)
+  const selected = rank(x)
+  if (!selected) throw Error('No legal decision for this seat')
+  rememberAction(x, selected.action)
+  return selected.action.key
+}

@@ -1,0 +1,283 @@
+import type { Card } from '../catalog.ts'
+import type { Side, Action, View } from '../types.ts'
+import type { Stop } from './timing.ts'
+export type Piece = {
+  uid: string
+  id: string
+  card: Card
+  owner: Side
+  zone: string
+  server?: string
+  host?: Piece
+  rezzed: boolean
+  faceup: boolean
+  counters: Record<string, number>
+  installed: number
+  marks: Record<string, number>
+}
+export type PlayerState = {
+  identity: Piece
+  hand: Piece[]
+  deck: Piece[]
+  discard: Piece[]
+  scored: Piece[]
+  other: Piece[]
+  credits: number
+  clicks: number
+  tags: number
+  badPub: number
+  core: number
+  points: number
+  extraPoints: number
+}
+export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
+export type Run = {
+  deferred?: Piece[]
+  server: string
+  phase: string
+  position: number
+  ice?: Piece
+  subs: { label: string; broken: boolean; fired: boolean; by?: Piece; native?: boolean; effect: Effect }[]
+  successful: boolean
+  ended: boolean
+  accessed: number
+  stolen: number
+  extra: number
+  credits: number
+  boosts: Record<string, number>
+  flags: Record<string, number>
+  source?: Piece
+}
+export type Flow<T = void> = Generator<Decision, T, number>
+export type Decision = {
+  side: Side
+  options: Option[]
+  prompt?: string
+  focus?: Piece
+  pickProgress?: View['pickProgress']
+  phase: string
+  window?: import('./timing.ts').Stop
+}
+// Server-only reference to the exact copy that offered a paid ability.
+export const sourcePiece = Symbol('sourcePiece')
+// Private rule identity, stripped alongside sourcePiece during projection.
+export const choiceValue = Symbol('choiceValue')
+// Plain strings are domain values such as card types or ice subtypes.
+// Human-readable menu text travels separately from the stable rule value.
+export type RuleChoice = string | { value: string | number; label: string }
+export type Option = Omit<Action, 'key'> & {
+  exec?: () => Flow
+  [sourcePiece]?: Piece
+  [choiceValue]?: string | number
+}
+export function abilityMode(mode: string, offer: NonNullable<Definition['abilities']>): typeof offer {
+  return (...args) =>
+    offer(...args).map((a) => ({
+      ...a,
+      [choiceValue]: a[choiceValue] === undefined ? mode : mode + '/' + a[choiceValue],
+    }))
+}
+export type SmartContext = {
+  game: Game
+  source: Piece
+  option: Option
+  window: Stop
+}
+export type PickDetails = {
+  installDiscount?: number
+  server?: string
+  progress?: View['pickProgress']
+}
+// A revealed copy keeps its UID private so the seat can't track a later
+// facedown install. Name-a-card menus use catalogue IDs instead.
+export function* choosePrints(
+  side: Side,
+  prompt: string,
+  prints: (Card | Piece)[],
+  focus?: Piece,
+  alternative?: string,
+): Flow<number> {
+  const options: Option[] = prints.map((print) => {
+    const { id, title } = 'uid' in print ? print.card : print
+    return { kind: 'choice', label: title, id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
+  })
+  if (alternative) options.push({ kind: 'choice', label: alternative, [choiceValue]: 'decline' })
+  return yield { side, phase: 'choice', prompt, focus, options }
+}
+export type Effect = (g: Game, p: Piece, target?: Piece) => Flow
+export type Value = (g: Game, p: Piece, target?: Piece) => number
+export type Definition = {
+  // Only consulted for legal plays. A false result never removes the play.
+  smartStop?: (ctx: SmartContext) => boolean
+  onSmartPass?: (ctx: SmartContext) => void
+  usesAdvancementsAtTurnStart?: boolean
+  // Does this breaker have an interface available against this ice?
+  pumpTarget?: (g: Game, source: Piece, ice: Piece) => boolean
+  // Other reasons to highlight a boost in an already open private menu.
+  pumpBenefit?: (g: Game, source: Piece, ice?: Piece) => boolean
+  paidPrevention?: boolean
+  recurring?: number
+  removeOnUninstall?: boolean
+  suppressHost?: boolean
+  suppressHosted?: boolean
+  noHost?: boolean
+  iceSlot?: string
+  printedSubs?: Definition['subs']
+  discardTriggers?: string[]
+  location?: (server: string) => boolean
+  hostDiscount?: (g: Game, p: Piece, target: Piece) => number
+  runCost?: (g: Game, p: Piece, server: string) => number
+  runClicks?: (g: Game, p: Piece, server: string) => number
+  variableCost?: (g: Game, p: Piece, modifier: number) => Flow<number>
+  payExtra?: Effect
+  creditFor?: (g: Game, p: Piece, purpose: string, target?: Piece) => boolean
+  empty?: Effect
+  play?: Effect
+  canPlay?: (g: Game, p: Piece) => boolean
+  install?: Effect
+  rez?: Effect
+  stolenActive?: boolean
+  faceup?: boolean
+  requirement?: Value
+  stealFee?: Value
+  stealLabel?: string
+  canSteal?: (g: Game, p: Piece) => boolean
+  canScore?: (g: Game, p: Piece) => boolean
+  beforeSteal?: Effect
+  beforeScore?: Effect
+  addedToScore?: (g: Game, p: Piece, side: Side, origin: string) => void
+  score?: Effect
+  steal?: Effect
+  access?: Effect
+  trash?: Effect
+  encounter?: Effect
+  subs?: Effect[] | ((g: Game, p: Piece) => { label: string; effect: Effect }[])
+  on?: Record<string, Effect>
+  mod?: Record<string, Value>
+  discountPerProgram?: (program: Piece) => number
+  cost?: Value
+  strength?: Value
+  advanceable?: boolean
+  hostIce?: boolean
+  maxPrintedBreak?: Value
+  maxBreak?: Value
+  iceBreakCost?: number
+  breaker?: {
+    type: string
+    pumpCost: number | Value
+    pump: number | Value
+    breakCost: number | Value
+    breaks: number | Value
+    onBreak?: Effect
+  }
+  rezDiscount?: Value
+  payRez?: (g: Game, p: Piece, normalCost: number) => Flow<number>
+  canRez?: (g: Game, p: Piece) => boolean
+  when?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
+  nonTrashAccess?: boolean
+  oncePerTrash?: boolean
+  accessAbilities?: (g: Game, p: Piece, target: Piece) => Option[]
+  discardAbilities?: (g: Game, p: Piece) => Option[]
+  handAbilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
+  abilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
+}
+export interface Game {
+  corp: PlayerState
+  runner: PlayerState
+  active: Side
+  turn: number
+  serial: number
+  flags: Record<string, number>
+  run?: Run
+  servers: Site[]
+  rig: Piece[]
+  breakLimit(ice: Piece, source: Piece): number
+  removeTags(n: number): Flow
+  badPublicity(n: number): Flow
+  finish(side: Side, reason: string): never
+  memory(): number
+  maxMemory(): number
+  destinations(p: Piece): { id: string; label: string }[]
+  runFee(server: string): number
+  mod(key: string, target?: Piece, side?: Side): number
+  subtype(p: Piece, type: string): boolean
+  hosted(host: Piece): Piece[]
+  host(host: Piece, p: Piece, faceup?: boolean): void
+  installed(side: Side): Piece[]
+  activeCards(side?: Side): Piece[]
+  strength(p: Piece): number
+  boost(p: Piece, n: number): void
+  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece): Flow<number>
+  pick(
+    side: Side,
+    msg: string,
+    options: Piece[],
+    optional?: boolean,
+    focus?: Piece,
+    details?: PickDetails,
+  ): Flow<Piece | undefined>
+  installDestination(
+    p: Piece,
+    msg: string,
+    sites: { id: string; label: string }[],
+    discount?: number,
+    split?: boolean,
+  ): Flow<string>
+  yes(side: Side, msg: string, focus?: Piece): Flow<boolean>
+  revealCards(side: Side, pieces: Piece[]): void
+  log(text: string, side?: Side): void
+  drawTogether(): Flow
+  draw(side: Side, n: number): Flow
+  gain(side: Side, n: number): void
+  money(side: Side, purpose?: string, target?: Piece): number
+  fund(side: Side, n: number, purpose?: string, target?: Piece): Flow
+  damage(n: number, type: 'net' | 'meat' | 'core', source: Piece, cost?: boolean): Flow<Piece[]>
+  tag(n: number, asCost?: boolean): Flow
+  uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): Flow
+  trash(p: Piece, faceup?: boolean): Flow
+  move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): void
+  trashMany(cards: Piece[], actor?: Side | 'game', faceup?: boolean): Flow
+  shuffle(side: Side): void
+  random(n: number): number
+  install(p: Piece, server?: string, discount?: number, position?: number): Flow
+  installAndRez(p: Piece, totalDiscount: number): Flow
+  canInstall(p: Piece, discount?: number): boolean
+  rez(p: Piece, discount?: number): Flow
+  rezFreeGroup(group: Piece[]): Flow
+  score(p: Piece): Flow
+  canScore(p: Piece): boolean
+  access(p: Piece): Flow
+  breach(server: string): Flow
+  encounterIce(p: Piece): Flow
+  fireSub(ice: Piece, sub: { label: string; effect: Effect; native?: boolean }): Flow
+  play(p: Piece, removeAfter?: boolean): Flow
+  canPlay(p: Piece): boolean
+  playCost(p: Piece): number
+  subs(ice: Piece): { label: string; effect: Effect }[]
+  makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
+  jackOut(): Flow
+  endRun(): void
+  breakSubs(p: Piece, n: number, all?: boolean): Flow
+  emit(event: string, target?: Piece): Flow
+}
+
+// Populated by registry.ts before any effects run. Keep pack imports acyclic.
+export const registry: Record<string, Definition> = Object.create(null)
+
+// Off-run breaches and end-of-run reactions retain run context for reference,
+// but costs and conditions restricted to "during a run" no longer apply.
+export const duringRun = (g: Game) => !!g.run && !g.run.flags.offRun && g.run.phase !== 'run-end'
+
+// Shared by tools which break without an icebreaker's interface ability.
+export function canBreak(g: Game, p: Piece) {
+  const r = g.run
+  return (
+    r?.phase === 'encounter-ice' &&
+    !!r.ice &&
+    r.subs.some((s) => !s.broken && !s.fired) &&
+    !g.mod('nonBreaker', p) &&
+    !g.mod('preventBreak', r.ice) &&
+    !g.flags['noBreak' + p.uid] &&
+    g.breakLimit(r.ice, p) > 0
+  )
+}

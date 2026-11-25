@@ -1,0 +1,12 @@
+Deck pairs | 90
+Corp | Runner | Corp wins | Runner wins | Games
+easy | easy | 391 | 329 | 720
+easy | medium | 357 | 363 | 720
+easy | hard | 295 | 425 | 720
+medium | easy | 426 | 294 | 720
+medium | medium | 408 | 312 | 720
+medium | hard | 333 | 387 | 720
+hard | easy | 441 | 279 | 720
+hard | medium | 424 | 296 | 720
+hard | hard | 370 | 350 | 720
+{'games': 6480, 'steps': 1670742, 'longest': 994, 'meanAiMs': 0.019580056092443208}

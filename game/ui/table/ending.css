@@ -1,0 +1,87 @@
+.table .overlay .panel {
+  width: min(94%, 590px);
+  margin: 12px auto;
+  padding: clamp(16px, 3vh, 28px) clamp(16px, 3vw, 38px);
+}
+.table .overlay .panel > small {
+  margin: 0 auto 8px;
+}
+.overlay .panel > h1 {
+  margin: 0 0 10px;
+  font-size: clamp(2.1rem, 3.7vw, 3.3rem);
+}
+.endingScore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font: 1.15rem cond;
+}
+.endingScore span {
+  font-size: 0.86rem;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.endingScore b:first-child {
+  color: #ffae7f;
+}
+.endingScore b:last-child {
+  color: #7bf2e1;
+}
+.overlay .ending .decisive {
+  margin: 14px 0;
+  width: 100%;
+  line-height: 1.42;
+  color: #f0f6fb;
+  text-wrap: pretty;
+}
+.overlay .ending button.decisive {
+  display: flex;
+  padding: 12px;
+  gap: 15px;
+  text-align: left;
+  background: linear-gradient(110deg, #223749, #0c1d2d);
+}
+.overlay .ending button.decisive:hover {
+  border-color: var(--c);
+}
+.decisive > span {
+  flex: 1;
+}
+.decisive img {
+  width: clamp(58px, 11vw, 75px);
+  border-radius: 4px;
+  box-shadow: 0 3px 9px #0006;
+}
+.decisive strong {
+  display: block;
+  font-size: 1.35rem;
+  color: var(--c);
+  line-height: 1.12;
+  margin-bottom: 5px;
+}
+.ending dialog {
+  text-align: left;
+}
+.overlay .ending dialog .exit svg {
+  margin: 0;
+}
+.overlay .resolution {
+  padding: 12px 15px;
+  margin: 12px 0;
+}
+.overlay .resolution p {
+  font-size: 1rem;
+}
+.overlay .retryNote {
+  color: var(--dim);
+  margin: 0 auto 10px;
+  font-size: 0.94rem;
+}
+@media (max-width: 480px) {
+  .overlay .ending button.decisive {
+    gap: 10px;
+    padding: 9px;
+  }
+}

@@ -1,0 +1,69 @@
+import type { Chapter } from '../../story/index.ts'
+import { Orders } from '../campaign/mission.tsx'
+
+export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number }) {
+  return (
+    <>
+      <small>Field guide</small>
+      <h2>{chapter?.title || 'How to play'}</h2>
+      {chapter && (
+        <>
+          <b>{chapter.objective}</b>
+          <Orders chapter={chapter} points={goal} />
+          <p>{chapter.lesson}</p>
+        </>
+      )}
+      <h3>Race to {goal} agenda points</h3>
+      <p>
+        The Corp installs agendas facedown in remote servers. Spend a click ◆ and a credit ₡ to advance one.
+        Score it for free when its counters reach the printed requirement. The Runner steals agendas by
+        accessing them during runs.
+      </p>
+      <h3>Start your turn</h3>
+      <p>
+        The Corp draws, then gets three clicks. The Runner gets four. Use clicks for credits, draws, runs and
+        cards. A labeled hand card plays on click. Click an installed card marked ◆ to spend one click on
+        its ability. Use ⓘ, right-click, or Shift-click to inspect. For Corp
+        installs, choose a card and click a highlighted server or drag it there. Rez to turn on a Corp card.
+        Inspect a breaker for strength boosts and individual breaks. Open Match to turn off one-click actions
+        or choose credit sources.
+      </p>
+      <h3>Make a run</h3>
+      <p>
+        HQ gives access to a random card from the Corp hand. R&D gives the top card of the deck. Archives
+        contains discards. Click anywhere on a server marked Run to attack it. Check new remotes for agendas.
+        To defend a server, install ice in front of it. You can pay to rez it when the Runner approaches.
+      </p>
+      <p>
+        When Archives shows Plays, open it to play an eligible discard. The player panels also open
+        Archives and the Runner’s heap without starting a run.
+      </p>
+      <p>
+        The Runner meets the outermost ice first. Match fracters to barriers, decoders to code gates, killers
+        to sentries. Raise the breaker's strength to match the ice before breaking its subroutines. Unbroken
+        subroutines fire in order. Jack out between encounters to retreat.
+      </p>
+      <h3>Protect yourself</h3>
+      <p>
+        Programs take memory (MU). Damage trashes random cards from the Runner’s hand. More damage than cards
+        means the Corp wins. Core damage also reduces maximum hand size. Tags leave resources vulnerable. The
+        Runner wins if the Corp has to draw from empty R&D.
+      </p>
+      <h3>Take your time</h3>
+      <p>
+        Hold (H) requests priority. Timing lets you choose when to pause, including on the other player's
+        turn. L opens the match log. R focuses a server. Arrow keys move between servers or commands. Escape cancels a selection. The
+        player panels open the hand, discard and scored cards. A back arrow leaves the table without
+        conceding.
+      </p>
+      <p>
+        Undo takes back a safe basic action. Rewind returns to an earlier decision in an unfinished match. In
+        multiplayer you can discuss the move in Chat and both players must agree. Set Timing before replaying
+        to catch a skipped window.
+      </p>
+      <a href="/rules" target="_blank">
+        Browse the complete rules ↗
+      </a>
+    </>
+  )
+}

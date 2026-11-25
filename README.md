@@ -1,4 +1,14 @@
-# Offline card-game handoff
+# Netrunner · Second Shift
+
+An unofficial offline implementation of Null Signal Games’ Netrunner with an original rules engine, a campaign, AI opponents and local multiplayer.
+
+Run `./play` here and open [the game](http://127.0.0.1:4310). You need Node 22.13+, npm 10+ and PostgreSQL. Dependency archives, artwork and voice clips are included. Local saves and generated builds are ignored by Git.
+
+Read the [game guide](game/README.md) for controls, development commands and save behavior. See [checks](game/CHECKS.md) for verified behavior and [AI results](game/AI.md) for match data.
+
+## Original offline card-game handoff
+
+The following notes describe the workshop that preceded the game. The optional ZIP files are excluded from Git.
 
 ## Development model
 

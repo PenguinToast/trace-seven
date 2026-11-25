@@ -1,0 +1,117 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { board, cardChoices, clickAbility } from '../../ui/table/board.ts'
+import { fixture, add, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
+
+test('Conduit uses its own run, while trash costs and competing abilities stay explicit', () => {
+  const g = fixture()
+  const conduit = install(g, 'conduit')
+  const fermenter = install(g, 'fermenter')
+  const artist = install(g, 'the_artist')
+  add(g, 'unity')
+  start(g)
+  for (let i = 0; i < 3; i++) step(g, 'credit')
+  step(g, 'end-turn')
+  step(g, 'select')
+  const v = g.project('runner')
+  const activations = (p: typeof conduit) => v.actions.filter((a) => a.card === p.uid)
+  const run = activations(conduit)[0]
+  assert.ok(v.actions.some((a) => a.kind === 'run' && a.server === 'rd' && a !== run))
+  assert.ok(clickAbility(v, run, conduit.card.text))
+  assert.equal(clickAbility(v, activations(fermenter)[0], fermenter.card.text), undefined)
+  assert.equal(activations(artist).length, 2)
+  for (const a of activations(artist)) assert.equal(clickAbility(v, a, artist.card.text), undefined)
+  g.apply('runner', run.key)
+  assert.equal(g.run?.server, 'rd')
+  assert.equal(g.run?.source, conduit)
+})
+
+test('Petty Cash in HQ cannot hide the independent play from Archives', () => {
+  const g = fixture()
+  const hand = add(g, 'petty_cash')
+  const archived = add(g, 'petty_cash', 'discard')
+  start(g)
+  const v = g.project('corp')
+  const menu = board(v, v.actions)
+  const play = v.actions.find((a) => a.card === hand.uid)!
+  assert.equal(menu.cards.get(play)?.uid, hand.uid)
+  const replay = v.actions.find((a) => a.card === archived.uid)
+  assert.ok(replay)
+  assert.deepEqual([...menu.piles.corp], [menu.cards.get(replay)])
+  assert.ok(!menu.primary.includes(replay))
+  assert.equal(cardChoices(v, v.actions), undefined)
+  assert.deepEqual(board(v, v.actions, menu.cards.get(replay)).primary, [replay])
+  const before = g.corp.credits
+  g.apply('corp', replay.key)
+  assert.equal(g.corp.credits, before + 2)
+  assert.equal(hand.zone, 'hand')
+  assert.equal(archived.zone, 'other')
+})
+
+test('Heap choices use the exact visible copy and never identify concealed Archives cards', () => {
+  const g = fixture()
+  add(g, 'cleaver', 'discard')
+  add(g, 'cleaver', 'discard')
+  add(g, 'offworld_office', 'discard')
+  const v = g.project('runner')
+  const [heap] = v.runner.discard
+  const hidden = v.corp.discard[0]
+  const pick = { kind: 'select', key: '0', card: heap.uid, label: 'Cleaver' }
+  const concealed = { kind: 'select', key: '1', card: hidden.uid, label: 'Facedown card' }
+  const order = { kind: 'choice', key: '2', card: heap.uid, label: 'Cleaver' }
+  const actions = [pick, concealed, order]
+  const menu = board({ ...v, actions, phase: 'choice' }, actions)
+  assert.deepEqual([...menu.piles.runner], [heap])
+  assert.equal(menu.piles.corp.size, 0)
+  assert.deepEqual(menu.primary, [concealed, order])
+  const picker = cardChoices({ ...v, phase: 'choice' }, actions)!
+  assert.equal(picker.automatic, true)
+  assert.deepEqual(picker.items.map(({ face }) => face.uid), [heap.uid, hidden.uid])
+  assert.equal(picker.items[1].face.id, undefined)
+  assert.deepEqual(picker.alternatives, [order])
+})
+
+test('A mixed-zone choice offers every eligible copy while a hand-only choice stays on the board', () => {
+  const g = fixture()
+  const grip = add(g, 'cleaver')
+  const heap = add(g, 'cleaver', 'discard')
+  const v = { ...g.project('runner'), phase: 'choice' }
+  const options = [grip, heap].map(p => ({ key: p.uid, kind: 'select', card: p.uid, id: p.id, label: p.card.title }))
+  const decline = { key: 'skip', kind: 'choice', label: 'Decline' }
+  assert.equal(cardChoices(v, [options[0], decline])?.automatic, false)
+  const picks = cardChoices(v, [...options, decline])!
+  assert.equal(picks.automatic, true)
+  assert.deepEqual(picks.items.map(({zone, a}) => [zone, a.key]), [['Grip', grip.uid], ['Heap', heap.uid]])
+  assert.deepEqual(picks.alternatives, [decline])
+})
+
+test('Choosing an agenda keeps both the install destination and the expend ability', () => {
+  const g = fixture()
+  const agenda = add(g, 'slash_and_burn_agriculture')
+  start(g)
+  const v = g.project('corp')
+  const chosen = v.corp.hand.find((f) => f.uid === agenda.uid)!
+  const menu = board(v, v.actions, chosen)
+  const install = menu.targets.get('new')
+  assert.ok(install)
+  assert.equal(install.card, chosen.uid)
+  assert.ok(menu.primary.some((a) => a.card === chosen.uid && a.kind === 'expend'))
+
+  // A lesson restricted to one option must still check the full menu for competing costs.
+  const alternate = { ...install, key: 'alternate', label: 'Install with a different cost' }
+  const guided = board({ ...v, actions: [...v.actions, alternate] }, [alternate], chosen)
+  assert.equal(guided.targets.has('new'), false)
+  assert.deepEqual(guided.primary, [alternate])
+})
+
+test('Both Nico Campaigns remain explicit choices when ordering start-of-turn abilities', () => {
+  const g = fixture()
+  live(g, 'nico_campaign')
+  live(g, 'nico_campaign')
+  step(g, 'keep')
+  step(g, 'keep')
+  const v = g.project('corp')
+  assert.equal(v.phase, 'choice')
+  assert.equal(v.actions.length, 2)
+  assert.deepEqual(board(v, v.actions).primary, v.actions)
+})

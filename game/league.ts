@@ -1,0 +1,220 @@
+/** Offline self-play. All inputs come from the acting seat; only the label
+ * collector and evaluator have access to the other side of the board. */
+import { Match } from './engine.ts'
+import { library } from './lists.ts'
+import { cards, validate, type Deck } from './catalog.ts'
+import { createHash } from 'node:crypto'
+import { choose, type Memory } from './ai.ts'
+import { choose as guarded } from './bench/guarded.ts'
+import { choose as old } from './bench/previous.ts'
+import { features, observe, type Observed } from './ai/remoteBelief.ts'
+import type { Side, View } from './types.ts'
+
+const [mode = 'evaluate', prefix = 'dev', n = '10', ...variants] = process.argv.slice(2)
+const collect = mode === 'collect'
+const repetitions = Number(n)
+if (!['evaluate', 'collect'].includes(mode) || !Number.isSafeInteger(repetitions) || repetitions <= 0)
+  throw Error('usage: league.ts collect|evaluate seed-prefix repetitions [corp,runner variants ...]')
+
+// Never fit on the held-out lists. Select all decks with SPLIT=all for the
+// policy comparison, which includes unfamiliar as well as familiar decks.
+const split = process.env.SPLIT || (collect ? 'train' : 'all')
+if (!['train', 'test', 'all'].includes(split)) throw Error('unknown split')
+const heldOut = new Set([
+  'nrdb92328',
+  'nrdb99046',
+  'blackout',
+  'doubleblind',
+  'sidechannel',
+  'nrdb98898',
+  'nrdb92519',
+])
+function seats(side: Side) {
+  return Object.keys(library)
+    .sort()
+    .filter(
+      (k) =>
+        library[k].side === side &&
+        !['starter', 'boosted'].includes(library[k].format) &&
+        (split === 'all' || heldOut.has(k) === (split === 'test')) &&
+        (!process.env[side.toUpperCase()] || process.env[side.toUpperCase()]!.split(',').includes(k)),
+    )
+}
+const styles = variants.length
+  ? variants
+  : collect
+  ? ['mix,mix']
+  : ['guard,guard', 'new,guard', 'guard,new', 'new,new']
+const shard = Number(process.env.SHARD || 0),
+  shards = Number(process.env.SHARDS || 1)
+if (!Number.isSafeInteger(shards) || !Number.isSafeInteger(shard) || shard < 0 || shard >= shards)
+  throw Error('Expected a shard number from zero through SHARDS - 1')
+const corp = seats('corp'),
+  runner = seats('runner')
+if (!corp.length || !runner.length) throw Error('No opponents selected')
+// Stress-test unfamiliar lists without simply removing their agendas,
+// economies or breakers. Exchange three whole playsets for legal alternatives
+// of the same type. Use the same substitution and deal for every variant.
+function unfamiliar(deck: Deck, seed: string): Deck {
+  if (!process.env.PERTURB) return deck
+  const digest = createHash('sha256')
+    .update(seed + deck.side)
+    .digest()
+  let state = digest.readUInt32LE(0) || 1
+  const next = () => {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    return state >>> 0
+  }
+  const d = { ...deck, format: 'open', cards: { ...deck.cards } }
+  const from = Object.keys(deck.cards)
+  const pool = Object.values(cards).filter(
+    (c) => !deck.cards[c.id] && c.side === d.side && c.formats.includes('open'),
+  )
+  let done = 0
+  while (from.length && done < 3) {
+    const id = from.splice(next() % from.length, 1)[0]
+    const source = cards[id],
+      qty = d.cards[id]
+    const candidates = pool.filter(
+      (c) =>
+        !d.cards[c.id] &&
+        c.type === source.type &&
+        c.points === source.points &&
+        c.subtypes.includes('icebreaker') === source.subtypes.includes('icebreaker'),
+    )
+    while (candidates.length) {
+      const replacement = candidates.splice(next() % candidates.length, 1)[0]
+      d.cards[replacement.id] = qty
+      delete d.cards[id]
+      if (!validate(d).length) {
+        done++
+        break
+      }
+      delete d.cards[replacement.id]
+      d.cards[id] = qty
+    }
+  }
+  if (done !== 3) throw Error('Insufficient legal variants for ' + deck.name)
+  return d
+}
+function policy(name: string, i: number, v: View, memory: Memory) {
+  if (name === 'mix') name = ['old', 'guard', 'new'][i % 3]
+  if (name === 'guard') return guarded(v, 'hard', memory)
+  if (name === 'old') return old(v, 'medium', memory)
+  if (name === 'safe') {
+    memory.disableBluff = true
+    name = 'new'
+  }
+  if (name === 'easy' || name === 'medium') return choose(v, name, memory)
+  if (name !== 'new') {
+    memory.beliefWeight = Number(name)
+    if (!Number.isFinite(memory.beliefWeight)) throw Error('Unknown policy ' + name)
+  }
+  return choose(v, 'hard', memory)
+}
+let errors = 0
+for (const c of corp)
+  for (const r of runner)
+    for (let i = shard; i < repetitions; i += shards) {
+      const seed = [prefix, c, r, i].join('/')
+      const leftDeck = unfamiliar(library[c], seed),
+        rightDeck = unfamiliar(library[r], seed)
+      for (const variant of styles) {
+        const [left, right] = variant.split(',')
+        const g = new Match(seed, leftDeck, rightDeck)
+        let mem = { corp: {}, runner: {} } as Record<Side, Memory>
+        let seen: Observed = {},
+          seenTurn = -1
+        let steps = 0,
+          turns = 0,
+          open = 0,
+          disguised = 0,
+          advanced = 0,
+          unicedScores = 0,
+          unicedSteals = 0
+        const exposed = new Set<string>()
+        let rows: number[][] = []
+        let tail: string[] = []
+        try {
+          while (!g.winner) {
+            let v = g.project(g.active)
+            if (v.side !== v.decision) v = g.project(v.decision)
+            if (++steps > 4000) throw Error('Stalled')
+            if (v.side === 'runner' && v.phase === 'action' && !v.run) {
+              seen = observe(v, seen)
+              if (collect && v.turn !== seenTurn) {
+                seenTurn = v.turn
+                for (const s of v.servers.slice(3)) {
+                  if (!s.root.some((f) => !f.id && !mem.runner.checked?.includes(f.uid))) continue
+                  const x = features(v, s, seen)
+                  const y = +g.servers.find((t) => t.id === s.id)!.root.some((a) => a.card.type === 'agenda')
+                  rows.push([y, ...x])
+                }
+              }
+            }
+            const key = policy(
+              v.side === 'corp' ? left : right,
+              v.side === 'corp' ? i : Math.floor(i / 3),
+              v,
+              mem[v.side],
+            )
+            const a = v.actions.find((a) => a.key === key)!
+            tail.push(v.phase + ' ' + a.label)
+            if (tail.length > 10) tail.shift()
+            if (process.env.TRACE === seed) console.error(v.turn, v.side, v.phase, v.prompt ?? '', a.label)
+            g.apply(v.side, key)
+            if (v.active === 'corp' && g.active === 'runner') {
+              turns++
+              const sites = g.servers.filter(
+                (s) => !s.ice.length && s.root.some((t) => t.card.type === 'agenda'),
+              )
+              if (sites.length) open++
+              if (
+                sites.length &&
+                g.servers
+                  .slice(3)
+                  .some((s) => !s.ice.length && s.root.some((t) => !t.rezzed && t.card.type === 'asset'))
+              )
+                disguised++
+              for (const s of sites)
+                for (const t of s.root)
+                  if (t.card.type === 'agenda') {
+                    if (t.counters.advancement) advanced++
+                    exposed.add(t.uid)
+                  }
+            }
+          }
+          // Some scored agendas change handles. Counts are deliberately scoped
+          // to those observed in the final score areas with the same handle.
+          unicedScores = g.corp.scored.filter((t) => exposed.has(t.uid)).length
+          unicedSteals = g.runner.scored.filter((t) => exposed.has(t.uid)).length
+          console.log(
+            JSON.stringify(
+              collect
+                ? { c, r, i, seed, variant, rows }
+                : {
+                    c,
+                    r,
+                    i,
+                    seed,
+                    variant,
+                    winner: g.winner,
+                    steps,
+                    turns,
+                    open,
+                    disguised,
+                    advanced,
+                    unicedScores,
+                    unicedSteals,
+                  },
+            ),
+          )
+        } catch (e) {
+          console.error(seed, variant, String(e), tail.join(' | '))
+          if (++errors >= 12) throw e
+        }
+      }
+    }
+if (errors) process.exitCode = 1

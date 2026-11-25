@@ -1,0 +1,155 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { fixture, add, install, activate, step, start, exercise, pass } from '../rulings/corpRulingsHelpers.ts'
+
+function runnerTurn(g: ReturnType<typeof fixture>) {
+  start(g)
+  for (let i = 0; i < 3; i++) step(g, 'credit')
+  step(g, 'end-turn')
+  while (g.project('corp').decision === 'corp') step(g, 'select')
+}
+
+test('The Price quotes the discounted cost and console conflict only on an eligible copy', () => {
+  const g = fixture()
+  const installed = install(g, 'masterwork_v37')
+  const old = add(g, 'carnivore', 'discard')
+  const price = add(g, 'the_price')
+  const replacement = add(g, 'carnivore', 'deck')
+  const free = add(g, 'cleaver', 'deck')
+  add(g, 'sure_gamble', 'deck')
+  add(g, 'overclock', 'deck')
+  runnerTurn(g)
+  step(g, 'play', price)
+  const v = g.project('runner')
+  const a = v.actions.find((o) => o.card === replacement.uid)!
+  assert.equal(v.focus?.uid, price.uid)
+  assert.ok(!v.actions.some((o) => o.card === old.uid))
+  assert.equal(a.installCost, 1)
+  assert.equal(v.actions.find((o) => o.card === free.uid)?.installCost, 0)
+  assert.deepEqual(a.replaces, [installed.card.title])
+  assert.deepEqual(g.project('corp').actions, [])
+  g.apply('runner', a.key)
+  assert.equal(g.runner.credits, v.runner.credits - a.installCost)
+  assert.equal(replacement.zone, 'installed')
+  assert.equal(installed.zone, 'discard')
+})
+
+test('Rigging Up pauses before a mandatory sole install would trash the existing console', () => {
+  const g = fixture()
+  const original = install(g, 'masterwork_v37')
+  g.runner.hand.length = 0
+  const next = add(g, 'carnivore')
+  const event = add(g, 'rigging_up')
+  runnerTurn(g)
+  step(g, 'play', event)
+  const v = g.project('runner')
+  assert.equal(v.actions.length, 1)
+  assert.deepEqual(v.actions[0].replaces, [original.card.title])
+  assert.equal(original.zone, 'installed')
+  step(g, 'select', next)
+  assert.equal(next.zone, 'installed')
+  assert.equal(original.zone, 'discard')
+})
+
+test('Retirement Plan shows the two-click cost and warns before replacing a remote agenda', () => {
+  const g = fixture()
+  const existing = install(g, 'offworld_office', 'new')
+  const candidate = add(g, 'nico_campaign', 'discard')
+  const op = add(g, 'retirement_plan')
+  start(g)
+  const v = g.project('corp')
+  assert.equal(v.actions.find((a) => a.card === op.uid)?.clickCost, 2)
+  step(g, 'play', op)
+  const sites = g.project('corp')
+  const replace = sites.actions.find((a) => a.server === existing.server)!
+  assert.equal(replace.installCost, 0)
+  assert.deepEqual(replace.replaces, [existing.card.title])
+  assert.equal(sites.actions.find((a) => a.server === 'new')?.replaces, undefined)
+  assert.deepEqual(g.project('runner').actions, [])
+  g.apply('corp', replace.key)
+  assert.equal(g.corp.clicks, v.corp.clicks - 2)
+  assert.equal(candidate.zone, 'installed')
+  assert.equal(existing.zone, 'discard')
+})
+
+test('Harmony AR Therapy reports distinct choices, excludes both copies and keeps progress private', () => {
+  const g = fixture()
+  const picked = add(g, 'cleaver', 'discard')
+  const other = add(g, 'cleaver', 'discard')
+  add(g, 'unity', 'discard')
+  const event = add(g, 'harmony_ar_therapy')
+  runnerTurn(g)
+  step(g, 'play', event)
+  assert.deepEqual(g.project('runner').pickProgress, { picked: [], limit: 2 })
+  step(g, 'select', picked)
+  const next = g.project('runner')
+  assert.deepEqual(next.pickProgress, { picked: [picked.uid], limit: 2 })
+  assert.equal(g.project('corp').pickProgress, undefined)
+  assert.ok(!next.actions.some((a) => a.id === 'cleaver'))
+  step(g, 'choice')
+  assert.equal(g.project('runner').pickProgress, undefined)
+  assert.equal(picked.zone, 'deck')
+  assert.equal(other.zone, 'discard')
+})
+
+test('Access order links exposed and facedown root slots without identifying central contents', () => {
+  for (const server of ['hq', 'rd']) {
+    const g = fixture()
+    const hidden = install(g, 'manegarm_skunkworks', server)
+    const known = install(g, 'anoetic_void', server)
+    activate(g, known)
+    let checked = false
+    exercise(g.makeRun(server), (d) => {
+      if (d.prompt === 'Choose the next card to access' && !checked) {
+        checked = true
+        const concealed = d.options.find((o) => o.card === hidden.uid)!
+        assert.equal(concealed.cardPick, true)
+        assert.equal(concealed.id, undefined)
+        assert.ok(!concealed.label.includes(hidden.card.title))
+        assert.equal(d.options.find((o) => o.card === known.uid)?.id, known.id)
+        const central = d.options.at(-1)!
+        assert.equal(central.id, undefined)
+        assert.equal(central.card, undefined)
+        assert.equal(central.cardPick, undefined)
+        return d.options.indexOf(concealed)
+      }
+      return pass(d)
+    })
+    assert.ok(checked)
+  }
+})
+
+test('Complete Image lets the Corp name cards outside the opposing deck without exposing any copy IDs', () => {
+  const g = fixture()
+  g.runner.points = 3
+  g.flags.lastSuccess = 1
+  let checked = false
+  exercise(g.play(add(g, 'complete_image')), (d) => {
+    if (d.prompt !== 'Name a card') return pass(d)
+    checked = true
+    const held = g.runner.hand[0].id
+    const deck = new Set([...g.runner.deck, ...g.runner.hand].map((p) => p.id))
+    assert.ok(d.options.every((a) => a.kind === 'choice' && a.cardPick && a.id && !a.card))
+    assert.ok(d.options.some((a) => a.id === held))
+    const unavailable = d.options.findIndex((a) => !deck.has(a.id!))
+    assert.ok(unavailable >= 0)
+    return unavailable
+  })
+  assert.ok(checked)
+})
+
+test('Stargate offers each revealed position in order without tracking other R&D cards by UID', () => {
+  const g = fixture()
+  const gate = install(g, 'stargate')
+  const third = add(g, 'hedge_fund', 'deck')
+  const second = add(g, 'offworld_office', 'deck')
+  const first = add(g, 'hedge_fund', 'deck')
+  exercise(g.makeRun('rd', gate), (d) => {
+    if (d.prompt !== 'Trash one of these cards') return pass(d)
+    assert.deepEqual(d.options.map((a) => a.id), [first.id, second.id, third.id])
+    assert.ok(d.options.every((a) => a.cardPick && !a.card))
+    return 2
+  })
+  assert.equal(first.zone, 'deck')
+  assert.equal(third.zone, 'discard')
+})
