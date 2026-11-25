@@ -4,7 +4,7 @@ The campaign uses the quiet [GPT-Realtime-2.1](https://developers.openai.com/api
 
 Sage narrates in a dry, conversational register. Cedar plays Beto. Iara, Luz and Célia share Marin because the resemblance of their voices matters to the story. Individual directions vary how they pace a sentence, where they hesitate and what they let the listener hear. Calls and archived recordings use a narrower frequency range. The narrator sits slightly below the dialogue in the mix.
 
-Edition `second-shift.2` uses 447 distinct performances. The chapter 1 loss cue `r1-b9268421` ends after the first sentence of `r1-d5af281d`. The edit was made locally. A line’s optional `readout` is a written document in the scene. It stays out of the recording script and extends Auto’s reading time. The journal preserves both the document and the voice.
+Edition `second-shift.3` uses 462 distinct performances, including 62 new recordings. There’s a [short excerpt from chapter 5](../design/second-shift-switch.mp3). Each scene carries the important information in speech. A line’s optional `readout` shows the actual document. Auto counts the time spent speaking toward the time needed to read it. The journal preserves both the document and the voice.
 
 ## Check coverage
 
@@ -20,7 +20,7 @@ The export walks all chapters, choices, match outcomes and flatline variants. It
 
 Recording new audio sends the selected text and acting directions to OpenAI's public Realtime API and incurs charges. Get approval for the script and budget and check current rates first. Use Node 22.13+, Python with `websockets>=15` and `numpy`, and FFmpeg with libmp3lame. Supply `OPENAI_API_KEY` to the recorder only. Keep the work directory private and outside the served game.
 
-1. Export the script. For each new character cue, add a direction keyed by its eight-digit hexadecimal hash to [chapters 1–5](direction-1.json) or [chapters 6–10](direction-2.json). The narrator has a common direction in [recordRealtime.py](recordRealtime.py).
+1. Export the script. The recorder reads all `direction-*.json` files in this folder. Give every new character cue an acting direction keyed by its eight-digit hexadecimal hash. See the [third edition’s directions](direction-3.json). The narrator has a common direction in [recordRealtime.py](recordRealtime.py). An individual note can clarify a pronunciation.
 2. Set `work` to a persistent working directory and `budget` to the approved cumulative USD limit. Use the same directory and limit for retries and retakes.
 3. Record, master and check the assets.
 

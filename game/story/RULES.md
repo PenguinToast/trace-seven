@@ -40,9 +40,9 @@ Scripted openings move real cards from each deck. Mulligans still shuffle the in
 
 The journal uses the decisions and winning result of each chapter. Losses return to the briefing, and practice results leave the story alone. In chapter 5 a flatline prompts Célia to send help to the broker. Flatlining Iara or Luz in chapters 7 or 9 changes the scene after the match.
 
-Edition `second-shift.2` keeps all five choice keys, deck pairings, match rules and saved outcomes. The chapter and phase carry over. An unfinished opening or closing scene from an earlier edition starts at its first line, since the order of the conversation may have changed.
+Edition `second-shift.3` keeps all five choice keys, deck pairings, match rules and saved outcomes. The chapter and phase carry over. An unfinished opening or closing scene from an earlier edition starts at its first line, since the order of the conversation may have changed.
 
-When editing a chapter, keep the recap limited to what the player knows on arrival. The briefing appears after the opening and can use what the characters have just discovered. Put evidence the player needs for a decision before the question on every route. The journal reconstructs earlier scenes with the current set of flags, so a choice must only affect subsequent chapters.
+When editing a chapter, read the spoken lines alone in play order. A listener should be able to identify the speakers, understand the shift into a match and hear each side of a decision before choosing. Keep the recap limited to what the player knows on arrival. The briefing appears after the opening and can use what the characters have just discovered. The journal reconstructs earlier scenes with the current set of flags, so a choice must only affect subsequent chapters.
 
 ## Testing
 

@@ -23,6 +23,7 @@ __pycache__/
 !/game/design/*.py
 !/game/design/second-shift-quiet-opening.mp3
 !/game/design/second-shift-realtime-quiet.mp3
+!/game/design/second-shift-switch.mp3
 
 # Rebuilt by npm run build
 /game/public/game.js
