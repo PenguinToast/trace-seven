@@ -1,8 +1,9 @@
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { createHash, scryptSync } from 'node:crypto'
-import { request } from 'node:http'
+import { createHash, generateKeyPairSync, scryptSync, sign } from 'node:crypto'
+import { createServer, request } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { decks } from '../../catalog.ts'
 import { localServer } from './testServer.ts'
 
@@ -161,7 +162,7 @@ test(
 )
 
 const publicOrigin = 'https://game.example.org'
-function proxy(url: () => string) {
+function proxy(url: () => string, assertion?: string) {
   return async (op: string, data?: object, cookie = '', address = '192.0.2.1') => {
     const req = request(url() + '/api/' + op, {
       method: data ? 'POST' : 'GET',
@@ -171,6 +172,7 @@ function proxy(url: () => string) {
         'X-Forwarded-Proto': 'https',
         'X-Real-IP': address,
         'Content-Type': 'application/json',
+        ...(assertion && { 'Cf-Access-Jwt-Assertion': assertion }),
         Cookie: cookie,
       },
     })
@@ -193,6 +195,86 @@ function proxy(url: () => string) {
     }
   }
 }
+
+async function emailServer(t: TestContext) {
+  const issuer = 'https://test-team.cloudflareaccess.com'
+  const audience = 'a'.repeat(64)
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+  const kid = 'test-key'
+  const jwks = { keys: [{ ...publicKey.export({ format: 'jwk' }), kid, alg: 'RS256', use: 'sig' }] }
+  const relay = createServer((_req, res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(jwks)))
+  relay.listen(0, '127.0.0.1')
+  await once(relay, 'listening')
+  t.after(() => relay.close())
+  const { url, db } = await localServer(t, {
+    PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1',
+    CLOUDFLARE_ACCESS_ORIGIN: 'https://gateway.example.org',
+    CLOUDFLARE_ACCESS_ISSUER: issuer, CLOUDFLARE_ACCESS_AUDIENCE: audience,
+    CLOUDFLARE_ACCESS_JWKS_URL: `http://127.0.0.1:${(relay.address() as AddressInfo).port}/jwks.json`,
+  })
+  const now = Math.floor(Date.now() / 1000)
+  const header = { alg: 'RS256', kid, typ: 'JWT' }
+  function gatewayClient(email: string) {
+    const claims = { iss: issuer, aud: [audience], sub: email, email, type: 'app', iat: now, nbf: now - 5, exp: now + 300 }
+    const signingInput = [header, claims].map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.')
+    return proxy(url, signingInput + '.' + sign('RSA-SHA256', Buffer.from(signingInput), privateKey).toString('base64url'))
+  }
+  return { gatewayClient, tailnet: proxy(url), db }
+}
+
+test('password signup and Google sign-in share one verified email and one player', { timeout }, async (t) => {
+  const { gatewayClient, tailnet, db } = await emailServer(t)
+  const email = 'first@example.org'
+  const gateway = gatewayClient('First@Example.org')
+  assert.equal((await tailnet('account')).value.emailSignupOrigin, 'https://gateway.example.org')
+  const unverified = await tailnet('register', { username: 'claimed', password, email })
+  assert.ok(unverified.status >= 400 && unverified.status < 500)
+  const registered = await gateway('register', { username: 'first', password, email })
+  assert.equal(registered.status, 200)
+  assert.equal(registered.value.email, email)
+  assert.equal((await gateway('profile', { user: 'first', version: 1, data }, registered.cookie)).status, 200)
+  assert.equal((await gateway('logout', { user: 'first' }, registered.cookie)).status, 200)
+  assert.equal((await gateway('account')).value.emailRegistered, true)
+  const signed = await gateway('email', {})
+  assert.equal(signed.value.user, 'first')
+  assert.deepEqual(signed.value.data, data)
+  assert.equal((await gateway('register', { username: 'second', password, email })).status, 409)
+  assert.equal((await gateway('email', { username: 'third' })).status, 409)
+  assert.equal((await db.query('SELECT count(*)::int AS total FROM accounts')).rows[0].total, 1)
+})
+
+test('verified email creates a player without a password and can set one for tailnet sign-in', { timeout }, async (t) => {
+  const { gatewayClient, tailnet, db } = await emailServer(t)
+  const email = 'pilot@example.org'
+  const gateway = gatewayClient(email)
+  const otherGateway = gatewayClient('second@example.org')
+  assert.equal((await tailnet('register', { username: 'existing', password })).status, 200)
+  assert.equal((await gateway('account')).value.emailRegistered, false)
+  assert.equal((await gateway('email', { username: 'existing' })).status, 409)
+  const created = await gateway('email', { username: 'pilot' })
+  assert.equal(created.status, 200)
+  assert.equal(created.value.user, 'pilot')
+  assert.equal(created.value.email, email)
+  assert.equal(created.value.hasPassword, false)
+  assert.equal((await tailnet('account', undefined, created.cookie)).value.user, null)
+  assert.equal((await otherGateway('account', undefined, created.cookie)).value.user, null)
+  assert.equal((await db.query('SELECT password FROM accounts WHERE username=$1', ['pilot'])).rows[0].password, null)
+  assert.equal((await gateway('logout', { user: 'pilot' }, created.cookie)).status, 200)
+  assert.equal((await gateway('account')).value.emailRegistered, true)
+  const returning = await gateway('email', {})
+  assert.equal(returning.status, 200)
+  assert.equal(returning.value.user, 'pilot')
+  const updated = await gateway('password', { user: 'pilot', newPassword: password }, returning.cookie)
+  assert.equal(updated.status, 200)
+  assert.equal((await tailnet('login', { username: 'pilot', password })).status, 200)
+  const existing = await gateway('login', { username: 'existing', password })
+  assert.equal((await gateway('link-email', { user: 'existing', password }, existing.cookie)).status, 409)
+  const existingElsewhere = await otherGateway('login', { username: 'existing', password })
+  assert.equal((await otherGateway('link-email', { user: 'existing' }, existingElsewhere.cookie)).status, 401)
+  assert.equal((await otherGateway('link-email', { user: 'existing', password }, existingElsewhere.cookie)).status, 200)
+  assert.equal((await otherGateway('email', {})).value.user, 'existing')
+  assert.equal((await db.query('SELECT count(*)::int AS total FROM accounts')).rows[0].total, 2)
+})
 
 test('public mode requires a signed account and defaults to closed registration', { timeout }, async (t) => {
   const env = { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '' }
