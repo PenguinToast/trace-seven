@@ -128,3 +128,10 @@
   text-align: left;
 }
 :is(.puzzleDesk, .puzzleNotes) .card-mention:is(:hover, :focus-visible) { color: var(--c); }
+/* Keep the encounter rows steady when the brief rewind notice expires. */
+.desk:has(.puzzleDesk):has(.breakPicker) small.tableNote { position: absolute; clip-path: inset(50%); }
+@media (max-height: 900px) {
+  .desk:has(.breakPicker) .puzzleIntel { display: none; }
+  .desk:has(.breakPicker) .compactIntel { display: inline; }
+  .desk:has(.breakPicker) .puzzleActions button { gap: 0; display: block; }
+}

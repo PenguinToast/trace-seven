@@ -6,7 +6,7 @@ Choose **Puzzles** on the home screen. The library tracks five Runner and five C
 
 The board opens during your action phase with the listed clicks left. **Starting position** describes what you know at that moment, including relevant hidden cards. On a small screen, open **Intel & Hints** to read it. Hover over an underlined card name for its full image or select it for the rules.
 
-You have until the end of this turn to meet the goal. There is no clock. Use the same board controls, breaker shortcuts, paid abilities and timing settings as in a regular match. You can still score or use an eligible paid ability after spending your last click. For a partial break, inspect the breaker with ⓘ or Shift-click.
+You have until the end of this turn to meet the goal. There is no clock. Use the same board controls, breaker shortcuts, paid abilities and timing settings as in a regular match. You can still score or use an eligible paid ability after spending your last click. For a partial break, select the numbered subroutines and choose a source at the quoted price. To activate a breaker manually, inspect it with ⓘ or Shift-click.
 
 - **Step back** takes back your last decision and any opponent response. **Rewind** lets you choose an earlier decision while the puzzle is in play.
 - **Hints** offers two clues, one at a time. **Reveal solution** shows one tested line. Using help does not affect credit.

@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game } from '../../api.ts'
-import { canBreak } from '../../api.ts'
+import { toolBreak } from '../../breakers.ts'
 import { mark, sabotage as doSabotage } from '../shared/events.ts'
 import {
   at,
@@ -13,7 +13,6 @@ import {
   mu,
   oneCard,
   own,
-  paid,
   sabotage,
   set,
   turn,
@@ -73,13 +72,12 @@ export const hardwareCards: Record<string, Definition> = {
     install: set(3),
     when: { success: first },
     on: { success: increment },
-    abilities: paid(
-      'Spend 2 power counters to break up to 2 subroutines',
+    abilities: toolBreak(
+      'Spend 2 power counters to break up to 2 subroutines', 2, '2 power',
       function* (g, p) {
         p.counters.power -= 2
-        yield* g.breakSubs(p, 2)
       },
-      (g, p) => p.counters.power >= 2 && canBreak(g, p),
+      (g, p) => p.counters.power >= 2,
     ),
   },
   time_bomb: {
@@ -93,13 +91,10 @@ export const hardwareCards: Record<string, Definition> = {
   },
   poison_vial: {
     install: set(3),
-    abilities: paid(
-      'Break up to 2 subroutines · 1 power counter',
-      function* (g, p) {
-        yield* expend(g, p)
-        yield* g.breakSubs(p, 2)
-      },
-      (g, p) => canBreak(g, p) && g.run!.subs.some((q) => q.broken),
+    abilities: toolBreak(
+      'Break up to 2 subroutines · 1 power counter', 2, '1 power',
+      expend,
+      (g, p) => p.counters.power > 0 && g.run!.subs.some((q) => q.broken),
     ),
   },
   wake_implant_v2a_jrj: {

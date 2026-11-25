@@ -1,5 +1,7 @@
-import type { Flow, Game, Option, Piece, Value } from './api.ts'
-import { choiceValue } from './api.ts'
+import type { BreakPlan, BreakQuote } from '../types.ts'
+import { canBreak } from './breakPlan.ts'
+import type { Definition, Effect, Flow, Game, Option, Piece, Run, Value } from './api.ts'
+import { canBreak as canUseTool, choiceValue } from './api.ts'
 import { action, def, sub, title } from './pieces.ts'
 
 // Rank the private menu without deleting a legal activation.
@@ -59,6 +61,84 @@ export function outsidePumps(g: Game, all: boolean) {
   }
   return options
 }
+
+export class InvalidBreak extends Error {}
+
+// Validate before resuming a suspended generator. The wire carries no prices.
+// Keep our own copy of the targets across optional reactions and payments.
+export function plannedBreak(option: Option, plan: BreakPlan) {
+  const { breakSelected, breakQuote } = option
+  if (
+    !breakQuote || !breakSelected || plan?.ice !== breakQuote.ice ||
+    !Array.isArray(plan.subs) || !canBreak(breakQuote, plan.subs) ||
+    plan.subs.some((i, j) => j > 0 && i <= plan.subs[j - 1])
+  )
+    throw new InvalidBreak('Invalid subroutine selection')
+  const subs = plan.subs.slice()
+  return () => breakSelected(subs)
+}
+
+// A quote augments a legal paid ability without introducing another menu key.
+// Some ice limits only its printed subroutines, not ones granted by effects.
+function quote(
+  g: Game, p: Piece, affordable: number, boost: number, price: number, per: number, clicks?: number,
+): BreakQuote {
+  const r = g.run!, ice = r.ice!
+  const limit = g.printedLeft(ice, p)
+  const eligible: number[] = []
+  const native: number[] = []
+  r.subs.forEach((s, i) => {
+    if (s.broken || s.fired || (s.native && !limit)) return
+    eligible.push(i)
+    if (s.native) native.push(i)
+  })
+  return {
+    ice: ice.uid, eligible, boost, price, per,
+    ...(clicks ? { clicks } : {}),
+    max: Math.min(eligible.length, g.breakLimit(ice, p), affordable * per),
+    ...(native.length > limit ? { native, nativeLimit: limit } : {}),
+  }
+}
+
+// Hold references so an inserted or removed subroutine cannot redirect a
+// previously authorized activation. Never substitute a different target.
+function available(g: Game, p: Piece, ice: Piece, selected: Run['subs']) {
+  const r = g.run
+  return !!r && !r.ended && !r.flags.redirected && !r.flags.bypass && r.ice === ice &&
+    ice.rezzed && ice.zone === 'installed' &&
+    selected.every((s) => !s.broken && !s.fired && r.subs.includes(s)) &&
+    selected.length <= g.breakLimit(ice, p) &&
+    selected.filter((s) => s.native).length <= g.printedLeft(ice, p)
+}
+
+// The caller has checked the card's requirements. Both paths use its normal
+// payment, including trash effects and delayed abilities, exactly once.
+export function singleBreak(
+  g: Game, p: Piece, per: number, otherCost: string, pay: Effect, perSub = false,
+): Pick<Option, 'exec' | 'breakQuote' | 'breakSelected'> {
+  const r = g.run!, ice = r.ice!
+  const use = function* (subs?: number[]) {
+    const batch = subs?.map((i) => r.subs[i])
+    if (perSub) yield* g.fund('runner', per, 'ability', p)
+    yield* pay(g, p)
+    if (!batch || available(g, p, ice, batch)) yield* g.breakSubs(p, per, batch)
+  }
+  if (r.subs.length < 2) return { exec: use }
+  const breakQuote = quote(g, p, 1, 0, perSub ? per : 0, per)
+  if (perSub) breakQuote.exact = per
+  breakQuote.otherCost = (perSub ? per + '₡ + ' : '') + otherCost
+  return { exec: use, breakSelected: use, breakQuote }
+}
+
+export function toolBreak(
+  label: string, per: number, cost: string, pay: Effect, enabled: (g: Game, p: Piece) => boolean,
+): NonNullable<Definition['abilities']> {
+  return (g, p, side, phase) =>
+    side === 'runner' && phase === 'encounter-ice' && canUseTool(g, p) && enabled(g, p)
+      ? [{ kind: 'ability', label, ...singleBreak(g, p, per, cost, pay) }]
+      : []
+}
+
 export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] {
   const r = g.run!,
     ice = r.ice!,
@@ -73,21 +153,34 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     !g.mod('nonBreaker', ice) &&
     (self >= 0 ? money >= self : g.runner.clicks >= -self) &&
     g.breakLimit(ice, ice) > 0
-  )
-    opts.push(
-      action(
-        'runner-ability',
+  ) {
+    const per = self === -2 ? 2 : 1
+    const afford = self < 0 ? Math.floor(g.runner.clicks / -self) : self ? Math.floor(money / self) : left
+    const use = function* (batch?: Run['subs']) {
+      if (self < 0) {
+        g.runner.clicks += self
+        yield* g.emit('iceBreakClick', ice)
+      } else yield* payIceCost(self)
+      if (!batch || available(g, ice, ice, batch)) yield* g.breakSubs(ice, per, batch)
+    }
+    opts.push({
+      ...action('runner-ability',
         'Break ' + (self === -2 ? 'up to 2' : '1') + ' · ' + (self < 0 ? -self + ' click' : self + ' cr'),
-        ice,
-        function* () {
-          if (self < 0) {
-            g.runner.clicks += self
-            yield* g.emit('iceBreakClick', ice)
-          } else yield* payIceCost(self)
-          yield* g.breakSubs(ice, self === -2 ? 2 : 1)
-        },
-      ),
-    )
+        ice, use),
+      breakQuote: quote(g, ice, afford, 0, Math.max(0, self), per, Math.max(0, -self)),
+      breakSelected: function* (subs) {
+        const pending = subs.map((i) => r.subs[i])
+        while (pending.length) {
+          if (
+            !available(g, ice, ice, pending) || def(ice).iceBreakCost !== self ||
+            g.mod('nonBreaker', ice) || (g.flags.noBioroid && sub(ice, 'bioroid')) ||
+            (self < 0 ? g.runner.clicks < -self : g.money('runner') < self)
+          ) return
+          yield* use(pending.splice(0, per))
+        }
+      },
+    })
+  }
   for (const p of g.rig) {
     const b = def(p).breaker
     if (!b) continue
@@ -111,53 +204,55 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       yield* g.fund('runner', pumpCost, 'ability', p)
       g.boost(p, pump)
     }
-    if (valid) {
-      const total = (times ? times * pumpCost : 0) + Math.ceil(left / breaks) * breakCost
-      if (left <= max && money >= total && Number.isFinite(times))
+    let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined
+    if (valid && Number.isFinite(times) && money >= times * pumpCost + breakCost) {
+      // Both shortcuts authorize only the quoted plays. Resolve payments and
+      // reactions individually. Stop if a reaction changes the price, target
+      // or ability. The full break retains its ordinary top-to-bottom order.
+      const quick = function* (subs?: number[]) {
+        const pending = subs?.map((i) => r.subs[i])
+        const usable = () =>
+          !r.ended && !r.flags.redirected && !r.flags.bypass &&
+          r.ice === ice && ice.rezzed && p.zone === 'installed' &&
+          def(p).breaker === b && !g.flags['noBreak' + p.uid] &&
+          (b.type === 'all' || g.subtype(ice, b.type)) &&
+          !g.mod('preventBreak', ice) && g.breakLimit(ice, p) > 0 &&
+          (pending ? available(g, p, ice, pending) : r.subs.some((s) => !s.fired && !s.broken))
+        for (let n = 0; n < times && g.strength(p) < g.strength(ice); n++) {
+          if (
+            !usable() ||
+            val(b.pump) !== pump ||
+            Math.max(0, val(b.pumpCost)) !== pumpCost ||
+            g.money('runner', 'ability', p) < pumpCost
+          )
+            return
+          yield* boost()
+        }
+        for (let n = 0; n < (subs?.length ?? left); n += breaks) {
+          if (
+            !usable() ||
+            g.strength(p) < g.strength(ice) ||
+            val(b.breaks) !== breaks ||
+            Math.max(0, val(b.breakCost)) !== breakCost ||
+            g.money('runner', 'ability', p) < breakCost
+          )
+            return
+          yield* g.fund('runner', breakCost, 'ability', p)
+          if (pending && !available(g, p, ice, pending)) return
+          yield* g.breakSubs(p, breaks, pending ? pending.splice(0, breaks) : true)
+        }
+      }
+      const spend = times * pumpCost
+      const afford = breakCost ? Math.floor((money - spend) / breakCost) : left
+      if (r.subs.length > 1)
+        selective = { breakSelected: quick, breakQuote: quote(g, p, afford, spend, breakCost, breaks) }
+      const total = spend + Math.ceil(left / breaks) * breakCost
+      if (left <= max && money >= total)
         opts.push({
-          ...action('dynamic-ability', 'Fully break ' + title(ice) + ' · ' + total + ' cr', p, function* () {
-            // The shortcut grants permission for exactly the quoted plays.
-            // Resolve payments and reactions individually. Return priority
-            // if a reaction changes the price, target or ability.
-            const usable = () =>
-              !r.ended &&
-              !r.flags.redirected &&
-              !r.flags.bypass &&
-              r.ice === ice &&
-              ice.rezzed &&
-              p.zone === 'installed' &&
-              def(p).breaker === b &&
-              !g.flags['noBreak' + p.uid] &&
-              (b.type === 'all' || g.subtype(ice, b.type)) &&
-              !g.mod('preventBreak', ice) &&
-              g.breakLimit(ice, p) > 0 &&
-              r.subs.some((s) => !s.fired && !s.broken)
-            for (let n = 0; n < times && g.strength(p) < g.strength(ice); n++) {
-              if (
-                !usable() ||
-                val(b.pump) !== pump ||
-                Math.max(0, val(b.pumpCost)) !== pumpCost ||
-                g.money('runner', 'ability', p) < pumpCost
-              )
-                return
-              yield* boost()
-            }
-            for (let n = 0; n < left; n += breaks) {
-              if (
-                !usable() ||
-                g.strength(p) < g.strength(ice) ||
-                val(b.breaks) !== breaks ||
-                Math.max(0, val(b.breakCost)) !== breakCost ||
-                g.money('runner', 'ability', p) < breakCost
-              )
-                return
-              yield* g.fund('runner', breakCost, 'ability', p)
-              yield* g.breakSubs(p, breaks, true)
-            }
-          }),
+          ...action('dynamic-ability', 'Fully break ' + title(ice) + ' · ' + total + ' cr', p, quick),
           dynamic: 'auto-pump-and-break',
         })
-      if (diff <= 0 && money >= breakCost)
+      if (diff <= 0)
         opts.push({
           ...action(
             'ability',
@@ -172,6 +267,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
               yield* g.breakSubs(p, breaks)
             },
           ),
+          ...selective,
           secondary: left === 1 && left <= max,
           [choiceValue]: 'break',
         })
@@ -180,6 +276,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       opts.push({
         dynamic: 'pump',
         ...action('ability', '+' + pump + ' strength · ' + pumpCost + ' cr', p, boost),
+        ...(diff > 0 && selective),
       })
   }
   return opts

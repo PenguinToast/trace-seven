@@ -119,6 +119,66 @@ test('a resumed Corp can layer ice, rewind and replace it without exposing eithe
   }
 })
 
+test('a saved encounter supports selective breaks, private replay and a different line after rewind', async (t) => {
+  const { peer, db, restart } = await localServer(t)
+  let runner = await peer('a')
+  const match = await runner.send('solo', { puzzle: 'pressure-test' })
+  const { watch, stamp, move, history } = session(match)
+  async function choose(label: string) {
+    const state = await watch(runner)
+    const action = state.view.actions.find((a) => a.label === label || a.id === label)
+    assert.ok(action, label)
+    await runner.send('move', { ...stamp(state), key: action.key })
+  }
+  await choose('red_team')
+  await choose('Archives')
+  await move(runner, 'continue')
+  await choose('overclock')
+  await choose('HQ')
+
+  // Resume an encounter saved before the quote was part of a displayed menu.
+  const encounter = await watch(runner)
+  const to = encounter.brief.revision
+  const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [match, to])
+  const { frame, menu } = decode(rows[0])
+  for (const v of [frame.runner, frame.omni!]) for (const a of v.actions) delete a.breakQuote
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [match, to, encode(frame, menu!)])
+  await db.query(`UPDATE matches SET data=jsonb_set(data::jsonb, '{version}', '"earlier-engine"')::text WHERE id=$1`, [match])
+  await restart()
+  runner = await peer('a')
+  const before = await watch(runner)
+  const choice = before.view.actions.find((a) => a.id === 'cleaver' && a.breakQuote)
+  assert.ok(choice?.breakQuote)
+  const { ice } = choice.breakQuote
+  const key = 'break/' + choice.key
+  const decide = (breakPlan: unknown) => runner.send('move', { ...stamp(before), key, breakPlan })
+  for (const plan of [undefined, null, { ice, subs: [1, 1] }, { ice, subs: [3] }, { ice: 'other', subs: [1] }]) {
+    await assert.rejects(decide(plan), /subroutine|break/i)
+  }
+  await assert.rejects(runner.send('move', { ...stamp(before), key: choice.key, breakPlan: { ice, subs: [1] } }), /subroutine/)
+  assert.deepEqual(await watch(runner), before)
+  await decide({ ice, subs: [1, 2] })
+  const broken = async () => (await watch(runner)).view.servers.flatMap((s) => s.ice)
+    .find((p) => p.uid === ice)?.subs?.map((s) => s.broken)
+  assert.deepEqual(await broken(), [false, true, true])
+  const selected = /Cleaver.*Pharos.*#2, #3.*5 cr/
+  assert.match((await history(runner)).at(-1)!.label, selected)
+
+  await restart()
+  runner = await peer('a')
+  // Advancing the engine, rather than just reading a stored frame, replays the plan.
+  await move(runner, 'concede')
+  const replay = async (perspective: string) => (await runner.send('replay', { match, perspective })).decisions
+  assert.match((await replay('runner')).at(-2), selected)
+  assert.equal((await replay('corp')).at(-2), 'runner decision')
+  await runner.send('rewind', { ...stamp(await watch(runner)), to })
+  const restored = await watch(runner)
+  assert.deepEqual(restored.view, before.view)
+  await assert.rejects(decide({ ice, subs: [1, 2] }), /board changed/)
+  await runner.send('move', { ...stamp(restored), key, breakPlan: { ice, subs: [0, 2] } })
+  assert.deepEqual(await broken(), [true, false, true])
+})
+
 test('Semantic saves survive menu edits, including buttons still open on the old board', async (t) => {
   const { peer, db, restart } = await localServer(t)
   let corp = await peer('a'), runner = await peer('b')

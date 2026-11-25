@@ -301,11 +301,11 @@ function App({ account }: { account: SessionControl }) {
           command={
             (b.winner && !puzzle) || tape
               ? undefined
-              : (key, trashInstalled) => {
+              : (key, trashInstalled, breakPlan) => {
                   const stamp = { match, revision: b.revision, branch: b.branch }
                   return key === 'reset-puzzle' && puzzle
                     ? rpc('rewind', { ...stamp, to: 0 })
-                    : rpc('move', { ...stamp, key, trashInstalled })
+                    : rpc('move', { ...stamp, key: breakPlan ? 'break/' + key : key, trashInstalled, breakPlan })
                 }
           }
           retry={() => conn.watch(match)}

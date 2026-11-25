@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game, Value } from '../../api.ts'
-import { canBreak } from '../../api.ts'
+import { toolBreak } from '../../breakers.ts'
 import { add, central, click, gain, ownerTurn, source } from '../shared/gateway.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
@@ -28,23 +28,13 @@ export const programCards: Record<string, Definition> = {
   botulus: {
     ...virusCard(),
     hostIce: true,
-    abilities: (g, p, s, ph) =>
-      s === 'runner' &&
-      ph === 'encounter-ice' &&
-      g.run?.ice === p.host &&
-      p.counters.virus > 0 &&
-      canBreak(g, p)
-        ? [
-            {
-              kind: 'ability',
-              label: 'Break 1 · spend a virus',
-              exec: function* () {
-                add(p, 'virus', -1)
-                yield* g.breakSubs(p, 1)
-              },
-            },
-          ]
-        : [],
+    abilities: toolBreak(
+      'Break 1 · spend a virus', 1, '1 virus',
+      function* (g, p) {
+        add(p, 'virus', -1)
+      },
+      (g, p) => g.run?.ice === p.host && p.counters.virus > 0,
+    ),
   },
   buzzsaw: breaker('code gate', 3, 1, 1, 2),
   cleaver: breaker('barrier', 2, 1, 1, 2),

@@ -1,0 +1,98 @@
+.breakPicker {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.breakHeading {
+  min-height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 1rem cond;
+  color: var(--c);
+}
+.breakHeading button.bare { padding: 0 6px; min-height: 28px; font: inherit; }
+.breakPicker .subRow {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  font: .96rem/1.21 bar;
+  padding: 6px 9px;
+  min-height: 38px;
+  overflow-wrap: anywhere;
+}
+.subNumber {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  font: 1rem cond;
+  color: var(--c);
+  border: 1px solid currentColor;
+  border-radius: 3px;
+}
+.subRow[aria-pressed=true] .subNumber { background: var(--c); color: #071721; border-color: var(--c); }
+.subRow[aria-pressed=true] { background: #174546; }
+.breakPicker .subRow:disabled { opacity: 1; color: var(--dim); background: #0e202d; }
+.subRow:disabled .subNumber { color: var(--dim); border-color: transparent; }
+.subRow.wasBroken, .subRow.wasFired { color: var(--dim); border: 1px solid transparent; }
+.subRow.wasBroken > :last-child { text-decoration: line-through; }
+.subRow:is(.wasBroken, .wasFired) .subNumber { border: 0; color: inherit; }
+.subRow .sr-only { position: absolute; clip-path: inset(50%); }
+.breakOffers { display: grid; gap: 5px; margin-top: 3px; }
+.breakConfirm {
+  display: grid;
+  grid-template-columns: 1fr fit-content(42%);
+  align-items: center;
+  text-align: left;
+  min-height: 52px;
+  padding: 5px 10px;
+  gap: 1px 6px;
+  background: var(--c);
+  color: #06232c;
+  font: 1.13rem/1.1 cond;
+}
+.breakConfirm strong { grid-area: 1 / 2; }
+.breakConfirm:has(.breakMath) strong { grid-row: 1 / 3; }
+.breakConfirm:hover:not(:disabled) { color: #051820; background: white; }
+.breakOffers.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.breakOffers.multi:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.breakConfirm[data-trash] { background: #382526; color: var(--ember); border-color: var(--ember); }
+.breakConfirm[data-trash]:hover:not(:disabled) { background: var(--ember); color: #281710; }
+.multi .breakConfirm {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  padding-inline: 5px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.breakMath { grid-column: 1; color: #153644; font: .84rem bar; }
+.task:has(.breakPicker) h3 { margin-bottom: 3px; }
+.task:has(.breakPicker) .iceStats { margin-bottom: 2px; }
+.task:has(.breakPicker) .commands { margin-top: 7px; }
+.task:has(.breakPicker) .commands [data-kind=continue] { min-height: 52px; }
+.inlineIce { display: none; }
+@media (max-width: 850px), (max-height: 790px) {
+  .inlineIce { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .inlineIce strong { font: 1.16rem cond; }
+  .inlineIce small { color: var(--ember); letter-spacing: 0; }
+  .task:has(.inlineIce) :is(.row > small, h3, .iceStats) { display: none; }
+}
+@media (max-width: 850px) {
+  .table .desk:has(.task .breakPicker) { max-height: 63dvh; }
+  .desk .task:has(.breakPicker) { max-height: none; padding-block: 6px; }
+  .task:has(.breakPicker) .commands [data-kind=continue] { grid-column: 1 / -1; }
+}
+
+@media (max-width: 850px) and (max-height: 640px) {
+  .breakPicker .subRow { padding-block: 4px; min-height: 32px; }
+  .breakHeading { min-height: 26px; }
+  .breakConfirm, .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 46px; padding-block: 3px; }
+}
+.cardChip.activation[data-trash] { background: var(--ember); }
+.breakOffers:has(> :nth-child(3):last-child) .breakConfirm {
+  padding-inline: 2px;
+  font-size: .94rem;
+}

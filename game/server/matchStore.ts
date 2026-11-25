@@ -2,11 +2,12 @@ import type { Client } from 'pg'
 import { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { cards } from '../catalog.ts'
+import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
 import { newEvents } from '../logEvents.ts'
 import { sides, type Brief, type HistoryPoint } from '../protocol.ts'
 import { lessons } from '../story/lessons.ts'
-import type { Side, Frame, View } from '../types.ts'
+import type { BreakPlan, Side, Frame, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
   id, seat, brief, lessonStep, scopedPoint, seatView, sharedReplay,
@@ -24,8 +25,18 @@ type EventLog = {
   firstEvent: Map<number, string>
 }
 
-function actionLabel(v: View, key: string, trashInstalled?: string[]) {
+function actionLabel(v: View, key: string, trashInstalled?: string[], breakPlan?: BreakPlan) {
   const a = v.actions.find((a) => a.key === key)
+  if (a?.breakQuote && breakPlan) {
+    const ice = v.servers.flatMap((s) => s.ice).find((f) => f.uid === breakPlan.ice)
+    const target = ice?.title ?? cards[ice?.id ?? '']?.title ?? 'ice'
+    const source = a.card !== breakPlan.ice && a.id ? cards[a.id].title + ' → ' : ''
+    const numbers = breakPlan.subs.map((i) => '#' + (i + 1)).join(', ')
+    const { credits, clicks } = breakCost(a.breakQuote, breakPlan.subs.length)
+    const cost = a.breakQuote.otherCost ?? (clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + ' cr')
+    return `${source}${target} · Break ${numbers} · ${cost}`
+  }
+  if (a?.subIndex !== undefined) return `${v.prompt} · #${a.subIndex + 1} ${a.label}`
   if (a?.serverInstall && trashInstalled) {
     const { server, zone } = a.serverInstall
     const site = v.servers.find((s) => s.id === server)!
@@ -353,7 +364,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     botErrors.delete(m.id)
     await save(m)
   }
-  async function move(m: Match, s: Side, key: string, trashInstalled?: string[]) {
+  async function move(m: Match, s: Side, key: string, trashInstalled?: string[], breakPlan?: BreakPlan) {
     check(!m.rewind, 'Resolve the pending rewind first')
     if (key === 'undo') {
       if (m.puzzle) {
@@ -380,17 +391,17 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
         if (key !== lessonStep(m, v)?.key) m.unguided = true
         else m.lessonPos = (m.lessonPos ?? 0) + 1
       }
-      const before = trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall)
+      const before = breakPlan || (trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
         ? game.project(s, false)
         : v
-      const input = game.record(s, key, trashInstalled)
+      const input = game.record(s, key, trashInstalled, breakPlan)
       m.revision++
       await db.query('INSERT INTO decisions VALUES ($1,$2,$3,$4,$5,$6)', [
         m.id,
         m.revision,
         v.turn,
         v.phase,
-        actionLabel(before, key, trashInstalled),
+        actionLabel(before, key, trashInstalled, breakPlan),
         m.room ? null : JSON.stringify(m.memory),
       ])
       await add(m, game, s, { key, input })
@@ -470,8 +481,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       // the opponent's input from a privileged frame for a limited tape.
       if (side !== perspective && perspective !== 'omni') return side + ' decision'
       const { key: original, input } = moveFrom(key)
-      if (label && (input?.trashInstalled || input?.trashIce)) return side + ' · ' + label
-      return side + ' · ' + (previous.actions.find((a) => a.key === original)?.label ?? original)
+      const action = previous.actions.find((a) => a.key === original)
+      if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || action?.subIndex !== undefined))
+        return side + ' · ' + label
+      return side + ' · ' + (action?.label ?? original)
     }
     // Limit the requested perspective only. Private menu size must not
     // affect the other player's export. Reserve room for the RPC envelope.

@@ -129,10 +129,10 @@ export const runnerPuzzles: Puzzle[] = [
     intel: 'The only agendas left to steal are Offworld Office and Orbital Superiority, fifth and eighth in R&D. Pharos has no advancement counters.',
     hints: [
       'Deep Dive needs all three centrals and a spare click for the second agenda. Swift can buy you that click.',
-      'Keep 2 credits for Deep Dive. Open Cleaver’s actions (ⓘ if shown) to break just the subroutines that would stop you.',
+      'Keep 2 credits for Deep Dive. On Pharos, select just the subroutines that would stop you.',
     ],
     insight: 'Leaving the tag subroutine intact keeps the break within Overclock’s 5 credits. Your own credits can pay for Deep Dive.',
-    solution: 'Use Red Team on Archives for 3 credits, then run R&D. Play Overclock on HQ to get a click back from Swift. Reopen Cleaver’s actions (ⓘ) for each activation. Boost twice and break both “End the run” subroutines for 5 credits total. Take the tag. Play Deep Dive and spend the spare click to steal both agendas.',
+    solution: 'Use Red Team on Archives for 3 credits, then run R&D. Play Overclock on HQ to get a click back from Swift. Select both “End the run” rows on Pharos and choose Cleaver for 5 credits, including the boosts. Let the tag subroutine fire. Play Deep Dive and spend the spare click to steal both agendas.',
     target: { kind: 'points' },
     clicks: 4,
     corp: {

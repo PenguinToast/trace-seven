@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Selecting subroutines
+
+All 736 tests passed with PostgreSQL. TypeScript, the 462 campaign voice checks and the production build passed. Rules fingerprint `2-ff29f957cc62cc95`.
+
+A separate picker and selectable encounter rows were mocked up before implementation. The inline version keeps the ice in view and shows the cost before payment. Chromium checks covered playing Pressure Test with the one-click full break, manual boosts and individual breaks, and solving it with a two-row selection. Checked touch at 320 × 568, the layout at 390 × 844, keyboard selection, cancellation, paying from the rig or panel and stepping back. Desktop encounters with one, two and three offers kept the target rows in place. Revolver's counter and trash choices stayed separate.
+
+Engine and storage tests cover duplicate text, insufficient funds, printed subroutine limits, click and counter costs, Boomerang's delayed return, mixed payments, reactions during boosts and breaks, invalid selections, resuming an earlier encounter, replay privacy and choosing a different line after rewind. The local server returned the rebuilt script, stylesheet and manifest byte for byte.
+
 ## Puzzle navigation
 
 Reproduced a blank screen on leaving the puzzle library in Chromium with scroll promises enabled. React tried to call the result of `window.scrollTo()` as a cleanup function. Refreshing reopened the saved table. The layout effect now discards the return value.
