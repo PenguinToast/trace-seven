@@ -30,3 +30,26 @@ test('Subroutine instructions and resolved damage or tags are distinct log event
   assert.equal(hit.parts.at(-1)?.id, 'karuna')
   assert.deepEqual(linked('Runner suffers 1 net damage'), [])
 })
+
+test('Tag highlights link only disclosed sources and distinguish a Corp cost from a Runner action', () => {
+  const ping = parseLog('Runner takes 1 tag · Ping')
+  assert.equal(ping.kind, 'tags')
+  assert.equal(ping.tagChange, 'gain')
+  assert.equal(ping.parts.at(-1)?.id, 'ping')
+
+  const end = parseLog('Corp uses B-1001 · removes 1 tag to end the run')
+  assert.equal(end.kind, 'tags')
+  assert.equal(end.side, 'corp')
+  assert.equal(end.tagChange, 'loss')
+  assert.equal(end.parts.find((part) => part.id)?.id, 'b_1001')
+  assert.deepEqual(linked('Runner uses No Free Lunch · removes 1 tag'), ['no_free_lunch'])
+  assert.deepEqual(linked('Corp removes 1 tag to rez ice'), [])
+
+  const basic = parseLog('Runner removes 1 tag · 1 click and 2 credits')
+  assert.equal(basic.parts[0].text, 'Runner removes ')
+  assert.equal(basic.tagChange, 'loss')
+  // An older save may have recorded a Corp cost with this same bare line.
+  const legacy = parseLog('Runner removes 1 tag')
+  assert.equal(legacy.tagChange, 'loss')
+  assert.equal(legacy.parts.map((p) => p.text).join(''), 'Runner loses 1 tag')
+})

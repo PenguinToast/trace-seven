@@ -180,6 +180,7 @@ export type Definition = {
   }
   rezDiscount?: Value
   payRez?: (g: Game, p: Piece, normalCost: number) => Flow<number>
+  additionalRezCost?: (g: Game, p: Piece) => Flow<() => Flow>
   canRez?: (g: Game, p: Piece) => boolean
   when?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   nonTrashAccess?: boolean
@@ -200,7 +201,7 @@ export interface Game {
   servers: Site[]
   rig: Piece[]
   breakLimit(ice: Piece, source: Piece): number
-  removeTags(n: number): Flow
+  removeTags(n: number, source?: Piece, purpose?: string): Flow
   badPublicity(n: number): Flow
   finish(side: Side, reason: string): never
   memory(): number
@@ -240,7 +241,7 @@ export interface Game {
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, purpose?: string, target?: Piece): Flow
   damage(n: number, type: 'net' | 'meat' | 'core', source: Piece, cost?: boolean): Flow<Piece[]>
-  tag(n: number, asCost?: boolean): Flow
+  tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): Flow
   trash(p: Piece, faceup?: boolean): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): void

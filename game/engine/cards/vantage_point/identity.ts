@@ -10,10 +10,10 @@ export const identityCards: Record<string, Definition> = {
     abilities: clicks(
       'Pay 1 · draw 1 and remove 1 tag',
       1,
-      function* (g) {
+      function* (g, p) {
         yield* g.fund(R, 1)
         yield* g.draw(R, 1)
-        yield* g.removeTags(1)
+        yield* g.removeTags(1, p)
       },
       (g, p) => once(g, p) && g.money(R) >= 1,
     ),

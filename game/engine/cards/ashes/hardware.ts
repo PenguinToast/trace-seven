@@ -51,7 +51,7 @@ export const hardwareCards: Record<string, Definition> = {
           'Trash to remove a tag',
           function* (g, p) {
             yield* g.trash(p)
-            yield* g.removeTags(1)
+            yield* g.removeTags(1, p)
           },
           (g) => own(g) && g.runner.tags > 0,
         ),

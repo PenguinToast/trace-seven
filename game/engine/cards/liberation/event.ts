@@ -107,8 +107,8 @@ export const eventCards: Record<string, Definition> = {
           },
           'remove-1-tag': {
             label: 'Remove 1 tag',
-            effect: function* (g) {
-              yield* g.removeTags(1)
+            effect: function* (g, p) {
+              yield* g.removeTags(1, p)
             },
           },
           'get-4-credits-for-trashing': {

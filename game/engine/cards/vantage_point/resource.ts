@@ -57,7 +57,7 @@ export const resourceCards: Record<string, Definition> = {
             p,
           )
         )
-          yield* g.removeTags(1)
+          yield* g.removeTags(1, p)
         else yield* g.draw(R, 2)
       },
     },

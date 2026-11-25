@@ -105,8 +105,8 @@ export const assetCards: Record<string, Definition> = {
     abilities: ability(
       'Remove a tag · end the run',
       0,
-      function* (g) {
-        yield* g.removeTags(1)
+      function* (g, p) {
+        yield* g.removeTags(1, p, 'to end the run')
         g.endRun()
       },
       (g, p) => !!g.run && !g.run.ended && p.server !== g.run.server && g.runner.tags > 0,

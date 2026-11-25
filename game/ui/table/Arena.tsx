@@ -211,8 +211,8 @@ export function Arena({ controls, covered, stage }: Props) {
       {side === 'runner' ? corp : rig}
       <div className={'divider ' + v.active}>
         <small className={v.run ? 'runphase' : ''}>
-          {v.run ? '⚡ Run' : capitalize(v.active) + ' turn'}
-          {v.phase !== 'action' && '　/　' + stage}
+          {v.run ? '⚡ Run' : v.phase === 'mulligan' ? 'Opening hands' : capitalize(v.active) + ' turn'}
+          {(v.run || !['action', 'choice', 'mulligan'].includes(v.phase)) && '　/　' + stage}
         </small>
       </div>
       {side === 'runner' ? rig : corp}

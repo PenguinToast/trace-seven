@@ -9,6 +9,7 @@ export type LogPart = {
 }
 export type LogEvent = {
   kind: 'damage' | 'score' | 'tags' | 'run' | 'ice' | 'economy' | 'result' | 'other'
+  tagChange?: 'gain' | 'loss'
   side?: Side
   parts: LogPart[]
 }
@@ -68,7 +69,7 @@ function list(parts: LogPart[], text: string) {
 // Restrict links to known card slots. E.g. "End the run." is an instruction,
 // and a capitalized verb like "Shred" may also be a card name.
 const object =
-  /^((?:Corp|Runner) (?:plays|scores|steals|installs|rezzes|derezzes|forfeits|names|advances|swaps|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Spent \d+ credits? from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ)?$/
+  /^((?:Corp|Runner) (?:plays|uses|scores|steals|installs|rezzes|derezzes|forfeits|names|advances|swaps|places \d+ advancement counters? on|spends a counter on) |Access |Encounter |Trashed |Derezzed |Set aside |Removed |Mark ice for |Méliès flips to |Spent \d+ credits? from )(.+?)( for \d+ credits?| from HQ| from the game| with ice from HQ)?$/
 const subject =
   /^(.+?)( breaks \d+ subroutines?| moves to .+| gains .+| derezzed| leaves the game| loses its abilities .+| replaces this subroutine .+| targets .+)$/
 const lists = new Set(['Stack', 'R&D', 'Top of stack', 'Top of R&D', 'Set aside faceup'])
@@ -101,7 +102,6 @@ function classify(line: string, parts: LogPart[]): LogEvent['kind'] {
   if (/^(Corp|Runner) (wins|concedes)\b/.test(line)) return 'result'
   if (/^(Corp|Runner) (scores|steals|forfeits) /.test(line)) return 'score'
   if (/^Runner suffers /.test(line)) return 'damage'
-  if (/^Runner (takes|removes) \d+ tags?\b/.test(line)) return 'tags'
   if (/^(Access |Successful run |Run |Runner (runs |jacks out|redirects the run))/.test(line)) return 'run'
   if (/^Encounter | breaks \d+ subroutine|^Corp installs ice /.test(line)) return 'ice'
   if (parts.some((p) => p.id && cards[p.id].type === 'ice')) return 'ice'
@@ -114,6 +114,8 @@ export function parseLog(raw: string): LogEvent {
     .replace(/^(corp|runner)\b/, (s) => (s === 'corp' ? 'Corp' : 'Runner'))
     .replace(/^Spent (\d+) from /, 'Spent $1 credits from ')
     .replace(/^Corp places (\d+) advancement on /, 'Corp places $1 advancement counters on ')
+    // Older logs used "Runner removes" even for a Corp ability or cost.
+    .replace(/^Runner removes (\d+ tags?)$/, 'Runner loses $1')
   const parts: LogPart[] = []
   const segments = line.split(' · ')
   segments.forEach((chunk, i) => {
@@ -121,7 +123,10 @@ export function parseLog(raw: string): LogEvent {
     if (i && lists.has(segments[0])) list(parts, chunk)
     else segment(parts, chunk)
   })
-  const kind = classify(line, parts)
+  const tagChange = /^Runner takes \d+ tags?\b/.test(line) ? 'gain'
+    : /^(?:Corp|Runner) (?:uses .+ · )?(?:removes|loses) \d+ tags?\b/.test(line) ? 'loss'
+    : undefined
+  const kind = tagChange ? 'tags' : classify(line, parts)
   const side = /^Corp\b/.test(line)
     ? 'corp'
     : /^Runner\b|^Encounter /.test(line) || kind === 'run'
@@ -129,5 +134,5 @@ export function parseLog(raw: string): LogEvent {
     : parts[0]?.id
     ? cards[parts[0].id].side
     : undefined
-  return { kind, side, parts }
+  return { kind, side, parts, tagChange }
 }

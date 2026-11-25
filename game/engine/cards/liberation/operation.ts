@@ -36,7 +36,7 @@ export const operationCards: Record<string, Definition> = {
       g.gain(C, 5)
       const q = yield* install(g, C, g.corp.hand)
       if (q && hasTag(g) && (yield* g.yes(C, 'Remove a tag for an advancement?', p))) {
-        yield* g.removeTags(1)
+        yield* g.removeTags(1, p)
         counter(q, 1)
       }
     },

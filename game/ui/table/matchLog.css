@@ -76,6 +76,12 @@
 .eventLine:is([data-kind='damage'], [data-kind='tags']) {
   --ink: #ff9dad;
 }
+.eventLine[data-tags='loss'] {
+  --ink: #9edaff;
+}
+.eventLine.corp[data-tags='loss'] {
+  --ink: var(--ember);
+}
 .eventLine[data-kind='run'] {
   --ink: var(--mint);
 }
@@ -96,6 +102,9 @@
 .eventLine [data-type='damage'],
 .eventLine [data-type='tags'] {
   color: #ffa8b5;
+}
+.eventLine[data-tags='loss'] [data-type='tags'] {
+  color: var(--ink);
 }
 .eventLine [data-type='credits'] {
   color: #e7d399;

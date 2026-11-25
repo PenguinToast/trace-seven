@@ -85,7 +85,7 @@ export const iceCards: Record<string, Definition> = {
   },
   ping: {
     rez: function* (g, p) {
-      if (attacked(g, p)) yield* g.tag(1)
+      if (attacked(g, p)) yield* g.tag(1, false, p)
     },
     subs: [end],
   },

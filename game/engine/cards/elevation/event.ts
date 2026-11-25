@@ -83,7 +83,7 @@ export const eventCards: Record<string, Definition> = {
         )) === 0
       )
         yield* g.draw(R, 4)
-      else yield* g.removeTags(yield* number(g, R, 'How many tags?', Math.min(g.runner.tags, 2)))
+      else yield* g.removeTags(yield* number(g, R, 'How many tags?', Math.min(g.runner.tags, 2)), p)
     },
   },
   maintenance_access: {
