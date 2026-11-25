@@ -1,9 +1,10 @@
+import { noteRunnerEvent } from './cards/shared/runnerHistory.ts'
 /** The canonical match lives only on the server. A seeded input transcript is
  * its portable continuation, including suspended nested ability programs. */
 import { createHmac } from 'node:crypto'
 import { cards, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
-import { duringRun, sourcePiece, choiceValue, type RuleChoice } from './api.ts'
+import { duringRun, sourcePiece, choiceValue, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
@@ -20,11 +21,14 @@ import type {
   Run,
   Flow,
   Decision,
+  Definition,
   Option,
   Effect,
+  Subroutine,
 } from './api.ts'
 import { boardView, hqVisible, isVisible } from './projection.ts'
 import { def, sub, title, action } from './pieces.ts'
+import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, breakers, outsidePumps, plannedBreak, rankPumps } from './breakers.ts'
 import { responseKey, recordRunPass, shouldPause } from './priority.ts'
 import { semanticIds } from './choices.ts'
@@ -211,7 +215,8 @@ export class Match implements Game {
         def(p).creditFor?.(this, p, purpose, target),
     )
   }
-  private *settleCredits(): Flow {
+  private playPayment?: Occurrence[]
+  private creditOutcomes() {
     // One cost, one checkpoint (CR 10.3.4). Spending from several
     // accounts can meet different trigger conditions at once. Collect
     // them before either player gets priority, including "when empty".
@@ -221,6 +226,10 @@ export class Match implements Game {
         outcomes.push({ event: 'empty', target: p, extra: def(p).empty })
     }
     this.emptied.clear()
+    return outcomes
+  }
+  private *settleCredits(): Flow {
+    const outcomes = this.creditOutcomes()
     if (outcomes.length) yield* this.triggers('payment', undefined, undefined, outcomes)
   }
   money(side: Side, purpose = '', target?: Piece) {
@@ -239,9 +248,16 @@ export class Match implements Game {
       this.corp.credits += this.mod('corpDemand')
     this[side].credits = Math.max(0, this[side].credits + n)
   }
+  // Credit triggers belong to the instruction that granted the credits.
+  // A nested ability can also spend or gain credits before a card finishes.
+  *gainFrom(source: Piece, n: number): Flow {
+    this.gain(source.owner, n)
+    if (n > 0 && (source.card.type === 'agenda' || source.card.type === 'operation'))
+      yield* this.emit('agendaOpCredit', source)
+  }
   // Compute a full allocation before deducting any credits. The optional
   // manual policy prompts only where there is more than one legal allocation.
-  *fund(side: Side, amount: number, purpose = '', target?: Piece): Flow {
+  *fund(side: Side, amount: number, purpose = '', target?: Piece, extraPlayCost = false): Flow {
     if (amount <= 0) return
     const accounts: { label: string; total: number; used: number; card?: Piece; temporary?: boolean }[] = []
     const temporary = side === 'runner' && purpose !== 'stealth' ? this.run?.credits : 0
@@ -316,7 +332,10 @@ export class Match implements Game {
       this.flags.spendInstalled = (this.flags.spendInstalled || 0) + 1
       this.creditEvents.push('spendInstalled')
     }
-    if (this.creditEvents.length || this.emptied.size) yield* this.settleCredits()
+    if (this.creditEvents.length || this.emptied.size) {
+      if (extraPlayCost) this.playPayment = this.creditOutcomes()
+      else yield* this.settleCredits()
+    }
   }
   installed(side: Side) {
     return side === 'runner' ? this.rig.slice() : this.servers.flatMap((s) => [...s.ice, ...s.root])
@@ -340,15 +359,26 @@ export class Match implements Game {
     if (!faceup) p.uid = this.uid()
     this.log(title(host) + ' hosts ' + (faceup ? title(p) : 'a facedown card'))
   }
+  private blankRoot(p: Piece) {
+    return (
+      !!this.run?.flags.blankRoot &&
+      duringRun(this) &&
+      p.zone === 'installed' &&
+      p.server === this.run.server &&
+      p.card.type !== 'ice'
+    )
+  }
+  // Losing all abilities also removes text that would function on an
+  // inactive card, such as access triggers and additional costs (CR 9.1.9a).
+  private abilitiesOf(p: Piece): Definition {
+    return this.blankRoot(p) ? {} : def(p)
+  }
   activeCards(side?: Side): Piece[] {
     if (!side) return [...this.activeCards(this.active), ...this.activeCards(other(this.active))]
     return [
       ...(this.flags.blank ? [] : [this[side].identity]),
       ...this.installed(side).filter(
-        (p) =>
-          side === 'runner' ||
-          ((p.rezzed || def(p).faceup) &&
-            !(this.run?.flags.blankRoot && p.server === this.run.server && p.card.type !== 'ice')),
+        (p) => side === 'runner' || ((p.rezzed || def(p).faceup) && !this.blankRoot(p)),
       ),
       ...(side === 'corp'
         ? [...this.corp.scored, ...this.runner.scored.filter((p) => def(p).stolenActive)]
@@ -356,7 +386,21 @@ export class Match implements Game {
       ...this[side].other.filter((p) => p.marks.resolving),
     ]
   }
+  private protectedFromRunner(p: Piece) {
+    // Title restrictions (Perfect Recall) cannot prevent blind trashing.
+    // A revealed access is visible for the duration of that access.
+    const flags = this.run?.flags
+    return (
+      !!flags &&
+      duringRun(this) &&
+      (!!flags['block:' + p.id] || (!!flags.blockAgenda && p.card.type === 'agenda')) &&
+      (this.reveal === p || isVisible('runner', p))
+    )
+  }
   mod(key: string, target?: Piece, side?: Side): number {
+    if (key === 'cannotTrash' && target?.owner === 'corp') {
+      if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedFromRunner(target)) return 1
+    }
     const list = this.activeCards(side)
     if ((key === 'trashCost' || key === 'stealGrip') && duringRun(this)) list.push(...this.persistent)
     return list.reduce((n, p) => n + (def(p).mod?.[key]?.(this, p, target) ?? 0), 0)
@@ -375,6 +419,7 @@ export class Match implements Game {
     return (
       (retained && this.mod('retainBoost', p) ? retained : 0) +
       (p.card.strength ?? 0) +
+      (p.marks.strengthTurn === this.serial ? p.marks.turnStrength : 0) +
       (this.run?.boosts[p.uid] ?? 0) +
       (this.run?.flags['strength:' + p.uid] ?? 0) +
       (def(p).strength?.(this, p) ?? 0) +
@@ -435,7 +480,7 @@ export class Match implements Game {
   advancement(p: Piece) {
     return Math.max(
       0,
-      (p.card.advancement ?? 0) + (def(p).requirement?.(this, p) ?? 0) + this.mod('advancement', p),
+      (p.card.advancement ?? 0) + (this.abilitiesOf(p).requirement?.(this, p) ?? 0) + this.mod('advancement', p),
     )
   }
   finish(winner: Side, reason: string): never {
@@ -563,8 +608,15 @@ export class Match implements Game {
     retained?: Piece[],
     conflicts?: Piece[],
   ): Flow {
+    // The extra play cost (damage, trash, or tag removal) supplies the
+    // checkpoint. Collect both sets of reactions before ordering either.
+    if (this.playPayment) {
+      batch = [...this.playPayment, ...(batch ?? [{ event, target, extra }])]
+      this.playPayment = undefined
+    }
     if (this.emptied.size || this.creditEvents.length) yield* this.settleCredits()
     if (++this.transitions > 512) throw Error('Excessive simultaneous ability resolutions · ' + event)
+    if (this.run?.phase === 'encounter-ice') refreshSubs(this)
     const candidates = this.activeCards()
     const activeCount = candidates.length
     if (this.run?.flags.useSource && this.run.source && !candidates.includes(this.run.source))
@@ -616,6 +668,7 @@ export class Match implements Game {
     for (const item of batch ?? [{ event, target, extra }]) {
       const e = item.event,
         t = item.target
+      noteRunnerEvent(this, e, t)
       if (item.extra && t)
         enqueue(
           t,
@@ -704,13 +757,10 @@ export class Match implements Game {
             continue
           }
         }
-        const before = this.corp.credits
         const previous = this.effectSide
         this.effectSide = e.card.owner
         yield* e.effect(this, e.card, e.target)
         this.effectSide = previous
-        if (e.card.card.type === 'agenda' && this.corp.credits > before)
-          yield* this.emit('agendaOpCredit', e.card)
         yield* this.resolveEndRun()
         this.check()
         resolved = true
@@ -718,6 +768,11 @@ export class Match implements Game {
     }
   }
   *emit(event: string, target?: Piece): Flow {
+    if (event === 'purge') this.flags.purges = (this.flags.purges || 0) + 1
+    if (event === 'agendaOpCredit') {
+      if (this.flags.agendaOpCredit) return
+      this.flags.agendaOpCredit = 1
+    }
     yield* this.triggers(event, target)
   }
   private *controlled(side: Side, resolve: () => Flow): Flow {
@@ -754,6 +809,8 @@ export class Match implements Game {
     if (this.run && p.host && def(p).mod?.retainBoost && this.mod('retainBoost', p.host) === 1)
       delete this.run.flags['retained:' + p.host.uid]
     const origin = p.zone
+    // "Would be added" interrupts apply before the zone changes.
+    const addedToScore = zone === 'scored' ? this.abilitiesOf(p).addedToScore : undefined
     if (p.zone === 'installed' && def(p).suppressHost && p.host?.marks.suppressHost)
       p.host.marks.suppressHost--
     if (p.zone === 'installed' && p.faceup && def(p).removeOnUninstall) zone = 'other'
@@ -772,7 +829,7 @@ export class Match implements Game {
     if (zone === 'deck') this[side].deck.unshift(p)
     else this[side][zone].push(p)
     if (zone === 'discard' && side === 'corp') this.flags.addedArchives = 1
-    if (zone === 'scored') def(p).addedToScore?.(this, p, side, origin)
+    addedToScore?.(this, p, side, origin)
     this.disclosure++
   }
   *uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner): Flow {
@@ -785,41 +842,37 @@ export class Match implements Game {
   *trash(p: Piece, faceup = false): Flow {
     yield* this.trashMany([p], undefined, faceup)
   }
-  *trashMany(cards: Piece[], actor: Side | 'game' = this.effectSide ?? this.active, faceup = false): Flow {
+  *trashMany(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active, faceup = false): Flow {
     yield* this.trashBatch(cards, actor, faceup)
   }
-  private *trashBatch(cards: Piece[], actor: Side | 'game', faceup = false, damage = false): Flow {
+  private *trashBatch(cards: Piece[], actor: TrashActor, faceup = false, damage = false): Flow {
     if (!cards.length) return
     const group = ++this.trashSerial
-    // Restrictions on specific titles cannot prevent blind trashing. A
-    // revealed access counts as visible only for the duration of that access.
-    const direct = new Set(
-      cards.filter(
-        (p) =>
-          !(
-            (p.marks.byRunner || actor === 'runner') &&
-            this.run?.flags['block:' + p.id] &&
-            (isVisible('runner', p) || this.reveal === p)
-          ),
-      ),
-    )
-    for (const p of direct) {
-      if (p.owner !== 'corp' || !(p.marks.byRunner || actor === 'runner') || this.reveal === p) continue
+    // Attribution belongs to this instruction only. A prohibited trash
+    // must leave the target untouched for later instructions.
+    const direct = new Map(cards.map(p => [p, typeof actor === 'function' ? actor(p) : actor]))
+    for (const [p, who] of direct) {
+      if (p.owner !== 'corp' || who !== 'runner') continue
+      if (this.mod('cannotTrash', p)) {
+        direct.delete(p)
+        continue
+      }
+      if (this.reveal === p) continue
       const fee = this.mod('trashGrip', p)
       if (fee > this.runner.hand.length) direct.delete(p)
       else if (fee) this.payGrip(fee)
     }
     if (!direct.size) return
-    const affected = new Set(direct)
+    const affected = new Set(direct.keys())
     // Losing a host trashes its entire tree by game rule. A child already
     // chosen by the original instruction is trashed only once.
     for (const p of affected) for (const t of this.hosted(p)) affected.add(t)
     const receipts: Occurrence[] = [],
       retained: Piece[] = []
     const active = this.activeCards()
-    const targets = [...affected].map((p) => ({ p, before: { ...p }, d: def(p) }))
+    const targets = [...affected].map((p) => ({ p, before: { ...p }, d: this.abilitiesOf(p) }))
     for (const { p, before, d } of targets) {
-      const who = direct.has(p) ? (p.marks.byRunner ? 'runner' : actor) : 'game'
+      const who = direct.get(p) ?? 'game'
       const prior = p.zone
       if (prior === 'installed' && p.owner === 'runner' && p.faceup && p.card.type === 'program')
         this.flags.trashedProgram = 1
@@ -836,6 +889,10 @@ export class Match implements Game {
       const m = p.marks
       if (who === 'runner' && this.reveal === p) this.mission?.collected(this.accessedRoot)
       m.trashBatch = group
+      if (who === 'corp' && p.card.faction === this.runner.identity.card.faction)
+        this.flags.firstFactionTrash ??= group
+      if (who === 'runner' && p.owner === 'corp' && prior === 'installed')
+        this.flags.firstInstalledCorpTrash ??= group
       m.damage = +(damage && direct.has(p))
       m.fromHand = +(prior === 'hand')
       m.fromDeck = +(prior === 'deck')
@@ -989,7 +1046,7 @@ export class Match implements Game {
     this.mission?.tagged(n)
     this.log('Runner takes ' + n + ' tag' + (n > 1 ? 's' : '') + attribution)
     this.flags.tagged = (this.flags.tagged || 0) + 1
-    yield* this.emit('tag')
+    yield* this.emit('tag', source)
     this.mission?.resolve(this)
   }
   *removeTags(n: number, source?: Piece, purpose?: string): Flow {
@@ -1171,11 +1228,12 @@ export class Match implements Game {
     return this.affordableInstall(p, discount + hosted) && (def(p).canPlay?.(this, p) ?? true)
   }
   *installAndRez(p: Piece, totalDiscount: number): Flow {
-    yield* this.install(p, undefined, totalDiscount, undefined, true)
+    const free = totalDiscount === Infinity
+    yield* this.install(p, undefined, totalDiscount, undefined, !free)
     if (p.zone !== 'installed') return
-    const additional = !!def(p).additionalRezCost || p.id === 'plutus'
+    const additional = !free && !!this.abilitiesOf(p).additionalRezCost
     if (!additional || (yield* this.yes('corp', 'Pay the additional rez cost?', p)))
-      yield* this.rez(p, p.marks.rezAllowance)
+      yield* this.rez(p, free ? Infinity : p.marks.rezAllowance)
     if (p.zone === 'installed' && !p.rezzed) this.revealCards('corp', [p])
   }
   *install(p: Piece, server?: string, discount = 0, position?: number, split = false): Flow {
@@ -1280,13 +1338,6 @@ export class Match implements Game {
       if (ice && position !== undefined && this.run?.server === s.id && position < this.run.position)
         this.run.position++
       this.log('Corp installs ' + (ice ? 'ice protecting ' : 'a card in ') + s.label)
-      // CR 7.4.6a: decide before install reactions. This exclusion lasts
-      // only for this breach, and the choice must not expose the new card.
-      if (!ice && this.run?.flags['breaching:' + s.id]) {
-        const name = isVisible('runner', p) ? title(p) : 'the newly installed root card'
-        if (!(yield* this.yes('runner', 'Include ' + name + ' in this breach?')))
-          this.run.flags['excluded:' + p.uid] = this.flags['breach:' + s.id]
-      }
     } else {
       // CR 8.5.16a. Cost-paid reactions can do damage during a run.
       // The incoming card is out of the grip, but not yet active.
@@ -1356,6 +1407,49 @@ export class Match implements Game {
       if (d.recurring) p.counters.credit = d.recurring
       this.log('Runner installs ' + title(p))
     }
+    yield* this.finishInstall(p, conflicts)
+  }
+  // CR 8.8.4b. Replace a card in place. There is no install cost or
+  // optional trash, but the incoming card still meets install triggers.
+  *swapCorpCard(old: Piece, next: Piece): Flow {
+    const site = this.servers.find((s) => s.id === old.server)
+    const origin = next.zone
+    if (!site || (origin !== 'hand' && origin !== 'discard')) return
+    const row = old.card.type === 'ice' ? site.ice : site.root
+    const index = row.indexOf(old)
+    if (index < 0) return
+    const hosted = this.hosted(old)
+    const r = this.run
+    const position = r?.position
+    if (hqVisible(this, next)) this.log('Corp installs ' + title(next) + ' from HQ')
+    this.move(old, origin)
+    this.detach(next)
+    next.uid = this.uid()
+    next.zone = 'installed'
+    next.server = site.id
+    next.marks = bag()
+    next.marks.notHQ = +(origin !== 'hand')
+    next.faceup = !!def(next).faceup
+    next.rezzed = false
+    if (origin === 'hand') this.flags.installedHQ = 1
+    row.splice(index, 0, next)
+    if (r) {
+      // Detaching an inner piece of ice usually removes a position. A swap
+      // preserves it, and can replace the ice currently being approached.
+      r.position = position!
+      if (r.ice === old && r.phase === 'approach-ice') r.ice = next
+      if (
+        r.server === site.id &&
+        old.card.type === 'ice' &&
+        index === r.position - 1 &&
+        (r.phase === 'encounter-ice' || r.replacementIce === old)
+      )
+        r.replacementIce = next
+    }
+    this.log('Corp swaps a card in ' + site.label)
+    yield* this.finishInstall(next, hosted)
+  }
+  private *finishInstall(p: Piece, conflicts?: Piece[]): Flow {
     if (p.server && p.card.type !== 'ice') {
       const key = 'rootInstall:' + p.server
       this.flags[key] = (this.flags[key] || 0) + 1
@@ -1363,14 +1457,17 @@ export class Match implements Game {
     if (sub(p, 'companion')) this.flags.companion = (this.flags.companion || 0) + 1
     p.installed = this.serial
     this.flags['install:' + p.card.type] = (this.flags['install:' + p.card.type] || 0) + 1
+    // CR 7.4.6a: decide before install reactions. This exclusion lasts
+    // only for this breach, and the choice must not expose the new card.
     if (p.owner === 'corp' && p.card.type !== 'ice' && this.run?.flags['breaching:' + p.server]) {
-      if (!(yield* this.yes('runner', 'Include the newly installed root card in this breach?')))
-        this.run.flags['skip:' + p.uid] = 1
+      const name = isVisible('runner', p) ? title(p) : 'the newly installed root card'
+      if (!(yield* this.yes('runner', 'Include ' + name + ' in this breach?')))
+        this.run.flags['excluded:' + p.uid] = this.flags['breach:' + p.server]
     }
-    yield* this.triggers('install', p, d.install, undefined, undefined, conflicts)
+    yield* this.triggers('install', p, this.abilitiesOf(p).install, undefined, undefined, conflicts)
   }
   private rezFee(p: Piece) {
-    return Math.max(0, (p.card.cost ?? 0) + (def(p).cost?.(this, p) ?? 0) + this.mod('rezCost', p))
+    return Math.max(0, (p.card.cost ?? 0) + (this.abilitiesOf(p).cost?.(this, p) ?? 0) + this.mod('rezCost', p))
   }
   private canRez(p: Piece, discount = 0) {
     if (p.marks.noScoreRez === this.serial) return false
@@ -1378,8 +1475,8 @@ export class Match implements Game {
       p.zone === 'installed' &&
       !p.rezzed &&
       p.card.type !== 'agenda' &&
-      (def(p).canRez?.(this, p) ?? true) &&
-      this.money('corp', 'rez', p) >= this.rezFee(p) - discount - (def(p).rezDiscount?.(this, p) ?? 0)
+      (this.abilitiesOf(p).canRez?.(this, p, discount) ?? true) &&
+      this.money('corp', 'rez', p) >= this.rezFee(p) - discount - (this.abilitiesOf(p).rezDiscount?.(this, p) ?? 0)
     )
   }
   *rezFreeGroup(group: Piece[]): Flow {
@@ -1389,7 +1486,7 @@ export class Match implements Game {
   }
   *rez(p: Piece, discount = 0, batch?: Occurrence[]): Flow {
     if (!this.canRez(p, discount)) return
-    const d = def(p)
+    const d = this.abilitiesOf(p)
     let cost = Math.max(0, this.rezFee(p) - discount)
     if (d.payRez && discount !== Infinity) cost = yield* d.payRez(this, p, cost)
     if (cost < 0 || cost > this.money('corp', 'rez', p)) return
@@ -1421,7 +1518,7 @@ export class Match implements Game {
     const counters = p.counters.advancement ?? 0
     const lastAdvance = p.marks.lastAdvance
     const excess = counters - this.advancement(p)
-    const cost = ignoreCosts ? undefined : score ? def(p).beforeScore : def(p).beforeSteal
+    const cost = ignoreCosts ? undefined : this.abilitiesOf(p)[score ? 'beforeScore' : 'beforeSteal']
     if (cost) yield* cost(this, p)
     // Paying an additional cost can trash the agenda or its discount.
     if (score && cost && (p.zone !== 'installed' || (p.counters.advancement ?? 0) < this.advancement(p)))
@@ -1462,7 +1559,7 @@ export class Match implements Game {
       p.marks.noScore !== this.serial &&
       p.marks.noScoreRez !== this.serial &&
       p.card.type === 'agenda' &&
-      (def(p).canScore?.(this, p) ?? true) &&
+      (this.abilitiesOf(p).canScore?.(this, p) ?? true) &&
       (p.counters.advancement || 0) >= this.advancement(p)
     )
   }
@@ -1497,26 +1594,28 @@ export class Match implements Game {
       x = yield* d.variableCost(this, p, adjustment)
       cost = Math.max(0, x + adjustment)
     }
-    yield* this.fund(p.owner, cost, 'play', p)
+    // CR 8.6.7a–c. The incoming card has left the hand but is still
+    // inactive when resolving reactions to the entire play cost.
     this.move(p, 'other')
-    p.marks.resolving = 1
+    yield* this.fund(p.owner, cost, 'play', p, !!d.payExtra)
     if (d.variableCost) p.marks.x = x
     if (d.payExtra) yield* d.payExtra(this, p)
+    if (this.playPayment) yield* this.triggers('payment', undefined, undefined, [])
+    p.marks.resolving = 1
+    if (d.blanksIdentities) this.flags.blank = 1
     if (replay) p.marks.replay = 1
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
     this.log(p.owner + ' plays ' + title(p))
     if (sub(p, 'double')) this.flags.double = 1
     this.flags['played:' + p.card.type] = (this.flags['played:' + p.card.type] || 0) + 1
     yield* this.emit('played', p)
-    const before = this.corp.credits
     yield* (def(p).play ?? noop)(this, p)
-    if (p.owner === 'corp' && this.corp.credits > before) yield* this.emit('agendaOpCredit', p)
-    yield* this.emit('play', p)
     if (p.marks.untilEndOfTurn) this.delayed.push({ ...p })
     if (p.zone === 'other' && p.marks.resolving && !sub(p, 'lockdown')) {
       if (removeAfter) this.move(p, 'other')
       else yield* this.trashMany([p], 'game')
     }
+    yield* this.emit('play', p)
     if (sub(p, 'terminal') && p.owner === this.active && this.flags.actionPhase !== 0) {
       this.flags.terminal = 1
       this[p.owner].clicks = 0
@@ -1736,6 +1835,17 @@ export class Match implements Game {
           (phase === 'encounter-ice' && (r.flags.bypass || !r.ice?.rezzed)) ||
           (phase === 'approach-ice' && r.ice?.zone !== 'installed'))
       if (displaced) r.phase = 'movement'
+      if (r && !displaced && phase === 'encounter-ice') {
+        refreshSubs(this)
+        // CR 6.5.7. This also covers entering the window with no
+        // subroutines or losing the last unbroken one to Hush.
+        if (!r.boosts.fullyBroken && r.subs.every((s) => s.broken)) {
+          r.boosts.fullyBroken = 1
+          const source = r.subs[0]?.by
+          yield* this.emit('fullBreak', r.subs.every((s) => s.by === source) ? source : undefined)
+          continue
+        }
+      }
       const options = this.paid(side, displaced ? 'movement' : phase, allowRez, allowScore)
       const mode = this.policy(side, window)
       const allPumps = mode === 'always' || mode === 'able'
@@ -1949,6 +2059,14 @@ export class Match implements Game {
     }
   }
   subs(ice: Piece) {
+    const base = this.iceSubs(ice)
+    if (ice.marks.suppressHost) return base
+    const r = this.run
+    const before = r?.phase === 'encounter-ice' && r.ice === ice ? r.beforeSubs : undefined
+    const extra = r?.gainedSubs?.[ice.uid]
+    return before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
+  }
+  private iceSubs(ice: Piece): Subroutine[] {
     const subs = (!ice.rezzed ? def(ice).printedSubs : undefined) ?? def(ice).subs ?? []
     if (typeof subs === 'function') return subs(this, ice)
     const labels = ice.card.text
@@ -1958,7 +2076,12 @@ export class Match implements Game {
     return subs.map((effect, i) => ({ label: labels[i] ?? 'Subroutine ' + (i + 1), effect }))
   }
   printedLeft(ice: Piece, source: Piece) {
-    const limit = def(ice).maxPrintedBreak?.(this, ice, source) ?? Infinity
+    const key = 'printedLimit:' + ice.uid
+    const limit = Math.min(
+      def(ice).maxPrintedBreak?.(this, ice, source) ?? Infinity,
+      this.run?.flags[key] ?? Infinity,
+      this.run?.boosts[key] ?? Infinity,
+    )
     return limit === Infinity
       ? limit
       : Math.max(0, limit - this.run!.subs.filter((s) => s.native && s.broken).length)
@@ -1970,7 +2093,7 @@ export class Match implements Game {
     return Math.min(max, left + this.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length)
   }
   *breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow {
-    if (this.flags['noBreak' + p.uid] || (!sub(p, 'icebreaker') && this.mod('nonBreaker', p))) return
+    if (this.run?.flags['noBreak' + p.uid] || (!sub(p, 'icebreaker') && this.mod('nonBreaker', p))) return
     const r = this.run!,
       ice = r.ice!
     const remaining = (Array.isArray(auto) ? auto : r.subs).filter((s) => !s.broken && !s.fired)
@@ -2046,7 +2169,7 @@ export class Match implements Game {
   // Keep first encounters live across nested encounters, but only while
   // that same ice remains installed and rezzed (Bankhar, ZATO).
   private firstEncounters: Piece[] = [];
-  *fireSub(ice: Piece, s: { label: string; effect: Effect; native?: boolean }): Flow {
+  *fireSub(ice: Piece, s: Subroutine): Flow {
     const r = this.run
     const replaced = this.firstEncounters.some(
       (q) => q.rezzed && q.zone === 'installed' && this.mod('bankhar', q),
@@ -2058,8 +2181,14 @@ export class Match implements Game {
     this.effectSide = 'corp'
     const added = r?.boosts.addedSub
     if (r) r.boosts.addedSub = +(s.native === false || (!s.native && r.subs.some((q) => q === s)))
-    if (replaced) yield* this.damage(1, 'net', ice)
-    else yield* s.effect(this, ice)
+    const prior = this.flags.noSpend
+    if (ice.rezzed && def(ice).blocksSubSpending?.(this)) this.flags.noSpend = 1
+    try {
+      if (replaced) yield* this.damage(1, 'net', ice)
+      else yield* s.effect(this, ice)
+    } finally {
+      this.flags.noSpend = prior
+    }
     if (r) r.boosts.addedSub = added || 0
     this.effectSide = previous
     yield* this.resolveEndRun()
@@ -2090,7 +2219,7 @@ export class Match implements Game {
       this.run = undefined
       return
     }
-    const prev = { ice: r.ice, phase: r.phase, subs: r.subs, boosts: r.boosts }
+    const prev = { ice: r.ice, phase: r.phase, subs: r.subs, beforeSubs: r.beforeSubs, boosts: r.boosts }
     const prevFlags = { bypass: r.flags.bypass, noEtr: r.flags.noEtr }
     const nested = prev.phase !== 'approach-ice' || prev.ice !== ice
     if (nested) {
@@ -2102,24 +2231,22 @@ export class Match implements Game {
     r.flags.noEtr = 0
     this.flags.encounters = (this.flags.encounters || 0) + 1
     r.flags.encounters = (r.flags.encounters || 0) + 1
+    r.beforeSubs = undefined
     r.phase = 'encounter-ice'
-    r.subs = this.subs(ice).map((s) => ({ ...s, native: true, fired: false, broken: false }))
+    r.subs = this.subs(ice).map((s) => ({ ...s, native: s.native ?? true, fired: false, broken: false }))
     const first = !this.flags['encountered:' + ice.server]
     this.flags['encountered:' + ice.server] = 1
     if (first) this.firstEncounters.push(ice)
     this.log('Encounter ' + title(ice))
     r.flags.preventEncounter = 0
     yield* this.triggers('encounter', ice, def(ice).encounter)
-    if (!r.ended && !r.flags.bypass && !r.flags.redirected && ice.rezzed && !r.subs.length) {
-      r.boosts.fullyBroken = 1
-      yield* this.emit('fullBreak')
-    }
     yield* this.window(r.phase, false)
     if (r.flags.bypass) yield* this.emit('bypass', ice)
     else
-      for (const s of r.subs) {
-        if (r.ended || r.flags.redirected || !ice.rezzed || r.flags.bypass) break
-        if (s.broken || s.fired) continue
+      while (!r.ended && !r.flags.redirected && ice.rezzed && !r.flags.bypass) {
+        refreshSubs(this)
+        const s = r.subs.find((t) => !t.broken && !t.fired)
+        if (!s) break
         s.fired = true
         yield* this.fireSub(ice, s)
       }
@@ -2202,6 +2329,7 @@ export class Match implements Game {
       let ice = site.ice[r.position - 1]
       if (ice) {
         r.ice = ice
+        delete r.replacementIce
         r.flags.lastFullyBroken = 0
         r.phase = 'approach-ice'
         r.subs = []
@@ -2217,6 +2345,13 @@ export class Match implements Game {
         if (r.ended) break
         if (r.flags.redirected) continue
         r.phase = 'movement'
+        // CR 6.2.7c, 6.6.2: a swap to HQ ends the encounter with
+        // the old ice, but the Runner passes the new ice in its position.
+        if (r.replacementIce && site.ice[r.position - 1] === r.replacementIce) {
+          r.ice = ice = r.replacementIce
+          r.flags.lastFullyBroken = 0
+        }
+        delete r.replacementIce
         if (ice.zone === 'installed') {
           r.flags.passed = (r.flags.passed || 0) + 1
           r.flags['passed:' + ice.uid] = 1
@@ -2440,25 +2575,29 @@ export class Match implements Game {
     this.disclosure++
     if (p.card.type === 'agenda' && r?.flags['whistle:' + p.id]) {
       delete r.flags['whistle:' + p.id]
-      yield* this.agenda(p, 'runner', true)
-      this.reveal = undefined
-      return
+      // Whistleblower waives costs. A prohibition still takes precedence
+      // and the access proceeds if the agenda could not be stolen.
+      if (!r.flags.noSteal && !this.protectedFromRunner(p)) {
+        yield* this.agenda(p, 'runner', true)
+        this.reveal = undefined
+        return
+      }
     }
-    yield* this.triggers('access', p, def(p).access)
+    yield* this.triggers('access', p, this.abilitiesOf(p).access)
     if (p.zone === zone && !r?.ended) {
-      const blocked = r?.flags['block:' + p.id] || (r?.flags.blockAgenda && p.card.type === 'agenda')
+      const d = this.abilitiesOf(p)
       const stealGrip = this.mod('stealGrip', p),
         trashGrip = this.mod('trashGrip', p)
       const payGrip = (n: number) => this.payGrip(n)
       const describe = (n: number) => (n ? ' · return ' + n + ' random grip cards' : '')
-      const stealFee = this.mod('stealCost', p) + (def(p).stealFee?.(this, p) ?? 0)
+      const stealFee = this.mod('stealCost', p) + (d.stealFee?.(this, p) ?? 0)
       const steal =
         stealGrip <= this.runner.hand.length &&
-        !blocked &&
+        !this.protectedFromRunner(p) &&
         !r?.flags.noSteal &&
         p.card.type === 'agenda' &&
         this.money('runner') >= stealFee &&
-        (def(p).canSteal?.(this, p) ?? true)
+        (d.canSteal?.(this, p) ?? true)
       const options: Option[] = [
         {
           kind: 'choice',
@@ -2467,17 +2606,15 @@ export class Match implements Game {
             ? 'Steal ' +
                 title(p) +
                 describe(stealGrip) +
-                (def(p).stealLabel ?? '') +
+                (d.stealLabel ?? '') +
                 (stealFee ? ' · ' + stealFee + ' cr' : '')
             : 'Leave card',
         },
       ]
-      if (steal && (stealFee || stealGrip || def(p).beforeSteal))
+      if (steal && (stealFee || stealGrip || d.beforeSteal))
         options.push({ kind: 'choice', label: 'Leave card', [choiceValue]: 'leave', exec: noop })
       const trash =
         trashGrip <= this.runner.hand.length &&
-        !blocked &&
-        !r?.flags.noTrash &&
         zone !== 'discard' &&
         !this.mod('cannotTrash', p)
       {

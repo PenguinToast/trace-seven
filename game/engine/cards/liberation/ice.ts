@@ -8,7 +8,7 @@ import {
   counter,
   defenses,
   eSub,
-  eSubs,
+  grantSub,
   eligible,
   end,
   expend,
@@ -20,7 +20,6 @@ import {
   oncePass,
   payOr,
   spendOr,
-  strengthAll,
   tag,
   threat,
   trash,
@@ -49,13 +48,7 @@ const liability: Definition['additionalRezCost'] = function* (g, p) {
 
 const trashForEnd = trashHandFor('Trash a card from HQ to end the run', end)
 
-const attini: Effect = function* (g, p) {
-  if (threat(g) >= 3) {
-    g.flags.noSpend = 1
-    yield* g.damage(1, 'net', p)
-    g.flags.noSpend = 0
-  } else yield* payOr(2, 'Suffer 1 net damage', net(1))(g, p)
-}
+const attini = payOr(2, 'Suffer 1 net damage', net(1))
 
 const sorocaban = (type: string): Effect =>
   function* (g, p) {
@@ -119,7 +112,7 @@ export const iceCards: Record<string, Definition> = {
         : [],
     subs: [click, click, end],
   },
-  attini: { subs: [attini, attini, attini] },
+  attini: { blocksSubSpending: g => threat(g) >= 3, subs: [attini, attini, attini] },
   phoneutria: {
     when: { passIce: (g, p, t) => p === t },
 
@@ -139,43 +132,17 @@ export const iceCards: Record<string, Definition> = {
           p,
         )
         if (!q) return
-        const s = g.servers.find((s) => s.id === p.server)!
-        const pos = s.ice.indexOf(p)
-        for (const t of g.hosted(p)) yield* g.trash(t)
-        g.move(p, 'hand')
-        // The swap skips install costs and trashing, but meets install triggers.
-        g.move(q, 'hand')
-        g.corp.hand.splice(g.corp.hand.indexOf(q), 1)
-        q.zone = 'installed'
-        q.server = s.id
-        q.installed = g.serial
-        s.ice.splice(pos, 0, q)
-        g.flags.installedHQ = 1
-        g.flags['install:ice'] = (g.flags['install:ice'] || 0) + 1
-        g.log('Corp swaps Tatu-Bola with ice from HQ')
-        yield* g.emit('install', q)
+        yield* g.swapCorpCard(p, q)
         g.gain('corp', 4)
       }),
     },
     subs: [end],
   },
   starlit_knight: {
-    printedSubs: () => [
-      { label: 'Give the Runner 1 tag.', effect: tag() },
-      { label: 'Give the Runner 1 tag.', effect: tag() },
-    ],
-
     encounter: function* (g, p) {
-      if (threat(g) < 4) return
-      const r = g.run!
-      r.flags[p.uid] = (r.flags[p.uid] ?? 0) + g.runner.tags
-      for (let i = 0; i < g.runner.tags; i++) r.subs.push({ ...eSub, broken: false, fired: false })
+      if (threat(g) >= 4) for (let i = 0; i < g.runner.tags; i++) grantSub(g, p, eSub)
     },
-    subs: (g, p) => [
-      { label: 'Give the Runner 1 tag.', effect: tag() },
-      { label: 'Give the Runner 1 tag.', effect: tag() },
-      ...eSubs(g.run?.flags[p.uid] ?? 0),
-    ],
+    subs: [tag(), tag()],
   },
   virtual_service_agent: {
     when: { passIce: (g, p, t) => p === t },
@@ -249,13 +216,14 @@ export const iceCards: Record<string, Definition> = {
           ],
           p,
         )
-        yield* [trash(), tag(2), net(3)][n](g, p)
+        if (n === 0) yield* trash()(g, p)
+        else if (n === 1) yield* g.tag(2, true, p)
+        else yield* g.damage(3, 'net', p, true)
       }),
     },
     subs: [trash(), tag(2), net(3)],
   },
   tributary: {
-    mod: { strength: strengthAll },
     when: { runStart: (g, p) => g.flags.runs === 1 },
     on: {
       runStart: function* (g, p) {
@@ -316,7 +284,9 @@ export const iceCards: Record<string, Definition> = {
         ],
         p,
       )
-      yield* [loss(3), net(2), tag()][n](g, p)
+      if (n === 0) yield* loss(3)(g, p)
+      else if (n === 1) yield* g.damage(2, 'net', p, true)
+      else yield* g.tag(1, true, p)
     },
     subs: [loss(3), net(2), tag()],
   },

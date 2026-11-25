@@ -1,4 +1,4 @@
-import type { Definition } from '../../api.ts'
+import type { Definition, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -15,7 +15,7 @@ import {
 export const operationCards: Record<string, Definition> = {
   big_deal: {
     play: function* (g, p) {
-      const q = yield* g.pick(C, 'Place 4 advancement counters', g.installed(C))
+      const q = yield* g.pick(C, 'Place 4 advancement counters', [...g.installed(C), ...g.rig])
       if (q) {
         counter(q, 4)
         if (g.canScore(q) && (yield* g.yes(C, 'Score ' + q.card.title + '?', p))) yield* g.score(q)
@@ -26,29 +26,36 @@ export const operationCards: Record<string, Definition> = {
   mitosis: {
     canPlay: (g) => g.corp.hand.some((t) => g.canInstall(t) && g.destinations(t).some((s) => s.id === 'new')),
     play: function* (g) {
+      const targets: Piece[] = []
       for (let i = 0; i < 2; i++) {
         const q = yield* install(g, C, g.corp.hand, 0, true, 'new')
         if (!q) break
-        q.marks.noScoreRez = g.serial
+        targets.push(q)
+      }
+      for (const q of targets) {
+        if (q.zone !== 'installed') continue
         counter(q, 2)
+        q.marks.noScoreRez = g.serial
       }
     },
   },
   backroom_machinations: {
     canPlay: hasTag,
-    play: function* (g, p) {
+    payExtra: function* (g, p) {
       yield* g.removeTags(1, p)
+    },
+    play: function* (g, p) {
       g.move(p, 'scored')
     },
     mod: { points: (_g, p, t) => (t === p ? 1 : 0) },
   },
   extract: {
-    play: function* (g) {
-      g.gain(C, 6)
+    play: function* (g, p) {
+      yield* g.gainFrom(p, 6)
       const q = yield* g.pick(C, 'Trash a card for 3 more credits?', g.installed(C), true)
       if (q) {
         yield* g.trash(q)
-        g.gain(C, 3)
+        yield* g.gainFrom(p, 3)
       }
     },
   },
@@ -69,8 +76,15 @@ export const operationCards: Record<string, Definition> = {
         g.rig.filter((t) => t.card.type === 'resource'),
       )
       if (q) yield* g.trash(q)
-      const card = yield* install(g, C, g.corp.discard, Infinity, false)
-      if (card) yield* g.rez(card, Infinity)
+      const card = yield* g.pick(
+        C,
+        'Choose a card to install',
+        g.corp.discard.filter((t) => g.canInstall(t, Infinity)),
+        false,
+        undefined,
+        { installDiscount: Infinity },
+      )
+      if (card) yield* g.installAndRez(card, Infinity)
     },
   },
   distributed_tracing: {
@@ -107,10 +121,10 @@ export const operationCards: Record<string, Definition> = {
   },
   nonequivalent_exchange: {
     play: function* (g, p) {
-      g.gain(C, 5)
+      yield* g.gainFrom(p, 5)
       if (yield* g.yes(C, 'Give both players 2 credits?', p)) {
-        g.gain(C, 2)
         g.gain(R, 2)
+        yield* g.gainFrom(p, 2)
       }
     },
   },

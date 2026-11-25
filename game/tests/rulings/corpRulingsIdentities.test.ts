@@ -546,7 +546,7 @@ test('NRDB 1141 1242 · both Baz opportunities precede Hafrún choosing the Boom
       return pick(d, fuel, haf, ice, 'Yes', 'R&D')
     })
     assert.ok(targeted)
-    assert.equal(g.flags['noBreak' + boom.uid], 1)
+    assert.equal(g.run?.flags['noBreak' + boom.uid], 1)
   }
 })
 test('NRDB 870 910 912 · Mercury uses the breach server and one access across split breaches, including zero-sub ice (fixture)', () => {

@@ -188,7 +188,7 @@ test('Leapfrog chains two full breaks into a bypass, three rewards and a fourth 
   move(g, /^Approach/)
   move(g, /^Gain 4/)
   move(g, /^Charge/)
-  move(g, 'select', 'the_twinning')
+  assert.equal(g.rig.find(p => p.id === 'the_twinning')!.counters.power, 2)
   move(g, /^Install a program/)
   move(g, 'select', 'devadatta_drone')
   move(g, /^The Twinning/)

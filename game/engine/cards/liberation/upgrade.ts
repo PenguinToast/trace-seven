@@ -121,7 +121,8 @@ export const upgradeCards: Record<string, Definition> = {
           used(g, p)
           q.rezzed = false
           yield* g.emit('derez', q)
-          g.run!.flags['strength:' + t.uid] = 3
+          const key = 'strength:' + t.uid
+          g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
         }
       },
     },

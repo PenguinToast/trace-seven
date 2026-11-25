@@ -15,6 +15,8 @@ import {
   type,
   unblank,
 } from '../shared/characters.ts'
+import { duringRun } from '../../api.ts'
+import { grantSub, strengthen } from '../shared/ice.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const nuvem: Effect = function* (g, p) {
@@ -63,14 +65,19 @@ export const identityCards: Record<string, Definition> = {
           p,
           { installDiscount: 0 },
         ))!
+        const marks = q.marks
         yield* g.install(q)
-        if (!type(q, 'trojan')) g.run!.flags['arissana:' + q.uid] = 1
+        if (q.zone === 'installed' && q.marks === marks && !type(q, 'trojan')) {
+          marks.arissana = 1
+          ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
+        }
       },
-      (g, p) => !!g.run && once(g, p) && g.runner.hand.some((t) => type(t, 'program') && g.canInstall(t)),
+      (g, p) => duringRun(g) && once(g, p) && g.runner.hand.some((t) => type(t, 'program') && g.canInstall(t)),
     ),
+    when: { runEnd: (g, p) => !!p.marks.trashProgram },
     on: {
       runEnd: function* (g) {
-        for (const q of g.rig.slice()) if (g.run!.flags['arissana:' + q.uid]) yield* g.trash(q)
+        for (const q of g.rig.slice()) if (q.marks.arissana) yield* g.trash(q)
       },
     },
   },
@@ -138,36 +145,27 @@ export const identityCards: Record<string, Definition> = {
       (g) => !g.flags.beforeTags,
     ),
   },
-  thunderbolt_armaments_peace_through_power: {
-    when: {
-      rez: (g, p, t) => !!g.run && type(t, 'ice') && (type(t, 'ap') || type(t, 'destroyer')),
-      encounter: (g, p, t) => !!g.run?.flags['thunder:' + t?.uid],
+  thunderbolt_armaments_peace_through_power: trigger(
+    'rez',
+    function* (g, p, t) {
+      strengthen(g, t!, 1)
+      grantSub(g, t!, {
+        label: 'End the run unless the Runner trashes an installed card',
+        effect: function* (g, ice) {
+          const q = yield* g.pick(R, 'Trash to continue the run?', g.rig, true, ice)
+          if (q) yield* g.trashMany([q], R)
+          else g.endRun()
+        },
+      })
     },
-    on: {
-      rez: function* (g, p, t) {
-        g.run!.flags['thunder:' + t!.uid] = 1
-        g.run!.flags['strength:' + t!.uid] = 1
-      },
-      encounter: function* (g) {
-        g.run!.subs.push({
-          label: 'End the run unless the Runner trashes an installed card',
-          broken: false,
-          fired: false,
-          effect: function* (g, p) {
-            const q = yield* g.pick(R, 'Trash to continue the run?', g.rig, true, p)
-            if (q) yield* g.trashMany([q], R)
-            else g.endRun()
-          },
-        })
-      },
-    },
-  },
+    (g, p, t) => duringRun(g) && type(t, 'ice') && (type(t, 'ap') || type(t, 'destroyer')),
+  ),
   nuvem_sa_law_of_the_land: {
     oncePerTrash: true,
     when: {
       action: (g) => !!g.flags.expend,
       play: (g, p, t) => type(t, 'operation'),
-      trash: (g, p, t) => own(g, p) && !!t?.marks.fromDeck && t.owner === C && once(g, p),
+      trash: (g, p, t) => own(g, p) && !!t?.marks.fromDeck && !!t.marks.byCorp && t.owner === C && once(g, p),
     },
     on: {
       action: nuvem,

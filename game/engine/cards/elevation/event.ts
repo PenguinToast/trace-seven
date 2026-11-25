@@ -8,7 +8,6 @@ import {
   install,
   number,
   prog,
-  reveal,
   runAt,
   sample,
   site,
@@ -27,14 +26,12 @@ export const eventCards: Record<string, Definition> = {
           'Trash a rezzed copy?',
           g
             .installed(C)
-            .filter((t) => t.rezzed && p.marks[t.id] && g.mod('trashGrip', t) <= g.runner.hand.length),
+            .filter((t) => t.rezzed && p.marks[t.id] && !g.mod('cannotTrash', t) &&
+              g.mod('trashGrip', t) <= g.runner.hand.length),
           true,
           p,
         )
-        if (q) {
-          q.marks.byRunner = 1
-          yield* g.trash(q)
-        }
+        if (q) yield* g.trashMany([q], R)
       },
     },
   },
@@ -62,7 +59,7 @@ export const eventCards: Record<string, Definition> = {
           (yield* g.yes(C, 'Reveal and trash ' + n + ' random cards from HQ to end the run?', p))
         ) {
           const set = sample(g, g.corp.hand, n)
-          reveal(g, set)
+          g.revealCards(C, set)
           yield* g.trashMany(set, C, true)
         } else g.run!.flags.preventEnd = 1
       },

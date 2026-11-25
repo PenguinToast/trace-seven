@@ -300,11 +300,15 @@ test('NRDB 1045 · Basalt Spire can reclaim the card just milled', () => {
 })
 test('NRDB 1054 1055 · simultaneous Lightning rezzes give both Echoes two power and derez as many as possible', () => {
   const g = fixture()
-  scored(g, 'lightning_laboratory', 1)
+  const lab = agenda(g, 'lightning_laboratory')
+  exercise(g.score(lab))
+  assert.equal(lab.counters.agenda, 1)
   const a = install(g, 'echo', 'rd')
   const b = install(g, 'echo', 'rd')
+  g.active = 'runner'
   run(g)
   exercise(g.emit('runStart'))
+  assert.equal(lab.counters.agenda, 0)
   assert.equal(a.counters.power, 2)
   assert.equal(b.counters.power, 2)
   exercise(g.trash(a))

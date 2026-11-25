@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { is, mu, runCredit } from '../shared/rig.ts'
+import { earn, is, mu, runCredit } from '../shared/rig.ts'
 
 const credit: Effect = function* (g, p) {
   p.counters.credit = (p.counters.credit || 0) + 1
@@ -10,13 +10,8 @@ const firstEvent = (g: Game, p: Piece, t?: Piece) => is(t, 'event') && g.flags['
 export const hardwareCards: Record<string, Definition> = {
   the_tungsten_tailor: {
     mod: { strength: (g, p, t) => (is(t, 'ice') ? -1 : 0) },
-    when: { break: (g, p) => p.marks.used !== g.serial && g.strength(g.run!.ice!) <= 0 },
-    on: {
-      break: function* (g, p) {
-        p.marks.used = g.serial
-        g.gain('runner', 1)
-      },
-    },
+    when: { break: (g) => !!g.run?.boosts.firstWeakBreak },
+    on: { break: earn(1) },
   },
   borrowed_goods: {
     mod: { mu },

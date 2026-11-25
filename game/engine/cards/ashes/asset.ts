@@ -44,14 +44,13 @@ export const assetCards: Record<string, Definition> = {
     oncePerTrash: true,
     when: {
       trash: (g, p, t) =>
-        p.marks.trigger !== g.serial &&
+        t?.marks.trashBatch === g.flags.firstFactionTrash &&
         !g.runner.identity.card.faction.startsWith('neutral') &&
         t?.card.faction === g.runner.identity.card.faction &&
         !!t.marks.byCorp,
     },
     on: {
       trash: function* (g, p) {
-        p.marks.trigger = g.serial
         plus(p)
       },
     },

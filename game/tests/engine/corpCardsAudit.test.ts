@@ -1,0 +1,223 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { add, agenda, exercise, fixture, identity, install, live, run, pass, pick, scored, use } from '../rulings/corpRulingsHelpers.ts'
+
+test('Lotus Haze moves Isaac Liberdade with his ability active in the new root', () => {
+  const g = fixture(), haze = scored(g, 'lotus_haze', 3)
+  const isaac = live(g, 'isaac_liberdade', 'hq')
+  const palisade = live(g, 'palisade', 'rd')
+  const strength = g.strength(palisade)
+  use(g, haze, (d) => pick(d, isaac, 'R&D', palisade))
+  assert.equal(isaac.server, 'rd')
+  assert.equal(palisade.counters.advancement, 1)
+  assert.equal(g.strength(palisade), strength + 2)
+})
+
+test('Plutus forfeits Greenmail as an additional cost and grants the Corp 4 credits', () => {
+  const g = fixture(), plutus = install(g, 'plutus', 'new')
+  const greenmail = scored(g, 'greenmail')
+  g.corp.credits = 0
+  exercise(g.rez(plutus), (d) => pick(d, 'Yes', greenmail))
+  assert.equal(plutus.rezzed, true)
+  assert.equal(greenmail.zone, 'other')
+  assert.equal(g.corp.credits, 4)
+})
+
+test('Trust Operation can rez Plutus without three cards or a forfeitable agenda', () => {
+  const g = fixture(), plutus = add(g, 'plutus', 'discard')
+  g.corp.hand.splice(0)
+  g.runner.tags = 1
+  const operation = add(g, 'trust_operation')
+  g.corp.credits = operation.card.cost!
+  exercise(g.play(operation), (d) => pick(d, plutus, /New remote/))
+  assert.equal(plutus.rezzed, true)
+  assert.equal(g.corp.credits, 0)
+})
+
+test('Phật and The Red Room miss the first agenda if rezzed between steals', () => {
+  const g = fixture()
+  g.active = 'runner'
+  exercise(g.access(add(g, 'greenmail')))
+  const phat = live(g, 'phat_gioan_baotixita')
+  const red = live(g, 'the_red_room', 'rd')
+  exercise(g.access(add(g, 'greenmail')))
+  assert.equal(g.runner.scored.length, 2)
+  assert.equal(g.runner.hand.length, 5)
+  assert.equal(red.counters.power ?? 0, 0)
+  assert.equal(phat.counters.power ?? 0, 0)
+})
+
+test('the first installed Corp trash batch counts once and cannot retrigger a freshly rezzed copy', () => {
+  const g = fixture()
+  g.active = 'runner'
+  scored(g, 'aggressive_trendsetting')
+  const first = live(g, 'hostile_architecture')
+  const later = install(g, 'hostile_architecture', 'new')
+  exercise(g.trashMany([add(g, 'hedge_fund')], 'runner'))
+  exercise(g.trashMany([install(g, 'palisade', 'rd'), first], 'runner'), pass)
+  assert.equal(g.runner.hand.length, 3)
+  assert.equal(g.flags.nextClicks, 1)
+  exercise(g.rez(later, Infinity))
+  exercise(g.trashMany([later], 'runner'), pass)
+  assert.equal(g.runner.hand.length, 3)
+  assert.equal(g.flags.nextClicks, 1)
+})
+
+test('Storgotic Resonator cannot collect for a later trash after a matching grip card was trashed', () => {
+  const g = fixture()
+  identity(g, 'rene_loup_arcemont_party_animal')
+  exercise(g.trashMany([add(g, 'cleaver')], 'corp'))
+  const resonator = live(g, 'storgotic_resonator')
+  exercise(g.trashMany([install(g, 'cleaver')], 'corp'))
+  assert.equal(resonator.counters.power ?? 0, 0)
+})
+
+test('Cyberdex Sandbox can purge on score but cannot collect when Mavirus already purged', () => {
+  const g = fixture()
+  const sandbox = agenda(g, 'cyberdex_sandbox')
+  use(g, live(g, 'mavirus'))
+  const pelangi = install(g, 'pelangi')
+  const credits = g.corp.credits
+  exercise(g.score(sandbox), (d) => pick(d, 'Yes'))
+  assert.equal(pelangi.counters.virus ?? 0, 0)
+  assert.equal(g.corp.credits, credits)
+})
+
+test('Working Prototype uninstalls a resource and its hosted cards', () => {
+  const g = fixture(), prototype = live(g, 'working_prototype')
+  const cafe = install(g, 'paules_cafe'), cleaver = add(g, 'cleaver')
+  g.runner.clicks = 1
+  use(g, cafe, (d) => pick(d, cleaver))
+  assert.equal(cleaver.host, cafe)
+  prototype.counters.power = 5
+  g.corp.clicks = 1
+  use(g, prototype, (d) => pick(d, cafe), 1)
+  assert.equal(g.runner.deck[0], cafe)
+  assert.ok(g.runner.discard.includes(cleaver))
+  assert.equal(cleaver.marks.byGame, 1)
+})
+
+test('Yagi swaps an inner ice without moving the Runner and drops the trojan by game rule', () => {
+  const g = fixture(), yagi = scored(g, 'project_yagi_uda', 1)
+  const inner = live(g, 'tithe', 'rd')
+  const outer = live(g, 'palisade', 'rd')
+  const trojan = install(g, 'pichacao')
+  assert.equal(trojan.host, inner)
+  const replacement = add(g, 'whitespace')
+  const r = run(g)
+  r.position = 2
+  r.ice = outer
+  use(g, yagi, (d) => pick(d, inner, replacement, 'No'))
+  assert.equal(r.ice, outer)
+  assert.equal(r.position, 2)
+  assert.equal(trojan.marks.byGame, 1)
+  assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [replacement, outer])
+})
+
+test('a root swap by Yagi triggers Tranquility Home Grid as an install', () => {
+  const g = fixture(), yagi = scored(g, 'project_yagi_uda', 1)
+  const grid = live(g, 'tranquility_home_grid')
+  const nico = live(g, 'nico_campaign', grid.server)
+  const replacement = add(g, 'greenmail')
+  g.flags = {}
+  g.active = 'runner'
+  run(g).server = grid.server!
+  const before = g.corp.credits
+  use(g, yagi, (d) => pick(d, nico, replacement, 'Gain 2 credits', 'No'))
+  assert.equal(g.corp.credits, before + 2)
+  assert.equal(replacement.server, grid.server)
+  assert.ok(g.corp.hand.includes(nico))
+})
+
+test('Sericulture spends an excess advancement at turn end and bars scoring until the next turn', () => {
+  const g = fixture(), expansion = agenda(g, 'sericulture_expansion')
+  expansion.counters.advancement++
+  exercise(g.score(expansion))
+  const target = agenda(g, 'greenmail')
+  target.counters.advancement -= 2
+  exercise(g.emit('turnEnd'), (d) => pick(d, 'Yes', target))
+  assert.equal(expansion.counters.agenda, 0)
+  assert.equal(target.counters.advancement, g.advancement(target))
+  assert.equal(g.canScore(target), false)
+  g.serial += 2
+  assert.equal(g.canScore(target), true)
+})
+
+test('Perfect Recall gains a counter on score and prevents Whistleblower stealing even for free', () => {
+  const g = fixture(), recall = live(g, 'perfect_recall')
+  exercise(g.score(agenda(g, 'greenmail', recall.server)))
+  assert.equal(recall.counters.power, 2)
+  const named = add(g, 'bellona'), copy = install(g, 'bellona', recall.server)
+  g.active = 'runner'
+  install(g, 'whistleblower')
+  g.runner.credits = 0
+  const r = run(g)
+  r.server = recall.server!
+  use(g, recall, (d) => pick(d, named))
+  exercise(g.emit('success'), (d) => pick(d, 'Yes', 'Bellona'))
+  assert.equal(r.flags['whistle:bellona'], 1)
+  exercise(g.access(copy), pass)
+  assert.equal(copy.zone, 'installed')
+  assert.ok(!r.flags['whistle:bellona'])
+})
+
+test('Light the Fire! blanks even the on-rez and self-trash abilities of cards in the attacked root', () => {
+  for (const id of ['spin_doctor', 'calvin_b4l3y']) {
+    const g = fixture()
+    const card = install(g, id, 'new')
+    const fire = install(g, 'light_the_fire')
+    g.active = 'runner'
+    g.runner.clicks = 4
+    const hand = g.corp.hand.length
+    use(g, fire, (d) => pick(d, /^Rez /, 'Yes', 'Pass priority', /^Approach/))
+    assert.equal(card.zone, 'discard')
+    assert.equal(card.marks.wasRezzed, 1)
+    assert.equal(g.corp.hand.length, hand, id)
+  }
+})
+
+test('Transport Monopoly prevents success, but Light the Fire! still blanks the root on access', () => {
+  for (const id of ['bellona', 'project_vacheron', 'urtica_cipher']) {
+    const g = fixture(), monopoly = scored(g, 'transport_monopoly', 2)
+    const root = install(g, id, 'new')
+    const fire = install(g, 'light_the_fire')
+    g.active = 'runner'
+    g.runner.clicks = 4
+    g.runner.credits = 0
+    use(g, fire, (d) => pick(d, /Prevent successful run/, 'Pass priority', /^Approach/, /^Steal /))
+    assert.equal(monopoly.counters.agenda, 1)
+    assert.equal(g.runner.hand.length, 4)
+    assert.equal(root.zone, root.card.type === 'agenda' ? 'scored' : 'installed')
+    assert.equal(root.counters.agenda ?? 0, 0)
+  }
+})
+
+test('Ansel stops Light the Fire! trashing even facedown Corp cards on success', () => {
+  const g = fixture()
+  const target = install(g, 'urtica_cipher', 'new')
+  live(g, 'ansel_1_0', target.server)
+  const fire = install(g, 'light_the_fire')
+  g.active = 'runner'
+  g.runner.clicks = 1
+  use(g, fire, pass)
+  assert.equal(g.flags['success:' + target.server], 1)
+  assert.equal(g.runner.hand.length, 4)
+  assert.equal(target.zone, 'installed')
+})
+
+test('Into the Depths counts the unrezzed ice passed after Yagi interrupts an encounter', () => {
+  const g = fixture(), yagi = scored(g, 'project_yagi_uda', 1)
+  const old = live(g, 'palisade', 'rd'), replacement = add(g, 'tithe')
+  add(g, 'hedge_fund', 'deck')
+  g.apply('corp', 'windows')
+  g.active = 'runner'
+  g.runner.credits = 1
+  exercise(g.play(add(g, 'into_the_depths')), (d) => {
+    if (d.phase === 'encounter-ice' && d.side === 'corp') return pick(d, yagi, 'Pass priority')
+    return pick(d, 'R&D', old, replacement, 'No', 'Pass priority', /^Approach/, /Gain 4 credits/)
+  })
+  assert.equal(old.zone, 'hand')
+  assert.equal(g.flags.encounters, 1)
+  assert.equal(g.flags.success, 1)
+  assert.equal(g.runner.credits, 4)
+})

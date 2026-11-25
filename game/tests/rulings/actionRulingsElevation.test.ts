@@ -254,15 +254,21 @@ test('NRDB 1206 1210 · Cacophony cannot inspect R&D first and Demolisher does n
   assert.equal(g.corp.discard.length, 3)
   assert.equal(g.runner.credits, 20)
 })
-test('NRDB 1228 · KPI chooses a second distinct mode after resolving the first', () => {
-  const g = fixture('corp'),
-    t = create(g, 'palisade', 'deck')
+test('NRDB 1228 · KPI shuffles from HQ before choosing a distinct second mode', () => {
+  const g = fixture('corp')
+  const shuffle = create(g, 'hedge_fund')
+  const drawn = create(g, 'palisade', 'deck')
   play(g, 'key_performance_indicators', (d) => {
-    if (t.zone === 'deck') return label(d, 'Draw 1')
-    assert.ok(label(d, 'Draw 1') === undefined)
+    if (drawn.zone === 'deck') {
+      assert.equal(d.options.length, 4)
+      return label(d, 'Draw 1')
+    }
+    if (shuffle.zone === 'hand') return label(d, 'Hedge Fund')
+    assert.equal(label(d, 'Draw 1'), undefined)
     return label(d, 'Install ice')
   })
-  assert.equal(t.zone, 'installed')
+  assert.equal(shuffle.zone, 'deck')
+  assert.equal(drawn.zone, 'installed')
 })
 test('NRDB 1233 1234 · Petty Cash remains playable during the first action on Humanoid Resources, never after an action', () => {
   const g = fixture('corp'),

@@ -1,11 +1,11 @@
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
-import { choiceValue, registry } from '../../api.ts'
+import { choiceValue, duringRun, registry } from '../../api.ts'
 import { singleBreak } from '../../breakers.ts'
 
 export const is = (p: Piece | undefined, type: string) =>
   p?.card.type === type || !!p?.card.subtypes.includes(type)
 
-export const attacked = (g: Game, p: Piece) => !!g.run && p.server === g.run.server
+export const attacked = (g: Game, p: Piece) => duringRun(g) && p.server === g.run!.server
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 
@@ -163,7 +163,7 @@ export const oncePass = (fx: Effect): Effect =>
 
 export const eSub = { label: 'End the run.', effect: end }
 
-export const eSubs = (n: number) => Array.from({ length: n }, () => ({ ...eSub }))
+export const eSubs = (n: number) => Array.from({ length: n }, () => ({ ...eSub, native: false }))
 
 export const trashHandFor = (label: string, fx: Effect): Effect =>
   function* (g, p) {
@@ -241,18 +241,30 @@ export const expend = (fx: Effect): Definition => ({
       : [],
 })
 
-export const upAll = (n: number): Effect =>
-  function* (g, p) {
-    // Mark each ice separately so later installations don't get the bonus.
-    if (!g.run) return
-    const flags = g.run.flags
-    for (const q of defenses(g)) {
-      const key = p.uid + ':' + q.uid
-      flags[key] = (flags[key] ?? 0) + n
-    }
-  }
+// CR 9.10.1. A run-long effect survives derezzing or blanking its
+// source. Store bonuses on the affected copies, never on the source.
+export function strengthen(g: Game, ice: Piece, n: number) {
+  if (!duringRun(g)) return
+  const flags = g.run!.flags
+  const key = 'strength:' + ice.uid
+  flags[key] = (flags[key] ?? 0) + n
+}
 
-export const strengthAll: Value = (g, p, t) => g.run?.flags[p.uid + ':' + t?.uid] ?? 0
+export function grantSub(g: Game, ice: Piece, sub: { label: string; effect: Effect }) {
+  if (!duringRun(g)) return
+  const r = g.run!
+  const extras = (r.gainedSubs ??= {})
+  const list = (extras[ice.uid] ??= [])
+  const gained = { ...sub, origin: 'run' as const, native: false }
+  list.push(gained)
+  if (r.phase === 'encounter-ice' && r.ice === ice && !ice.marks.suppressHost)
+    r.subs.push({ ...gained, broken: false, fired: false })
+}
+
+export const upAll = (n: number): Effect =>
+  function* (g) {
+    for (const q of defenses(g)) strengthen(g, q, n)
+  }
 
 export const switchPump = (type: string, cost: number, n: number) => breaker(type, 0, 0, cost, n)
 
@@ -276,7 +288,7 @@ export const customBreak =
       !t ||
       (type && !g.subtype(t, type)) ||
       g.mod('preventBreak', t) ||
-      g.flags['noBreak' + p.uid] ||
+      g.run?.flags['noBreak' + p.uid] ||
       !enabled(g, p) ||
       g.strength(t) > g.strength(p)
     )

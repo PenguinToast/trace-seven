@@ -1,13 +1,14 @@
 import type { Definition, Effect, Piece } from '../../api.ts'
+import { forfeit } from '../shared/extras.ts'
 import {
   C,
   R,
   ability,
   adv,
   atStart,
+  firstAgenda,
   gain,
   install,
-  once,
   own,
   paidTrap,
   plus,
@@ -16,8 +17,6 @@ import {
 } from '../shared/assets.ts'
 
 const phat: Effect = function* (g, p) {
-  if (!once(g, p)) return
-  p.marks.used = g.serial
   const n = yield* g.choose(
     C,
     'Remove power to increase damage',
@@ -64,7 +63,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   phat_gioan_baotixita: {
-    when: { turnEnd: own, steal: once, score: once },
+    when: { turnEnd: own, steal: firstAgenda, score: firstAgenda },
     on: { turnEnd: power, score: phat, steal: phat },
   },
   idiosyncresis: {
@@ -97,32 +96,32 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   plutus: {
-    canRez: (g) => !!g.corp.scored.length || g.corp.hand.length >= 3,
-    payRez: function* (g, p, cost) {
+    canRez: (g, _p, discount) =>
+      discount === Infinity || g.corp.hand.length >= 3 || g.corp.scored.some((c) => !c.marks.noForfeit),
+    additionalRezCost: function* (g, p) {
       const agendas = g.corp.scored.filter((c) => !c.marks.noForfeit)
       if (
         agendas.length &&
         (g.corp.hand.length < 3 || (yield* g.yes(C, 'Forfeit an agenda instead of 3 HQ cards?', p)))
       ) {
         const q = (yield* g.pick(C, 'Forfeit an agenda', agendas, false, p))!
-        g.move(q, 'other')
-      } else {
-        if (g.corp.hand.length < 3) return -1
-        const chosen: Piece[] = []
-        for (let i = 0; i < 3; i++)
-          chosen.push(
-            (yield* g.pick(
-              C,
-              'Choose 3 HQ cards',
-              g.corp.hand.filter((t) => !chosen.includes(t)),
-              false,
-              p,
-            ))!,
-          )
+        return () => forfeit(g, q)
+      }
+      const chosen: Piece[] = []
+      for (let i = 0; i < 3; i++)
+        chosen.push(
+          (yield* g.pick(
+            C,
+            'Choose 3 HQ cards',
+            g.corp.hand.filter((t) => !chosen.includes(t)),
+            false,
+            p,
+          ))!,
+        )
+      return function* () {
         g.revealCards(C, chosen)
         yield* g.trashMany(chosen, C, true)
       }
-      return cost
     },
     ...atStart(function* (g, p) {
       const q = yield* g.pick(

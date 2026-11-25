@@ -107,7 +107,8 @@ test('NRDB 367 · Backup Plan cannot bypass a replacement copy of the same ice',
     t = installed(g, 'palisade', 'hq')
   proxy(g, 'corp', {
     on: {
-      runEnd: function* (g) {
+      // Replace the ice before the Runner's run-end reactions.
+      encounterEnd: function* (g) {
         if (g.flags.runs === 1) {
           yield* g.trash(t)
           yield* g.install(t, 'hq')

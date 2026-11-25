@@ -27,7 +27,7 @@ export const hardwareCards: Record<string, Definition> = {
           g.host(p, g.runner.deck[0])
       },
       turnEnd: function* (g, p) {
-        for (const q of g.hosted(p)) yield* g.trash(q)
+        yield* g.trashMany(g.hosted(p))
       },
     },
   },

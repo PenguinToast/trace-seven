@@ -1,3 +1,4 @@
+import { searchAndInstall } from '../shared/events.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode, choosePrints, registry } from '../../api.ts'
 import {
@@ -24,7 +25,7 @@ import {
   paid,
   pay,
   program,
-  set,
+  place,
   swap,
   turn,
 } from '../shared/rig.ts'
@@ -66,20 +67,6 @@ const swapTargets = (g: Game, p: Piece) => {
   )
   return [...ice(g).filter((q) => q !== p), ...hosted]
 }
-
-const stackInstall = (discount: number, allowed: (t: Piece) => boolean): Effect =>
-  function* (g, p) {
-    const q = yield* g.pick(
-      'runner',
-      'Choose a card from the stack',
-      g.runner.deck.filter((t) => allowed(t) && g.canInstall(t, discount)),
-      true,
-      p,
-      { installDiscount: discount },
-    )
-    g.shuffle('runner')
-    if (q) yield* g.install(q, undefined, discount)
-  }
 
 const iceKinds = [
   'barrier',
@@ -155,7 +142,7 @@ export const programCards: Record<string, Definition> = {
   pelangi: {
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
 
-    install: set(2, 'virus'),
+    install: place(2, 'virus'),
     abilities: paid(
       'Spend a virus counter to add an ice subtype',
       function* (g, p) {
@@ -193,7 +180,7 @@ export const programCards: Record<string, Definition> = {
   },
   makler: { ...breaker('barrier', 2, 2, 2, 2), ...full(reward(1), true) },
   cordyceps: {
-    install: set(2, 'virus'),
+    install: place(2, 'virus'),
     when: {
       success: (g, p) =>
         central(g) &&
@@ -255,7 +242,7 @@ export const programCards: Record<string, Definition> = {
       function* (g, p) {
         yield* pay(g, p, 2)
         yield* g.trash(p)
-        yield* stackInstall(0, program)(g, p)
+        yield* searchAndInstall(g, g.runner.deck.filter(program), 0, p, 'Choose a card from the stack')
       },
       (g, p) => money(g, p) >= 2 && !!g.runner.deck.length,
     ),

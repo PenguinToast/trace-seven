@@ -161,7 +161,7 @@ export const assetCards: Record<string, Definition> = {
               false,
               p,
             )
-            if (t) g.move(t, 'deck')
+            if (t) yield* g.uninstall(t, 'deck')
           },
           (g, p) => p.counters.power >= 5,
         ),

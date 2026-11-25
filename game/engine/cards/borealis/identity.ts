@@ -1,3 +1,5 @@
+import { gainRunClick } from '../shared/runnerHistory.ts'
+import { def } from '../../pieces.ts'
 import type { Definition } from '../../api.ts'
 import {
   C,
@@ -36,7 +38,7 @@ export const identityCards: Record<string, Definition> = {
       },
       success: function* (g, p) {
         stamp(g, p)
-        g.runner.clicks++
+        gainRunClick(g)
       },
     },
   },
@@ -73,7 +75,7 @@ export const identityCards: Record<string, Definition> = {
       g.shuffle(C)
       if (c) {
         yield* g.install(c, undefined, Infinity)
-        const nonCredit = ['piranhas', 'valentao', 'plutus'].includes(c.id)
+        const nonCredit = !!def(c).additionalRezCost
         if (!nonCredit || (yield* g.yes(C, 'Pay the additional rez cost?', c)))
           yield* g.rez(c, nonCredit ? 999 : Infinity)
         if (c.zone === 'installed' && !c.rezzed) g.revealCards(C, [c])

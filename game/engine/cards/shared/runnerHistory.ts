@@ -1,0 +1,49 @@
+import { duringRun, type Game, type Piece } from '../../api.ts'
+
+// Ordinals belong to the whole turn, even if the card asking for the first
+// occurrence was inactive, reinstalled, or still in the stack at the time.
+// Count each occurrence before testing it against the active abilities.
+export function noteRunnerEvent(g: Game, event: string, target?: Piece) {
+  const f = g.flags
+  switch (event) {
+    case 'install':
+      if (target?.card.type === 'program' && g.subtype(target, 'virus'))
+        f.installedVirus = (f.installedVirus || 0) + 1
+      if (target?.owner === 'corp' && target.server && target.card.type !== 'ice')
+        f.installedRoot = (f.installedRoot || 0) + 1
+      break
+    case 'played':
+      if (target?.card.type === 'event' && target.card.subtypes.includes('run'))
+        f.playedRunEvent = (f.playedRunEvent || 0) + 1
+      break
+    case 'trash':
+      if (target?.card.type === 'event') f.trashedEvents = (f.trashedEvents || 0) + 1
+      // Buffer Drive may rescue any card from the first qualifying batch,
+      // even if a reaction has already moved the first card elsewhere.
+      if (target?.owner === 'runner' && target.marks.trashedFromHandOrDeck)
+        f.firstStackOrGripTrash ??= target.marks.trashBatch
+      break
+    case 'action':
+      if (g.active === 'runner' && f.resourceAction) f.resourceActions = (f.resourceActions || 0) + 1
+      break
+    case 'runEnd':
+      if (g.run && f['mark:' + g.run.server]) f.endedOnMark = (f.endedOnMark || 0) + 1
+      break
+    case 'usedHardware':
+      if (duringRun(g)) f.hardwareUsesInRun = (f.hardwareUsesInRun || 0) + 1
+      break
+    case 'break':
+      if (g.run?.ice) {
+        // Boosts already have the correct lifetime across nested encounters.
+        const b = g.run.boosts
+        b.breaks = (b.breaks || 0) + 1
+        b.firstWeakBreak = +(!f.brokeWeakIce && g.strength(g.run.ice) <= 0)
+        if (b.firstWeakBreak) f.brokeWeakIce = 1
+      }
+  }
+}
+
+export function gainRunClick(g: Game) {
+  g.runner.clicks++
+  return (g.flags.gainedRunClick = (g.flags.gainedRunClick || 0) + 1)
+}

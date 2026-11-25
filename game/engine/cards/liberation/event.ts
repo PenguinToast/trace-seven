@@ -15,6 +15,7 @@ import {
   install,
   modes,
   prog,
+  rehostTrojan,
   remote,
   remove,
   reveal,
@@ -53,7 +54,7 @@ export const eventCards: Record<string, Definition> = {
     play: function* (g) {
       const q = yield* g.pick(C, 'Reveal an agenda?', g.corp.hand.filter(agenda), true)
       if (q) {
-        reveal(g, [q])
+        g.revealCards(C, [q])
         g.runner.clicks++
         yield* g.draw(R, 1)
       } else
@@ -151,13 +152,14 @@ export const eventCards: Record<string, Definition> = {
   privileged_access: {
     canPlay: (g) => !hasTag(g),
     play: runAt('archives'),
+    when: { tag: (_g, p, source) => p === source },
     on: {
-      replaceBreach: function* (g) {
+      replaceBreach: function* (g, p) {
         if (g.run?.server !== 'archives') return
         g.run.flags.noBreach = 1
-        const count = g.flags.tagged || 0
-        yield* g.tag(1)
-        if ((g.flags.tagged || 0) <= count) return
+        yield* g.tag(1, false, p)
+      },
+      tag: function* (g, p) {
         const options = {
           'install-a-resource': {
             label: 'Install a resource',
@@ -177,7 +179,7 @@ export const eventCards: Record<string, Definition> = {
             },
           },
         }
-        if (threat(g) >= 3) yield* modes(g, g.run.source!, 2, options)
+        if (threat(g) >= 3) yield* modes(g, p, 2, options)
         else yield* options['install-a-resource'].effect()
       },
     },
@@ -284,7 +286,8 @@ export const eventCards: Record<string, Definition> = {
                 )
                 if (q) {
                   counter(p, -1, 'power')
-                  q.host = yield* g.pick(R, 'Host on ice', site(g)!.ice)
+                  const host = yield* g.pick(R, 'Host on ice', site(g)!.ice)
+                  if (host) rehostTrojan(q, host)
                 }
               },
             },

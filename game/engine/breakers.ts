@@ -22,7 +22,7 @@ function usefulPump(g: Game, p: Piece) {
   if (
     !r.subs.some((s) => !s.broken && !s.fired) ||
     g.strength(p) >= g.strength(ice) ||
-    g.flags['noBreak' + p.uid] ||
+    g.run?.flags['noBreak' + p.uid] ||
     g.mod('preventBreak', ice) ||
     !g.breakLimit(ice, p)
   )
@@ -198,7 +198,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       left &&
       breaks > 0 &&
       max > 0 &&
-      !g.flags['noBreak' + p.uid] &&
+      !g.run?.flags['noBreak' + p.uid] &&
       (b.type === 'all' || g.subtype(ice, b.type))
     const boost = function* () {
       yield* g.fund('runner', pumpCost, 'ability', p)
@@ -210,14 +210,14 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       // reactions individually. Stop if a reaction changes the price, target
       // or ability. The full break retains its ordinary top-to-bottom order.
       const quick = function* (subs?: number[]) {
-        const pending = subs?.map((i) => r.subs[i])
+        const pending = subs?.map((i) => r.subs[i]) ?? r.subs.filter((s) => !s.fired && !s.broken)
         const usable = () =>
           !r.ended && !r.flags.redirected && !r.flags.bypass &&
           r.ice === ice && ice.rezzed && p.zone === 'installed' &&
-          def(p).breaker === b && !g.flags['noBreak' + p.uid] &&
+          def(p).breaker === b && !g.run?.flags['noBreak' + p.uid] &&
           (b.type === 'all' || g.subtype(ice, b.type)) &&
           !g.mod('preventBreak', ice) && g.breakLimit(ice, p) > 0 &&
-          (pending ? available(g, p, ice, pending) : r.subs.some((s) => !s.fired && !s.broken))
+          available(g, p, ice, pending)
         for (let n = 0; n < times && g.strength(p) < g.strength(ice); n++) {
           if (
             !usable() ||
@@ -238,8 +238,8 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
           )
             return
           yield* g.fund('runner', breakCost, 'ability', p)
-          if (pending && !available(g, p, ice, pending)) return
-          yield* g.breakSubs(p, breaks, pending ? pending.splice(0, breaks) : true)
+          if (!available(g, p, ice, pending)) return
+          yield* g.breakSubs(p, breaks, pending.splice(0, breaks))
         }
       }
       const spend = times * pumpCost

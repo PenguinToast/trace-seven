@@ -1,6 +1,6 @@
 import type { Definition, Game, Piece } from '../../api.ts'
 import { breaker, is as iceIs, tokenPump } from '../shared/ice.ts'
-import { extra, is, set } from '../shared/rig.ts'
+import { extra, is, place } from '../shared/rig.ts'
 
 const opposite = (g: Game, p: Piece, t?: Piece) => Number(p.host === t)
 
@@ -39,7 +39,7 @@ export const programCards: Record<string, Definition> = {
     mod: { 'subtype:barrier': opposite, 'subtype:code gate': opposite, 'subtype:sentry': opposite },
   },
   devadatta_drone: {
-    install: set(2),
+    install: place(2),
     when: { breach: (g, p) => !!g.run?.flags['breaching:rd'] && p.counters.power > 0 },
     on: { breach: extra(1) },
   },

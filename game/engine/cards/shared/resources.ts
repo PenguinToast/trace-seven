@@ -142,14 +142,11 @@ export function* psi(g: Game): Flow<boolean> {
   return c !== r
 }
 
-export const everyVirus = (fx: Effect): Definition => ({
-  when: { install: (g, p, t) => !!t && t.card.type === 'program' && g.subtype(t, 'virus') && once(g, p) },
-  on: {
-    install: function* (g, p) {
-      used(g, p)
-      yield* fx(g, p)
-    },
+export const firstVirus = (fx: Effect): Definition => ({
+  when: {
+    install: (g, p, t) => t?.card.type === 'program' && g.subtype(t, 'virus') && g.flags.installedVirus === 1,
   },
+  on: { install: fx },
 })
 
 export const thereIsRemote = (g: Game) => g.servers.some((s) => remote(s.id))

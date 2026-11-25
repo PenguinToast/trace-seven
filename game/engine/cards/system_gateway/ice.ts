@@ -76,9 +76,7 @@ export const iceCards: Record<string, Definition> = {
           p,
         ))
       ) {
-        const before = g.runner.tags
-        yield* g.tag(1)
-        if (g.runner.tags === before) g.endRun()
+        yield* g.tag(1, true, p)
       } else g.endRun()
     },
     subs: [tagUnless(4)],

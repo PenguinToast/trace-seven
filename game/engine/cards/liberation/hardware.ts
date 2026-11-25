@@ -14,7 +14,7 @@ import {
   paid,
   remove,
   runCredit,
-  set,
+  place,
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
@@ -71,7 +71,7 @@ export const hardwareCards: Record<string, Definition> = {
   hermes: { mod: { mu }, on: { score: hermes, steal: hermes } },
   airbladex_jsrf_ed: {
     paidPrevention: true,
-    install: set(3),
+    install: place(3),
     when: {
       beforeDamage: (g) => runCredit(g) && g.flags['damage:net'] > 0,
       beforeEncounter: (g) => !g.run?.flags.preventEncounter,
@@ -88,6 +88,7 @@ export const hardwareCards: Record<string, Definition> = {
         )
         g.flags['damage:net'] -= i
         p.counters.power -= i
+        if (i) yield* g.emit('usedHardware', p)
         if (!p.counters.power) yield* g.trash(p)
       },
       beforeEncounter: function* (g, p, t) {
@@ -202,7 +203,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   cataloguer: {
-    install: set(2),
+    install: place(2),
     abilities: click(
       'Spend a power counter to breach R&D',
       function* (g, p) {
