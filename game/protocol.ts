@@ -2,6 +2,8 @@ import type { View, Side, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Flags } from './story/index.ts'
 import type { LessonKey } from './story/lessons.ts'
+export const minPasswordLength = 8
+export const maxPasswordLength = 128
 export const sides: Side[] = ['corp', 'runner']
 export const rival = (s: Side): Side => (s === 'runner' ? 'corp' : 'runner')
 export const levels = ['easy', 'medium', 'hard'] as const

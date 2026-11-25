@@ -4,6 +4,7 @@ import pg from 'pg'
 import { WebSocket } from 'ws'
 import { cards, formats } from '../catalog.ts'
 import { chapterCount } from '../story/index.ts'
+import { minPasswordLength, maxPasswordLength } from '../protocol.ts'
 import { accountSchema } from './schema.ts'
 import { accountOrigin, clientAddress, publicOrigin } from './network.ts'
 import { budget, send } from './transport.ts'
@@ -67,11 +68,12 @@ async function derive(pass: string, salt = secret(), version = 's2') {
   }
 }
 function newPassword(value: unknown, name: string) {
+  const lengthMessage = `Use a password of ${minPasswordLength}–${maxPasswordLength} characters.`
   if (typeof value !== 'string' || value.length > 1024 || /[\uD800-\uDFFF]/u.test(value))
-    throw new Invalid(400, 'Use a password of 15–128 characters.')
+    throw new Invalid(400, lengthMessage)
   const pass = value.normalize('NFC')
   const length = [...pass].length
-  if (length < 15 || length > 128) throw new Invalid(400, 'Use a password of 15–128 characters.')
+  if (length < minPasswordLength || length > maxPasswordLength) throw new Invalid(400, lengthMessage)
   // Reject predictable whole passwords, without imposing composition rules.
   const lower = pass.trim().toLowerCase()
   const common = [name, 'password', 'netrunner', 'letmein', 'qwertyuiop', 'correct horse battery staple']
@@ -370,7 +372,7 @@ export async function accounts(game: pg.Client) {
       const [version, salt] = old?.password.split('.') ?? ['s2']
       // Legacy passwords were hashed byte for byte. Never normalize them.
       const pass = version === 's1' ? p.password : p.password.normalize('NFC')
-      if (pass.length < 12 || (version !== 's1' && /[\uD800-\uDFFF]/u.test(pass))) throw denied
+      if (!pass.length || (version !== 's1' && /[\uD800-\uDFFF]/u.test(pass))) throw denied
       const hash = await derive(pass, salt, version)
       if (!old || !equal(hash, old.password)) throw denied
     }

@@ -30,6 +30,8 @@ Public mode refuses root on Unix and PostgreSQL roles with selected administrati
 
 ## Player and service limits
 
+Account creation, password changes and recovery accept passwords of 8–128 Unicode characters after NFC normalization. The server also checks for common passwords and predictable patterns.
+
 - Public login cookies are secure, HTTP-only, same-site and bound to the configured origin. Sessions last 14 days. A ninth login retires the oldest session. Changing a password or using recovery revokes other sessions and issues a new recovery key. Keep the key offline. Older passwords still work. Use unique passphrases, including on older accounts.
 - A private room code grants access to the waiting room. Share it only with the other player. New invitation links put the code in the URL fragment. After play starts, only the seats have access. Both players must agree before a multiplayer replay can show the other hand.
 - The server limits connections, queued work, message sizes, authentication attempts and expensive actions. A single proxy IP shared by many players can exhaust their shared allowance. Rate limits are held in memory and reset on restart.
