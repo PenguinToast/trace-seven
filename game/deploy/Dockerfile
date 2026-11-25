@@ -48,6 +48,7 @@ COPY --link game/public/ ./public/
 COPY --link game/data/ ./data/
 COPY --link game/ai/ ./ai/
 COPY --link game/engine/ ./engine/
+COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
 COPY --link --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/

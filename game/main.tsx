@@ -13,6 +13,8 @@ import { Ending } from './ui/table/ending.tsx'
 import { getChapter } from './story/index.ts'
 import { Editor, Practice } from './ui/decks.tsx'
 import { Lobby } from './ui/lobby.tsx'
+import { findPuzzle } from './puzzles/index.ts'
+import { PuzzleLibrary, nextPuzzle } from './ui/puzzles.tsx'
 import { Table, Guide } from './ui/table/Table.tsx'
 import { Modal, Icon, Mark, Settings, two } from './ui/shared.tsx'
 import type { View } from './types.ts'
@@ -21,6 +23,7 @@ import './ui/style.css'
 
 const destinations = {
   practice: 'Skirmish',
+  puzzles: 'Puzzles',
   lobby: 'Multiplayer',
   deck: 'Deck workshop',
   archive: 'Match history',
@@ -69,9 +72,11 @@ function App({ account }: { account: SessionControl }) {
   )
   const outcome = b?.mission && chapter && (b.side === b.winner ? chapter.winLine : chapter.lossLine)
   const shown = tape ? tape.views[index] : snap?.view
-  const recorded = tape && reviewLabel(tape, index)
+  const recorded = tape && (b?.puzzle && !index ? 'Starting position' : reviewLabel(tape, index))
   const all = { ...library, ...custom }
-  const games = conn.lobby.games.slice().sort((a, b) => b.at - a.at)
+  const games = conn.lobby.games.filter(g => !g.puzzle).sort((a, b) => b.at - a.at)
+  const puzzle = b?.puzzle ? findPuzzle(b.puzzle) : undefined
+  const following = puzzle && nextPuzzle(puzzle.id, conn.lobby.games)
   const ongoing = games.find((g) => !g.winner && !retiredChapter(g))
   const room = conn.lobby.rooms.find((r) => r.id === b?.room)
   const rivalSeat = room?.seats[rival(b!.side)]
@@ -114,7 +119,7 @@ function App({ account }: { account: SessionControl }) {
   const back = () => {
     closeReview()
     if (!inTable || !(tape || finalBoard)) {
-      go(inTable && isStory ? 'camp' : 'home')
+      go(inTable && puzzle ? 'puzzles' : inTable && isStory ? 'camp' : 'home')
       if (inTable && b?.runId === 'lessons') open('learn')
     }
   }
@@ -247,6 +252,7 @@ function App({ account }: { account: SessionControl }) {
       )}
       {page === 'camp' && <Campaign {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
+      {page === 'puzzles' && <PuzzleLibrary games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
       {page === 'lobby' && <Lobby {...{ conn, all, watch, go }} />}
       {page === 'deck' && (
         <Editor
@@ -282,14 +288,25 @@ function App({ account }: { account: SessionControl }) {
           key={match}
           snap={shown === snap.view ? snap : { ...snap, view: shown }}
           chapter={chapter}
+          puzzle={puzzle && {
+            position: puzzle,
+            next: following && (() => solo({ puzzle: following.id })),
+            library: () => go('puzzles'),
+            review: () => replay(b.side),
+          }}
           opponent={rivalSeat && (rivalSeat.account ? '@' + rivalSeat.name : 'Guest · ' + rivalSeat.name)}
           waiting={!conn.online}
           recorded={recorded}
           logReplay={tape && { views: tape.views, index }}
           command={
-            b.winner || tape
+            (b.winner && !puzzle) || tape
               ? undefined
-              : (key, trashInstalled) => rpc('move', { match, revision: b.revision, branch: b.branch, key, trashInstalled })
+              : (key, trashInstalled) => {
+                  const stamp = { match, revision: b.revision, branch: b.branch }
+                  return key === 'reset-puzzle' && puzzle
+                    ? rpc('rewind', { ...stamp, to: 0 })
+                    : rpc('move', { ...stamp, key, trashInstalled })
+                }
           }
           retry={() => conn.watch(match)}
           review={
@@ -360,7 +377,7 @@ function App({ account }: { account: SessionControl }) {
             ) : undefined
           }
           result={
-            b.winner && (
+            b.winner && !puzzle && (
               <div className="overlay" role="dialog" tabIndex={-1} aria-label="Match result">
                 <article className={'panel ' + b.winner}>
                   <small>

@@ -127,7 +127,9 @@ export function Players({ controls, match, covered }: Props) {
   return (
     <aside className="players" inert={covered} ref={scores.rail}>
       {pilot(them)}
-      {v.mission ? (
+      {b.puzzle ? (
+        <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>
+      ) : v.mission ? (
         <Tracker mission={v.mission} turn={v.turn} details={() => open('mission')} />
       ) : b.fullGame && chapter ? (
         <FullGame chapter={chapter} turn={v.turn} details={() => open('mission')} />

@@ -3,6 +3,7 @@ import { deflateSync, inflateSync } from 'node:zlib'
 import { Match as Game } from '../engine.ts'
 import type { ReplayInput } from '../engine/replay.ts'
 import { scenarioFor } from '../story/index.ts'
+import { findPuzzle } from '../puzzles/index.ts'
 import type { Side, Frame } from '../types.ts'
 import { version } from '../version.ts'
 import type { Match } from './model.ts'
@@ -30,7 +31,9 @@ export function moveFrom(key: string): { key: string; input?: ReplayInput } {
 }
 
 export function deal(m: Match) {
-  return new Game(m.seed, m.seats.corp.deck!, m.seats.runner.deck!, scenarioFor(m))
+  const puzzle = m.puzzle ? findPuzzle(m.puzzle) : undefined
+  check(!m.puzzle || puzzle, 'This puzzle is no longer available.')
+  return new Game(m.seed, m.seats.corp.deck!, m.seats.runner.deck!, scenarioFor(m), puzzle)
 }
 
 // Keep the hidden hands, deck order, run position, card state, mission,

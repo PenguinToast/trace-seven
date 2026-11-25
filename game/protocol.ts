@@ -29,6 +29,8 @@ export type Brief = {
   branch: number
   winner?: Side
   reason?: string
+  puzzle?: string
+  solved?: boolean
   chapter?: number
   campaign?: string
   runId?: string

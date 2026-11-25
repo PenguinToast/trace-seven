@@ -24,6 +24,7 @@
     "ui",
     "ai",
     "story",
+    "puzzles",
     "server",
     "tests"
   ]

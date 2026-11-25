@@ -4,6 +4,8 @@ import { createHmac } from 'node:crypto'
 import { cards, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import { duringRun, sourcePiece, choiceValue, type RuleChoice } from './api.ts'
+import type { Puzzle } from '../puzzles/types.ts'
+import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
@@ -86,6 +88,7 @@ export class Match implements Game {
   private order?: number[]
   private reveal?: Piece
   private mission?: Mission
+  private objective?: Objective
   private accessedRoot?: string
   private persistent: Piece[] = []
   private delayed: Piece[] = []
@@ -109,12 +112,13 @@ export class Match implements Game {
   rig: Piece[] = []
   winner?: Side
   reason?: string
-  constructor(seed: string, corp: Deck, runner: Deck, mission?: MissionId) {
+  constructor(seed: string, corp: Deck, runner: Deck, mission?: MissionId, puzzle?: Puzzle) {
     this.seed = seed
     this.lists = { corp: Object.freeze({ ...corp.cards }), runner: Object.freeze({ ...runner.cards }) }
     this.goal = corp.format === 'starter' && runner.format === 'starter' ? 6 : 7
     this.corp = this.player(corp)
     this.runner = this.player(runner)
+    if (puzzle) this.objective = new Objective(puzzle)
     if (mission) this.mission = new Mission(mission)
     this.program = this.match(mission ? selectSetup(mission, corp, runner, (n) => this.random(n)) : undefined)
     this.next()
@@ -433,6 +437,10 @@ export class Match implements Game {
     )
   }
   finish(winner: Side, reason: string): never {
+    if (winner === this.objective?.position.side && !this.objective.accepts(reason)) {
+      winner = other(winner)
+      reason = 'Different win condition'
+    }
     this.winner = winner
     this.reason = reason
     this.log(winner + ' wins · ' + reason)
@@ -451,6 +459,8 @@ export class Match implements Game {
     for (const side of sides) {
       const pl = this[side]
       pl.points = this.pointTotal(pl)
+      if (scored?.side === side && this.objective?.collected(side, scored.id, scored.from))
+        this.finish(side, 'Puzzle solved')
       if (pl.points >= this.goal + this.mod('goal', pl.identity, side)) {
         if (scored?.side === side)
           this.agendaWin = { source: scored.id, from: scored.from, previous: scored.previous }
@@ -1761,7 +1771,7 @@ export class Match implements Game {
       side = other(side)
     }
   }
-  private *match(setup?: MissionSetup): Flow {
+  private *opening(setup?: MissionSetup): Flow {
     for (const side of sides) {
       this.shuffle(side)
       if (!setup && side === 'runner' && this.seed === 'lesson1')
@@ -1791,35 +1801,44 @@ export class Match implements Game {
       }
     }
     yield* this.emit('setup')
+  }
+  private *beginTurn(side: Side, pl: PlayerState): Flow {
+    this.serial++
+    if (side === 'corp') this.turn++
+    const prev = this.flags
+    this.flags = Object.assign(bag(), {
+      lastSuccess: prev.success ?? 0,
+      lastHQ: prev['success:hq'] ?? 0,
+      lastSteal: prev.steal ?? 0,
+      lastTrash: prev.runnerTrash ?? 0,
+    })
+    for (const site of this.servers) this.flags['lastSuccess:' + site.id] = prev['success:' + site.id] || 0
+    this.delayed = []
+    if (side === 'corp')
+      for (const p of pl.other.slice()) if (sub(p, 'lockdown') && p.marks.resolving) this.move(p, 'discard')
+    this.log('Turn ' + this.turn + ' · ' + side)
+    pl.clicks = Math.max(
+      0,
+      (side === 'corp' ? 3 : 4) + this.mod('clicks', pl.identity, side) + (prev.nextClicks || 0),
+    )
+    this.flags.actionPhase = 0
+    yield* this.window('start-window', true, side === 'corp')
+    for (const p of this.activeCards(side)) {
+      const refill = def(p).recurring
+      if (refill) p.counters.credit = Math.max(refill, p.counters.credit || 0)
+    }
+    yield* this.emit('turnStart')
+    if (side === 'corp') yield* this.draw(side, 1)
+  }
+  private *match(setup?: MissionSetup): Flow {
+    if (this.objective) {
+      this.remote = placePuzzle(this, this.objective.position)
+      this.check()
+    } else yield* this.opening(setup)
     for (;;) {
       const side = this.active,
         pl = this[side]
-      this.serial++
-      if (side === 'corp') this.turn++
-      const prev = this.flags
-      this.flags = Object.assign(bag(), {
-        lastSuccess: prev.success ?? 0,
-        lastHQ: prev['success:hq'] ?? 0,
-        lastSteal: prev.steal ?? 0,
-        lastTrash: prev.runnerTrash ?? 0,
-      })
-      for (const site of this.servers) this.flags['lastSuccess:' + site.id] = prev['success:' + site.id] || 0
-      this.delayed = []
-      if (side === 'corp')
-        for (const p of pl.other.slice()) if (sub(p, 'lockdown') && p.marks.resolving) this.move(p, 'discard')
-      this.log('Turn ' + this.turn + ' · ' + side)
-      pl.clicks = Math.max(
-        0,
-        (side === 'corp' ? 3 : 4) + this.mod('clicks', pl.identity, side) + (prev.nextClicks || 0),
-      )
-      this.flags.actionPhase = 0
-      yield* this.window('start-window', true, side === 'corp')
-      for (const p of this.activeCards(side)) {
-        const refill = def(p).recurring
-        if (refill) p.counters.credit = Math.max(refill, p.counters.credit || 0)
-      }
-      yield* this.emit('turnStart')
-      if (side === 'corp') yield* this.draw(side, 1)
+      if (!this.objective) yield* this.beginTurn(side, pl)
       this.flags.actionPhase = 1
       const key = (o: Option) =>
         o.dynamic === 'discard-action'
@@ -1908,6 +1927,7 @@ export class Match implements Game {
       for (const p of this.rig) if (p.marks.muted === this.serial) delete p.marks.muted
       this.check()
       this.mission?.check(this, side)
+      if (this.objective) this.finish(other(side), 'Turn ended')
       this.active = other(side)
     }
   }

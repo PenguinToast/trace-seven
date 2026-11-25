@@ -76,6 +76,16 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     }
     return games.sort((a, b) => b.at - a.at)
   }
+  // Two tabs on different replicas may open the same position concurrently.
+  // Keep the lookup and creation serialized until the transaction commits.
+  async function puzzleAttempt(owner: string, puzzle: string) {
+    await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':puzzle:' || $1), hashtext($2))", [owner, puzzle])
+    const { rows } = await db.query<{ id: string }>(
+      "SELECT id FROM matches WHERE (c=$1 OR r=$1) AND data::json->>'puzzle'=$2 LIMIT 1",
+      [owner, puzzle],
+    )
+    return rows[0]?.id
+  }
   // Filter before returning private records to the lobby builder. The
   // broadcaster narrows the result again to the recipient of each message.
   async function listRooms(owners: string[], starting?: string): Promise<Room[]> {
@@ -113,6 +123,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     m.head = m.revision
     m.winner = f.corp.winner
     m.reason = f.corp.reason
+    if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') m.solved = true
     await db.query('INSERT INTO steps VALUES ($1,$2,$3,$4,$5,$6)', [
       m.id,
       m.head,
@@ -295,7 +306,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     extras: Partial<
       Pick<
         Match,
-        'room' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson'
+        'room' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle'
       >
     >,
   ) {
@@ -335,13 +346,21 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     // Rebuild and verify the engine state before committing the pointer.
     // Old steps remain on disk, unreachable via history and replays.
     release(m.id)
-    await restore(m)
+    const game = await restore(m)
+    // A puzzle can reopen a finished board. Its solve record survives.
+    m.winner = game.winner
+    m.reason = game.reason
     botErrors.delete(m.id)
     await save(m)
   }
   async function move(m: Match, s: Side, key: string, trashInstalled?: string[]) {
     check(!m.rewind, 'Resolve the pending rewind first')
     if (key === 'undo') {
+      if (m.puzzle) {
+        const last = (await timeline(m)).findLast((step) => step.side === s)
+        check(last, 'No puzzle decision to take back')
+        return rewind(m, last.parent)
+      }
       const prev = await head(m)
       check(prev.side === s && prev.frame.reversible, 'Undo locked')
       await rewind(m, prev.parent)
@@ -379,7 +398,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   }
 
   async function history(m: Match, s: Side) {
-    check(!m.winner, 'The match is over')
+    check(!m.winner || m.puzzle, 'The match is over')
     const fullPath = await timeline(m)
     const { firstEvent } = await eventLog(m, s, m.head, fullPath)
     const path = fullPath.slice(1)
@@ -476,7 +495,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   }
 
   return {
-    get, save, saveRoom, deleteRoom, lobbyGames, listRooms,
+    get, save, saveRoom, deleteRoom, lobbyGames, puzzleAttempt, listRooms,
     head, displayHead, read, write, create, move, release,
     matchLog, history, replay, requestRewind, answerRewind, botErrors,
   }

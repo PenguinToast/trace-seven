@@ -13,6 +13,7 @@ import { discardButton, focusServer, reveal } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
+  puzzle?: import('../puzzles.tsx').PuzzleControls
   logReplay?: LogReplay
   recorded?: string
   snap: Snapshot
