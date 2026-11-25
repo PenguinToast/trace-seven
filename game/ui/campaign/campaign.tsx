@@ -8,7 +8,7 @@ import {
   type Line,
   type Flags,
 } from '../../story/index.ts'
-import { fixedList } from '../../catalog.ts'
+import { fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
 import { MissionStory, Orders, milestone, pointOfView } from './mission.tsx'
 import { Scene } from './scene.tsx'
@@ -207,7 +207,8 @@ export function Campaign({
     time = cue.time ?? time
     location = cue.location ?? location
   }
-  const key = !fixedList(decks[c.deck].format) && all[deck]?.side === c.side ? deck : c.deck
+  const stale = all[deck] && validate(all[deck]).length > 0
+  const key = !fixedList(decks[c.deck].format) && all[deck]?.side === c.side && !stale ? deck : c.deck
   const jc = getChapter(journal || 1, flags, save.outcomes?.[journal])
   const response = jc.choice?.options.find((o) => flags[jc.choice!.key] === o.value)
   const past = journal < number || phase === 'end'
@@ -294,6 +295,7 @@ export function Campaign({
                 </label>
               )}
               {result && <p>{c.debrief}</p>}
+              {stale && <p>{all[deck].name} needs edits in the Deck workshop. The chapter deck is selected.</p>}
               {!c.fullGame && key !== c.deck && (
                 <p className="substitution">
                   This chapter is set up for {decks[c.deck].name}. Your deck only gets preset cards it

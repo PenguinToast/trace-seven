@@ -1,0 +1,196 @@
+import { useState } from 'react'
+import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
+import { library, sparring } from '../lists.ts'
+import { Details, Modal } from './shared.tsx'
+
+export type Library = Record<string, Deck>
+
+const factions: Record<string, string> = {
+  anarch: 'Anarch',
+  criminal: 'Criminal',
+  shaper: 'Shaper',
+  haas_bioroid: 'Haas-Bioroid',
+  jinteki: 'Jinteki',
+  nbn: 'NBN',
+  weyland_consortium: 'Weyland',
+}
+const faction = (deck: Deck) => factions[cards[deck.identity].faction]
+
+// Offer card inspection directly in the guide wherever a full title appears.
+function guideText(deck: Deck, text: string, pick: (id: string) => void) {
+  const byTitle = new Map(Object.keys(deck.cards).map((id) => [cards[id].title, cards[id]]))
+  const names = [...byTitle.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&'))
+  return text.split(new RegExp('(?<!\\p{L})(' + names.join('|') + ')(?!\\p{L})', 'u')).map((part, i) => {
+    const c = byTitle.get(part)
+    return c ? (
+      <button key={i} className="card-mention" data-preview={c.art} onClick={() => pick(c.id)}>
+        {c.title}
+      </button>
+    ) : (
+      part
+    )
+  })
+}
+
+export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
+  const [info, set] = useState('')
+  const guide = guideKey ? sparring[guideKey] : undefined
+  return (
+    <div className={'deck-list ' + d.side}>
+      {guide && <small>Faction sparring · {faction(d)}</small>}
+      <h2>{d.name}</h2>
+      {d.plan && <p>{guide ? guideText(d, d.plan, set) : d.plan}</p>}
+      {guide && (
+        <div className="deck-guide">
+          <small>Opening hand</small>
+          <p>{guideText(d, guide.opening, set)}</p>
+          <small>Keep in mind</small>
+          <p>{guideText(d, guide.watch, set)}</p>
+        </div>
+      )}
+      <small>
+        {deckStats(d).size} cards · {formats[d.format]}
+      </small>
+      <div className="list">
+        {[d.identity, ...Object.keys(d.cards)].map((k) => (
+          <button key={k} data-preview={cards[k].art} onClick={() => set(k)}>
+            <b>{d.cards[k] || '◈'}</b>
+            {cards[k].title}
+          </button>
+        ))}
+      </div>
+      {info && (
+        <Modal close={() => set('')} wide>
+          <Details card={cards[info]} />
+        </Modal>
+      )}
+    </div>
+  )
+}
+
+export function InspectDeck({ id, deck }: { id: string; deck: Deck }) {
+  const [open, set] = useState(false)
+  return (
+    <>
+      <button className="bare deck-inspect" onClick={() => set(true)}>
+        {sparring[id] ? 'Guide & decklist' : 'Inspect ' + deckStats(deck).size + ' cards'} ↗
+      </button>
+      {open && (
+        <Modal label={deck.name} close={() => set(false)}>
+          <DeckList deck={deck} guideKey={id} />
+        </Modal>
+      )}
+    </>
+  )
+}
+
+export function DeckOptions({
+  lists,
+  showIdentity = true,
+  editor = false,
+}: {
+  lists: Library
+  showIdentity?: boolean
+  editor?: boolean
+}) {
+  const groups = new Map<string, [string, Deck][]>([
+    ['Saved decks', []],
+    ['Teaching decks', []],
+    ['Faction sparring', []],
+  ])
+  for (const [k, v] of Object.entries(lists)) {
+    const group = !library[k]
+      ? 'Saved decks'
+      : sparring[k]
+      ? 'Faction sparring'
+      : fixedList(v.format)
+      ? 'Teaching decks'
+      : formats[v.format]
+    if (!groups.has(group)) groups.set(group, [])
+    groups.get(group)!.push([k, v])
+  }
+  return Array.from(groups, ([group, entries]) =>
+    entries.length ? (
+      <optgroup key={group} label={group}>
+        {entries.map(([k, v]) => {
+          const invalid = !library[k] && validate(v).length > 0
+          return (
+            <option key={k} value={k} disabled={invalid && !editor}>
+              {editor && v.side + ' · '}
+              {sparring[k] && faction(v) + ' · '}
+              {v.name}
+              {showIdentity && !sparring[k] && ' · ' + cards[v.identity]?.title.split(':')[0]}
+              {invalid && ' · Needs edits'}
+            </option>
+          )
+        })}
+      </optgroup>
+    ) : null,
+  )
+}
+
+export function Selector({
+  lists,
+  deck,
+  select,
+  caption = 'Your deck',
+  showIdentity = true,
+}: {
+  lists: Library
+  deck: string
+  select: (id: string) => void
+  caption?: string
+  showIdentity?: boolean
+}) {
+  return (
+    <>
+      <label>
+        {caption}
+        <select value={deck} onChange={(e) => select(e.target.value)}>
+          {!deck && <option value="">Select a deck</option>}
+          <DeckOptions lists={lists} showIdentity={showIdentity} />
+        </select>
+      </label>
+      {lists[deck] && <InspectDeck id={deck} deck={lists[deck]} />}
+    </>
+  )
+}
+
+export function SparringSeat({
+  id,
+  opponent = false,
+  select,
+}: {
+  id: string
+  opponent?: boolean
+  select: (id: string) => void
+}) {
+  const deck = library[id]
+  const identity = cards[deck.identity]
+  const caption = opponent ? 'AI opponent' : 'Your deck'
+  return (
+    <article className={deck.side}>
+      <small>{opponent ? 'AI opponent · How to face it' : 'Your deck · Game plan'}</small>
+      <div className="segments factions" role="group" aria-label={caption}>
+        {Object.entries(sparring)
+          .filter(([, d]) => d.side === deck.side)
+          .map(([k, d]) => (
+            <button key={k} aria-pressed={id === k} onClick={() => select(k)}>
+              {faction(d)}
+            </button>
+          ))}
+      </div>
+      <div className="spar-intro">
+        <img src={identity.art} alt={identity.title} data-preview={identity.art} />
+        <div>
+          <small>{identity.title.split(':')[0]}</small>
+          <h2>{deck.name}</h2>
+          <p>{opponent ? sparring[id].counter : deck.plan}</p>
+          <InspectDeck id={id} deck={deck} />
+        </div>
+      </div>
+    </article>
+  )
+}

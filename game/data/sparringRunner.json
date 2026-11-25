@@ -1,0 +1,83 @@
+{
+  "spar-anarch": {
+    "name": "Wrecking Crew",
+    "side": "runner",
+    "identity": "rene_loup_arcemont_party_animal",
+    "format": "standard",
+    "plan": "Trash a card you access in R&D, then run again to see a fresh one. The first trash each turn earns Loup a credit and a card.",
+    "opening": "Look for Sure Gamble and Gourmand. Use Gourmand in HQ or R&D to trash even a piece of ice before the Corp can install it.",
+    "watch": "Carnivore can do the same job every turn, but costs two cards from your grip. Feed it spare breakers and draw back up before risking damage.",
+    "counter": "Make Loup pay to reach your economy. Even ice and operations in HQ or R&D can end up in Archives when Gourmand is installed.",
+    "cards": {
+      "creative_commission": 3,
+      "jailbreak": 3,
+      "mutual_favor": 1,
+      "overclock": 3,
+      "sure_gamble": 3,
+      "wildcat_strike": 3,
+      "carnivore": 2,
+      "buzzsaw": 3,
+      "carmen": 2,
+      "fermenter": 3,
+      "gourmand": 3,
+      "leech": 2,
+      "rising_tide": 3,
+      "side_hustle": 3,
+      "verbal_plasticity": 3
+    }
+  },
+  "spar-criminal": {
+    "name": "Duty Free",
+    "side": "runner",
+    "identity": "zahya_sadeghi_versatile_smuggler",
+    "format": "standard",
+    "plan": "Make one big raid on HQ each turn. Docklands Pass and Jailbreak let you see more cards, and Zahya pays you for each access.",
+    "opening": "Keep a hand with money and a run event. Hit an open central server, then use Mutual Favor to install the breaker you need.",
+    "watch": "Zahya only pays once each turn. Save her payout for the run with the most accesses. If the Corp piles ice on HQ, check the remote for agendas.",
+    "counter": "Protect HQ early. Even one visit with Docklands Pass and Jailbreak can show Zahya three cards and pay her 3 credits.",
+    "cards": {
+      "clean_getaway": 3,
+      "jailbreak": 3,
+      "mutual_favor": 3,
+      "overclock": 3,
+      "sure_gamble": 3,
+      "tread_lightly": 2,
+      "vrcation": 3,
+      "docklands_pass": 3,
+      "pennyshaver": 2,
+      "carmen": 3,
+      "principia": 3,
+      "sang_kancil": 2,
+      "red_team": 2,
+      "side_hustle": 3,
+      "verbal_plasticity": 2
+    }
+  },
+  "spar-shaper": {
+    "name": "Sleight of Hand",
+    "side": "runner",
+    "identity": "tao_salonga_telepresence_magician",
+    "format": "standard",
+    "plan": "Build a full rig to strengthen Unity and Echelon. Start runs from Conduit to see more cards in R&D with each virus counter.",
+    "opening": "Look for Telework Contract and DZMZ Optimizer. Install the breaker that opens a server first. Play Creative Commission or VRcation on your last click.",
+    "watch": "Whenever either side takes an agenda, Tāo can swap two pieces of ice. Move the one you can break cheaply onto the server you want to attack next.",
+    "counter": "Protect R&D. Conduit lets the Runner see deeper on each visit. You can spend all three clicks to purge its virus counters.",
+    "cards": {
+      "creative_commission": 3,
+      "jailbreak": 3,
+      "mutual_favor": 1,
+      "overclock": 3,
+      "sure_gamble": 3,
+      "vrcation": 3,
+      "dzmz_optimizer": 2,
+      "conduit": 3,
+      "echelon": 2,
+      "fermenter": 3,
+      "rising_tide": 3,
+      "unity": 3,
+      "side_hustle": 2,
+      "telework_contract": 3,
+      "verbal_plasticity": 3
+    }
+  }
+}

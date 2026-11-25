@@ -1,5 +1,6 @@
 import cardData from './data/cards.json' with { type: 'json' }
 import deckData from './data/decks.json' with { type: 'json' }
+import restrictionData from './data/banLists.json' with { type: 'json' }
 import type { Side } from './types.ts'
 
 export type Card = {
@@ -39,8 +40,6 @@ export type Deck = {
   plan?: string
 }
 
-export const cards: Record<string, Card> = Object.create(null)
-for (const card of cardData) cards[card.id] = card as Card
 export const decks: Record<string, Deck> = Object.assign(Object.create(null), deckData)
 export const formats: Record<string, string> = {
   starter: 'First game',
@@ -52,6 +51,36 @@ export const formats: Record<string, string> = {
   open: 'Open NSG',
 }
 export const fixedList = (format: string) => format === 'starter' || format === 'boosted'
+
+type BanList = (typeof restrictionData)[keyof typeof restrictionData] & { restrictions: string[] }
+export const banLists: Partial<Record<string, BanList>> = Object.create(null)
+const bans: Partial<Record<string, Set<string>>> = Object.create(null)
+for (const [format, list] of Object.entries(restrictionData)) {
+  const cap = list.maxBigAgendas
+  banLists[format] = {
+    ...list,
+    restrictions: cap === null
+      ? []
+      : [`${formats[format]} allows at most ${cap} agendas worth 3 or more printed points. Count every copy.`],
+  }
+  bans[format] = new Set(list.banned)
+}
+
+// The raw catalog records pool membership across printings. Expose only legal
+// formats on the live card, preserving the catalog used by existing recordings.
+export const cards: Record<string, Card> = Object.create(null)
+for (const card of cardData) {
+  cards[card.id] = {
+    ...(card as Card),
+    formats: card.formats.filter((format) => !bans[format]?.has(card.id)),
+  }
+}
+
+export function cardLegality(card: Card, format: string): 'legal' | 'banned' | 'outside' {
+  if (bans[format]?.has(card.id)) return 'banned'
+  return card.formats.includes(format) ? 'legal' : 'outside'
+}
+
 const ampere = 'ampere_cybernetics_for_anyone'
 const nova = 'nova_initiumia_catalyst_impetus'
 
@@ -110,7 +139,13 @@ export function validate(deck: Deck): string[] {
   }
 
   const errors: string[] = []
-  if (!id.formats.includes(format)) errors.push(`${id.title} is ineligible for ${formats[format]}.`)
+  const list = banLists[format]
+  function checkCard(c: Card) {
+    const status = cardLegality(c, format)
+    if (status === 'banned') errors.push(`${c.title} is banned by ${list!.name}.`)
+    if (status === 'outside') errors.push(`${c.title} is ineligible for ${formats[format]}.`)
+  }
+  checkCard(id)
   let big = 0
   const factionAgendas = new Map<string, number>()
   for (const [key, n] of entries) {
@@ -120,11 +155,11 @@ export function validate(deck: Deck): string[] {
       continue
     }
     if (c.type === 'identity' || c.side !== side) errors.push(`Remove ${c.title} from your ${side} deck.`)
-    if (!c.formats.includes(format)) errors.push(`${c.title} is ineligible for ${formats[format]}.`)
+    checkCard(c)
     const cap = id.id === ampere || id.id === nova ? 1 : c.copies
     if (!Number.isSafeInteger(n) || n < 1 || n > cap)
       errors.push(`${c.title} requires a whole quantity of 1 to ${cap}, or remove it.`)
-    if ((c.points ?? 0) >= 3) big += n
+    if (c.type === 'agenda' && (c.points ?? 0) >= 3) big += n
     if (c.faction !== id.faction && c.influence === null) {
       if (id.id !== ampere || c.type !== 'agenda') errors.push(`${c.title} is faction-only.`)
       else factionAgendas.set(c.faction, (factionAgendas.get(c.faction) ?? 0) + 1)
@@ -132,8 +167,8 @@ export function validate(deck: Deck): string[] {
   }
   for (const [faction, count] of factionAgendas)
     if (count > 2) errors.push(`Ampère allows only two different ${faction.replaceAll('_', ' ')} agendas.`)
-  if (format === 'startup' && big > 4)
-    errors.push('Startup allows at most four agendas worth 3 or more points.')
+  if (side === 'corp' && list?.maxBigAgendas != null && big > list.maxBigAgendas)
+    errors.push(`${list.restrictions[0]} You have ${big}.`)
   const { size, minimum, limit, influence, required, points } = deckStats(deck)
   if (size < minimum) errors.push(`Add ${minimum - size} more cards to reach ${minimum}.`)
   if (limit !== null && influence > limit)

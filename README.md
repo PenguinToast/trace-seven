@@ -6,6 +6,8 @@ Run `./play` here and open [the game](http://127.0.0.1:4310). You need Node 22.1
 
 Read the [game guide](game/README.md) for controls, development commands and save behavior. See [checks](game/CHECKS.md) for verified behavior and [AI results](game/AI.md) for match data.
 
+After the teaching games, try [faction sparring](game/SPARRING.md). All seven decks meet the bundled [Startup and Standard ban lists](game/FORMATS.md).
+
 For remote play, follow the [hosting and security guide](game/SECURITY.md). Keep the local launcher and database off the network.
 
 ## Original offline card-game handoff

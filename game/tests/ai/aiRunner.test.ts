@@ -24,6 +24,19 @@ function action(g: Match, decide: (d: Decision) => number) {
   const actions = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
   return actions[decide({ side: 'runner', phase: 'action', options: actions })]
 }
+test('Tāo opens R&D for Conduit and keeps that route on the next score', () => {
+  const g = fixture(undefined, 'tao_salonga_telepresence_magician')
+  const wall = rez(g, 'palisade', 'rd')
+  const gate = rez(g, 'whitespace', 'hq')
+  put(g, 'unity')
+  put(g, 'conduit')
+  for (let i = 0; i < 2; i++) {
+    play(g.emit('score'), policy(g, 'spar-shaper'))
+    assert.equal(gate.server, 'rd')
+    assert.equal(wall.server, 'hq')
+  }
+})
+
 test('Runner funds and pumps Revolver, then spends ammunition instead of trashing it', () => {
   const g = fixture()
   const agenda = put(g, 'offworld_office', 'new')
@@ -162,4 +175,48 @@ test('With four credits, reach Sure Gamble before spending on setup, using Telew
     play(first.exec!(), decide)
     assert.equal(action(g, decide).card, gamble.uid)
   }
+})
+
+test('Runner refuses lethal optional ice damage but takes a survivable hit to reach an agenda', () => {
+  for (const grip of [2, 3]) {
+    const g = fixture()
+    const agenda = add(g, 'send_a_message', 'deck')
+    rez(g, 'semak_samun', 'rd')
+    for (let n = 0; n < grip; n++) add(g, 'sure_gamble')
+    play(g.makeRun('rd'), policy(g, 'nightshift'))
+    assert.ok(!g.winner)
+    assert.equal(g.runner.scored.includes(agenda), grip === 3)
+  }
+})
+
+test('Runner budgets for both ice and an advanced Jinteki root, and rechecks after damage', () => {
+  const g = fixture('jinteki_restoring_humanity')
+  const root = put(g, 'urtica_cipher', 'new')
+  root.counters.advancement = 1
+  rez(g, 'tithe', root.server)
+  for (let n = 0; n < 3; n++) add(g, 'sure_gamble')
+  const decide = policy(g, 'nightshift')
+  assert.equal(action(g, decide).kind, 'draw')
+  // If ice was revealed during a run, do not let the initial plan force a lethal access.
+  play(g.makeRun(root.server!), decide)
+  assert.equal(g.runner.hand.length, 2)
+  assert.ok(!g.winner)
+  g.runner.deck.length = 0
+  assert.notEqual(action(g, decide).server, root.server)
+})
+
+test('With no cards left to draw, the Runner risks a bluff to contest a possible game-winning agenda', () => {
+  const g = fixture('jinteki_restoring_humanity')
+  const root = put(g, 'sericulture_expansion', 'new')
+  root.counters.advancement = 2
+  g.runner.deck.length = 0
+  add(g, 'sure_gamble')
+  g.move(add(g, 'send_a_message'), 'scored')
+  g.move(add(g, 'sericulture_expansion'), 'scored')
+  g.corp.points = 5
+  const decide = policy(g, 'spar-shaper')
+  const attack = action(g, decide)
+  assert.equal(attack.server, root.server)
+  play(attack.exec!(), decide)
+  assert.ok(g.runner.scored.includes(root))
 })

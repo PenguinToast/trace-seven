@@ -1,35 +1,16 @@
-import { library, skirmishOpponents } from '../lists.ts'
+import { library, skirmishOpponents, sparring } from '../lists.ts'
 import { parseList, exportList } from './deckText.ts'
 import { useState } from 'react'
-import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
+import { cards, formats, fixedList, deckStats, validate, cardLegality, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
-import { sides, difficulty } from '../protocol.ts'
+import { sides, rival, difficulty } from '../protocol.ts'
 import { sameJson as same, useStored, uid } from './client.ts'
 import { Icon, Modal, Details } from './shared.tsx'
-export type Library = Record<string, Deck>
-export function DeckList({ deck: d }: { deck: Deck }) {
-  const [info, set] = useState('')
-  return (
-    <>
-      <h2>{d.name}</h2>
-      <p>{d.plan}</p>
-      <div className="list">
-        {[d.identity, ...Object.keys(d.cards)].map((k) => (
-          <button key={k} data-preview={cards[k].art} onClick={() => set(k)}>
-            <b>{d.cards[k] || '◈'}</b>
-            {cards[k].title}
-          </button>
-        ))}
-      </div>
-      {info && (
-        <Modal close={() => set('')} wide>
-          <Details card={cards[info]} />
-        </Modal>
-      )}
-    </>
-  )
-}
+import { DeckOptions, InspectDeck, Selector, SparringSeat, type Library } from './deckPicker.tsx'
+import { FormatRules, LegalityBadge } from './formatRules.tsx'
+export { DeckList, Selector, type Library } from './deckPicker.tsx'
+
 export function Level({
   value,
   change,
@@ -52,113 +33,99 @@ export function Level({
     </label>
   )
 }
-export function Selector({
-  lists,
-  deck,
-  select,
-  caption = 'Your deck',
-  showIdentity = true,
-}: {
-  lists: Library
-  deck: string
-  select: (id: string) => void
-  caption?: string
-  showIdentity?: boolean
-}) {
-  const [open, set] = useState(false),
-    d = lists[deck]
-  const groups = new Map<string, [string, Deck][]>()
-  for (const [k, v] of Object.entries(lists)) {
-    const group = library[k] ? (fixedList(v.format) ? 'Teaching decks' : formats[v.format]) : 'Saved decks'
-    if (!groups.has(group)) groups.set(group, [])
-    groups.get(group)!.push([k, v])
-  }
-  return (
-    <>
-      <label>
-        {caption}
-        <select value={deck} onChange={(e) => select(e.target.value)}>
-          {!deck && <option value="">Select a deck</option>}
-          {Array.from(groups, ([group, entries]) => (
-            <optgroup key={group} label={group}>
-              {entries.map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v.name}
-                  {showIdentity && ' · ' + cards[v.identity]?.title.split(':')[0]}
-                </option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
-      </label>
-      {d && (
-        <button className="bare" onClick={() => set(true)}>
-          Inspect {deckStats(d).size} cards ↗
-        </button>
-      )}
-      {d && open && (
-        <Modal close={() => set(false)}>
-          <DeckList deck={d} />
-        </Modal>
-      )}
-    </>
-  )
-}
 export const filterDecks = (lists: Library, side: Side, test: (d: Deck) => boolean = () => true) =>
   Object.fromEntries(Object.entries(lists).filter(([, d]) => d.side === side && test(d)))
 export function Practice({ all, solo, initial }: { all: Library; solo: (v: any) => void; initial: string }) {
-  const [key, set] = useState(all[initial] ? initial : 'starter-runner')
+  const [key, set] = useState(all[initial] && !validate(all[initial]).length ? initial : 'starter-runner')
   const [enemy, pick] = useState(''),
-    [level, change] = useState(1)
+    [level, change] = useState(1),
+    [spar, setSpar] = useState(!!sparring[key])
   const deck = all[key],
     side = deck.side
   const bots = skirmishOpponents(all, deck)
+  const first = (s: Side) => Object.keys(sparring).find((k) => sparring[k].side === s)!
   const against = bots[enemy]
     ? enemy
+    : sparring[key]
+    ? first(rival(side))
     : Object.keys(bots).find((k) => bots[k].format === deck.format) ?? Object.keys(bots)[0]
   return (
-    <section className="narrow sheet">
-      <small>Single player</small>
-      <h1>Skirmish</h1>
-      <div className="segments">
-        {sides.map((s) => (
-          <button
-            key={s}
-            className={s + ' ' + (side === s ? 'active' : '')}
-            onClick={() => {
-              if (s === side) return
-              pick(key)
-              set(against)
-            }}
-          >
-            <Icon name={s} />
-            {s}
-          </button>
-        ))}
+    <section className="practice sheet">
+      <header className="row">
+        <div>
+          <small>Single player</small>
+          <h1>Skirmish</h1>
+        </div>
+        <div className="segments" role="group" aria-label="Your side">
+          {sides.map((s) => (
+            <button
+              key={s}
+              className={s}
+              aria-pressed={side === s}
+              onClick={() => {
+                if (s === side) return
+                pick(key)
+                set(against)
+              }}
+            >
+              <Icon name={s} />
+              {s}
+            </button>
+          ))}
+        </div>
+      </header>
+      <div className="deck-modes" role="group" aria-label="Deck selection">
+        <button aria-pressed={!spar} onClick={() => setSpar(false)}>
+          All decks
+        </button>
+        <button
+          aria-pressed={spar}
+          onClick={() => {
+            if (!sparring[key]) set(first(side))
+            pick(sparring[against] ? against : first(rival(side)))
+            setSpar(true)
+          }}
+        >
+          Faction sparring
+        </button>
       </div>
-      <div className="duel skirmish">
-        {[deck, bots[against]].map((d, i) => (
-          <article key={d.side} className={d.side}>
-            <img src={cards[d.identity].art} alt={cards[d.identity].title} data-preview={cards[d.identity].art} />
-            <div>
-              <small>{formats[d.format]}</small>
-              <h3>{cards[d.identity].title.split(':')[0]}</h3>
-            </div>
-            <Selector
-              lists={i ? bots : filterDecks(all, side)}
-              deck={i ? against : key}
-              select={i ? pick : set}
-              caption={i ? 'AI opponent' : 'Your deck'}
-              showIdentity={false}
-            />
-            {d.plan && <p>{d.plan}</p>}
-          </article>
-        ))}
-      </div>
-      {fixedList(deck.format) && (
-        <p>Teaching decks come in pairs. Switch to a constructed deck to face Worlds lists or saved decks.</p>
+      {spar ? (
+        <div className="duel sparring">
+          <SparringSeat id={key} select={set} />
+          <SparringSeat id={against} select={pick} opponent />
+        </div>
+      ) : (
+        <div className="duel skirmish">
+          {[deck, bots[against]].map((d, i) => (
+            <article key={d.side} className={d.side}>
+              <img
+                src={cards[d.identity].art}
+                alt={cards[d.identity].title}
+                data-preview={cards[d.identity].art}
+              />
+              <div>
+                <small>{formats[d.format]}</small>
+                <h3>{cards[d.identity].title.split(':')[0]}</h3>
+              </div>
+              <Selector
+                lists={i ? bots : filterDecks(all, side)}
+                deck={i ? against : key}
+                select={i ? pick : set}
+                caption={i ? 'AI opponent' : 'Your deck'}
+                showIdentity={false}
+              />
+              {d.plan && <p>{d.plan}</p>}
+            </article>
+          ))}
+        </div>
       )}
-      <div className="row">
+      {spar && (
+        <p>Play to 7 agenda points. These Core Sets decks are legal in Startup and Standard. Customize a copy in the Deck workshop.</p>
+      )}
+      {fixedList(deck.format) && (
+        <p>Teaching decks come in pairs. Try Faction sparring to learn each faction in a full match.</p>
+      )}
+      <div className="row practice-start">
         <Level value={level} change={change} />
         <button
           className="primary"
@@ -182,8 +149,9 @@ export function Editor({
   play: (k: string) => void
 }) {
   const [draft, setDraft] = useStored<{ key: string; d: Deck; base?: Deck }>('draft', {
-    key: 'docklands',
-    d: all.docklands,
+    key: 'spar-anarch',
+    d: all['spar-anarch'],
+    base: all['spar-anarch'],
   })
   const { key } = draft
   const d = draft.base && all[key] && same(draft.base, draft.d) ? all[key] : draft.d
@@ -208,15 +176,23 @@ export function Editor({
     (c) =>
       c.side === d.side &&
       supported.has(c.id) &&
-      (isFixed ? c.id === d.identity || c.id in d.cards : c.formats.includes(d.format)),
+      (isFixed ? c.id === d.identity || c.id in d.cards : cardLegality(c, d.format) === 'legal'),
   )
-  const selected = (catalog ? pool : playable).filter(
+  // A named search can explain a ban even while browsing the legal pool.
+  const query = search.toLowerCase().trim()
+  const namedBans =
+    !catalog && query && !isFixed
+      ? pool.filter(
+          (c) =>
+            c.side === d.side &&
+            c.title.toLowerCase().includes(query) &&
+            cardLegality(c, d.format) === 'banned',
+        )
+      : []
+  const selected = (catalog ? pool : [...playable, ...namedBans]).filter(
     (c) =>
       (!type || type === c.type) &&
-      [c.title, c.faction, c.set, c.text, ...c.subtypes]
-        .join(' ')
-        .toLowerCase()
-        .includes(search.toLowerCase()),
+      [c.title, c.faction, c.set, c.text, ...c.subtypes].join(' ').toLowerCase().includes(query),
   )
   const errors = validate(d),
     stats = deckStats(d)
@@ -233,7 +209,7 @@ export function Editor({
   return (
     <section className="editor page">
       <article className="panel">
-        <div className="row">
+        <div className="row workshop-heading">
           <h2>Deck workshop</h2>
           <button
             className="bare"
@@ -290,12 +266,9 @@ export function Editor({
               Imported draft
             </option>
           )}
-          {Object.entries(all).map(([k, v]) => (
-            <option key={k} value={k}>
-              {v.side} · {v.name}
-            </option>
-          ))}
+          <DeckOptions lists={all} showIdentity={false} editor />
         </select>
+        {sparring[key] && d === all[key] && <InspectDeck id={key} deck={d} />}
         <label>
           Name
           <input value={d.name} onChange={(e) => set({ name: e.target.value })} />
@@ -309,6 +282,7 @@ export function Editor({
               </option>
             ))}
         </select>
+        <FormatRules format={d.format} />
         <select aria-label="Identity" value={d.identity} onChange={(e) => set({ identity: e.target.value })}>
           {[cards[d.identity], ...playable.filter((c) => c.type === 'identity' && c.id !== d.identity)].map(
             (c) => (
@@ -332,11 +306,13 @@ export function Editor({
         )}
         <div className="row">
           <button className="primary" disabled={!!errors.length} onClick={() => commit()}>
-            {changed ? 'Save copy' : saved || 'Save'}
+            {changed || library[key] ? 'Save copy' : saved || 'Save'}
           </button>
-          <button disabled={!!errors.length} onClick={() => commit(true)}>
-            Copy
-          </button>
+          {!library[key] && !changed && (
+            <button disabled={!!errors.length} onClick={() => commit(true)}>
+              Copy
+            </button>
+          )}
           <button disabled={!!errors.length} onClick={() => play(d === all[key] ? key : commit())}>
             Test
           </button>
@@ -348,14 +324,21 @@ export function Editor({
               <div className="row" key={k}>
                 <button data-preview={cards[k].art} onClick={() => pick(k)}>
                   <b>{n}</b>
-                  {cards[k].title}
+                  <span>
+                    {cards[k].title}
+                    <LegalityBadge card={cards[k]} format={d.format} />
+                  </span>
                 </button>
                 {!isFixed && (
                   <>
                     <button aria-label={'Remove ' + cards[k].title} onClick={() => alter(k, n - 1)}>
                       −
                     </button>
-                    <button aria-label={'Add ' + cards[k].title} onClick={() => alter(k, n + 1)}>
+                    <button
+                      disabled={!playable.includes(cards[k])}
+                      aria-label={'Add ' + cards[k].title}
+                      onClick={() => alter(k, n + 1)}
+                    >
                       +
                     </button>
                   </>
@@ -380,7 +363,7 @@ export function Editor({
         </div>
         <label>
           <input type="checkbox" checked={catalog} onChange={(e) => show(e.target.checked)} />
-          Browse all sets · {supported.size} playable / {pool.length} indexed
+          Show all sets and banned cards
         </label>
         <div className="gallery">
           {selected.map((c) => (
@@ -388,6 +371,7 @@ export function Editor({
               <button className="bare" data-preview={c.art} onClick={() => pick(c.id)}>
                 <img loading="lazy" src={c.art} alt={c.title} />
               </button>
+              <LegalityBadge card={c} format={d.format} />
               {!supported.has(c.id) ? (
                 <small>Catalog only</small>
               ) : (
@@ -405,7 +389,9 @@ export function Editor({
       </article>
       {info && (
         <Modal close={() => pick('')} wide>
-          <Details card={cards[info]} />
+          <Details card={cards[info]}>
+            <LegalityBadge card={cards[info]} format={d.format} />
+          </Details>
         </Modal>
       )}
     </section>

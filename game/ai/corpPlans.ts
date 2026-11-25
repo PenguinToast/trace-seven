@@ -374,10 +374,11 @@ export function corpInstall(x: Context, s: Server, f: Face): Plan {
         if (coverage < 1.3) return skip
         if (hard && c.credits < s.ice.length + cost && deployed) score -= 3
       } else {
+        const multiHQ = s.id === 'hq' && has(v.rig, 'docklands_pass')
         const pressure =
           s.id === 'rd'
             ? has(v.rig, 'conduit')
-            : agendas.length > 1 || (agendas.length > 0 && has(v.rig, 'docklands_pass'))
+            : agendas.length > 1 || (agendas.length > 0 && multiHQ)
         score =
           s.id === 'rd'
             ? attrition
@@ -396,6 +397,26 @@ export function corpInstall(x: Context, s: Server, f: Face): Plan {
         if (s.ice.length) {
           if (hard) score -= pressure && defense <= 10 ? 0.5 : fortress(x) ? 1.3 : 2.5
           else score -= pressure && defense <= 4 ? 1.5 : 3.2
+        }
+        // Once a breaker makes entry cheap, the first layer no longer
+        // protects a concentrated HQ or stops repeat visits to R&D.
+        if (hard && defense <= 2.5 && s.ice.length < 2 && coverage >= 3 && cost <= budget - s.ice.length) {
+          if (s.id === 'hq') {
+            // With strong ice and clicks to spare, move a lone short
+            // agenda to a scoring remote instead of guarding it in hand.
+            const canRush =
+              !deployed &&
+              agendas.length === 1 &&
+              left(agendas[0]) <= 3 &&
+              c.clicks >= 2 &&
+              coverage >= 7 &&
+              c.credits >= cost
+            const risk = ((multiHQ ? 2 : 1) * agendas.length) / Math.max(1, c.hand.length - 1)
+            const payoff = multiHQ || has(v.rig, 'red_team')
+            if (!canRush && (risk >= 0.25 || (payoff && agendas.length)))
+              score = Math.max(score, 8.1 + Math.min(1, risk))
+            else if (payoff && !s.ice.length) score = Math.max(score, 5.4)
+          } else if (pressure || s.ice.length) score = Math.max(score, pressure ? 8.3 : 6.1)
         }
       }
       score +=

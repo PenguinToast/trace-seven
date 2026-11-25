@@ -1,0 +1,57 @@
+{
+  "startup": {
+    "id": "startup_balance_update_26_09",
+    "name": "Startup Balance Update 26.09",
+    "effective": "2026-09-21",
+    "source": "https://nullsignal.games/blog/startup-balance-update-26-09/",
+    "banned": [
+      "cleaver",
+      "let_them_dream",
+      "mercia_b4ll4rd",
+      "offworld_office",
+      "seamless_launch"
+    ],
+    "maxBigAgendas": 4
+  },
+  "standard": {
+    "id": "standard_balance_update_26_08",
+    "name": "Standard Ban List 26.08",
+    "effective": "2026-08-01",
+    "source": "https://nullsignal.games/blog/standard-balance-update-26-09/",
+    "banned": [
+      "ashen_epilogue",
+      "bellona",
+      "bukhgalter",
+      "cayambe_grid",
+      "cleaver",
+      "cyberdex_sandbox",
+      "cybersand_harvester",
+      "dr_vientiane_keeling",
+      "drago_ivanov",
+      "endurance",
+      "engram_flush",
+      "extract",
+      "false_lead",
+      "gold_farmer",
+      "hoshiko_shiro_untold_protagonist",
+      "k2cp_turbine",
+      "luminal_transubstantiation",
+      "matryoshka",
+      "melies_u_only_the_brightest",
+      "moshing",
+      "nanisivik_grid",
+      "nyusha_sable_sintashta_symphonic_prodigy",
+      "offworld_office",
+      "project_vacheron",
+      "red_level_clearance",
+      "rezeki",
+      "sting",
+      "touch_ups",
+      "tributary",
+      "trick_shot",
+      "tsakhia_bankhar_gantulga",
+      "world_tree"
+    ],
+    "maxBigAgendas": null
+  }
+}

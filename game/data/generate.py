@@ -18,15 +18,37 @@ def write(name, data):
 
 
 nsg = read('nsg/index.json')
-pools = {k: set(nsg['formats'][k]['eligible_constructed_card_ids'])
+# Keep the constructed pools intact. catalog.ts applies the current list by
+# card ID, so tournament bans never change Gateway, Core or Open eligibility.
+pools = {k: set(nsg['formats'][k]['eligible_constructed_card_ids']) | set(nsg['formats'][k]['banned_card_ids'])
          for k in ('system_gateway', 'core', 'startup', 'standard')}
-standard = pools['standard'] | set(nsg['formats']['standard']['banned_card_ids'])
+standard = pools['standard']
 images = {(c['printing_id'], c.get('face_index')): c
           for c in read('art/manifest.json')['images'] if c.get('size') == 'large'}
 raw = {c['code']: c for c in read('raw/netrunnerdb-cards.json')['data']}
 with tarfile.open(lib / 'raw/netrunner-cards-json-dd06164a.tar.gz') as archive:
     defs = {Path(m.name).stem: json.load(archive.extractfile(m))
             for m in archive if '/v2/cards/' in m.name and m.name.endswith('.json')}
+    restrictions = {Path(m.name).stem: json.load(archive.extractfile(m))
+                    for m in archive.getmembers() if '/v2/restrictions/' in m.name and m.name.endswith('.json')}
+
+ban_lists = {}
+for fmt in ('startup', 'standard'):
+    snapshot = nsg['formats'][fmt]
+    row = restrictions[snapshot['repository_restriction_id']]
+    assert row['format_id'] == fmt and row['date_start'] == snapshot['restriction_start_date']
+    assert sorted(row['banned']) == sorted(snapshot['banned_card_ids'])
+    assert not (set(row) - {'id', 'format_id', 'date_start', 'name', 'banned', 'max_3_point_agendas'})
+    cap = snapshot.get('format_deck_rules', {}).get('corp_maximum_agenda_copies_with_printed_value_at_least_3')
+    assert row.get('max_3_point_agendas') == cap
+    ban_lists[fmt] = {
+        'id': row['id'],
+        'name': row['name'].replace('Standard Balance Update', 'Standard Ban List'),
+        'effective': row['date_start'],
+        'source': snapshot['source_urls'][0],
+        'banned': sorted(row['banned']),
+        'maxBigAgendas': cap,
+    }
 
 
 def face(code, data, index=None):
@@ -74,6 +96,9 @@ for entry in nsg['cards']:
         'influence': data.get('influence_cost'),
     })
 assert len(cards) == len(set(c['id'] for c in cards)) == 613
+for fmt, pool in pools.items():
+    assert {c['id'] for c in cards if fmt in c['formats']} == pool
+write('banLists.json', ban_lists)
 write('cards.json', cards)
 index_art(cards)
 

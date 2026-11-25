@@ -4,6 +4,8 @@ import { TokenSummary } from '../cards/CardTokens.tsx'
 import { choiceLabels } from './choiceLabels.ts'
 import { InstallPreference, installIntent } from './InstallPreference.tsx'
 import { cards } from '../../catalog.ts'
+import { sparring } from '../../lists.ts'
+import { sameJson } from '../client.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
 import { Icon, text, title } from '../shared.tsx'
@@ -31,6 +33,9 @@ export function DecisionPanel({ match, controls }: Props) {
     pressed, select, cancel, open, setTarget, setHighlight,
   } = controls.board
   const our = v[v.side]
+  const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && snap.decklist
+    ? Object.values(sparring).find(d => d.identity === our.identity.id && sameJson(d.cards, snap.decklist))
+    : undefined
   const link = (a: Action) =>
     a.server ||
     (v.phase === 'choice' && a.kind === 'choice' ? v.servers.find((s) => s.label === a.label)?.id : undefined)
@@ -227,6 +232,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 : stage}
             </h3>
           )}
+          {opening && <p className="boardCue">{opening.opening}</p>}
           {!chosen && encountered?.id && (
             <small className="iceStats">
               {encountered.iceTypes?.join(' · ') || 'Ice'} · Strength {encountered.strength}

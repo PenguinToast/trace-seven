@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, add, rez, play, put } from '../rulings/rigCases.ts'
+import { fixture, add, rez, play, put, run } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
 import type { Option } from '../../engine/api.ts'
 import type { View } from '../../types.ts'
@@ -52,6 +52,46 @@ test('A known Holo Man line scores a three-advance agenda from HQ with no interv
   assert.equal(step().kind, 'advance')
   assert.equal(step().kind, 'score')
   assert.ok(m.corp.scored.includes(doc))
+})
+
+test('Reinforce HQ when a cheap break lets Docklands Pass see the whole hand', () => {
+  const m = fixture()
+  rez(m, 'whitespace', 'hq')
+  put(m, 'unity')
+  put(m, 'docklands_pass')
+  m.corp.clicks = 1
+  add(m, 'send_a_message')
+  const wall = add(m, 'palisade')
+  const a = pilot(m, { send_a_message: 3, nico_campaign: 3, palisade: 3, whitespace: 3 })(false)
+  assert.equal(a.card, wall.uid)
+  assert.equal(a.server, 'hq')
+})
+
+test('Anoetic Void protects a score but does not empty HQ just to save itself', () => {
+  for (const scoring of [false, true]) {
+    const m = fixture()
+    const gate = rez(m, 'anoetic_void', 'new')
+    if (scoring) put(m, 'send_a_message', gate.server)
+    add(m, 'hedge_fund')
+    add(m, 'whitespace')
+    run(m, undefined, gate.server)
+    const key = choose(
+      {
+        ...m.project('corp'),
+        decision: 'corp',
+        phase: 'choice',
+        focus: { uid: gate.uid, id: gate.id },
+        prompt: 'End the run for 2 credits and 2 cards from HQ?',
+        actions: [
+          { key: 'yes', kind: 'choice', label: 'Yes' },
+          { key: 'no', kind: 'choice', label: 'No' },
+        ],
+      },
+      'hard',
+      {},
+    )
+    assert.equal(key, scoring ? 'yes' : 'no')
+  }
 })
 
 test('With one tag and five credits, Mindscaping must deal its damage before End of the Line removes the tag', () => {

@@ -4,7 +4,7 @@ import type { Context } from './context.ts'
 import { cashEvents, engineCards } from './decks.ts'
 import { breakCost, classes, encounterValue, price, quote, subDanger, supports } from './encounters.ts'
 import { missionPreparation } from './mission.ts'
-import { bestRun, run, valuable } from './runs.ts'
+import { ambushBuffer, bestRun, run, valuable } from './runs.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength, subtypes } from './shared.ts'
 
 const gains = /\bgain\b|\btake\b|\bload\b/
@@ -114,7 +114,21 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
       l === 'done' ? 0 : subDanger(l),
       'Prioritize effects that block access, damage you or remove a program.',
     )
+  const damage = /^suffer (\d+) (?:net|meat|core) damage/.exec(l)
+  if (damage) {
+    const reserve = x.hard ? remainingRisk(x) : 0
+    if (r.hand.length < Number(damage[1]) + reserve)
+      return plan(-50, 'Avoid damage that could leave too few cards to survive this run.')
+  }
+  if (x.hard && source === 'karuna' && p.includes('jack out') && l === 'yes') {
+    const next = x.faces.get(v.run?.ice || '')?.subs?.[1]
+    if (!next?.broken && r.hand.length < 2 + remainingRisk(x))
+      return plan(16, 'Jack out before the next subroutine leaves too few cards for access.')
+  }
   if (v.phase === 'access') {
+    if (x.hard && l.startsWith('carnivore') && cards[source]?.type === 'upgrade' &&
+        r.hand.length - 2 < ambushBuffer(x, x.server(v.run?.server)))
+      return plan(-50, 'Save cards for damage from the remaining accesses.')
     if (l.startsWith('steal')) return plan(25, 'Score this agenda.')
     if (l.includes('gourmand'))
       return plan(11, 'Trash a card without spending credits and replace the card in your grip.')
@@ -265,6 +279,14 @@ export function breakerValue(x: Context, id: string) {
   return (missing ? 7.4 : x.hard ? 2.6 : 4.2) + (classes[id] === 'barrier' ? 0.6 : 0)
 }
 
+function remainingRisk(x: Context) {
+  const run = x.v.run
+  if (!run) return 0
+  const s = x.server(run.server)
+  // Avoid voluntarily emptying the grip with more ice still to pass.
+  return Math.max(ambushBuffer(x, s), run.position > 1 ? 1 : 0)
+}
+
 export function runner(x: Context, a: Action, f?: Face): Plan {
   const { v, hard, easy, m } = x
   const { runner: r, rig } = v
@@ -275,6 +297,8 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
   const moneyReason = 'Keep enough credits to install a breaker and use it on the same turn.'
   const blocker = x.faces.get(v.run?.ice ?? '')
   if (v.run) {
+    if (hard && a.kind === 'jack-out' && hand < ambushBuffer(x, x.server(v.run.server)))
+      return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush.')
     if (hard && blocker?.id === 'envelopment' && f && supports(id, blocker) && classes[id]) {
       // Leave the final self-trash subroutine intact.
       if (!blocker.subs?.some((t) => !t.broken && !t.fired && /end the run/i.test(t.label))) return skip

@@ -169,8 +169,19 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
       )
     }
   }
-  if (src === 'anoetic_void' && /^yes/.test(l))
-    return plan(installed && x.server(v.run?.server)?.root.includes(installed) ? 15 : 1, protect)
+  if (src === 'anoetic_void' && /^yes/.test(l)) {
+    const attacked = x.server(v.run?.server)
+    if (attacked?.root.some(isAgenda)) return plan(15, protect)
+    // Don't spend the reserve for the next score just to save an upgrade.
+    if (
+      x.hard &&
+      attacked &&
+      remote(attacked) &&
+      (c.hand.filter((card) => !isAgenda(card)).length < 4 || c.credits < 6)
+    )
+      return skip
+    return plan(1, protect)
+  }
   if (p.includes('forfeit') && /^yes/.test(l)) return skip
   if (
     f?.id &&
