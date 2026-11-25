@@ -89,6 +89,7 @@ export type PickDetails = {
   server?: string
   inwardFrom?: string
   progress?: View['pickProgress']
+  discardCount?: number
 }
 // A revealed copy keeps its UID private so the seat can't track a later
 // facedown install. Name-a-card menus use catalogue IDs instead.

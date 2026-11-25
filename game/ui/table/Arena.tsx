@@ -4,6 +4,7 @@ import { capitalize, here } from './presentation.ts'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import { installIntent } from './InstallPreference.tsx'
+import { DiscardHand } from './DiscardHand.tsx'
 import './installActions.css'
 
 // The two-player mat, read from the Corp seat. Keep engine and replay order intact.
@@ -268,9 +269,9 @@ export function Arena({ controls, covered, stage }: Props) {
         </small>
       </div>
       {side === 'runner' ? rig : corp}
-      <div className="hand">
+      {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand">
         <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} />)}</div>
-      </div>
+      </div>}
     </main>
   )
 }

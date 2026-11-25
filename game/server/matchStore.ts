@@ -7,7 +7,7 @@ import { parseStop } from '../engine/timing.ts'
 import { newEvents } from '../logEvents.ts'
 import { sides, type Brief, type HistoryPoint } from '../protocol.ts'
 import { lessons } from '../story/lessons.ts'
-import type { BreakPlan, Side, Frame, View } from '../types.ts'
+import type { MovePlan, Side, Frame, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
   id, seat, brief, lessonStep, scopedPoint, seatView, sharedReplay,
@@ -25,8 +25,13 @@ type EventLog = {
   firstEvent: Map<number, string>
 }
 
-function actionLabel(v: View, key: string, trashInstalled?: string[], breakPlan?: BreakPlan) {
+function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards }: MovePlan = {}) {
   const a = v.actions.find((a) => a.key === key)
+  if (discards) {
+    const hand = v[v.side].hand
+    const names = discards.map(uid => cards[hand.find(f => f.uid === uid)!.id!].title)
+    return (a?.kind === 'end-turn' ? 'End turn · ' : '') + 'Discard ' + names.join(', ')
+  }
   if (a?.breakQuote && breakPlan) {
     const ice = v.servers.flatMap((s) => s.ice).find((f) => f.uid === breakPlan.ice)
     const target = ice?.title ?? cards[ice?.id ?? '']?.title ?? 'ice'
@@ -364,7 +369,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     botErrors.delete(m.id)
     await save(m)
   }
-  async function move(m: Match, s: Side, key: string, trashInstalled?: string[], breakPlan?: BreakPlan) {
+  async function move(m: Match, s: Side, key: string, plan: MovePlan = {}) {
     check(!m.rewind, 'Resolve the pending rewind first')
     if (key === 'undo') {
       if (m.puzzle) {
@@ -391,17 +396,17 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
         if (key !== lessonStep(m, v)?.key) m.unguided = true
         else m.lessonPos = (m.lessonPos ?? 0) + 1
       }
-      const before = breakPlan || (trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
+      const before = plan.breakPlan || plan.discards || (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
         ? game.project(s, false)
         : v
-      const input = game.record(s, key, trashInstalled, breakPlan)
+      const input = game.record(s, key, plan)
       m.revision++
       await db.query('INSERT INTO decisions VALUES ($1,$2,$3,$4,$5,$6)', [
         m.id,
         m.revision,
         v.turn,
         v.phase,
-        actionLabel(before, key, trashInstalled, breakPlan),
+        actionLabel(before, key, plan),
         m.room ? null : JSON.stringify(m.memory),
       ])
       await add(m, game, s, { key, input })
@@ -482,7 +487,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       if (side !== perspective && perspective !== 'omni') return side + ' decision'
       const { key: original, input } = moveFrom(key)
       const action = previous.actions.find((a) => a.key === original)
-      if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || action?.subIndex !== undefined))
+      if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards || action?.subIndex !== undefined))
         return side + ' · ' + label
       return side + ' · ' + (action?.label ?? original)
     }

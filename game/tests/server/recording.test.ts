@@ -8,9 +8,20 @@ import { brief, seatView, snapshot, type Match } from '../../server/model.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
 import { deal, decode, encode } from '../../server/recording.ts'
-import { localServer, session, testDB } from './testServer.ts'
+import { localServer, session, testDB, type Peer } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
+
+async function starterTable(corp: Peer, runner: Peer) {
+  const room = await corp.send('room', { format: 'starter', side: 'corp', private: true })
+  await runner.send('join', { room, side: 'runner' })
+  for (const [seat, deck] of [[corp, 'starter-corp'], [runner, 'starter-runner']] as const) {
+    await seat.send('deck', { room, deck: decks[deck] })
+    await seat.send('ready', { room, ready: true })
+  }
+  const { match } = await corp.send('inspect', { room })
+  return match
+}
 
 test('central access reveals a title without a trackable handle or its draw position', () => {
   for (const server of ['hq', 'rd']) {
@@ -101,12 +112,12 @@ test('a resumed Corp can layer ice, rewind and replace it without exposing eithe
     const second = await offer()
     assert.equal(m.version, 'earlier-engine')
     assert.equal(second.serverInstall!.cost, 1)
-    await store.move(m, 'corp', second.key, [])
+    await store.move(m, 'corp', second.key, { trashInstalled: [] })
     assert.equal((await ice()).length, 2)
     assert.match((await store.history(m, 'corp')).history.at(-1)!.label, /Keep all ice/)
     await store.requestRewind(m, 'corp', to)
     assert.deepEqual(await offer(), second)
-    await store.move(m, 'corp', second.key, [(await ice())[0].uid])
+    await store.move(m, 'corp', second.key, { trashInstalled: [(await ice())[0].uid] })
     assert.deepEqual((await ice()).map((f) => f.id), [second.id])
     assert.match((await store.history(m, 'corp')).history.at(-1)!.label, /Trash #1 Whitespace/)
     assert.equal((await store.history(m, 'runner')).history.at(-1)!.label, 'Corp decision')
@@ -182,13 +193,7 @@ test('a saved encounter supports selective breaks, private replay and a differen
 test('Semantic saves survive menu edits, including buttons still open on the old board', async (t) => {
   const { peer, db, restart } = await localServer(t)
   let corp = await peer('a'), runner = await peer('b')
-  const room = await corp.send('room', { format: 'starter', side: 'corp', private: true })
-  await runner.send('join', { room, side: 'runner' })
-  for (const [seat, deck] of [[corp, 'starter-corp'], [runner, 'starter-runner']] as const) {
-    await seat.send('deck', { room, deck: decks[deck] })
-    await seat.send('ready', { room, ready: true })
-  }
-  const { match } = await corp.send('inspect', { room })
+  const match = await starterTable(corp, runner)
   const { watch, move, stamp } = session(match)
   await move(corp, 'keep')
   const original = (await watch(runner)).view.runner.hand
@@ -274,4 +279,39 @@ test('A divergent intermediate decision cannot be hidden by a matching final boa
   assert.equal((await watch(corp)).brief.branch, 1)
   assert.equal((await history(corp)).length, 0)
   await move(corp, 'keep')
+})
+
+test('one confirmed HQ discard is a single private decision across restart and replay', async (t) => {
+  const { peer, restart } = await localServer(t)
+  let corp = await peer('a'), runner = await peer('b')
+  const match = await starterTable(corp, runner)
+  const { move, watch, stamp, history } = session(match)
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  for (const kind of ['draw', 'credit', 'credit']) await move(corp, kind)
+  const before = await watch(corp)
+  const action = before.view.actions.find(a => a.discardCount === 2)!
+  const picks = before.view.corp.hand.slice(0, 2).map(p => p.uid)
+  const submit = (key: string, discards?: string[]) => corp.send('move', { ...stamp(before), key, discards })
+  const key = 'discard/' + action.key
+  await assert.rejects(submit(action.key, picks), /discard/i)
+  await assert.rejects(submit(key), /discard/i)
+  await assert.rejects(submit(key, [picks[0], picks[0]]), /discard/i)
+  assert.deepEqual(await watch(corp), before)
+  await submit(key, picks)
+  assert.equal((await watch(corp)).brief.revision, before.brief.revision + 1)
+  const archives = (await watch(runner)).view.corp.discard
+  assert.equal(archives.length, 2)
+  assert.ok(archives.every(p => !p.id && !picks.includes(p.uid)))
+  const label = /End turn · Discard .+, .+/
+  assert.match((await history(corp)).at(-1)!.label, label)
+  assert.equal((await history(runner)).at(-1)!.label, 'Corp decision')
+  await restart()
+  corp = await peer('a')
+  runner = await peer('b')
+  await move(runner, 'credit')
+  await move(runner, 'concede')
+  const replay = (p: typeof corp, perspective: string) => p.send('replay', { match, perspective })
+  assert.match((await replay(corp, 'corp')).decisions.at(-3), label)
+  assert.equal((await replay(runner, 'runner')).decisions.at(-3), 'corp decision')
 })

@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## End-of-turn discards and Expert puzzles
+
+All 755 tests passed with PostgreSQL. TypeScript, all 462 voice checks and the production build passed. The rules fingerprint is `2-e11b464812db9955`. The local server returned the rebuilt script, stylesheet and manifest byte for byte.
+
+Compared a fanned hand with an unfolded selection before implementing the discard tray. In Chromium, checked seven- and eight-card hands from both seats, inspecting and changing marks, clearing with Escape, touch, partial saved selections and the cue for a scoreable agenda. Checked widths from 320 to 1440 pixels. A separate multiplayer test confirms that a batch advances one revision, hides the Corp’s choices from the Runner and survives restart and private replay. Rules tests cover duplicate copies, invalid picks, core damage, Mercia’s install before discard and Stoneship Chart Room after discard.
+
+All six [Expert puzzles](PUZZLES.md) reached the solved screen through the board in Chromium with default timing on disposable servers. Engine tests play the lines and plausible mistakes against Architect. The library filter, incremental solution reveal, card inspection and returning to the same step were checked separately. A regression also verifies that a fourth power counter from a charge pays out Environmental Testing in time to steal Bellona.
+
 ## Selecting subroutines
 
 All 736 tests passed with PostgreSQL. TypeScript, the 462 campaign voice checks and the production build passed. Rules fingerprint `2-ff29f957cc62cc95`.

@@ -57,6 +57,9 @@ export type Player = {
 export type Server = { marked?: boolean; id: string; label: string; ice: Face[]; root: Face[] }
 // Indices always refer to the complete list on this ice, including broken rows.
 export type BreakPlan = { ice: string; subs: number[] }
+// Only one plan may accompany a move. IDs refer to physical cards.
+export type MovePlan = { trashInstalled?: string[]; breakPlan?: BreakPlan; discards?: string[] }
+
 export type BreakQuote = {
   ice: string
   eligible: number[]
@@ -83,6 +86,8 @@ export type Action = {
   secondary?: boolean
   breakQuote?: BreakQuote
   subIndex?: number
+  // Remaining selections, on a discard choice or a safe end-turn shortcut.
+  discardCount?: number
   replaces?: string[]
   installCost?: number
   // An effect can fix the destination while the player chooses a card.

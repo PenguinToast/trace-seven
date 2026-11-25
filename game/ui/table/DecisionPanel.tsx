@@ -158,6 +158,7 @@ export function DecisionPanel({ match, controls }: Props) {
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         tabIndex={-1}
         role="region"
+        hidden={!!controls.board.discard && !controls.board.actions.length && !chosen}
         aria-label="Decision panel"
         key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
@@ -335,6 +336,8 @@ export function DecisionPanel({ match, controls }: Props) {
         )}
       </div>
       <div className="tools" hidden={!!review}>
+        {controls.board.discard && !controls.board.actions.length && !chosen &&
+          <button className="bare compactLog" aria-label="Match log" onClick={() => open('log')}><Icon name="log" /></button>}
         {command && !v.winner && (
           <>
             {snap.undo && !puzzle && (
@@ -367,7 +370,7 @@ export function DecisionPanel({ match, controls }: Props) {
                     Timing
                   </button>
                 )}
-                {onMove && !b.room && !puzzle && (
+                {onMove && !controls.board.discard && !b.room && !puzzle && (
                   <button onClick={advice ? cancel : requestHint} aria-pressed={!!advice}>
                     {advice ? 'Hide hint' : 'Hint'}
                   </button>

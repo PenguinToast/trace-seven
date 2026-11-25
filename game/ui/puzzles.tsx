@@ -8,17 +8,20 @@ import { puzzleDecks } from '../puzzles/setup.ts'
 import { Details, Icon, Modal, two } from './shared.tsx'
 import './puzzles.css'
 
-const levels = ['Introductory', 'Intermediate', 'Advanced']
+const levels = ['Introductory', 'Intermediate', 'Advanced', 'Expert']
 const solved = (games: Brief[]) => new Set(games.filter((g) => g.solved).map((g) => g.puzzle))
 
 export function nextPuzzle(current: string, games: Brief[]) {
   const done = solved(games)
   const i = puzzles.findIndex((p) => p.id === current)
-  return [...puzzles.slice(i + 1), ...puzzles.slice(0, i)].find((p) => !done.has(p.id))
+  const remaining = [...puzzles.slice(i + 1), ...puzzles.slice(0, i)].filter(p => !done.has(p.id))
+  return remaining.find(p => (p.difficulty === 4) === (puzzles[i].difficulty === 4)) ?? remaining[0]
 }
 
-export function PuzzleLibrary({ games, play, offline }: {
+export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
   games: Brief[]
+  expert: boolean
+  setExpert: (value: boolean) => void
   play: (p: Puzzle) => void
   offline: boolean
 }) {
@@ -30,19 +33,26 @@ export function PuzzleLibrary({ games, play, offline }: {
   return (
     <main className="puzzleLibrary">
       <header>
-        <h1>Puzzles</h1>
+        <div className="puzzleFilter">
+          <h1>Puzzles</h1>
+          <div role="group" aria-label="Puzzle difficulty">
+            <button aria-pressed={!expert} onClick={() => setExpert(false)}>All</button>
+            <button aria-pressed={expert} onClick={() => setExpert(true)}>Expert</button>
+          </div>
+        </div>
         <p>Meet the goal in one turn. Step back to try a different move.</p>
       </header>
       <div className="puzzleSides">
         {(['runner', 'corp'] as const).map((side) => {
-          const entries = puzzles.filter((p) => p.side === side)
+          const series = puzzles.filter(p => p.side === side)
+          const entries = expert ? series.filter(p => p.difficulty === 4) : series
           return (
             <section className={side} key={side} aria-label={side + ' puzzles'}>
               <header>
                 <h2><Icon name={side} /> {side === 'runner' ? 'Runner' : 'Corp'}</h2>
                 <span>{entries.filter(p => done.has(p.id)).length} / {entries.length} solved</span>
               </header>
-              {entries.map((p, i) => {
+              {entries.map((p) => {
                 const attempt = games.find(g => g.puzzle === p.id)
                 const status = done.has(p.id) ? '✓ Solved' : !attempt ? '' : attempt.winner ? 'Attempted' : 'Resume'
                 return (
@@ -50,7 +60,7 @@ export function PuzzleLibrary({ games, play, offline }: {
                     <span className="puzzleArt" style={{ backgroundImage: 'url(' + cards[p.art].art + ')' }} />
                     <span className="puzzleCopy">
                       <span className="puzzleMeta">
-                        {two(i + 1)} <span aria-hidden="true">·</span> {levels[p.difficulty - 1]}
+                        {two(series.indexOf(p) + 1)} <span aria-hidden="true">·</span> {levels[p.difficulty - 1]}
                         {status && <b>{status}</b>}
                       </span>
                       <strong>{p.title}</strong>
@@ -92,6 +102,8 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     return cardMentions(Object.keys({ ...corp.cards, ...runner.cards }), inspect)
   }, [p])
   const won = b.winner === b.side
+  const steps = typeof p.solution === 'string' ? [p.solution] : p.solution
+  const shown = won ? steps.length : Math.max(0, revealed - p.hints.length)
   const fail = view.reason === 'Turn ended' ? 'Turn ended'
     : view.reason === 'Flatline' ? 'Flatlined' : 'Goal missed'
   const restart = () => {
@@ -140,16 +152,24 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
             <strong>{mention(p.goal)}</strong>
             <p><small>Starting position</small>{mention(p.intel)}</p>
             <div aria-live="polite">
-              {won || revealed === 3 ? (
-                <section><small>One solution</small><p>{mention(p.solution)}</p></section>
+              {shown > 0 ? (
+                <section>
+                  <small>One solution</small>
+                  {steps.length === 1 ? <p>{mention(steps[0])}</p> :
+                    <ol>{steps.slice(0, shown).map((step, i) => <li key={i}>{mention(step)}</li>)}</ol>}
+                </section>
               ) : p.hints.slice(0, revealed).map((h, i) => (
                 <section key={i}><small>Hint {i + 1}</small><p>{mention(h)}</p></section>
               ))}
             </div>
-            {!won && revealed < 3 && (
+            {shown < steps.length && (
               <div className="puzzleActions">
-                {revealed < 2 && <button onClick={() => reveal(revealed + 1)}>Show hint {revealed + 1}</button>}
-                <button onClick={() => reveal(3)}>Reveal solution</button>
+                {revealed < p.hints.length ? <button onClick={() => reveal(revealed + 1)}>Show hint {revealed + 1}</button>
+                  : steps.length > 1 && <button onClick={() => reveal(revealed + 1)}>
+                    Show step {shown + 1} of {steps.length}
+                  </button>}
+                {(!shown || shown + 1 < steps.length) &&
+                  <button onClick={() => reveal(p.hints.length + steps.length)}>Reveal solution</button>}
               </div>
             )}
             <button onClick={() => setOpen(false)}>Back to board</button>

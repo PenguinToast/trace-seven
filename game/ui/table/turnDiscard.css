@@ -1,0 +1,138 @@
+.discardHand {
+  --discard: #ffbd82;
+  display: grid;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: linear-gradient(#15212de6, #10182199);
+  border-top: 1px solid #506675;
+  border-radius: 12px 12px 0 0;
+}
+.discardBar, .discardSpread {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px;
+}
+.discardBar strong, .discardBar small {
+  display: block;
+}
+.discardBar small {
+  font-size: 12px;
+  color: #b7cadd;
+}
+.discardBar .resetDiscards {
+  margin-left: 12px;
+  font-size: 21px;
+  padding: 2px 8px;
+}
+.resetDiscards:disabled {
+  visibility: hidden;
+}
+.discardBar .commitDiscards {
+  min-width: 150px;
+  font-size: 14px;
+  padding: 8px;
+  border-color: var(--discard);
+  background: var(--discard);
+  color: #26180f;
+}
+.discardBar .commitDiscards:disabled {
+  background: #213040;
+  border-color: #43566c;
+  color: #c3d4e5;
+  opacity: 1;
+}
+.discardScroll {
+  container-type: size;
+  overflow: auto;
+}
+.discardSpread {
+  flex-wrap: wrap;
+  padding-top: 3px;
+}
+.discardSlot {
+  position: relative;
+  width: clamp(82px, calc(100% / var(--hand-count) - 8px), min(70cqh, 150px));
+}
+.discardSlot .markDiscard {
+  display: block;
+  position: relative;
+  padding: 0;
+  width: 100%;
+  max-height: max(92px, 100cqh - 11px);
+  aspect-ratio: 5 / 7;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid #708094;
+}
+.markDiscard img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+.markDiscard b {
+  position: absolute;
+  inset: auto 0 0;
+  color: white;
+  background: #0b1423f2;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  padding: 4px 2px;
+  font: 14px/1.06 cond;
+}
+.discardSlot .markDiscard[aria-pressed=true] {
+  border-color: var(--discard);
+  box-shadow: 0 0 0 2px var(--discard);
+}
+.discardMark {
+  position: absolute;
+  top: 28%;
+  left: 0;
+  background: var(--discard);
+  padding: 4px;
+  border-radius: 0 5px 5px 0;
+  color: #23150d;
+  font: 14px/1 cond;
+}
+.markDiscard[aria-pressed=true] img {
+  filter: brightness(.56);
+}
+.discardSlot .inspectDiscard {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-height: 28px;
+  width: 28px;
+  padding: 0;
+  background: #0b1423ed;
+  color: white;
+  border-radius: 0 6px 0 6px;
+}
+@media (hover: hover) {
+  .discardSlot:not(:hover):not(:focus-within) .inspectDiscard { opacity: 0; }
+  .discardSlot:hover .markDiscard { border-color: var(--discard); }
+}
+@media (max-width: 850px) {
+  .discardScroll { container-type: normal; max-height: 36dvh; }
+  .discardSlot { width: clamp(76px, calc(100% / var(--hand-count) - 8px), 120px); }
+  .discardBar { gap: 4px; font-size: 14px; }
+  .discardBar .commitDiscards { min-width: 0; width: 117px; padding: 6px 2px; font: 15px cond; }
+  .discardBar .resetDiscards { margin: 0; padding: 2px 4px; }
+}
+@media (min-width: 851px) {
+  .task[hidden] + .tools { margin-top: auto; }
+}
+@media (min-width: 851px) and (max-width: 1180px) {
+  .discardSlot { width: clamp(63px, calc(100% / var(--hand-count) - 6px), min(70cqh, 128px)); }
+  .discardSpread { gap: 6px; }
+}
+@media (max-width: 380px) {
+  .discardBar small { letter-spacing: 0; }
+  .discardSlot { width: min(76px, 25% - 6px); }
+}

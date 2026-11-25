@@ -42,7 +42,7 @@ export function deal(m: Match) {
 // The facedown badge describes visibility already captured in the seat
 // views. Older recordings lack it, including those with positional menus.
 const display = new Set(['actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason', 'facedown'])
-const hints = new Set(['facedown', 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex'])
+const hints = new Set(['facedown', 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex', 'discardCount'])
 function positionalFrame(frame: Frame) {
   return JSON.stringify(frame, (key, value) => hints.has(key) ? undefined : value)
 }

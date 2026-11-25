@@ -15,13 +15,13 @@ export type Puzzle = {
   id: string
   title: string
   side: Side
-  difficulty: 1 | 2 | 3
+  difficulty: 1 | 2 | 3 | 4
   art: string
   goal: string
   intel: string
   hints: [string, string]
   insight: string
-  solution: string
+  solution: string | string[]
   target: { kind: 'score' | 'steal'; count?: number; card?: string; server?: string } | { kind: 'points' | 'flatline' }
   clicks: number
   corp: Seat

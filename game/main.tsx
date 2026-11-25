@@ -47,6 +47,7 @@ function App({ account }: { account: SessionControl }) {
   const { custom, put, save, update } = profile
   const [page, go] = useState(location.search || location.hash.startsWith('#invite=') ? 'lobby' : tab.get('page') || 'home')
   const [match, m] = useState(tab.get('match') || '')
+  const [expert, setExpert] = useState(false)
   const [deck, pick] = useState('')
   const [popup, open] = useState('')
   const [muted, mute] = useStored('muted', false)
@@ -252,7 +253,7 @@ function App({ account }: { account: SessionControl }) {
       )}
       {page === 'camp' && <Campaign {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
-      {page === 'puzzles' && <PuzzleLibrary games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
+      {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
       {page === 'lobby' && <Lobby {...{ conn, all, watch, go }} />}
       {page === 'deck' && (
         <Editor
@@ -301,11 +302,11 @@ function App({ account }: { account: SessionControl }) {
           command={
             (b.winner && !puzzle) || tape
               ? undefined
-              : (key, trashInstalled, breakPlan) => {
+              : (key, plan = {}) => {
                   const stamp = { match, revision: b.revision, branch: b.branch }
                   return key === 'reset-puzzle' && puzzle
                     ? rpc('rewind', { ...stamp, to: 0 })
-                    : rpc('move', { ...stamp, key: breakPlan ? 'break/' + key : key, trashInstalled, breakPlan })
+                    : rpc('move', { ...stamp, key: plan.discards ? 'discard/' + key : plan.breakPlan ? 'break/' + key : key, ...plan })
                 }
           }
           retry={() => conn.watch(match)}

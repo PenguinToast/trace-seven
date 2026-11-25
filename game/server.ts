@@ -4,6 +4,7 @@ import { WebSocket } from 'ws'
 import pg from 'pg'
 import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
+import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
 import type { Side } from './types.ts'
 import { formats, validate } from './catalog.ts'
@@ -348,7 +349,15 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       // A peer still running the previous release must reject this request
       // instead of playing an ordinary boost with the plan silently ignored.
       const selective = p.key.startsWith('break/')
-      const key = selective ? p.key.slice(6) : p.key
+      const discard = p.key.startsWith('discard/')
+      const key = selective ? p.key.slice(6) : discard ? p.key.slice(8) : p.key
+      if (discard || p.discards !== undefined) {
+        check(
+          discard && /^\d+\.\d+$/.test(key) && p.trashInstalled === undefined &&
+            Array.isArray(p.discards) && p.discards.every(identifier),
+          'Invalid discard selection',
+        )
+      }
       if (selective || p.breakPlan !== undefined) {
         check(
           selective && s === 'runner' && key !== 'undo' && key !== 'free-play' &&
@@ -360,7 +369,9 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       if (p.key === 'free-play' && m.lesson && !m.room) {
         m.unguided = true
         await store.save(m)
-      } else await store.move(m, s, key, p.trashInstalled, p.breakPlan)
+      } else await store.move(m, s, key, {
+        trashInstalled: p.trashInstalled, breakPlan: p.breakPlan, discards: p.discards,
+      })
     }
     if (p.op === 'rewind') await store.requestRewind(m, s, p.to)
     if (p.op === 'answer') await store.answerRewind(m, s, p.proposal, p.agree)
@@ -490,7 +501,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       ws.close(1008, 'Invalid request')
       return
     }
-    const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak
+    const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard
     if (!invalid) report(e)
     send(ws, {
       id: requestId,

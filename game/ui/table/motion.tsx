@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { View, Action } from '../../types.ts'
 import { sides, type Snapshot } from '../../protocol.ts'
+import { newEvents } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
 import { title } from '../shared.tsx'
 import { cue } from '../client.ts'
@@ -60,7 +61,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
           const ice = v.servers.flatMap((s) => s.ice).find((q) => q.uid === v.run?.ice)
           if (ice?.id) setFlash({ key: b.revision, id: ice.id, caption: 'Encounter · ' + title(ice) })
         } else {
-          const played = sides
+          const discarding = newEvents(p, v).some(line => /^(corp|runner) discards \d+$/i.test(line))
+          const played = discarding ? undefined : sides
             .flatMap((s) => v[s].discard.filter((f) => f.id && !p[s].discard.some((a) => a.uid === f.uid)))
             .at(-1)
           const pending = flight.current
