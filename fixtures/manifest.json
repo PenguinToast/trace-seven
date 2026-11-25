@@ -1,0 +1,13 @@
+{
+  "id": "workshop-proof",
+  "version": "1.0.0",
+  "scope": "Original engine acceptance fixture. Use in a development harness.",
+  "rules": "rules.md",
+  "catalog": "cards.json",
+  "cardPrograms": "cards.mjs",
+  "decks": "decks.json",
+  "traces": "traces.json",
+  "verifier": "verify.mjs",
+  "art": "emblems.svg",
+  "backSymbol": "card-back"
+}

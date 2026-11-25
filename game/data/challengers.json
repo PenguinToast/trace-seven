@@ -1,0 +1,50 @@
+{
+  "switchyard": {
+    "name": "Switchyard",
+    "plan": "Layer cheap barriers. Score Vulnerability Audit from behind Manegarm Skunkworks. Advance Off the Books for a quick two points.",
+    "side": "corp",
+    "format": "standard",
+    "identity": "weyland_consortium_built_to_last",
+    "cards": {
+      "vulnerability_audit": 3,
+      "off_the_books": 3,
+      "above_the_law": 1,
+      "greenmail": 1,
+      "sandstone": 3,
+      "envelopment": 3,
+      "pharos": 3,
+      "afshar": 3,
+      "ballista": 3,
+      "tree_line": 2,
+      "palisade": 1,
+      "manegarm_skunkworks": 2,
+      "regolith_mining_license": 3,
+      "hedge_fund": 3,
+      "government_subsidy": 3,
+      "seamless_launch": 3
+    }
+  },
+  "nightshift": {
+    "name": "Night Shift",
+    "plan": "Access up to four cards from HQ with Tailgate and Docklands Pass. Use Bravado when you need credits to threaten the scoring remote.",
+    "side": "runner",
+    "format": "standard",
+    "identity": "zahya_sadeghi_versatile_smuggler",
+    "cards": {
+      "sure_gamble": 3,
+      "strike_fund": 3,
+      "red_team": 3,
+      "marjanah": 3,
+      "carmen": 3,
+      "jailbreak": 3,
+      "carpe_diem": 3,
+      "tailgate": 3,
+      "docklands_pass": 3,
+      "mutual_favor": 3,
+      "unity": 2,
+      "bravado": 3,
+      "mayfly": 2,
+      "telework_contract": 3
+    }
+  }
+}
