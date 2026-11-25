@@ -1,5 +1,6 @@
 import { rulingChecks } from './rulingChecks.mjs'
 import { build } from 'esbuild-wasm'
+import { createHash } from 'node:crypto'
 import { readFile, writeFile, readdir, access } from 'node:fs/promises'
 import { supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
@@ -97,3 +98,11 @@ await build({
     },
   ],
 })
+
+let html = await readFile('index.html', 'utf8')
+for (const extension of ['js', 'css']) {
+  const bundle = await readFile(`public/game.${extension}`)
+  const hash = createHash('sha256').update(bundle).digest('hex')
+  html = html.replace(`{{${extension}Hash}}`, hash)
+}
+await writeFile('public/index.html', html)

@@ -54,7 +54,7 @@ COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/package.json game/ai.ts game/catalog.ts game/engine.ts game/lists.ts \
     game/logEvents.ts game/protocol.ts game/registry.ts game/server.ts game/types.ts game/version.ts ./
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
-    /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json ./public/
+    /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json ./public/
 USER node
 EXPOSE 4310
 CMD ["node", "--experimental-strip-types", "server.ts"]

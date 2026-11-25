@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/game"
-if [ ! -d node_modules/pg ]; then
+if [ ! -d node_modules/pg ] || [ ! -d node_modules/jose ]; then
   npm ci --ignore-scripts --no-audit --no-fund
 fi
-if [ ! -s public/game.js ]; then
+if [ ! -s public/index.html ] || [ ! -s public/game.js ] || [ ! -s public/game.css ]; then
   npm run build
 fi
 exec ./postgres run node --experimental-strip-types server.ts

@@ -19,7 +19,7 @@
 !game/data/*.json
 !game/bench/guarded.ts
 !game/bench/previous.ts
-!game/public/index.html
+!game/index.html
 !game/public/rain.svg
 !game/public/cel-*.webp
 !game/public/barlow*.ttf
