@@ -21,7 +21,6 @@ import {
   payOr,
   purge,
   selfTrash,
-  strengthAll,
   tag,
   trash,
   upAll,
@@ -123,7 +122,6 @@ export const iceCards: Record<string, Definition> = {
             },
           ]
         : [],
-    mod: { strength: strengthAll },
     subs: [
       function* (g, p) {
         const q = g.corp.deck[0]

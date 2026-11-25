@@ -89,7 +89,7 @@ export const operationCards: Record<string, Definition> = {
         Math.min(g.corp.credits, g.runner.hand.filter((q) => q.card.type === type).length),
       )
       if (!n) return
-      const q = yield* g.pick(C, 'Place ' + n + ' advancement counters', g.installed(C))
+      const q = yield* g.pick(C, 'Place ' + n + ' advancement counters', [...g.installed(C), ...g.rig])
       if (q) {
         yield* g.fund(C, n)
         counter(q, n)
@@ -123,12 +123,10 @@ export const operationCards: Record<string, Definition> = {
   secure_and_protect: {
     play: function* (g) {
       const q = yield* g.pick(C, 'Search R&D for ice', g.corp.deck.filter(ice), true)
-      if (q) {
-        reveal(g, [q])
-        g.move(q, 'other')
-      }
+      if (q) g.move(q, 'other')
       g.shuffle(C)
       if (q) {
+        g.revealCards(C, [q])
         const sites = central.map((id) => g.servers.find((s) => s.id === id)!)
         yield* g.install(q, yield* g.installDestination(q, 'Protect a central', sites, 3), 3)
       }

@@ -350,7 +350,7 @@ test('NRDB 952 953 · Attini allows paid breaks at threat three but blocks paid 
   play(m.encounterIce(ice), dynamic)
   assert.ok(r.subs.every((s) => s.by === b))
   add(m, 'sure_gamble')
-  fire(m, ice)
+  play(m.fireSub(ice, m.subs(ice)[0]))
   assert.equal(m.runner.hand.length, 0)
   assert.ok(m.money('runner') > 0)
 })

@@ -1,9 +1,9 @@
 import type { Definition } from '../../api.ts'
+import { firstAgenda } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
   C,
   ability,
-  addPowerOnce,
   advanceable,
   attacks,
   central,
@@ -42,7 +42,8 @@ export const upgradeCards: Record<string, Definition> = {
     smartStop: corpTiming.endRunWindow,
 
     location: central,
-    on: { score: addPowerOnce, steal: addPowerOnce },
+    when: { score: firstAgenda, steal: firstAgenda },
+    on: { score: earned, steal: earned },
     abilities: ability(
       'Spend 1 power to end this run',
       function* (g, p) {

@@ -1,6 +1,6 @@
 import type { Definition, Effect } from '../../api.ts'
 import { choosePrints } from '../../api.ts'
-import { C, R, ability, adv, atStart, gain, ice, once, own, plus, power } from '../shared/assets.ts'
+import { C, R, ability, adv, atStart, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
 const vera: Effect = function* (g, p) {
@@ -156,10 +156,9 @@ export const assetCards: Record<string, Definition> = {
   vera_ivanovna_shuyskaya: { on: { score: vera, steal: vera } },
   hostile_architecture: {
     oncePerTrash: true,
-    when: { trash: (g, p, t) => !!t?.marks.runnerTrash && !!t?.marks.fromInstalled && once(g, p) },
+    when: { trash: firstInstalledCorpTrash },
     on: {
       trash: function* (g, p) {
-        p.marks.used = g.serial
         yield* g.damage(2, 'meat', p)
       },
     },

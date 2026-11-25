@@ -1,6 +1,7 @@
 import type { Definition, Effect, Game, Value } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { add, central, click, gain, ownerTurn, source } from '../shared/gateway.ts'
+import { derez } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const breakers = (g: Game) => g.rig.filter((t) => t.card.subtypes.includes('icebreaker')).length
@@ -71,10 +72,7 @@ export const programCards: Record<string, Definition> = {
   tranquilizer: {
     hostIce: true,
     ...virusCard(function* (g, p) {
-      if (add(p, 'virus') >= 3 && p.host?.rezzed) {
-        p.host.rezzed = false
-        g.log('Derezzed ' + p.host.card.title)
-      }
+      if (add(p, 'virus') >= 3 && p.host?.rezzed) yield* derez(g, p.host)
     }),
   },
   conduit: {

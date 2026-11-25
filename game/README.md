@@ -140,6 +140,8 @@ The production image records its workflow run number in `GAME_RELEASE_NUMBER`. R
 
 ## Rules and content
 
+The [card interaction audit](CARD_AUDIT.md) records the fixes, which card effects ran in tests and sampled games, and how to reproduce the checks.
+
 The independent TypeScript [engine](engine.ts) runs a coroutine for each active match. [Card programs](engine/api.ts) implement costs, queries, effects, modifiers and triggers. The [registry](registry.ts) maps canonical card IDs to modules. Suspensions yield ordered legal actions. An HMAC-based stream produces reproducible random choices and opaque handles. On recovery the server replays the active path of inputs and compares the board to its stored frame. Undo forks the input history. PostgreSQL transactions bind revisions, branches and duplicate command receipts to the seat. React renders cards and controls. CSS and the Web Animations API animate card movement, runs and scoring. Rules never wait for animation.
 
 The [build manifest](public/manifest.json) identifies the release, deck IDs, card IDs and ruling references. The build checks registration, art, decklists and that each ruling has a passing named test or an explicit exclusion. Data and legality use the [bundled NSG snapshot](../library/nsg/README.md) of November 16, 2026 and Comprehensive Rules 26.03. There are 606 NSG designs and seven reprints of earlier designs. No legacy-only card pool is required. Uprising booster entries are counted once. Open NSG is an unbanned house format.

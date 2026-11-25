@@ -1,3 +1,4 @@
+import { gainRunClick } from '../shared/runnerHistory.ts'
 import { choiceValue, type Definition, type Piece } from '../../api.ts'
 import {
   alternatives,
@@ -9,7 +10,7 @@ import {
   threat,
   when,
 } from '../shared/ice.ts'
-import { alone, earn, hostedIce, is, money, own, paid, pay, program, remove, set } from '../shared/rig.ts'
+import { alone, earn, hostedIce, is, money, own, paid, pay, program, remove, place } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 export const programCards: Record<string, Definition> = {
@@ -117,7 +118,7 @@ export const programCards: Record<string, Definition> = {
   saci: { hostIce: true, when: { rez: hostedIce, derez: hostedIce }, on: { rez: earn(3), derez: earn(3) } },
   shibboleth: { ...breaker('code gate', 1, 1, 2, 2), strength: (g) => (threat(g) >= 4 ? -2 : 0) },
   living_mural: {
-    ...breaker('sentry', 1, (g, p) => (g.run?.server === p.host?.server ? 1 : 0), 1, 2),
+    ...breaker('sentry', 1, (g, p) => (p.host?.server && g.run?.ice?.server === p.host.server ? 1 : 0), 1, 2),
     hostIce: true,
     install: function* (g, p) {
       if (threat(g) >= 4) p.marks.pumped = g.serial
@@ -130,9 +131,7 @@ export const programCards: Record<string, Definition> = {
     on: {
       passIce: function* (g, p) {
         if (yield* g.yes('runner', 'Gain 1 click from Pichação?', p)) {
-          g.runner.clicks++
-          if (g.flags.gainedRunClick) g.move(p, 'hand')
-          g.flags.gainedRunClick = 1
+          if (gainRunClick(g) > 1) yield* g.uninstall(p, 'hand')
         }
       },
     },
@@ -233,7 +232,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   malandragem: {
-    install: set(2),
+    install: place(2),
     on: {
       encounter: function* (g, p, t) {
         if (!t) return
@@ -279,7 +278,7 @@ export const programCards: Record<string, Definition> = {
   coalescence: {
     smartStop: runnerTiming.emergencyCredits,
 
-    install: set(2),
+    install: place(2),
     abilities: paid(
       'Spend 1 power counter to gain 2 credits',
       function* (g, p) {

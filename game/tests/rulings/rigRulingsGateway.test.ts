@@ -157,7 +157,7 @@ test('NRDB 522 · A jack out offered by Karunā during access ends a multiaccess
   assert.ok(r.ended)
   assert.equal(m.runner.hand.length, 1)
 })
-test('NRDB 533 534 · Mandatory tag avoidance blocks the nested cost; preventing a tag cannot satisfy it (fixture)', () => {
+test('NRDB 533 534 · Only mandatory tag avoidance blocks the nested cost (fixture)', () => {
   for (const mandatory of [false, true]) {
     const m = F(),
       ice = rez(m, 'funhouse')
@@ -180,8 +180,8 @@ test('NRDB 533 534 · Mandatory tag avoidance blocks the nested cost; preventing
       }
       return next(d)
     })
-    assert.ok(r.ended)
-    assert.equal(m.runner.tags, 0)
+    assert.equal(r.ended, mandatory)
+    assert.equal(m.runner.tags, mandatory ? 0 : 1)
   }
 })
 test('NRDB 582 · Bypassing Funhouse prevents its encounter ability (fixture)', () => {

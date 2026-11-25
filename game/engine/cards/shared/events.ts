@@ -137,6 +137,15 @@ export function* install(
   return q
 }
 
+// Moving an installed program preserves counters and transfers its static effect.
+export function rehostTrojan(p: Piece, host: Piece) {
+  if (registry[p.id].suppressHost) {
+    if (p.host?.marks.suppressHost) p.host.marks.suppressHost--
+    host.marks.suppressHost = (host.marks.suppressHost ?? 0) + 1
+  }
+  p.host = host
+}
+
 export function* installRemote(g: Game, list: Piece[]): Flow<Piece | undefined> {
   const destinations = (t: Piece) => g.destinations(t).filter((s) => !central.includes(s.id))
   const q = yield* g.pick(
@@ -171,8 +180,9 @@ export const draw = (side: Side, n: number): Effect =>
   }
 
 export const gain = (side: Side, n: number): Effect =>
-  function* (g) {
-    g.gain(side, n)
+  function* (g, p) {
+    if (side === C && side === p.owner) yield* g.gainFrom(p, n)
+    else g.gain(side, n)
   }
 
 export const freeRun: Effect = function* (g, p) {
@@ -234,21 +244,42 @@ export function* sabotage(g: Game, n: number, detonating?: Piece): Flow {
   }
   const trash = [...hand, ...g.corp.deck.slice(0, n - hand.length)]
   // Time Bomb trashes itself and sabotages as a single instruction.
-  if (detonating) {
-    detonating.marks.byRunner = 1
-    trash.unshift(detonating)
-  }
-  yield* g.trashMany(trash, C)
+  if (detonating) trash.unshift(detonating)
+  yield* g.trashMany(trash, detonating ? (t) => t === detonating ? R : C : C)
 }
 
 export function* search(g: Game, side: Side, matches: (p: Piece) => boolean) {
   const card = yield* g.pick(side, 'Search for a card to reveal', g[side].deck.filter(matches), true)
+  if (card) g.move(card, 'other')
+  g.shuffle(side)
   if (card) {
-    reveal(g, [card])
+    g.revealCards(side, [card])
     g.move(card, 'hand')
   }
-  g.shuffle(side)
   return card
+}
+
+// CR 8.7.2–3. The found card is set aside. Install costs and reactions
+// (including any draws) must see the already shuffled stack.
+export function* searchAndInstall(
+  g: Game,
+  list: Piece[],
+  discount = 0,
+  source?: Piece,
+  msg = 'Choose a card to install',
+): Flow<Piece | undefined> {
+  const q = yield* g.pick(
+    R,
+    msg,
+    list.filter((t) => g.canInstall(t, discount)),
+    true,
+    source,
+    { installDiscount: discount },
+  )
+  if (q) g.move(q, 'other')
+  g.shuffle(R)
+  if (q) yield* g.install(q, undefined, discount)
+  return q
 }
 
 export function* setAsideAccess(g: Game, n: number, twice = false) {
@@ -301,16 +332,20 @@ export const placePower: Effect = function* (g, p) {
   if (registry[p.id].on?.powerAdded) yield* g.emit('powerAdded', p)
 }
 
-export const charge: Effect = function* (g, p) {
-  const q = yield* g.pick(
-    R,
-    'Charge an installed card',
-    g.rig.filter((c) => c.counters.power > 0),
-    true,
-    p,
-  )
-  if (q) yield* placePower(g, q)
-}
+const chargeCard = (optional: boolean): Effect =>
+  function* (g, p) {
+    const q = yield* g.pick(
+      R,
+      'Charge an installed card',
+      g.rig.filter((c) => c.counters.power > 0),
+      optional,
+      p,
+    )
+    if (q) yield* placePower(g, q)
+  }
+
+export const charge = chargeCard(true)
+export const chargeOne = chargeCard(false)
 
 export const link = (g: Game) =>
   g.runner.identity.card.link +

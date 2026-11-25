@@ -33,8 +33,8 @@ export const upgradeCards: Record<string, Definition> = {
         if (!(yield* psi(g)) || !(yield* g.yes(C, 'Trash to move the Runner outside this server?', p))) return
         const n = server(g, p)!.ice.length
         yield* g.trash(p)
-        if (yield* g.yes(R, 'Jack out?')) g.run!.ended = true
-        else g.run!.position = n
+        g.run!.position = n
+        if (yield* g.yes(R, 'Jack out?')) yield* g.jackOut()
       },
     },
   },

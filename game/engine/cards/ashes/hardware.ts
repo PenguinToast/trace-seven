@@ -263,13 +263,8 @@ export const hardwareCards: Record<string, Definition> = {
   aniccam: {
     oncePerTrash: true,
     mod: { mu },
-    when: { trash: (g, p, t) => is(t, 'event') && alone(g, p) },
-    on: {
-      trash: function* (g, p) {
-        p.marks.used = g.serial
-        yield* g.draw('runner', 1)
-      },
-    },
+    when: { trash: (g, p, t) => is(t, 'event') && g.flags.trashedEvents === 1 },
+    on: { trash: oneCard },
   },
   simulchip: {
     smartStop: (ctx) =>
@@ -319,12 +314,14 @@ export const hardwareCards: Record<string, Definition> = {
       },
       (g) => !!g.runner.discard.length,
     ),
-    when: { trash: (g, p, t) => alone(g, p) && t?.owner === 'runner' && !!t.marks.trashedFromHandOrDeck },
+    when: {
+      trash: (g, p, t) =>
+        t?.owner === 'runner' && !!t.marks.trashedFromHandOrDeck &&
+        t.marks.trashBatch === g.flags.firstStackOrGripTrash,
+    },
     on: {
-      trash: function* (g, p, t) {
-        if (!t) return
-        p.marks.used = g.serial
-        const batch = t.marks.trashBatch
+      trash: function* (g, p) {
+        const batch = g.flags.firstStackOrGripTrash
         const q = yield* g.pick(
           'runner',
           'Return a trashed card to the bottom of your stack',
@@ -341,10 +338,9 @@ export const hardwareCards: Record<string, Definition> = {
   },
   swift: {
     mod: { mu },
-    when: { played: (g, p, t) => is(t, 'event') && is(t, 'run') && alone(g, p) },
+    when: { played: (g, p, t) => is(t, 'event') && is(t, 'run') && g.flags.playedRunEvent === 1 },
     on: {
-      played: function* (g, p) {
-        p.marks.used = g.serial
+      played: function* (g) {
         g.runner.clicks++
       },
     },

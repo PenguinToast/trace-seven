@@ -10,7 +10,6 @@ import {
   increase,
   loaded,
   onStart,
-  once,
   own,
   power,
   trash,
@@ -29,8 +28,8 @@ export const resourceCards: Record<string, Definition> = {
   cacophony: {
     oncePerTrash: true,
     when: {
-      steal: once,
-      trash: (g, p, t) => !!t?.marks.runnerTrash && once(g, p),
+      steal: (g) => g.flags.steal === 1 && !g.flags.runnerTrash,
+      trash: (g, p, t) => t?.marks.runnerTrash === 1 && !g.flags.steal,
       actionEnd: (g, p) => own(g, p) && power(p) >= 2,
     },
     on: {

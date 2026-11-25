@@ -19,7 +19,6 @@ import {
   tag,
   trash,
   trashNonSpecialist,
-  when,
 } from '../shared/ice.ts'
 
 const chooseType: Effect = function* (g, p) {
@@ -81,7 +80,7 @@ const trace = (base: number, fx: Effect): Effect =>
 const winchesterSubs = (g: Game, p: Piece) => [
   { label: 'Trace 4. If successful, trash 1 program.', effect: trace(4, trash('program')) },
   { label: 'Trace 3. If successful, trash 1 hardware.', effect: trace(3, trash('hardware')) },
-  ...(p.server === 'hq' ? [{ label: 'Trace 3. If successful, end the run.', effect: trace(3, end) }] : []),
+  ...(p.server === 'hq' ? [{ native: false, label: 'Trace 3. If successful, end the run.', effect: trace(3, end) }] : []),
 ]
 
 export const iceCards: Record<string, Definition> = {
@@ -210,10 +209,10 @@ export const iceCards: Record<string, Definition> = {
     on: {
       break: function* (g, p) {
         if (g.run?.ice !== p) return
-        const n = g.run.subs.filter((s) => s.broken).length
+        const n = g.run.subs.filter((s) => s.broken && s.native).length
         const paid = g.run.boosts['gold:' + p.uid] ?? 0
         g.run.boosts['gold:' + p.uid] = n
-        yield* loss(n - paid)(g, p)
+        for (let i = paid; i < n; i++) yield* loss(1)(g, p)
       },
     },
     subs: [payEnd(3), payEnd(3)],
@@ -244,10 +243,15 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         yield* g.tag(adv(p) >= 3 ? 2 : 1)
       },
-      chain(
-        trash('program'),
-        when((g, p) => adv(p) >= 3, trash('resource')),
-      ),
+      function* (g, p) {
+        const types = adv(p) >= 3 ? ['program', 'resource'] : ['program']
+        const targets: Piece[] = []
+        for (const type of types) {
+          const q = yield* g.pick('corp', 'Trash an installed ' + type, eligible(g, type), false, p)
+          if (q) targets.push(q)
+        }
+        yield* g.trashMany(targets, 'corp')
+      },
     ],
   },
   winchester: { subs: winchesterSubs, printedSubs: (g, p) => winchesterSubs(g, p).slice(0, 2) },

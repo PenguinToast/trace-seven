@@ -33,7 +33,7 @@ function* payAtThreat(g: Game, p: Piece, fee: number, benefit: string): Flow<boo
 export const operationCards: Record<string, Definition> = {
   greasing_the_palm: {
     play: function* (g, p) {
-      g.gain(C, 5)
+      yield* g.gainFrom(p, 5)
       const q = yield* install(g, C, g.corp.hand)
       if (q && hasTag(g) && (yield* g.yes(C, 'Remove a tag for an advancement?', p))) {
         yield* g.removeTags(1, p)
@@ -71,14 +71,14 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   your_digital_life: {
-    play: function* (g) {
-      g.gain(C, g.corp.hand.length)
+    play: function* (g, p) {
+      yield* g.gainFrom(p, g.corp.hand.length)
     },
   },
   armed_asset_protection: {
-    play: function* (g) {
+    play: function* (g, p) {
       const types = new Set(g.corp.discard.filter((t) => t.faceup).map((t) => t.card.type))
-      g.gain(C, 3 + types.size + (types.has('agenda') ? 2 : 0))
+      yield* g.gainFrom(p, 3 + types.size + (types.has('agenda') ? 2 : 0))
     },
   },
   pivot: {
@@ -106,9 +106,10 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   corporate_hospitality: {
-    play: function* (g) {
+    play: function* (g, p) {
       g.gain(C, 6)
       yield* g.draw(C, 2)
+      yield* g.emit('agendaOpCredit', p)
       const q = yield* g.pick(C, 'Return a card to HQ', g.corp.discard)
       if (q) g.move(q, 'hand')
     },

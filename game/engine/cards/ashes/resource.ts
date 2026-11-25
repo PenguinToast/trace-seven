@@ -11,7 +11,7 @@ import {
   credit,
   earned,
   equipment,
-  everyVirus,
+  firstVirus,
   increase,
   loaded,
   onStart,
@@ -37,7 +37,7 @@ const paidTurn = (n: number): Effect =>
     else yield* g.trash(p)
   }
 
-const nihilist = everyVirus(function* (g, p) {
+const nihilist = firstVirus(function* (g, p) {
   increase(p, 'virus', 2)
 })
 
@@ -211,7 +211,7 @@ export const resourceCards: Record<string, Definition> = {
     creditFor: duringRun,
   },
   the_back: {
-    when: { usedHardware: (g, p) => duringRun(g) && once(g, p) },
+    when: { usedHardware: (g) => duringRun(g) && g.flags.hardwareUsesInRun === 1 },
     on: { usedHardware: addPowerOnce },
     abilities: ability(
       'Spend 1 click and remove to recover cards',
@@ -311,10 +311,14 @@ export const resourceCards: Record<string, Definition> = {
     },
   ),
   cybertrooper_talut: {
-    mod: { link: () => 1, strength: (g, p, t) => (t && g.flags[p.uid + t.uid] ? 2 : 0) },
+    mod: { link: () => 1 },
+    when: { install: (g, p, t) => !!t && g.subtype(t, 'icebreaker') && !g.subtype(t, 'ai') },
     on: {
       install: function* (g, p, t) {
-        if (t && g.subtype(t, 'icebreaker') && !g.subtype(t, 'ai')) g.flags[p.uid + t.uid] = 1
+        if (t?.zone !== 'installed') return
+        const m = t.marks
+        m.turnStrength = (m.strengthTurn === g.serial ? m.turnStrength : 0) + 2
+        m.strengthTurn = g.serial
       },
     },
   },

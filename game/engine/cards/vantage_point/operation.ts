@@ -13,12 +13,12 @@ export const operationCards: Record<string, Definition> = {
         ],
         p,
       )
-      g.gain(C, more ? 10 : 6)
+      yield* g.gainFrom(p, more ? 10 : 6)
       actionChange(g, more ? 1 : -1)
     },
   },
   realloc: {
-    play: function* (g) {
+    play: function* (g, p) {
       const targets = yield* select(
         g,
         C,
@@ -28,7 +28,7 @@ export const operationCards: Record<string, Definition> = {
         false,
       )
       for (const q of targets) {
-        g.gain(C, q.card.cost ?? 0)
+        yield* g.gainFrom(p, q.card.cost ?? 0)
         q.rezzed = false
         yield* g.emit('derez', q)
       }
@@ -138,9 +138,10 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   vulture_fund: {
-    play: function* (g) {
+    play: function* (g, p) {
       g.gain(C, 14)
       yield* g.badPublicity(1)
+      yield* g.emit('agendaOpCredit', p)
     },
   },
 }

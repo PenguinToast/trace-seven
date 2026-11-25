@@ -6,7 +6,6 @@ import {
   advance,
   advanceable,
   counter,
-  draw,
   gain,
   hasTag,
   ice,
@@ -38,8 +37,7 @@ export const operationCards: Record<string, Definition> = {
         g,
         g.corp.hand.filter((t) => t !== q),
       )
-      g.gain(C, 7)
-      yield* g.emit('agendaOpCredit', p)
+      yield* g.gainFrom(p, 7)
       yield* installRemote(g, g.corp.hand)
     },
   },
@@ -60,10 +58,10 @@ export const operationCards: Record<string, Definition> = {
         yield* g.tag(1)
       else {
         const n = yield* number(g, C, 'Remove how many tags?', g.runner.tags)
-        const loss = Math.min(g.runner.credits, 5 * n)
         yield* g.removeTags(n, p)
-        g.gain(R, -loss)
-        g.gain(C, loss)
+        const before = g.runner.credits
+        g.gain(R, -5 * n)
+        yield* g.gainFrom(p, before - g.runner.credits)
       }
     },
   },
@@ -109,10 +107,10 @@ export const operationCards: Record<string, Definition> = {
   key_performance_indicators: {
     play: function* (g, p) {
       yield* modes(g, p, 2, {
-        'draw-1-card': { label: 'Draw 1 card', effect: draw(C, 1) },
-        'shuffle-1-card-from-hq-into-r-d': {
-          label: 'Shuffle 1 card from HQ into R&D',
+        'draw-and-shuffle': {
+          label: 'Draw 1 card, then shuffle 1 from HQ into R&D',
           effect: function* (g) {
+            yield* g.draw(C, 1)
             const q = yield* g.pick(C, 'Shuffle into R&D', g.corp.hand)
             if (q) {
               g.move(q, 'deck')
@@ -142,7 +140,7 @@ export const operationCards: Record<string, Definition> = {
   petty_cash: {
     canPlay: (g) => !g.flags.acted,
     play: function* (g, p) {
-      g.gain(C, 5)
+      yield* g.gainFrom(p, 5)
       if (p.marks.replay) g.corp.clicks++
     },
     discardAbilities: (g, p) =>

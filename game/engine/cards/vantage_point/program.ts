@@ -1,6 +1,6 @@
 import type { Definition, Effect } from '../../api.ts'
 import { breaker, stealthPump } from '../shared/ice.ts'
-import { alone, at, click, earn, ice, money, paid, pay, set, swap, turn } from '../shared/rig.ts'
+import { alone, at, click, earn, ice, money, paid, pay, place, swap, turn } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const turnHand: Effect = function* (g, p) {
@@ -24,7 +24,7 @@ export const programCards: Record<string, Definition> = {
     abilities: stealthPump('barrier', 3, true),
   },
   lampades: {
-    install: set(3),
+    install: place(3),
     accessAbilities: (g, p, t) => {
       const cost = t.card.cost
       return cost !== null && p.counters.power > 0 && money(g, p, true) >= cost

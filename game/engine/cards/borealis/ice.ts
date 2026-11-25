@@ -1,4 +1,4 @@
-import type { Definition, Game, Piece, Value } from '../../api.ts'
+import type { Definition, Game } from '../../api.ts'
 import {
   adv,
   advanceable,
@@ -18,6 +18,7 @@ import {
   net,
   selfTrash,
   spendOr,
+  strengthen,
   tag,
   trash,
   trashHandFor,
@@ -25,13 +26,6 @@ import {
 } from '../shared/ice.ts'
 
 const harmonic = (g: Game) => defenses(g).filter((q) => q.rezzed && g.subtype(q, 'harmonic'))
-
-const oneLeft = (g: Game) => Math.max(0, 1 - (g.run?.subs.filter((s) => s.broken).length ?? 0))
-
-const oneBreakIf =
-  (test: (g: Game, p: Piece) => boolean): Value =>
-  (g, p) =>
-    test(g, p) ? oneLeft(g) : Infinity
 
 export const iceCards: Record<string, Definition> = {
   echo: {
@@ -148,22 +142,21 @@ export const iceCards: Record<string, Definition> = {
       )
       if (q) {
         yield* g.trash(q)
-        if (g.run) g.run.flags[p.uid] = 5
+        strengthen(g, p, 5)
       }
     },
-    strength: (g, p) => g.run?.flags[p.uid] ?? 0,
     subs: [trash('program'), trash('program')],
   },
   bloop: {
-    canRez: (g) => harmonic(g).length > 0,
-    payRez: function* (g, p, cost) {
+    canRez: (g, p, discount) => discount === Infinity || harmonic(g).length > 0,
+    additionalRezCost: function* (g, p) {
       const q = yield* g.pick('corp', 'Derez another harmonic ice', harmonic(g), false, p)
-      if (q) {
+      return function* () {
+        if (!q) return
         q.rezzed = false
         g.log('Corp derezzes ' + q.card.title)
         yield* g.emit('derez', q)
       }
-      return cost
     },
     subs: [core(), trash('program'), trash('program')],
   },
@@ -187,17 +180,9 @@ export const iceCards: Record<string, Definition> = {
           false,
           p,
         )
-        if (q) {
-          g.flags['noBreak' + q.uid] = 1
-          g.run!.flags['noBreak' + q.uid] = 1
-        }
+        if (q) g.run!.flags['noBreak' + q.uid] = 1
       }),
     ),
-    on: {
-      runEnd: function* (g) {
-        for (const key of Object.keys(g.run!.flags)) if (key.startsWith('noBreak')) delete g.flags[key]
-      },
-    },
     subs: [end],
   },
   vampyronassa: {
@@ -241,10 +226,9 @@ export const iceCards: Record<string, Definition> = {
     rez: when(attacked, function* (g, p) {
       if (yield* g.yes('corp', 'Give the Runner 2 credits to limit them to breaking 1 subroutine?', p)) {
         g.gain('runner', 2)
-        g.run!.flags[p.uid] = 1
+        g.run!.flags['printedLimit:' + p.uid] = 1
       }
     }),
-    maxBreak: oneBreakIf((g, p) => !!g.run?.flags[p.uid]),
     subs: [tag(), net(2), mayDraw(2)],
   },
   anvil: {
@@ -256,15 +240,16 @@ export const iceCards: Record<string, Definition> = {
         true,
         p,
       )
-      g.run!.boosts['lock:' + p.uid] = q ? 1 : 0
-      if (q) yield* g.trash(q)
+      if (q) {
+        yield* g.trash(q)
+        g.run!.boosts['printedLimit:' + p.uid] = 0
+      }
     },
-    maxBreak: (g, p) => (g.run?.boosts['lock:' + p.uid] ? 0 : Infinity),
     subs: [
       chain(gain(1), loss(1)),
       function* (g, p) {
         const q = yield* g.pick('runner', 'Trash one installed card', g.installed('runner'), false, p)
-        if (q) yield* g.trash(q)
+        if (q) yield* g.trashMany([q], 'runner')
       },
     ],
   },

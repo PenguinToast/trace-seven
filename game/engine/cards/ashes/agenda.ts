@@ -1,15 +1,9 @@
-import type { Definition, Flow, Game, Piece } from '../../api.ts'
+import type { Definition, Game, Piece } from '../../api.ts'
 import { registry } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { advance, all, both, count, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
+import { advance, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
 const programs = (g: Game) => g.rig.filter((t) => t.card.type === 'program')
-
-function* forfeit(g: Game, p: Piece): Flow {
-  g.move(p, 'other')
-  g.log('Corp forfeits ' + p.card.title)
-  yield* g.emit('forfeit', p)
-}
 
 const replacements = (g: Game, p: Piece) =>
   g.corp.hand.filter((t) => {
@@ -44,20 +38,8 @@ export const agendaCards: Record<string, Definition> = {
       function* (g, p) {
         const a = (yield* g.pick('corp', 'Swap out', swappable(g), false, p))!
         const b = (yield* g.pick('corp', 'Swap in', replacements(g, a), false, p))!
-        const site = g.servers.find((s) => s.id === a.server)!
-        const row = a.card.type === 'ice' ? site.ice : site.root
-        const ix = row.indexOf(a)
-        for (const h of g.hosted(a)) yield* g.trash(h)
-        g.move(a, 'hand')
-        g.corp.hand.splice(g.corp.hand.indexOf(b), 1)
-        b.zone = 'installed'
-        b.server = site.id
-        b.installed = g.serial
-        b.faceup = !!registry[b.id].faceup
-        row.splice(ix, 0, b)
-        if (g.run?.ice === a && g.run.phase === 'approach-ice') g.run.ice = b
-        g.log('Corp swaps a card in ' + site.label)
-        if (yield* g.yes('runner', 'Jack out after the swap?', p)) g.run!.ended = true
+        yield* g.swapCorpCard(a, b)
+        if (yield* g.yes('runner', 'Jack out after the swap?', p)) yield* g.jackOut()
       },
       (g) => !!g.run && swappable(g).length > 0,
     ),
@@ -92,8 +74,8 @@ export const agendaCards: Record<string, Definition> = {
           (yield* g.yes('corp', 'Forfeit Divested Trust to recover ' + t.card.title + '?', p))
         ) {
           yield* forfeit(g, p)
-          g.gain('corp', 5)
           g.move(t, 'hand')
+          yield* g.gainFrom(p, 5)
         }
       },
     },
@@ -158,11 +140,11 @@ export const agendaCards: Record<string, Definition> = {
     ),
   },
   cyberdex_sandbox: {
-    when: { purge: (g, p) => once(g, p) },
+    when: { purge: (g, p) => (g.flags.purges ?? 0) <= 1 && once(g, p) },
     on: {
       purge: function* (g, p) {
         p.marks.used = g.serial
-        g.gain('corp', 4)
+        yield* g.gainFrom(p, 4)
       },
     },
     score: function* (g, p) {

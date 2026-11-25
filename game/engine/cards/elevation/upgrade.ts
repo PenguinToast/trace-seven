@@ -1,5 +1,5 @@
 import type { Definition } from '../../api.ts'
-import { C, attacks, ice, moveGrid, own, server } from '../shared/resources.ts'
+import { C, attacks, ice, moveGrid, own } from '../shared/resources.ts'
 
 export const upgradeCards: Record<string, Definition> = {
   mercia_b4ll4rd: {
@@ -35,19 +35,7 @@ export const upgradeCards: Record<string, Definition> = {
           true,
         )
         if (!q) return
-        const dest = server(g, old)!
-        const pos = dest.ice.indexOf(old),
-          zone = q.zone === 'hand' ? 'hand' : 'discard'
-        for (const t of g.hosted(old)) yield* g.trash(t)
-        g.move(old, zone)
-        g.move(q, 'hand')
-        g.corp.hand.splice(g.corp.hand.indexOf(q), 1)
-        q.server = dest.id
-        q.zone = 'installed'
-        q.installed = g.serial
-        dest.ice.splice(pos, 0, q)
-        g.run!.ice = q
-        g.log('Corp swaps the approached ice')
+        yield* g.swapCorpCard(old, q)
       },
     },
   },

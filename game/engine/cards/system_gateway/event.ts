@@ -29,12 +29,10 @@ export const eventCards: Record<string, Definition> = {
         true,
         p,
       )
-      if (t) {
-        g.log('Runner reveals ' + t.card.title)
-        g.move(t, 'other')
-      }
+      if (t) g.move(t, 'other')
       g.shuffle('runner')
       if (t) {
+        g.revealCards('runner', [t])
         if (
           g.flags.success &&
           g.canInstall(t) &&

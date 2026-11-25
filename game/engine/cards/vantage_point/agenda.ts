@@ -1,6 +1,7 @@
 import type { Definition, Game, Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { both, count, isCorp, once, paid } from '../shared/extras.ts'
+import { moveGrid } from '../shared/resources.ts'
 
 const gridTargets = (g: Game, p: Piece) =>
   g.servers.filter(
@@ -33,8 +34,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g, p) {
         const t = yield* g.pick('corp', 'Move a rezzed upgrade', grids(g), false, p)
         if (!t) return
-        const old = g.servers.find((s) => s.id === t.server)!,
-          list = gridTargets(g, t)
+        const list = gridTargets(g, t)
         const to =
           list[
             yield* g.choose(
@@ -44,10 +44,7 @@ export const agendaCards: Record<string, Definition> = {
               t,
             )
           ]
-        old.root.splice(old.root.indexOf(t), 1)
-        to.root.push(t)
-        t.server = to.id
-        g.log(t.card.title + ' moves to ' + to.label)
+        yield* moveGrid(g, t, to.id)
       },
       (g) => grids(g).length > 0,
     ),
@@ -75,7 +72,7 @@ export const agendaCards: Record<string, Definition> = {
     on: {
       advance: function* (g, p) {
         p.marks.first = g.serial
-        g.gain('corp', 3)
+        yield* g.gainFrom(p, 3)
       },
       success: function* (g, p) {
         if (yield* g.yes('corp', 'Remove an advancement to do 1 meat damage?', p)) {

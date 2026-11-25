@@ -5,7 +5,7 @@ import {
   additionalCost,
   allCentrals,
   iced,
-  install,
+  searchAndInstall,
   prog,
   remote,
   remove,
@@ -78,27 +78,26 @@ export const eventCards: Record<string, Definition> = {
       g.flags.freezePool = 1
       p.counters.credit = 4
       yield* run(g, p, main)
-      if (p.marks.success && g.servers.some(remote) && (yield* g.yes(R, 'Run a remote server?', p)))
-        yield* run(g, p, remote)
       g.flags.freezePool = 0
     },
+    when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.run.successful && g.servers.some(remote) },
     on: {
       runEnd: function* (g, p) {
-        p.marks.success = Number(g.run!.successful)
+        if (yield* g.yes(R, 'Run a remote server?', p)) {
+          p.marks.again = 1
+          yield* run(g, p, remote)
+        }
       },
     },
   },
   beta_build: {
     play: function* (g, p) {
-      const q = yield* install(
+      const q = yield* searchAndInstall(
         g,
-        R,
         g.runner.deck.filter((c) => prog(c) && !c.card.subtypes.includes('virus')),
         Infinity,
-        true,
       )
       if (q) q.marks['beta:' + p.uid] = 1
-      g.shuffle(R)
       yield* run(g, p)
     },
     when: { runEnd: (g, p) => g.run?.source === p },

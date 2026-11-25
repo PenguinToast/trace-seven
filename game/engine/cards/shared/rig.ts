@@ -21,9 +21,9 @@ export const earn = (n: number): Effect =>
     g.gain('runner', n)
   }
 
-export const set = (n: number, type = 'power'): Effect =>
+export const place = (n: number, type = 'power'): Effect =>
   function* (g, p) {
-    p.counters[type] = n
+    p.counters[type] = (p.counters[type] ?? 0) + n
   }
 
 export const increment: Effect = function* (g, p) {
@@ -50,6 +50,7 @@ export const extra = (max: number): Effect =>
     )
     p.counters.power -= choice
     g.run!.extra += choice
+    if (choice && p.card.type === 'hardware') yield* g.emit('usedHardware', p)
   }
 
 export const hostedIce = (g: Game, p: Piece, t?: Piece) => p.host === t

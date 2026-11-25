@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## Engine and card interactions
+
+All 820 tests passed with PostgreSQL, including 65 new cases. TypeScript, the 462 voice checks and the production build passed. Rules fingerprint `2-b88729111f895044`. The [audit](CARD_AUDIT.md) records the sources, per-card results and seeds. Across 6,250 sampled games the engine completed 1,727,145 decisions and 312 replays with reordered menus. No invariant or replay failures remained. The restarted local server passed its health check and served the rebuilt script, stylesheet and manifest byte for byte.
+
 ## End-of-turn discards and Expert puzzles
 
 All 755 tests passed with PostgreSQL. TypeScript, all 462 voice checks and the production build passed. The rules fingerprint is `2-e11b464812db9955`. The local server returned the rebuilt script, stylesheet and manifest byte for byte.

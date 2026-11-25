@@ -369,7 +369,7 @@ test('NRDB 798 · Hafrún prevents all breaks by its target, including a bonus b
   const r = run(m, ice)
   play(m.rez(ice))
   play(m.breakSubs(b, 1))
-  assert.ok(m.flags['noBreak' + b.uid])
+  assert.ok(m.run?.flags['noBreak' + b.uid])
   assert.ok(!r.subs.some((s) => s.broken))
 })
 test('NRDB 799 · Vampyronassa can draw zero', () => {

@@ -31,13 +31,17 @@ export type PlayerState = {
   extraPoints: number
 }
 export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
+export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
 export type Run = {
+  gainedSubs?: Record<string, Subroutine[]>
+  beforeSubs?: Subroutine[]
   deferred?: Piece[]
   server: string
   phase: string
   position: number
   ice?: Piece
-  subs: { label: string; broken: boolean; fired: boolean; by?: Piece; native?: boolean; effect: Effect }[]
+  replacementIce?: Piece
+  subs: (Subroutine & { broken: boolean; fired: boolean; by?: Piece })[]
   successful: boolean
   ended: boolean
   accessed: number
@@ -49,6 +53,7 @@ export type Run = {
   source?: Piece
 }
 export type Flow<T = void> = Generator<Decision, T, number>
+export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
 export type Decision = {
   side: Side
   options: Option[]
@@ -141,6 +146,7 @@ export type Definition = {
   runClicks?: (g: Game, p: Piece, server: string) => number
   variableCost?: (g: Game, p: Piece, modifier: number) => Flow<number>
   payExtra?: Effect
+  blanksIdentities?: boolean
   creditFor?: (g: Game, p: Piece, purpose: string, target?: Piece) => boolean
   empty?: Effect
   play?: Effect
@@ -161,8 +167,9 @@ export type Definition = {
   steal?: Effect
   access?: Effect
   trash?: Effect
+  blocksSubSpending?: (g: Game) => boolean
   encounter?: Effect
-  subs?: Effect[] | ((g: Game, p: Piece) => { label: string; effect: Effect }[])
+  subs?: Effect[] | ((g: Game, p: Piece) => Subroutine[])
   on?: Record<string, Effect>
   mod?: Record<string, Value>
   discountPerProgram?: (program: Piece) => number
@@ -184,7 +191,7 @@ export type Definition = {
   rezDiscount?: Value
   payRez?: (g: Game, p: Piece, normalCost: number) => Flow<number>
   additionalRezCost?: (g: Game, p: Piece) => Flow<() => Flow>
-  canRez?: (g: Game, p: Piece) => boolean
+  canRez?: (g: Game, p: Piece, discount?: number) => boolean
   when?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   nonTrashAccess?: boolean
   oncePerTrash?: boolean
@@ -242,6 +249,7 @@ export interface Game {
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number): void
+  gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, purpose?: string, target?: Piece): Flow
   damage(n: number, type: 'net' | 'meat' | 'core', source: Piece, cost?: boolean): Flow<Piece[]>
@@ -249,10 +257,11 @@ export interface Game {
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): Flow
   trash(p: Piece, faceup?: boolean): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): void
-  trashMany(cards: Piece[], actor?: Side | 'game', faceup?: boolean): Flow
+  trashMany(cards: Piece[], actor?: TrashActor, faceup?: boolean): Flow
   shuffle(side: Side): void
   random(n: number): number
   install(p: Piece, server?: string, discount?: number, position?: number): Flow
+  swapCorpCard(old: Piece, next: Piece): Flow
   installAndRez(p: Piece, totalDiscount: number): Flow
   canInstall(p: Piece, discount?: number): boolean
   rez(p: Piece, discount?: number): Flow
@@ -262,11 +271,11 @@ export interface Game {
   access(p: Piece): Flow
   breach(server: string): Flow
   encounterIce(p: Piece): Flow
-  fireSub(ice: Piece, sub: { label: string; effect: Effect; native?: boolean }): Flow
+  fireSub(ice: Piece, sub: Subroutine): Flow
   play(p: Piece, removeAfter?: boolean): Flow
   canPlay(p: Piece): boolean
   playCost(p: Piece): number
-  subs(ice: Piece): { label: string; effect: Effect }[]
+  subs(ice: Piece): Subroutine[]
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
   jackOut(): Flow
   endRun(): void
@@ -290,7 +299,7 @@ export function canBreak(g: Game, p: Piece) {
     r.subs.some((s) => !s.broken && !s.fired) &&
     !g.mod('nonBreaker', p) &&
     !g.mod('preventBreak', r.ice) &&
-    !g.flags['noBreak' + p.uid] &&
+    !g.run?.flags['noBreak' + p.uid] &&
     g.breakLimit(r.ice, p) > 0
   )
 }

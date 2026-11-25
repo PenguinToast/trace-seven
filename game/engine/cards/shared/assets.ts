@@ -26,6 +26,12 @@ export const power: Effect = function* (g, p) {
 
 export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
 
+// Ordinals refer to the whole turn, including events while this card was inactive.
+export const firstAgenda = (g: Game) => (g.flags.steal || 0) + (g.flags.score || 0) === 1
+
+export const firstInstalledCorpTrash = (g: Game, _p: Piece, t?: Piece) =>
+  !!t?.marks.runnerTrash && !!t.marks.fromInstalled && t.marks.trashBatch === g.flags.firstInstalledCorpTrash
+
 export const mayDraw: Effect = function* (g, p) {
   if (yield* g.yes(C, 'Draw a card?', p)) yield* g.draw(C, 1)
 }

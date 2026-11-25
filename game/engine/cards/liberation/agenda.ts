@@ -66,7 +66,7 @@ export const agendaCards: Record<string, Definition> = {
         if (q) {
           p.marks.used = g.serial
           yield* derez(g, q)
-          g.gain('corp', 1)
+          yield* g.gainFrom(p, 1)
         }
       },
     },
@@ -175,14 +175,14 @@ export const agendaCards: Record<string, Definition> = {
   },
   stoke_the_embers: {
     score: function* (g, p) {
-      g.gain('corp', 3)
       yield* advance(1)(g, p)
+      yield* g.gainFrom(p, 3)
     },
     install: function* (g, p) {
       if (p.marks.notHQ && (yield* g.yes('corp', 'Reveal Stoke the Embers?', p))) {
         g.revealCards('corp', [p])
-        g.gain('corp', 2)
         yield* advance(1)(g, p)
+        yield* g.gainFrom(p, 2)
       }
     },
   },

@@ -1,4 +1,4 @@
-import type { Definition, Game, Piece } from '../../api.ts'
+import type { Definition, Game, Piece, Subroutine } from '../../api.ts'
 import { C, R, own } from '../shared/resources.ts'
 
 const compatible = (g: Game, p: Piece, t: Piece) =>
@@ -25,16 +25,19 @@ export const resourceCards: Record<string, Definition> = {
   stick_and_poke: {
     when: { encounter: (g) => g.flags.encounters === 1 },
     on: {
-      encounter: function* (g) {
-        g.run!.subs.unshift({
+      encounter: function* (g, p, ice) {
+        const sub: Subroutine = {
           label: 'Do 1 net damage. The Runner draws 1 card.',
-          broken: false,
-          fired: false,
+          native: false,
+          origin: 'before',
           effect: function* (g, p) {
             yield* g.damage(1, 'net', p)
             yield* g.draw(R, 1)
           },
-        })
+        }
+        const list = (g.run!.beforeSubs ??= [])
+        list.unshift(sub)
+        if (!ice?.marks.suppressHost) g.run!.subs.unshift({ ...sub, broken: false, fired: false })
       },
     },
   },

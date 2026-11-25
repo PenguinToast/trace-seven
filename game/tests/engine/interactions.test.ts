@@ -239,10 +239,10 @@ test('NRDB 861 862 863 864 · Banner prevents Tree Line ending the run but does 
   const m = position(),
     ice = put(m, 'tree_line', 'rd'),
     b = put(m, 'banner')
-  m.flags['noBreak' + b.uid] = 1
   play(m.rez(ice))
   const r = run(m, ice),
     before = m.corp.credits
+  r.flags['noBreak' + b.uid] = 1
   play(m.encounterIce(ice), (d) => {
     const idx = d.options.findIndex((o) => o.id === 'banner')
     return idx >= 0 ? idx : index(d, 'continue')

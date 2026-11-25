@@ -16,6 +16,14 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 3. For a new set, add its ID to the cycle's `sets` array. For a new cycle, create its type files and `index.ts` and register it once in the [registry](../../registry.ts). Startup rejects duplicate IDs, overlapping sets and misplaced definitions. The build also checks for missing programs.
 4. Test the card in a real interaction. Run `npm run check`, `npm test` and `npm run build` from `game/`. Add ruling references to the cases that actually exercise them.
 
+## Checking interactions
+
+For a “first time” condition, record each qualifying occurrence at its source even while the observing card is inactive. Use [turn history](shared/runnerHistory.ts) for common Runner conditions. Keep a voluntary “once per turn” use separate. Test installing or rezzing a card after an earlier occurrence.
+
+Use `gainFrom` for credits granted by an agenda or operation. Place counters through the shared effects when other abilities can observe the placement. Pass the actor to `trashMany` and select all simultaneous targets before moving any of them. A canceled effect must leave its target unchanged.
+
+Distinguish a printed subroutine from one added by an effect. Keep the selected subroutine objects across changes to the ice. For a lasting effect, test both removal of the source and reinstallation of the target. See the [coverage report and commands](../../CARD_AUDIT.md).
+
 ## Legal plays and Smart timing
 
 Generate every legal option in `abilities`. For an ability whose timing merits special treatment, provide `smartStop({ game, source, window, option })` on its [definition](../api.ts). A false result lets Smart pass when nothing else warrants a pause. If able, Always and Hold still offer legal plays. The [priority rules](../priority.ts) also pause for public decisions such as unresolved subroutines and unrezzed ice.

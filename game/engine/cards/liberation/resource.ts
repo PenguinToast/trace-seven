@@ -107,10 +107,9 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   lago_paranoa_shelter: {
-    when: { install: (g, p, t) => t?.owner === C && !ice(t) && once(g, p) },
+    when: { install: (g, p, t) => t?.owner === C && !!t.server && !ice(t) && g.flags.installedRoot === 1 },
     on: {
       install: function* (g, p) {
-        used(g, p)
         if (g.runner.deck.length && (yield* g.yes(R, 'Trash the top of your stack to draw a card?', p))) {
           yield* g.trash(g.runner.deck[0])
           yield* g.draw(R, 1)
@@ -263,10 +262,9 @@ export const resourceCards: Record<string, Definition> = {
   },
   juli_moreira_lee: {
     install: loaded(4, 'power'),
-    when: { action: (g, p) => own(g, p) && !!g.flags.resourceAction && once(g, p) },
+    when: { action: (g, p) => own(g, p) && !!g.flags.resourceAction && g.flags.resourceActions === 1 },
     on: {
       action: function* (g, p) {
-        used(g, p)
         increase(p, 'power', -1)
         g.runner.clicks++
         if (!power(p)) yield* g.trash(p)

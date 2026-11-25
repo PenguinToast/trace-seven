@@ -1,9 +1,10 @@
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { duringRun, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 
 export const gain = (n: number): Effect =>
   function* (g, p) {
-    g.gain(p.owner, n)
     g.log(p.card.title + ' · gain ' + n + ' credits')
+    if (p.owner === 'corp') yield* g.gainFrom(p, n)
+    else g.gain(p.owner, n)
   }
 
 export const tag: Effect = function* (g) {
@@ -18,7 +19,7 @@ const opponentTurn = (g: Game, p: Piece) => g.active !== p.owner
 
 export const ownerTurn = (g: Game, p: Piece) => !opponentTurn(g, p)
 
-export const attacked = (g: Game, p: Piece) => !g.run?.ended && g.run?.server === p.server
+export const attacked = (g: Game, p: Piece) => duringRun(g) && !g.run!.ended && g.run!.server === p.server
 
 export const source = (g: Game, p: Piece) => g.run?.source === p
 

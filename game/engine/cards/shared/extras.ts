@@ -2,14 +2,20 @@ import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { registry } from '../../api.ts'
 
 export const gain = (n: number): Effect =>
-  function* (g) {
-    g.gain('corp', n)
+  function* (g, p) {
+    yield* g.gainFrom(p, n)
   }
 
 export const count = (n: number): Effect =>
   function* (g, p) {
     p.counters.agenda = n
   }
+
+export function* forfeit(g: Game, p: Piece) {
+  g.move(p, 'other')
+  g.log('Corp forfeits ' + p.card.title)
+  yield* g.emit('forfeit', p)
+}
 
 export const all = (g: Game) => [...g.installed('corp'), ...g.rig]
 

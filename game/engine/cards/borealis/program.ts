@@ -1,6 +1,6 @@
 import type { Definition, Effect } from '../../api.ts'
 import { abilityMode } from '../../api.ts'
-import { charge, mark } from '../shared/events.ts'
+import { charge, mark, rehostTrojan, searchAndInstall } from '../shared/events.ts'
 import {
   alternatives,
   breaker,
@@ -20,13 +20,12 @@ import {
   click,
   expend,
   first,
-  hostedIce,
   ice,
   is as rigIs,
   program,
   runCredit,
   sabotage,
-  set,
+  place,
 } from '../shared/rig.ts'
 
 const hush: Effect = function* (g, p) {
@@ -114,17 +113,13 @@ export const programCards: Record<string, Definition> = {
           false,
           p,
         )
-        if (t) {
-          if (p.host?.marks.suppressHost) p.host.marks.suppressHost--
-          p.host = t
-          yield* hush(g, p)
-        }
+        if (t) rehostTrojan(p, t)
       },
       (g) => ice(g).length > 1,
     ),
   },
   nga: {
-    install: set(3),
+    install: place(3),
     when: { success: first },
     on: {
       success: function* (g, p) {
@@ -144,7 +139,7 @@ export const programCards: Record<string, Definition> = {
     2,
   ),
   tunnel_vision: {
-    ...breaker('all', 2, (g) => (g.flags['mark:' + g.run?.server] ? 2 : 0), 2, 2),
+    ...breaker('all', 2, (g) => (g.flags['mark:' + g.run?.ice?.server] ? 2 : 0), 2, 2),
     when: { turnStart: (g) => g.active === 'runner' },
     on: {
       turnStart: function* (g) {
@@ -154,19 +149,8 @@ export const programCards: Record<string, Definition> = {
   },
   flux_capacitor: {
     hostIce: true,
-    when: {
-      encounter: hostedIce,
-      break: (g, p) => g.run?.ice === p.host && !p.marks.used,
-    },
-    on: {
-      encounter: function* (g, p) {
-        p.marks.used = 0
-      },
-      break: function* (g, p) {
-        p.marks.used = 1
-        yield* charge(g, p)
-      },
-    },
+    when: { break: (g, p) => g.run?.ice === p.host && g.run?.boosts.breaks === 1 },
+    on: { break: charge },
   },
   nanuq: { ...breaker('all', 2, 2, 1, 1), removeOnUninstall: true, on: { score: expel, steal: expel } },
   orca: {
@@ -199,16 +183,9 @@ export const programCards: Record<string, Definition> = {
           if (!over) break
           yield* g.trash(over)
         }
-        const q = yield* g.pick(
-          'runner',
-          'Install from the stack with a 3-credit discount',
-          g.runner.deck.filter((t) => type === t.card.type && g.canInstall(t, 3)),
-          true,
-          p,
-          { installDiscount: 3 },
+        yield* searchAndInstall(
+          g, g.runner.deck.filter(t => type === t.card.type), 3, p, 'Install from the stack with a 3-credit discount',
         )
-        g.shuffle('runner')
-        if (q) yield* g.install(q, undefined, 3)
       },
     },
   },

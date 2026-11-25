@@ -1,6 +1,6 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode } from '../../api.ts'
-import { charge, mark, placePower, sabotage } from '../shared/events.ts'
+import { charge, chargeOne, mark, placePower, sabotage } from '../shared/events.ts'
 import {
   R,
   ability,
@@ -8,18 +8,16 @@ import {
   both,
   breachMain,
   equipment,
-  everyVirus,
+  firstVirus,
   gainNine,
   increase,
   loaded,
   onStart,
-  once,
   own,
   ownRun,
   power,
   remote,
   thereIsRemote,
-  used,
 } from '../shared/resources.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
@@ -30,7 +28,7 @@ const marked: Effect = function* (g) {
 const installTarget = (g: Game, p: Piece, t?: Piece) => !!t && t.owner === R && equipment(t)
 
 export const resourceCards: Record<string, Definition> = {
-  avgustina_ivanovskaya: everyVirus(function* (g) {
+  avgustina_ivanovskaya: firstVirus(function* (g) {
     yield* sabotage(g, 1)
   }),
   light_the_fire: {
@@ -157,7 +155,7 @@ export const resourceCards: Record<string, Definition> = {
           'Trash to charge an installed card',
           function* (g, p) {
             yield* g.trash(p)
-            yield* charge(g, p)
+            yield* chargeOne(g, p)
           },
           0,
           (g) => g.rig.some((q) => power(q) > 0),
@@ -191,15 +189,18 @@ export const resourceCards: Record<string, Definition> = {
   },
   asmund_pudlat: {
     install: function* (g, p) {
+      const found: Piece[] = []
       for (let i = 0; i < 2; i++) {
         const options = g.runner.deck.filter(
-          (t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !g.hosted(p).some((o) => o.id === t.id),
+          (t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !found.some((o) => o.id === t.id),
         )
         const q = yield* g.pick(R, 'Host a virus or weapon?', options, true)
         if (!q) break
-        g.host(p, q)
+        found.push(q)
       }
+      for (const q of found) g.move(q, 'other')
       g.shuffle(R)
+      for (const q of found) g.host(p, q)
     },
     ...onStart(function* (g, p) {
       const q = yield* g.pick(R, 'Take a hosted card?', g.hosted(p), true)
@@ -208,11 +209,10 @@ export const resourceCards: Record<string, Definition> = {
     }),
   },
   info_bounty: {
-    when: { turnStart: own, runEnd: (g, p) => once(g, p) && !!g.flags['mark:' + g.run!.server] },
+    when: { turnStart: own, runEnd: (g, p) => g.flags.endedOnMark === 1 && !!g.flags['mark:' + g.run!.server] },
     on: {
       turnStart: marked,
-      runEnd: function* (g, p) {
-        used(g, p)
+      runEnd: function* (g) {
         if (g.run!.flags['breach:' + g.run!.server]) g.gain(R, 2)
       },
     },

@@ -4,7 +4,7 @@ import {
   C,
   R,
   allCentrals,
-  charge,
+  chargeOne,
   counter,
   draw,
   freeRun,
@@ -19,6 +19,7 @@ import {
   run,
   runAt,
   sabotage,
+  searchAndInstall,
   setAsideAccess,
   trashHand,
 } from '../shared/events.ts'
@@ -92,11 +93,10 @@ export const eventCards: Record<string, Definition> = {
           'install-a-program-from-the-stack': {
             label: 'Install a program from the stack',
             effect: function* (g) {
-              yield* install(g, R, g.runner.deck.filter(prog))
-              g.shuffle(R)
+              yield* searchAndInstall(g, g.runner.deck.filter(prog))
             },
           },
-          'charge-an-installed-card': { label: 'Charge an installed card', effect: charge },
+          'charge-an-installed-card': { label: 'Charge an installed card', effect: chargeOne },
         })
       },
     },

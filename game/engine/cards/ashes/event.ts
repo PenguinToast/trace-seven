@@ -22,12 +22,8 @@ export const eventCards: Record<string, Definition> = {
   always_have_a_backup_plan: {
     play: function* (g, p) {
       yield* run(g, p)
-      const retry = g.servers.find((s) => p.marks['server:' + s.id])
-      if (retry && (yield* g.yes(R, 'Run ' + retry.label + ' again?', p))) {
-        p.marks.retry = 1
-        yield* g.makeRun(retry.id, p, { flags: { freeRun: 1 } })
-      }
     },
+    when: { runEnd: (g, p) => g.run?.source === p && !p.marks.retry && !g.run.successful },
     on: {
       encounter: function* (g, p, q) {
         if (!q) return
@@ -39,7 +35,11 @@ export const eventCards: Record<string, Definition> = {
         }
       },
       runEnd: function* (g, p) {
-        if (!g.run?.successful) p.marks['server:' + g.run!.server] = 1
+        const retry = g.servers.find((s) => s.id === g.run!.server)
+        if (retry && (yield* g.yes(R, 'Run ' + retry.label + ' again?', p))) {
+          p.marks.retry = 1
+          yield* g.makeRun(retry.id, p, { flags: { freeRun: 1 } })
+        }
       },
     },
   },
@@ -91,9 +91,7 @@ export const eventCards: Record<string, Definition> = {
   },
   spec_work: additionalCost('program', 4, 2),
   direct_access: {
-    payExtra: function* (g) {
-      g.flags.blank = 1
-    },
+    blanksIdentities: true,
     play: function* (g, p) {
       yield* run(g, p)
       if (yield* g.yes(R, 'Shuffle Direct Access into the stack?', p)) {
@@ -106,19 +104,13 @@ export const eventCards: Record<string, Definition> = {
   },
   rejig: {
     canPlay: (g) => g.rig.some(hwProg),
-    play: function* (g) {
+    payExtra: function* (g, p) {
       const q = (yield* g.pick(R, 'Return a card to the grip', g.rig.filter(hwProg)))!
+      p.marks.discount = q.card.cost ?? 0
       yield* g.uninstall(q, 'hand')
-      while (g.memory() > g.maxMemory()) {
-        const old = yield* g.pick(
-          R,
-          'Free memory · Trash a program',
-          g.rig.filter((t) => t.card.type === 'program'),
-        )
-        if (!old) break
-        yield* g.trash(old)
-      }
-      yield* install(g, R, g.runner.hand.filter(hwProg), q.card.cost ?? 0, false)
+    },
+    play: function* (g, p) {
+      yield* install(g, R, g.runner.hand.filter(hwProg), p.marks.discount, false)
     },
   },
   moshing: {

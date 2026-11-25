@@ -1,5 +1,6 @@
 import type { Definition, Effect } from '../../api.ts'
-import { all, both, count, gain, iceAt, once, paid } from '../shared/extras.ts'
+import { firstInstalledCorpTrash } from '../shared/assets.ts'
+import { all, both, count, gain, iceAt, paid } from '../shared/extras.ts'
 
 const dividends = (n: number, fn: Effect): Definition => ({
   score: function* (g, p) {
@@ -20,12 +21,10 @@ export const agendaCards: Record<string, Definition> = {
   aggressive_trendsetting: {
     oncePerTrash: true,
     when: {
-      trash: (g, p, t) =>
-        g.active === 'runner' && once(g, p) && !!(t?.marks.fromInstalled && t.marks.runnerTrash),
+      trash: (g, p, t) => g.active === 'runner' && firstInstalledCorpTrash(g, p, t),
     },
     on: {
       trash: function* (g, p) {
-        p.marks.used = g.serial
         if (g.runner.clicks && (yield* g.yes('runner', 'Spend a click to deny the Corp an extra click?', p)))
           g.runner.clicks--
         else g.flags.nextClicks = (g.flags.nextClicks || 0) + 1

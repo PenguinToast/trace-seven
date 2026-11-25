@@ -43,7 +43,7 @@ export const upgradeCards: Record<string, Definition> = {
         infected(p) || (!!registry[p.id].on?.purge && registry[p.id].when?.purge?.(g, p) !== false)
       return (
         g.rig.some(affected) ||
-        g.corp.scored.some(affected) ||
+        (!g.flags.purges && g.corp.scored.some(affected)) ||
         g.servers.some((s) => s.ice.some(infected) || s.root.some(infected))
       )
     },

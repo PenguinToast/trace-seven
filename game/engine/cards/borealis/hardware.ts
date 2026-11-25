@@ -14,7 +14,7 @@ import {
   oneCard,
   own,
   sabotage,
-  set,
+  place,
   turn,
 } from '../shared/rig.ts'
 
@@ -69,7 +69,7 @@ export const hardwareCards: Record<string, Definition> = {
   },
   endurance: {
     mod: { mu: () => 2 },
-    install: set(3),
+    install: place(3),
     when: { success: first },
     on: { success: increment },
     abilities: toolBreak(
@@ -81,7 +81,7 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   time_bomb: {
-    install: set(1),
+    install: place(1),
     canPlay: (g) => successes(g) > 0,
     ...turn(function* (g, p) {
       if (p.counters.power >= 3) {
@@ -90,7 +90,7 @@ export const hardwareCards: Record<string, Definition> = {
     }),
   },
   poison_vial: {
-    install: set(3),
+    install: place(3),
     abilities: toolBreak(
       'Break up to 2 subroutines · 1 power counter', 2, '1 power',
       expend,
@@ -109,7 +109,7 @@ export const hardwareCards: Record<string, Definition> = {
   },
   hippocampic_mechanocytes: {
     install: function* (g, p) {
-      yield* set(2)(g, p)
+      yield* place(2)(g, p)
       yield* g.damage(1, 'meat', p)
     },
     mod: { handSize: (g, p) => p.counters.power || 0 },
