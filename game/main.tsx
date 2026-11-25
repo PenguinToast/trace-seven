@@ -209,10 +209,6 @@ function App({ account }: { account: SessionControl }) {
       {page === 'home' && (
         <main className="home">
           <div className="lead">
-            <small>
-              <span />
-              10 chapters · AI-generated voices
-            </small>
             <h1>
               SECOND
               <br />
