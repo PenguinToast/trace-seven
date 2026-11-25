@@ -67,8 +67,9 @@ async function roomsChanged(initial?: WebSocket, starting?: string) {
   }
 }
 let tail = Promise.resolve()
+let stopping = false
 function enqueue(fn: () => Promise<void>) {
-  tail = tail.then(fn).catch(report)
+  if (!stopping) tail = tail.then(fn).catch(report)
 }
 function schedule(m: Match, prev: Head) {
   if (m.room || m.winner || timers.has(m.id) || store.botErrors.has(m.id)) return
@@ -404,7 +405,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
 }
 
 let refreshQueued = false
-listen(port, {
+const stopListening = listen(port, {
   http: auth.http, enqueue, message,
   authenticated: ws => owners.has(ws),
   close(ws) {
@@ -416,3 +417,21 @@ listen(port, {
     })
   },
 })
+
+async function shutdown() {
+  if (stopping) return
+  stopping = true
+  // A stalled client cannot hold a rollout open. PostgreSQL rolls back any
+  // unfinished transaction if the process hits this deadline.
+  setTimeout(() => process.exit(1), 5000).unref()
+  try {
+    await stopListening(tail)
+    await db.end()
+    process.exit(0)
+  } catch (error) {
+    report(error)
+    process.exit(1)
+  }
+}
+process.on('SIGTERM', shutdown)
+process.on('SIGINT', shutdown)
