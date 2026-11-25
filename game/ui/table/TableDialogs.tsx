@@ -6,6 +6,7 @@ import { MissionStory, Orders } from '../campaign/mission.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { stops, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
+import { IceInstall } from './IceInstall.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
 
 type Props = {
@@ -197,7 +198,17 @@ export function TableDialogs({ match, controls }: Props) {
           )}
         </Modal>
       )}
-      {replace && actions.includes(replace) && (
+      {replace?.iceInstall && actions.includes(replace) && (
+        <IceInstall
+          key={decisionId + '/' + replace.key}
+          action={replace}
+          view={v}
+          disabled={busy || !!waiting || !!snap.rewind}
+          close={() => setReplace(undefined)}
+          confirm={(trash) => pressed(replace.key, true, trash)}
+        />
+      )}
+      {replace?.replaces?.length && actions.includes(replace) && (
         <Modal close={() => setReplace(undefined)}>
           <h2>Replace installed card?</h2>
           <p>

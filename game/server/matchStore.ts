@@ -1,6 +1,7 @@
 import type { Client } from 'pg'
 import { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
+import { cards } from '../catalog.ts'
 import { parseStop } from '../engine/timing.ts'
 import { newEvents } from '../logEvents.ts'
 import { sides, type Brief, type HistoryPoint } from '../protocol.ts'
@@ -9,7 +10,7 @@ import type { Side, Frame, View } from '../types.ts'
 import { version } from '../version.ts'
 import { id, brief, lessonStep, scopedPoint, type Match, type Room, type Seat, type Head } from './model.ts'
 import { deal, decode, encode, moveFrom, restoreGame, type Move, type Step } from './recording.ts'
-import { check } from './validation.ts'
+import { check, Invalid } from './validation.ts'
 
 type Decision = Omit<Step, 'frame'> & { turn: number; phase: string; label: string | null }
 type EventLog = {
@@ -20,8 +21,17 @@ type EventLog = {
   firstEvent: Map<number, string>
 }
 
-function actionLabel(v: View, key: string) {
+function actionLabel(v: View, key: string, trashIce?: string[]) {
   const a = v.actions.find((a) => a.key === key)
+  if (a?.iceInstall && trashIce) {
+    const site = v.servers.find((s) => s.id === a.iceInstall!.server)!
+    const incoming = cards[a.id ?? v.focus?.id ?? '']?.title ?? 'ice'
+    const removed = site.ice.flatMap((f, i) =>
+      trashIce.includes(f.uid) ? [`#${i + 1} ${f.title ?? cards[f.id ?? '']?.title ?? 'ice'}`] : [],
+    )
+    const plan = removed.length ? 'Trash ' + removed.join(', ') : 'Keep all ice'
+    return `Install ${incoming} → ${site.label} · ${plan}`
+  }
   if (a) return v.prompt ? v.prompt + ' · ' + a.label : a.label
   if (key === 'windows') return 'Change priority stops'
   if (key === 'funding') return 'Change credit sources'
@@ -112,6 +122,21 @@ export function matchStore(db: Client) {
     const current = { rev, parent, side, frame: decode(rows[0]).frame }
     heads.set(m, current)
     return current
+  }
+  // A resumed or rewound game can point to a frame written before new
+  // action hints existed. Rebuild the live view with the verified menu
+  // order. Leave the recording and the stored version untouched.
+  async function displayHead(m: Match) {
+    const prev = await head(m)
+    if (m.winner || (m.version === version && m.head === m.revision)) return prev
+    try {
+      const game = await restore({ ...m })
+      return { ...prev, frame: game.frame() }
+    } catch (error) {
+      // A divergent match is still inspectable and can be rewound.
+      if (error instanceof Invalid) return prev
+      throw error
+    }
   }
   async function frames(m: Match, revisions: number[]) {
     if (!revisions.length) return new Map<number, Step>()
@@ -266,7 +291,7 @@ export function matchStore(db: Client) {
     botErrors.delete(m.id)
     await save(m)
   }
-  async function move(m: Match, s: Side, key: string) {
+  async function move(m: Match, s: Side, key: string, trashIce?: string[]) {
     check(!m.rewind, 'Resolve the pending rewind first')
     if (key === 'undo') {
       const prev = await head(m)
@@ -288,14 +313,17 @@ export function matchStore(db: Client) {
         if (key !== lessonStep(m, v)?.key) m.unguided = true
         else m.lessonPos = (m.lessonPos ?? 0) + 1
       }
-      const input = game.record(s, key)
+      const before = trashIce && !v.actions.some((a) => a.key === key && a.iceInstall)
+        ? game.project(s, false)
+        : v
+      const input = game.record(s, key, trashIce)
       m.revision++
       await db.query('INSERT INTO decisions VALUES ($1,$2,$3,$4,$5,$6)', [
         m.id,
         m.revision,
         v.turn,
         v.phase,
-        actionLabel(v, key),
+        actionLabel(before, key, trashIce),
         m.room ? null : JSON.stringify(m.memory),
       ])
       await add(m, game, s, { key, input })
@@ -369,12 +397,13 @@ export function matchStore(db: Client) {
       path.map((d) => d.rev),
     )
     const views = path.map(({ rev }) => decode(tape.get(rev)!).frame[perspective]!)
-    const decisions = path.map(({ side, key }, i) => {
+    const decisions = path.map(({ side, key, label }, i) => {
       if (!i) return 'Opening deal'
       // Only the acting seat may see its private menu. Never reconstruct
       // the opponent's input from a privileged frame for a limited tape.
       if (side !== perspective && perspective !== 'omni') return side + ' decision'
-      const original = moveFrom(key).key
+      const { key: original, input } = moveFrom(key)
+      if (label && input?.trashIce) return side + ' · ' + label
       return side + ' · ' + (views[i - 1].actions.find((a) => a.key === original)?.label ?? original)
     })
     if (perspective === 'omni') for (const v of views) v.side = s
@@ -383,7 +412,7 @@ export function matchStore(db: Client) {
 
   return {
     get, save, saveRoom, deleteRoom, lobbyGames, listRooms,
-    head, write, create, move, release,
+    head, displayHead, write, create, move, release,
     matchLog, history, replay, requestRewind, answerRewind, botErrors,
   }
 }

@@ -40,7 +40,7 @@ export function deal(m: Match) {
 // views. Older recordings lack it, including those with positional menus.
 const display = new Set(['actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason', 'facedown'])
 function positionalFrame(frame: Frame) {
-  return JSON.stringify(frame, (key, value) => key === 'facedown' ? undefined : value)
+  return JSON.stringify(frame, (key, value) => key === 'facedown' || key === 'iceInstall' ? undefined : value)
 }
 function board(frame: Frame) {
   return JSON.parse(JSON.stringify(frame, (key, value) => display.has(key) ? undefined : value))

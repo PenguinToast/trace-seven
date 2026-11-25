@@ -1,0 +1,122 @@
+dialog:has(.iceInstall) {
+  max-height: 94dvh;
+  padding: clamp(14px, 3vw, 26px);
+  width: min(94%, 574px);
+}
+.iceInstall h2 {
+  margin: 0 46px 12px 0;
+  overflow-wrap: anywhere;
+}
+.iceInstall h2 .bare {
+  color: var(--c);
+  font: inherit;
+  padding: 0;
+  min-height: 0;
+  display: inline;
+  text-align: left;
+}
+.iceInstall p {
+  margin: 0;
+  line-height: 1.32;
+}
+.iceInstall ol {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  max-height: 44dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.iceLayer {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.iceLayer button:first-child {
+  flex: 1;
+  min-height: 68px;
+  padding: 0 10px 0 0;
+  text-align: left;
+  justify-content: start;
+}
+.iceLayer button:focus-visible {
+  outline-offset: -3px;
+}
+.iceLayer img {
+  width: 68px;
+  object-fit: cover;
+  object-position: center bottom;
+  align-self: stretch;
+  contain: size;
+}
+.iceLayer .tokens {
+  --unit: 20px;
+  justify-content: flex-start;
+  margin-top: 3px;
+}
+.iceInfo {
+  min-width: 42px;
+  padding: 0;
+  color: var(--dim);
+}
+.iceName {
+  padding: 5px 0;
+  flex: 1;
+  font: 1.12rem/1.08 cond;
+  overflow-wrap: anywhere;
+}
+.iceName > span:first-child {
+  display: block;
+  font: 0.85rem bar;
+  color: var(--dim);
+}
+.iceState {
+  font: 1rem cond;
+  color: var(--mint);
+  text-transform: uppercase;
+}
+.iceHosted {
+  display: block;
+  margin-top: 4px;
+  font: 0.88rem/1.17 bar;
+  color: #ffad95;
+}
+.iceLayer [aria-pressed='true'] {
+  background: #391f22;
+  color: #fff;
+  border-color: #f89385;
+}
+[aria-pressed='true'] .iceState {
+  color: #ffad95;
+}
+.iceBill {
+  border-top: 1px solid var(--line);
+  padding: 10px 0 14px;
+  text-align: right;
+}
+.iceBill strong {
+  margin-left: 0.5em;
+  font-size: 1.32rem;
+  color: #fdda92;
+}
+.iceInstall .row {
+  flex-wrap: nowrap;
+}
+.iceInstall .primary {
+  flex: 1;
+  font-size: 1.15rem;
+  padding: 10px;
+}
+@media (max-width: 460px) {
+  .iceInstall h2 {
+    font-size: 1.45rem;
+  }
+  .iceLayer img {
+    width: 48px;
+  }
+  .iceLayer button:first-child {
+    gap: 6px;
+    padding-right: 6px;
+  }
+}

@@ -14,10 +14,11 @@ type Props = {
   face: Face
   handIndex?: number
   destination?: Action
+  destinationHint?: string
   scoreRow?: boolean
 }
 
-export function BoardCard({ controls, face: f, handIndex: i, destination: dest, scoreRow }: Props) {
+export function BoardCard({ controls, face: f, handIndex: i, destination: dest, destinationHint, scoreRow }: Props) {
   const {
     v, actions, menu, chosen, zone, quick, highlight, guide, taught, control,
     pressed, select, cancel, inspect, open, setTarget, setDrag,
@@ -99,7 +100,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
     <span
       className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')}
       data-preview={art ?? (stats.length ? '' : undefined)}
-      data-action-note={scoreHint}
+      data-action-note={destinationHint ?? scoreHint}
       style={
         i !== undefined
           ? ({ '--angle': angle + 'deg', '--rise': Math.abs(angle) ** 2 * 0.21 + 'px' } as CSSProperties)
@@ -110,12 +111,12 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         data-uid={f.uid}
         {...control(dest ? undefined : direct)}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
-        title={scoreHint || activationLabel}
+        title={destinationHint || scoreHint || activationLabel}
         aria-label={
           activationLabel ||
           (direct ? (dest || breakAll || scored ? title(f) + ' · ' + direct.label : direct.label) : title(f))
         }
-        aria-description={[...stats.map(s => s.description), hint].filter(Boolean).join('. ') || undefined}
+        aria-description={[...stats.map(s => s.description), destinationHint, hint].filter(Boolean).join('. ') || undefined}
         aria-pressed={f.uid === chosen?.uid}
         draggable={canDrag}
         onDragStart={(e) => {
@@ -129,7 +130,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         }}
         className={
           'face ' +
-          (plays.length ? 'available ' : '') +
+          (plays.length && !destinationHint ? 'available ' : '') +
           (highlight === f.uid ? 'aimedCard ' : '') +
           (f.uid === v.run?.ice ? 'encounter ' : '') +
           (f.uid === chosen?.uid ? 'lit' : '')

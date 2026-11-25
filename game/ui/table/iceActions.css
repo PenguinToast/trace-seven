@@ -1,0 +1,61 @@
+/* Keep both choices beside the outer ice, with the whole server still
+   acting as the primary install target. */
+.site .iceActions {
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 5px 2px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: #0e1e2d;
+}
+.table .site .iceActions .siteVerb {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  margin: 0;
+  padding-inline: 3px;
+  letter-spacing: 0;
+  align-self: stretch;
+  min-height: 30px;
+}
+.table .site .iceActions .siteVerb:only-child {
+  color: #ffc3c8;
+  border-color: #ec939c;
+  background: #371c2a;
+}
+.iceActions .manageIce {
+  border-radius: 4px;
+  min-height: 30px;
+  min-width: 44px;
+  padding: 0 3px;
+  color: #d9e6f1;
+  border-color: #799bb76b;
+  font: 14px cond;
+}
+.iceActions .manageIce:is(:hover, :focus-visible, .dragOver) {
+  color: #ffc3c8;
+  border-color: #ec939c;
+  background: #371c2a;
+}
+.table .site .iceActions:has(.manageIce:is(:hover, :focus-visible, .dragOver)) .siteVerb {
+  color: var(--c);
+  background: #06161f;
+}
+@media (min-width: 851px) {
+  .sites:has(.site[data-ice-install]) .site {
+    --h: clamp(80px, calc((100cqh - 114px) / var(--depth)), var(--slot));
+  }
+}
+@media (any-pointer: coarse) {
+  .table .site .iceActions :is(.siteVerb, .manageIce) {
+    min-height: 44px;
+  }
+  /* During placement the pile is one target. The chooser also lets you
+     inspect each layer, without controls obscuring the stack's counters. */
+  .site[data-ice-install] .icebank .peek {
+    display: none;
+  }
+}

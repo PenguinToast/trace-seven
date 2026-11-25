@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Installing ice on a defended server
+
+Build `2-42033f767dbb37ec` passed TypeScript, the production build and all 656 tests with PostgreSQL. The local server returned the built script, stylesheet and manifest byte for byte.
+
+In Chromium on a temporary server, clicking Palisade added Whitespace outside it for 1 credit. Canceling the next install spent nothing. Confirming it moved only Palisade to Archives and installed Diviner outside Whitespace for 1 credit. The Runner saw no private titles. The match resumed after a restart. Separate desktop and phone checks covered both drop targets, keyboard and touch input, mandatory trashing and a 25-layer picker.
+
+Tests compare planned and manual installs, including duplicate ice, hosted cards, restricted credits, discounts and invalid selections. A PostgreSQL test rewinds a keep-all install and replaces it with a different choice. The active board refreshes its install hints after replay verification while recorded frames stay unchanged. Read-only replay reproduced all 51 decisions of a completed chapter 4 match. At decision 48, three defended servers gained install controls, and an in-memory install kept the first layer and added the second.
+
 ## The table and the third edition of Second Shift
 
 Build `2-b1273031b4a0605b` passed TypeScript, the production build and all 650 tests using PostgreSQL. A read-only check replayed the current chapter 4 game through 30 decisions. The new facedown indicator is display data. Older frames retain their original appearance until a new decision produces a fresh view.

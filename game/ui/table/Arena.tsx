@@ -3,6 +3,7 @@ import { Icon } from '../shared.tsx'
 import { capitalize, here } from './presentation.ts'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
+import './iceActions.css'
 
 // The two-player mat, read from the Corp seat. Keep engine and replay order intact.
 const centrals: Record<string, { position: number; zone: string }> = {
@@ -14,7 +15,7 @@ const centrals: Record<string, { position: number; zone: string }> = {
 function Servers({ controls }: { controls: BoardControls }) {
   const {
     v, menu, siteRow, target, drag, guide, guidedPile, zone,
-    control, pressed, inspect, setTarget, setDrag,
+    control, pressed, chooseIce, inspect, setTarget, setDrag,
   } = controls
   const side = v.side
   const sites = useMemo(() => {
@@ -34,6 +35,12 @@ function Servers({ controls }: { controls: BoardControls }) {
         {sites.map((s) => {
           const missionTarget = v.mission?.targets.includes(s.id)
           const dest = menu.targets.get(s.id)
+          const install = dest?.iceInstall
+          const layerCost = install?.cost === undefined ? '' : ' · ' + install.cost + '₡'
+          const manage = 'Choose ice to trash before installing at ' + s.label
+          const installHint = !install ? undefined
+            : install.minimum ? 'Choose at least ' + install.minimum + ' ice to trash at ' + s.label
+            : (dest.kind === 'play' ? 'Install outermost at ' : 'Install at ') + s.label + layerCost + ' · Keep all ice'
           const archives = s.id === 'archives'
           const available = archives && !dest && menu.piles.corp.size > 0
           const central = centrals[s.id]
@@ -63,6 +70,7 @@ function Servers({ controls }: { controls: BoardControls }) {
               key={s.id}
               data-site={s.id}
               data-central={central ? s.id : undefined}
+              data-ice-install={install ? true : undefined}
               data-objective={missionTarget || undefined}
               className={
                 'site ' +
@@ -104,7 +112,7 @@ function Servers({ controls }: { controls: BoardControls }) {
                 className="bare sitename"
                 {...control(dest)}
                 data-discard={archives && !dest ? 'corp' : undefined}
-                aria-haspopup={!dest ? 'dialog' : undefined}
+                aria-haspopup={!dest || install?.minimum ? 'dialog' : undefined}
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
                   dest
@@ -113,7 +121,7 @@ function Servers({ controls }: { controls: BoardControls }) {
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
                     : 'Inspect ' + s.label
                 }
-                aria-description={[contents, s.ice.length + ' ice', missionTarget && 'Mission objective'].filter(Boolean).join(' · ')}
+                aria-description={[installHint, contents, s.ice.length + ' ice', missionTarget && 'Mission objective'].filter(Boolean).join(' · ')}
               >
                 <span>
                   {s.marked && <b title="Runner mark">◎ </b>}
@@ -124,7 +132,7 @@ function Servers({ controls }: { controls: BoardControls }) {
               {available && <span className="discardCue">{v.phase === 'choice' ? 'Choose' : 'Plays'} ↗</span>}
               <div className="roots">
                 {s.root.length ? (
-                  s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} />)
+                  s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} destinationHint={installHint} />)
                 ) : (
                   <div aria-hidden="true" className="node">
                     <span>
@@ -138,14 +146,47 @@ function Servers({ controls }: { controls: BoardControls }) {
                 {ice.length ? (
                   ice.map((f) => (
                     <div key={f.uid}>
-                      <BoardCard face={f} controls={controls} destination={dest} />
+                      <BoardCard face={f} controls={controls} destination={dest} destinationHint={installHint} />
                     </div>
                   ))
                 ) : (
                   <small>◇ No ice</small>
                 )}
               </div>
-              {dest && (
+              {install ? (
+                <div className="iceActions" title={installHint}>
+                  <span className="siteVerb" aria-hidden="true">
+                    {install.minimum ? 'Trash ' + install.minimum + '+ ice…' : 'Add' + layerCost}
+                  </span>
+                  {!install.minimum && (
+                    <button
+                      className="manageIce"
+                      aria-label={manage}
+                      title={manage}
+                      aria-haspopup="dialog"
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (e.detail <= 1) chooseIce(dest)
+                      }}
+                      onDragEnter={(e) => {
+                        if (drag && drag === dest.card) e.currentTarget.classList.add('dragOver')
+                      }}
+                      onDragLeave={(e) => e.currentTarget.classList.remove('dragOver')}
+                      onDrop={(e) => {
+                        if (drag && drag === dest.card) {
+                          e.preventDefault()
+                          e.stopPropagation()
+                          e.currentTarget.classList.remove('dragOver')
+                          setDrag('')
+                          chooseIce(dest)
+                        }
+                      }}
+                    >
+                      Trash…
+                    </button>
+                  )}
+                </div>
+              ) : dest && (
                 <span aria-hidden="true" className="siteVerb">
                   {verb === 'Run' && '↑ '}
                   {verb}

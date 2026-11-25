@@ -2,6 +2,7 @@ import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { version } from './version.ts'
+import { InvalidIceInstall } from './engine.ts'
 import type { Side } from './types.ts'
 import { formats } from './catalog.ts'
 import { sides, rival, levels, difficulty, campaignId } from './protocol.ts'
@@ -42,7 +43,7 @@ function send(ws: WebSocket, v: unknown) {
   if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(v))
 }
 async function publish(m: Match) {
-  const prev = await store.head(m)
+  const prev = await store.displayHead(m)
   for (const [ws, o] of owners) {
     const s = seat(m, o)
     if (s && ws.readyState === WebSocket.OPEN) send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id)) })
@@ -226,7 +227,7 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
   }
   if (p.op === 'watch') {
     store.botErrors.delete(m.id)
-    const prev = await store.head(m)
+    const prev = await store.displayHead(m)
     schedule(m, prev)
     return { value: snapshot(m, s, prev, store.botErrors.get(m.id)) }
   }
@@ -252,10 +253,17 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       'The board changed. Select the action again.',
     )
     if (p.op === 'move') {
+      if (p.trashIce !== undefined) {
+        check(
+          s === 'corp' && p.key !== 'undo' && p.key !== 'free-play' &&
+            Array.isArray(p.trashIce) && p.trashIce.every((uid: unknown) => typeof uid === 'string'),
+          'Invalid ice selection',
+        )
+      }
       if (p.key === 'free-play' && m.lesson && !m.room) {
         m.unguided = true
         await store.save(m)
-      } else await store.move(m, s, p.key)
+      } else await store.move(m, s, p.key, p.trashIce)
     }
     if (p.op === 'rewind') await store.requestRewind(m, s, p.to)
     if (p.op === 'answer') await store.answerRewind(m, s, p.proposal, p.agree)
@@ -394,10 +402,11 @@ sockets.on('connection', (ws, req) => {
         if (reply.match) await publish(reply.match)
         send(ws, response)
       } catch (e) {
-        if (!(e instanceof Invalid)) report(e)
+        const invalid = e instanceof Invalid || e instanceof InvalidIceInstall
+        if (!invalid) report(e)
         send(ws, {
           id: requestId,
-          error: e instanceof Invalid ? e.message : 'Could not apply this decision. Reopen the saved board.',
+          error: invalid ? e.message : 'Could not apply this decision. Reopen the saved board.',
         })
       }
     }),
