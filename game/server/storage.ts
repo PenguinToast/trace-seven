@@ -34,15 +34,14 @@ async function connect(connectionString = process.env.DATABASE_URL) {
   }
 }
 
-export async function acquireWriter(db: pg.Client): Promise<boolean> {
-  const { rows } = await db.query("SELECT pg_try_advisory_lock(hashtext('netrunner'),hashtext(current_schema())) AS acquired")
-  return rows[0].acquired
-}
+const schemaLock = "hashtext('netrunner'), hashtext(current_schema())"
 
-export async function openStandby() {
+export async function openReplica() {
   if (!publicOrigin) throw Error('A replicated game requires PUBLIC_ORIGIN')
   const { db } = await connect()
   try {
+    const { rows } = await db.query('SELECT pg_try_advisory_lock_shared(' + schemaLock + ') AS acquired')
+    if (!rows[0].acquired) throw Error('An exclusive Netrunner writer or migration is still active')
     await verifyRuntimeSchema(db)
     return db
   } catch (error) {
@@ -51,20 +50,11 @@ export async function openStandby() {
   }
 }
 
-export async function joinReplicas(db: pg.Client, replacingExclusive = false) {
-  const key = "hashtext('netrunner'), hashtext(current_schema())"
-  const { rows } = await db.query('SELECT pg_try_advisory_lock_shared(' + key + ') AS acquired')
-  if (!rows[0].acquired) throw Error('An exclusive Netrunner writer or migration is still active')
-  // The socket bridge first takes the old exclusive lock. Downgrade it
-  // without any unlocked interval so a legacy process cannot slip in.
-  if (replacingExclusive) await db.query('SELECT pg_advisory_unlock(' + key + ')')
-  await verifyRuntimeSchema(db)
-}
-
 export async function openStorage(connectionString = process.env.DATABASE_URL) {
   const { db, initialized } = await connect(connectionString)
   try {
-    if (!(await acquireWriter(db))) throw Error('Another Netrunner writer holds the PostgreSQL lock')
+    const { rows } = await db.query('SELECT pg_try_advisory_lock(' + schemaLock + ') AS acquired')
+    if (!rows[0].acquired) throw Error('Another Netrunner writer holds the PostgreSQL lock')
     if (!initialized) await db.query(gameSchema)
     return db
   } catch (error) {

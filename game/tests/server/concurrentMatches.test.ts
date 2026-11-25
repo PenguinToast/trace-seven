@@ -3,8 +3,10 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
+import { Match as Engine } from '../../engine.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import type { Seat } from '../../server/model.ts'
+import { decode, encode } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
 import { testDB } from './testServer.ts'
@@ -62,6 +64,65 @@ test('independent workers claim one seat and resume the latest engine after alte
   } finally {
     await peer.end()
   }
+})
+
+test('alternating replicas replay the missing inputs and recover safely from forks and rollback', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const a = matchStore(db), b = matchStore(db)
+  const { id } = await a.write(() => a.create(seats(), 'Forks', { seed: 'cross-pod' }))
+  const resume = t.mock.method(Engine.prototype, 'resume')
+  const move = async (store: typeof a, key = 'hold', fail = false) => {
+    const before = resume.mock.callCount()
+    await store.write(async () => {
+      const m = await store.get('matches', id)
+      await store.move(m, 'corp', key)
+      if (fail) throw Error('Cancel command')
+    })
+    return resume.mock.callCount() - before
+  }
+  assert.equal(await move(a), 0)
+  assert.equal(await move(a), 0)
+  assert.equal(await move(b), 2) // cold start reads both previous moves
+  assert.equal(await move(a), 1) // A was at revision 2, B played revision 3
+  assert.equal(await move(b), 1) // B was at revision 3, A played revision 4
+  await assert.rejects(move(a, 'hold', true), /Cancel command/)
+  assert.equal((await a.get('matches', id)).head, 5)
+  assert.equal(await move(a), 5) // rolled-back mutations evict the engine
+
+  await b.write(async () => {
+    const m = await b.get('matches', id)
+    await b.requestRewind(m, 'corp', 2)
+  })
+  assert.equal(await move(a), 2) // no old-branch checkpoint may be reused
+  const fork = await a.get('matches', id)
+  assert.equal(fork.branch, 1)
+  assert.equal(fork.head, 8)
+  // Simulate a reused branch number in imported metadata. B's latest
+  // cached board is revision 2. First give it a different descendant.
+  await move(b)
+  await a.write(async () => {
+    const m = await a.get('matches', id)
+    await a.requestRewind(m, 'corp', 2)
+    m.branch = 1
+    await a.save(m)
+  })
+  await move(a)
+  // The old cached head (9) is in the revision range but is not an ancestor.
+  assert.equal(await move(b), 3)
+  const updated = await b.get('matches', id)
+  updated.version = 'previous-rules'
+  await b.save(updated)
+  assert.equal(await move(b), 4) // another fingerprint always verifies the whole branch
+  const current = await b.get('matches', id)
+  const { rows: [step] } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [id, current.head])
+  const { frame, menu } = decode(step)
+  frame.corp.corp.credits++
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, current.head, encode(frame, menu!)])
+  await assert.rejects(move(a), /Could not reproduce this save/)
+  assert.equal((await a.get('matches', id)).head, current.head)
+  await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [id, current.head, step.frame])
+  assert.equal(await move(a), 5) // discard the checkpoint that failed verification
 })
 
 test('an older release cannot downgrade a newer match whose history it could replay', async t => {

@@ -125,6 +125,8 @@ Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests]
 
 Replay schema 2 stores the chosen action and automatic timing decisions in `steps.key`. The compressed `steps.frame` holds the recorded views and a private list of action IDs for the pending menu. The server verifies the last board on restart. After an engine change it checks every board on the active branch, including hidden cards and deck order. Every pending button must still map to exactly one legal play. A compatible match adopts the current engine fingerprint when its next move or rewind commits. No database migration is needed.
 
+When players are connected to different replicas, each replica keeps its last verified board in memory. It can apply just the intervening recorded moves when their parent revisions lead back to that board under the same rules and branch. It verifies the result and pending menu against the saved head before accepting a new move. Rewinds, rules changes and cache misses replay from the opening deal.
+
 The production image records its workflow run number in `GAME_RELEASE_NUMBER`. Replicas running the same rules can take turns serving a match. When a match advances under new rules, older releases with a different fingerprint can still show its recorded board, but advancing or rewinding it requires a current replica. A player on a retiring replica can reconnect after the rollout. To restore earlier rules deliberately, publish them as a new release so the server verifies each recording before continuing.
 
 ## Rules and content

@@ -51,14 +51,15 @@ export async function restoreGame(
   m: Match,
   path: Omit<Step, 'frame'>[],
   load: (revisions: number[]) => Promise<Map<number, Step>>,
+  checkpoint?: Game,
 ) {
   const older = m.version !== version
   const failure = older
     ? 'This match used earlier rules and cannot resume. Start a new match or rewind to an earlier decision.'
     : 'Could not reproduce this save. The recorded match was preserved.'
-  check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, failure)
-  // Each move leads from a board to the following board. The opening
-  // frame itself has no incoming key.
+  check((checkpoint !== undefined || path[0]?.rev === 0) && path.at(-1)?.rev === m.head, failure)
+  // The first board is the opening deal or the verified in-memory
+  // checkpoint. Its input has already been applied.
   const moves = path.slice(1).map((d) => moveFrom(d.key))
 
   // Verify every active ancestor when rules change. For positional saves,
@@ -66,7 +67,7 @@ export async function restoreGame(
   const verifyAll = older || moves.some((move) => !move.input)
   let game: Game
   try {
-    game = deal(m)
+    game = checkpoint ?? deal(m)
   } catch {
     throw new Invalid(failure)
   }

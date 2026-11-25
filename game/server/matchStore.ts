@@ -255,15 +255,33 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       throw error
     }
   }
+  async function resumeCached(m: Match) {
+    const cached = live.get(m.id)
+    if (!cached || cached.branch !== m.branch || cached.head > m.head || m.version !== version) return
+    if (cached.head === m.head) return cached.game
+    // Opposing WebSockets often land on different replicas. Fetch only the
+    // intervening moves and confirm this exact cached board is an ancestor.
+    const { rows } = await db.query<Omit<Step, 'frame'>>(
+      'SELECT rev,parent,side,key FROM steps WHERE id=$1 AND rev BETWEEN $2 AND $3 ORDER BY rev',
+      [m.id, cached.head, m.head],
+    )
+    if (rows[0]?.rev !== cached.head || rows.at(-1)?.rev !== m.head ||
+        rows.slice(1).some((row, i) => row.parent !== rows[i].rev || !row.key?.startsWith('{'))) return
+    // A failed attempt can leave the coroutine partially advanced. Evict
+    // it first and replay from the opening if the saved head disagrees.
+    release(m.id)
+    try {
+      return await restoreGame(m, rows, revisions => frames(m, revisions), cached.game)
+    } catch (error) {
+      if (!(error instanceof Invalid)) throw error
+    }
+  }
   async function restore(m: Match) {
     // Fingerprints have no ordering. During a rolling deployment an older
     // pod may reproduce the entire history but apply a different next rule.
     check(m.version === version || (m.rulesRelease ?? 0) <= rulesRelease,
       'This match uses a newer game release. Reconnect after the rollout to continue.')
-    const cached = live.get(m.id)
-    const game = cached?.head === m.head && cached.branch === m.branch && m.version === version
-      ? cached.game
-      : await restoreGame(m, await timeline(m), (revisions) => frames(m, revisions))
+    const game = await resumeCached(m) ?? await restoreGame(m, await timeline(m), revisions => frames(m, revisions))
     // Persist only when the move or accepted rewind commits.
     m.version = version
     m.rulesRelease = Math.max(m.rulesRelease ?? 0, rulesRelease)
