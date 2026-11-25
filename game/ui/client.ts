@@ -125,7 +125,11 @@ export function useConnection(changed: () => void) {
           pending.clear()
           report('Connection refused. Refresh the page to reconnect.')
         } else {
-          setTimeout(connect, delay + Math.random() * 500)
+          // The replacement pod is already serving when the writer requests
+          // a restart. Stagger the first reconnect across players, then use
+          // the ordinary backoff if the connection still fails.
+          const wait = e.code === 1012 && delay === 1200 ? 100 : delay
+          setTimeout(connect, wait + Math.random() * 500)
           delay = Math.min(delay * 2, 30000)
         }
       }

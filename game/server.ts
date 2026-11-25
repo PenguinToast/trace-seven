@@ -41,8 +41,7 @@ db.on('error', () => {
   process.exit(1)
 })
 const auth = await accounts(db, !!writer)
-const pruneSessions = () => db.query('DELETE FROM sessions WHERE expires <= now()')
-if (!writer) await pruneSessions()
+if (!writer) await db.query('DELETE FROM sessions WHERE expires <= now()')
 const store = matchStore(db)
 const quota = limits(db)
 const owners = new Map<WebSocket, string>()
@@ -438,7 +437,7 @@ if (writer && socketPath) {
   // The standby serves the incumbent through its relay while waiting. Its
   // own private listener rejects traffic until this session owns the lock.
   while (!(await acquireWriter(db))) await delay(50)
-  await pruneSessions()
+  // Sign-in removes expired sessions. Promotion only needs the writer lock.
   writer.publish()
   serving = true
   console.log('Netrunner writer ready.')
