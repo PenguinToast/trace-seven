@@ -6,6 +6,27 @@
   gap: 1em;
   color: var(--mint);
 }
+.signInPage {
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 1em;
+}
+.signInPage .accountPanel {
+  width: min(100%, 26rem);
+  padding: clamp(1.2rem, 4vw, 2.25rem);
+  gap: 1rem;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--mint);
+  background: linear-gradient(145deg, #122636, #0a1521);
+  box-shadow: 0 16px 45px #0006;
+}
+.signInBrand {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  color: var(--mint);
+}
 nav .accountButton {
   border-left: 1px solid var(--line);
   position: relative;

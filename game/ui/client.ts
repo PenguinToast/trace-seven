@@ -66,7 +66,7 @@ export function useStored<T>(key: string, fallback: T) {
 }
 export function guestToken() {
   const token = local.get('seatToken')
-  if (token) return token
+  if (token && /^[a-f0-9]{64}$/.test(token)) return token
   const fresh = uid()
   local.set('seatToken', fresh)
   return fresh
@@ -103,6 +103,7 @@ export function useConnection(changed: () => void) {
   }
   useEffect(() => {
     let stopped = false
+    let delay = 1200
     const token = user ? undefined : guestToken()
     const reject = (e: PromiseRejectionEvent) => report(e.reason?.message || String(e.reason))
     window.addEventListener('unhandledrejection', reject)
@@ -119,7 +120,14 @@ export function useConnection(changed: () => void) {
           setTimeout(() => {
             if (!stopped) changed()
           }, 350)
-        else setTimeout(connect, 1350)
+        else if (e.code === 1008 || e.code === 1009) {
+          for (const job of pending.values()) job.reject(Error('Connection refused. Check the board after reconnecting.'))
+          pending.clear()
+          report('Connection refused. Refresh the page to reconnect.')
+        } else {
+          setTimeout(connect, delay + Math.random() * 500)
+          delay = Math.min(delay * 2, 30000)
+        }
       }
       ws.onmessage = (e) => {
         if (stopped) return
@@ -131,11 +139,13 @@ export function useConnection(changed: () => void) {
         }
         if (msg.profileVersion !== undefined) setVersion(msg.profileVersion)
         if (msg.hello) {
+          delay = 1200
           setOnline((ready = true))
           for (const job of pending.values()) socket.send(job.raw)
         }
         if (msg.snapshot) update(msg.snapshot)
         if (msg.lobby) setLobby(msg.lobby)
+        if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
         if (job) {
           pending.delete(msg.id)

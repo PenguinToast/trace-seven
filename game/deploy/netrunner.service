@@ -1,0 +1,34 @@
+[Unit]
+Description=Netrunner game server
+After=postgresql.service
+
+[Service]
+User=netrunner
+Group=netrunner
+WorkingDirectory=/srv/netrunner/game
+Environment=NODE_ENV=production
+Environment=PUBLIC_ORIGIN=https://table.example.org
+Environment=DATABASE_URL=postgresql://netrunner@localhost/netrunner?host=/run/postgresql
+ExecStart=/usr/bin/node --permission --allow-fs-read=/srv/netrunner --experimental-strip-types server.ts
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+LimitCORE=0
+TasksMax=64
+MemoryMax=1536M
+
+[Install]
+WantedBy=multi-user.target

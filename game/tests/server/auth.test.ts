@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { createHash, scryptSync } from 'node:crypto'
+import { request } from 'node:http'
 import { decks } from '../../catalog.ts'
 import { localServer } from './testServer.ts'
 
@@ -101,6 +103,8 @@ test(
     assert.equal(conflict.version, 2)
     assert.equal((await save(one.cookie, 2, accepted)).value.version, 2)
     assert.equal((await save(one.cookie, 2, { campaign: { ...data.campaign, number: 0 } })).status, 400)
+    const custom = { ['d'.repeat(64)]: { ...decks['starter-runner'], identity: 'cleaver' } }
+    assert.equal((await save(one.cookie, 2, { custom })).status, 400)
     const foreign = await call(
       'profile',
       { user: username, version: 2, data },
@@ -145,12 +149,141 @@ test(
     assert.equal((await call('login', { username, password })).status, 401)
     const another = await call('login', { username, password: newPassword })
     assert.equal(another.status, 200)
-    const reset = await recover(renewed.value.code)
+    assert.equal((await recover(renewed.value.code)).status, 401)
+    const reset = await recover(change.value.code)
     assert.equal(reset.status, 200)
     assert.ok(reset.value.code)
-    assert.equal((await recover(renewed.value.code)).status, 401)
+    assert.equal((await recover(change.value.code)).status, 401)
     for (const session of [change, another])
       assert.equal((await call('account', undefined, session.cookie)).value.user, null)
     assert.deepEqual((await call('account', undefined, reset.cookie)).value.data, data)
   },
 )
+
+const publicOrigin = 'https://game.example.org'
+function proxy(url: () => string) {
+  return async (op: string, data?: object, cookie = '', address = '192.0.2.1') => {
+    const req = request(url() + '/api/' + op, {
+      method: data ? 'POST' : 'GET',
+      headers: {
+        Host: new URL(publicOrigin).host,
+        Origin: publicOrigin,
+        'X-Forwarded-Proto': 'https',
+        'X-Real-IP': address,
+        'Content-Type': 'application/json',
+        Cookie: cookie,
+      },
+    })
+    req.end(data && JSON.stringify(data))
+    const [response] = await once(req, 'response')
+    const chunks: Buffer[] = []
+    for await (const part of response) chunks.push(part)
+    const session: string = response.headers['set-cookie']?.[0] ?? ''
+    if (session) {
+      assert.match(session, /^__Host-netrunner=/)
+      assert.match(session, /; Secure/i)
+      assert.match(session, /; HttpOnly/i)
+      assert.match(session, /; SameSite=Strict/i)
+      assert.match(session, /; Path=\//i)
+    }
+    return {
+      status: response.statusCode,
+      value: JSON.parse(Buffer.concat(chunks).toString()),
+      cookie: session.split(';')[0],
+    }
+  }
+}
+
+test('public mode requires a signed account and defaults to closed registration', { timeout }, async (t) => {
+  const env = { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '' }
+  const { url, peer, signed, db, restart } = await localServer(t, env)
+  const call = proxy(url)
+  const closed = { user: null, requiresAccount: true, registration: false }
+  assert.deepEqual((await call('account')).value, closed)
+  assert.equal((await call('register', { username, password })).status, 403)
+  const guest = await peer('a')
+  assert.equal((await once(guest.ws, 'close'))[0], 4001)
+  assert.equal(guest.lobby(), undefined)
+
+  env.PUBLIC_REGISTRATION = '1'
+  await restart()
+  const open = { ...closed, registration: true }
+  assert.deepEqual((await call('account')).value, open)
+  assert.equal((await call('register', { username, password, data: { draft: 'a'.repeat(8192) } })).status, 413)
+  const account = await call('register', { username, password, token })
+  assert.equal(account.status, 200)
+  const owner = (await db.query('SELECT owner FROM accounts WHERE username=$1', [username])).rows[0].owner
+  assert.notEqual(owner, createHash('sha256').update(token).digest('hex'))
+  const player = await signed(username, account.cookie)
+  const room = await player.send('room', { side: 'runner', format: 'starter' })
+  assert.equal((await player.send('inspect', { room })).side, 'runner')
+  const revoked = once(player.ws, 'close')
+  assert.deepEqual((await call('logout', { user: username }, account.cookie)).value, open)
+  assert.equal((await revoked)[0], 4001)
+
+  env.PUBLIC_REGISTRATION = ''
+  await restart()
+  assert.equal((await call('login', { username, password })).status, 200)
+})
+
+test('the recovery attempt budget follows the username without blocking password sign-in', { timeout }, async (t) => {
+  const { url } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1' })
+  const call = proxy(url)
+  const account = await call('register', { username, password })
+  assert.equal(account.status, 200)
+  for (let i = 0; i < 12; i++) {
+    const reply = await call('recover', { username, code: '' })
+    assert.equal(reply.status, 401)
+  }
+  const limited = await call('recover', { username: 'Medic', code: '' }, '', '192.0.2.2')
+  assert.equal(limited.status, 429)
+  assert.equal((await call('login', { username, password })).status, 200)
+})
+
+test('new passphrases use Unicode character counts while legacy credentials retain their original bytes', { timeout }, async (t) => {
+  const { url, db } = await localServer(t)
+  const call = api(url)
+  const register = (password: string) => call('register', { username, token, password })
+  assert.equal((await register('one 🐝 two 🐈 34')).status, 400)
+  assert.equal((await register('Netrunner1234567')).status, 400)
+  const phrase = 'rêves de neige 🐈'
+  assert.equal((await register(phrase.normalize('NFD'))).status, 200)
+  assert.equal((await call('login', { username, password: phrase })).status, 200)
+
+  const old = 'rêves oubliés'.normalize('NFD')
+  const hash = scryptSync(old, 'salt', 64, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 })
+  await db.query('UPDATE accounts SET password=$1 WHERE username=$2', ['s1.salt.' + hash.toString('hex'), username])
+  assert.equal((await call('login', { username, password: old })).status, 200)
+  assert.equal((await call('login', { username, password: old.normalize('NFC') })).status, 401)
+})
+
+test('a ninth session revokes the oldest browser and its open socket', { timeout }, async (t) => {
+  const { url, db, signed } = await localServer(t)
+  const call = api(url)
+  const oldest = await call('register', { username, token, password })
+  const player = await signed(username, oldest.cookie)
+  await player.send('room', { side: 'runner', format: 'starter' })
+  await db.query(`INSERT INTO sessions SELECT 'other-' || i, owner, now()+interval '14 days'
+    FROM accounts, generate_series(1, 7) AS i`)
+  const revoked = once(player.ws, 'close')
+  const latest = await call('login', { username, password })
+  assert.equal((await revoked)[0], 4001)
+  assert.equal((await db.query('SELECT token FROM sessions')).rowCount, 8)
+  assert.equal((await call('account', undefined, oldest.cookie)).value.user, null)
+  assert.equal((await call('account', undefined, latest.cookie)).value.user, username)
+})
+
+test('public storage limits block new saves and registrations without blocking account access', { timeout }, async (t) => {
+  const env = { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1', GAME_STORAGE_MIB: '4096' }
+  const { url, restart } = await localServer(t, env)
+  const call = proxy(url)
+  const account = await call('register', { username, password })
+  assert.equal(account.status, 200)
+  env.GAME_STORAGE_MIB = '1'
+  await restart()
+  assert.equal((await call('profile', { user: username, data, version: 1 }, account.cookie)).status, 507)
+  assert.equal((await call('register', { username: 'pilot', password })).status, 507)
+  assert.equal((await call('logout', { user: username }, account.cookie)).status, 200)
+  const signed = await call('login', { username, password })
+  assert.deepEqual(signed.value.data, {})
+})

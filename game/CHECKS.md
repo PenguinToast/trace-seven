@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Hosting and player privacy
+
+The rules fingerprint stayed at `2-6c9c4c2222036665`. TypeScript, the production build, all 462 voice checks and all 673 tests passed with PostgreSQL. The npm registry audit reported no known vulnerabilities in the locked dependencies. Regression checks cover sign-in and session revocation, request origins, private seats and replays, hidden card identifiers, asset access and hosting limits.
+
+On loopback, nginx passed its configuration check and served a temporary HTTPS site. A signed-in player connected over WSS and started a match with Node permissions enabled. A separate database check confirmed that the public server could run with a non-owner login and refused a superuser. Chromium checks covered the sign-in screen, closed enrollment, gameplay, card previews, the rulebook and campaign audio.
+
+The local game restarted with a clean environment and restricted filesystem access. It listened on IPv4 loopback and served the rebuilt script, stylesheet and manifest byte for byte. The Linux service unit, external firewall, live certificate renewal and resistance to sustained hostile traffic remain unverified. See the [hosting guide](SECURITY.md) before exposing a server.
+
 ## On-board install labels
 
 The rules fingerprint stayed at `2-6c9c4c2222036665`. TypeScript, the production build and all 660 tests passed. The local server returned the updated assets byte for byte. Isolated Chromium checks covered both trash targets, required replacements, fixed destinations, dragging, touch, keyboard and cancellation. The labels and an 18-credit price fit at six widths from 320 to 1440 pixels. After inspecting an eligible card, the Review button was fully visible at 320 × 568 and 320 × 610.

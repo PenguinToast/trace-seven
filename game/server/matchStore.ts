@@ -8,7 +8,10 @@ import { sides, type Brief, type HistoryPoint } from '../protocol.ts'
 import { lessons } from '../story/lessons.ts'
 import type { Side, Frame, View } from '../types.ts'
 import { version } from '../version.ts'
-import { id, brief, lessonStep, scopedPoint, type Match, type Room, type Seat, type Head } from './model.ts'
+import {
+  id, seat, brief, lessonStep, scopedPoint, seatView, sharedReplay,
+  type Match, type Room, type Seat, type Head,
+} from './model.ts'
 import { deal, decode, encode, moveFrom, restoreGame, type Move, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
 
@@ -45,7 +48,7 @@ function actionLabel(v: View, key: string, trashInstalled?: string[]) {
 function historyPoint(d: Decision, before?: Frame): HistoryPoint {
   const { parent: rev, side, turn, phase, label } = d
   if (label !== null) return { rev, side, turn, phase, label }
-  const v = before![side]
+  const v = seatView(before!, side)
   return { rev, side, turn: v.turn, phase: v.phase, label: actionLabel(v, moveFrom(d.key).key) }
 }
 
@@ -62,22 +65,27 @@ export function matchStore(db: Client) {
     check(rows[0], 'Table unavailable')
     return JSON.parse(rows[0].data)
   }
-  // Keep only the scoped briefs in memory while building a lobby shared
-  // by multiple tabs. Full records include decks and private AI observations.
-  async function lobbyGames(owners: string[]) {
-    const games = new Map<string, Brief[]>(owners.map((owner) => [owner, []]))
-    const { rows } = await db.query('SELECT data FROM matches WHERE c=ANY($1::text[]) OR r=ANY($1::text[])', [
-      owners,
-    ])
+  async function lobbyGames(owner: string): Promise<Brief[]> {
+    const games: Brief[] = []
+    const { rows } = await db.query('SELECT data FROM matches WHERE c=$1 OR r=$1', [owner])
     for (const row of rows) {
       const m: Match = JSON.parse(row.data)
-      for (const s of sides) games.get(m.seats[s].owner)?.push(brief(m, s))
+      const s = seat(m, owner)
+      if (s) games.push(brief(m, s))
     }
-    for (const list of games.values()) list.sort((a, b) => b.at - a.at)
-    return games
+    return games.sort((a, b) => b.at - a.at)
   }
-  async function listRooms(): Promise<Room[]> {
-    const { rows } = await db.query('SELECT data FROM rooms')
+  // Filter before returning private records to the lobby builder. The
+  // broadcaster narrows the result again to the recipient of each message.
+  async function listRooms(owners: string[], starting?: string): Promise<Room[]> {
+    const { rows } = await db.query(
+      `SELECT data FROM rooms
+       WHERE (data::json->>'match' IS NULL OR id=$2)
+         AND ((data::json->>'private' = 'false' AND data::json->>'match' IS NULL)
+           OR data::json#>>'{seats,corp,owner}' = ANY($1::text[])
+           OR data::json#>>'{seats,runner,owner}' = ANY($1::text[]))`,
+      [owners, starting ?? null],
+    )
     return rows.map((row) => JSON.parse(row.data))
   }
   async function deleteRoom(key: string) {
@@ -183,7 +191,7 @@ export function matchStore(db: Client) {
         const batch = revisions.slice(i, i + 128)
         const rows = await frames(m, batch)
         for (const rev of batch) {
-          const { log, logCount } = decode(rows.get(rev)!).frame[side]
+          const { log, logCount } = seatView(decode(rows.get(rev)!).frame, side)
           const current = { log, logCount }
           const added = newEvents(cached.last, current)
           for (const entry of added) cached.entries.push(entry)
@@ -336,17 +344,18 @@ export function matchStore(db: Client) {
     const fullPath = await timeline(m)
     const { firstEvent } = await eventLog(m, s, m.head, fullPath)
     const path = fullPath.slice(1)
-    const legacy = await frames(
-      m,
-      path.filter((d) => d.label === null).map((d) => d.parent),
-    )
-    const history = path.map((d) => {
-      const prev = legacy.get(d.parent)
-      const point = scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
-      // Mask the opponent's decision first, then attach only what *this* seat saw.
-      if (d.side !== s) point.event = firstEvent.get(d.rev)
-      return point
-    })
+    const history: HistoryPoint[] = []
+    for (let i = 0; i < path.length; i += 128) {
+      const batch = path.slice(i, i + 128)
+      const legacy = await frames(m, batch.filter((d) => d.label === null).map((d) => d.parent))
+      for (const d of batch) {
+        const prev = legacy.get(d.parent)
+        const point = scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
+        // Mask the opponent's decision first, then attach only what *this* seat saw.
+        if (d.side !== s) point.event = firstEvent.get(d.rev)
+        history.push(point)
+      }
+    }
     return { history }
   }
   async function requestRewind(m: Match, s: Side, to: number) {
@@ -389,26 +398,42 @@ export function matchStore(db: Client) {
   async function replay(m: Match, s: Side, perspective: Side | 'omni') {
     check(m.winner, 'Complete the match first')
     check(
-      perspective === s || ((!m.room || m.shares.length === 2) && ['omni', ...sides].includes(perspective)),
+      perspective === s || (sharedReplay(m) && ['omni', ...sides].includes(perspective)),
       'Both seats must share first',
     )
     const path = await timeline(m)
-    const tape = await frames(
-      m,
-      path.map((d) => d.rev),
-    )
-    const views = path.map(({ rev }) => decode(tape.get(rev)!).frame[perspective]!)
-    const decisions = path.map(({ side, key, label }, i) => {
-      if (!i) return 'Opening deal'
+    const views: View[] = []
+    const decisions: string[] = []
+    const result = { version: m.version, perspective, branch: m.branch, views, decisions }
+    function describe({ side, key, label }: Decision) {
+      const previous = views.at(-1)
+      if (!previous) return 'Opening deal'
       // Only the acting seat may see its private menu. Never reconstruct
       // the opponent's input from a privileged frame for a limited tape.
       if (side !== perspective && perspective !== 'omni') return side + ' decision'
       const { key: original, input } = moveFrom(key)
       if (label && (input?.trashInstalled || input?.trashIce)) return side + ' · ' + label
-      return side + ' · ' + (views[i - 1].actions.find((a) => a.key === original)?.label ?? original)
-    })
-    if (perspective === 'omni') for (const v of views) v.side = s
-    return { version: m.version, perspective, branch: m.branch, views, decisions }
+      return side + ' · ' + (previous.actions.find((a) => a.key === original)?.label ?? original)
+    }
+    // Limit the requested perspective only. Private menu size must not
+    // affect the other player's export. Reserve room for the RPC envelope.
+    let bytes = 1024 + Buffer.byteLength(JSON.stringify(result))
+    for (let i = 0; i < path.length; i += 64) {
+      const batch = path.slice(i, i + 64)
+      const tape = await frames(m, batch.map((d) => d.rev))
+      for (const d of batch) {
+        const { frame } = decode(tape.get(d.rev)!)
+        const v = perspective === 'omni' ? frame.omni : seatView(frame, perspective)
+        check(v, 'This recording lacks that perspective')
+        if (perspective === 'omni') v.side = s
+        const decision = describe(d)
+        bytes += Buffer.byteLength(JSON.stringify(v)) + Buffer.byteLength(JSON.stringify(decision)) + 2
+        check(bytes <= 32 * 1024 * 1024, 'Replay exceeds 32 MiB. Open the final board or match log instead.')
+        views.push(v)
+        decisions.push(decision)
+      }
+    }
+    return result
   }
 
   return {

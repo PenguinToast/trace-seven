@@ -1,6 +1,6 @@
-import { createServer } from 'node:http'
+import type { IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
-import { WebSocket, WebSocketServer } from 'ws'
+import { WebSocket } from 'ws'
 import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import type { Side } from './types.ts'
@@ -12,17 +12,17 @@ import { chapterCount, getChapter, openingDeals } from './story/index.ts'
 import { training } from './story/lessons.ts'
 import { openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
-import { serveAsset } from './server/files.ts'
+import { publicOrigin } from './server/network.ts'
+import { budget, listen, send } from './server/transport.ts'
+import { limits } from './server/limits.ts'
 import { matchStore } from './server/matchStore.ts'
 import {
-  id, seat, roomInfo, lessonStep, snapshot, priorChoices, matchChoices,
+  id, seat, seatView, roomInfo, lessonStep, snapshot, priorChoices, matchChoices,
   type Seat, type Room, type Match, type Head,
 } from './server/model.ts'
-import { check, cleanDeck, Invalid, report, selectSide } from './server/validation.ts'
+import { check, cleanDeck, identifier, Invalid, plain, report, selectSide } from './server/validation.ts'
 
 const port = Number(process.env.PORT || 4310)
-const host = process.env.HOST || '127.0.0.1'
-const publicOrigin = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN) : undefined
 if (process.env.DB) throw Error('SQLite DB is no longer supported. Import the database and set DATABASE_URL.')
 const db = await openStorage()
 db.on('error', () => {
@@ -31,6 +31,7 @@ db.on('error', () => {
 })
 const auth = await accounts(db)
 const store = matchStore(db)
+const quota = limits(db)
 const owners = new Map<WebSocket, string>()
 const timers = new Set<string>()
 
@@ -38,9 +39,6 @@ function online(o: string) {
   if (o === 'AI') return true
   for (const [ws, owner] of owners) if (owner === o && ws.readyState === WebSocket.OPEN) return true
   return false
-}
-function send(ws: WebSocket, v: unknown) {
-  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(v))
 }
 async function publish(m: Match) {
   const prev = await store.displayHead(m)
@@ -52,16 +50,20 @@ async function publish(m: Match) {
     store.release(m.id)
   } else schedule(m, prev)
 }
-async function roomsChanged() {
+// Match snapshots update the two players' game lists. Only a newly
+// connected client needs its full archive, even if many tables are open.
+async function roomsChanged(initial?: WebSocket, starting?: string) {
   const connected = new Set<string>()
   for (const [ws, o] of owners) if (ws.readyState === WebSocket.OPEN) connected.add(o)
   if (!connected.size) return
-  const games = await store.lobbyGames([...connected])
-  const all = await store.listRooms()
+  const owner = initial && owners.get(initial)
+  const games = owner ? await store.lobbyGames(owner) : undefined
+  const all = await store.listRooms([...connected], starting)
+  const present = (owner: string) => connected.has(owner)
   for (const [ws, o] of owners) {
     if (ws.readyState !== WebSocket.OPEN) continue
-    const rooms = all.filter((r) => seat(r, o) || (!r.private && !r.match)).map((r) => roomInfo(r, o, online))
-    send(ws, { lobby: { games: games.get(o), rooms } })
+    const rooms = all.filter((r) => seat(r, o) || (!r.private && !r.match)).map((r) => roomInfo(r, o, present))
+    send(ws, ws === initial ? { lobby: { games, rooms } } : { rooms })
   }
 }
 let tail = Promise.resolve()
@@ -94,7 +96,9 @@ function schedule(m: Match, prev: Head) {
         }
         try {
           await store.write(async () => {
-            const v = { ...state.frame[s], decklist: cur.seats[s].deck?.cards }
+            await quota.write()
+            quota.revision(cur.revision)
+            const v = { ...seatView(state.frame, s), decklist: cur.seats[s].deck?.cards }
             await store.move(cur, s, lessonStep(cur, v)?.key ?? choose(v, levels[cur.level!], cur.memory))
           })
         } catch (e) {
@@ -110,18 +114,15 @@ function schedule(m: Match, prev: Head) {
 }
 type Reply = { value?: unknown; rooms?: boolean; match?: Match }
 async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
+  check(p.name === undefined || plain(p.name, 24))
   const who: Seat = {
     owner: o,
     account: !!user,
-    name:
-      user ||
-      String(p.name || 'Guest')
-        .trim()
-        .slice(0, 24) ||
-      'Guest',
+    name: user || p.name?.trim() || 'Guest',
     ready: false,
   }
   if (p.op === 'solo') {
+    check(Number.isInteger(p.level) && p.level >= 0 && p.level <= 2)
     let s = selectSide(p.side),
       level = p.level,
       d = p.deck,
@@ -136,7 +137,8 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       opts.campaign = campaignId
       opts.mission = c.mission
       opts.fullGame = c.fullGame
-      opts.runId = String(p.runId).slice(0, 45)
+      check(p.runId === undefined || identifier(p.runId))
+      opts.runId = p.runId
       if (openingDeals[p.chapter]) opts.seed = openingDeals[p.chapter]
       s = c.side
       d = d || library[c.deck]
@@ -153,12 +155,12 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       enemy = library['starter-' + rival(s)]
       title = s === 'corp' ? 'First Corp game' : 'First Runner game'
     }
-    check(Number.isInteger(level) && level >= 0 && level <= 2)
     check(enemy?.side === rival(s), 'Choose an opponent deck for the other side')
     who.deck = cleanDeck(d, s, d?.format)
     const botDeck = cleanDeck(enemy, rival(s), enemy.format)
     check(canPair(who.deck, botDeck), 'Pick matching introductory or constructed decks')
     const bot: Seat = { owner: 'AI', ready: true, name: difficulty[level], deck: botDeck }
+    await quota.start(o)
     const match = await store.create(
       s === 'corp' ? { corp: who, runner: bot } : { corp: bot, runner: who },
       title,
@@ -167,26 +169,32 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
     return { match, value: match.id }
   }
   if (p.op === 'room') {
-    check(Object.hasOwn(formats, p.format))
+    check(typeof p.format === 'string' && Object.hasOwn(formats, p.format))
+    check(p.title === undefined || plain(p.title, 64))
+    check(p.private === undefined || typeof p.private === 'boolean')
+    await quota.table([o])
     const r: Room = {
       id: id(),
       seats: { [selectSide(p.side)]: who },
-      title: String(p.title || who.name + '’s table').slice(0, 64),
+      title: p.title?.trim() || who.name + '’s table',
       format: p.format,
-      private: !!p.private,
+      private: p.private ?? true,
     }
     await store.saveRoom(r)
     return { value: r.id, rooms: true }
   }
   if (['inspect', 'join', 'leave', 'deck', 'ready', 'switch'].includes(p.op)) {
+    check(identifier(p.room))
     const r = await store.get('rooms', p.room),
       s = seat(r, o)
+    check(!r.match || s, 'Table unavailable')
     if (p.op === 'inspect') return { value: roomInfo(r, o, online) }
     check(!r.match, 'This table is already in play')
     let match: Match | undefined
     if (p.op === 'join') {
       const free = selectSide(p.side)
       check(!s && !r.seats[free], 'Seat is occupied')
+      await quota.table([o], true)
       r.seats[free] = who
     } else {
       check(s)
@@ -205,8 +213,10 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       }
       if (p.op === 'ready') {
         check(us.deck, 'Choose a legal deck first')
-        us.ready = !!p.ready
+        check(typeof p.ready === 'boolean')
+        us.ready = p.ready
         if (us.ready && r.seats[rival(s)]?.ready) {
+          await quota.start(us.owner, r.seats[rival(s)]!.owner)
           match = await store.create(r.seats as Record<Side, Seat>, r.title, { room: r.id })
           r.match = match.id
         }
@@ -217,9 +227,10 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
     return { rooms: true, match, value: r.id }
   }
 
+  check(identifier(p.match))
   const m = await store.get('matches', p.match),
     s = seat(m, o)
-  check(s, 'No access to this match')
+  check(s, 'Table unavailable')
   if (p.op === 'log') {
     check(p.branch === m.branch, 'The match was rewound. Reopen the log.')
     check(Number.isSafeInteger(p.revision) && p.revision >= 0 && p.revision <= m.revision)
@@ -236,7 +247,7 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
     check(typeof p.text === 'string')
     const text = p.text.trim()
     check(
-      text.length && text.length <= 500 && !/[\u0000-\u0008\u000B-\u001F\u007F]/.test(text),
+      text.length && plain(text, 500, true),
       'Enter a message of 1 to 500 characters',
     )
     const chat = (m.chat ??= [])
@@ -252,7 +263,9 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       !m.winner && p.revision === m.revision && p.branch === m.branch,
       'The board changed. Select the action again.',
     )
+    if (p.op === 'rewind' || (p.op === 'move' && p.key !== 'concede')) quota.revision(m.revision)
     if (p.op === 'move') {
+      check(plain(p.key, 128))
       // Don't interpret a selection from an open tab on the old build as
       // an install with no selection.
       check(p.trashIce === undefined, 'Refresh the game to use the updated install controls.')
@@ -289,6 +302,7 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
         for (const side of sides)
           seats[side] = { ...seats[side], deck: library[side === c.side ? c.deck : c.enemyDeck] }
       }
+      await quota.start(o)
       const match = await store.create(seats, m.title, {
         level: m.level,
         chapter: m.chapter,
@@ -306,6 +320,7 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
     check(room.match === m.id, 'Return to the lobby for the current match')
     if (!m.votes.includes(s)) m.votes.push(s)
     if (m.votes.length === 2) {
+      await quota.table([m.seats.corp.owner, m.seats.runner.owner])
       delete room.match
       for (const seat of Object.values(room.seats)) seat.ready = false
       await store.saveRoom(room)
@@ -315,106 +330,89 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
   }
   throw new Invalid('Unknown request')
 }
-const server = createServer((req, res) => {
-  const url = (req.url || '').split('?')[0]
-  // Both database connections are established before listen(). Losing
-  // either connection stops the process and releases the writer lock.
-  if (url === '/healthz') {
-    res.writeHead(200, { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain' }).end('ok')
-    return
-  }
-  if (url.startsWith('/api/')) {
-    void auth.http(req, res)
-    return
-  }
-  serveAsset(req, res, url)
-})
-const sockets = new WebSocketServer({ server, maxPayload: 65536 })
-sockets.on('connection', (ws, req) => {
-  const { origin, host: requested } = req.headers
-  if (
-    host === '127.0.0.1' &&
-    !['localhost', '127.0.0.1'].includes(requested?.split(':')[0] ?? '') &&
-    !(publicOrigin && requested === publicOrigin.host)
-  ) {
-    ws.close()
-    return
-  }
-  const sameOrigin = publicOrigin
-    ? origin === publicOrigin.origin
-    : origin === 'http://' + requested || origin === 'https://' + requested
-  if (origin && !sameOrigin) {
-    ws.close()
-    return
-  }
-  ws.on('error', () => ws.close())
-  ws.on('close', () =>
-    enqueue(async () => {
-      if (owners.delete(ws)) await roomsChanged()
-    }),
-  )
-  ws.on('message', (raw) =>
-    enqueue(async () => {
-      if (ws.readyState !== WebSocket.OPEN) return
-      let requestId: string | undefined
-      try {
-        const p = JSON.parse(raw.toString())
-        check(p && typeof p === 'object')
-        if (!owners.has(ws)) {
-          check(p.op === 'hello' && p.protocol === 1)
-          const player = await auth.hello(ws, req, p)
-          if (!player || ws.readyState !== WebSocket.OPEN) return
-          owners.set(ws, player.owner)
-          send(ws, { hello: version })
-          await roomsChanged()
-          return
-        }
-        const o = owners.get(ws)!
-        check(typeof p.op === 'string' && typeof p.id === 'string' && p.id.length <= 80)
-        requestId = p.id
-        if (['watch', 'replay', 'inspect', 'history', 'log'].includes(p.op)) {
-          const reply = await handle(o, p, auth.user(ws))
-          send(ws, { id: p.id, value: reply.value ?? null })
-          return
-        }
-        // Receipts are scoped to the seat and the exact wire request. The
-        // single writer and queue also serialize two tabs retrying a move.
-        const hash = createHash('sha256').update(raw.toString()).digest('hex')
-        const { rows } = await db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [
-          o,
-          p.id,
-        ])
-        if (rows[0]) {
-          check(rows[0].hash === hash, 'Request ID already used')
-          send(ws, JSON.parse(rows[0].result))
-          return
-        }
-        if (ws.readyState !== WebSocket.OPEN) return
-        const { reply, response } = await store.write(async () => {
-          const reply = await handle(o, p, auth.user(ws))
-          const response = { id: p.id, value: reply.value ?? null }
-          await db.query('INSERT INTO receipts VALUES ($1,$2,$3,$4)', [
-            o,
-            p.id,
-            hash,
-            JSON.stringify(response),
-          ])
-          return { reply, response }
-        }, ws)
-        if (reply.rooms) await roomsChanged()
-        if (reply.match) await publish(reply.match)
-        send(ws, response)
-      } catch (e) {
-        const invalid = e instanceof Invalid || e instanceof InvalidInstall
-        if (!invalid) report(e)
-        send(ws, {
-          id: requestId,
-          error: invalid ? e.message : 'Could not apply this decision. Reopen the saved board.',
-        })
+// Restrict dispatch before it touches PostgreSQL. Expensive actions share
+// a per-owner budget across sockets. Invalid input never goes in logs.
+const reads = new Set(['watch', 'replay', 'inspect', 'history', 'log'])
+const writes = new Set(['room', 'solo', 'join', 'leave', 'deck', 'ready', 'switch', 'chat', 'move',
+  'rewind', 'answer', 'share', 'rematch'])
+const requests = budget(120, 10)
+const refreshes = budget(12, 1)
+const costly = new Set(['solo', 'rematch', 'replay', 'rewind', 'history'])
+const lobbyChanges = new Set(['room', 'join', 'deck', 'ready', 'switch', 'leave', 'rematch'])
+
+async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
+  let requestId: string | undefined
+  try {
+    const p = JSON.parse(raw)
+    check(p && typeof p === 'object' && !Array.isArray(p))
+    if (!owners.has(ws)) {
+      check(p.op === 'hello' && p.protocol === 1)
+      const player = await auth.hello(ws, req, p)
+      if (!player || ws.readyState !== WebSocket.OPEN) return
+      if (publicOrigin && ([...owners.values()].filter(o => o === player.owner).length >= 8 ||
+          !refreshes(player.owner))) {
+        ws.close(1013, 'Too many connections')
+        return
       }
-    }),
-  )
+      owners.set(ws, player.owner)
+      send(ws, { hello: version })
+      await roomsChanged(ws)
+      return
+    }
+    const o = owners.get(ws)!
+    check(identifier(p.id))
+    requestId = p.id
+    check(reads.has(p.op) || writes.has(p.op), 'Unknown request')
+    check(!publicOrigin || requests(o, costly.has(p.op) ? 20 : 1), 'Too many requests. Please wait.')
+    if (reads.has(p.op)) {
+      const reply = await handle(o, p, auth.user(ws))
+      send(ws, { id: p.id, value: reply.value ?? null })
+      return
+    }
+    // Receipts are scoped to the authenticated seat and exact wire request.
+    const hash = createHash('sha256').update(raw).digest('hex')
+    const { rows } = await db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [o, p.id])
+    if (rows[0]) {
+      check(rows[0].hash === hash, 'Request ID already used')
+      send(ws, JSON.parse(rows[0].result))
+      return
+    }
+    if (ws.readyState !== WebSocket.OPEN) return
+    check(!publicOrigin || !lobbyChanges.has(p.op) || refreshes(o), 'Too many table changes. Please wait.')
+    await quota.write()
+    const { reply, response } = await store.write(async () => {
+      const reply = await handle(o, p, auth.user(ws))
+      const response = { id: p.id, value: reply.value ?? null }
+      await db.query('INSERT INTO receipts VALUES ($1,$2,$3,$4)', [o, p.id, hash, JSON.stringify(response)])
+      return { reply, response }
+    }, ws)
+    if (reply.rooms) await roomsChanged(undefined, reply.match?.room)
+    if (reply.match) await publish(reply.match)
+    send(ws, response)
+  } catch (e) {
+    if (!requestId) {
+      ws.close(1008, 'Invalid request')
+      return
+    }
+    const invalid = e instanceof Invalid || e instanceof InvalidInstall
+    if (!invalid) report(e)
+    send(ws, {
+      id: requestId,
+      error: invalid ? e.message : 'Could not apply this decision. Reopen the saved board.',
+    })
+  }
+}
+
+let refreshQueued = false
+listen(port, {
+  http: auth.http, enqueue, message,
+  authenticated: ws => owners.has(ws),
+  close(ws) {
+    if (!owners.delete(ws) || refreshQueued) return
+    refreshQueued = true
+    enqueue(async () => {
+      refreshQueued = false
+      await roomsChanged()
+    })
+  },
 })
-server.listen(port, host, () =>
-  console.log('Netrunner • http://' + host + ':' + (server.address() as { port: number }).port),
-)

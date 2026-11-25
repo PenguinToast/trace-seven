@@ -1,0 +1,177 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
+import { WebSocket, WebSocketServer } from 'ws'
+import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
+import { securityHeaders, serveAsset } from './files.ts'
+
+// Keep the accounting itself bounded. Expired buckets are at the front;
+// active clients keep their budget even if they reconnect or open more tabs.
+export function budget(burst: number, perSecond: number) {
+  const clients = new Map<string, { at: number; tokens: number }>()
+  return (key: string, cost = 1, now = performance.now()) => {
+    for (const [id, b] of clients) {
+      if (now - b.at < (1000 * burst) / perSecond) break
+      clients.delete(id)
+    }
+    const old = clients.get(key)
+    if (!old && clients.size >= 8192) return false
+    const tokens = old ? Math.min(burst, old.tokens + ((now - old.at) * perSecond) / 1000) : burst
+    if (tokens < cost) return false
+    clients.delete(key)
+    clients.set(key, { at: now, tokens: tokens - cost })
+    return true
+  }
+}
+
+const MiB = 1024 * 1024
+let sending = 0
+export function send(ws: WebSocket, value: unknown) {
+  if (ws.readyState !== WebSocket.OPEN) return
+  const raw = JSON.stringify(value)
+  const size = Buffer.byteLength(raw)
+  // One replay can be large. Don't retain more tapes for slow readers.
+  if (size + ws.bufferedAmount > 40 * MiB || size + sending > 72 * MiB) {
+    ws.terminate()
+    return
+  }
+  sending += size
+  ws.send(raw, () => {
+    sending -= size
+  })
+}
+
+type Handlers = {
+  http: (req: IncomingMessage, res: ServerResponse) => Promise<void>
+  enqueue: (fn: () => Promise<void>) => void
+  message: (ws: WebSocket, req: IncomingMessage, raw: string) => Promise<void>
+  close: (ws: WebSocket) => void
+  authenticated: (ws: WebSocket) => boolean
+}
+
+export function listen(port: number, handlers: Handlers) {
+  const assets = budget(600, 70)
+  const api = budget(60, 5)
+  const upgrades = budget(20, 1)
+  const messages = budget(publicOrigin ? 150 : 600, publicOrigin ? 30 : 200)
+  const addresses = new Map<string, number>()
+  let streams = 0
+  const server = createServer(
+    {
+      maxHeaderSize: 8192,
+      headersTimeout: 10000,
+      requestTimeout: 30000,
+      connectionsCheckingInterval: 5000,
+    },
+    (req, res) => {
+      securityHeaders(res, !!publicOrigin)
+      const origin = accountOrigin(req)
+      if (!origin || (req.headers.origin !== undefined && req.headers.origin !== origin)) {
+        res.writeHead(403, { Connection: 'close', 'Content-Type': 'application/json' })
+        res.end('{"error":"Invalid request origin."}')
+        return
+      }
+      const url = (req.url || '').split('?')[0]
+      const account = url.startsWith('/api/')
+      if (!(account ? api : assets)(clientAddress(req))) {
+        res.writeHead(429, { Connection: 'close', 'Retry-After': '1', 'Content-Type': 'application/json' })
+        res.end('{"error":"Too many requests. Please wait."}')
+        return
+      }
+      if (account) {
+        void handlers.http(req, res)
+      } else if (url === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
+        res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok')
+      } else if (streams >= 128) {
+        res.writeHead(503, { Connection: 'close', 'Retry-After': '1' }).end()
+      } else {
+        streams++
+        void serveAsset(req, res, url, origin).finally(() => {
+          streams--
+        })
+      }
+    },
+  )
+  server.maxConnections = 256
+  server.maxRequestsPerSocket = 500
+  server.timeout = 45000
+
+  const sockets = new WebSocketServer({
+    noServer: true,
+    perMessageDeflate: false,
+    maxPayload: 65536,
+    maxFragments: 128,
+    maxBufferedChunks: 1024,
+  })
+  server.on('upgrade', (req, socket, head) => {
+    const origin = accountOrigin(req)
+    if (req.url !== '/' || !origin || req.headers.origin !== origin) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      return
+    }
+    const address = clientAddress(req)
+    const count = addresses.get(address) ?? 0
+    const connecting = [...sockets.clients].filter((ws) => !handlers.authenticated(ws)).length
+    if (sockets.clients.size >= 96 || connecting >= 16 || count >= 16 || !upgrades(address)) {
+      socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      return
+    }
+    sockets.handleUpgrade(req, socket, head, (ws) => {
+      addresses.set(address, count + 1)
+      accept(ws, req, address)
+    })
+  })
+
+  let queued = 0
+  function accept(ws: WebSocket, req: IncomingMessage, address: string) {
+    let pending = 0
+    let alive = true
+    const hello = setTimeout(() => {
+      if (!handlers.authenticated(ws)) ws.terminate()
+    }, 10000)
+    const heartbeat = setInterval(() => {
+      if (!alive) return ws.terminate()
+      alive = false
+      ws.ping()
+    }, 30000)
+    ws.on('pong', () => {
+      if (!messages(address)) ws.terminate()
+      alive = true
+    })
+    ws.on('ping', () => {
+      if (!messages(address)) ws.terminate()
+    })
+    ws.on('error', () => ws.terminate())
+    ws.on('close', () => {
+      clearTimeout(hello)
+      clearInterval(heartbeat)
+      const remaining = addresses.get(address)! - 1
+      if (remaining) addresses.set(address, remaining)
+      else addresses.delete(address)
+      handlers.close(ws)
+    })
+    ws.on('message', (raw, binary) => {
+      if (ws.readyState !== WebSocket.OPEN) return
+      if (binary || pending >= 12 || queued >= 128 || !messages(address)) {
+        ws.close(1008, 'Invalid or excessive requests')
+        return
+      }
+      pending++
+      queued++
+      handlers.enqueue(async () => {
+        try {
+          if (ws.readyState === WebSocket.OPEN) await handlers.message(ws, req, raw.toString())
+        } finally {
+          pending--
+          queued--
+        }
+      })
+    })
+  }
+  server.listen(port, host, () =>
+    console.log(
+      'Netrunner • http://' +
+        (host === '::1' ? '[::1]' : host) +
+        ':' +
+        (server.address() as { port: number }).port,
+    ),
+  )
+}

@@ -11,7 +11,7 @@ import './account.css'
 const campaignKey = 'campaign.' + campaignId
 type Data = { custom?: Library; campaign?: Save }
 type Profile = { user: string; version: number; data: Data }
-type Session = Profile | { user: null }
+type Session = Profile | { user: null; requiresAccount?: boolean; registration?: boolean }
 type Result = Session & { code?: string }
 type Changes = { base: Profile; data: Data }
 export type SessionControl = {
@@ -90,7 +90,9 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
   }, [serial])
   return (
     <>
-      {session ? (
+      {session?.user === null && session.requiresAccount ? (
+        <AccountButton key={serial} account={{ session, accept, check }} online />
+      ) : session ? (
         <User.Provider key={serial} value={session.user}>
           {children({ session, accept, check })}
         </User.Provider>
@@ -336,26 +338,41 @@ const titles = {
   profile: 'Player profile',
 }
 type Form = keyof typeof titles
+function AccountPanel({
+  standalone,
+  close,
+  children,
+}: {
+  standalone: boolean
+  close: () => void
+  children: ReactNode
+}) {
+  if (standalone) return <main className="signInPage">{children}</main>
+  return <Modal close={close}>{children}</Modal>
+}
 export function AccountButton({
   account,
   profile,
   online,
 }: {
   account: SessionControl
-  profile: ReturnType<typeof useProfile>
+  profile?: ReturnType<typeof useProfile>
   online: boolean
 }) {
   const { session, accept } = account
   const { user } = session
-  const [form, show] = useState<Form>()
+  const standalone = user === null && !!session.requiresAccount
+  const registration = user === null && session.registration !== false
+  const [form, show] = useState<Form | undefined>(standalone ? 'login' : undefined)
   const [busy, send] = useState(false)
   const [error, report] = useState('')
-  const { dirty, conflicts } = profile
+  const dirty = profile?.dirty
+  const conflicts = profile?.conflicts ?? []
   const conflict = !!conflicts.length
-  const trouble = conflict || !!profile.error
+  const trouble = conflict || !!profile?.error
   const sync = conflict
     ? 'Review conflicting saves'
-    : profile.error
+    : profile?.error
     ? 'Sync failed'
     : !online
     ? 'Offline'
@@ -373,10 +390,11 @@ export function AccountButton({
     if (busy) return
     send(true)
     report('')
-    const token = op === 'register' ? guestToken() : undefined
-    const data = token
-      ? { custom: stored('custom', {}), campaign: stored(campaignKey, profile.save) }
-      : undefined
+    const token = op === 'register' && !standalone ? guestToken() : undefined
+    const data =
+      token && profile
+        ? { custom: stored('custom', {}), campaign: stored(campaignKey, profile.save) }
+        : undefined
     try {
       const result = await request<Result>(op, {
         user,
@@ -409,42 +427,49 @@ export function AccountButton({
   }
   const creating = form === 'register'
   const resetting = form === 'recover'
-  const decks = Object.keys(profile.custom).length
+  const decks = Object.keys(profile?.custom ?? {}).length
   // Never collect passwords over an unencrypted network connection.
-  if (location.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(location.hostname)) return null
+  if (location.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return null
   return (
     <>
-      <button
-        className={'bare accountButton' + (trouble ? ' problem' : '')}
-        aria-label={user ? 'Player profile' : 'Sign in'}
-        title={user ? user + ' · ' + sync : 'Playing as a guest · Sign in'}
-        onClick={() => choose(user ? 'profile' : 'login')}
-      >
-        <svg
-          aria-hidden="true"
-          width="21"
-          height="21"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.6"
+      {!standalone && (
+        <button
+          className={'bare accountButton' + (trouble ? ' problem' : '')}
+          aria-label={user ? 'Player profile' : 'Sign in'}
+          title={user ? user + ' · ' + sync : 'Playing as a guest · Sign in'}
+          onClick={() => choose(user ? 'profile' : 'login')}
         >
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 21c0-10 16-10 16 0" />
-        </svg>
-        <span>{user || 'Sign in'}</span>
-        {(trouble || dirty) && <b aria-label={sync}>{trouble ? '!' : '·'}</b>}
-      </button>
+          <svg
+            aria-hidden="true"
+            width="21"
+            height="21"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          >
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21c0-10 16-10 16 0" />
+          </svg>
+          <span>{user || 'Sign in'}</span>
+          {(trouble || dirty) && <b aria-label={sync}>{trouble ? '!' : '·'}</b>}
+        </button>
+      )}
       {form && (
-        <Modal
+        <AccountPanel
+          standalone={standalone}
           close={() => {
             if (!busy) choose()
           }}
         >
           <div className="accountPanel">
-            <small>{user || 'Playing as a guest'}</small>
+            {standalone ? (
+              <small className="signInBrand"><Mark /> Netrunner</small>
+            ) : (
+              <small>{user || 'Playing as a guest'}</small>
+            )}
             <h2>{titles[form]}</h2>
-            {form === 'profile' ? (
+            {form === 'profile' && profile ? (
               <>
                 <p role="status">
                   {sync} · {decks} saved {decks === 1 ? 'deck' : 'decks'} · {storyPlace(profile.save)}
@@ -491,17 +516,20 @@ export function AccountButton({
               <>
                 {form === 'login' && (
                   <p>
-                    Resume your matches, decks and story on this server. This browser’s guest saves stay
-                    separate.
+                    {!standalone
+                      ? 'Resume your matches, decks and story on this server. This browser’s guest saves stay separate.'
+                      : registration
+                      ? 'Sign in to play on this server.'
+                      : 'This server is open to existing accounts only.'}
                   </p>
                 )}
                 {creating && (
                   <p>
-                    Your guest matches, saved decks and story move to this account. Your username is visible
-                    in multiplayer.
+                    {!standalone && 'Your guest matches, saved decks and story move to this account. '}
+                    Your username is visible in multiplayer.
                   </p>
                 )}
-                {form === 'password' && <p>Other devices will be signed out.</p>}
+                {form === 'password' && <p>Other devices will be signed out. You’ll get a new recovery key.</p>}
                 {form === 'code' && <p>The new key replaces your old one immediately.</p>}
                 {form === 'logout' && (
                   <p>Some changes haven’t synced. Sign back in on this tab to resume syncing.</p>
@@ -540,6 +568,7 @@ export function AccountButton({
                       Recovery key
                       <input
                         name="code"
+                        type="password"
                         autoComplete="off"
                         required
                         spellCheck={false}
@@ -561,11 +590,10 @@ export function AccountButton({
                         autoComplete="new-password"
                         aria-label={creating ? 'Password' : 'New password'}
                         name={creating ? 'password' : 'newPassword'}
-                        minLength={12}
-                        maxLength={128}
+                        minLength={15}
                         required
                       />
-                      <span>12–128 characters.</span>
+                      <span>Use a unique passphrase of 15–128 characters.</span>
                     </label>
                   )}
                   <button className="primary" disabled={busy}>
@@ -574,9 +602,11 @@ export function AccountButton({
                 </form>
                 {form === 'login' ? (
                   <>
-                    <button disabled={busy} onClick={() => choose('register')}>
-                      Create account
-                    </button>
+                    {registration && (
+                      <button disabled={busy} onClick={() => choose('register')}>
+                        Create account
+                      </button>
+                    )}
                     <button className="bare" disabled={busy} onClick={() => choose('recover')}>
                       Forgot password?
                     </button>
@@ -590,7 +620,7 @@ export function AccountButton({
             )}
             {error && <p role="alert">{error}</p>}
           </div>
-        </Modal>
+        </AccountPanel>
       )}
     </>
   )

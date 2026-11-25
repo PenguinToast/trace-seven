@@ -19,7 +19,9 @@ export function Lobby({
 }) {
   const [nickname, setName] = useStored('nickname', 'Guest')
   const name = conn.user || nickname
-  const [target, open] = useState(new URLSearchParams(location.search).get('invite') || tab.get('room') || '')
+  const [target, open] = useState(() =>
+    new URLSearchParams(location.hash.slice(1)).get('invite') ||
+    new URLSearchParams(location.search).get('invite') || tab.get('room') || '')
   const [privateRoom, setRoom] = useState<RoomInfo>()
   const [code, setCode] = useState(''),
     [creating, setCreate] = useState(false)
@@ -34,7 +36,7 @@ export function Lobby({
   }, [conn.online, target, !!r])
   useEffect(() => {
     if (r?.side) {
-      if (location.search) history.replaceState(null, '', '/')
+      if (location.search || location.hash) history.replaceState(null, '', '/')
       tab.set('room', r.match ? '' : target)
       if (r.match) watch(r.match)
     }
@@ -79,7 +81,8 @@ export function Lobby({
             <button
               onClick={async () => {
                 if (navigator.clipboard)
-                  await navigator.clipboard.writeText(location.origin + '/?invite=' + r.id)
+                  // The fragment stays out of HTTP requests and proxy logs.
+                  await navigator.clipboard.writeText(location.origin + '/#invite=' + r.id)
                 setCopied(true)
               }}
             >

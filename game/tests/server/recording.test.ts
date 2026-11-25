@@ -2,13 +2,77 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { decks } from '../../catalog.ts'
+import { Match as Game } from '../../engine.ts'
 import type { Frame } from '../../types.ts'
+import { brief, seatView, snapshot, type Match } from '../../server/model.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
-import { decode, encode } from '../../server/recording.ts'
+import { deal, decode, encode } from '../../server/recording.ts'
 import { localServer, session, testDB } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
+
+test('central access reveals a title without a trackable handle or its draw position', () => {
+  for (const server of ['hq', 'rd']) {
+    const g = new Game('central access', decks['starter-corp'], decks['starter-runner'])
+    const act = (kind: string, target?: string) => {
+      const v = seatView(g.frame(), g.actingSeat)
+      const a = v.actions.find((a) => a.kind === kind && (!target || a.server === target))
+      assert.ok(a)
+      g.apply(v.side, a.key)
+    }
+    for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn']) act(kind)
+    if (g.actingSeat === 'corp') act('select')
+    act('run', server)
+    act('continue')
+    const frame = g.frame()
+    const v = seatView(frame, 'runner')
+    assert.equal(v.phase, 'access')
+    assert.ok(v.focus?.id)
+    assert.equal(v.focus.id, frame.runner.focus?.id)
+    assert.ok(!JSON.stringify(v).includes(frame.runner.focus!.uid))
+    if (server === 'hq') {
+      assert.equal(v.focus.uid, v.corp.hand[0].uid)
+      assert.ok(v.corp.hand.slice(1).every((f) => !f.id))
+      frame.runner.corp.hand.reverse()
+      assert.deepEqual(seatView(frame, 'runner'), v)
+    } else {
+      assert.ok(v.corp.hand.every((f) => !f.id))
+      assert.equal(seatView(frame, 'corp').focus, undefined)
+    }
+    g.apply('runner', v.actions[0].key)
+    assert.ok(seatView(g.frame(), 'runner').corp.hand.every((f) => !f.id))
+  }
+})
+
+test('recorded seats keep their own decisions private until each side shares', () => {
+  const seat = (owner: string) => ({ owner, name: owner, ready: true, deck: decks['starter-' + owner] })
+  const m: Match = {
+    id: 'm', room: 'r', title: 'Table', at: 0, revision: 1, branch: 0, head: 0,
+    seats: { corp: seat('corp'), runner: seat('runner') },
+    shares: [], votes: [], version: 'test', memory: {}, seed: 'private',
+    rewind: {
+      by: 'corp', proposal: 'request', to: 0,
+      point: { rev: 0, turn: 1, phase: 'action', side: 'corp', label: 'Install ice', event: 'Private log entry' },
+    },
+  }
+  const frame = deal(m).frame()
+  const head = { rev: 0, parent: -1, frame }
+  assert.equal(snapshot(m, 'corp', head).rewind?.point.label, 'Install ice')
+  const runner = snapshot(m, 'runner', head)
+  assert.equal(runner.rewind?.point.label, 'Corp decision')
+  assert.equal(runner.rewind?.point.event, undefined)
+  assert.equal(runner.view.corp.deckOrder, undefined)
+  assert.equal(runner.view.actions.length, 0)
+  // An imported or mislabeled frame must never yield a privileged view.
+  assert.throws(() => snapshot(m, 'corp', { ...head, frame: { ...frame, corp: frame.omni! } }))
+  assert.throws(() => snapshot(m, 'runner', { ...head, frame: { ...frame, runner: frame.corp } }))
+  m.winner = 'corp'
+  m.shares = ['corp', 'corp']
+  assert.equal(brief(m, 'corp').shared, false)
+  m.shares = ['corp', 'runner']
+  assert.equal(brief(m, 'runner').shared, true)
+})
 
 test('a resumed Corp can layer ice, rewind and replace it without exposing either private choice', async (t) => {
   const { url } = await testDB(t)

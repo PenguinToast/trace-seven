@@ -42,7 +42,7 @@ function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account.check)
   const profile = useProfile(account, conn)
   const { custom, put, save, update } = profile
-  const [page, go] = useState(location.search ? 'lobby' : tab.get('page') || 'home')
+  const [page, go] = useState(location.search || location.hash.startsWith('#invite=') ? 'lobby' : tab.get('page') || 'home')
   const [match, m] = useState(tab.get('match') || '')
   const [deck, pick] = useState('')
   const [popup, open] = useState('')

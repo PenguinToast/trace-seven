@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { test, type TestContext } from 'node:test'
+import { cards } from '../../catalog.ts'
+import { securityHeaders, serveAsset } from '../../server/files.ts'
+import { script } from '../../story/recordedLines.ts'
+import { fullArt } from '../../ui/cards/cardArt.ts'
+
+async function host(t: TestContext) {
+  const server = createServer((req, res) => {
+    securityHeaders(res, true)
+    void serveAsset(req, res, req.url!, 'https://table.example')
+  })
+  await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
+  t.after(() => server.close())
+  const port = (server.address() as AddressInfo).port
+  return (path: string, init?: RequestInit) => fetch('http://127.0.0.1:' + port + path, init)
+}
+
+test('Only game assets are exposed, and only the game page can run scripts', async t => {
+  const get = await host(t)
+  for (const path of ['/voice-auditions.html', '/voice/preview.mp3', '/game.js.map']) {
+    const r = await get(path)
+    assert.equal(r.status, 404)
+    assert.equal(r.headers.get('cache-control'), 'no-store')
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
+    assert.match(r.headers.get('content-security-policy')!, /default-src 'none'/)
+  }
+  assert.equal((await get('/', { method: 'POST' })).status, 405)
+  for (const path of ['/', '/index.html', '/rules']) {
+    const r = await get(path, { method: 'HEAD' })
+    assert.equal(r.status, 200)
+    const csp = r.headers.get('content-security-policy')!
+    assert.match(csp, /frame-ancestors 'none'/)
+    assert.equal(r.headers.get('cross-origin-resource-policy'), 'same-origin')
+    if (path === '/rules') {
+      assert.match(csp, /default-src 'none'/)
+      assert.doesNotMatch(csp, /script-src/)
+    } else {
+      assert.match(csp, /script-src 'self'/)
+      assert.match(csp, /connect-src 'self' wss:\/\/table\.example/)
+      assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/)
+    }
+  }
+})
+
+test('Mutable files revalidate, while catalog image hashes cache across games', async t => {
+  const get = await host(t)
+  const f = Object.values(cards)[0]
+  for (const path of ['/', f.art, fullArt(f.art)]) {
+    const first = await get(path, { method: 'HEAD' })
+    assert.equal(first.status, 200)
+    const cached = await get(path, { headers: { 'If-None-Match': first.headers.get('etag')! } })
+    assert.equal(cached.status, 304)
+    assert.match(cached.headers.get('cache-control')!, path === '/' ? /no-cache/ : /immutable/)
+    assert.equal(cached.headers.get('content-security-policy'), first.headers.get('content-security-policy'))
+  }
+})
+
+test('Campaign audio supports byte probes, suffix ranges and full playback', async t => {
+  const get = await host(t)
+  const clip = '/voice/' + script.keys().next().value + '.mp3'
+  const whole = await get(clip)
+  assert.equal(whole.status, 200)
+  assert.equal(whole.headers.get('content-type'), 'audio/mpeg')
+  const bytes = Buffer.from(await whole.arrayBuffer())
+  for (const [range, offset] of [['0-1', 0], ['-2', bytes.length - 2]] as const) {
+    const part = await get(clip, { headers: { Range: 'bytes=' + range } })
+    assert.equal(part.status, 206)
+    assert.equal(part.headers.get('content-range'), `bytes ${offset}-${offset + 1}/${bytes.length}`)
+    assert.deepEqual(Buffer.from(await part.arrayBuffer()), bytes.subarray(offset, offset + 2))
+  }
+  const outside = await get(clip, { headers: { Range: `bytes=${bytes.length}-` } })
+  assert.equal(outside.status, 416)
+  assert.equal(outside.headers.get('cache-control'), 'no-store')
+})
