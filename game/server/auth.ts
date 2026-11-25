@@ -6,6 +6,7 @@ import { cards, formats } from '../catalog.ts'
 import { chapterCount } from '../story/index.ts'
 import { minPasswordLength, maxPasswordLength } from '../protocol.ts'
 import { accountSchema } from './schema.ts'
+import { verifiedEmail } from './accessIdentity.ts'
 import { accountOrigin, clientAddress, publicOrigin } from './network.ts'
 import { budget, send } from './transport.ts'
 import { limits } from './limits.ts'
@@ -25,18 +26,26 @@ const object = (x: unknown): x is Record<string, any> => !!x && typeof x === 'ob
 const sessionSecs = 14 * 86400
 const sessionLimit = 8
 const registration = !publicOrigin || process.env.PUBLIC_REGISTRATION === '1'
+const emailSignupOrigin = process.env.CLOUDFLARE_ACCESS_ORIGIN || undefined
+if (emailSignupOrigin) {
+  const url = new URL(emailSignupOrigin)
+  if (url.protocol !== 'https:' || url.origin !== emailSignupOrigin)
+    throw Error('CLOUDFLARE_ACCESS_ORIGIN must be a canonical HTTPS origin without a trailing slash.')
+}
 const signedOut = publicOrigin ? { user: null, requiresAccount: true, registration } : { user: null }
 const cookie = publicOrigin ? '__Host-netrunner' : 'netrunner'
-// Local cookies must not authenticate on a later public deployment.
-const sessionId = (value: string) => digest(publicOrigin ? publicOrigin + '\0' + value : value)
-function credential(req: IncomingMessage) {
+// A session issued through Access also requires the same verified identity on
+// HTTP and WebSocket requests. Existing local and tailnet tokens retain their format.
+const sessionId = (value: string, email?: string) =>
+  digest((publicOrigin ? publicOrigin + '\0' : '') + (email ? email + '\0' : '') + value)
+function credential(req: IncomingMessage, email?: string) {
   const parts = req.headers.cookie
     ?.split(';')
     .map((x) => x.trim())
     .filter((x) => x.startsWith(cookie + '='))
   if (parts?.length !== 1) return
   const value = parts[0].slice(cookie.length + 1)
-  if (/^[\w-]{43}$/.test(value)) return sessionId(value)
+  if (/^[\w-]{43}$/.test(value)) return sessionId(value, email)
 }
 function setSession(res: ServerResponse, value: string) {
   res.setHeader(
@@ -94,6 +103,15 @@ function username(value: unknown) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(value))
     throw new Invalid(400, 'Use 3–24 letters, numbers or underscores for your username.')
   return value.toLowerCase()
+}
+
+async function gatewayEmail(req: IncomingMessage) {
+  if (!publicOrigin) return undefined
+  try {
+    return await verifiedEmail(req)
+  } catch {
+    throw new Invalid(401, 'Your gateway sign-in could not be verified. Sign in again.')
+  }
 }
 
 async function body(req: IncomingMessage, save: boolean) {
@@ -174,20 +192,35 @@ type Player = { owner: string; user: string | null; session?: string }
 type Account = {
   owner: string
   username: string
-  password: string
+  password: string | null
+  email: string | null
   recovery: string
   profile: string
   version: number
 }
-function present(account: Account) {
-  return { user: account.username, data: JSON.parse(account.profile), version: account.version }
+function present(account: Account, identity?: string) {
+  return {
+    user: account.username, data: JSON.parse(account.profile), version: account.version,
+    ...(account.email && { email: account.email, hasPassword: !!account.password }),
+    ...(identity && { verifiedEmail: identity }),
+  }
 }
 
 export async function accounts(game: pg.Client) {
   const initialized = publicOrigin && (await game.query(
-    "SELECT to_regclass('accounts') IS NOT NULL AND to_regclass('sessions') IS NOT NULL AS initialized",
+    `SELECT to_regclass('sessions') IS NOT NULL AND EXISTS (
+       SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('accounts') AND attname='email' AND NOT attisdropped
+     ) AS initialized`,
   )).rows[0].initialized
-  if (!initialized) await game.query(accountSchema)
+  if (!initialized) {
+    try {
+      await game.query(accountSchema)
+    } catch (error) {
+      if ((error as pg.DatabaseError).code === '42501')
+        throw Error('Run server/initDatabase.ts as the database owner to initialize or upgrade the account schema.')
+      throw error
+    }
+  }
   await game.query('DELETE FROM sessions WHERE expires <= now()')
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   db.on('error', () => {
@@ -220,17 +253,23 @@ export async function accounts(game: pg.Client) {
     )
     return result.rows[0]
   }
-  function hello(ws: WebSocket, req: IncomingMessage, p: Record<string, unknown>) {
+  async function hello(ws: WebSocket, req: IncomingMessage, p: Record<string, unknown>) {
+    const reject = (auth: 'claimed' | 'changed', error: string) => {
+      send(ws, { auth, error })
+      ws.close(4001, 'Session changed')
+      return undefined
+    }
+    const origin = accountOrigin(req)
+    if (!origin || req.headers.origin !== origin)
+      return reject('changed', 'Invalid account connection.')
+    let identity
+    try {
+      identity = await gatewayEmail(req)
+    } catch {
+      return reject('changed', 'Your gateway sign-in could not be verified.')
+    }
     return ordered(async () => {
-      const reject = (auth: 'claimed' | 'changed', error: string) => {
-        send(ws, { auth, error })
-        ws.close(4001, 'Session changed')
-        return undefined
-      }
-      const session = credential(req)
-      const origin = accountOrigin(req)
-      if (!origin || req.headers.origin !== origin)
-        return reject('changed', 'Invalid account connection.')
+      const session = credential(req, identity)
       const signed = await active(session, false)
       if (!signed && publicOrigin) return reject('changed', 'Sign in to play on this server.')
       if ((signed?.username ?? null) !== (p.user ?? null))
@@ -279,30 +318,45 @@ export async function accounts(game: pg.Client) {
   }
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = req.url!.split('?')[0]
-    const session = credential(req)
     const host = accountOrigin(req)
     const site = req.headers['sec-fetch-site']
     if (!host || (req.headers.origin && req.headers.origin !== host) ||
         (site && site !== 'none' && site !== 'same-origin'))
       throw new Invalid(403, 'Use the same origin to access your account.')
+    const identity = await gatewayEmail(req)
+    const session = credential(req, identity)
+    async function signedOutState() {
+      if (!identity) return publicOrigin && emailSignupOrigin ? { ...signedOut, emailSignupOrigin } : signedOut
+      const linked = await db.query('SELECT 1 FROM accounts WHERE email=$1', [identity])
+      return { ...signedOut, verifiedEmail: identity, emailRegistered: !!linked.rowCount }
+    }
     if (url === '/api/account' && req.method === 'GET') {
-      const signed = await ordered(() => active(session))
-      return signed ? present(signed) : signedOut
+      return ordered(async () => {
+        const signed = await active(session)
+        return signed ? present(signed, identity) : signedOutState()
+      })
     }
     if (
       req.method !== 'POST' ||
-      !['register', 'login', 'password', 'logout', 'profile', 'code', 'recover'].some(
+      !['register', 'login', 'email', 'link-email', 'password', 'logout', 'profile', 'code', 'recover'].some(
         (op) => url === '/api/' + op,
       )
     )
       throw new Invalid(404, 'Unknown operation.')
     if (req.headers.origin !== host)
       throw new Invalid(403, 'Accounts require a local connection or the configured HTTPS origin.')
-    const register = url === '/api/register'
-    if (register && !registration) throw new Invalid(403, 'Account creation is closed on this server.')
-    if (!session && ['/api/profile', '/api/logout', '/api/password', '/api/code'].includes(url))
+    const emailSignIn = url === '/api/email'
+    const link = url === '/api/link-email'
+    if ((emailSignIn || link) && !identity) throw new Invalid(401, 'Sign in through the email gateway first.')
+    if (!session && ['/api/profile', '/api/logout', '/api/password', '/api/code', '/api/link-email'].includes(url))
       throw new Invalid(401, 'Your session changed. Sign in again.')
-    const p = await body(req, url === '/api/profile' || (register && !publicOrigin))
+    const p = await body(req, url === '/api/profile' || (url === '/api/register' && !publicOrigin))
+    const register = url === '/api/register' || (emailSignIn && p.username !== undefined)
+    if (register && !registration) throw new Invalid(403, 'Account creation is closed on this server.')
+    if (register && p.email !== undefined && p.email !== '') {
+      if (!identity || typeof p.email !== 'string' || p.email.trim().toLowerCase() !== identity)
+        throw new Invalid(403, 'Sign in through the email gateway with this address before registering it.')
+    }
     async function requireAccount() {
       const signed = await active(session)
       if (!signed || signed.username !== p.user)
@@ -314,7 +368,7 @@ export async function accounts(game: pg.Client) {
         const signed = await requireAccount()
         if (p.version !== signed.version) {
           res.statusCode = 409
-          return { error: 'Your save changed on another device.', ...present(signed) }
+          return { error: 'Your save changed on another device.', ...present(signed, identity) }
         }
         const data = profile(p.data)
         if (data === signed.profile) return { version: signed.version }
@@ -337,60 +391,78 @@ export async function accounts(game: pg.Client) {
         await db.query('DELETE FROM sessions WHERE token=$1', [session])
         revoke((player) => player.session === session)
         setSession(res, '')
-        return signedOut
+        return signedOutState()
       })
     const reset = url === '/api/recover'
     const change = url === '/api/password'
     const renew = url === '/api/code'
-    const name = username(change || renew ? p.user : p.username)
+    const name = emailSignIn && !register ? identity! : username(change || renew || link ? p.user : p.username)
     const address = clientAddress(req)
     limit('ip:' + address, 60)
     if (register && publicOrigin) limit('register:' + address, 5)
+    if (emailSignIn && !register && session) {
+      const signed = await ordered(() => active(session))
+      if (signed && signed.email === identity) return present(signed, identity)
+    }
     const lookup = async (full = false) => {
-      if (change || renew) return requireAccount()
+      if (change || renew || link) return requireAccount()
       if (await active(session, false)) throw new Invalid(409, 'Sign out before switching accounts.')
       if (register) await registrationRoom()
-      const fields = full ? '*' : 'password,recovery'
-      return (await db.query<Account>('SELECT ' + fields + ' FROM accounts WHERE username=$1', [name])).rows[0]
+      const fields = full ? '*' : 'email,password,recovery'
+      const column = emailSignIn && !register ? 'email' : 'username'
+      return (await db.query<Account>(`SELECT ${fields} FROM accounts WHERE ${column}=$1`, [name])).rows[0]
     }
     const old = await ordered(lookup)
     // Distributed guesses share a name budget. Exhausting the login budget
     // does not block recovery or password changes from a signed-in session.
-    const attempt = (reset ? 'recovery:' : change || renew ? 'settings:' : 'login:') + name
+    const attempt = (reset ? 'recovery:' : change || renew || link ? 'settings:' : 'login:') + name
     if (!register) limit(attempt, 12)
     const denied = new Invalid(
       401,
       reset ? 'Username or recovery key is incorrect.' : 'Username or password is incorrect.',
     )
     if (register) {
-      if (!publicOrigin && !tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
+      if (!publicOrigin && !emailSignIn && !tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
       if (old) throw new Invalid(409, 'That username is taken.')
     } else if (reset) {
       if (!old || typeof p.code !== 'string' || !equal(digest(p.code.trim()), old.recovery)) throw denied
-    } else {
+    } else if (emailSignIn) {
+      if (!old) throw new Invalid(404, 'Choose a display name to create your account.')
+    } else if (!((change || renew) && identity && old?.email === identity)) {
       if (typeof p.password !== 'string' || p.password.length > 1024) throw denied
-      const [version, salt] = old?.password.split('.') ?? ['s2']
+      const [version, salt] = old?.password?.split('.') ?? ['s2']
       // Legacy passwords were hashed byte for byte. Never normalize them.
       const pass = version === 's1' ? p.password : p.password.normalize('NFC')
       if (!pass.length || (version !== 's1' && /[\uD800-\uDFFF]/u.test(pass))) throw denied
       const hash = await derive(pass, salt, version)
-      if (!old || !equal(hash, old.password)) throw denied
+      if (!old?.password || !equal(hash, old.password)) throw denied
     }
+    if (link && old.email && old.email !== identity) throw new Invalid(409, 'This account already has a verified email.')
     const data = register ? profile(p.data ?? {}) : undefined
     const password =
-      register || reset || change ? await derive(newPassword(register ? p.password : p.newPassword, name)) : undefined
+      (register && !emailSignIn) || reset || change ? await derive(newPassword(register ? p.password : p.newPassword, name)) : null
     const code = register || reset || change || renew ? secret() : undefined
     return ordered(async () => {
       // A second request may have changed the password or consumed the
       // recovery key while the password hash was being computed.
       let account = await lookup(true)
-      if (!register && (!account || account.password !== old.password || account.recovery !== old.recovery))
+      if (!register && (!account || account.password !== old.password || account.recovery !== old.recovery || account.email !== old.email))
         throw denied
+      if (link) {
+        try {
+          account = (await db.query<Account>('UPDATE accounts SET email=$1 WHERE owner=$2 RETURNING *', [identity, account.owner])).rows[0]
+        } catch (error) {
+          if ((error as pg.DatabaseError).code === '23505') throw new Invalid(409, 'This email is already linked to another account.')
+          throw error
+        }
+        attempts.delete(attempt)
+        return present(account, identity)
+      }
       if (renew) {
         await db.query('UPDATE accounts SET recovery=$1 WHERE owner=$2', [digest(code!), account.owner])
         attempts.delete(attempt)
         attempts.delete('recovery:' + name)
-        return { ...present(account), code }
+        return { ...present(account, identity), code }
       }
       const token = secret()
       const retired = new Set<string>()
@@ -399,11 +471,11 @@ export async function accounts(game: pg.Client) {
         if (register) {
           const created = await db.query<Account>(
             `
-            INSERT INTO accounts(owner,username,password,recovery,profile) VALUES($1,$2,$3,$4,$5)
+            INSERT INTO accounts(owner,username,password,recovery,profile,email) VALUES($1,$2,$3,$4,$5,$6)
             ON CONFLICT DO NOTHING RETURNING *`,
-            [digest(publicOrigin ? secret() : p.token), name, password, digest(code!), data],
+            [digest(publicOrigin || emailSignIn ? secret() : p.token), name, password, digest(code!), data, identity ?? null],
           )
-          if (!created.rowCount) throw new Invalid(409, 'Username or guest seat already claimed.')
+          if (!created.rowCount) throw new Invalid(409, identity ? 'Email or display name already in use.' : 'Username or guest seat already claimed.')
           account = created.rows[0]
         }
         if (change || reset) {
@@ -413,6 +485,7 @@ export async function accounts(game: pg.Client) {
             account.owner,
           ])
           await db.query('DELETE FROM sessions WHERE owner=$1', [account.owner])
+          account.password = password
         }
         await db.query('DELETE FROM sessions WHERE expires<=now()')
         if (!register && !change && !reset) {
@@ -425,7 +498,7 @@ export async function accounts(game: pg.Client) {
           for (const row of result.rows) retired.add(row.token)
         }
         await db.query("INSERT INTO sessions VALUES($1,$2,now()+$3*interval '1 second')", [
-          sessionId(token),
+          sessionId(token, identity),
           account.owner,
           sessionSecs,
         ])
@@ -443,7 +516,7 @@ export async function accounts(game: pg.Client) {
         attempts.delete('settings:' + name)
       }
       setSession(res, token)
-      return { ...present(account), code }
+      return { ...present(account, identity), code: emailSignIn ? undefined : code }
     })
   }
   let pending = 0

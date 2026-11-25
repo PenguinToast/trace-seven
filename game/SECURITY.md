@@ -30,6 +30,12 @@ Public mode refuses root on Unix and PostgreSQL roles with selected administrati
 
 ## Player and service limits
 
+The production Google gateway forwards the Cloudflare Access application assertion to the game through its dedicated connector. The game checks the RS256 signature, signing key ID, issuer, app audience, expiry and user claims before using the verified email. Configure `CLOUDFLARE_ACCESS_ISSUER` and `CLOUDFLARE_ACCESS_AUDIENCE` together. `CLOUDFLARE_ACCESS_JWKS_URL` can point to the private signing-key relay when the game pod has restricted egress. Keep the relay endpoint and its response under infrastructure control. The ordinary tailnet route strips identity headers and continues to support password sign-in. [Cloudflare application token format](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/)
+
+Each verified email belongs to one player across Google and password signup. Email-and-password signup binds the address verified by the gateway. A player can set or reset their password from a signed-in session when the gateway verifies the email linked to that player. Linking a preexisting password account requires its current password.
+
+Set `CLOUDFLARE_ACCESS_ORIGIN` to the public gateway's canonical HTTPS origin to offer email-and-password signup on the private game. The browser completes email verification at that origin before collecting the new password.
+
 Account creation, password changes and recovery accept passwords of 8–128 Unicode characters after NFC normalization. The server also checks for common passwords and predictable patterns.
 
 - Public login cookies are secure, HTTP-only, same-site and bound to the configured origin. Sessions last 14 days. A ninth login retires the oldest session. Changing a password or using recovery revokes other sessions and issues a new recovery key. Keep the key offline. Older passwords still work. Use unique passphrases, including on older accounts.

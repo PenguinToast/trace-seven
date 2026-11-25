@@ -11,7 +11,10 @@ import './account.css'
 const campaignKey = 'campaign.' + campaignId
 type Data = { custom?: Library; campaign?: Save }
 type Profile = { user: string; version: number; data: Data }
-type Session = Profile | { user: null; requiresAccount?: boolean; registration?: boolean }
+type Session = (
+  | (Profile & { email?: string; hasPassword?: boolean })
+  | { user: null; requiresAccount?: boolean; registration?: boolean; emailRegistered?: boolean; emailSignupOrigin?: string }
+) & { verifiedEmail?: string }
 type Result = Session & { code?: string }
 type Changes = { base: Profile; data: Data }
 export type SessionControl = {
@@ -34,6 +37,10 @@ async function request<T>(op: string, body?: object): Promise<T> {
   return result
 }
 
+function passwordSignupRequested() {
+  return new URLSearchParams(location.search).get('signup') === 'password'
+}
+
 // Remount the whole table, including its socket and pending commands, whenever
 // the cookie changes. Never put the session cookie or recovery code in storage.
 export function Accounts({ children }: { children: (control: SessionControl) => ReactNode }) {
@@ -45,6 +52,11 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     next((i) => i + 1)
   }
   function activate(value: Session) {
+    if (value.user && passwordSignupRequested()) {
+      const url = new URL(location.href)
+      url.searchParams.delete('signup')
+      history.replaceState(history.state, '', url)
+    }
     setSecret((old) => (old?.user === value.user ? old : undefined))
     if ((tab.get('player') || '') !== (value.user || '')) {
       for (const key of ['page', 'match', 'room']) tab.set(key, null)
@@ -76,7 +88,18 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     if (session) return
     let alive = true
     request<Session>('account').then(
-      (value) => {
+      async (value) => {
+        if (!alive) return
+        if (value.user === null && value.verifiedEmail && value.emailRegistered && !passwordSignupRequested() &&
+            local.get('emailSignedOut') !== value.verifiedEmail) {
+          try {
+            const signed = await request<Session>('email', {})
+            if (alive) activate(signed)
+            return
+          } catch {
+            // Keep the explicit sign-in button available for a retry.
+          }
+        }
         if (alive) activate(value)
       },
       () =>
@@ -330,6 +353,8 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
 
 const titles = {
   login: 'Sign in',
+  email: 'Continue',
+  'link-email': 'Link email',
   register: 'Create account',
   recover: 'Reset password',
   password: 'Change password',
@@ -363,7 +388,16 @@ export function AccountButton({
   const { user } = session
   const standalone = user === null && !!session.requiresAccount
   const registration = user === null && session.registration !== false
-  const [form, show] = useState<Form | undefined>(standalone ? 'login' : undefined)
+  const verifiedEmail = session.verifiedEmail
+  const emailRegistered = user === null && !!session.emailRegistered
+  const emailEntry = !!verifiedEmail && (emailRegistered || registration)
+  const emailSignupOrigin = user === null && registration ? session.emailSignupOrigin : undefined
+  const requestedSignup = !!verifiedEmail && passwordSignupRequested()
+  const [form, show] = useState<Form | undefined>(() => {
+    if (!standalone) return
+    if (requestedSignup && registration && !emailRegistered) return 'register'
+    return emailEntry ? 'email' : 'login'
+  })
   const [busy, send] = useState(false)
   const [error, report] = useState('')
   const dirty = profile?.dirty
@@ -402,6 +436,8 @@ export function AccountButton({
         data,
         ...Object.fromEntries(fields?.entries() || []),
       })
+      if (op === 'logout' && verifiedEmail) local.set('emailSignedOut', verifiedEmail)
+      else if (result.user) local.set('emailSignedOut', null)
       let retainedDraft = false
       try {
         if (op === 'register' && result.user && data) {
@@ -427,6 +463,16 @@ export function AccountButton({
   }
   const creating = form === 'register'
   const resetting = form === 'recover'
+  const emailSignIn = form === 'email'
+  const choosingName = emailSignIn && !emailRegistered
+  const displayName = choosingName || (creating && !!verifiedEmail)
+  const emailProof = user !== null && !!session.email && session.email === verifiedEmail
+  const hasPassword = user !== null && session.hasPassword !== false
+  const passwordAction = hasPassword ? (emailProof ? 'Reset password' : titles.password) : 'Set password'
+  const currentPasswordRequired = form === 'login' || form === 'link-email' ||
+    ((form === 'password' || form === 'code') && !emailProof)
+  const action = form === 'password' ? passwordAction : choosingName ? 'Create account' : form && titles[form]
+  const title = emailSignIn ? (choosingName ? 'Choose your display name' : 'Sign in to Netrunner') : action
   const decks = Object.keys(profile?.custom ?? {}).length
   // Never collect passwords over an unencrypted network connection.
   if (location.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return null
@@ -468,7 +514,7 @@ export function AccountButton({
             ) : (
               <small>{user || 'Playing as a guest'}</small>
             )}
-            <h2>{titles[form]}</h2>
+            <h2>{title}</h2>
             {form === 'profile' && profile ? (
               <>
                 <p role="status">
@@ -502,8 +548,12 @@ export function AccountButton({
                   </>
                 )}
                 {dirty && <p>Keep this tab open until your changes sync.</p>}
-                <button onClick={() => choose('password')}>Change password</button>
-                <button onClick={() => choose('code')}>Replace recovery key</button>
+                {session.user !== null && session.email && <p>Google sign-in · {session.email}</p>}
+                {session.user !== null && !session.email && verifiedEmail && hasPassword && (
+                  <button onClick={() => choose('link-email')}>Link Google sign-in</button>
+                )}
+                <button onClick={() => choose('password')}>{passwordAction}</button>
+                {hasPassword && <button onClick={() => choose('code')}>Replace recovery key</button>}
                 <button
                   className="bare"
                   disabled={busy}
@@ -514,6 +564,16 @@ export function AccountButton({
               </>
             ) : (
               <>
+                {emailSignIn && (
+                  <p>
+                    Google verified <strong>{verifiedEmail}</strong>.
+                    {choosingName && ' Other players will see your display name.'}
+                    {requestedSignup && emailRegistered && ' An account already exists for this email. Continue to sign in.'}
+                  </p>
+                )}
+                {form === 'link-email' && (
+                  <p>Confirm your password to sign in to this player account with <strong>{verifiedEmail}</strong>.</p>
+                )}
                 {form === 'login' && (
                   <p>
                     {!standalone
@@ -526,7 +586,7 @@ export function AccountButton({
                 {creating && (
                   <p>
                     {!standalone && 'Your guest matches, saved decks and story move to this account. '}
-                    Your username is visible in multiplayer.
+                    {displayName ? 'Your display name is visible in multiplayer.' : 'Your username is visible in multiplayer.'}
                   </p>
                 )}
                 {form === 'password' && <p>Other devices will be signed out. You’ll get a new recovery key.</p>}
@@ -544,14 +604,20 @@ export function AccountButton({
                     submit(form, new FormData(e.currentTarget))
                   }}
                 >
-                  {!user && (
+                  {creating && verifiedEmail && (
                     <label>
-                      Username
+                      Verified email
+                      <input name="email" type="email" readOnly value={verifiedEmail} />
+                    </label>
+                  )}
+                  {!user && (!emailSignIn || choosingName) && (
+                    <label>
+                      {displayName ? 'Display name' : 'Username'}
                       <input
                         autoFocus
                         name="username"
-                        aria-label="Username"
-                        autoComplete="username"
+                        aria-label={displayName ? 'Display name' : 'Username'}
+                        autoComplete={displayName ? 'nickname' : 'username'}
                         required
                         spellCheck={false}
                         autoCapitalize="none"
@@ -560,7 +626,7 @@ export function AccountButton({
                         pattern="[a-zA-Z0-9_]{3,24}"
                         title="3–24 letters, digits or underscores"
                       />
-                      {creating && <span>3–24 letters, digits or underscores.</span>}
+                      {(creating || choosingName) && <span>3–24 letters, digits or underscores.</span>}
                     </label>
                   )}
                   {resetting && (
@@ -576,9 +642,9 @@ export function AccountButton({
                       />
                     </label>
                   )}
-                  {!creating && !resetting && form !== 'logout' && (
+                  {currentPasswordRequired && (
                     <label>
-                      {form === 'password' ? 'Current password' : 'Password'}
+                      {form === 'login' ? 'Password' : 'Current password'}
                       <input type="password" autoComplete="current-password" name="password" required />
                     </label>
                   )}
@@ -597,14 +663,28 @@ export function AccountButton({
                     </label>
                   )}
                   <button className="primary" disabled={busy}>
-                    {busy ? 'Working…' : titles[form]}
+                    {busy ? 'Working…' : action}
                   </button>
                 </form>
-                {form === 'login' ? (
+                {emailSignIn ? (
                   <>
-                    {registration && (
+                    {choosingName && (
+                      <button disabled={busy} onClick={() => choose('register')}>Create account with email and password</button>
+                    )}
+                    <button className="bare" disabled={busy} onClick={() => choose('login')}>
+                      Sign in with a password
+                    </button>
+                  </>
+                ) : form === 'login' ? (
+                  <>
+                    {emailSignupOrigin && (
+                      <a href={new URL('/?signup=password', emailSignupOrigin).href}>Create account with email and password</a>
+                    )}
+                    {emailEntry ? (
+                      <button disabled={busy} onClick={() => choose('email')}>Continue with Google email</button>
+                    ) : registration && (
                       <button disabled={busy} onClick={() => choose('register')}>
-                        Create account
+                        {emailSignupOrigin ? 'Create account without email' : 'Create account'}
                       </button>
                     )}
                     <button className="bare" disabled={busy} onClick={() => choose('recover')}>
@@ -612,7 +692,7 @@ export function AccountButton({
                     </button>
                   </>
                 ) : (
-                  <button className="bare" disabled={busy} onClick={() => choose(user ? 'profile' : 'login')}>
+                  <button className="bare" disabled={busy} onClick={() => choose(user ? 'profile' : (creating && emailEntry ? 'email' : 'login'))}>
                     Back
                   </button>
                 )}
