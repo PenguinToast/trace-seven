@@ -29,6 +29,7 @@ export type Match = Omit<Brief, 'side' | 'rematch' | 'share' | 'shared'> & {
   votes: Side[]
   seed: string
   version: string
+  rulesRelease?: number
   memory: Parameters<typeof choose>[2]
   chat?: ChatLine[]
   rewind?: Rewind

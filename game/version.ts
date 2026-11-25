@@ -18,3 +18,6 @@ for (const name of [
   rulesHash.update(readFileSync(name))
 export const replaySchema = 2
 export const version = 'last-address/' + replaySchema + '-' + rulesHash.digest('hex').slice(0, 16)
+
+export const releaseNumber = Number(process.env.GAME_RELEASE_NUMBER ?? 0)
+if (!Number.isSafeInteger(releaseNumber) || releaseNumber < 0) throw Error('Invalid GAME_RELEASE_NUMBER')

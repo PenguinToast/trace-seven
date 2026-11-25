@@ -7,7 +7,7 @@ import { newEvents } from '../logEvents.ts'
 import { sides, type Brief, type HistoryPoint } from '../protocol.ts'
 import { lessons } from '../story/lessons.ts'
 import type { Side, Frame, View } from '../types.ts'
-import { version } from '../version.ts'
+import { releaseNumber, version } from '../version.ts'
 import {
   id, seat, brief, lessonStep, scopedPoint, seatView, sharedReplay,
   type Match, type Room, type Seat, type Head,
@@ -52,16 +52,17 @@ function historyPoint(d: Decision, before?: Frame): HistoryPoint {
   return { rev, side, turn: v.turn, phase: v.phase, label: actionLabel(v, moveFrom(d.key).key) }
 }
 
-// One store per PostgreSQL writer. The server serializes requests and AI
-// moves through write() so each rollback can evict the affected live engine.
-export function matchStore(db: Client) {
-  const live = new Map<string, Game>()
+// Each process serializes work on its own connection. Row locks serialize
+// other processes only when they operate on the same match or waiting room.
+export function matchStore(db: Client, rulesRelease = releaseNumber) {
+  const live = new Map<string, { head: number; branch: number; game: Game }>()
   const botErrors = new Map<string, string>()
+  let writing = false
 
   type Tables = { matches: Match; rooms: Room }
   async function get<T extends keyof Tables>(table: T, key: string): Promise<Tables[T]> {
     check(typeof key === 'string')
-    const { rows } = await db.query('SELECT data FROM ' + table + ' WHERE id=$1', [key])
+    const { rows } = await db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [key])
     check(rows[0], 'Table unavailable')
     return JSON.parse(rows[0].data)
   }
@@ -122,6 +123,7 @@ export function matchStore(db: Client) {
     ])
     heads.set(m, { rev: m.head, parent, side, frame: f })
     await save(m)
+    cache(m, game)
   }
   async function head(m: Match) {
     const cached = heads.get(m)
@@ -216,14 +218,15 @@ export function matchStore(db: Client) {
   // A write can create, advance or rebuild one live engine. Discard it on
   // rollback so the next decision resumes from the committed head.
   let changedEngine: string | undefined
-  function cache(key: string, engine: Game) {
-    changedEngine = key
-    live.delete(key)
-    live.set(key, engine)
+  function cache(m: Match, game: Game) {
+    if (writing) changedEngine = m.id
+    live.delete(m.id)
+    live.set(m.id, { head: m.head, branch: m.branch, game })
     if (live.size > 64) release(live.keys().next().value!)
   }
   async function write<T>(apply: () => Promise<T>, ws?: WebSocket): Promise<T> {
     await db.query('BEGIN')
+    writing = true
     try {
       const result = await apply()
       // Logout or a claimed guest seat can invalidate a socket during a query.
@@ -235,18 +238,36 @@ export function matchStore(db: Client) {
       if (changedEngine) release(changedEngine)
       throw error
     } finally {
+      writing = false
       changedEngine = undefined
     }
   }
-  async function restore(m: Match) {
-    let game = live.get(m.id)
-    if (!game || m.version !== version) {
-      game = await restoreGame(m, await timeline(m), (revisions) => frames(m, revisions))
-      // Persist only when the move or accepted rewind commits. Reads never
-      // change a saved match or require its original engine to be installed.
-      m.version = version
+  async function read<T>(apply: () => Promise<T>): Promise<T> {
+    // A replay or log can need several queries while another node advances
+    // the board. Read the match and all of its frames at one database snapshot.
+    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+    try {
+      const result = await apply()
+      await db.query('COMMIT')
+      return result
+    } catch (error) {
+      await db.query('ROLLBACK')
+      throw error
     }
-    cache(m.id, game)
+  }
+  async function restore(m: Match) {
+    // Fingerprints have no ordering. During a rolling deployment an older
+    // pod may reproduce the entire history but apply a different next rule.
+    check(m.version === version || (m.rulesRelease ?? 0) <= rulesRelease,
+      'This match uses a newer game release. Reconnect after the rollout to continue.')
+    const cached = live.get(m.id)
+    const game = cached?.head === m.head && cached.branch === m.branch && m.version === version
+      ? cached.game
+      : await restoreGame(m, await timeline(m), (revisions) => frames(m, revisions))
+    // Persist only when the move or accepted rewind commits.
+    m.version = version
+    m.rulesRelease = Math.max(m.rulesRelease ?? 0, rulesRelease)
+    cache(m, game)
     return game
   }
 
@@ -270,6 +291,7 @@ export function matchStore(db: Client) {
       shares: [],
       votes: [],
       version,
+      rulesRelease,
       seats,
       memory: {},
       seed: id(),
@@ -277,7 +299,6 @@ export function matchStore(db: Client) {
     }
     if (m.lesson) m.seed = lessons[m.lesson].seed
     const game = deal(m)
-    cache(m.id, game)
     await add(m, game)
     return m
   }
@@ -438,7 +459,7 @@ export function matchStore(db: Client) {
 
   return {
     get, save, saveRoom, deleteRoom, lobbyGames, listRooms,
-    head, displayHead, write, create, move, release,
+    head, displayHead, read, write, create, move, release,
     matchLog, history, replay, requestRewind, answerRewind, botErrors,
   }
 }

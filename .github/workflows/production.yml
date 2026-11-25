@@ -49,6 +49,7 @@ jobs:
           context: .
           file: game/deploy/Dockerfile
           target: integration
+          build-args: GAME_RELEASE_NUMBER=${{ github.run_number }}
           load: true
           tags: netrunner-integration:ci
           cache-from: type=gha,scope=netrunner-linux-amd64
@@ -73,13 +74,16 @@ jobs:
           docker run --rm --network game-tests \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci node --experimental-strip-types server/initDatabase.ts
-          docker run -d --name game-smoke --network game-tests \
-            -e DATABASE_URL=postgresql://player@game-db/game \
-            -e PUBLIC_ORIGIN=https://netrunner.home.penguintoast.net \
-            -e GAME_WRITER_SOCKET=/tmp/writer.sock \
-            netrunner-integration:ci node --experimental-strip-types server.ts >/dev/null
-          trap 'docker rm -fv game-smoke game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
-          docker exec game-smoke node -e '
+          trap 'docker rm -fv game-smoke-a game-smoke-b game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
+          for name in game-smoke-a game-smoke-b; do
+            docker run -d --name "$name" --network game-tests \
+              -e DATABASE_URL=postgresql://player@game-db/game \
+              -e PUBLIC_ORIGIN=https://netrunner.home.penguintoast.net \
+              -e GAME_MULTI_ACTIVE=1 \
+              netrunner-integration:ci node --experimental-strip-types server.ts >/dev/null
+          done
+          for name in game-smoke-a game-smoke-b; do
+            docker exec "$name" node -e '
             (async () => {
               const headers = {host: "netrunner.home.penguintoast.net", "x-real-ip": "127.0.0.1", "x-forwarded-proto": "https"};
               const probe = () => new Promise(resolve => {
@@ -95,6 +99,9 @@ jobs:
               }
               throw Error("Public-mode game did not become healthy");
             })()'
+          done
+          test "$(docker exec game-db psql -U postgres -d game -Atc \
+            "SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND granted AND mode='ShareLock' AND classid=hashtext('netrunner')::oid AND objid=hashtext('public')::oid AND objsubid=2")" = 2
           # The next pod runs this as the schema owner while the game still serves.
           docker run --rm --network game-tests \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
@@ -113,6 +120,7 @@ jobs:
           context: .
           file: game/deploy/Dockerfile
           target: runtime
+          build-args: GAME_RELEASE_NUMBER=${{ github.run_number }}
           push: true
           tags: |
             ${{ env.IMAGE }}:sha-${{ github.sha }}

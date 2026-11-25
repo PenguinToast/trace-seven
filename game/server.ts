@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
+import pg from 'pg'
 import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import type { Side } from './types.ts'
@@ -11,7 +12,7 @@ import { choose } from './ai.ts'
 import { bots, canPair, library } from './lists.ts'
 import { chapterCount, getChapter, openingDeals } from './story/index.ts'
 import { training } from './story/lessons.ts'
-import { acquireWriter, openStandby, openStorage } from './server/storage.ts'
+import { acquireWriter, joinReplicas, openStandby, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { host, publicOrigin } from './server/network.ts'
 import { startWriterRelay } from './server/writerRelay.ts'
@@ -19,6 +20,8 @@ import { writerSocket } from './server/writerSocket.ts'
 import { budget, listen, send } from './server/transport.ts'
 import { limits } from './server/limits.ts'
 import { matchStore } from './server/matchStore.ts'
+import { clusterEvents } from './server/clusterEvents.ts'
+import { archivedBundles } from './server/bundles.ts'
 import {
   id, seat, seatView, roomInfo, lessonStep, snapshot, priorChoices, matchChoices,
   type Seat, type Room, type Match, type Head,
@@ -27,6 +30,8 @@ import { check, cleanDeck, identifier, Invalid, plain, report, selectSide } from
 
 const port = Number(process.env.PORT || 4310)
 const socketPath = process.env.GAME_WRITER_SOCKET
+const multiActive = process.env.GAME_MULTI_ACTIVE === '1'
+if (multiActive && socketPath) throw Error('Set GAME_MULTI_ACTIVE or GAME_WRITER_SOCKET individually')
 const writer = socketPath ? writerSocket(socketPath) : undefined
 let serving = !writer
 let stopping = false
@@ -35,48 +40,70 @@ let stopRuntime: (() => Promise<void>) | undefined
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 if (process.env.DB) throw Error('SQLite DB is no longer supported. Import the database and set DATABASE_URL.')
-const db = writer ? await openStandby() : await openStorage()
+const db = writer || multiActive ? await openStandby() : await openStorage()
 db.on('error', () => {
-  console.error('PostgreSQL writer connection lost. Restart to resume from committed decisions.')
+  console.error('PostgreSQL game connection lost. Restart to resume from committed decisions.')
   process.exit(1)
 })
-const auth = await accounts(db, !!writer)
-if (!writer) await db.query('DELETE FROM sessions WHERE expires <= now()')
+if (multiActive) await joinReplicas(db)
+const auth = await accounts(db, !!writer || multiActive)
+if (!writer && !multiActive) await db.query('DELETE FROM sessions WHERE expires <= now()')
 const store = matchStore(db)
 const quota = limits(db)
 const owners = new Map<WebSocket, string>()
 const timers = new Set<string>()
 
+// An AI timer runs only where its human seat has a live socket. The match
+// transaction rechecks the revision when two tabs reach different pods.
 function online(o: string) {
   if (o === 'AI') return true
   for (const [ws, owner] of owners) if (owner === o && ws.readyState === WebSocket.OPEN) return true
   return false
 }
-async function publish(m: Match) {
-  const prev = await store.displayHead(m)
-  for (const [ws, o] of owners) {
-    const s = seat(m, o)
-    if (s && ws.readyState === WebSocket.OPEN) send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id)) })
-  }
-  if (m.winner) {
-    store.release(m.id)
-  } else schedule(m, prev)
+async function publish(matchId: string) {
+  await store.read(async () => {
+    const m = await store.get('matches', matchId)
+    const seats = new Map([...owners].flatMap(([ws, owner]) => {
+      const s = seat(m, owner)
+      return s ? [[ws, s] as const] : []
+    }))
+    const recipients = await auth.authorizedSockets([...seats.keys()], db)
+    if (recipients.size) {
+      const prev = await store.displayHead(m)
+      for (const ws of recipients) send(ws, { snapshot: snapshot(m, seats.get(ws)!, prev, store.botErrors.get(m.id)) })
+      if (!m.winner) schedule(m, prev)
+    }
+    if (m.winner) store.release(m.id)
+  })
 }
 // Match snapshots update the two players' game lists. Only a newly
 // connected client needs its full archive, even if many tables are open.
+function seatOwners(rooms: Room[]) {
+  return rooms.flatMap(room => Object.values(room.seats).map(s => s.owner))
+}
+let trackedRoomOwners: string[] = []
+let trackedOnline = new Set<string>()
 async function roomsChanged(initial?: WebSocket, starting?: string) {
-  const connected = new Set<string>()
-  for (const [ws, o] of owners) if (ws.readyState === WebSocket.OPEN) connected.add(o)
-  if (!connected.size) return
-  const owner = initial && owners.get(initial)
-  const games = owner ? await store.lobbyGames(owner) : undefined
-  const all = await store.listRooms([...connected], starting)
-  const present = (owner: string) => connected.has(owner)
-  for (const [ws, o] of owners) {
-    if (ws.readyState !== WebSocket.OPEN) continue
-    const rooms = all.filter((r) => seat(r, o) || (!r.private && !r.match)).map((r) => roomInfo(r, o, present))
-    send(ws, ws === initial ? { lobby: { games, rooms } } : { rooms })
+  if (!owners.size) {
+    trackedRoomOwners = []
+    return
   }
+  await store.read(async () => {
+    const recipients = await auth.authorizedSockets([...owners.keys()], db)
+    const connected = new Set([...recipients].map(ws => owners.get(ws)!))
+    const owner = initial && recipients.has(initial) && owners.get(initial)
+    const games = owner ? await store.lobbyGames(owner) : undefined
+    const all = await store.listRooms([...connected], starting)
+    trackedRoomOwners = [...new Set(seatOwners(all))]
+    trackedOnline = await cluster.present(trackedRoomOwners, !!publicOrigin)
+    const present = (owner: string) => trackedOnline.has(owner)
+    for (const ws of recipients) {
+      const o = owners.get(ws)
+      if (!o) continue
+      const rooms = all.filter((r) => seat(r, o) || (!r.private && !r.match)).map((r) => roomInfo(r, o, present))
+      send(ws, ws === initial ? { lobby: { games, rooms } } : { rooms })
+    }
+  })
 }
 let tail = Promise.resolve()
 function enqueue(fn: () => Promise<void>) {
@@ -99,27 +126,31 @@ function schedule(m: Match, prev: Head) {
     () =>
       enqueue(async () => {
         timers.delete(m.id)
-        const cur = await store.get('matches', m.id)
-        if (!online(cur.seats[rival(s)].owner)) return
-        const state = await store.head(cur)
-        if (cur.revision !== m.revision) {
-          schedule(cur, state)
-          return
-        }
+        let moved: Match | undefined
         try {
-          await store.write(async () => {
+          moved = await store.write(async () => {
+            const cur = await store.get('matches', m.id)
+            if (!online(cur.seats[rival(s)].owner) || cur.winner) return
+            const state = await store.head(cur)
+            if (cur.revision !== m.revision || cur.branch !== m.branch) {
+              schedule(cur, state)
+              return
+            }
+            if (state.frame[s].decision !== s) return
             await quota.write()
             quota.revision(cur.revision)
             const v = { ...seatView(state.frame, s), decklist: cur.seats[s].deck?.cards }
             await store.move(cur, s, lessonStep(cur, v)?.key ?? choose(v, levels[cur.level!], cur.memory))
+            await cluster.changed(db, cur)
+            return cur
           })
         } catch (e) {
           report(e)
           store.botErrors.set(m.id, e instanceof Invalid ? e.message : 'Opponent paused. Retry the decision.')
-          await publish(await store.get('matches', m.id))
+          await publish(m.id)
           return
         }
-        await publish(cur)
+        if (moved) await publish(moved.id)
       }),
     Number(process.env.AI_DELAY ?? pace),
   )
@@ -200,7 +231,10 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
     const r = await store.get('rooms', p.room),
       s = seat(r, o)
     check(!r.match || s, 'Table unavailable')
-    if (p.op === 'inspect') return { value: roomInfo(r, o, online) }
+    if (p.op === 'inspect') {
+      const present = await cluster.present(seatOwners([r]), !!publicOrigin)
+      return { value: roomInfo(r, o, owner => present.has(owner)) }
+    }
     check(!r.match, 'This table is already in play')
     let match: Match | undefined
     if (p.op === 'join') {
@@ -361,9 +395,12 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       check(p.op === 'hello' && p.protocol === 1)
       const player = await auth.hello(ws, req, p)
       if (!player || ws.readyState !== WebSocket.OPEN) return
-      if (publicOrigin && ([...owners.values()].filter(o => o === player.owner).length >= 8 ||
-          !refreshes(player.owner))) {
+      if ((publicOrigin && !refreshes(player.owner)) || !await cluster.join(ws, player.owner, !!publicOrigin)) {
         ws.close(1013, 'Too many connections')
+        return
+      }
+      if (ws.readyState !== WebSocket.OPEN) {
+        await cluster.leave(ws)
         return
       }
       owners.set(ws, player.owner)
@@ -377,29 +414,36 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     check(reads.has(p.op) || writes.has(p.op), 'Unknown request')
     check(!publicOrigin || requests(o, costly.has(p.op) ? 20 : 1), 'Too many requests. Please wait.')
     if (reads.has(p.op)) {
-      const reply = await handle(o, p, auth.user(ws))
-      send(ws, { id: p.id, value: reply.value ?? null })
+      const reply = await store.read(async () => {
+        if ((await auth.authorizedSockets([ws], db)).has(ws)) return handle(o, p, auth.user(ws))
+      })
+      if (reply) send(ws, { id: p.id, value: reply.value ?? null })
       return
     }
-    // Receipts are scoped to the authenticated seat and exact wire request.
+    // A reconnect can repeat the same wire request on a different worker
+    // before the first transaction commits. Wait for its receipt under lock.
     const hash = createHash('sha256').update(raw).digest('hex')
-    const { rows } = await db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [o, p.id])
-    if (rows[0]) {
-      check(rows[0].hash === hash, 'Request ID already used')
-      send(ws, JSON.parse(rows[0].result))
-      return
-    }
-    if (ws.readyState !== WebSocket.OPEN) return
-    check(!publicOrigin || !lobbyChanges.has(p.op) || refreshes(o), 'Too many table changes. Please wait.')
-    await quota.write()
-    const { reply, response } = await store.write(async () => {
+    const result = await store.write(async () => {
+      if (!await auth.authorize(ws, db)) return
+      await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':receipt:' || $1), hashtext($2))", [o, p.id])
+      const { rows } = await db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [o, p.id])
+      if (rows[0]) {
+        check(rows[0].hash === hash, 'Request ID already used')
+        return { response: JSON.parse(rows[0].result) }
+      }
+      check(ws.readyState === WebSocket.OPEN, 'Seat disconnected')
+      check(!publicOrigin || !lobbyChanges.has(p.op) || refreshes(o), 'Too many table changes. Please wait.')
+      await quota.write()
       const reply = await handle(o, p, auth.user(ws))
       const response = { id: p.id, value: reply.value ?? null }
       await db.query('INSERT INTO receipts VALUES ($1,$2,$3,$4)', [o, p.id, hash, JSON.stringify(response)])
+      await cluster.changed(db, reply.match, reply.rooms)
       return { reply, response }
     }, ws)
-    if (reply.rooms) await roomsChanged(undefined, reply.match?.room)
-    if (reply.match) await publish(reply.match)
+    if (!result) return
+    const { reply, response } = result
+    if (reply?.rooms) await roomsChanged(undefined, reply.match?.room)
+    if (reply?.match) await publish(reply.match.id)
     send(ws, response)
   } catch (e) {
     if (!requestId) {
@@ -415,16 +459,36 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
   }
 }
 
-let refreshQueued = false
+const cluster = await clusterEvents(db, change => {
+  if (!owners.size) return
+  const match = change.seats?.some(owner => owner !== 'AI' && online(owner)) && change.match
+  if (!change.rooms && !match) return
+  enqueue(async () => {
+    if (change.rooms) await roomsChanged(undefined, change.starting)
+    if (match) await publish(match)
+  })
+})
+// PostgreSQL releases the presence locks of a crashed pod, even though the
+// pod cannot send its departure notice. Refresh only rooms whose seats changed.
+const presenceCheck = setInterval(() => {
+  if (owners.size && trackedRoomOwners.length) enqueue(async () => {
+    const current = await cluster.present(trackedRoomOwners, !!publicOrigin)
+    if (trackedRoomOwners.some(owner => current.has(owner) !== trackedOnline.has(owner))) await roomsChanged()
+  })
+}, 10000).unref()
+// A browser request for another release must never join an open game transaction.
+const assetPool = writer || multiActive ? new pg.Pool({ connectionString: process.env.DATABASE_URL,
+  max: 2, connectionTimeoutMillis: 3000 }) : undefined
+assetPool?.on('error', () => console.error('PostgreSQL browser asset connection lost.'))
 const stopListening = await listen(writer?.socket ?? port, {
+  findBundle: assetPool && archivedBundles(assetPool),
   http: auth.http, enqueue, message,
   serving: () => serving,
   authenticated: ws => owners.has(ws),
   close(ws) {
-    if (!owners.delete(ws) || refreshQueued) return
-    refreshQueued = true
+    if (!owners.delete(ws)) return
     enqueue(async () => {
-      refreshQueued = false
+      await cluster.leave(ws)
       await roomsChanged()
     })
   },
@@ -437,13 +501,16 @@ if (writer && socketPath) {
   // The standby serves the incumbent through its relay while waiting. Its
   // own private listener rejects traffic until this session owns the lock.
   while (!(await acquireWriter(db))) await delay(50)
-  // Sign-in removes expired sessions. Promotion only needs the writer lock.
+  await joinReplicas(db, true)
   writer.publish()
   serving = true
   console.log('Netrunner writer ready.')
 }
 stopRuntime = async () => {
+  clearInterval(presenceCheck)
   await stopListening(tail)
+  await assetPool?.end()
+  await cluster.close()
   await db.end()
 }
 

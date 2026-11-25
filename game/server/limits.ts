@@ -2,8 +2,8 @@ import type { Client } from 'pg'
 import { publicOrigin } from './network.ts'
 import { check } from './validation.ts'
 
-// Run under the game writer's lock, including on rematches. Caps are for
-// a small public instance. Never delete a recording to free a slot.
+// Match and table admission run in the same transaction as the new seat
+// or game. Only admissions sharing a quota need to wait for each other.
 export function limits(db: Client) {
   let nextSizeCheck = 0
   let full = false
@@ -20,7 +20,8 @@ export function limits(db: Client) {
   }
   async function start(...owners: string[]) {
     if (!publicOrigin) return
-    for (const owner of owners) {
+    for (const owner of [...new Set(owners)].sort()) {
+      await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':match-quota'), hashtext($1))", [owner])
       const { rows } = await db.query(
         `SELECT count(*) AS total, count(*) FILTER (WHERE data::json->>'winner' IS NULL) AS active
          FROM matches WHERE c=$1 OR r=$1`,
@@ -35,6 +36,7 @@ export function limits(db: Client) {
   }
   async function table(owners: string[], joining = false) {
     if (!publicOrigin) return
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('netrunner-room-quota'), hashtext(current_schema()))")
     const { rows } = await db.query(
       `SELECT data::json#>>'{seats,corp,owner}' AS c, data::json#>>'{seats,runner,owner}' AS r
        FROM rooms WHERE data::json->>'match' IS NULL`,

@@ -13,22 +13,23 @@ export async function testDB(t: TestContext) {
   const db = new pg.Client({ connectionString: url.href })
   await db.connect()
   await db.query('CREATE SCHEMA ' + schema)
+  const beforeDrop: (() => Promise<void>)[] = []
   t.after(async () => {
     try {
+      await Promise.all(beforeDrop.map(stop => stop()))
       await db.query('DROP SCHEMA ' + schema + ' CASCADE')
     } finally {
       await db.end()
     }
   })
-  return { db, url: url.href }
+  return { db, url: url.href, beforeDrop }
 }
 
-export async function localServer(t: TestContext, env: Record<string, string> = {}) {
-  // Close the game before dropping its private test schema.
-  t.after(async () => {
+export async function localServer(t: TestContext, env: Record<string, string> = {}, database?: Awaited<ReturnType<typeof testDB>>) {
+  const { db, url, beforeDrop } = database ?? await testDB(t)
+  beforeDrop.push(async () => {
     if (server?.proc.exitCode === null && !server.proc.killed) await stop()
   })
-  const { db, url } = await testDB(t)
   const boot = async () => {
     const proc = spawn(process.execPath, ['--experimental-strip-types', 'server.ts'], {
       env: {

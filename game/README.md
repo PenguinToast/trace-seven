@@ -22,6 +22,8 @@ npm start
 
 Edit `game/index.html` to change the page shell. The build writes `public/index.html` with the SHA-256 of each JavaScript and CSS bundle in its URL. Browsers can reuse those bundles and content-addressed card art for a year. Changed bundles get new URLs. The page, voice recordings and other unversioned assets revalidate by content hash, so unchanged bytes can be reused across deployments. Account responses use `no-store`.
 
+Before a Kubernetes replica starts, its init container saves the shipped JavaScript and CSS in PostgreSQL. During a rollout, either replica can serve the exact bundle requested by either version of the page. The last eight distinct versions of each bundle are retained. A request for an expired fingerprint returns a non-cacheable 404.
+
 The lockfile pins npm versions and integrity checksums. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. Gameplay needs no external services or model credentials.
 
 ## Play
@@ -79,7 +81,7 @@ After a game update, an unfinished match can continue if the current rules can r
 
 ### PostgreSQL and backups
 
-The local launcher needs the PostgreSQL command-line tools on the path and a regular Unix user. It uses peer authentication and a private Unix socket. The game connects as a non-superuser. The database keeps running after the game stops. Run `./postgres status` or `./postgres stop` inside `game`. Alternatively set `DATABASE_URL` to a dedicated PostgreSQL database where the game can create tables. `TEST_DATABASE_URL` can point tests at a separate database with permission to create temporary schemas. Each running game holds an exclusive writer lock on its schema.
+The local launcher needs the PostgreSQL command-line tools on the path and a regular Unix user. It uses peer authentication and a private Unix socket. The game connects as a non-superuser. The database keeps running after the game stops. Run `./postgres status` or `./postgres stop` inside `game`. Alternatively set `DATABASE_URL` to a dedicated PostgreSQL database where the game can create tables. `TEST_DATABASE_URL` can point tests at a separate database with permission to create temporary schemas. Local standalone play and the SQLite importer take an exclusive lock on their schema.
 
 To migrate an older installation, stop the SQLite server. Keep the source database and any associated WAL together. Run the following from `game` before any new accounts or matches exist in the target.
 
@@ -103,7 +105,7 @@ Restore to an empty database with `pg_restore --single-transaction --no-owner --
 
 The game only binds to loopback. `PORT` changes the HTTP port. For access from another computer, follow the [hosting and security guide](SECURITY.md). Configure a local HTTPS proxy and `PUBLIC_ORIGIN`. Public sign-up is closed by default. Direct HTTP on the LAN is disabled.
 
-Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt). Recovery keys and random 14-day session tokens are stored as hashes. Session cookies are HttpOnly, SameSite Strict and Secure on HTTPS. Sign-in attempts are limited in memory. The host can access the database. This is a single-server game without hosted email recovery, public moderation, external monitoring or scheduled backups.
+Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt). Recovery keys and random 14-day session tokens are stored as hashes. Session cookies are HttpOnly, SameSite Strict and Secure on HTTPS. Sign-in and recovery attempt limits are shared across game processes in PostgreSQL. The host can access the database. Operators manage backups, monitoring, moderation and account recovery.
 
 ## Where to make changes
 
@@ -122,6 +124,8 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The server suite uses disposable PostgreSQL schemas. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.
 
 Replay schema 2 stores the chosen action and automatic timing decisions in `steps.key`. The compressed `steps.frame` holds the recorded views and a private list of action IDs for the pending menu. The server verifies the last board on restart. After an engine change it checks every board on the active branch, including hidden cards and deck order. Every pending button must still map to exactly one legal play. A compatible match adopts the current engine fingerprint when its next move or rewind commits. No database migration is needed.
+
+The production image records its workflow run number in `GAME_RELEASE_NUMBER`. Replicas running the same rules can take turns serving a match. When a match advances under new rules, older releases with a different fingerprint can still show its recorded board, but advancing or rewinding it requires a current replica. A player on a retiring replica can reconnect after the rollout. To restore earlier rules deliberately, publish them as a new release so the server verifies each recording before continuing.
 
 ## Rules and content
 
@@ -154,8 +158,8 @@ Build the production image from the **repository root** with `docker buildx buil
 
 The same digest also gets a `main-<workflow-run-number>-<commit>` tag for automatic rollout. Flux selects the greatest numeric run number and pins its digest for both the game and schema init container. Retrying an older run keeps its original number.
 
-PostgreSQL runs in a separate StatefulSet with its own persistent volume and cluster-internal Service. On the single-node mini, the game uses a Kubernetes rolling update with one extra pod during deployment. Both game containers mount the same local volume at `/run/netrunner` and set `GAME_WRITER_SOCKET=/run/netrunner/writer.sock`. Each pod accepts connections from its own nginx on loopback and relays them to that socket. Only the process holding the PostgreSQL writer lock publishes the socket and runs games. The replacement can serve requests through the incumbent before Kubernetes takes the old pod out of service.
+The Deployment normally runs one game pod. During a rolling update Kubernetes starts one extra pod and waits for it to serve before retiring the incumbent. With `GAME_MULTI_ACTIVE=1`, each pod handles HTTP and WebSocket connections from its own loopback proxy and runs game logic itself. Game pods can run on different nodes with access to the same PostgreSQL Service. They need no game volume, direct network connection to each other or sticky sessions. PostgreSQL runs in a separate StatefulSet with its own persistent volume.
 
-During handoff the old writer finishes accepted requests, asks WebSocket clients to reconnect and releases its lock. The new writer publishes its socket after acquiring that lock. Its relay briefly holds new connections during the switch. After a planned restart, browsers stagger their first reconnect over 100–600 ms and resend unanswered moves with their original request IDs. A committed move is applied once. The game gives stalled requests five seconds to drain before exiting. PostgreSQL rolls back unfinished transactions. This arrangement requires both pods on the same Linux node. Local play without `GAME_WRITER_SOCKET` uses the ordinary loopback listener.
+Transactions lock the affected match or room. A committed move and its request receipt stay together, so a reconnect to another pod can safely resend a move. PostgreSQL notifies the other pods after commit. Each sends updated views only to the appropriate seats. When a pod retires, it drains accepted work and asks browsers to reconnect with their original request IDs. Each serving replica holds a shared maintenance lock, so imports and incompatible migrations require stopping all replicas first.
 
 The init container runs `node --experimental-strip-types server/initDatabase.ts` with the schema owner's `DATABASE_URL` and the existing login name in `GAME_RUNTIME_ROLE`. The game uses the runtime login's own `DATABASE_URL`. A current schema can be checked while the incumbent serves. The first migration from an unversioned installation needs a maintenance cutover with the old writer stopped. Schema changes that break compatibility also require a planned migration.

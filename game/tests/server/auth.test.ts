@@ -2,10 +2,11 @@ import test, { type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createHash, generateKeyPairSync, scryptSync, sign } from 'node:crypto'
-import { createServer, request } from 'node:http'
+import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { decks } from '../../catalog.ts'
 import { localServer } from './testServer.ts'
+import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
 
 const username = 'medic'
 const password = 'station nineteen'
@@ -161,40 +162,57 @@ test(
   },
 )
 
-const publicOrigin = 'https://game.example.org'
-function proxy(url: () => string, assertion?: string) {
-  return async (op: string, data?: object, cookie = '', address = '192.0.2.1') => {
-    const req = request(url() + '/api/' + op, {
-      method: data ? 'POST' : 'GET',
-      headers: {
-        Host: new URL(publicOrigin).host,
-        Origin: publicOrigin,
-        'X-Forwarded-Proto': 'https',
-        'X-Real-IP': address,
-        'Content-Type': 'application/json',
-        ...(assertion && { 'Cf-Access-Jwt-Assertion': assertion }),
-        Cookie: cookie,
-      },
+test('peers serialize profile revisions and one-time recovery, then revoke remote sockets', { timeout: 45000 }, async t => {
+  const { a, b, right } = await accountNodes(t)
+  const account = await a('register', { username, password })
+  assert.equal(account.status, 200)
+  const device = await right.signed(username, account.cookie)
+  await device.send('room', { side: 'runner', format: 'starter' })
+  const changed = new Promise<number>(resolve => {
+    device.ws.on('message', raw => {
+      const msg = JSON.parse(raw.toString())
+      if (msg.profileVersion) resolve(msg.profileVersion)
     })
-    req.end(data && JSON.stringify(data))
-    const [response] = await once(req, 'response')
-    const chunks: Buffer[] = []
-    for await (const part of response) chunks.push(part)
-    const session: string = response.headers['set-cookie']?.[0] ?? ''
-    if (session) {
-      assert.match(session, /^__Host-netrunner=/)
-      assert.match(session, /; Secure/i)
-      assert.match(session, /; HttpOnly/i)
-      assert.match(session, /; SameSite=Strict/i)
-      assert.match(session, /; Path=\//i)
-    }
-    return {
-      status: response.statusCode,
-      value: JSON.parse(Buffer.concat(chunks).toString()),
-      cookie: session.split(';')[0],
-    }
+  })
+  const save = (line: number) => ({ user: username, version: 1, data: { campaign: { ...data.campaign, line } } })
+  const versions = await Promise.all([a('profile', save(5), account.cookie), b('profile', save(6), account.cookie)])
+  assert.deepEqual(versions.map(r => r.status).sort(), [200, 409])
+  assert.equal(await changed, 2)
+  // A save accepted on the opposite pod must notify an idle socket here.
+  const remoteSave = new Promise<number>(resolve => {
+    device.ws.on('message', raw => {
+      const msg = JSON.parse(raw.toString())
+      if (msg.profileVersion === 3) resolve(msg.profileVersion)
+    })
+  })
+  assert.equal((await a('profile', { ...save(7), version: 2 }, account.cookie)).status, 200)
+  assert.equal(await remoteSave, 3)
+  const closed = once(device.ws, 'close')
+  const proof = { username, code: account.value.code, newPassword: 'another station lantern' }
+  const results = await Promise.all([a('recover', proof), b('recover', proof)])
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 401])
+  assert.equal((await closed)[0], 4001)
+  assert.equal((await b('account', undefined, account.cookie)).value.user, null)
+})
+
+test('concurrent sign-ins preserve the global session cap and share the recovery attempt budget', { timeout: 45000 }, async t => {
+  const { a, b, db, right } = await accountNodes(t)
+  const original = await a('register', { username, password })
+  const player = await right.signed(username, original.cookie)
+  await player.send('room', { side: 'runner', format: 'starter' })
+  await db.query(`INSERT INTO sessions SELECT 'seed-' || n, owner, now() + interval '15 days'
+    FROM accounts, generate_series(1, 7) n`)
+  const closed = once(player.ws, 'close')
+  const results = await Promise.all([a('login', { username, password }), b('login', { username, password })])
+  assert.deepEqual(results.map(r => r.status), [200, 200])
+  assert.equal((await closed)[0], 4001)
+  assert.equal((await db.query('SELECT count(*)::integer AS n FROM sessions')).rows[0].n, 8)
+  for (let i = 0; i < 12; i++) {
+    const node = i % 2 ? a : b
+    assert.equal((await node('recover', { username, code: '' })).status, 401)
   }
-}
+  assert.equal((await b('recover', { username, code: '' })).status, 429)
+})
 
 async function emailServer(t: TestContext) {
   const issuer = 'https://test-team.cloudflareaccess.com'

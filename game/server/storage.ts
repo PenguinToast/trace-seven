@@ -3,9 +3,9 @@ import { gameSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { verifyRuntimeSchema } from './initialize.ts'
 
-// Live engines and AI timers belong to one process. Hold the writer lock
-// on the connection doing all game writes, including imports. Never pool
-// or reconnect this client: loss of the session also loses the lock.
+// Imports, offline migrations and older runtimes take the exclusive schema
+// lock. Active game replicas hold it in shared mode on their game connection.
+// Loss of that session requires a restart and fresh in-memory state.
 async function connect(connectionString = process.env.DATABASE_URL) {
   if (!connectionString) throw Error('Set DATABASE_URL to a PostgreSQL connection URL')
   const db = new pg.Client({ connectionString })
@@ -40,7 +40,7 @@ export async function acquireWriter(db: pg.Client): Promise<boolean> {
 }
 
 export async function openStandby() {
-  if (!publicOrigin) throw Error('A shared writer socket requires PUBLIC_ORIGIN')
+  if (!publicOrigin) throw Error('A replicated game requires PUBLIC_ORIGIN')
   const { db } = await connect()
   try {
     await verifyRuntimeSchema(db)
@@ -49,6 +49,16 @@ export async function openStandby() {
     await db.end()
     throw error
   }
+}
+
+export async function joinReplicas(db: pg.Client, replacingExclusive = false) {
+  const key = "hashtext('netrunner'), hashtext(current_schema())"
+  const { rows } = await db.query('SELECT pg_try_advisory_lock_shared(' + key + ') AS acquired')
+  if (!rows[0].acquired) throw Error('An exclusive Netrunner writer or migration is still active')
+  // The socket bridge first takes the old exclusive lock. Downgrade it
+  // without any unlocked interval so a legacy process cannot slip in.
+  if (replacingExclusive) await db.query('SELECT pg_advisory_unlock(' + key + ')')
+  await verifyRuntimeSchema(db)
 }
 
 export async function openStorage(connectionString = process.env.DATABASE_URL) {
