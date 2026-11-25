@@ -27,6 +27,7 @@ __pycache__/
 
 # Rebuilt by npm run build
 /game/public/game.js
+/game/public/index.html
 /game/public/game.css
 /game/public/manifest.json
 /game/public/rulings.json
