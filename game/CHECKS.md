@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Puzzle navigation
+
+Reproduced a blank screen on leaving the puzzle library in Chromium with scroll promises enabled. React tried to call the result of `window.scrollTo()` as a cleanup function. Refreshing reopened the saved table. The layout effect now discards the return value.
+
+Checked Chromium 149 with and without `--enable-experimental-web-platform-features` to exercise both native return values. In both runs, a guest left the library, opened a Corp puzzle, played from Archives, switched to a Runner puzzle and resumed the Corp position at the saved revision without a reload or JavaScript error. TypeScript, the voice checks and the build passed. The local server returned the new page and fingerprinted script byte for byte.
+
 ## One-turn puzzles
 
 All 729 tests passed with PostgreSQL. TypeScript, all 462 campaign voice checks and the production build passed. Rules fingerprint `2-cce251803c99d4fa`. The new cases play all ten published lines against Architect, exercise alternate routes and failed attempts, and check privacy, restart, stale decisions, undo across an AI response and saved completion.

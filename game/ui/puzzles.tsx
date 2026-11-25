@@ -23,7 +23,10 @@ export function PuzzleLibrary({ games, play, offline }: {
   offline: boolean
 }) {
   const done = solved(games)
-  useLayoutEffect(() => window.scrollTo(0, 0), [])
+  useLayoutEffect(() => {
+    // Some browsers return a promise. React expects only a cleanup function or nothing.
+    window.scrollTo(0, 0)
+  }, [])
   return (
     <main className="puzzleLibrary">
       <header>
