@@ -7,7 +7,7 @@ import { Campaign, Voice, finishChapter } from './ui/campaign/campaign.tsx'
 import { Replays } from './ui/campaign/speech.tsx'
 import { Accounts, AccountButton, useProfile, type SessionControl } from './ui/account.tsx'
 import { Learn, nextLesson } from './ui/campaign/learning.tsx'
-import { milestones } from './ui/campaign/mission.tsx'
+import { milestone } from './ui/campaign/mission.tsx'
 import { newEvents } from './logEvents.ts'
 import { Ending } from './ui/table/ending.tsx'
 import { getChapter } from './story/index.ts'
@@ -35,7 +35,8 @@ function reviewLabel(tape: Tape, index: number) {
   return events.findLast((entry) => !/^(corp|runner) wins ·/i.test(entry)) || label
 }
 function matchTitle(b: Brief) {
-  return retiredChapter(b) ? 'The Last Address · ' + b.title : b.title
+  if (retiredChapter(b)) return 'The Last Address · ' + b.title
+  return b.chapter ? getChapter(b.chapter, b.storyFlags).title : b.title
 }
 function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account.check)
@@ -229,8 +230,7 @@ function App({ account }: { account: SessionControl }) {
             </button>
             {ongoing && (
               <button className="bare resume" onClick={() => watch(ongoing.id)}>
-                ▶ Resume{' '}
-                {ongoing.chapter ? getChapter(ongoing.chapter, ongoing.storyFlags).title : ongoing.title}
+                ▶ Resume {matchTitle(ongoing)}
               </button>
             )}
           </div>
@@ -365,7 +365,7 @@ function App({ account }: { account: SessionControl }) {
                     {snap.view.turn > 0 && `Turn ${snap.view.turn} · `}{b.winner} wins · {snap.view.reason?.split(' · ')[0]}
                   </small>
                   {win && chapter && b.mission && b.runId !== 'lessons' ? (
-                    <h1 className="milestone">{milestones[b.mission]}</h1>
+                    <h1 className="milestone">{milestone(b.mission, snap.view.reason)}</h1>
                   ) : (
                     <h1>{win ? 'Victory' : 'Defeat'}</h1>
                   )}
@@ -382,7 +382,9 @@ function App({ account }: { account: SessionControl }) {
                     </div>
                   )}
                   {isStory && !win && (
-                    <p className="retryNote">You can lower the difficulty and keep your story choices.</p>
+                    <p className="retryNote">
+                      Retry from the start of this match. Your story choices stand. You can lower the difficulty.
+                    </p>
                   )}
                   <div className="resultActions">
                     {b.runId === 'lessons' ? (
@@ -404,7 +406,7 @@ function App({ account }: { account: SessionControl }) {
                           go('camp')
                         }}
                       >
-                        {win ? 'Continue story' : 'Retry briefing'}
+                        {win ? 'Continue story' : 'Back to briefing'}
                       </button>
                     ) : (
                       <button

@@ -10,7 +10,7 @@ import {
 } from '../../story/index.ts'
 import { fixedList } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
-import { Orders } from './mission.tsx'
+import { MissionStory, Orders, milestone, pointOfView } from './mission.tsx'
 import { Scene } from './scene.tsx'
 import { Listen, Replays, Speech } from './speech.tsx'
 import { uid, useStored } from '../client.ts'
@@ -46,6 +46,17 @@ export const fresh = (): Save => ({
 })
 const speakerName = (line: Line) =>
   line.anonymous ? 'Voice on the line' : line.speaker ? cast[line.speaker].name : 'Narration'
+const channel = (line: Line) => (line.recording ? 'Playback' : line.wire ? 'On comms' : '')
+const byline = (line: Line) => [speakerName(line), channel(line)].filter(Boolean).join(' · ')
+
+function Readout({ label, text }: NonNullable<Line['readout']>) {
+  return (
+    <div className="readout">
+      <strong>{label}</strong>
+      {text}
+    </div>
+  )
+}
 
 export function Voice({
   line,
@@ -71,7 +82,7 @@ export function Voice({
               {(line.recording || line.wire) && (
                 <span className="wire">
                   <i aria-hidden="true" />
-                  {line.recording ? 'Playback' : 'On comms'}
+                  {channel(line)}
                 </span>
               )}
             </div>
@@ -82,12 +93,13 @@ export function Voice({
         {level !== undefined ? (
           <Speech line={line} level={level} index={index} next={next} />
         ) : (
-          <Listen line={line} name={speakerName(line)} />
+          <Listen line={line} name={byline(line)} />
         )}
       </div>
       <div aria-live={level === undefined ? undefined : 'polite'} aria-atomic="true">
-        {level !== undefined && <span className="spokenName">{speakerName(line)}</span>}
+        {level !== undefined && <span className="spokenName">{byline(line)}</span>}
         <p key={index}>{line.text}</p>
+        {line.readout && <Readout {...line.readout} />}
       </div>
     </>
   )
@@ -112,7 +124,8 @@ function Context({ chapter, save, line }: { chapter: Chapter; save: Save; line: 
       aria-label={line ? 'Previous line' : 'After the match'}
       data-voice={last.speaker}
     >
-      <b>{speakerName(last)}</b> {last.text}
+      <b>{byline(last)}</b> {last.text}
+      {last.readout && <Readout {...last.readout} />}
     </aside>
   )
 }
@@ -129,11 +142,7 @@ function Passage({ label, lines, body }: { label: string; lines: Line[]; body: b
       <h3>{label}</h3>
       {lines.map((l, i) => (
         <div key={i} data-voice={l.speaker}>
-          {l.time && (
-            <h4>
-              {l.time} · {l.location}
-            </h4>
-          )}
+          {(l.time || l.location) && <h4>{[l.time, l.location].filter(Boolean).join(' · ')}</h4>}
           <Voice line={l} />
         </div>
       ))}
@@ -168,7 +177,8 @@ export function Campaign({
     [review, setReview] = useState(''),
     [restart, setRestart] = useState(false)
   const [options, prefs] = useStored('chapter-loadout', { key: '', level: -1, deck: '' })
-  const group = storyVersion + '-' + save.id + '-' + number
+  // Keep the original loadout key across script revisions.
+  const group = campaignId + '.1-' + save.id + '-' + number
   const { deck, level } = options.key === group ? options : { deck: '', level: -1 }
   const setLevel = (level: number) => prefs({ key: group, level, deck })
   const pick = (deck: string) => prefs({ key: group, level, deck })
@@ -197,16 +207,20 @@ export function Campaign({
     time = cue.time ?? time
     location = cue.location ?? location
   }
-  const pov = c.side === 'runner' ? 'Iara · Runner' : 'Célia · Corp'
   const key = !fixedList(decks[c.deck].format) && all[deck]?.side === c.side ? deck : c.deck
   const jc = getChapter(journal || 1, flags, save.outcomes?.[journal])
   const response = jc.choice?.options.find((o) => flags[jc.choice!.key] === o.value)
   const past = journal < number || phase === 'end'
-  const metLuz =
-    number > 2 ||
-    (number === 2 &&
-      lines === c.closing &&
-      lines.slice(0, line + 1).some((l) => l.speaker === 'Luz' && !l.anonymous))
+  const after = past || !['opening', 'brief'].includes(phase)
+  const beforeMatch = !past && phase === 'opening' ? jc.opening.slice(0, line + 1) : jc.opening
+  const afterMatch = !after ? [] : !past && phase === 'closing' ? jc.closing.slice(0, line + 1) : jc.closing
+  // The cast on each journal page reflects what the reader knew then.
+  const introduced = (key: string) =>
+    key === 'Iara' ||
+    key === 'Beto' ||
+    (key === 'Luz' && journal > 2) ||
+    (key === 'Celia' && journal > 3) ||
+    [...beforeMatch, ...afterMatch].some((l) => l.speaker === key && !l.anonymous)
   return (
     <section className={'story ' + c.side}>
       <Scene shot={bit.art ?? artKey} speaker={scene || phase === 'response' ? bit.speaker : ''} />
@@ -218,7 +232,7 @@ export function Campaign({
           {two(number)}　{c.title}
         </h2>
         <div className="chapter-nav">
-          <span>Playing {pov}</span>
+          {phase !== 'brief' && <span>Playing {pointOfView(c)}</span>}
           <button aria-haspopup="dialog" onClick={() => read(number)}>
             Recap &amp; journal
           </button>
@@ -243,29 +257,28 @@ export function Campaign({
         </article>
       ) : phase === 'brief' ? (
         <article className="narrow panel briefing">
-          <small>
-            ◆ {pov} vs. {c.opponent}
-          </small>
-          <h2>{c.objective}</h2>
-          <Orders
-            chapter={attempt && (!result || result === c.side) ? { ...c, fullGame: attempt.fullGame } : c}
-            points={7}
-          />
+          <MissionStory chapter={c} />
+          {result !== c.side && (
+            <Orders chapter={attempt && !result ? { ...c, fullGame: attempt.fullGame } : c} points={7} />
+          )}
           {attempt && (!result || result === c.side) ? (
             <>
               {result && (
                 <div className="resolution" data-voice={c.winLine.speaker}>
+                  <h3>{milestone(c.mission, attempt.reason)}</h3>
                   <Replays key={attempt.id} level={voiceLevel}>
                     <Voice line={c.winLine} />
                   </Replays>
                 </div>
               )}
-              <button
-                className="primary"
-                onClick={() => (result ? update(finishChapter(save, attempt.reason)) : watch(attempt.id))}
-              >
-                {result ? 'Continue story' : 'Resume match'} <Icon name="arrow" />
-              </button>
+              <div className="row briefingActions">
+                <button
+                  className="primary"
+                  onClick={() => (result ? update(finishChapter(save, attempt.reason)) : watch(attempt.id))}
+                >
+                  {result ? 'Continue story' : 'Resume match'} <Icon name="arrow" />
+                </button>
+              </div>
             </>
           ) : (
             <>
@@ -280,17 +293,20 @@ export function Campaign({
                   </span>
                 </label>
               )}
-              {(!teaching || result) && (
-                <p>{result ? c.debrief : key === c.deck ? c.lesson : all[key].plan}</p>
-              )}
+              {result && <p>{c.debrief}</p>}
               {!c.fullGame && key !== c.deck && (
                 <p className="substitution">
                   This chapter is set up for {decks[c.deck].name}. Your deck only gets preset cards it
                   contains. Some objectives may be harder or impossible with a different deck.
                 </p>
               )}
-              <details className="loadout" key={String(teaching)} open={!teaching || !!result}>
-                <summary>{teaching ? 'Lesson deck and free play difficulty' : 'Deck and difficulty'}</summary>
+              <details
+                className="loadout"
+                key={String(teaching)}
+                open={!!result || (!teaching && matchMedia('(min-width: 681px)').matches)}
+              >
+                <summary>{teaching ? 'Lesson deck and free play difficulty' : 'Deck, strategy and difficulty'}</summary>
+                {!result && !teaching && <p>{key === c.deck ? c.lesson : all[key].plan}</p>}
                 <div className="duel">
                   <div>
                     <Selector
@@ -316,7 +332,7 @@ export function Campaign({
                   </div>
                 </div>
               </details>
-              <div className="row">
+              <div className="row briefingActions">
                 <button
                   className="primary"
                   onClick={() =>
@@ -331,7 +347,7 @@ export function Campaign({
                     })
                   }
                 >
-                  {result ? 'Retry' : 'Play as ' + c.side}
+                  {result ? 'Retry match' : 'Play as ' + c.side}
                   <Icon name="arrow" />
                 </button>
                 {!fixedList(decks[c.deck].format) && <button onClick={() => go('deck')}>Tune deck</button>}
@@ -427,10 +443,10 @@ export function Campaign({
             <h3>{journal === 1 ? 'Where it starts' : 'Story so far'}</h3>
             <p>{jc.recap}</p>
           </div>
-          <details className="journal-cast" data-body={body}>
+          <details className="journal-cast" data-body={hasBody(journal, after)}>
             <summary>Who’s who</summary>
             {Object.entries(cast)
-              .filter(([key]) => metLuz || key !== 'Luz')
+              .filter(([key]) => introduced(key))
               .map(([key, person]) => (
                 <div key={key} data-voice={key}>
                   <i className="portrait" aria-hidden="true" />
@@ -451,26 +467,19 @@ export function Campaign({
             </button>
           )}
           <Replays key={journal} level={voiceLevel}>
-            <Passage
-              label="Before the match"
-              body={hasBody(journal, false)}
-              lines={!past && phase === 'opening' ? jc.opening.slice(0, line + 1) : jc.opening}
-            />
-            {(past || !['opening', 'brief'].includes(phase)) && (
-              <>
-                <div className="journal-match">
-                  {jc.side === 'runner' ? 'Iara' : 'Célia'} vs. {jc.opponent} · {jc.objective}
+            <Passage label="Before the match" body={hasBody(journal, false)} lines={beforeMatch} />
+            {(after || phase === 'brief') && (
+              <div className={'journal-match ' + jc.side}>
+                <MissionStory chapter={jc} journal />
+                {after && (
                   <div className="resolution" data-voice={jc.winLine.speaker}>
+                    <h3>{milestone(jc.mission, save.outcomes?.[journal])}</h3>
                     <Voice line={jc.winLine} />
                   </div>
-                </div>
-                <Passage
-                  label="After the match"
-                  body={hasBody(journal, true)}
-                  lines={!past && phase === 'closing' ? jc.closing.slice(0, line + 1) : jc.closing}
-                />
-              </>
+                )}
+              </div>
             )}
+            <Passage label="After the match" body={hasBody(journal, true)} lines={afterMatch} />
             {response && (
               <Passage
                 label={'Your choice · ' + response.label}

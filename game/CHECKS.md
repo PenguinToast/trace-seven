@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Second Shift, second edition
+
+The production build and type check passed. All 648 tests passed with PostgreSQL, including the 32 story routes, 16 epilogue variants and both transfer missions after a flatline. The match rules fingerprint is unchanged at `2-af21e15f831a56f9`. All 447 distinct spoken cues have local audio. The running server returned the updated script bundle, stylesheet and shortened chapter 1 clip byte for byte.
+
+In a standalone Chromium fixture, the primary button stayed visible over 435 distinct scene transitions at 390 × 844, 360 × 720, 375 × 667 and 320 × 568. Checks included the journal’s character reveals, first attempts and retries, and the previous edition’s deck and difficulty preferences. Auto timing used simulated audio completion. These checks don’t measure how easily a new player follows the story.
+
 ## Opponent decisions and tag attribution
 
 Build `2-af21e15f831a56f9` passed TypeScript, all 647 tests and the production build. A read-only replay of an active campaign match reproduced every board through 43 decisions, including Ping giving a tag and B-1001 removing it to end the run. The Runner’s clicks and credits stayed unchanged. Tests also cover Valentina on both turns, Oracle Thinktank in the Runner’s score area and reactions to the additional rez costs on Piranhas and Valentão. These corrections can affect older histories if the original engine resolved those interactions differently.

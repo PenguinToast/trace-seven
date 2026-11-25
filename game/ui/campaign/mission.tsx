@@ -2,7 +2,7 @@ import type { Chapter } from '../../story/index.ts'
 import type { MissionId, MissionView } from '../../types.ts'
 import { goal as g } from '../../story/setup.ts'
 
-export const milestones: Record<MissionId, string> = {
+const milestones: Record<MissionId, string> = {
   receipt: 'Beto’s call recovered',
   terms: 'Live contact made',
   license: 'Dr. Vale reached',
@@ -15,6 +15,29 @@ export const milestones: Record<MissionId, string> = {
   ballots: 'Iara takes over',
   renew: 'Master tape erased',
   seal: 'New crew approved',
+}
+
+export function milestone(mission: MissionId, reason?: string) {
+  if (reason === 'Flatline') {
+    if (mission === 'fraud') return 'Tape saved · Iara’s signal lost'
+    if (mission === 'ballots') return 'Iara takes over · Luz is unconscious'
+  }
+  return milestones[mission]
+}
+
+export const pointOfView = (chapter: Chapter) => (chapter.side === 'runner' ? 'Iara · Runner' : 'Célia · Corp')
+
+export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?: boolean }) {
+  const Heading = journal ? 'h3' : 'h2'
+  return (
+    <div className="mission-story">
+      <small>
+        {!journal && 'Playing '}{pointOfView(chapter)} vs. {chapter.opponent}
+      </small>
+      <Heading>{chapter.objective}</Heading>
+      {chapter.stakes && <p>{chapter.stakes}</p>}
+    </div>
+  )
 }
 
 const instructions: Record<MissionId, string> = {
