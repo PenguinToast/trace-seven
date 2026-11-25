@@ -172,6 +172,15 @@ export function ambushBuffer(x: Context, s?: Server) {
   return damage
 }
 
+// Measured Response can punish even an untagged Runner after a successful run.
+// Infer the threat from the Corp faction or a public copy, never their decklist.
+export function responseRisk(x: Context, grip: number, credits: number) {
+  return (
+    x.hard && grip < 4 && credits < 8 && threat(x.v) >= 4 &&
+    (spec(x.v.corp.identity)?.faction === 'weyland_consortium' || has(x.v.corp.discard, 'measured_response'))
+  )
+}
+
 // Before making a run, walk known ice outside in with a budget of credits,
 // clicks and damage capacity. Unknown ice is a risk term, never looked up.
 export function run(x: Context, s: Server, via = ''): Plan {
@@ -337,11 +346,30 @@ export function run(x: Context, s: Server, via = ''): Plan {
   )
     risk += 13
   if (cost > budget || damage > grip) return skip
+  // Account for income and draw on success. With clicks left there is
+  // usually time to rebuild the grip or take credits after the run.
+  const income = via === 'red_team' ? 3 : via === 'clean_getaway' ? 6 : 0
+  const spent = entry + Math.max(0, cost - funding)
+  if (!clicks && responseRisk(x, grip - damage + Number(via === 'jailbreak'), r.credits - spent + income))
+    risk += 5
   if (hard && grip - damage < ambushBuffer(x, s)) return skip
   if (!easy && damage && remote(s) && unknown.length && grip - damage < 2) risk += 6
-  // An unopposed HQ or R&D breach remains worthwhile even with an empty bank.
-  const tax = (Math.max(0, cost - funding) + entry) * (hard ? 0.26 : 0.36)
+  // Preserve the bank for contesting a scoring window. Another central
+  // access is rarely worth rebuilding several clicks' worth of credits.
+  const tax = spent * (hard ? 0.58 : 0.36)
+  // Even an empty Archives can pay for the next attack. Compare net
+  // income to a basic credit click when no ice threatens the payout.
+  if (hard && income && !cost && s.id === 'archives' && !s.ice.length && r.credits < 7 && reward < 5.8 + tax) {
+    reward = 5.8 + tax
+    reason = 'Earn credits on open Archives to fund your next attack.'
+  }
   if (via === 'overclock' && cost === 0 && s.ice.some((f) => !f.rezzed) && x.breakers.length) reward += 0.55
+  // Conduit makes a repeat breach reach one card deeper and grows the
+  // next turn's threat. Exploit a cheap route before the Corp can purge.
+  if (hard && via === 'conduit' && extra < c.deck && cost < (repeat ? 6 : 3)) {
+    reward += repeat ? Math.min(3, 6 - cost) : 3 - cost
+    reason = 'Run through Conduit to dig deeper into R&D before the Corp can purge.'
+  }
   return plan(reward - risk - tax, reason)
 }
 
