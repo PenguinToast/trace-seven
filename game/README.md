@@ -20,7 +20,7 @@ npm test
 npm start
 ```
 
-Edit `game/index.html` to change the page shell. The build writes `public/index.html` with the SHA-256 of each JavaScript and CSS bundle in its URL, so browsers fetch changed assets after a release.
+Edit `game/index.html` to change the page shell. The build writes `public/index.html` with the SHA-256 of each JavaScript and CSS bundle in its URL. Browsers can reuse those bundles and content-addressed card art for a year. Changed bundles get new URLs. The page, voice recordings and other unversioned assets revalidate by content hash, so unchanged bytes can be reused across deployments. Account responses use `no-store`.
 
 The lockfile pins npm versions and integrity checksums. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. Gameplay needs no external services or model credentials.
 
