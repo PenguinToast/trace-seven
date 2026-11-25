@@ -35,6 +35,20 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   const funds = 'Preserve the credits that let you score or defend the next run.'
   const protect = 'Keep agendas out of exposed servers and Archives.'
   if (f?.selected) return skip
+  if (x.hard && src === 'retribution' && f?.id && spec(f).side === 'runner') {
+    // Compare the public rig before and after losing this particular
+    // breaker. A second copy or an alternate breaker can keep a route open.
+    const without = { ...x, breakers: x.breakers.filter((b) => b.uid !== f.uid) }
+    let value = f.id === 'conduit' ? 8 : f.id === 'docklands_pass' ? 4 : (spec(f).cost ?? 0) / 3
+    if (without.breakers.length < x.breakers.length) {
+      for (const server of v.servers) {
+        const before = Math.min(10, protection(x, server, c.credits + 2))
+        const after = Math.min(10, protection(without, server, c.credits + 2))
+        value += (after - before) * (remote(server) ? 2 : 1)
+      }
+    }
+    return plan(value, 'Close a route through your ice or deny repeated extra accesses.')
+  }
   if (a.kind === 'discard' && f?.id && m.corpStyle?.fast)
     return plan(20 - keep(x, f), 'Keep scoring tools and agendas.')
   if (f?.id && /play (an?|1) operation/i.test(p)) {
@@ -151,6 +165,17 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
     const draw = c.deck >= 5 && c.hand.length <= c.handSize - 2 && c.credits >= 6
     return plan((draw ? /draw/ : /credit/).test(l) ? 10 : 1, funds)
   }
+  if (src === 'predictive_planogram') {
+    // Leave enough cards for compulsory draws after taking three.
+    if (x.hard && c.deck < 5)
+      return plan(l.startsWith('gain') ? 8 : 0, 'Take credits to keep R&D from running out.')
+    if (l.startsWith('both')) return plan(12, 'Take both benefits while the Runner is tagged.')
+    const draw = x.hard && c.credits >= 7 && c.hand.length <= c.handSize - 2
+    return plan(
+      l.startsWith('draw') === draw ? 8 : 1,
+      draw ? 'Refill HQ to find defenses and make agendas harder to steal.' : funds,
+    )
+  }
   if (src === 'bigger_picture') return plan(/remove/.test(l) && v.runner.credits >= 4 ? 9 : 3, funds)
   if (numeric !== undefined) {
     if (/remove how many tags/.test(p)) return plan(Math.min(numeric, Math.ceil(v.runner.credits / 5)), funds)
@@ -171,7 +196,18 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   }
   if (src === 'anoetic_void' && /^yes/.test(l)) {
     const attacked = x.server(v.run?.server)
-    if (attacked?.root.some(isAgenda)) return plan(15, protect)
+    const agenda = attacked?.root.find(isAgenda)
+    if (agenda) {
+      // Don't give away agendas in Archives to deny a single access
+      // unless the score or steal here can decide the match.
+      const points = spec(agenda).points ?? 0
+      if (
+        x.hard && c.hand.filter((card) => !isAgenda(card)).length < 2 &&
+        c.points + points < c.goal && v.runner.points + points < v.runner.goal
+      )
+        return skip
+      return plan(15, protect)
+    }
     // Don't spend the reserve for the next score just to save an upgrade.
     if (
       x.hard &&
@@ -181,6 +217,13 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
     )
       return skip
     return plan(1, protect)
+  }
+  if (x.hard && src === 'longevity_serum' && p.includes('trash') && f?.id) {
+    // Only three cards can return from Archives. Keep a scoring target,
+    // bury surplus agendas and leave the defenses in hand.
+    if (isAgenda(f) && c.hand.filter(isAgenda).length > 1 && c.discard.filter(isAgenda).length < 3)
+      return plan(6 - (spec(f).points ?? 0), protect)
+    return skip
   }
   if (p.includes('forfeit') && /^yes/.test(l)) return skip
   if (

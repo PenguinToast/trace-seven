@@ -231,6 +231,16 @@ export function corp(x: Context, a: Action, f?: Face): Plan {
     left(installed) <= money + c.clicks - left(installed) + (counters(installed) ? 0 : incomeOnAdvance(x))
   const remoteAgenda = installed && v.servers.find((s) => s.root.includes(installed))
   const fullBudget = remoteAgenda ? barrier(x, remoteAgenda, Infinity).paid : 0
+  // Public Trail is offered only after a successful run. If the agenda
+  // will score now, its ice no longer needs a reserve. Prefer the tag
+  // before the score, unless the points already win the game.
+  if (
+    hard && line && a.kind === 'play' && id === 'public_trail' &&
+    installed?.id === 'orbital_superiority' && !r.tags &&
+    c.points + (spec(installed).points ?? 0) < c.goal &&
+    left(installed) < c.clicks && money >= 4 + Math.max(0, left(installed))
+  )
+    return plan(42, 'Give a tag before scoring Orbital Superiority, or make the Runner pay eight credits.')
   if (remoteAgenda) {
     // The legal rez quote includes modifiers such as Tread Lightly.
     const optionalCost =
@@ -268,6 +278,13 @@ export function corp(x: Context, a: Action, f?: Face): Plan {
         'Ice only protects your agenda if you can pay its rez cost.',
       )
     case 'draw':
+      if (hard && has(roots, 'anoetic_void') && c.deck > 3 && c.hand.length < c.handSize) {
+        const spare = c.hand.filter((t) => !isAgenda(t)).length
+        if (remoteAgenda && has(remoteAgenda.root, 'anoetic_void') && money >= fullBudget && spare < 2)
+          return plan(10, 'Draw to pay for Anoetic Void without putting an agenda in Archives.')
+        if (money >= 5 && spare < 4)
+          return plan(7, 'Four spare cards let Anoetic Void stop two runs through the same ice.')
+      }
       if (x.m.corpStyle?.horizontal && c.deck >= 4 && c.hand.length <= c.handSize && money >= 4)
         return plan(6, 'Look for the tools to turn established remotes into a score.')
       return plan(
@@ -300,20 +317,8 @@ export function corp(x: Context, a: Action, f?: Face): Plan {
           !barrier(x, remoteAgenda, money - 1 + (counters(f) ? 0 : incomeOnAdvance(x))).tax
         )
           return skip
-        let score = scoreNow ? 16 : 11
-        if (
-          hard &&
-          scoreNow &&
-          left(f) === 1 &&
-          id === 'orbital_superiority' &&
-          !r.tags &&
-          has(c.hand, 'public_trail') &&
-          c.clicks >= 2 &&
-          c.credits >= 5
-        )
-          score = 8.2
         return plan(
-          score,
+          scoreNow ? 16 : 11,
           'Each basic advance costs one click and one credit. Meet the requirement, then score.',
         )
       }
@@ -340,8 +345,10 @@ export function corp(x: Context, a: Action, f?: Face): Plan {
       }
       if (id === 'regolith_mining_license' && c.clicks && v.active === 'corp' && !scoreNow)
         return plan(8, 'Rez the mine so you can take three credits at a time.')
-      if (id === 'nico_campaign' && !scoreNow)
-        return plan(9, 'Rez before your next turn to collect the first payout.')
+      // Wait until the payout window. If the Runner trashes Nico first,
+      // the Corp keeps the two rez credits and its ice budget intact.
+      if (id === 'nico_campaign' && (hard ? v.phase === 'start-window' && v.active === 'corp' : !scoreNow))
+        return plan(9, 'Rez before turn-beginning abilities resolve to collect the first payout.')
       if (v.run && x.server(v.run.server)?.root.includes(f!) && spec(f)?.type === 'upgrade')
         return plan(10, 'Rez the upgrade before the Runner reaches this server.')
       return skip
@@ -383,10 +390,24 @@ export function corp(x: Context, a: Action, f?: Face): Plan {
         case 'hansei_review':
         case 'government_subsidy':
         case 'predictive_planogram':
+          // Hansei trashes from HQ after the operation leaves it. An empty
+          // HQ is fine, but a forced agenda discard invites an Archives steal.
+          if (hard && id === 'hansei_review' && c.hand.length > 1 && c.hand.every((t) => t.uid === f?.uid || isAgenda(t)))
+            return skip
           return plan(money < 12 ? 9 : 4.5, 'Use this operation to fund ice and advancements.')
         case 'retribution':
           return plan(v.rig.length ? 10 : 0, 'Trash a key part of the Runner’s rig while they are tagged.')
         case 'public_trail':
+          if (hard && !r.tags && c.identity.id === 'nbn_reality_plus') {
+            // With a reserve, either outcome hurts. At four credits the
+            // identity's first-tag payout can fund an immediate Retribution.
+            const followUp = c.clicks >= 2 && has(c.hand, 'retribution') &&
+              v.rig.some((t) => ['program', 'hardware'].includes(spec(t)?.type))
+            return plan(
+              money >= 8 || followUp ? 10 : 0,
+              'Force an eight-credit payment or earn a tag and a Reality Plus payout.',
+            )
+          }
           return plan(
             money > 4 && !r.tags && (has(c.hand, 'retribution') || installed?.id === 'orbital_superiority')
               ? 10

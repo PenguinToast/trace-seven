@@ -22,7 +22,51 @@ For a first pairing, try Zahya against Precision Design. You can see why protect
 
 **Zahya against Built to Last.** If Pharos makes HQ expensive, a Red Team run on an open Archives can pay for your attack on the scoring remote. Once either player has 4 points, count your cards and credits *after* your final play. Even an untagged Runner can lose to Measured Response after a successful run. Four cards let you absorb the hit. Eight credits let you prevent it.
 
-## What changed when the Runner played better?
+## How to defend against Criminal
+
+**Reality Plus.** Consider what Zahya can reach if you trash her fracter. If no barrier stands in her way, removing Docklands Pass may save an agenda instead. Use Public Trail before scoring Orbital Superiority when you can still afford the score. If Zahya takes your first tag of the turn, the 2-credit payout can fund Retribution even if Public Trail emptied your bank.
+
+**Restoring Humanity.** Count how many times Zahya can run your remote. Every activation of Anoetic Void takes 2 credits and 2 cards in HQ. Use a spare click to draw a second expendable card before you give the Runner a turn. When you score Longevity Serum, keep your ice and upgrades. You can shuffle surplus agendas back into R&D.
+
+**Both Corps.** An open R&D can supply credits as well as agendas. A second affordable layer can make repeated runs too expensive. Watch for Red Team before committing spare ice to Archives. Wait until the start of your turn to rez Nico Campaign so you keep your credits if the Runner trashes it before the first payout.
+
+## Corp AI comparison on the original decks
+
+We held the rules, Runner policy and seven decks at `18fbdce` and changed only the Architect Corp. Each cell shows the original and revised Corp win rates on 1,500 fresh paired shuffles. The decision code gets only the Corp's seat view. Each full game continued until a player won.
+
+| Corp | Anarch | Criminal | Shaper |
+| --- | ---: | ---: | ---: |
+| Haas-Bioroid | 48.7 → 54.6% | 46.5 → 52.6% | 47.0 → 51.7% |
+| Jinteki | 42.4 → 58.3% | 45.5 → 57.4% | 43.3 → 51.9% |
+| NBN | 53.6 → 58.7% | 44.0 → 60.7% | 49.3 → 51.3% |
+| Weyland | 44.7 → 44.7% | 43.5 → 53.8% | 44.3 → 44.3% |
+
+Corp wins rose from 8,294 to 9,600 of 18,000 deals (46.1% to 53.3%). The [paired counts](bench/corp-lines.csv) include outcomes, changes of winner and approximate 95% intervals. Gains against Criminal were **16.7 points for NBN [13.5, 20.0]** and **11.9 for Jinteki [8.6, 15.2]**. The same comparison on 11 other teaching and constructed pairs yielded 627 → 628 Corp wins on 1,320 deals. Gains were concentrated in decks that use these cards and face these threats.
+
+### Where Criminal got the agendas
+
+These counts are stolen cards across all 1,500 games per pairing. They include losing games. Better central defense redirected attacks toward HQ.
+
+| Defending Corp | R&D | HQ | Archives | Remotes | Corp wins on points | Flatlines |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| NBN | 1,056 → 570 | 1,221 → 1,308 | 0 → 15 | 1,399 → 1,120 | 632 → 888 | 28 → 23 |
+| Jinteki | 1,003 → 555 | 1,567 → 2,038 | 349 → 62 | 826 → 656 | 677 → 855 | 6 → 6 |
+
+With improved hand management, asset timing and faction card decisions alone, NBN won 47.8% and Jinteki 54.3%. Adding the central ice changes and correcting N-Pot's value brought them to 60.7% and 57.4%. N-Pot is a toll even against a Runner without a decoder. Anoetic Void buys repeat trips through the ice until the Corp runs out of credits or expendable cards. Both estimates are approximate.
+
+Two training deals illustrate the original errors. In `nbn-dev-spar-nbn-spar-criminal-231` NBN removed Principia while Docklands Pass could expose its entire two-card HQ. In `jin-dev-spar-jinteki-spar-criminal-0` Jinteki scored Longevity Serum and voluntarily trashed Anoetic Void, Palisade and N-Pot. The tests replay these decisions in isolation. The revised policy can diverge earlier in full games.
+
+### Reproduce the Corp comparison
+
+Use the original sparring lists for both runs. `bb` uses the baseline for both seats and `nb` changes just the Corp. The evaluator reports steals by server and optionally records each deal in order. Pair by prefix, matchup and index. Later random outcomes can diverge after different choices. The intervals use the paired changes in Corp wins and exclude uncertainty from policy errors and differences in human play.
+
+```sh
+export BASELINE=/path/to/18fbdce/game/ai.ts
+SPARRING=hard LEVEL=hard MODES="bb nb" OUTCOMES=1 node --experimental-strip-types policyEval.ts 1500 corp-lines-01
+LEVEL=hard MODES="bb nb" OUTCOMES=1 node --experimental-strip-types policyEval.ts 120 corp-transfer-01
+```
+
+## Earlier Runner AI comparison at `18fbdce`
 
 We replayed 1,500 fresh deals for each of 12 matchups with the same Architect Corp, rules, initial shuffles and decks from `652cc44`. Only the Runner policy changed. Later draws and random effects can diverge as the players make different decisions. Both bots see only their own seat's view.
 
@@ -41,7 +85,7 @@ The [paired counts](bench/runner-response.csv) include games that switched winne
 
 ### Should the decks change?
 
-**Keep the seven lists.** Here are the Corp win rates with the revised Runner. Criminal's edge extends beyond Weyland. Against Jinteki and NBN it warrants particular attention in human games. Trade seats and compare games on points as well as flatlines.
+We kept the seven lists for the Corp review. Here are the Corp win rates with the revised Runner and the earlier Corp AI. Criminal's apparent edge against Jinteki and NBN prompted the study above.
 
 | Corp | Anarch | Criminal | Shaper |
 | --- | ---: | ---: | ---: |

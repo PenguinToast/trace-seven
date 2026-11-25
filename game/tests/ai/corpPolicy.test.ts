@@ -39,6 +39,57 @@ function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}) 
   }
 }
 
+test('Draw a spare card before Hansei Review would put an agenda into Archives', () => {
+  const m = fixture()
+  const review = add(m, 'hansei_review')
+  const agenda = add(m, 'send_a_message')
+  const spare = add(m, 'urtica_cipher', 'deck')
+  m.corp.clicks = 2
+  m.corp.credits = 7
+  const step = pilot(m, { hansei_review: 3, send_a_message: 3 })
+  assert.equal(step().kind, 'draw')
+  assert.equal(step().card, review.uid)
+  assert.ok(m.corp.discard.includes(spare))
+  assert.ok(m.corp.hand.includes(agenda))
+})
+
+test('Planogram refills a sparse HQ, but protects near-empty R&D even if both effects are available', () => {
+  for (const scarce of [false, true]) {
+    const m = fixture()
+    const op = add(m, 'predictive_planogram')
+    add(m, 'send_a_message')
+    m.corp.credits = 9
+    if (scarce) {
+      m.corp.deck.length = 2
+      m.runner.tags = 1
+    }
+    assert.equal(pilot(m, { predictive_planogram: 3, send_a_message: 3 })().card, op.uid)
+    assert.equal(m.corp.credits, scarce ? 12 : 9)
+    assert.equal(m.corp.hand.length, scarce ? 1 : 4)
+  }
+})
+
+test('Nico stays facedown until the Corp can collect its first payout', () => {
+  const m = fixture()
+  const nico = put(m, 'nico_campaign', 'new')
+  m.corp.credits = 5
+  m.corp.clicks = 0
+  const step = pilot(m, { nico_campaign: 3 })
+  assert.notEqual(step(false).kind, 'rez')
+  const memory: Memory = {}
+  play(m['window']('start-window', true, true), (d) => {
+    const prev = m['current']
+    m['current'] = d
+    const v = m.project(d.side)
+    m['current'] = prev
+    const key = choose(v, 'hard', memory)
+    return v.actions.findIndex((a) => a.key === key)
+  })
+  play(m.emit('turnStart'))
+  assert.ok(nico.rezzed)
+  assert.equal(m.corp.credits, 6)
+})
+
 test('A known Holo Man line scores a three-advance agenda from HQ with no intervening Runner turn', () => {
   const m = fixture()
   m.corp.clicks = 3
@@ -185,4 +236,136 @@ test('A Teia refuses a free agenda install when it would be the only card in an 
   assert.equal(action.server, 'new')
   assert.ok(m.corp.hand.includes(target))
   assert.equal(m.servers.filter((s) => s.id.startsWith('remote')).length, 1)
+})
+
+test('Reality Plus can fund Retribution with its first tag and close the scoring route', () => {
+  const m = fixture('nbn_reality_plus')
+  m.corp.clicks = 2
+  m.corp.credits = 4
+  m.runner.credits = 7
+  m.flags.lastSuccess = 1
+  rez(m, 'palisade', 'new')
+  put(m, 'carmen')
+  put(m, 'docklands_pass')
+  const breaker = put(m, 'principia')
+  const trail = add(m, 'public_trail')
+  const removal = add(m, 'retribution')
+  const step = pilot(m, { public_trail: 3, retribution: 3, palisade: 3 })
+  assert.equal(step().card, trail.uid)
+  assert.equal(m.runner.tags, 1)
+  assert.equal(m.corp.credits, 2)
+  assert.equal(step().card, removal.uid)
+  assert.ok(m.runner.discard.includes(breaker))
+})
+
+test('Retribution protects a two-card HQ when trashing a fracter would leave every route open', () => {
+  const m = fixture('nbn_reality_plus')
+  m.corp.clicks = 1
+  m.corp.credits = 3
+  m.runner.tags = 1
+  put(m, 'ballista', 'hq')
+  put(m, 'principia')
+  const pass = put(m, 'docklands_pass')
+  add(m, 'orbital_superiority')
+  add(m, 'hedge_fund')
+  const removal = add(m, 'retribution')
+  assert.equal(pilot(m, { retribution: 3 })().card, removal.uid)
+  assert.ok(m.runner.discard.includes(pass))
+})
+
+test('Public Trail precedes an Orbital score even when the remote would be costly to defend', () => {
+  const m = fixture('nbn_reality_plus')
+  m.corp.clicks = 3
+  m.corp.credits = 6
+  m.runner.credits = 7
+  m.flags.lastSuccess = 1
+  for (let n = 0; n < 4; n++) add(m, 'sure_gamble')
+  const agenda = put(m, 'orbital_superiority', 'new')
+  agenda.counters.advancement = 2
+  put(m, 'ballista', agenda.server)
+  const trail = add(m, 'public_trail')
+  const step = pilot(m, { orbital_superiority: 2, public_trail: 3 })
+  assert.equal(step().card, trail.uid)
+  assert.equal(step().kind, 'advance')
+  assert.equal(step().kind, 'advance')
+  assert.equal(step().kind, 'score')
+  assert.ok(m.corp.scored.includes(agenda))
+  assert.equal(m.runner.hand.length, 0)
+})
+
+test('Longevity Serum keeps defenses in HQ and shuffles away a surplus agenda', () => {
+  const m = fixture()
+  const serum = put(m, 'longevity_serum', 'new')
+  serum.counters.advancement = 3
+  m.corp.clicks = 0
+  const gate = add(m, 'anoetic_void')
+  const wall = add(m, 'palisade')
+  const a = add(m, 'sericulture_expansion')
+  const b = add(m, 'send_a_message')
+  const step = pilot(m, { anoetic_void: 3, longevity_serum: 1 })
+  assert.equal(step().kind, 'score')
+  assert.ok(m.corp.hand.includes(gate) && m.corp.hand.includes(wall))
+  assert.equal([a, b].filter((t) => m.corp.deck.includes(t)).length, 1)
+  assert.equal([a, b].filter((t) => m.corp.hand.includes(t)).length, 1)
+})
+
+test('Draw the second expendable card for Anoetic Void before ending a scoring turn', () => {
+  const m = fixture()
+  const gate = rez(m, 'anoetic_void', 'new')
+  rez(m, 'palisade', gate.server)
+  put(m, 'sericulture_expansion', gate.server)
+  m.corp.clicks = 1
+  m.corp.credits = 6
+  add(m, 'hedge_fund')
+  add(m, 'send_a_message')
+  const step = pilot(m, { anoetic_void: 3 }, { turn: m.turn, installedAgenda: true })
+  assert.equal(step().kind, 'draw')
+  assert.equal(m.corp.hand.filter((t) => t.card.type !== 'agenda').length, 2)
+})
+
+test('Budget for repeated runs through breakable ice before scoring behind Anoetic Void', () => {
+  const m = fixture()
+  const gate = rez(m, 'anoetic_void', 'new')
+  rez(m, 'palisade', gate.server)
+  put(m, 'principia')
+  m.runner.credits = 8
+  m.corp.clicks = 1
+  m.corp.credits = 9
+  const agenda = add(m, 'sericulture_expansion')
+  for (let i = 0; i < 2; i++) add(m, 'hedge_fund')
+  const step = pilot(m, { anoetic_void: 3 })
+  assert.notEqual(step(false).card, agenda.uid)
+  add(m, 'diviner')
+  add(m, 'diviner')
+  assert.equal(step(false).card, agenda.uid)
+})
+
+test('Do not trust N-Pot alone when a Runner without a decoder can pay through it', () => {
+  const m = fixture()
+  rez(m, 'n_pot', 'new')
+  m.corp.clicks = 1
+  const agenda = add(m, 'embedded_reporting')
+  const step = pilot(m, { n_pot: 3 })
+  m.runner.credits = 9
+  m.runner.points = 4
+  assert.notEqual(step(false).card, agenda.uid)
+  m.runner.credits = 0
+  assert.equal(step(false).card, agenda.uid)
+})
+
+test('Use spare ice to guard Archives if it holds an agenda or pays the Runner through Red Team', () => {
+  const m = fixture()
+  rez(m, 'palisade', 'hq')
+  rez(m, 'palisade', 'rd')
+  rez(m, 'palisade', 'new')
+  m.corp.clicks = 1
+  add(m, 'ping')
+  const step = pilot(m, { ping: 3, nico_campaign: 3 })
+  assert.notEqual(step(false).server, 'archives')
+  const team = put(m, 'red_team')
+  team.counters.credit = 12
+  assert.equal(step(false).server, 'archives')
+  play(m.trash(team))
+  add(m, 'send_a_message', 'discard')
+  assert.equal(step(false).server, 'archives')
 })
