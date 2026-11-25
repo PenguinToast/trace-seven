@@ -1,6 +1,6 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode } from '../../api.ts'
-import { charge, mark, sabotage } from '../shared/events.ts'
+import { charge, mark, placePower, sabotage } from '../shared/events.ts'
 import {
   R,
   ability,
@@ -120,13 +120,8 @@ export const resourceCards: Record<string, Definition> = {
   },
   daeg_first_net_cat: { on: { score: charge, steal: charge } },
   environmental_testing: {
-    when: { install: installTarget },
-    on: {
-      install: function* (g, p) {
-        increase(p)
-        if (power(p) >= 4) yield* gainNine(g, p)
-      },
-    },
+    when: { install: installTarget, powerAdded: (g, p, t) => t === p && power(p) >= 4 },
+    on: { install: placePower, powerAdded: gainNine },
   },
   stoneship_chart_room: {
     smartStop: ({ game: g, window }) => {

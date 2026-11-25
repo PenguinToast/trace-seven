@@ -296,6 +296,11 @@ export function mark(g: Game) {
   return s.id
 }
 
+export const placePower: Effect = function* (g, p) {
+  counter(p, 1, 'power')
+  if (registry[p.id].on?.powerAdded) yield* g.emit('powerAdded', p)
+}
+
 export const charge: Effect = function* (g, p) {
   const q = yield* g.pick(
     R,
@@ -304,7 +309,7 @@ export const charge: Effect = function* (g, p) {
     true,
     p,
   )
-  if (q) counter(q, 1, 'power')
+  if (q) yield* placePower(g, q)
 }
 
 export const link = (g: Game) =>
