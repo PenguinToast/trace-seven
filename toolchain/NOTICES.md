@@ -1,6 +1,8 @@
-# Bundled dependency notices
+# npm dependency notices
 
-Each unmodified npm tarball includes its publisher’s license. The lockfile contains the SHA-512 integrity digest for every archive. Keep these notices with redistributed dependencies.
+The [workshop lockfile](package-lock.json) and [game lockfile](../game/package-lock.json) pin the npm registry packages and their integrity digests. The paths below refer to files inside the published package archives. Keep the applicable license and notice files with any dependencies you redistribute.
+
+## Optional workshop
 
 | Package | Version | Declared license | Notice paths inside its archive |
 | --- | --- | --- | --- |
@@ -29,7 +31,9 @@ Each unmodified npm tarball includes its publisher’s license. The lockfile con
 | undici-types | 6.21.0 | MIT | `package/LICENSE` |
 | ws | 8.23.0 | MIT | `package/LICENSE` |
 
-The game also uses these PostgreSQL client packages.
+## Additional game dependencies
+
+The game uses the following PostgreSQL client packages. An empty notice path means no separate file was listed for that package.
 
 | Package | Version | License | File in archive |
 |---|---|---|---|

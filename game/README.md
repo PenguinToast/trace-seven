@@ -8,19 +8,19 @@ Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offli
 
 ## Start
 
-From the parent workspace, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. Dependencies and all game assets are available locally. Requires Node 22.13+, npm 10+ and PostgreSQL. Tested with Node 22.22.2 and PostgreSQL 14. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset. On a fresh upgrade from SQLite, import the old save before starting a game.
+From the parent workspace, run `./play` and open [the local game](http://127.0.0.1:4310). Keep the process running. Stop it with Ctrl+C. On first launch, `./play` installs dependencies from your configured npm registry. Art, fonts and voices are included. Subsequent builds and play work offline. Requires Node 22.13+, npm 10+ and PostgreSQL. Tested with Node 22.22.2 and PostgreSQL 14. The launcher starts a private cluster inside `game/.postgres` when `DATABASE_URL` is unset. On a fresh upgrade from SQLite, import the old save before starting a game.
 
 To reinstall and rebuild, run these commands inside `game`.
 
 ```sh
-npm ci --offline --ignore-scripts --no-fund --no-audit
+npm ci --ignore-scripts --no-audit --no-fund
 npm run build
 npm run check
 npm test
 npm start
 ```
 
-The lockfile uses the archives in `../toolchain/packages`. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. No Java, Jinteki code, online services, model credentials, or remote images are required.
+The lockfile pins npm versions and integrity checksums. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. Gameplay needs no external services or model credentials.
 
 ## Play
 

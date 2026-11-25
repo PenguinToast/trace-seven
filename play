@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/game"
 if [ ! -d node_modules/pg ]; then
-  npm ci --offline --ignore-scripts --no-audit --no-fund
+  npm ci --ignore-scripts --no-audit --no-fund
 fi
 if [ ! -s public/game.js ]; then
   npm run build

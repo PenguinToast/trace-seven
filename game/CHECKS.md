@@ -1,5 +1,19 @@
 # Netrunner · Beta test results
 
+## npm registry install
+
+Build `2-99104e767cd4c66f` was rebuilt in a separate directory with the tracked game files, card library, rules references and a fresh install from the npm registry. On Node 22.22.2 and npm 10.9.7, `npm run check` verified the TypeScript and all 451 campaign clips. All 638 tests passed with none skipped. Database tests used disposable PostgreSQL schemas.
+
+`npm run build` found 613 cards and 864 rulings. Passing tests cover 859 rulings, five have documented exclusions and none are unaccounted for. The generated JavaScript, CSS, manifest and rulings index matched the previous build byte for byte.
+
+## One-time save conversion
+
+For one earlier save, a local copy of its original engine reproduced every recorded frame on both branches. Its timing decisions were used to convert the moves to replay schema 2. All 158 boards and button positions agreed, including hidden cards and deck order. The current engine supplied additional display details. A private backup preceded the database transaction. After restart, the server accepted the next move on a temporary copy. The live game stayed at the same decision. This conversion required the original engine and does not change the server’s recovery policy for other saves.
+
+## Historical results
+
+The remaining sections describe earlier runs, including installation from bundled npm archives and recovery methods used at the time. See the [game README](README.md) for current setup instructions.
+
 ## Card cycles and saved choices
 
 Build `2-99104e767cd4c66f` passed all 638 tests, TypeScript, the 451-clip voice check and the production build. All 613 catalog IDs are registered by cycle and type. Of 864 ruling records, 859 link to passing cases and five have explicit exclusions. An offline install with an empty npm cache and only the files staged for Git produced an identical browser bundle and manifest.
@@ -12,10 +26,6 @@ The random sampler found two indistinguishable boosts on Pressure Spike. A regre
 node --experimental-strip-types fuzz.ts 500 30014
 WINDOWS=1 MANUAL=1 node --experimental-strip-types fuzz.ts 400 57001
 ```
-
-## Earlier build results
-
-The sections below describe the behavior and recovery mechanisms of the releases tested at the time.
 
 ## Smart timing and code reorganization
 
