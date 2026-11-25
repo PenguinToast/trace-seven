@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Architect Corp and revised sparring decks
+
+All 717 tests passed with PostgreSQL, including 11 new Corp decision cases and legality checks in Core Sets, Startup and Standard. One recovery test raced the bot's mulligan during a parallel benchmark. The test now waits for the Corp decision before submitting a revision-stamped concession. TypeScript, all 462 campaign voice checks and the production build passed. The rules fingerprint stayed at `2-6c9c4c2222036665`.
+
+The [Corp policy study](SPARRING.md) compared original and revised play on the same 18,000 deals before deck selection. All 18,000 games on the selected lists finished normally on fresh deals. Corp won 51.0% across 12 pairings. The revised lists replace two N-Pots in NBN and one in Jinteki with Flyswatter.
+
 ## Architect Runner and matchup review
 
 All 706 PostgreSQL-backed suite tests passed, including five new decisions exercised through the rules engine. TypeScript, the production build and all 462 voice checks passed. The rules fingerprint stayed at `2-6c9c4c2222036665`. The [fixed-deck comparison and subsequent tuning trials](SPARRING.md) found that stronger Runner play removed the original Corp edge in both target matchups. All seven sparring lists remain unchanged.
