@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
-import { board, cardChoices } from './board.ts'
+import { board, canKeepAll, cardChoices, isCardPick } from './board.ts'
 import type { Action, Face, Side } from '../../types.ts'
 import { sides, type Snapshot, retiredChapter } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
@@ -19,7 +19,7 @@ export type TableProps = {
   chapter?: Chapter
   opponent?: string
   waiting?: boolean
-  command?: (key: string, trashIce?: string[]) => Promise<unknown>
+  command?: (key: string, trashInstalled?: string[]) => Promise<unknown>
   retry: () => void
   review?: ReactNode
   result: ReactNode
@@ -55,6 +55,11 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const menu = useMemo(() => board(v, actions, chosen), [v, actions, chosen])
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const decisionId = b.id + ':' + b.branch + ':' + b.revision
+  // Effects with a fixed server have no destination button. Let the Corp
+  // request a review on their next card pick, only for this decision.
+  const [editDecision, setEditDecision] = useState<string>()
+  const editInstall = editDecision === decisionId
+  const setEditInstall = (edit: boolean) => setEditDecision(edit ? decisionId : undefined)
   const [picker, setPicker] = useState<{ decision: string; shown: boolean }>()
   const showPicks = (shown: boolean) => setPicker({ decision: decisionId, shown })
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
@@ -77,17 +82,17 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     }
     cancel()
   }
-  const chooseIce = (action: Action) => {
-    if (!command || busy || waiting || snap.rewind || !action.iceInstall || !actions.includes(action)) return
+  const chooseInstall = (action: Action) => {
+    if (!command || busy || waiting || snap.rewind || !action.serverInstall || !actions.includes(action)) return
     setReplace(action)
   }
-  const pressed = (key: string, confirmed = false, trashIce?: string[]) => {
+  const pressed = (key: string, confirmed = false, trashInstalled?: string[]) => {
     if (!command || busy || waiting || snap.rewind) return
     const a = actions.find((a) => a.key === key)
-    if (a?.iceInstall && !trashIce) {
-      if (a.iceInstall.minimum) return chooseIce(a)
-      // The normal destination click, keyboard command and drop all mean keep.
-      trashIce = []
+    if (a?.serverInstall && trashInstalled === undefined) {
+      if (!canKeepAll(a) || (editInstall && isCardPick(a))) return chooseInstall(a)
+      // Includes selecting a card when an effect supplies the destination.
+      trashInstalled = []
     }
     if (!confirmed && a?.replaces?.length) {
       setReplace(a)
@@ -100,7 +105,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     cancel()
     inspect(undefined)
     if (popup !== 'timing') open('')
-    command(key, trashIce).finally(() => setBusy(false))
+    command(key, trashInstalled).finally(() => setBusy(false))
   }
   const select = (f: Face) => {
     inspect(undefined)
@@ -277,7 +282,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     board: {
       v, actions, menu, chosen, zone, quick, target, drag, highlight,
       guide, taught, guidedPile, control, siteRow,
-      pressed, chooseIce, select, cancel, inspect, open, setTarget, setDrag, setHighlight,
+      pressed, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setTarget, setDrag, setHighlight,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted },

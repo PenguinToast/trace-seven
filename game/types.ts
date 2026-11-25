@@ -66,9 +66,19 @@ export type Action = {
   secondary?: boolean
   replaces?: string[]
   installCost?: number
-  // Occupied ice bank. Cost is for keeping every layer, unless the player
-  // must divide a discount between installation and rezzing.
-  iceInstall?: { server: string; minimum: number; cost?: number }
+  // An effect can fix the destination while the player chooses a card.
+  fixedServer?: string
+  // Trashing during a Corp install. Minimum is for ice affordability.
+  // Required identifies conflicting root cards. Cost assumes keeping every
+  // optional card, and is omitted when splitting an install/rez discount.
+  serverInstall?: {
+    server: string
+    zone: 'ice' | 'root'
+    minimum: number
+    required?: string[]
+    cost?: number
+    inwardFrom?: string
+  }
   clickCost?: number
   cardPick?: boolean
   abilityIndex?: number

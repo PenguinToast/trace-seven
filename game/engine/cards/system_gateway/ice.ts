@@ -9,11 +9,11 @@ const bran: Effect = function* (g, p) {
   if (p.zone !== 'installed') return
   const q = yield* g.pick(
     'corp',
-    'Install ice inward from Bran for free?',
+    'Install ice inward from Brân 1.0 for free?',
     [...g.corp.hand, ...g.corp.discard].filter((c) => c.card.type === 'ice'),
     true,
     p,
-    { installDiscount: Infinity },
+    { installDiscount: Infinity, server: p.server, inwardFrom: p.uid },
   )
   if (q) yield* g.install(q, p.server, Infinity, g.servers.find((s) => s.id === p.server)!.ice.indexOf(p))
 }

@@ -1,9 +1,10 @@
 // Server-private. A step includes every automatic timing decision between
 // one player input and the next prompt. Never include this in a seat's view.
 type Point = [site: string, taken: boolean]
-export type ReplayInput = ({ choice: string; trashIce?: string[] } | { control: string; trashIce?: never }) & {
-  route: Point[]
-}
+export type ReplayInput = (
+  | { choice: string; trashInstalled?: string[]; trashIce?: string[] } // trashIce is read-only legacy input
+  | { control: string; trashInstalled?: never; trashIce?: never }
+) & { route: Point[] }
 
 /** While restoring, advance only through the recorded decisions. A different
  * rules path must not consume a saved pass intended for another window. */

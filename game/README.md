@@ -47,7 +47,9 @@ Open Archives when it shows **Plays**. Eligible discards appear first, with thei
 
 From the Corp seat, Archives, R&D and HQ run left to right. From either seat the ice nearest the Runner is the first they approach. Each central has a distinct border even with upgrades installed. A striped edge and a crossed-out eye mark a facedown card whose art you can see, including your own discards in Archives. A faceup agenda doesn’t need to be rezzed.
 
-To add outermost ice, drag it onto the server or select it and click the server. Dropping it on existing ice also keeps every layer. **Add** shows the install price. Click or drop on **Trash…** to choose layers to remove and review the new cost. If you can’t afford to keep them all, the server shows how many you must trash and opens the chooser. Nothing is selected for trashing until you choose it. Canceling leaves the destination undecided. Card effects that specify a destination can still ask separately about trashing.
+Click or drop on **Add** or anywhere on the server, including an existing card, to install and keep everything already there. A normal ice install adds the outermost layer. Click or drop on **Edit ice…** or **Edit root…** to choose installed cards to trash. If a card effect supplies the server, pick the incoming card to keep everything, or first check **Choose installed cards to trash**. That setting lasts for this choice only.
+
+The review shows the incoming card separately. A conflicting asset, agenda or region is marked **Required** and you must confirm before replacing it. If you can’t afford to keep all the ice, choose which layers to trash to lower the price. Optional removals always start unselected. Canceling leaves the current choice open.
 
 Scored cards appear under each points bar when space allows. Hover to read an agenda and its counters. With one-click actions enabled, **Use** activates a single available ability. Click the points bar to open the complete score area. **Ready** means a card you can use or select is out of view.
 

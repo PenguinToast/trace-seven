@@ -21,15 +21,16 @@ type EventLog = {
   firstEvent: Map<number, string>
 }
 
-function actionLabel(v: View, key: string, trashIce?: string[]) {
+function actionLabel(v: View, key: string, trashInstalled?: string[]) {
   const a = v.actions.find((a) => a.key === key)
-  if (a?.iceInstall && trashIce) {
-    const site = v.servers.find((s) => s.id === a.iceInstall!.server)!
-    const incoming = cards[a.id ?? v.focus?.id ?? '']?.title ?? 'ice'
-    const removed = site.ice.flatMap((f, i) =>
-      trashIce.includes(f.uid) ? [`#${i + 1} ${f.title ?? cards[f.id ?? '']?.title ?? 'ice'}`] : [],
+  if (a?.serverInstall && trashInstalled) {
+    const { server, zone } = a.serverInstall
+    const site = v.servers.find((s) => s.id === server)!
+    const incoming = cards[a.id ?? v.focus?.id ?? '']?.title ?? 'card'
+    const removed = site[zone].flatMap((f, i) =>
+      trashInstalled.includes(f.uid) ? [`#${i + 1} ${f.title ?? cards[f.id ?? '']?.title ?? 'card'}`] : [],
     )
-    const plan = removed.length ? 'Trash ' + removed.join(', ') : 'Keep all ice'
+    const plan = removed.length ? 'Trash ' + removed.join(', ') : zone === 'ice' ? 'Keep all ice' : 'Keep all root cards'
     return `Install ${incoming} → ${site.label} · ${plan}`
   }
   if (a) return v.prompt ? v.prompt + ' · ' + a.label : a.label
@@ -291,7 +292,7 @@ export function matchStore(db: Client) {
     botErrors.delete(m.id)
     await save(m)
   }
-  async function move(m: Match, s: Side, key: string, trashIce?: string[]) {
+  async function move(m: Match, s: Side, key: string, trashInstalled?: string[]) {
     check(!m.rewind, 'Resolve the pending rewind first')
     if (key === 'undo') {
       const prev = await head(m)
@@ -313,17 +314,17 @@ export function matchStore(db: Client) {
         if (key !== lessonStep(m, v)?.key) m.unguided = true
         else m.lessonPos = (m.lessonPos ?? 0) + 1
       }
-      const before = trashIce && !v.actions.some((a) => a.key === key && a.iceInstall)
+      const before = trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall)
         ? game.project(s, false)
         : v
-      const input = game.record(s, key, trashIce)
+      const input = game.record(s, key, trashInstalled)
       m.revision++
       await db.query('INSERT INTO decisions VALUES ($1,$2,$3,$4,$5,$6)', [
         m.id,
         m.revision,
         v.turn,
         v.phase,
-        actionLabel(before, key, trashIce),
+        actionLabel(before, key, trashInstalled),
         m.room ? null : JSON.stringify(m.memory),
       ])
       await add(m, game, s, { key, input })
@@ -403,7 +404,7 @@ export function matchStore(db: Client) {
       // the opponent's input from a privileged frame for a limited tape.
       if (side !== perspective && perspective !== 'omni') return side + ' decision'
       const { key: original, input } = moveFrom(key)
-      if (label && input?.trashIce) return side + ' · ' + label
+      if (label && (input?.trashInstalled || input?.trashIce)) return side + ' · ' + label
       return side + ' · ' + (views[i - 1].actions.find((a) => a.key === original)?.label ?? original)
     })
     if (perspective === 'omni') for (const v of views) v.side = s

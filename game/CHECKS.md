@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Corp installs in the root and at fixed destinations
+
+Build `2-6c9c4c2222036665` passed TypeScript, the production build and all 660 tests with PostgreSQL. The local server returned the built script, stylesheet and manifest byte for byte.
+
+In desktop and phone Chromium sessions on a disposable server, A Teia installed Anoetic Void alongside Nico Campaign and Manegarm Skunkworks without another prompt. Enabling review let the Corp remove just Manegarm. Canceling and reopening cleared that selection. An ordinary Offworld Office installation required replacing Nico and let the Corp trash Manegarm in the same step. The Runner saw no hidden titles. The private history and the board after a restart matched the choices.
+
+Rules tests cover mandatory region replacements, nested installs, invalid selections, previous ice recordings, and keeping or trashing Brân 1.0 during its own subroutine. In a separate Chromium fixture the placement hint changed with the selection, including in a 568 × 320 landscape layout. Board checks included clicks, drops, keyboard, touch and two-digit prices. The picker was also checked with hosted cards, duplicates and long lists.
+
 ## Installing ice on a defended server
 
 Build `2-42033f767dbb37ec` passed TypeScript, the production build and all 656 tests with PostgreSQL. The local server returned the built script, stylesheet and manifest byte for byte.

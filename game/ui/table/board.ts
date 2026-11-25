@@ -100,6 +100,11 @@ export function board(v: View, actions: Action[], chosen?: Face) {
 
 export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick
 
+export function canKeepAll(a: Action) {
+  const plan = a.serverInstall
+  return !!plan && !plan.minimum && !plan.required?.length
+}
+
 // Only an explicit card selection can open the chooser. An ordinary turn
 // with playable cards in Archives or the heap must stay on the board.
 export function cardChoices(v: View, actions: Action[]) {

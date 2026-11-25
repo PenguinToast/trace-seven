@@ -60,8 +60,13 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
       </p>
       <p>
         As Corp, drop ice on a server or select the ice and click the server. It goes on the outside.
-        Each piece of ice already there adds 1 credit to the install cost. Choose Trash… to remove
-        any layers first. You can pay to rez the new ice when the Runner approaches.
+        Each piece of ice already there adds 1 credit to the install cost. You can pay to rez the
+        new ice when the Runner approaches.
+      </p>
+      <p>
+        Add keeps existing cards. Use Edit ice… or Edit root… to choose installed cards to trash.
+        When an effect picks the server, check Choose installed cards to trash before selecting the new
+        card. Required replacements always ask for confirmation.
       </p>
       <p>
         When Archives shows Plays, open it to play an eligible discard. The player panels also open

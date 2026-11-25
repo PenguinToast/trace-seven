@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import { cards } from '../../catalog.ts'
+import type { Action, Face, View } from '../../types.ts'
+import { CardTokens } from '../cards/CardTokens.tsx'
+import { cardStats } from '../cards/cardStats.ts'
+import { Details, Modal, title } from '../shared.tsx'
+import { cardLocations } from './choiceLabels.ts'
+import { capitalize, faceArt } from './presentation.ts'
+import './serverInstall.css'
+
+type Props = {
+  action: Action
+  view: View
+  confirm: (trash: string[]) => void
+  close: () => void
+  disabled: boolean
+}
+
+export function ServerInstall({ action, view, confirm, close, disabled }: Props) {
+  const [optional, choose] = useState<string[]>([])
+  const [detail, inspect] = useState<Face>()
+  const { server, zone, required = [], minimum, cost, inwardFrom } = action.serverInstall!
+  const site = view.servers.find((s) => s.id === server)!
+  const ice = zone === 'ice'
+  // On a destination choice focus is the new card. On a fixed-server pick
+  // focus may be the source of the effect, and a deck pick has no board face.
+  const uid = action.card ?? view.focus!.uid
+  const spot = cardLocations(view).get(uid)
+  const incoming = spot?.face ?? (view.focus?.uid === uid ? view.focus : { uid, id: action.id })
+  const type = cards[incoming.id ?? '']?.type ?? 'card'
+  const art = faceArt(incoming)
+  const installed = ice ? site.ice.slice().reverse() : site.root
+  const anchor = inwardFrom && site.ice.find((f) => f.uid === inwardFrom)
+  const trash = [...required, ...optional]
+  const n = trash.length
+  const toggle = (id: string) =>
+    choose((chosen) => chosen.includes(id) ? chosen.filter((c) => c !== id) : [...chosen, id])
+  const heading = (ice ? 'Protect ' : 'Install in ') + site.label
+  let hint = ice ? 'Choose any installed ice to trash.' : 'Choose any cards in the root to trash.'
+  if (minimum) {
+    hint = 'To afford this install, trash at least ' + minimum + (minimum === 1 ? ' piece of ice.' : ' pieces of ice.')
+  } else if (required.length) {
+    hint = type === 'upgrade' ? 'Only one region per server.' : 'Only one asset or agenda per server.'
+    if (required.length < installed.length) hint += ' You may trash other cards too.'
+  }
+
+  return (
+    <Modal close={close} label={heading}>
+      <div className="installPicker corp" data-zone={zone}>
+        <h2>{heading}</h2>
+        <button
+          className="newInstall"
+          data-preview={art}
+          onClick={() => inspect(incoming)}
+          aria-label={'Inspect new ' + type + ' · ' + title(incoming)}
+        >
+          {art && <img src={art} alt="" />}
+          <span>
+            <small>New {type}{spot && ' · from ' + spot.zone}</small>
+            <strong>{title(incoming)}</strong>
+          </span>
+          <b>ⓘ</b>
+        </button>
+        {anchor && (
+          <p aria-live="polite">
+            {trash.includes(anchor.uid)
+              ? `The new ice takes the place of ${title(anchor)}.`
+              : `The new ice goes just inside ${title(anchor)}.`}
+          </p>
+        )}
+        <p>{hint}</p>
+        <ol aria-label={ice ? 'Existing ice from outermost to innermost' : 'Existing cards in the root'}>
+          {installed.map((f, i) => {
+            const mandatory = required.includes(f.uid)
+            const selected = mandatory || optional.includes(f.uid)
+            const art = faceArt(f)
+            const stats = cardStats(f, { strength: f.rezzed, hosted: true })
+            const layer = installed.length - i
+            const kind = cards[f.id ?? '']?.type
+            const position = ice
+              ? !i ? 'Outermost' : layer === 1 ? 'Innermost' : 'Layer ' + layer
+              : capitalize(kind ?? 'card')
+            const state = kind === 'agenda' ? (f.facedown ? 'Facedown' : 'Faceup') : f.rezzed ? 'Rezzed' : 'Unrezzed'
+            const hosted = selected && f.hosted?.length ? 'Hosted cards will also be trashed.' : ''
+            const name = title(f) + ' · ' + (ice ? position : 'root ' + (i + 1))
+            return (
+              <li className="installRow" key={f.uid} data-preview={art ?? (stats.length ? '' : undefined)}>
+                <button
+                  aria-pressed={selected}
+                  aria-label={(mandatory ? 'Required trash · ' : 'Trash ') + name}
+                  aria-description={[state, ...stats.map((s) => s.description), hosted].filter(Boolean).join(' · ')}
+                  disabled={disabled || mandatory}
+                  data-required={mandatory || undefined}
+                  onClick={(e) => e.shiftKey || e.ctrlKey ? inspect(f) : toggle(f.uid)}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    inspect(f)
+                  }}
+                >
+                  {art && <img src={art} alt="" />}
+                  <span className="installName">
+                    <span>{position} · {state}</span>
+                    {title(f)}
+                    <CardTokens stats={stats} />
+                    {hosted && <span className="installHosted">{hosted}</span>}
+                  </span>
+                  <span className="installState">{selected ? 'Trash' : 'Keep'}{mandatory && <b>Required</b>}</span>
+                </button>
+                <button className="installInfo" aria-label={'Inspect ' + name} onClick={() => inspect(f)}>ⓘ</button>
+              </li>
+            )
+          })}
+        </ol>
+        <div className="installBill" aria-live="polite" aria-atomic="true">
+          {cost === undefined ? (
+            <span>Cost depends on how the install and rez discount is split.</span>
+          ) : (
+            <>Install cost <strong>{ice ? Math.max(0, cost - n) : cost}₡</strong></>
+          )}
+        </div>
+        <div className="row">
+          <button onClick={close}>Cancel</button>
+          <button className="primary" disabled={disabled || n < minimum} onClick={() => confirm(trash)}>
+            {n ? 'Trash ' + n + ' & install' : 'Install'}
+          </button>
+        </div>
+      </div>
+      {detail && (
+        <Modal close={() => inspect(undefined)} label={title(detail)} wide>
+          <Details card={cards[detail.id || '']} face={detail} />
+        </Modal>
+      )}
+    </Modal>
+  )
+}
