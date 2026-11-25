@@ -36,7 +36,12 @@ export function deal(m: Match) {
 // Keep the hidden hands, deck order, run position, card state, mission,
 // decision owner and timing. A different menu order, wording or log entry
 // doesn't change these. Normalize optional fields as in the stored JSON.
-const display = new Set(['actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
+// The facedown badge describes visibility already captured in the seat
+// views. Older recordings lack it, including those with positional menus.
+const display = new Set(['actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason', 'facedown'])
+function positionalFrame(frame: Frame) {
+  return JSON.stringify(frame, (key, value) => key === 'facedown' ? undefined : value)
+}
 function board(frame: Frame) {
   return JSON.parse(JSON.stringify(frame, (key, value) => display.has(key) ? undefined : value))
 }
@@ -87,7 +92,7 @@ export async function restoreGame(
       const actual = game.frame()
       const positional = last ? !recorded.menu : !moves[pos].input
       if (positional) {
-        check(JSON.stringify(actual) === JSON.stringify(recorded.frame), failure)
+        check(positionalFrame(actual) === positionalFrame(recorded.frame), failure)
       } else {
         check(isDeepStrictEqual(board(actual), board(recorded.frame)), failure)
       }

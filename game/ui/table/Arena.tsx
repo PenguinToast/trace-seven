@@ -5,10 +5,10 @@ import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
 
 // The two-player mat, read from the Corp seat. Keep engine and replay order intact.
-const centrals: Record<string, { position: number; icon: string; zone: string }> = {
-  archives: { position: 0, icon: 'archive', zone: 'Discard' },
-  rd: { position: 1, icon: 'deck', zone: 'Deck' },
-  hq: { position: 2, icon: 'corp', zone: 'Hand' },
+const centrals: Record<string, { position: number; zone: string }> = {
+  archives: { position: 0, zone: 'Discard' },
+  rd: { position: 1, zone: 'Deck' },
+  hq: { position: 2, zone: 'Hand' },
 }
 
 function Servers({ controls }: { controls: BoardControls }) {
@@ -24,9 +24,13 @@ function Servers({ controls }: { controls: BoardControls }) {
     return side === 'corp' ? row : row.reverse()
   }, [v.servers, side])
   const newRemote = menu.targets.get('new')
+  const layout = {
+    '--count': sites.length + Number(!!newRemote),
+    '--layers': Math.max(...sites.map((s) => s.ice.length)),
+  } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
-      <div className="sites" style={{ '--count': v.servers.length + Number(!!newRemote) } as CSSProperties}>
+      <div className="sites" style={layout}>
         {sites.map((s) => {
           const missionTarget = v.mission?.targets.includes(s.id)
           const dest = menu.targets.get(s.id)
@@ -34,6 +38,11 @@ function Servers({ controls }: { controls: BoardControls }) {
           const available = archives && !dest && menu.piles.corp.size > 0
           const central = centrals[s.id]
           const publicZone = s.id === 'hq' ? v.corp.hand : archives ? v.corp.discard : undefined
+          const count = s.id === 'rd' ? v.corp.deck : (publicZone ?? s.root).length
+          const contents = (central?.zone ?? 'Root') + ' · ' + count + (count === 1 ? ' card' : ' cards')
+          // Ice is stored from the root out. At the Corp seat the Runner
+          // enters from above, so the outermost ice is first on screen.
+          const ice = side === 'corp' ? s.ice.slice().reverse() : s.ice
           const inspectSite = () =>
             inspect({
               title: s.label,
@@ -53,6 +62,7 @@ function Servers({ controls }: { controls: BoardControls }) {
             <section
               key={s.id}
               data-site={s.id}
+              data-central={central ? s.id : undefined}
               data-objective={missionTarget || undefined}
               className={
                 'site ' +
@@ -90,14 +100,6 @@ function Servers({ controls }: { controls: BoardControls }) {
                 else inspectSite()
               }}
             >
-              {dest && (
-                <span aria-hidden="true" className="siteVerb">
-                  {verb}
-                  {dest.installCost != null && !dest.label.includes(' · ') && ' · ' + dest.installCost + '₡'}
-                  {dest.label.includes(' · ') &&
-                    ' · ' + dest.label.split(' · ').slice(1).join(' · ').replace(' cr', '₡')}
-                </span>
-              )}
               <button
                 className="bare sitename"
                 {...control(dest)}
@@ -111,36 +113,47 @@ function Servers({ controls }: { controls: BoardControls }) {
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
                     : 'Inspect ' + s.label
                 }
-                aria-description={missionTarget ? 'Mission objective' : undefined}
+                aria-description={[contents, s.ice.length + ' ice', missionTarget && 'Mission objective'].filter(Boolean).join(' · ')}
               >
                 <span>
                   {s.marked && <b title="Runner mark">◎ </b>}
                   {s.label}
                 </span>
-                <small>{s.id === 'rd' ? v.corp.deck : (publicZone ?? s.root).length}</small>
+                <small title={contents}>{count}</small>
               </button>
               {available && <span className="discardCue">{v.phase === 'choice' ? 'Choose' : 'Plays'} ↗</span>}
               <div className="roots">
                 {s.root.length ? (
                   s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} />)
                 ) : (
-                  <button className="bare node" tabIndex={-1} aria-label={s.label}>
+                  <div aria-hidden="true" className="node">
                     <span>
-                      <Icon name={central?.icon ?? 'lobby'} />
+                      <Icon name={central ? s.id : 'lobby'} />
                     </span>
                     <small>{central?.zone ?? 'Empty'}</small>
-                  </button>
+                  </div>
                 )}
               </div>
               <div className="icebank">
-                {s.ice.length ? (
-                  s.ice.map((f) => (
-                    <div key={f.uid}><BoardCard face={f} controls={controls} destination={dest} /></div>
+                {ice.length ? (
+                  ice.map((f) => (
+                    <div key={f.uid}>
+                      <BoardCard face={f} controls={controls} destination={dest} />
+                    </div>
                   ))
                 ) : (
                   <small>◇ No ice</small>
                 )}
               </div>
+              {dest && (
+                <span aria-hidden="true" className="siteVerb">
+                  {verb === 'Run' && '↑ '}
+                  {verb}
+                  {dest.installCost != null && !dest.label.includes(' · ') && ' · ' + dest.installCost + '₡'}
+                  {dest.label.includes(' · ') &&
+                    ' · ' + dest.label.split(' · ').slice(1).join(' · ').replace(' cr', '₡')}
+                </span>
+              )}
             </section>
           )
         })}

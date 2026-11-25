@@ -36,6 +36,9 @@ export function Icon({ name }: { name: string }) {
     deck: 'M3 7l9-5 9 5-9 5-9-5zm0 5 9 5 9-5M3 17l9 5 9-5',
     lobby: 'M7 7l8 10m2-10L9 17M2 3h5v5H2zM17 3h5v5h-5zM10 16h5v5h-5z',
     archive: 'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2',
+    hq: 'M2 21h20M4 21V10L8 8v13M10 21V5l5-3v19M17 21V10l3 2v9',
+    rd: 'M8 3h8m-7 0v6l-6 9q-2 3 2 3h14q4 0 2-3l-6-9V3M6 14h12M8 17h2m2 1h2',
+    archives: 'M3 6l3-3h12l3 3v15H3V6zm0 0h18M3 13h18M9 9h6M9 16h6',
     sound: 'M3 10h4l5-5v14l-5-5H3zm13-2q4 4 0 8m3-11q7 7 0 14',
     mute: 'M3 10h4l5-5v14l-5-5H3zm13-1 6 6m0-6-6 6',
     settings: 'M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11M10 3v6m6 0v6m-9 0v6',
@@ -71,10 +74,12 @@ export function Modal({
   close,
   children,
   wide = false,
+  label,
 }: {
   close: () => void
   children: ReactNode
   wide?: boolean
+  label?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -89,6 +94,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      aria-label={label}
       className={wide ? 'wide' : ''}
       onCancel={(e) => {
         e.stopPropagation()

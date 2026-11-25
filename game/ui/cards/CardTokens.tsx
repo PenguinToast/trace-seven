@@ -11,6 +11,7 @@ const glyphs: Record<string, string> = {
   badPub: 'M12 3 2 20h20ZM12 9v4m0 3v.2',
   hosted: 'M9 7h11v14H9zM15 3H4v14',
   unrezzed: 'M6 10h12v10H6zM8 10V7a4 4 0 0 1 8 0v3',
+  facedown: 'M3 3l18 18M8 6q2-1 4-1 6 0 10 7l-3 4M16 18q-2 1-4 1-6 0-10-7l3-4M9 12a3 3 0 0 0 3 3m3-3a3 3 0 0 0-3-3',
 }
 
 function Glyph({ kind }: { kind: string }) {

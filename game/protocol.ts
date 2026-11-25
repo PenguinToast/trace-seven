@@ -44,7 +44,15 @@ export type Brief = {
 export const campaignId = 'second-shift'
 export const retiredChapter = (m: Pick<Brief, 'chapter' | 'campaign'>) =>
   !!m.chapter && m.campaign !== campaignId
-export type HistoryPoint = { rev: number; turn: number; side: Side; phase: string; label: string }
+export type HistoryPoint = {
+  rev: number
+  turn: number
+  side: Side
+  phase: string
+  label: string
+  // A consequence from the requesting seat's log, never stored with a shared proposal.
+  event?: string
+}
 export type ChatLine = { side: Side; text: string; n: number }
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
 export type Snapshot = {

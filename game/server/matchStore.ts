@@ -17,6 +17,7 @@ type EventLog = {
   head: number
   last?: Pick<View, 'log' | 'logCount'>
   entries: string[]
+  firstEvent: Map<number, string>
 }
 
 function actionLabel(v: View, key: string) {
@@ -138,16 +139,18 @@ export function matchStore(db: Client) {
   // Read only the requested seat's events along the live branch. The view may
   // be a few revisions behind the server while the AI is taking a turn.
   const logs = new Map<string, EventLog>()
-  async function matchLog(m: Match, side: Side, revision: number) {
+  async function eventLog(m: Match, side: Side, revision: number, path?: Decision[]) {
     const key = m.id + '/' + side
     let cached = logs.get(key)
     if (cached?.branch !== m.branch || cached.head > revision)
-      cached = { branch: m.branch, head: -1, entries: [] }
+      cached = { branch: m.branch, head: -1, entries: [], firstEvent: new Map() }
     logs.delete(key)
     const through = Math.min(revision, m.head)
     if (cached.head < through) {
       const after = cached.head
-      const revisions = (await timeline(m)).filter((d) => after < d.rev && d.rev <= through).map((d) => d.rev)
+      const revisions = (path ?? (await timeline(m)))
+        .filter((d) => after < d.rev && d.rev <= through)
+        .map((d) => d.rev)
       // Bound decompression memory independently of match length. Subsequent
       // reads extend the log without inflating any frames already visited.
       for (let i = 0; i < revisions.length; i += 128) {
@@ -156,7 +159,10 @@ export function matchStore(db: Client) {
         for (const rev of batch) {
           const { log, logCount } = decode(rows.get(rev)!).frame[side]
           const current = { log, logCount }
-          for (const entry of newEvents(cached.last, current)) cached.entries.push(entry)
+          const added = newEvents(cached.last, current)
+          for (const entry of added) cached.entries.push(entry)
+          // Don't attribute the next turn's mandatory draw to the preceding decision.
+          if (added.length && !/^Turn \d+ · /i.test(added[0])) cached.firstEvent.set(rev, added[0])
           cached.last = current
           cached.head = rev
         }
@@ -164,7 +170,10 @@ export function matchStore(db: Client) {
     }
     logs.set(key, cached)
     if (logs.size > 64) logs.delete(logs.keys().next().value!)
-    return cached.entries
+    return cached
+  }
+  async function matchLog(m: Match, side: Side, revision: number) {
+    return (await eventLog(m, side, revision)).entries
   }
 
   function release(key: string) {
@@ -295,14 +304,19 @@ export function matchStore(db: Client) {
 
   async function history(m: Match, s: Side) {
     check(!m.winner, 'The match is over')
-    const path = (await timeline(m)).slice(1)
+    const fullPath = await timeline(m)
+    const { firstEvent } = await eventLog(m, s, m.head, fullPath)
+    const path = fullPath.slice(1)
     const legacy = await frames(
       m,
       path.filter((d) => d.label === null).map((d) => d.parent),
     )
     const history = path.map((d) => {
       const prev = legacy.get(d.parent)
-      return scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
+      const point = scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
+      // Mask the opponent's decision first, then attach only what *this* seat saw.
+      if (d.side !== s) point.event = firstEvent.get(d.rev)
+      return point
     })
     return { history }
   }

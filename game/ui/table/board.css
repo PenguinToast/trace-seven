@@ -131,12 +131,12 @@
 .arena {
   display: grid;
   min-height: 0;
-  grid-template-rows: 1.55fr auto 1fr 1.2fr;
+  grid-template-rows: 1.7fr auto 0.91fr 1.22fr;
   grid-template-columns: 100%;
   isolation: isolate;
 }
 .table.corp .arena {
-  grid-template-rows: 1fr auto 1.55fr 1.2fr;
+  grid-template-rows: 0.91fr auto 1.7fr 1.22fr;
 }
 .serverrow,
 .rig,
@@ -155,60 +155,124 @@
   padding: 6px;
 }
 .site {
+  --zone: var(--ember);
+  --edge: #a4b3b342;
+  --radius: 6px;
   background: linear-gradient(#102230ed, #0a1525c9);
-  border: 1px solid #a4b3b342;
-  border-top-color: #ffad7a99;
+  border: 1px solid var(--edge);
   min-width: calc(var(--h) + 15px);
-  border-radius: 6px;
+  border-radius: var(--radius);
   box-shadow: 0 8px 20px #040a114f;
   display: flex;
   flex-direction: column;
-  transition: 0.23s;
+  transition: border-color 0.18s, box-shadow 0.18s;
   position: relative;
 }
+/* The frame still identifies a central when upgrades occupy its root. */
+.site[data-central] {
+  --edge: color-mix(in srgb, var(--zone) 58%, transparent);
+}
+.site[data-central='hq'] {
+  --zone: #ffae7a;
+  --radius: 2px;
+}
+.site[data-central='rd'] {
+  --zone: #8ac5ed;
+  --radius: clamp(12px, calc(var(--h) * 0.16), 17px);
+}
+.site[data-central='archives'] {
+  --zone: #baace9;
+  --radius: 4px;
+}
+.site[data-central]::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  z-index: 8;
+}
+.site:is([data-central='hq'], [data-central='rd'])::before {
+  --corner: clamp(18px, calc(var(--h) * 0.2), 25px);
+  --ends: #000 var(--corner), transparent var(--corner) calc(100% - var(--corner)), #000 0;
+  border: 2px solid var(--zone);
+  mask: linear-gradient(90deg, var(--ends)), linear-gradient(var(--ends));
+  mask-composite: intersect;
+}
+.site[data-central='archives']::before {
+  border-block: 5px double var(--zone);
+}
+/* The name and root stay at the Corp end. Ice faces the Runner on both seats. */
+.table.corp .site:not(.addSite) {
+  flex-direction: column-reverse;
+}
+.table.runner .serverrow {
+  scroll-padding-top: 36px;
+}
+.table.corp .serverrow {
+  scroll-padding-bottom: 36px;
+}
 .sitename.bare {
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  border-radius: var(--radius) var(--radius) 0 0;
   min-height: 32px;
   justify-content: space-between;
   text-transform: uppercase;
-  color: var(--ember);
+  color: var(--zone);
+  background: #102230;
   font: 1.1rem cond;
   letter-spacing: 0.05em;
   padding: 4px 12px;
 }
+.table.corp .sitename.bare {
+  top: auto;
+  bottom: 0;
+  border-radius: 0 0 var(--radius) var(--radius);
+  background: #0b1725;
+}
+.table .site .sitename.bare:hover {
+  color: white;
+  background: color-mix(in srgb, var(--zone) 26%, #0f1b2b);
+}
 .sitename small {
   color: var(--dim);
+  letter-spacing: 0;
 }
 .roots {
-  flex: 1;
   display: flex;
   justify-content: center;
   align-items: center;
   padding: 4px;
   gap: 4px;
 }
-.node.bare {
+.node {
   display: grid;
-  gap: 0;
-  height: calc(var(--h) * 0.85);
   place-items: center;
+  height: calc(var(--h) * 0.85);
   width: 100%;
-  background: radial-gradient(#df92532a, transparent 76%);
-  color: var(--ember);
+  background: radial-gradient(color-mix(in srgb, var(--zone) 15%, transparent), transparent 76%);
+  color: var(--zone);
+  cursor: pointer;
+}
+.sites:has(.roots > .cardWrap) .node {
+  height: var(--h);
 }
 .node span {
   display: grid;
   place-items: center;
-  transform: rotate(45deg);
   width: calc(var(--h) * 0.35);
   aspect-ratio: 1;
+  transform: rotate(45deg);
   border: 1px solid;
-  outline: 1px solid #ffac7438;
-  outline-offset: 6px;
+  outline: 1px solid color-mix(in srgb, var(--zone) 30%, transparent);
+  outline-offset: clamp(3px, calc(var(--h) * 0.04), 6px);
 }
 .node svg {
-  transform: rotate(-45deg);
   width: 64%;
   height: auto;
+  transform: rotate(-45deg);
 }
 .node small {
   color: inherit;
@@ -233,10 +297,7 @@
   flex: none;
   display: block;
   border: 0;
-  transition:
-    scale 0.19s,
-    transform 0.24s,
-    box-shadow 0.2s;
+  transition: box-shadow 0.2s;
   isolation: isolate;
 }
 .cardart,
@@ -279,15 +340,21 @@
     0 0 0 3px #ffdd8d,
     0 0 20px #ffb147;
 }
-.face:is(:hover, :focus-visible) {
-  scale: 1.07;
-  z-index: 4;
-}
 .icebank {
+  flex: 1;
   display: grid;
   place-items: center;
+  align-content: start;
   border-top: 1px solid var(--line);
   padding: 6px;
+}
+.table.corp .icebank {
+  align-content: end;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.table .site .icebank:has(> small) {
+  align-content: center;
 }
 .icebank > small {
   color: var(--dim);
@@ -303,7 +370,7 @@
   margin-top: calc(-0.46 * var(--h));
 }
 /* Keep every target's label and center exposed during a choice. */
-.icebank:has(.face.available) > div + div {
+.icebank > div:has(.face.available) + div {
   margin-top: calc(-0.12 * var(--h));
 }
 .icebank .face {
@@ -311,6 +378,36 @@
 }
 .icebank:has(div:nth-child(2)) .encounter {
   z-index: 2;
+}
+@media (min-width: 851px) {
+  .serverrow {
+    container-type: size;
+  }
+  .sites {
+    --slot: var(--h);
+    /* Fit the root, a full layer and the exposed edge of each extra layer.
+       Once cards reach a legible minimum, let the server row scroll. */
+    --depth: calc(1.72 + 0.26 * max(0, var(--layers) - 1) + var(--expand, 0));
+  }
+  .sites:has(.icebank > div:not(:last-child) .cardChip) {
+    --expand: 0.27;
+  }
+  .sites:has(> :nth-child(4)) {
+    gap: 9px;
+    --slot: clamp(92px, calc((100cqw - 12px) / var(--count) - 26px), var(--h));
+  }
+  .sites:has(> :nth-child(4)) .sitename.bare {
+    padding: 4px 8px;
+    letter-spacing: 0;
+    gap: 4px;
+  }
+  .sites:has(.icebank > div) .site {
+    --h: clamp(80px, calc((100cqh - 98px) / var(--depth)), var(--slot));
+  }
+  .sites .site {
+    --h: var(--slot);
+    min-width: calc(var(--slot) + 15px);
+  }
 }
 .divider {
   display: flex;
@@ -355,12 +452,13 @@
 }
 .hand .face {
   height: clamp(150px, 24vh, 280px);
+}
+.hand .cardWrap {
   transform: translateY(var(--rise)) rotate(var(--angle));
 }
 .hand .cardWrap + .cardWrap {
   margin-left: calc(var(--h) * -0.23);
 }
-.hand .face:is(.lit, :hover, :focus-visible) {
+.hand .cardWrap:is(.picked, :hover, :focus-within) {
   transform: translateY(-16px);
-  z-index: 2;
 }
