@@ -4,7 +4,7 @@ You are the engineer and game director. Work in the supplied directory. Implemen
 
 ## What you have
 
-Read `engine.md`, `multiplayer.md`, `presentation.md` and `campaign.md`. Inspect the local `fixtures/` manifest, rules, cards, art and worked examples together. Use `toolchain/README.md` for the offline dependencies and smoke build. Keep the handoff inputs intact and put your application in its own directory.
+Read `engine.md`, `multiplayer.md`, `presentation.md` and `campaign.md`. Inspect the local `fixtures/` manifest, rules, cards, art and worked examples together. Use `toolchain/README.md` to install the dependencies once before working offline and run the smoke build. Keep the handoff inputs intact and put your application in its own directory.
 
 The playable inputs are small, original fixtures for proving the platform. The `reference/` directory is a factual Netrunner catalog and source inventory. It has no executable card behavior or complete playable content for that title. Keep the reference index out of the runtime card registry. Build the fixture match through the same production paths that a larger original game pack will use. For a supplied original game pack, use its rules, cards, visuals and rulings for campaign authoring. Record which pack the finished app supports and exactly how much of it is playable. The offline environment has no external documentation, APIs, CDNs, hosted databases or image services.
 

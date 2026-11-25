@@ -2,7 +2,7 @@
 
 An unofficial offline implementation of Null Signal Games’ Netrunner with an original rules engine, a campaign, AI opponents and local multiplayer.
 
-Run `./play` here and open [the game](http://127.0.0.1:4310). You need Node 22.13+, npm 10+ and PostgreSQL. Dependency archives, artwork and voice clips are included. Local saves and generated builds are ignored by Git.
+Run `./play` here and open [the game](http://127.0.0.1:4310). You need Node 22.13+, npm 10+ and PostgreSQL. On first launch, npm downloads the locked dependencies from your configured registry. Artwork and voice clips are included, and the game runs offline after setup. Local saves and generated builds are ignored by Git.
 
 Read the [game guide](game/README.md) for controls, development commands and save behavior. See [checks](game/CHECKS.md) for verified behavior and [AI results](game/AI.md) for match data.
 
@@ -12,7 +12,7 @@ The following notes describe the workshop that preceded the game. The optional Z
 
 ## Development model
 
-Extract `platform-prompt.zip` into the model's writable workspace and submit the contents of `PROMPT.md` as its first message. Give it filesystem access to the extracted files. Reading only the prompt in a chat box leaves the model without the fixtures and offline build dependencies.
+Extract `platform-prompt.zip` into the model's writable workspace and submit the contents of `PROMPT.md` as its first message. Give it filesystem access to the extracted files. Reading only the prompt in a chat box leaves the model without the fixtures and build instructions.
 
 The prompt specifies the React/PixiJS table, TypeScript card extension API, multiplayer lobbies, hidden-information replays, safe undo and deckbuilding campaign. Its playable examples use eight original cards. The prompt targets the reusable platform and those original examples. The Netrunner collection in the parent workspace is a separate local reference library.
 
@@ -24,7 +24,7 @@ The prompt specifies the React/PixiJS table, TypeScript card extension API, mult
 | `presentation.md` | Table layout, feedback, animation, accessibility and performance |
 | `campaign.md` | Six-episode story, learning sequence, deck rewards, opponent policy and saving |
 | `fixtures/manifest.json` | Original test cards, executable examples, sample decks, art, rules and four complete matches |
-| `toolchain/README.md` | Local npm archives, type-check and browser build commands |
+| `toolchain/README.md` | Workshop dependency setup, type-check and browser build commands |
 | `reference/README.md` | Factual index of card identities, printings, sets and ruling records |
 
 The destination needs Node 22.13 or newer, npm 10 or newer, and a browser to run the game it builds. The fixture command `node fixtures/verify.mjs` needs no npm install. The toolchain smoke test exercises TypeScript, the React/PixiJS browser bundle and a local WebSocket connection.
