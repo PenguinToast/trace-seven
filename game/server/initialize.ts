@@ -4,8 +4,8 @@ import { accountSchema, gameSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { bundleSchema } from './bundles.ts'
 
-// These migrations are append-only. An online change must keep every runtime
-// supported by its predecessor working until the old writer has handed off.
+// These migrations are append-only. An online change must support any
+// previous runtime that could still be serving during the rollout.
 type Migration = { sql: string; minimumRuntime: number; online?: true }
 const migrations: Migration[] = [
   { sql: gameSchema + accountSchema, minimumRuntime: 1 },
@@ -47,11 +47,10 @@ async function runtimeGrants(db: pg.Client, role: string) {
   return rows[0].ready === true
 }
 
-// Safe before writer handoff. The standby must be able to activate with its
-// own credentials before the incumbent gives up its live sockets and timers.
+// Run under the serving replica's maintenance lock with its own credentials.
 export async function verifyRuntimeSchema(db: pg.Client) {
   if ((await history(db)).length < migrations.length)
-    throw Error('Initialize the Netrunner schema before starting the standby.')
+    throw Error('Initialize the Netrunner schema before starting the game replica.')
   const { rows } = await db.query('SELECT current_user AS role')
   if (!await runtimeGrants(db, rows[0].role))
     throw Error('Netrunner runtime database grants are incomplete.')

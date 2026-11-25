@@ -1,6 +1,5 @@
 import type { IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
-import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import pg from 'pg'
 import { version } from './version.ts'
@@ -12,11 +11,9 @@ import { choose } from './ai.ts'
 import { bots, canPair, library } from './lists.ts'
 import { chapterCount, getChapter, openingDeals } from './story/index.ts'
 import { training } from './story/lessons.ts'
-import { acquireWriter, joinReplicas, openStandby, openStorage } from './server/storage.ts'
+import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
-import { host, publicOrigin } from './server/network.ts'
-import { startWriterRelay } from './server/writerRelay.ts'
-import { writerSocket } from './server/writerSocket.ts'
+import { publicOrigin } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
 import { limits } from './server/limits.ts'
 import { matchStore } from './server/matchStore.ts'
@@ -29,25 +26,20 @@ import {
 import { check, cleanDeck, identifier, Invalid, plain, report, selectSide } from './server/validation.ts'
 
 const port = Number(process.env.PORT || 4310)
-const socketPath = process.env.GAME_WRITER_SOCKET
 const multiActive = process.env.GAME_MULTI_ACTIVE === '1'
-if (multiActive && socketPath) throw Error('Set GAME_MULTI_ACTIVE or GAME_WRITER_SOCKET individually')
-const writer = socketPath ? writerSocket(socketPath) : undefined
-let serving = !writer
+if (process.env.GAME_WRITER_SOCKET) throw Error('Remove the legacy game socket and set GAME_MULTI_ACTIVE=1 for replicated play.')
 let stopping = false
-let relay: Awaited<ReturnType<typeof startWriterRelay>> | undefined
 let stopRuntime: (() => Promise<void>) | undefined
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 if (process.env.DB) throw Error('SQLite DB is no longer supported. Import the database and set DATABASE_URL.')
-const db = writer || multiActive ? await openStandby() : await openStorage()
+const db = multiActive ? await openReplica() : await openStorage()
 db.on('error', () => {
   console.error('PostgreSQL game connection lost. Restart to resume from committed decisions.')
   process.exit(1)
 })
-if (multiActive) await joinReplicas(db)
-const auth = await accounts(db, !!writer || multiActive)
-if (!writer && !multiActive) await db.query('DELETE FROM sessions WHERE expires <= now()')
+const auth = await accounts(db, multiActive)
+await db.query('DELETE FROM sessions WHERE expires <= now()')
 const store = matchStore(db)
 const quota = limits(db)
 const owners = new Map<WebSocket, string>()
@@ -477,13 +469,12 @@ const presenceCheck = setInterval(() => {
   })
 }, 10000).unref()
 // A browser request for another release must never join an open game transaction.
-const assetPool = writer || multiActive ? new pg.Pool({ connectionString: process.env.DATABASE_URL,
+const assetPool = multiActive ? new pg.Pool({ connectionString: process.env.DATABASE_URL,
   max: 2, connectionTimeoutMillis: 3000 }) : undefined
 assetPool?.on('error', () => console.error('PostgreSQL browser asset connection lost.'))
-const stopListening = await listen(writer?.socket ?? port, {
+const stopListening = await listen(port, {
   findBundle: assetPool && archivedBundles(assetPool),
   http: auth.http, enqueue, message,
-  serving: () => serving,
   authenticated: ws => owners.has(ws),
   close(ws) {
     if (!owners.delete(ws)) return
@@ -494,38 +485,24 @@ const stopListening = await listen(writer?.socket ?? port, {
   },
 })
 
-if (writer && socketPath) {
-  writer.prepare()
-  relay = await startWriterRelay(host, port, socketPath)
-  console.log('Netrunner relay • http://' + (host === '::1' ? '[::1]' : host) + ':' + relay.port)
-  // The standby serves the incumbent through its relay while waiting. Its
-  // own private listener rejects traffic until this session owns the lock.
-  while (!(await acquireWriter(db))) await delay(50)
-  await joinReplicas(db, true)
-  writer.publish()
-  serving = true
-  console.log('Netrunner writer ready.')
-}
 stopRuntime = async () => {
   clearInterval(presenceCheck)
   await stopListening(tail)
   await assetPool?.end()
   await cluster.close()
+  await auth.close()
   await db.end()
 }
 
 async function shutdown() {
   if (stopping) return
   stopping = true
-  const relayClosed = relay?.close()
-  // Before promotion this process owns no game work. Its DB connection
-  // and unpublished socket can close immediately, including during boot.
   if (!stopRuntime) process.exit(0)
   // A stalled client cannot hold a rollout open. PostgreSQL rolls back any
   // unfinished transaction if the process hits this deadline.
   setTimeout(() => process.exit(1), 5000).unref()
   try {
-    await Promise.all([stopRuntime(), relayClosed])
+    await stopRuntime()
     process.exit(0)
   } catch (error) {
     report(error)

@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
-import { accountOrigin, clientAddress, host, publicOrigin, trustWriterConnection } from './network.ts'
+import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
 import { securityHeaders, serveAsset } from './files.ts'
 import type { FindBundle } from './bundles.ts'
 
@@ -47,10 +47,9 @@ type Handlers = {
   message: (ws: WebSocket, req: IncomingMessage, raw: string) => Promise<void>
   close: (ws: WebSocket) => void
   authenticated: (ws: WebSocket) => boolean
-  serving: () => boolean
 }
 
-export async function listen(address: number | string, handlers: Handlers) {
+export async function listen(port: number, handlers: Handlers) {
   const assets = budget(600, 70)
   const api = budget(60, 5)
   const upgrades = budget(20, 1)
@@ -68,7 +67,7 @@ export async function listen(address: number | string, handlers: Handlers) {
     },
     (req, res) => {
       securityHeaders(res, !!publicOrigin)
-      if (stopping || !handlers.serving()) {
+      if (stopping) {
         res.writeHead(503, { Connection: 'close', 'Retry-After': '1' }).end()
         return
       }
@@ -114,7 +113,7 @@ export async function listen(address: number | string, handlers: Handlers) {
     maxBufferedChunks: 1024,
   })
   server.on('upgrade', (req, socket, head) => {
-    if (stopping || !handlers.serving()) {
+    if (stopping) {
       socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
       return
     }
@@ -188,14 +187,9 @@ export async function listen(address: number | string, handlers: Handlers) {
       server.removeListener('error', reject)
       resolve()
     }
-    if (typeof address === 'string') {
-      server.on('connection', trustWriterConnection)
-      server.listen(address, ready)
-    } else server.listen(address, host, ready)
+    server.listen(port, host, ready)
   })
-  if (typeof address === 'number') {
-    console.log('Netrunner • http://' + (host === '::1' ? '[::1]' : host) + ':' + (server.address() as { port: number }).port)
-  }
+  console.log('Netrunner • http://' + (host === '::1' ? '[::1]' : host) + ':' + (server.address() as { port: number }).port)
   return async (gameQueue: Promise<void>) => {
     stopping = true
     const closed = new Promise<void>(resolve => server.close(() => resolve()))

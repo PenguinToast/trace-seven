@@ -633,5 +633,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       if (save) saves--
     }
   }
-  return { http, hello, authorize, authorizedSockets, user: (ws: WebSocket) => sockets.get(ws)?.user }
+  return {
+    http, hello, authorize, authorizedSockets,
+    user: (ws: WebSocket) => sockets.get(ws)?.user,
+    close: () => ordered(() => db.end()),
+  }
 }
