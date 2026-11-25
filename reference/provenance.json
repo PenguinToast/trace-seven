@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "sources": {
+    "catalog": {
+      "revision": "dd06164a17d19fd798a00c4d6f18d49074f30e61",
+      "tree": "https://github.com/Null-Signal-Games/netrunner-cards-json/tree/dd06164a17d19fd798a00c4d6f18d49074f30e61/v2",
+      "archive_url": "https://codeload.github.com/Null-Signal-Games/netrunner-cards-json/tar.gz/dd06164a17d19fd798a00c4d6f18d49074f30e61",
+      "archive_sha256": "535d26ca8b917e62b82e65ddd55c42efcad2a8892927f381215da75be8067419",
+      "notice_url": "https://github.com/Null-Signal-Games/netrunner-cards-json/blob/dd06164a17d19fd798a00c4d6f18d49074f30e61/COPYRIGHT.md"
+    },
+    "rulings": {
+      "url": "https://netrunnerdb.com/api/2.0/public/rulings",
+      "documentation": "https://netrunnerdb.com/api/doc#get--api-2.0-public-rulings",
+      "reported_last_updated": "2026-11-17T05:46:21+00:00",
+      "raw_response_sha256": "96a545f6274dec11cc94b25fe4784e17f4dab754a4a3d38ec0118eba35d8aa7a"
+    }
+  },
+  "counts": {
+    "cards": 2054,
+    "printings": 2460,
+    "sets": 75,
+    "rulings": 1405,
+    "cards_with_rulings": 865,
+    "rules_team_verified": 1291,
+    "rules_team_unverified": 114,
+    "ruling_titles_without_exact_match": 0
+  },
+  "output_sha256": {
+    "catalog.json": "34b142ea7f94c64cafc992b41af6468e5acdac6944848f6242f7487787f9b4ef",
+    "rulings-index.json": "72c85dfb142f3b8d640a6d37a4ca79ac542596304cca0e8916b2bcc174806150"
+  }
+}

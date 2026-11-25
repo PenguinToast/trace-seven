@@ -1,0 +1,69 @@
+[
+  {
+    "name": "A wins after an undone calibration, a private peek and a paid follow-up",
+    "commands": [
+      ["A","calibrate"], ["A","undo"], ["A","submit","fold"], ["B","submit","screen"],
+      ["B","calibrate"], ["B","submit","stripe"], ["A","submit","gauge"],
+      ["A","submit","hem"], ["B","submit","grain"], ["A","pay",true]
+    ],
+    "samples": [
+      {"after":0,"score":[0,0],"reserve":[3,3],"beat":1,
+       "hands":{"A":[["fold","gauge"],2],"B":[2,["screen","tin"]],"all":[["fold","gauge"],["screen","tin"]]},
+       "deckOrder":{"A":[4,4],"B":[4,4],"all":[["hem","border","stripe","grain"],["stripe","grain","gauge","border"]]}},
+      {"after":1,"charge":[true,false],"reserve":[2,3],"undoSeat":"A"},
+      {"after":2,"charge":[false,false],"reserve":[3,3],"branch":1},
+      {"after":3,"slots":{"A":["fold",null],"B":["back",null],"all":["fold",null]},"undoSeat":"A"},
+      {"after":4,"beat":2,"score":[1,1],"undoSeat":null},
+      {"after":7,"beat":3,"score":[5,3],"peekLog":{"A":["border"],"B":[],"all":["border"]},"undoSeat":null},
+      {"after":9,"pending":"A","slots":{"A":["hem","grain"],"B":["hem","grain"],"all":["hem","grain"]},"score":[6,3],"undoSeat":null},
+      {"after":10,"score":[8,5],"reserve":[2,2],"result":"A","undoSeat":null}
+    ],
+    "rejections": [
+      {"after":3,"command":["B","undo"],"reason":"undo crossed a boundary"},
+      {"after":4,"command":["A","undo"],"reason":"undo crossed a boundary"},
+      {"after":7,"command":["A","undo"],"reason":"undo crossed a boundary"},
+      {"after":9,"command":["B","pay",true],"reason":"no matching choice"}
+    ]
+  },
+  {
+    "name": "B wins with three calibrations and a declined payment",
+    "commands": [
+      ["A","submit","gauge"], ["B","calibrate"], ["B","submit","screen"],
+      ["B","calibrate"], ["B","submit","stripe"], ["A","submit","hem"], ["A","pay",false],
+      ["A","submit","fold"], ["B","calibrate"], ["B","submit","grain"]
+    ],
+    "samples": [
+      {"after":3,"score":[2,2],"reserve":[3,2],"peekLog":{"A":["hem"],"B":[],"all":["hem"]}},
+      {"after":6,"pending":"A","score":[3,4]},
+      {"after":7,"score":[3,4],"beat":3},
+      {"after":10,"score":[4,7],"reserve":[3,0],"result":"B"}
+    ]
+  },
+  {
+    "name": "Draw with two legal, distinct score paths",
+    "commands": [
+      ["A","submit","gauge"], ["B","submit","tin"],
+      ["B","calibrate"], ["B","submit","stripe"], ["A","submit","hem"], ["A","pay",true],
+      ["A","submit","border"], ["B","calibrate"], ["B","submit","grain"]
+    ],
+    "samples": [
+      {"after":2,"score":[2,1],"reserve":[3,5]},
+      {"after":6,"score":[5,5],"reserve":[2,4]},
+      {"after":9,"score":[8,8],"reserve":[2,3],"result":"draw"}
+    ]
+  },
+  {
+    "name": "A screen reduces a charged base gain before the optional payment",
+    "commands": [
+      ["A","submit","fold"], ["B","submit","tin"],
+      ["B","submit","screen"], ["A","calibrate"], ["A","submit","hem"], ["A","pay",true],
+      ["A","submit","border"], ["B","submit","stripe"]
+    ],
+    "samples": [
+      {"after":2,"score":[1,1],"reserve":[3,5]},
+      {"after":5,"pending":"A","score":[2,2],"charge":[false,false]},
+      {"after":6,"score":[6,2],"reserve":[1,5]},
+      {"after":8,"score":[7,5],"result":"A"}
+    ]
+  }
+]

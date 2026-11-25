@@ -1,0 +1,31 @@
+.DS_Store
+node_modules/
+.env*
+*.pem
+*.key
+*.sqlite*
+*.dump
+.postgres/
+.ruff_cache/
+__pycache__/
+*.pyc
+*.tsbuildinfo
+
+# Packaged copies, runtimes and developer-only media
+/*.zip
+/offline-project/
+/toolchain/packages/
+/game/releases/
+/game/public/voice/a1-*
+/game/public/voice/audition-*
+/game/public/voice-auditions.html
+/game/design/*
+!/game/design/*.py
+!/game/design/second-shift-quiet-opening.mp3
+!/game/design/second-shift-realtime-quiet.mp3
+
+# Rebuilt by npm run build
+/game/public/game.js
+/game/public/game.css
+/game/public/manifest.json
+/game/public/rulings.json

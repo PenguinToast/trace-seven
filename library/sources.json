@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "path_base": "library/",
+  "publisher_rules_hub": "https://nullsignal.games/rules/comp-rules/",
+  "files": {
+    "card-data": {
+      "path": "raw/netrunner-cards-json-dd06164a.tar.gz",
+      "source_url": "https://codeload.github.com/Null-Signal-Games/netrunner-cards-json/tar.gz/dd06164a17d19fd798a00c4d6f18d49074f30e61",
+      "http_response_date": "2026-11-17T05:47:53+00:00",
+      "content_type": "application/x-gzip",
+      "size_bytes": 2550210,
+      "sha256": "535d26ca8b917e62b82e65ddd55c42efcad2a8892927f381215da75be8067419",
+      "storage": "Unmodified HTTP response body.",
+      "revision": "dd06164a17d19fd798a00c4d6f18d49074f30e61",
+      "repository_url": "https://github.com/Null-Signal-Games/netrunner-cards-json",
+      "file_count": 12194,
+      "card_identities": 2054,
+      "printings": 2460,
+      "card_sets": 75,
+      "previous_archive_digest_match": true
+    },
+    "cards": {
+      "path": "raw/netrunnerdb-cards.json",
+      "source_url": "https://netrunnerdb.com/api/2.0/public/cards",
+      "http_response_date": "2026-11-17T05:47:57+00:00",
+      "content_type": "application/json; charset=UTF-8",
+      "size_bytes": 1783482,
+      "sha256": "ece969eac5159dfea2394cdeab1cf185cbe035567e318d2b08ddd982a3010606",
+      "storage": "Unmodified HTTP response body.",
+      "api_version": "2.0",
+      "response_row_count": 2460,
+      "reported_last_updated": "2026-05-04T04:31:31+00:00",
+      "all_codes_match_pinned_printing_ids": true
+    },
+    "rulings": {
+      "path": "raw/netrunnerdb-rulings.json",
+      "source_url": "https://netrunnerdb.com/api/2.0/public/rulings",
+      "http_response_date": "2026-11-17T05:47:58+00:00",
+      "content_type": "application/json; charset=UTF-8",
+      "size_bytes": 799510,
+      "sha256": "11663da7a0843d5222081e52b2cf9fa780af610b1a1d0bbf00673e1c9a11ce3f",
+      "storage": "Unmodified HTTP response body.",
+      "api_version": "2.0",
+      "response_row_count": 1405,
+      "reported_last_updated": "2026-11-17T05:47:57+00:00",
+      "previous_response_sha256": "96a545f6274dec11cc94b25fe4784e17f4dab754a4a3d38ec0118eba35d8aa7a",
+      "previous_last_updated": "2026-11-17T05:46:21+00:00",
+      "previous_response_comparison": "Replacing only the top-level last_updated with the earlier value exactly reproduces the earlier raw SHA-256. The ruling rows and their ordering are byte-identical."
+    },
+    "rules-pdf": {
+      "path": "rules/comprehensive-rules-v26.03.pdf",
+      "source_url": "https://access.nullsignal.games/CompRules/Null_Signal_Games_Netrunner_Comprehensive_Rules_v26.03.pdf",
+      "http_response_date": "2026-11-17T05:47:57+00:00",
+      "content_type": "application/pdf",
+      "size_bytes": 598000,
+      "sha256": "ffd36071034aeae240cb319b13be1dae1d265c4598b44fbbfb90c86297a4523e",
+      "storage": "Unmodified HTTP response body.",
+      "edition": "26.03",
+      "effective_date": "2026-03-02",
+      "pages": 99,
+      "verification": "Poppler parsed the complete PDF, rendered all 99 pages and extracted nonempty text from every page."
+    },
+    "rules-html": {
+      "path": "rules/index.html",
+      "source_url": "https://rules.nullsignal.games/",
+      "http_response_date": "2026-11-17T05:47:58+00:00",
+      "content_type": "text/html; charset=UTF-8",
+      "size_bytes": 1378053,
+      "sha256": "619c240967b04330a2cfd3547bd1c73fb577e17cac42d89ca8b4d0a443015d53",
+      "storage": "Unmodified HTTP response body.",
+      "edition": "26.03",
+      "rule_ids_including_headings": 1550,
+      "offline_reading_copy": "rules/offline.html"
+    },
+    "offline-html": {
+      "path": "rules/offline.html",
+      "content_type": "text/html; charset=utf-8",
+      "size_bytes": 1413632,
+      "sha256": "626d2ca1440ee0e087c8147149e2902c9dbefe047e8719e6728ec66653b7c67d",
+      "derived_from": "rules/index.html",
+      "transformation": "Preserves all publisher rule nodes, their anchors, the navigation tree and nine symbol images. Embeds the original CSS and symbols locally, opens expandable rule details, removes hover-preview image containers and online-only scripts, and uses the browser’s native Find. External card links remain available on request.",
+      "edition": "26.03",
+      "embedded_sources": [
+        {
+          "name": "rules.css",
+          "url": "https://rules.nullsignal.games/rules.css",
+          "content_type": "text/css; charset=UTF-8",
+          "sha256": "bd3b93eeee929a79a6f4feaef536d104a3048de84cdbbc880a73498e5014b31a"
+        },
+        {
+          "name": "extended.css",
+          "url": "https://rules.nullsignal.games/extended.css",
+          "content_type": "text/css; charset=UTF-8",
+          "sha256": "2f9197f58803cc3132c5a580d08fb6f5ead71ee35e00e16ac579c9163fedff0a"
+        },
+        {
+          "name": "click.svg",
+          "url": "https://rules.nullsignal.games/click.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "b7855f76aed69ac771151493053425d34a82e81140105acbd324f6e8076020db"
+        },
+        {
+          "name": "credit.svg",
+          "url": "https://rules.nullsignal.games/credit.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "531dab4c50f934dd567c9c2a333b22e92803739c364a952affbdd68ccd3cfaa0"
+        },
+        {
+          "name": "interrupt.svg",
+          "url": "https://rules.nullsignal.games/interrupt.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "fcd31a5d5471be6ce27ce1198419fe22fad1a8e79985cf34367f6076faf8a441"
+        },
+        {
+          "name": "link.svg",
+          "url": "https://rules.nullsignal.games/link.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "e2982c485a50589b8347b41147b921411cda2d388ed1c72a5a1b9473f4eb3592"
+        },
+        {
+          "name": "mu.svg",
+          "url": "https://rules.nullsignal.games/mu.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "6cbfcc1cdf3fd66af60dca7dabe99c70774bcaa389b0ec4df992992e756c560c"
+        },
+        {
+          "name": "recurring.svg",
+          "url": "https://rules.nullsignal.games/recurring.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "2c7ac5b5d3abd1f44c7ef487a2afc6bbb888378e6df9c9846b68dc40f1280f44"
+        },
+        {
+          "name": "sub.svg",
+          "url": "https://rules.nullsignal.games/sub.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "d894831ed90c669c22e6f2af6607174c61d95c49bd58daa3cb914ae27cf3f05a"
+        },
+        {
+          "name": "trash.svg",
+          "url": "https://rules.nullsignal.games/trash.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "d892e300bfdf5eaa4a092a5d69c6c2a34b09956cb69b0e0c70b9673ee9a1c2cb"
+        },
+        {
+          "name": "trashcost.svg",
+          "url": "https://rules.nullsignal.games/trashcost.svg",
+          "content_type": "image/svg+xml",
+          "sha256": "50e1346739c977914ba629ff0df6ef92bc8df6b68393ef036aa666e01d18f6d6"
+        }
+      ],
+      "distinct_internal_link_targets": 1550,
+      "embedded_symbol_occurrences": 214
+    },
+    "offline-text": {
+      "path": "rules/comprehensive-rules-v26.03.txt",
+      "content_type": "text/plain; charset=utf-8",
+      "size_bytes": 360917,
+      "sha256": "e60e70afedc7194325537f45ec8da5eb056c0e183bc9be50089546e8c347691b",
+      "derived_from": "rules/index.html",
+      "transformation": "Extracts the full rules content region from the publisher HTML in document order. Inserts each symbol’s publisher alt label in square brackets. Printed headings and explicit rule numbers are preserved. Visual indentation and automatically numbered CSS or HTML lists are flattened. Use the PDF or offline HTML for exact nested list structure.",
+      "edition": "26.03",
+      "source_text_bytes": 1378053
+    }
+  }
+}

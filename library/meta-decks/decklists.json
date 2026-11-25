@@ -1,0 +1,5383 @@
+{
+  "schema_version": 1,
+  "as_of": "2026-11-16",
+  "catalog_revision": "dd06164a17d19fd798a00c4d6f18d49074f30e61",
+  "events": {
+    "2019": {
+      "event_dates": "2019-10-05 to 2019-10-06",
+      "card_pool": "Uprising Booster Pack",
+      "ban_list": "Standard MWL 3.4",
+      "result_url": "https://alwaysberunning.net/tournaments/2242/world-championship-2019",
+      "field_size": 256,
+      "abr_listed_dates": "2019-10-04 to 2019-10-06",
+      "abr_listed_ban_list": "Standard MWL 3.4",
+      "schedule_url": "https://nullsignal.games/blog/worlds2019timing/"
+    },
+    "2020": {
+      "event_dates": "2020-10-09 to 2020-10-11",
+      "card_pool": "Uprising",
+      "ban_list": "Standard Ban List 20.09",
+      "result_url": "https://alwaysberunning.net/tournaments/2850/nisei-world-championship-2020",
+      "field_size": 294,
+      "abr_listed_dates": "2020-10-09 to 2020-10-11",
+      "abr_listed_ban_list": "Standard Ban List 20.09"
+    },
+    "2021": {
+      "event_dates": "2021-11-19 to 2021-11-21",
+      "card_pool": "System Gateway",
+      "ban_list": "Standard Ban List 21.10",
+      "result_url": "https://alwaysberunning.net/tournaments/3082/nisei-world-championship-2021",
+      "field_size": 201,
+      "abr_listed_dates": "2021-11-19 to 2021-11-21",
+      "abr_listed_ban_list": "Standard Ban List 21.10",
+      "ban_list_url": "https://nullsignal.games/blog/ban2110/"
+    },
+    "2022": {
+      "event_dates": "2022-10-08 to 2022-10-09",
+      "card_pool": "Midnight Sun",
+      "ban_list": "Standard Ban List 22.09",
+      "result_url": "https://alwaysberunning.net/tournaments/3301/2022-world-championship",
+      "field_size": 158,
+      "abr_listed_dates": "2022-10-08",
+      "abr_listed_ban_list": "Standard Ban List 22.09",
+      "schedule_url": "https://nullsignal.games/blog/2022-world-championship-tickets-lodging-events/"
+    },
+    "2023": {
+      "event_dates": "2023-10-14 to 2023-10-15",
+      "card_pool": "The Automata Initiative",
+      "ban_list": "Standard Ban List 23.09",
+      "result_url": "https://alwaysberunning.net/tournaments/3811/2023-world-championship",
+      "field_size": 254,
+      "abr_listed_dates": "2023-10-14 to 2023-10-15",
+      "abr_listed_ban_list": "Standard Ban List 23.09",
+      "ban_list_url": "https://nullsignal.games/blog/standard-ban-list-23-09/"
+    },
+    "2024": {
+      "event_dates": "2024-10-19 to 2024-10-20",
+      "card_pool": "Rebellion Without Rehearsal",
+      "ban_list": "Standard Ban List 24.09",
+      "result_url": "https://alwaysberunning.net/tournaments/4331/2024-worlds",
+      "field_size": 203,
+      "abr_listed_dates": "2024-10-19 to 2024-10-20",
+      "abr_listed_ban_list": "Standard Ban List 24.05",
+      "ban_list_url": "https://nullsignal.games/blog/standard-ban-list-24-09/"
+    },
+    "2025": {
+      "event_dates": "2025-10-18 to 2025-10-19",
+      "card_pool": "Elevation",
+      "ban_list": "Standard Ban List 25.10",
+      "result_url": "https://alwaysberunning.net/tournaments/5084/2025-world-championship",
+      "field_size": 361,
+      "abr_listed_dates": "2025-10-17 to 2025-10-19",
+      "abr_listed_ban_list": "Standard Ban List 25.04",
+      "schedule_url": "https://nullsignal.games/blog/2025-world-championship-schedule/",
+      "ban_list_url": "https://nullsignal.games/blog/standard-ban-list-25-10/"
+    },
+    "2026": {
+      "event_dates": "2026-10-03 to 2026-10-04",
+      "card_pool": "Vantage Point",
+      "ban_list": "Standard Ban List 26.08, reaffirmed by Standard Balance Update 26.09",
+      "result_url": "https://alwaysberunning.net/tournaments/5464/2026-world-championship",
+      "field_size": 284,
+      "abr_listed_dates": "2026-10-02 to 2026-10-04",
+      "abr_listed_ban_list": "unknown",
+      "schedule_url": "https://nullsignal.games/blog/announcing-the-2026-world-championship/",
+      "ban_list_url": "https://nullsignal.games/blog/standard-balance-update-26-09/",
+      "tournament_restrictions_url": "https://tournaments.nullsignal.games/tournaments/5132/info"
+    }
+  },
+  "decklists": [
+    {
+      "nrdb_id": 57206,
+      "nrdb_uuid": "5bf3eb4c-87e0-4800-abe7-f6b475d9cf5a",
+      "title": "Fully dedicated to efficiency! - 1st at 2019 NISEI Worlds",
+      "publisher": "Pinsel",
+      "nrdb_published_at": "2019-10-07T03:19:56+00:00",
+      "nrdb_updated_at": "2024-04-26T20:39:01+00:00",
+      "nrdb_mwl_code": "standard-mwl-3-4",
+      "year": 2019,
+      "event": "NISEI World Championship 2019",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Pinsel placed first overall with this Corp list.",
+      "side": "corp",
+      "faction": "Haas-Bioroid",
+      "identity": {
+        "printing_id": "21009",
+        "card_id": "asa_group_security_through_vigilance",
+        "title": "Asa Group: Security Through Vigilance",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 49,
+      "cards": [
+        {
+          "printing_id": "03005",
+          "card_id": "efficiency_committee",
+          "title": "Efficiency Committee",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "09026",
+          "card_id": "global_food_initiative",
+          "title": "Global Food Initiative",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25068",
+          "card_id": "project_vitruvius",
+          "title": "Project Vitruvius",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "08109",
+          "card_id": "cybernetics_court",
+          "title": "Cybernetics Court",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "06088",
+          "card_id": "executive_boot_camp",
+          "title": "Executive Boot Camp",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "10067",
+          "card_id": "jeeves_model_bioroids",
+          "title": "Jeeves Model Bioroids",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "10028",
+          "card_id": "lakshmi_smartfabrics",
+          "title": "Lakshmi Smartfabrics",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "21080",
+          "card_id": "rashida_jaheem",
+          "title": "Rashida Jaheem",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21020",
+          "card_id": "reconstruction_contract",
+          "title": "Reconstruction Contract",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "06061",
+          "card_id": "architect",
+          "title": "Architect",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "22029",
+          "card_id": "gatekeeper",
+          "title": "Gatekeeper",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26035",
+          "card_id": "hagen",
+          "title": "Hagen",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "10095",
+          "card_id": "vanilla",
+          "title": "Vanilla",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25079",
+          "card_id": "archived_memories",
+          "title": "Archived Memories",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "25080",
+          "card_id": "biotic_labor",
+          "title": "Biotic Labor",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "10017",
+          "card_id": "dedication_ceremony",
+          "title": "Dedication Ceremony",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26036",
+          "card_id": "fully_operational",
+          "title": "Fully Operational",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25146",
+          "card_id": "hedge_fund",
+          "title": "Hedge Fund",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11111",
+          "card_id": "violet_level_clearance",
+          "title": "Violet Level Clearance",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "07027",
+          "card_id": "cyberdex_virus_suite",
+          "title": "Cyberdex Virus Suite",
+          "card_type": "upgrade",
+          "quantity": 1
+        }
+      ],
+      "summary": "Asa puts ice in front of money-making assets, so checking a new remote can cost the Runner an expensive run even when it holds no agenda. Fully Operational funds the expanding board. Dedication Ceremony and Reconstruction Contract let the Corp convert stored advancement into a fast finish.",
+      "summary_basis": "NetrunnerDB author’s published description and card list",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "architect",
+            "title": "Architect",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "archived_memories",
+            "title": "Archived Memories",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "asa_group_security_through_vigilance",
+            "title": "Asa Group: Security Through Vigilance",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "biotic_labor",
+            "title": "Biotic Labor",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "cyberdex_virus_suite",
+            "title": "Cyberdex Virus Suite",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "cybernetics_court",
+            "title": "Cybernetics Court",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dedication_ceremony",
+            "title": "Dedication Ceremony",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "efficiency_committee",
+            "title": "Efficiency Committee",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "executive_boot_camp",
+            "title": "Executive Boot Camp",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "gatekeeper",
+            "title": "Gatekeeper",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "global_food_initiative",
+            "title": "Global Food Initiative",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "jeeves_model_bioroids",
+            "title": "Jeeves Model Bioroids",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "lakshmi_smartfabrics",
+            "title": "Lakshmi Smartfabrics",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "project_vitruvius",
+            "title": "Project Vitruvius",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rashida_jaheem",
+            "title": "Rashida Jaheem",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "reconstruction_contract",
+            "title": "Reconstruction Contract",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "vanilla",
+            "title": "Vanilla",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "violet_level_clearance",
+            "title": "Violet Level Clearance",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/57206",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/57206",
+      "standings_url": "https://alwaysberunning.net/tournaments/2242/world-championship-2019",
+      "raw_file": "raw/57206.json",
+      "raw_sha256": "22af504bfe488d050a361d6bfdb009bfaec77741fb1b9b0ea111ee112c9ef3bc",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 57205,
+      "nrdb_uuid": "2260285e-7a0d-434e-933b-a2c87dd0037f",
+      "title": "Trash Panda - 1st at CoL - 1st & 2nd at 2019 NISEI Worlds",
+      "publisher": "JackMade",
+      "nrdb_published_at": "2019-10-07T00:18:49+00:00",
+      "nrdb_updated_at": "2024-04-26T20:38:49+00:00",
+      "nrdb_mwl_code": "standard-mwl-3-4",
+      "year": 2019,
+      "event": "NISEI World Championship 2019",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Pinsel and Testrunning placed first and second overall using the same Runner list. JackMade published the list.",
+      "side": "runner",
+      "faction": "Anarch",
+      "identity": {
+        "printing_id": "21081",
+        "card_id": "freedom_khumalo_crypto_anarchist",
+        "title": "Freedom Khumalo: Crypto-Anarchist",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 45,
+      "cards": [
+        {
+          "printing_id": "25060",
+          "card_id": "dirty_laundry",
+          "title": "Dirty Laundry",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "07032",
+          "card_id": "ive_had_worse",
+          "title": "I've Had Worse",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "06073",
+          "card_id": "inject",
+          "title": "Inject",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25007",
+          "card_id": "stimhack",
+          "title": "Stimhack",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25059",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "03038",
+          "card_id": "clone_chip",
+          "title": "Clone Chip",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "21103",
+          "card_id": "hippo",
+          "title": "Hippo",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21062",
+          "card_id": "knobkierie",
+          "title": "Knobkierie",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "11042",
+          "card_id": "black_orchestra",
+          "title": "Black Orchestra",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "21068",
+          "card_id": "consume",
+          "title": "Consume",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "06033",
+          "card_id": "d4v1d",
+          "title": "D4v1d",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "25013",
+          "card_id": "imp",
+          "title": "Imp",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11081",
+          "card_id": "mkultra",
+          "title": "MKUltra",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11024",
+          "card_id": "paperclip",
+          "title": "Paperclip",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26025",
+          "card_id": "pelangi",
+          "title": "Pelangi",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "03046",
+          "card_id": "self_modifying_code",
+          "title": "Self-modifying Code",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26004",
+          "card_id": "stargate",
+          "title": "Stargate",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "21002",
+          "card_id": "yusuf",
+          "title": "Yusuf",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "03053",
+          "card_id": "daily_casts",
+          "title": "Daily Casts",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25017",
+          "card_id": "liberated_account",
+          "title": "Liberated Account",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "08062",
+          "card_id": "street_peddler",
+          "title": "Street Peddler",
+          "card_type": "resource",
+          "quantity": 3
+        }
+      ],
+      "summary": "Khumalo and Imp remove important cards during accesses. Knobkierie supplies virus counters, while Pelangi and Yusuf get the Runner through ice before a full breaker suite is installed. Stargate pressures R&D and Consume turns the accumulated trashing into late-game credits.",
+      "summary_basis": "NetrunnerDB author’s published description and card list",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "black_orchestra",
+            "title": "Black Orchestra",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "clone_chip",
+            "title": "Clone Chip",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "consume",
+            "title": "Consume",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "d4v1d",
+            "title": "D4v1d",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dirty_laundry",
+            "title": "Dirty Laundry",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "freedom_khumalo_crypto_anarchist",
+            "title": "Freedom Khumalo: Crypto-Anarchist",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "hippo",
+            "title": "Hippo",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "imp",
+            "title": "Imp",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "inject",
+            "title": "Inject",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "ive_had_worse",
+            "title": "I've Had Worse",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "knobkierie",
+            "title": "Knobkierie",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "liberated_account",
+            "title": "Liberated Account",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "mkultra",
+            "title": "MKUltra",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "paperclip",
+            "title": "Paperclip",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "stimhack",
+            "title": "Stimhack",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "street_peddler",
+            "title": "Street Peddler",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "yusuf",
+            "title": "Yusuf",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/57205",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/57205",
+      "standings_url": "https://alwaysberunning.net/tournaments/2242/world-championship-2019",
+      "raw_file": "raw/57205.json",
+      "raw_sha256": "f71faf2aa89b67535a4cc9847084e47ba606be6fa29220306a3f79b2b3f190a0",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 62012,
+      "nrdb_uuid": "e8c1d85b-137c-49ac-a512-79007e99a7d0",
+      "title": "I don't like this deck - 1st at Worlds 2020",
+      "publisher": "Limes",
+      "nrdb_published_at": "2020-10-11T23:11:41+00:00",
+      "nrdb_updated_at": "2025-04-30T08:42:14+00:00",
+      "nrdb_mwl_code": "standard-ban-list-20-09",
+      "year": 2020,
+      "event": "NISEI World Championship 2020",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Limes placed first overall with this Corp list.",
+      "side": "corp",
+      "faction": "Haas-Bioroid",
+      "identity": {
+        "printing_id": "22026",
+        "card_id": "sportsmetal_go_big_or_go_home",
+        "title": "Sportsmetal: Go Big or Go Home",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 49,
+      "cards": [
+        {
+          "printing_id": "26129",
+          "card_id": "false_lead",
+          "title": "False Lead",
+          "card_type": "agenda",
+          "quantity": 2
+        },
+        {
+          "printing_id": "22027",
+          "card_id": "hyperloop_extension",
+          "title": "Hyperloop Extension",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "27004",
+          "card_id": "megaprix_qualifier",
+          "title": "Megaprix Qualifier",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26097",
+          "card_id": "project_vacheron",
+          "title": "Project Vacheron",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "08120",
+          "card_id": "the_future_is_now",
+          "title": "The Future is Now",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26064",
+          "card_id": "csr_campaign",
+          "title": "CSR Campaign",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "10067",
+          "card_id": "jeeves_model_bioroids",
+          "title": "Jeeves Model Bioroids",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25072",
+          "card_id": "marilyn_campaign",
+          "title": "Marilyn Campaign",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "09009",
+          "card_id": "news_team",
+          "title": "News Team",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21080",
+          "card_id": "rashida_jaheem",
+          "title": "Rashida Jaheem",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "08110",
+          "card_id": "team_sponsorship",
+          "title": "Team Sponsorship",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "22028",
+          "card_id": "meridian",
+          "title": "Meridian",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25079",
+          "card_id": "archived_memories",
+          "title": "Archived Memories",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11058",
+          "card_id": "boom",
+          "title": "BOOM!",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "22031",
+          "card_id": "fast_break",
+          "title": "Fast Break",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "22032",
+          "card_id": "game_changer",
+          "title": "Game Changer",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25146",
+          "card_id": "hedge_fund",
+          "title": "Hedge Fund",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11080",
+          "card_id": "preemptive_action",
+          "title": "Preemptive Action",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11019",
+          "card_id": "stock_buy_back",
+          "title": "Stock Buy-Back",
+          "card_type": "operation",
+          "quantity": 3
+        }
+      ],
+      "summary": "Sportsmetal offers the Runner small agendas in exposed remotes. Taking them strengthens Stock Buy-Back and sets up a turn where Fast Break installs cards and Game Changer provides the clicks to score. Leaving the agendas on the board gives the Corp another way to win.",
+      "summary_basis": "NetrunnerDB author’s published description and card list",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "archived_memories",
+            "title": "Archived Memories",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "boom",
+            "title": "BOOM!",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "false_lead",
+            "title": "False Lead",
+            "reason": "banned"
+          },
+          {
+            "card_id": "fast_break",
+            "title": "Fast Break",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "game_changer",
+            "title": "Game Changer",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "hyperloop_extension",
+            "title": "Hyperloop Extension",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "jeeves_model_bioroids",
+            "title": "Jeeves Model Bioroids",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "marilyn_campaign",
+            "title": "Marilyn Campaign",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "meridian",
+            "title": "Meridian",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "news_team",
+            "title": "News Team",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "preemptive_action",
+            "title": "Preemptive Action",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "project_vacheron",
+            "title": "Project Vacheron",
+            "reason": "banned"
+          },
+          {
+            "card_id": "rashida_jaheem",
+            "title": "Rashida Jaheem",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "sportsmetal_go_big_or_go_home",
+            "title": "Sportsmetal: Go Big or Go Home",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "stock_buy_back",
+            "title": "Stock Buy-Back",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "team_sponsorship",
+            "title": "Team Sponsorship",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "the_future_is_now",
+            "title": "The Future is Now",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/62012",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/62012",
+      "standings_url": "https://alwaysberunning.net/tournaments/2850/nisei-world-championship-2020",
+      "raw_file": "raw/62012.json",
+      "raw_sha256": "26acbc52cc8bac0358579948ab22576f4b8c638485675f0ed86f4183a0a70ce3",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 62011,
+      "nrdb_uuid": "1f69c1b3-a9eb-4af9-b41c-97b3087b96ee",
+      "title": "Imp-pressive Hoshiko - 1st at Worlds 2020",
+      "publisher": "Limes",
+      "nrdb_published_at": "2020-10-11T23:11:21+00:00",
+      "nrdb_updated_at": "2024-04-26T20:42:26+00:00",
+      "nrdb_mwl_code": "standard-ban-list-20-09",
+      "year": 2020,
+      "event": "NISEI World Championship 2020",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Limes placed first overall with this Runner list.",
+      "side": "runner",
+      "faction": "Anarch",
+      "identity": {
+        "printing_id": "26066",
+        "card_id": "hoshiko_shiro_untold_protagonist",
+        "title": "Hoshiko Shiro: Untold Protagonist",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 45,
+      "cards": [
+        {
+          "printing_id": "25060",
+          "card_id": "dirty_laundry",
+          "title": "Dirty Laundry",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "07032",
+          "card_id": "ive_had_worse",
+          "title": "I've Had Worse",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "28001",
+          "card_id": "labor_rights",
+          "title": "Labor Rights",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "10083",
+          "card_id": "rebirth",
+          "title": "Rebirth",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "25007",
+          "card_id": "stimhack",
+          "title": "Stimhack",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "25059",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21042",
+          "card_id": "friday_chip",
+          "title": "Friday Chip",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "21103",
+          "card_id": "hippo",
+          "title": "Hippo",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25031",
+          "card_id": "hq_interface",
+          "title": "HQ Interface",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "25009",
+          "card_id": "patchwork",
+          "title": "Patchwork",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11042",
+          "card_id": "black_orchestra",
+          "title": "Black Orchestra",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21068",
+          "card_id": "consume",
+          "title": "Consume",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "25013",
+          "card_id": "imp",
+          "title": "Imp",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11081",
+          "card_id": "mkultra",
+          "title": "MKUltra",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "11024",
+          "card_id": "paperclip",
+          "title": "Paperclip",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26004",
+          "card_id": "stargate",
+          "title": "Stargate",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26095",
+          "card_id": "dreamnet",
+          "title": "DreamNet",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "25017",
+          "card_id": "liberated_account",
+          "title": "Liberated Account",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26073",
+          "card_id": "paladin_poemu",
+          "title": "Paladin Poemu",
+          "card_type": "resource",
+          "quantity": 3
+        }
+      ],
+      "summary": "Hoshiko combines HQ Interface with Imp to see more of HQ and remove the cards a combo Corp needs. Friday Chip keeps Imp supplied and Consume rewards the trashing. Patchwork lowers the up-front cost of the rig, letting the Runner start making disruptive runs sooner.",
+      "summary_basis": "NetrunnerDB author’s published description and card list",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "black_orchestra",
+            "title": "Black Orchestra",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "consume",
+            "title": "Consume",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dirty_laundry",
+            "title": "Dirty Laundry",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "friday_chip",
+            "title": "Friday Chip",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "hippo",
+            "title": "Hippo",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "hoshiko_shiro_untold_protagonist",
+            "title": "Hoshiko Shiro: Untold Protagonist",
+            "reason": "banned"
+          },
+          {
+            "card_id": "hq_interface",
+            "title": "HQ Interface",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "imp",
+            "title": "Imp",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "ive_had_worse",
+            "title": "I've Had Worse",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "labor_rights",
+            "title": "Labor Rights",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "liberated_account",
+            "title": "Liberated Account",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "mkultra",
+            "title": "MKUltra",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "paperclip",
+            "title": "Paperclip",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "patchwork",
+            "title": "Patchwork",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rebirth",
+            "title": "Rebirth",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "stimhack",
+            "title": "Stimhack",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/62011",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/62011",
+      "standings_url": "https://alwaysberunning.net/tournaments/2850/nisei-world-championship-2020",
+      "raw_file": "raw/62011.json",
+      "raw_sha256": "293019a5c56ae84c0b74724503bf0e4555a388ea4e45c4175a5b474917849c8e",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 62032,
+      "nrdb_uuid": "b3b9ebd9-7fba-471c-93ef-a8b8f6c76fd4",
+      "title": "Malia CTM - 2nd at Worlds 2020",
+      "publisher": "tf34",
+      "nrdb_published_at": "2020-10-12T02:11:42+00:00",
+      "nrdb_updated_at": "2022-07-18T16:03:21+00:00",
+      "nrdb_mwl_code": "standard-ban-list-20-06",
+      "year": 2020,
+      "event": "NISEI World Championship 2020",
+      "format": "Standard",
+      "champion_lineup": false,
+      "performance": "tf34 finished second of 294.",
+      "side": "corp",
+      "faction": "NBN",
+      "identity": {
+        "printing_id": "11017",
+        "card_id": "nbn_controlling_the_message",
+        "title": "NBN: Controlling the Message",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 49,
+      "cards": [
+        {
+          "printing_id": "26114",
+          "card_id": "bellona",
+          "title": "Bellona",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21055",
+          "card_id": "degree_mill",
+          "title": "Degree Mill",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "25107",
+          "card_id": "project_beale",
+          "title": "Project Beale",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26047",
+          "card_id": "remastered_edition",
+          "title": "Remastered Edition",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "10054",
+          "card_id": "commercial_bankers_group",
+          "title": "Commercial Bankers Group",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25108",
+          "card_id": "daily_business_show",
+          "title": "Daily Business Show",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "10067",
+          "card_id": "jeeves_model_bioroids",
+          "title": "Jeeves Model Bioroids",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21069",
+          "card_id": "malia_z0l0k4",
+          "title": "Malia Z0L0K4",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25072",
+          "card_id": "marilyn_campaign",
+          "title": "Marilyn Campaign",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "10018",
+          "card_id": "mumba_temple",
+          "title": "Mumba Temple",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11118",
+          "card_id": "nasx",
+          "title": "NASX",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "25142",
+          "card_id": "pad_campaign",
+          "title": "PAD Campaign",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "21080",
+          "card_id": "rashida_jaheem",
+          "title": "Rashida Jaheem",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25143",
+          "card_id": "enigma",
+          "title": "Enigma",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26115",
+          "card_id": "f2p",
+          "title": "F2P",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11094",
+          "card_id": "ip_block",
+          "title": "IP Block",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "25115",
+          "card_id": "tollbooth",
+          "title": "Tollbooth",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "25116",
+          "card_id": "wraparound",
+          "title": "Wraparound",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "11016",
+          "card_id": "hard_hitting_news",
+          "title": "Hard-Hitting News",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21117",
+          "card_id": "market_forces",
+          "title": "Market Forces",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "25118",
+          "card_id": "psychographics",
+          "title": "Psychographics",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "10076",
+          "card_id": "mumbad_virtual_tour",
+          "title": "Mumbad Virtual Tour",
+          "card_type": "upgrade",
+          "quantity": 2
+        }
+      ],
+      "summary": "NBN’s economy assets make the Runner choose between letting credits accumulate and spending clicks to clear the board. Malia Z0L0K4 switches off a pivotal Runner resource. Hard-Hitting News can follow a costly run, enabling Psychographics to overadvance Project Beale and finish the game in two agenda scores.",
+      "summary_basis": "tf34’s NetrunnerDB notes on lower agenda density, Malia targets, and the Hard-Hitting News into Psychographics scoring line, checked against the deck.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "bellona",
+            "title": "Bellona",
+            "reason": "banned"
+          },
+          {
+            "card_id": "commercial_bankers_group",
+            "title": "Commercial Bankers Group",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "daily_business_show",
+            "title": "Daily Business Show",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "degree_mill",
+            "title": "Degree Mill",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "enigma",
+            "title": "Enigma",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "hard_hitting_news",
+            "title": "Hard-Hitting News",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "ip_block",
+            "title": "IP Block",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "jeeves_model_bioroids",
+            "title": "Jeeves Model Bioroids",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "malia_z0l0k4",
+            "title": "Malia Z0L0K4",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "marilyn_campaign",
+            "title": "Marilyn Campaign",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "market_forces",
+            "title": "Market Forces",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "mumba_temple",
+            "title": "Mumba Temple",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "mumbad_virtual_tour",
+            "title": "Mumbad Virtual Tour",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "nasx",
+            "title": "NASX",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "nbn_controlling_the_message",
+            "title": "NBN: Controlling the Message",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "pad_campaign",
+            "title": "PAD Campaign",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "project_beale",
+            "title": "Project Beale",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "psychographics",
+            "title": "Psychographics",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rashida_jaheem",
+            "title": "Rashida Jaheem",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "tollbooth",
+            "title": "Tollbooth",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "wraparound",
+            "title": "Wraparound",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/62032",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/62032",
+      "standings_url": "https://alwaysberunning.net/tournaments/2850/nisei-world-championship-2020",
+      "raw_file": "raw/62032.json",
+      "raw_sha256": "96a9e7046335eca1911ed6e1aa23de56833dd37d47f2d3806e7eef7c5d8232a4",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 68125,
+      "nrdb_uuid": "23d3c184-e20c-4044-886f-8bb2907cce70",
+      "title": "44 card PD - 1st Worlds 2021",
+      "publisher": "RotomAppliance",
+      "nrdb_published_at": "2021-11-22T23:29:24+00:00",
+      "nrdb_updated_at": "2024-04-26T20:38:26+00:00",
+      "nrdb_mwl_code": "standard-ban-list-21-10",
+      "year": 2021,
+      "event": "NISEI World Championship 2021",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "RotomAppliance placed first overall with this Corp list. Their write-up reports a 10–1 Corp record.",
+      "side": "corp",
+      "faction": "Haas-Bioroid",
+      "identity": {
+        "printing_id": "30035",
+        "card_id": "haas_bioroid_precision_design",
+        "title": "Haas-Bioroid: Precision Design",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 44,
+      "cards": [
+        {
+          "printing_id": "26128",
+          "card_id": "cyberdex_sandbox",
+          "title": "Cyberdex Sandbox",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "09026",
+          "card_id": "global_food_initiative",
+          "title": "Global Food Initiative",
+          "card_type": "agenda",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30036",
+          "card_id": "luminal_transubstantiation",
+          "title": "Luminal Transubstantiation",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30067",
+          "card_id": "offworld_office",
+          "title": "Offworld Office",
+          "card_type": "agenda",
+          "quantity": 2
+        },
+        {
+          "printing_id": "10027",
+          "card_id": "advanced_assembly_lines",
+          "title": "Advanced Assembly Lines",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21080",
+          "card_id": "rashida_jaheem",
+          "title": "Rashida Jaheem",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30053",
+          "card_id": "spin_doctor",
+          "title": "Spin Doctor",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30038",
+          "card_id": "ansel_1_0",
+          "title": "Ansel 1.0",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "28005",
+          "card_id": "border_control",
+          "title": "Border Control",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26101",
+          "card_id": "drafter",
+          "title": "Drafter",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "22029",
+          "card_id": "gatekeeper",
+          "title": "Gatekeeper",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26035",
+          "card_id": "hagen",
+          "title": "Hagen",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11119",
+          "card_id": "macrophage",
+          "title": "Macrophage",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31044",
+          "card_id": "magnet",
+          "title": "Magnet",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30075",
+          "card_id": "hedge_fund",
+          "title": "Hedge Fund",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30040",
+          "card_id": "seamless_launch",
+          "title": "Seamless Launch",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30050",
+          "card_id": "anoetic_void",
+          "title": "Anoetic Void",
+          "card_type": "upgrade",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31079",
+          "card_id": "crisium_grid",
+          "title": "Crisium Grid",
+          "card_type": "upgrade",
+          "quantity": 1
+        },
+        {
+          "printing_id": "07027",
+          "card_id": "cyberdex_virus_suite",
+          "title": "Cyberdex Virus Suite",
+          "card_type": "upgrade",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30042",
+          "card_id": "manegarm_skunkworks",
+          "title": "Manegarm Skunkworks",
+          "card_type": "upgrade",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26105",
+          "card_id": "tranquility_home_grid",
+          "title": "Tranquility Home Grid",
+          "card_type": "upgrade",
+          "quantity": 3
+        }
+      ],
+      "summary": "Precision Design scores behind a defended remote with Anoetic Void and Manegarm Skunkworks. Advanced Assembly Lines gives the Corp money and makes an installed remote card worth checking even when it is not an agenda. The pilot ran two Ansel 1.0 for Anarch opponents and kept one Crisium Grid for Apocalypse.",
+      "summary_basis": "NetrunnerDB author’s published description and card list",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "advanced_assembly_lines",
+            "title": "Advanced Assembly Lines",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "border_control",
+            "title": "Border Control",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "crisium_grid",
+            "title": "Crisium Grid",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "cyberdex_sandbox",
+            "title": "Cyberdex Sandbox",
+            "reason": "banned"
+          },
+          {
+            "card_id": "cyberdex_virus_suite",
+            "title": "Cyberdex Virus Suite",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "gatekeeper",
+            "title": "Gatekeeper",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "global_food_initiative",
+            "title": "Global Food Initiative",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "luminal_transubstantiation",
+            "title": "Luminal Transubstantiation",
+            "reason": "banned"
+          },
+          {
+            "card_id": "macrophage",
+            "title": "Macrophage",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "magnet",
+            "title": "Magnet",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "offworld_office",
+            "title": "Offworld Office",
+            "reason": "banned"
+          },
+          {
+            "card_id": "rashida_jaheem",
+            "title": "Rashida Jaheem",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/68125",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/68125",
+      "standings_url": "https://alwaysberunning.net/tournaments/3082/nisei-world-championship-2021",
+      "raw_file": "raw/68125.json",
+      "raw_sha256": "b4257a33fedb139bd2b961315f178344e5bdb57405c27bfeb22ce251f1247c5b",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 68124,
+      "nrdb_uuid": "7c0b709e-0cc2-42d9-a660-a7c6494f0a16",
+      "title": "Medium to Large Maxx - 1st Worlds 2021",
+      "publisher": "RotomAppliance",
+      "nrdb_published_at": "2021-11-22T23:07:26+00:00",
+      "nrdb_updated_at": "2024-04-26T20:39:06+00:00",
+      "nrdb_mwl_code": "standard-ban-list-21-10",
+      "year": 2021,
+      "event": "NISEI World Championship 2021",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "RotomAppliance placed first overall with this Runner list. Their write-up reports a 7–4 Runner record.",
+      "side": "runner",
+      "faction": "Anarch",
+      "identity": {
+        "printing_id": "07029",
+        "card_id": "maxx_maximum_punk_rock",
+        "title": "MaxX: Maximum Punk Rock",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 60,
+      "cards": [
+        {
+          "printing_id": "11008",
+          "card_id": "deuces_wild",
+          "title": "Deuces Wild",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31037",
+          "card_id": "dirty_laundry",
+          "title": "Dirty Laundry",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "07032",
+          "card_id": "ive_had_worse",
+          "title": "I've Had Worse",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "28001",
+          "card_id": "labor_rights",
+          "title": "Labor Rights",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "12008",
+          "card_id": "mad_dash",
+          "title": "Mad Dash",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26067",
+          "card_id": "moshing",
+          "title": "Moshing",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30029",
+          "card_id": "overclock",
+          "title": "Overclock",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "10083",
+          "card_id": "rebirth",
+          "title": "Rebirth",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30030",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21103",
+          "card_id": "hippo",
+          "title": "Hippo",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "12002",
+          "card_id": "maw",
+          "title": "Maw",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11042",
+          "card_id": "black_orchestra",
+          "title": "Black Orchestra",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30004",
+          "card_id": "botulus",
+          "title": "Botulus",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11081",
+          "card_id": "mkultra",
+          "title": "MKUltra",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11024",
+          "card_id": "paperclip",
+          "title": "Paperclip",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26026",
+          "card_id": "rezeki",
+          "title": "Rezeki",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26004",
+          "card_id": "stargate",
+          "title": "Stargate",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "12044",
+          "card_id": "aeneas_informant",
+          "title": "Aeneas Informant",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26094",
+          "card_id": "daily_casts",
+          "title": "Daily Casts",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31010",
+          "card_id": "liberated_account",
+          "title": "Liberated Account",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21106",
+          "card_id": "pad_tap",
+          "title": "PAD Tap",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26073",
+          "card_id": "paladin_poemu",
+          "title": "Paladin Poemu",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "10043",
+          "card_id": "political_operative",
+          "title": "Political Operative",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "10059",
+          "card_id": "salsette_slums",
+          "title": "Salsette Slums",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "10085",
+          "card_id": "the_turning_wheel",
+          "title": "The Turning Wheel",
+          "card_type": "resource",
+          "quantity": 1
+        }
+      ],
+      "summary": "This 60-card MaxX attacks centrals with Maw and Stargate. Aeneas Informant earns credits on accesses where the Corp card stays put, helping pay for repeated runs against asset decks. Labor Rights lets the pilot recover whichever tools the particular matchup requires.",
+      "summary_basis": "NetrunnerDB author’s published description and card list",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "aeneas_informant",
+            "title": "Aeneas Informant",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "black_orchestra",
+            "title": "Black Orchestra",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "deuces_wild",
+            "title": "Deuces Wild",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dirty_laundry",
+            "title": "Dirty Laundry",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "hippo",
+            "title": "Hippo",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "ive_had_worse",
+            "title": "I've Had Worse",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "labor_rights",
+            "title": "Labor Rights",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "liberated_account",
+            "title": "Liberated Account",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "mad_dash",
+            "title": "Mad Dash",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "maw",
+            "title": "Maw",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "maxx_maximum_punk_rock",
+            "title": "MaxX: Maximum Punk Rock",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "mkultra",
+            "title": "MKUltra",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "moshing",
+            "title": "Moshing",
+            "reason": "banned"
+          },
+          {
+            "card_id": "pad_tap",
+            "title": "PAD Tap",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "paperclip",
+            "title": "Paperclip",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "political_operative",
+            "title": "Political Operative",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rebirth",
+            "title": "Rebirth",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rezeki",
+            "title": "Rezeki",
+            "reason": "banned"
+          },
+          {
+            "card_id": "salsette_slums",
+            "title": "Salsette Slums",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "the_turning_wheel",
+            "title": "The Turning Wheel",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/68124",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/68124",
+      "standings_url": "https://alwaysberunning.net/tournaments/3082/nisei-world-championship-2021",
+      "raw_file": "raw/68124.json",
+      "raw_sha256": "571ccdae13586dee66b18af07cb667ba3005ec826a14fd2e97179683b0415dc5",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 68082,
+      "nrdb_uuid": "fc6939d8-d29d-4df4-a3d9-175cfdd2e949",
+      "title": "Hotel Cambridge - Worlds Top Crim (7th overall)",
+      "publisher": "leachrode",
+      "nrdb_published_at": "2021-11-22T10:10:27+00:00",
+      "nrdb_updated_at": "2022-05-15T19:50:05+00:00",
+      "nrdb_mwl_code": "standard-ban-list-21-10",
+      "year": 2021,
+      "event": "NISEI World Championship 2021",
+      "format": "Standard",
+      "champion_lineup": false,
+      "performance": "leachrode finished seventh of 201.",
+      "side": "runner",
+      "faction": "Criminal",
+      "identity": {
+        "printing_id": "31014",
+        "card_id": "steve_cambridge_master_grifter",
+        "title": "Steve Cambridge: Master Grifter",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 45,
+      "cards": [
+        {
+          "printing_id": "26074",
+          "card_id": "bravado",
+          "title": "Bravado",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11008",
+          "card_id": "deuces_wild",
+          "title": "Deuces Wild",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31027",
+          "card_id": "diesel",
+          "title": "Diesel",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "31037",
+          "card_id": "dirty_laundry",
+          "title": "Dirty Laundry",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21105",
+          "card_id": "diversion_of_funds",
+          "title": "Diversion of Funds",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21064",
+          "card_id": "falsified_credentials",
+          "title": "Falsified Credentials",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "31018",
+          "card_id": "inside_job",
+          "title": "Inside Job",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "12008",
+          "card_id": "mad_dash",
+          "title": "Mad Dash",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30011",
+          "card_id": "mutual_favor",
+          "title": "Mutual Favor",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30030",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26075",
+          "card_id": "boomerang",
+          "title": "Boomerang",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30014",
+          "card_id": "pennyshaver",
+          "title": "Pennyshaver",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "12104",
+          "card_id": "aumakua",
+          "title": "Aumakua",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26016",
+          "card_id": "bukhgalter",
+          "title": "Bukhgalter",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11024",
+          "card_id": "paperclip",
+          "title": "Paperclip",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26026",
+          "card_id": "rezeki",
+          "title": "Rezeki",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30026",
+          "card_id": "unity",
+          "title": "Unity",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11070",
+          "card_id": "citadel_sanctuary",
+          "title": "Citadel Sanctuary",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31039",
+          "card_id": "earthrise_hotel",
+          "title": "Earthrise Hotel",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "22014",
+          "card_id": "miss_bones",
+          "title": "Miss Bones",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "21106",
+          "card_id": "pad_tap",
+          "title": "PAD Tap",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "10043",
+          "card_id": "political_operative",
+          "title": "Political Operative",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26018",
+          "card_id": "the_class_act",
+          "title": "The Class Act",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "10085",
+          "card_id": "the_turning_wheel",
+          "title": "The Turning Wheel",
+          "card_type": "resource",
+          "quantity": 1
+        }
+      ],
+      "summary": "Steve Cambridge keeps long games affordable by recycling cards after successful HQ runs. PAD Tap and Rezeki supply ongoing income, Bravado pays for runs through ice, and Diversion of Funds threatens the Corp’s reserves. The deck keeps making runs even against servers it cannot permanently dismantle.",
+      "summary_basis": "leachrode’s NetrunnerDB write-up on Steve’s recurring economy, Diversion of Funds and PAD Tap, checked against the card list.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "aumakua",
+            "title": "Aumakua",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "bukhgalter",
+            "title": "Bukhgalter",
+            "reason": "banned"
+          },
+          {
+            "card_id": "citadel_sanctuary",
+            "title": "Citadel Sanctuary",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "deuces_wild",
+            "title": "Deuces Wild",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "diesel",
+            "title": "Diesel",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dirty_laundry",
+            "title": "Dirty Laundry",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "diversion_of_funds",
+            "title": "Diversion of Funds",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "earthrise_hotel",
+            "title": "Earthrise Hotel",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "falsified_credentials",
+            "title": "Falsified Credentials",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "inside_job",
+            "title": "Inside Job",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "mad_dash",
+            "title": "Mad Dash",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "miss_bones",
+            "title": "Miss Bones",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "pad_tap",
+            "title": "PAD Tap",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "paperclip",
+            "title": "Paperclip",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "political_operative",
+            "title": "Political Operative",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rezeki",
+            "title": "Rezeki",
+            "reason": "banned"
+          },
+          {
+            "card_id": "steve_cambridge_master_grifter",
+            "title": "Steve Cambridge: Master Grifter",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "the_turning_wheel",
+            "title": "The Turning Wheel",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/68082",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/68082",
+      "standings_url": "https://alwaysberunning.net/tournaments/3082/nisei-world-championship-2021",
+      "raw_file": "raw/68082.json",
+      "raw_sha256": "c5120ccf7d4f6690e02699867389e34239a798408289929e2e7bfc004daac18f",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 72658,
+      "nrdb_uuid": "cb4e6289-2166-4cb5-a411-65f35e64e8a0",
+      "title": "SNACS (1st @ Worlds 2022)",
+      "publisher": "Sokka",
+      "nrdb_published_at": "2022-10-11T10:02:17+00:00",
+      "nrdb_updated_at": "2025-04-09T03:11:48+00:00",
+      "nrdb_mwl_code": "standard-ban-list-22-09",
+      "year": 2022,
+      "event": "2022 World Championship (Toronto)",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Sokka234 placed 1st of 158 players with this Corp/Runner pair.",
+      "side": "corp",
+      "faction": "Haas-Bioroid",
+      "identity": {
+        "printing_id": "22026",
+        "card_id": "sportsmetal_go_big_or_go_home",
+        "title": "Sportsmetal: Go Big or Go Home",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 49,
+      "cards": [
+        {
+          "printing_id": "09026",
+          "card_id": "global_food_initiative",
+          "title": "Global Food Initiative",
+          "card_type": "agenda",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30036",
+          "card_id": "luminal_transubstantiation",
+          "title": "Luminal Transubstantiation",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "27004",
+          "card_id": "megaprix_qualifier",
+          "title": "Megaprix Qualifier",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30067",
+          "card_id": "offworld_office",
+          "title": "Offworld Office",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31041",
+          "card_id": "project_vitruvius",
+          "title": "Project Vitruvius",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33031",
+          "card_id": "elivagar_bifurcation",
+          "title": "Élivágar Bifurcation",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "21080",
+          "card_id": "rashida_jaheem",
+          "title": "Rashida Jaheem",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30053",
+          "card_id": "spin_doctor",
+          "title": "Spin Doctor",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30038",
+          "card_id": "ansel_1_0",
+          "title": "Ansel 1.0",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26101",
+          "card_id": "drafter",
+          "title": "Drafter",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11049",
+          "card_id": "fairchild_3_0",
+          "title": "Fairchild 3.0",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26035",
+          "card_id": "hagen",
+          "title": "Hagen",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "12069",
+          "card_id": "loki",
+          "title": "Loki",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31044",
+          "card_id": "magnet",
+          "title": "Magnet",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "12058",
+          "card_id": "audacity",
+          "title": "Audacity",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "31048",
+          "card_id": "biotic_labor",
+          "title": "Biotic Labor",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30075",
+          "card_id": "hedge_fund",
+          "title": "Hedge Fund",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26103",
+          "card_id": "next_activation_command",
+          "title": "NEXT Activation Command",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26037",
+          "card_id": "red_level_clearance",
+          "title": "Red Level Clearance",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30040",
+          "card_id": "seamless_launch",
+          "title": "Seamless Launch",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33047",
+          "card_id": "mavirus",
+          "title": "Mavirus",
+          "card_type": "upgrade",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26105",
+          "card_id": "tranquility_home_grid",
+          "title": "Tranquility Home Grid",
+          "card_type": "upgrade",
+          "quantity": 3
+        }
+      ],
+      "summary": "Sportsmetal replenishes the Corp after every agenda changes hands, so even a steal can fund the next scoring attempt. NEXT Activation Command makes ice harder to break and switches off Endurance’s shortcut for a turn. Seamless Launch then accelerates an agenda installed earlier.",
+      "summary_basis": "The publisher names the core cards. Their interactions are inferred from the published list and verified card text.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "audacity",
+            "title": "Audacity",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "biotic_labor",
+            "title": "Biotic Labor",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "fairchild_3_0",
+            "title": "Fairchild 3.0",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "global_food_initiative",
+            "title": "Global Food Initiative",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "loki",
+            "title": "Loki",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "luminal_transubstantiation",
+            "title": "Luminal Transubstantiation",
+            "reason": "banned"
+          },
+          {
+            "card_id": "magnet",
+            "title": "Magnet",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "offworld_office",
+            "title": "Offworld Office",
+            "reason": "banned"
+          },
+          {
+            "card_id": "project_vitruvius",
+            "title": "Project Vitruvius",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rashida_jaheem",
+            "title": "Rashida Jaheem",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "red_level_clearance",
+            "title": "Red Level Clearance",
+            "reason": "banned"
+          },
+          {
+            "card_id": "sportsmetal_go_big_or_go_home",
+            "title": "Sportsmetal: Go Big or Go Home",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/72658",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/72658",
+      "standings_url": "https://alwaysberunning.net/tournaments/3301/2022-world-championship",
+      "raw_file": "raw/72658.json",
+      "raw_sha256": "7b36e28680f282009c5adf92d7385a78637984bb457975f81025afcc7c332eec",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 72659,
+      "nrdb_uuid": "defef16d-b711-4acb-8fad-51a723b34dc5",
+      "title": "ApocoLat (1st @ Worlds 2022)",
+      "publisher": "Sokka",
+      "nrdb_published_at": "2022-10-11T10:08:44+00:00",
+      "nrdb_updated_at": "2024-09-04T22:27:18+00:00",
+      "nrdb_mwl_code": "standard-ban-list-22-09",
+      "year": 2022,
+      "event": "2022 World Championship (Toronto)",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Sokka234 placed 1st of 158 players with this Corp/Runner pair.",
+      "side": "runner",
+      "faction": "Shaper",
+      "identity": {
+        "printing_id": "26019",
+        "card_id": "lat_ethical_freelancer",
+        "title": "Lat: Ethical Freelancer",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 45,
+      "cards": [
+        {
+          "printing_id": "09030",
+          "card_id": "apocalypse",
+          "title": "Apocalypse",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30020",
+          "card_id": "creative_commission",
+          "title": "Creative Commission",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "11008",
+          "card_id": "deuces_wild",
+          "title": "Deuces Wild",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31027",
+          "card_id": "diesel",
+          "title": "Diesel",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31037",
+          "card_id": "dirty_laundry",
+          "title": "Dirty Laundry",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33023",
+          "card_id": "into_the_depths",
+          "title": "Into the Depths",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "12008",
+          "card_id": "mad_dash",
+          "title": "Mad Dash",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33013",
+          "card_id": "pinhole_threading",
+          "title": "Pinhole Threading",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33024",
+          "card_id": "rigging_up",
+          "title": "Rigging Up",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30030",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33025",
+          "card_id": "endurance",
+          "title": "Endurance",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21108",
+          "card_id": "engolo",
+          "title": "Engolo",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "22019",
+          "card_id": "ika",
+          "title": "Ika",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11085",
+          "card_id": "misdirection",
+          "title": "Misdirection",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33027",
+          "card_id": "propeller",
+          "title": "Propeller",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26090",
+          "card_id": "self_modifying_code",
+          "title": "Self-modifying Code",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26004",
+          "card_id": "stargate",
+          "title": "Stargate",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31035",
+          "card_id": "aesops_pawnshop",
+          "title": "Aesop’s Pawnshop",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "11030",
+          "card_id": "beth_kilrain_chang",
+          "title": "Beth Kilrain-Chang",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26094",
+          "card_id": "daily_casts",
+          "title": "Daily Casts",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33030",
+          "card_id": "stoneship_chart_room",
+          "title": "Stoneship Chart Room",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30027",
+          "card_id": "telework_contract",
+          "title": "Telework Contract",
+          "card_type": "resource",
+          "quantity": 2
+        }
+      ],
+      "summary": "Lat takes successful runs early to charge Endurance. When the Corp invests heavily in installed ice and assets, a turn that reaches all three central servers can set up Apocalypse. That reset costs the Runner their own installed rig, so choosing the turn matters as much as finding the card.",
+      "summary_basis": "The listing points to a recap video. This overview is inferred from the published list and verified card text.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "aesops_pawnshop",
+            "title": "Aesop’s Pawnshop",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "apocalypse",
+            "title": "Apocalypse",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "beth_kilrain_chang",
+            "title": "Beth Kilrain-Chang",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "deuces_wild",
+            "title": "Deuces Wild",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "diesel",
+            "title": "Diesel",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dirty_laundry",
+            "title": "Dirty Laundry",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "endurance",
+            "title": "Endurance",
+            "reason": "banned"
+          },
+          {
+            "card_id": "engolo",
+            "title": "Engolo",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "ika",
+            "title": "Ika",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "mad_dash",
+            "title": "Mad Dash",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "misdirection",
+            "title": "Misdirection",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/72659",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/72659",
+      "standings_url": "https://alwaysberunning.net/tournaments/3301/2022-world-championship",
+      "raw_file": "raw/72659.json",
+      "raw_sha256": "c3b5b44967d71ede409698cf43dbb4e4b829b3ee7df60796b149f62ce7ed129a",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 78105,
+      "nrdb_uuid": "9000a39c-988d-477b-b96f-4d5aa7443e2f",
+      "title": "The Worlds Grind (1st @ Worlds 2023)",
+      "publisher": "Sokka",
+      "nrdb_published_at": "2023-10-18T13:13:42+00:00",
+      "nrdb_updated_at": "2025-04-28T17:00:54+00:00",
+      "nrdb_mwl_code": "standard-ban-list-23-09",
+      "year": 2023,
+      "event": "2023 World Championship (Barcelona)",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Sokka234 placed 1st of 254 players with this Corp/Runner pair.",
+      "side": "corp",
+      "faction": "Weyland Consortium",
+      "identity": {
+        "printing_id": "30059",
+        "card_id": "weyland_consortium_built_to_last",
+        "title": "Weyland Consortium: Built to Last",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 49,
+      "cards": [
+        {
+          "printing_id": "30060",
+          "card_id": "above_the_law",
+          "title": "Above the Law",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26056",
+          "card_id": "sds_drone_deployment",
+          "title": "SDS Drone Deployment",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30069",
+          "card_id": "send_a_message",
+          "title": "Send a Message",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30061",
+          "card_id": "clearinghouse",
+          "title": "Clearinghouse",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "21039",
+          "card_id": "ngo_front",
+          "title": "NGO Front",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30053",
+          "card_id": "spin_doctor",
+          "title": "Spin Doctor",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26122",
+          "card_id": "wall_to_wall",
+          "title": "Wall to Wall",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26123",
+          "card_id": "akhet",
+          "title": "Akhet",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "28005",
+          "card_id": "border_control",
+          "title": "Border Control",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31076",
+          "card_id": "hortum",
+          "title": "Hortum",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33053",
+          "card_id": "mestnichestvo",
+          "title": "Mestnichestvo",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30063",
+          "card_id": "pharos",
+          "title": "Pharos",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26065",
+          "card_id": "rime",
+          "title": "Rime",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "21073",
+          "card_id": "sadaka",
+          "title": "Sadaka",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34059",
+          "card_id": "tree_line",
+          "title": "Tree Line",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26125",
+          "card_id": "winchester",
+          "title": "Winchester",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30064",
+          "card_id": "government_subsidy",
+          "title": "Government Subsidy",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30075",
+          "card_id": "hedge_fund",
+          "title": "Hedge Fund",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26061",
+          "card_id": "secure_and_protect",
+          "title": "Secure and Protect",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31082",
+          "card_id": "subliminal_messaging",
+          "title": "Subliminal Messaging",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "21059",
+          "card_id": "trojan_horse",
+          "title": "Trojan Horse",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "21072",
+          "card_id": "bio_vault",
+          "title": "Bio Vault",
+          "card_type": "upgrade",
+          "quantity": 3
+        }
+      ],
+      "summary": "Built to Last builds an expensive route into the remote. An advancing Clearinghouse makes ignoring it dangerous, while SDS Drone Deployment threatens the program the Runner needs to get back in. The deck can score agendas when the Runner spends too much keeping those threats in check.",
+      "summary_basis": "Summary of the deck overview credited to Peter H (verumvenari) in Sokka’s published notes, checked against the card list.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "bio_vault",
+            "title": "Bio Vault",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "border_control",
+            "title": "Border Control",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "hortum",
+            "title": "Hortum",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "ngo_front",
+            "title": "NGO Front",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "sadaka",
+            "title": "Sadaka",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "subliminal_messaging",
+            "title": "Subliminal Messaging",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "trojan_horse",
+            "title": "Trojan Horse",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/78105",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/78105",
+      "standings_url": "https://alwaysberunning.net/tournaments/3811/2023-world-championship",
+      "raw_file": "raw/78105.json",
+      "raw_sha256": "fe46e03b4793c9295075f4c6af63e3d9210142b9b03ee68717319e89b56433dd",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 78108,
+      "nrdb_uuid": "9d628f78-39d4-4303-9dd0-fcf04e7ea496",
+      "title": "You *do* always come back! (1st @ Worlds 2023)",
+      "publisher": "Sokka",
+      "nrdb_published_at": "2023-10-18T14:05:16+00:00",
+      "nrdb_updated_at": "2026-08-17T07:36:30+00:00",
+      "nrdb_mwl_code": "standard-ban-list-23-09",
+      "year": 2023,
+      "event": "2023 World Championship (Barcelona)",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Sokka234 placed 1st of 254 players with this Corp/Runner pair.",
+      "side": "runner",
+      "faction": "Anarch",
+      "identity": {
+        "printing_id": "26066",
+        "card_id": "hoshiko_shiro_untold_protagonist",
+        "title": "Hoshiko Shiro: Untold Protagonist",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 45,
+      "cards": [
+        {
+          "printing_id": "31027",
+          "card_id": "diesel",
+          "title": "Diesel",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "31037",
+          "card_id": "dirty_laundry",
+          "title": "Dirty Laundry",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26067",
+          "card_id": "moshing",
+          "title": "Moshing",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33068",
+          "card_id": "raindrops_cut_stone",
+          "title": "Raindrops Cut Stone",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33004",
+          "card_id": "steelskin_scarring",
+          "title": "Steelskin Scarring",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34001",
+          "card_id": "strike_fund",
+          "title": "Strike Fund",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30030",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26075",
+          "card_id": "boomerang",
+          "title": "Boomerang",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "12002",
+          "card_id": "maw",
+          "title": "Maw",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30005",
+          "card_id": "buzzsaw",
+          "title": "Buzzsaw",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30015",
+          "card_id": "carmen",
+          "title": "Carmen",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30006",
+          "card_id": "cleaver",
+          "title": "Cleaver",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30007",
+          "card_id": "fermenter",
+          "title": "Fermenter",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30008",
+          "card_id": "leech",
+          "title": "Leech",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26094",
+          "card_id": "daily_casts",
+          "title": "Daily Casts",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "22025",
+          "card_id": "dj_fenris",
+          "title": "DJ Fenris",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "22014",
+          "card_id": "miss_bones",
+          "title": "Miss Bones",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "27001",
+          "card_id": "mystic_maemi",
+          "title": "Mystic Maemi",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26073",
+          "card_id": "paladin_poemu",
+          "title": "Paladin Poemu",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33010",
+          "card_id": "the_twinning",
+          "title": "The Twinning",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33074",
+          "card_id": "tsakhia_bankhar_gantulga",
+          "title": "Tsakhia \"Bankhar\" Gantulga",
+          "card_type": "resource",
+          "quantity": 3
+        }
+      ],
+      "summary": "Hoshiko challenges a scoring remote before all three breakers are installed. Boomerang handles difficult ice and pairs with Bankhar on a deeper server. Later, The Twinning threatens extra central accesses, while recycling Boomerang gives Hoshiko another card to draw even after the stack empties.",
+      "summary_basis": "Summary of Sokka’s published pilot notes and the role of The Twinning in the listed cards.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "cleaver",
+            "title": "Cleaver",
+            "reason": "banned"
+          },
+          {
+            "card_id": "diesel",
+            "title": "Diesel",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dirty_laundry",
+            "title": "Dirty Laundry",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dj_fenris",
+            "title": "DJ Fenris",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "hoshiko_shiro_untold_protagonist",
+            "title": "Hoshiko Shiro: Untold Protagonist",
+            "reason": "banned"
+          },
+          {
+            "card_id": "maw",
+            "title": "Maw",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "miss_bones",
+            "title": "Miss Bones",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "moshing",
+            "title": "Moshing",
+            "reason": "banned"
+          },
+          {
+            "card_id": "tsakhia_bankhar_gantulga",
+            "title": "Tsakhia \"Bankhar\" Gantulga",
+            "reason": "banned"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/78108",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/78108",
+      "standings_url": "https://alwaysberunning.net/tournaments/3811/2023-world-championship",
+      "raw_file": "raw/78108.json",
+      "raw_sha256": "d17174d44567a52c1335d8b65492e7f48825786cdb32044a73b49cdd879fb2fe",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 78249,
+      "nrdb_uuid": "9f33a33b-daad-43db-b1c8-249b336fb406",
+      "title": "Restoring Jinteki - 7th@ Worlds 6-2 - King of Swiss",
+      "publisher": "Bridgeman",
+      "nrdb_published_at": "2023-10-22T12:54:54+00:00",
+      "nrdb_updated_at": "2026-08-03T07:37:49+00:00",
+      "nrdb_mwl_code": "standard-ban-list-23-09",
+      "year": 2023,
+      "event": "2023 World Championship (Barcelona)",
+      "format": "Standard",
+      "champion_lineup": false,
+      "performance": "Bridgeman placed 7th of 254 players with their Corp/Runner pair.",
+      "side": "corp",
+      "faction": "Jinteki",
+      "identity": {
+        "printing_id": "30043",
+        "card_id": "jinteki_restoring_humanity",
+        "title": "Jinteki: Restoring Humanity",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 44,
+      "cards": [
+        {
+          "printing_id": "21033",
+          "card_id": "bacterial_programming",
+          "title": "Bacterial Programming",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34040",
+          "card_id": "fujii_asset_retrieval",
+          "title": "Fujii Asset Retrieval",
+          "card_type": "agenda",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33040",
+          "card_id": "regenesis",
+          "title": "Regenesis",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21080",
+          "card_id": "rashida_jaheem",
+          "title": "Rashida Jaheem",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30053",
+          "card_id": "spin_doctor",
+          "title": "Spin Doctor",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21051",
+          "card_id": "anansi",
+          "title": "Anansi",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34042",
+          "card_id": "attini",
+          "title": "Attini",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26044",
+          "card_id": "saisentan",
+          "title": "Saisentan",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34044",
+          "card_id": "tatu_bola",
+          "title": "Tatu-Bola",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33109",
+          "card_id": "vampyronassa",
+          "title": "Vampyronassa",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30048",
+          "card_id": "hansei_review",
+          "title": "Hansei Review",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30075",
+          "card_id": "hedge_fund",
+          "title": "Hedge Fund",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31078",
+          "card_id": "punitive_counterstrike",
+          "title": "Punitive Counterstrike",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31082",
+          "card_id": "subliminal_messaging",
+          "title": "Subliminal Messaging",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34056",
+          "card_id": "your_digital_life",
+          "title": "Your Digital Life",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30050",
+          "card_id": "anoetic_void",
+          "title": "Anoetic Void",
+          "card_type": "upgrade",
+          "quantity": 2
+        }
+      ],
+      "summary": "Restoring Humanity earns money for leaving a facedown card in Archives. That income helps pay for damaging ice such as Saisentan and Anansi while Jinteki tries to reach four points early. Regenesis can turn a facedown agenda in Archives into a second score, making that pile a server the Runner has to respect.",
+      "summary_basis": "Bridgeman describes the early scoring plan and damaging ice. The Archives interaction is drawn from the published list and checked card text.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "anansi",
+            "title": "Anansi",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "bacterial_programming",
+            "title": "Bacterial Programming",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "punitive_counterstrike",
+            "title": "Punitive Counterstrike",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rashida_jaheem",
+            "title": "Rashida Jaheem",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "subliminal_messaging",
+            "title": "Subliminal Messaging",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/78249",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/78249",
+      "standings_url": "https://alwaysberunning.net/tournaments/3811/2023-world-championship",
+      "raw_file": "raw/78249.json",
+      "raw_sha256": "90d3560efe70d5a6ba43a2a89cc937e73e239f308cbd4a22009b7ea19732a420",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 78157,
+      "nrdb_uuid": "da9af026-0145-46e1-9b50-0ee990cb0521",
+      "title": "sableCarnage - 2nd at Worlds 2023",
+      "publisher": "cableCarnage",
+      "nrdb_published_at": "2023-10-19T19:39:22+00:00",
+      "nrdb_updated_at": "2025-12-15T10:17:55+00:00",
+      "nrdb_mwl_code": "standard-ban-list-23-09",
+      "year": 2023,
+      "event": "2023 World Championship (Barcelona)",
+      "format": "Standard",
+      "champion_lineup": false,
+      "performance": "cableCarnage placed 2nd of 254 players with their Corp/Runner pair.",
+      "side": "runner",
+      "faction": "Criminal",
+      "identity": {
+        "printing_id": "33011",
+        "card_id": "nyusha_sable_sintashta_symphonic_prodigy",
+        "title": "Nyusha \"Sable\" Sintashta: Symphonic Prodigy",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 45,
+      "cards": [
+        {
+          "printing_id": "34030",
+          "card_id": "bahia_bands",
+          "title": "Bahia Bands",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26074",
+          "card_id": "bravado",
+          "title": "Bravado",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31037",
+          "card_id": "dirty_laundry",
+          "title": "Dirty Laundry",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "21105",
+          "card_id": "diversion_of_funds",
+          "title": "Diversion of Funds",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31018",
+          "card_id": "inside_job",
+          "title": "Inside Job",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30011",
+          "card_id": "mutual_favor",
+          "title": "Mutual Favor",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33013",
+          "card_id": "pinhole_threading",
+          "title": "Pinhole Threading",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30030",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26075",
+          "card_id": "boomerang",
+          "title": "Boomerang",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26013",
+          "card_id": "flip_switch",
+          "title": "Flip Switch",
+          "card_type": "hardware",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34014",
+          "card_id": "hermes",
+          "title": "Hermes",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33078",
+          "card_id": "wake_implant_v2a_jrj",
+          "title": "WAKE Implant v2A-JRJ",
+          "card_type": "hardware",
+          "quantity": 1
+        },
+        {
+          "printing_id": "12104",
+          "card_id": "aumakua",
+          "title": "Aumakua",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33017",
+          "card_id": "cezve",
+          "title": "Cezve",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34015",
+          "card_id": "curupira",
+          "title": "Curupira",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30025",
+          "card_id": "echelon",
+          "title": "Echelon",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30026",
+          "card_id": "unity",
+          "title": "Unity",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26094",
+          "card_id": "daily_casts",
+          "title": "Daily Casts",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31039",
+          "card_id": "earthrise_hotel",
+          "title": "Earthrise Hotel",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33083",
+          "card_id": "info_bounty",
+          "title": "Info Bounty",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "22014",
+          "card_id": "miss_bones",
+          "title": "Miss Bones",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "27001",
+          "card_id": "mystic_maemi",
+          "title": "Mystic Maemi",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33020",
+          "card_id": "no_free_lunch",
+          "title": "No Free Lunch",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26073",
+          "card_id": "paladin_poemu",
+          "title": "Paladin Poemu",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26018",
+          "card_id": "the_class_act",
+          "title": "The Class Act",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33010",
+          "card_id": "the_twinning",
+          "title": "The Twinning",
+          "card_type": "resource",
+          "quantity": 2
+        }
+      ],
+      "summary": "Sable earns an extra click for reaching the marked central server, and Info Bounty adds credits for breaching it. Successful HQ runs also charge WAKE Implant for a later R&D breach. Combined with The Twinning, that lets the Runner threaten several accesses at once before a fast Corp can finish scoring.",
+      "summary_basis": "Summary of cableCarnage’s published matchup notes and tournament report, with mark and multi-access interactions checked against the listed cards.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "aumakua",
+            "title": "Aumakua",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dirty_laundry",
+            "title": "Dirty Laundry",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "diversion_of_funds",
+            "title": "Diversion of Funds",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "earthrise_hotel",
+            "title": "Earthrise Hotel",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "inside_job",
+            "title": "Inside Job",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "miss_bones",
+            "title": "Miss Bones",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "nyusha_sable_sintashta_symphonic_prodigy",
+            "title": "Nyusha \"Sable\" Sintashta: Symphonic Prodigy",
+            "reason": "banned"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/78157",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/78157",
+      "standings_url": "https://alwaysberunning.net/tournaments/3811/2023-world-championship",
+      "raw_file": "raw/78157.json",
+      "raw_sha256": "48e6dcbc7b33ce4d8ce53b6836577bf4c8bdd3385fdbd315fb9be88b4243a2e9",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 85573,
+      "nrdb_uuid": "9999044d-1a95-44ee-a76f-83bfa1e9861b",
+      "title": "Forced Errors [Worlds 2024 1st place]",
+      "publisher": "aruzan",
+      "nrdb_published_at": "2024-11-22T12:01:09+00:00",
+      "nrdb_updated_at": "2026-04-27T02:46:56+00:00",
+      "nrdb_mwl_code": "standard-ban-list-24-09",
+      "year": 2024,
+      "event": "2024 World Championship (San Francisco)",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "aruzan placed 1st of 203 players with this Corp/Runner pair.",
+      "side": "corp",
+      "faction": "NBN",
+      "identity": {
+        "printing_id": "30051",
+        "card_id": "nbn_reality_plus",
+        "title": "NBN: Reality Plus",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 49,
+      "cards": [
+        {
+          "printing_id": "21055",
+          "card_id": "degree_mill",
+          "title": "Degree Mill",
+          "card_type": "agenda",
+          "quantity": 2
+        },
+        {
+          "printing_id": "02080",
+          "card_id": "false_lead",
+          "title": "False Lead",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34049",
+          "card_id": "oracle_thinktank",
+          "title": "Oracle Thinktank",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30068",
+          "card_id": "orbital_superiority",
+          "title": "Orbital Superiority",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "31062",
+          "card_id": "project_beale",
+          "title": "Project Beale",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30052",
+          "card_id": "tomorrows_headline",
+          "title": "Tomorrowʼs Headline",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34051",
+          "card_id": "behold",
+          "title": "Behold!",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33114",
+          "card_id": "gaslight",
+          "title": "Gaslight",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "22058",
+          "card_id": "lady_liberty",
+          "title": "Lady Liberty",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "21080",
+          "card_id": "rashida_jaheem",
+          "title": "Rashida Jaheem",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30071",
+          "card_id": "regolith_mining_license",
+          "title": "Regolith Mining License",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30053",
+          "card_id": "spin_doctor",
+          "title": "Spin Doctor",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30055",
+          "card_id": "ping",
+          "title": "Ping",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33117",
+          "card_id": "unsmiling_tsarevna",
+          "title": "Unsmiling Tsarevna",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34054",
+          "card_id": "virtual_service_agent",
+          "title": "Virtual Service Agent",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33125",
+          "card_id": "end_of_the_line",
+          "title": "End of the Line",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34045",
+          "card_id": "mindscaping",
+          "title": "Mindscaping",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34055",
+          "card_id": "oppo_research",
+          "title": "Oppo Research",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34062",
+          "card_id": "pivot",
+          "title": "Pivot",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30056",
+          "card_id": "predictive_planogram",
+          "title": "Predictive Planogram",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30041",
+          "card_id": "sprint",
+          "title": "Sprint",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34056",
+          "card_id": "your_digital_life",
+          "title": "Your Digital Life",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30058",
+          "card_id": "amaze_amusements",
+          "title": "AMAZE Amusements",
+          "card_type": "upgrade",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34120",
+          "card_id": "the_holo_man",
+          "title": "The Holo Man",
+          "card_type": "upgrade",
+          "quantity": 2
+        }
+      ],
+      "summary": "Reality Plus sets up a turn in which the Runner collects more tags than they have time to clear. Ping and AMAZE Amusements can tag during the same remote run, and forfeiting False Lead can remove the clicks needed to recover. End of the Line converts a leftover tag into damage. Lady Liberty gives a cautious opponent a reason to run.",
+      "summary_basis": "Summary of aruzan’s published notes, including the alternative scoring plan and tag sequencing.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "degree_mill",
+            "title": "Degree Mill",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "false_lead",
+            "title": "False Lead",
+            "reason": "banned"
+          },
+          {
+            "card_id": "lady_liberty",
+            "title": "Lady Liberty",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "project_beale",
+            "title": "Project Beale",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "rashida_jaheem",
+            "title": "Rashida Jaheem",
+            "reason": "outside card pool"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/85573",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/85573",
+      "standings_url": "https://alwaysberunning.net/tournaments/4331/2024-worlds",
+      "raw_file": "raw/85573.json",
+      "raw_sha256": "bc17cbc61168e5aeb76bd6faeeec9a6fe7867fe7ac0882d2a2a91a69b0655e8a",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 85572,
+      "nrdb_uuid": "eecfae00-1fbc-4818-a2a0-2dc90c33db1c",
+      "title": "Netrunner is a game we play with our bodies [Worlds2024 1st]",
+      "publisher": "aruzan",
+      "nrdb_published_at": "2024-11-22T11:31:14+00:00",
+      "nrdb_updated_at": "2026-10-12T20:53:53+00:00",
+      "nrdb_mwl_code": "standard-ban-list-24-09",
+      "year": 2024,
+      "event": "2024 World Championship (San Francisco)",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "aruzan placed 1st of 203 players with this Corp/Runner pair.",
+      "side": "runner",
+      "faction": "Shaper",
+      "identity": {
+        "printing_id": "34020",
+        "card_id": "arissana_rocha_nahu_street_artist",
+        "title": "Arissana Rocha Nahu: Street Artist",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 50,
+      "cards": [
+        {
+          "printing_id": "34085",
+          "card_id": "burner",
+          "title": "Burner",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30020",
+          "card_id": "creative_commission",
+          "title": "Creative Commission",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "32003",
+          "card_id": "deep_dive",
+          "title": "Deep Dive",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31027",
+          "card_id": "diesel",
+          "title": "Diesel",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33013",
+          "card_id": "pinhole_threading",
+          "title": "Pinhole Threading",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26022",
+          "card_id": "spec_work",
+          "title": "Spec Work",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34086",
+          "card_id": "spree",
+          "title": "Spree",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30030",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34087",
+          "card_id": "trick_shot",
+          "title": "Trick Shot",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26084",
+          "card_id": "aniccam",
+          "title": "Aniccam",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26085",
+          "card_id": "simulchip",
+          "title": "Simulchip",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30004",
+          "card_id": "botulus",
+          "title": "Botulus",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34089",
+          "card_id": "coalescence",
+          "title": "Coalescence",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26087",
+          "card_id": "euler",
+          "title": "Euler",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30007",
+          "card_id": "fermenter",
+          "title": "Fermenter",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26024",
+          "card_id": "gauss",
+          "title": "Gauss",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "22019",
+          "card_id": "ika",
+          "title": "Ika",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34091",
+          "card_id": "muse",
+          "title": "Muse",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "31034",
+          "card_id": "paricia",
+          "title": "Paricia",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34082",
+          "card_id": "physarum_entangler",
+          "title": "Physarum Entangler",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34025",
+          "card_id": "pichacao",
+          "title": "Pichação",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33027",
+          "card_id": "propeller",
+          "title": "Propeller",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "03046",
+          "card_id": "self_modifying_code",
+          "title": "Self-modifying Code",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "03053",
+          "card_id": "daily_casts",
+          "title": "Daily Casts",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "22025",
+          "card_id": "dj_fenris",
+          "title": "DJ Fenris",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33029",
+          "card_id": "environmental_testing",
+          "title": "Environmental Testing",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34008",
+          "card_id": "hannah_wheels_pilintra",
+          "title": "Hannah \"Wheels\" Pilintra",
+          "card_type": "resource",
+          "quantity": 1
+        }
+      ],
+      "summary": "Arissana can install a program mid-run. Muse finds the piece needed for that server, and Simulchip retrieves programs from the heap. Three copies of Deep Dive reward a successful turn through all three centrals with a choice from the top eight cards of R&D. Trick Shot adds pressure when a full Deep Dive turn is out of reach.",
+      "summary_basis": "aruzan’s tournament report describes the recurring Deep Dive archetype. The tactical overview is inferred from the published cards and verified card text.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "diesel",
+            "title": "Diesel",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "dj_fenris",
+            "title": "DJ Fenris",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "ika",
+            "title": "Ika",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "paricia",
+            "title": "Paricia",
+            "reason": "outside card pool"
+          },
+          {
+            "card_id": "trick_shot",
+            "title": "Trick Shot",
+            "reason": "banned"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/85572",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/85572",
+      "standings_url": "https://alwaysberunning.net/tournaments/4331/2024-worlds",
+      "raw_file": "raw/85572.json",
+      "raw_sha256": "0b1f2ee5be714db1f8a572419e676116dcc677c8d9bc198eb37934b5b3168128",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 92415,
+      "nrdb_uuid": "fee50a02-166e-4cd4-9d4e-ffe362644bff",
+      "title": "Constrictor (1st @ Worlds 2025)",
+      "publisher": "ZomZraft",
+      "nrdb_published_at": "2025-10-24T12:04:31+00:00",
+      "nrdb_updated_at": "2026-10-09T10:10:00+00:00",
+      "nrdb_mwl_code": "standard-ban-list-25-08",
+      "year": 2025,
+      "event": "2025 World Championship",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "ZomZraft won the 361-player event.",
+      "side": "corp",
+      "faction": "NBN",
+      "identity": {
+        "printing_id": "34048",
+        "card_id": "epiphany_analytica_nations_undivided",
+        "title": "Epiphany Analytica: Nations Undivided",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 49,
+      "cards": [
+        {
+          "printing_id": "33049",
+          "card_id": "artificial_cryptocrash",
+          "title": "Artificial Cryptocrash",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33112",
+          "card_id": "freedom_of_information",
+          "title": "Freedom of Information",
+          "card_type": "agenda",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30067",
+          "card_id": "offworld_office",
+          "title": "Offworld Office",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34114",
+          "card_id": "stoke_the_embers",
+          "title": "Stoke the Embers",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30052",
+          "card_id": "tomorrows_headline",
+          "title": "Tomorrowʼs Headline",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34065",
+          "card_id": "b_1001",
+          "title": "B-1001",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34050",
+          "card_id": "balanced_coverage",
+          "title": "Balanced Coverage",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33050",
+          "card_id": "chekist_scion",
+          "title": "Chekist Scion",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34052",
+          "card_id": "federal_fundraising",
+          "title": "Federal Fundraising",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35062",
+          "card_id": "public_access_plaza",
+          "title": "Public Access Plaza",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30053",
+          "card_id": "spin_doctor",
+          "title": "Spin Doctor",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34130",
+          "card_id": "the_powers_that_be",
+          "title": "The Powers That Be",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34033",
+          "card_id": "wage_workers",
+          "title": "Wage Workers",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34098",
+          "card_id": "warm_reception",
+          "title": "Warm Reception",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34099",
+          "card_id": "working_prototype",
+          "title": "Working Prototype",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33053",
+          "card_id": "mestnichestvo",
+          "title": "Mestnichestvo",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30055",
+          "card_id": "ping",
+          "title": "Ping",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34053",
+          "card_id": "starlit_knight",
+          "title": "Starlit Knight",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34054",
+          "card_id": "virtual_service_agent",
+          "title": "Virtual Service Agent",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35065",
+          "card_id": "bigger_picture",
+          "title": "Bigger Picture",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "35066",
+          "card_id": "ip_enforcement",
+          "title": "IP Enforcement",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34055",
+          "card_id": "oppo_research",
+          "title": "Oppo Research",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30065",
+          "card_id": "retribution",
+          "title": "Retribution",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33119",
+          "card_id": "shipment_from_vladisibirsk",
+          "title": "Shipment from Vladisibirsk",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34120",
+          "card_id": "the_holo_man",
+          "title": "The Holo Man",
+          "card_type": "upgrade",
+          "quantity": 2
+        }
+      ],
+      "summary": "Epiphany Analytica builds a board of inexpensive assets and offers only two-point agendas, so the Runner needs four steals. Oppo Research punishes attempts to clear the board. The resulting tags and credit pressure buy time for a score with The Holo Man.",
+      "summary_basis": "ZomZraft’s NetrunnerDB discussion of the asset board, agenda distribution and tag punishment.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "offworld_office",
+            "title": "Offworld Office",
+            "reason": "banned"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/92415",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/92415",
+      "standings_url": "https://alwaysberunning.net/tournaments/5084/2025-world-championship",
+      "raw_file": "raw/92415.json",
+      "raw_sha256": "57b74ad947b0aae6af874d09e6c279c9cca6f12f8fd4592f9eccdfa1489fd3dd",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 92519,
+      "nrdb_uuid": "8d89a519-66bf-417c-8737-99941d42634f",
+      "title": "Vampire - 2025 World Champion",
+      "publisher": "Council",
+      "nrdb_published_at": "2025-10-30T13:25:28+00:00",
+      "nrdb_updated_at": "2026-04-05T17:28:58+00:00",
+      "nrdb_mwl_code": "standard-ban-list-25-10",
+      "year": 2025,
+      "event": "2025 World Championship",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "ZomZraft won the 361-player event with this Runner list, published by Council.",
+      "side": "runner",
+      "faction": "Anarch",
+      "identity": {
+        "printing_id": "26066",
+        "card_id": "hoshiko_shiro_untold_protagonist",
+        "title": "Hoshiko Shiro: Untold Protagonist",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 51,
+      "cards": [
+        {
+          "printing_id": "34094",
+          "card_id": "ashen_epilogue",
+          "title": "Ashen Epilogue",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "35025",
+          "card_id": "illumination",
+          "title": "Illumination",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33013",
+          "card_id": "pinhole_threading",
+          "title": "Pinhole Threading",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33004",
+          "card_id": "steelskin_scarring",
+          "title": "Steelskin Scarring",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34001",
+          "card_id": "strike_fund",
+          "title": "Strike Fund",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34002",
+          "card_id": "the_price",
+          "title": "The Price",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35006",
+          "card_id": "bling",
+          "title": "Bling",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26093",
+          "card_id": "buffer_drive",
+          "title": "Buffer Drive",
+          "card_type": "hardware",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26068",
+          "card_id": "devil_charm",
+          "title": "Devil Charm",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26069",
+          "card_id": "gachapon",
+          "title": "Gachapon",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26085",
+          "card_id": "simulchip",
+          "title": "Simulchip",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34003",
+          "card_id": "solidarity_badge",
+          "title": "Solidarity Badge",
+          "card_type": "hardware",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34004",
+          "card_id": "audrey_v2",
+          "title": "Audrey v2",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30004",
+          "card_id": "botulus",
+          "title": "Botulus",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26003",
+          "card_id": "chisel",
+          "title": "Chisel",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30007",
+          "card_id": "fermenter",
+          "title": "Fermenter",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35007",
+          "card_id": "gourmand",
+          "title": "Gourmand",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30009",
+          "card_id": "cookbook",
+          "title": "Cookbook",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26007",
+          "card_id": "fencer_fueno",
+          "title": "Fencer Fueno",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34009",
+          "card_id": "lago_paranoa_shelter",
+          "title": "Lago Paranoá Shelter",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26073",
+          "card_id": "paladin_poemu",
+          "title": "Paladin Poemu",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33010",
+          "card_id": "the_twinning",
+          "title": "The Twinning",
+          "card_type": "resource",
+          "quantity": 2
+        }
+      ],
+      "summary": "Bling turns zero-credit installs into temporary access to more cards. Hoshiko keeps running to sustain her identity, trashing accessible Corp cards to power Audrey v2. Chisel wears down ice while The Twinning makes breaches of HQ or R&D more productive.",
+      "summary_basis": "Council’s NetrunnerDB write-up on Bling, Chisel and The Twinning, cross-checked with the printed list and card effects.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "ashen_epilogue",
+            "title": "Ashen Epilogue",
+            "reason": "banned"
+          },
+          {
+            "card_id": "hoshiko_shiro_untold_protagonist",
+            "title": "Hoshiko Shiro: Untold Protagonist",
+            "reason": "banned"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/92519",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/92519",
+      "standings_url": "https://alwaysberunning.net/tournaments/5084/2025-world-championship",
+      "raw_file": "raw/92519.json",
+      "raw_sha256": "246213c56f3a1b4b71ae6a73e0a47b91bb6a4e1b4e659c224b63bfc9a404ac0a",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 92328,
+      "nrdb_uuid": "ed46777d-63ed-4010-be44-38768b7ff63d",
+      "title": "Complexity+ - 2nd, 5th @ Worlds 2025",
+      "publisher": "Kikai",
+      "nrdb_published_at": "2025-10-21T18:26:40+00:00",
+      "nrdb_updated_at": "2026-01-17T16:02:03+00:00",
+      "nrdb_mwl_code": "standard-ban-list-25-10",
+      "year": 2025,
+      "event": "2025 World Championship",
+      "format": "Standard",
+      "champion_lineup": false,
+      "performance": "Kikai placed fifth of 361 with the published list. The runner-up, davz131, used a one-card variant.",
+      "side": "corp",
+      "faction": "Jinteki",
+      "identity": {
+        "printing_id": "35046",
+        "card_id": "au_co_the_gold_standard_in_clones",
+        "title": "AU Co.: The Gold Standard in Clones",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 49,
+      "cards": [
+        {
+          "printing_id": "26129",
+          "card_id": "false_lead",
+          "title": "False Lead",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34040",
+          "card_id": "fujii_asset_retrieval",
+          "title": "Fujii Asset Retrieval",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30044",
+          "card_id": "longevity_serum",
+          "title": "Longevity Serum",
+          "card_type": "agenda",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34105",
+          "card_id": "see_how_they_run",
+          "title": "See How They Run",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33041",
+          "card_id": "bladderwort",
+          "title": "Bladderwort",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35050",
+          "card_id": "byte",
+          "title": "Byte!",
+          "card_type": "asset",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34108",
+          "card_id": "cohort_guidance_program",
+          "title": "Cohort Guidance Program",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33042",
+          "card_id": "moon_pool",
+          "title": "Moon Pool",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35051",
+          "card_id": "phat_gioan_baotixita",
+          "title": "Phật Gioan Baotixita",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30053",
+          "card_id": "spin_doctor",
+          "title": "Spin Doctor",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33043",
+          "card_id": "anemone",
+          "title": "Anemone",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30046",
+          "card_id": "diviner",
+          "title": "Diviner",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "35079",
+          "card_id": "flyswatter",
+          "title": "Flyswatter",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34043",
+          "card_id": "phoneutria",
+          "title": "Phoneutria",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "35054",
+          "card_id": "semak_samun",
+          "title": "Semak-samun",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33125",
+          "card_id": "end_of_the_line",
+          "title": "End of the Line",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30048",
+          "card_id": "hansei_review",
+          "title": "Hansei Review",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30075",
+          "card_id": "hedge_fund",
+          "title": "Hedge Fund",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34045",
+          "card_id": "mindscaping",
+          "title": "Mindscaping",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34055",
+          "card_id": "oppo_research",
+          "title": "Oppo Research",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "35081",
+          "card_id": "petty_cash",
+          "title": "Petty Cash",
+          "card_type": "operation",
+          "quantity": 3
+        }
+      ],
+      "summary": "AU Co. scores False Lead early so it can threaten to take away the Runner’s remaining actions. The Corp then builds credits and searches for Oppo Research and End of the Line. A Runner who spends too much of the turn clearing assets may be unable to recover from tags.",
+      "summary_basis": "Kikai’s NetrunnerDB sequence for False Lead and the tag-and-damage kill, including the documented substitution in the runner-up list.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": false,
+        "ineligible": [
+          {
+            "card_id": "false_lead",
+            "title": "False Lead",
+            "reason": "banned"
+          }
+        ]
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/92328",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/92328",
+      "standings_url": "https://alwaysberunning.net/tournaments/5084/2025-world-championship",
+      "raw_file": "raw/92328.json",
+      "raw_sha256": "d71bdf546894577c11d4e2ccbca52ab57fff2290e4a57add4cc0bed13ca4d1d3",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 99046,
+      "nrdb_uuid": "d336f17d-d07b-4eb6-a0e2-d2c2c567182f",
+      "title": "butts in seats (Worlds 2026 winner)",
+      "publisher": "Crunchums",
+      "nrdb_published_at": "2026-10-11T19:48:13+00:00",
+      "nrdb_updated_at": "2026-11-12T16:15:27+00:00",
+      "nrdb_mwl_code": "standard-balance-update-26-08",
+      "year": 2026,
+      "event": "2026 World Championship",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Crunchums won the 284-player event.",
+      "side": "corp",
+      "faction": "Haas-Bioroid",
+      "identity": {
+        "printing_id": "30035",
+        "card_id": "haas_bioroid_precision_design",
+        "title": "Haas-Bioroid: Precision Design",
+        "card_type": "corp_identity",
+        "quantity": 1
+      },
+      "deck_size": 44,
+      "cards": [
+        {
+          "printing_id": "36026",
+          "card_id": "melies_city_luxury_line",
+          "title": "Méliès City Luxury Line",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30069",
+          "card_id": "send_a_message",
+          "title": "Send a Message",
+          "card_type": "agenda",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35039",
+          "card_id": "humanoid_resources",
+          "title": "Humanoid Resources",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30053",
+          "card_id": "spin_doctor",
+          "title": "Spin Doctor",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "36027",
+          "card_id": "synchrocyclotron",
+          "title": "Synchrocyclotron",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34130",
+          "card_id": "the_powers_that_be",
+          "title": "The Powers That Be",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26049",
+          "card_id": "tiered_subscription",
+          "title": "Tiered Subscription",
+          "card_type": "asset",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34033",
+          "card_id": "wage_workers",
+          "title": "Wage Workers",
+          "card_type": "asset",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34034",
+          "card_id": "ablative_barrier",
+          "title": "Ablative Barrier",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26101",
+          "card_id": "drafter",
+          "title": "Drafter",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35079",
+          "card_id": "flyswatter",
+          "title": "Flyswatter",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "36029",
+          "card_id": "reverb",
+          "title": "Reverb",
+          "card_type": "ice",
+          "quantity": 1
+        },
+        {
+          "printing_id": "35042",
+          "card_id": "scatter_field",
+          "title": "Scatter Field",
+          "card_type": "ice",
+          "quantity": 3
+        },
+        {
+          "printing_id": "36030",
+          "card_id": "sleipnir",
+          "title": "Sleipnir",
+          "card_type": "ice",
+          "quantity": 2
+        },
+        {
+          "printing_id": "36053",
+          "card_id": "flood_the_market",
+          "title": "Flood the Market",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26036",
+          "card_id": "fully_operational",
+          "title": "Fully Operational",
+          "card_type": "operation",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35043",
+          "card_id": "nanomanagement",
+          "title": "Nanomanagement",
+          "card_type": "operation",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30056",
+          "card_id": "predictive_planogram",
+          "title": "Predictive Planogram",
+          "card_type": "operation",
+          "quantity": 2
+        },
+        {
+          "printing_id": "35044",
+          "card_id": "top_down_solutions",
+          "title": "Top-Down Solutions",
+          "card_type": "operation",
+          "quantity": 3
+        }
+      ],
+      "summary": "Precision Design installs cards in multiple iced remotes. Each qualifying server increases the payout from Fully Operational and the advancement from Flood the Market. Scoring retrieves a spent operation, letting the Corp rebuild its economy or threaten another agenda on the next turn.",
+      "summary_basis": "Crunchums’s NetrunnerDB discussion of remote density, ice count, and when to score, checked against the two operations.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": true,
+        "ineligible": []
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/99046",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/99046",
+      "standings_url": "https://alwaysberunning.net/tournaments/5464/2026-world-championship",
+      "raw_file": "raw/99046.json",
+      "raw_sha256": "8218fdbed8c6c6e867c163024adf5f817df3e34237199a94ccfe81e96e2accae",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 99237,
+      "nrdb_uuid": "9cc37751-7395-4dd2-a495-a7b4a1cb4e00",
+      "title": "goodstuff MuslihaT (Worlds 2026 winner)",
+      "publisher": "Crunchums",
+      "nrdb_published_at": "2026-10-25T06:04:58+00:00",
+      "nrdb_updated_at": "2026-11-10T20:40:30+00:00",
+      "nrdb_mwl_code": "standard-balance-update-26-08",
+      "year": 2026,
+      "event": "2026 World Championship",
+      "format": "Standard",
+      "champion_lineup": true,
+      "performance": "Crunchums won the 284-player event.",
+      "side": "runner",
+      "faction": "Criminal",
+      "identity": {
+        "printing_id": "35013",
+        "card_id": "muslihat_multifarious_marketeer",
+        "title": "MuslihaT: Multifarious Marketeer",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 45,
+      "cards": [
+        {
+          "printing_id": "34030",
+          "card_id": "bahia_bands",
+          "title": "Bahia Bands",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26074",
+          "card_id": "bravado",
+          "title": "Bravado",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33012",
+          "card_id": "carpe_diem",
+          "title": "Carpe Diem",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35014",
+          "card_id": "clean_getaway",
+          "title": "Clean Getaway",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33066",
+          "card_id": "finality",
+          "title": "Finality",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "30028",
+          "card_id": "jailbreak",
+          "title": "Jailbreak",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30029",
+          "card_id": "overclock",
+          "title": "Overclock",
+          "card_type": "event",
+          "quantity": 1
+        },
+        {
+          "printing_id": "33013",
+          "card_id": "pinhole_threading",
+          "title": "Pinhole Threading",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30030",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35017",
+          "card_id": "transfer_of_wealth",
+          "title": "Transfer of Wealth",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26075",
+          "card_id": "boomerang",
+          "title": "Boomerang",
+          "card_type": "hardware",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34014",
+          "card_id": "hermes",
+          "title": "Hermes",
+          "card_type": "hardware",
+          "quantity": 2
+        },
+        {
+          "printing_id": "33017",
+          "card_id": "cezve",
+          "title": "Cezve",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34015",
+          "card_id": "curupira",
+          "title": "Curupira",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30008",
+          "card_id": "leech",
+          "title": "Leech",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "32002",
+          "card_id": "revolver",
+          "title": "Revolver",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34018",
+          "card_id": "shibboleth",
+          "title": "Shibboleth",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34019",
+          "card_id": "debbie_downtown_moreira",
+          "title": "Debbie \"Downtown\" Moreira",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26007",
+          "card_id": "fencer_fueno",
+          "title": "Fencer Fueno",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26072",
+          "card_id": "mystic_maemi",
+          "title": "Mystic Maemi",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "26018",
+          "card_id": "the_class_act",
+          "title": "The Class Act",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33010",
+          "card_id": "the_twinning",
+          "title": "The Twinning",
+          "card_type": "resource",
+          "quantity": 1
+        }
+      ],
+      "summary": "MuslihaT uses early draw and cheap breakers to keep runs affordable. Leech lowers ice strength for Shibboleth and Revolver. Three copies of Pinhole Threading offer a route to remote cards, while Jailbreak and The Twinning reward pressure on the central servers.",
+      "summary_basis": "Crunchums’s NetrunnerDB discussion of breaker choices and Pinhole matchups, together with the published quantities.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": true,
+        "ineligible": []
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/99237",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/99237",
+      "standings_url": "https://alwaysberunning.net/tournaments/5464/2026-world-championship",
+      "raw_file": "raw/99237.json",
+      "raw_sha256": "02e0f2a5070aca41033a65cb82cce2ba12b6b3fe83f8e9e5b1a96b27f139b041",
+      "author_description_field": "data[0].description"
+    },
+    {
+      "nrdb_id": 98898,
+      "nrdb_uuid": "e9bd52a2-85ec-49ac-97e3-1b6723fd4f72",
+      "title": "Seb Seb Seb (King of Swiss, 5th @ Worlds 2026)",
+      "publisher": "jxue16",
+      "nrdb_published_at": "2026-10-06T02:16:38+00:00",
+      "nrdb_updated_at": "2026-11-09T13:08:46+00:00",
+      "nrdb_mwl_code": "standard-balance-update-26-08",
+      "year": 2026,
+      "event": "2026 World Championship",
+      "format": "Standard",
+      "champion_lineup": false,
+      "performance": "jxue16 led Swiss and finished fifth of 284 overall.",
+      "side": "runner",
+      "faction": "Anarch",
+      "identity": {
+        "printing_id": "34066",
+        "card_id": "sebastiao_souza_pessoa_activist_organizer",
+        "title": "Sebastião Souza Pessoa: Activist Organizer",
+        "card_type": "runner_identity",
+        "quantity": 1
+      },
+      "deck_size": 60,
+      "cards": [
+        {
+          "printing_id": "34068",
+          "card_id": "privileged_access",
+          "title": "Privileged Access",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33068",
+          "card_id": "raindrops_cut_stone",
+          "title": "Raindrops Cut Stone",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33004",
+          "card_id": "steelskin_scarring",
+          "title": "Steelskin Scarring",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34001",
+          "card_id": "strike_fund",
+          "title": "Strike Fund",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30030",
+          "card_id": "sure_gamble",
+          "title": "Sure Gamble",
+          "card_type": "event",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34002",
+          "card_id": "the_price",
+          "title": "The Price",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "35017",
+          "card_id": "transfer_of_wealth",
+          "title": "Transfer of Wealth",
+          "card_type": "event",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34069",
+          "card_id": "amanuensis",
+          "title": "Amanuensis",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "26093",
+          "card_id": "buffer_drive",
+          "title": "Buffer Drive",
+          "card_type": "hardware",
+          "quantity": 1
+        },
+        {
+          "printing_id": "26068",
+          "card_id": "devil_charm",
+          "title": "Devil Charm",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34003",
+          "card_id": "solidarity_badge",
+          "title": "Solidarity Badge",
+          "card_type": "hardware",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34004",
+          "card_id": "audrey_v2",
+          "title": "Audrey v2",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30004",
+          "card_id": "botulus",
+          "title": "Botulus",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "30007",
+          "card_id": "fermenter",
+          "title": "Fermenter",
+          "card_type": "program",
+          "quantity": 2
+        },
+        {
+          "printing_id": "35007",
+          "card_id": "gourmand",
+          "title": "Gourmand",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "30008",
+          "card_id": "leech",
+          "title": "Leech",
+          "card_type": "program",
+          "quantity": 1
+        },
+        {
+          "printing_id": "35009",
+          "card_id": "rising_tide",
+          "title": "Rising Tide",
+          "card_type": "program",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34073",
+          "card_id": "arruaceiras_crew",
+          "title": "Arruaceiras Crew",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "33092",
+          "card_id": "dr_nuka_vrolyck",
+          "title": "Dr. Nuka Vrolyck",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34007",
+          "card_id": "eru_ayase_pessoa",
+          "title": "Eru Ayase-Pessoa",
+          "card_type": "resource",
+          "quantity": 1
+        },
+        {
+          "printing_id": "34074",
+          "card_id": "friend_of_a_friend",
+          "title": "Friend of a Friend",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34008",
+          "card_id": "hannah_wheels_pilintra",
+          "title": "Hannah \"Wheels\" Pilintra",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34009",
+          "card_id": "lago_paranoa_shelter",
+          "title": "Lago Paranoá Shelter",
+          "card_type": "resource",
+          "quantity": 3
+        },
+        {
+          "printing_id": "34075",
+          "card_id": "manuel_lattes_de_moura",
+          "title": "Manuel Lattes de Moura",
+          "card_type": "resource",
+          "quantity": 2
+        },
+        {
+          "printing_id": "34095",
+          "card_id": "valentina_ferreira_carvalho",
+          "title": "Valentina Ferreira Carvalho",
+          "card_type": "resource",
+          "quantity": 1
+        }
+      ],
+      "summary": "This 60-card Sebastião list makes room for three Transfer of Wealth alongside substantial in-faction draw and selection. Discarding spare fracters strengthens Rising Tide, and Privileged Access lets the Runner reinstall key resources or programs from the heap.",
+      "summary_basis": "jxue16’s NetrunnerDB explanation of the 60-card build, redundancy, recursion and Rising Tide.",
+      "current_standard_card_pool_check": {
+        "as_of": "2026-11-16",
+        "all_card_ids_eligible": true,
+        "ineligible": []
+      },
+      "published_list_url": "https://netrunnerdb.com/en/decklist/98898",
+      "api_url": "https://netrunnerdb.com/api/2.0/public/decklist/98898",
+      "standings_url": "https://alwaysberunning.net/tournaments/5464/2026-world-championship",
+      "raw_file": "raw/98898.json",
+      "raw_sha256": "0743bf370889085945630f5878833a8131b5de87eddd7d207ecc697bcc1b4688",
+      "author_description_field": "data[0].description"
+    }
+  ]
+}

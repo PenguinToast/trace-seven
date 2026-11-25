@@ -1,0 +1,289 @@
+{
+  "source_url": "https://nullsignal.games/products/system-gateway/#lists",
+  "scope": "System Gateway teaching games",
+  "identity_included_in_deck_count": false,
+  "base_win_agenda_points": 6,
+  "boosted_win_agenda_points": 7,
+  "identity_minimum_deck_size": 30,
+  "influence_limit_applies": false,
+  "seats": {
+    "runner": {
+      "identity_card_id": "the_catalyst_convention_breaker",
+      "identity_printing_id": "30076",
+      "starter": [
+        {
+          "title": "Tread Lightly",
+          "card_id": "tread_lightly",
+          "printing_id": "30012",
+          "copies": 2
+        },
+        {
+          "title": "Creative Commission",
+          "card_id": "creative_commission",
+          "printing_id": "30020",
+          "copies": 2
+        },
+        {
+          "title": "VRcation",
+          "card_id": "vrcation",
+          "printing_id": "30021",
+          "copies": 2
+        },
+        {
+          "title": "Overclock",
+          "card_id": "overclock",
+          "printing_id": "30029",
+          "copies": 2
+        },
+        {
+          "title": "Jailbreak",
+          "card_id": "jailbreak",
+          "printing_id": "30028",
+          "copies": 3
+        },
+        {
+          "title": "Sure Gamble",
+          "card_id": "sure_gamble",
+          "printing_id": "30030",
+          "copies": 3
+        },
+        {
+          "title": "Docklands Pass",
+          "card_id": "docklands_pass",
+          "printing_id": "30013",
+          "copies": 1
+        },
+        {
+          "title": "Pennyshaver",
+          "card_id": "pennyshaver",
+          "printing_id": "30014",
+          "copies": 1
+        },
+        {
+          "title": "Cleaver",
+          "card_id": "cleaver",
+          "printing_id": "30006",
+          "copies": 2
+        },
+        {
+          "title": "Carmen",
+          "card_id": "carmen",
+          "printing_id": "30015",
+          "copies": 2
+        },
+        {
+          "title": "Unity",
+          "card_id": "unity",
+          "printing_id": "30026",
+          "copies": 2
+        },
+        {
+          "title": "Mayfly",
+          "card_id": "mayfly",
+          "printing_id": "30032",
+          "copies": 2
+        },
+        {
+          "title": "Red Team",
+          "card_id": "red_team",
+          "printing_id": "30018",
+          "copies": 1
+        },
+        {
+          "title": "Telework Contract",
+          "card_id": "telework_contract",
+          "printing_id": "30027",
+          "copies": 2
+        },
+        {
+          "title": "Smartware Distributor",
+          "card_id": "smartware_distributor",
+          "printing_id": "30033",
+          "copies": 2
+        },
+        {
+          "title": "Verbal Plasticity",
+          "card_id": "verbal_plasticity",
+          "printing_id": "30034",
+          "copies": 1
+        }
+      ],
+      "booster_additions": [
+        {
+          "title": "Wildcat Strike",
+          "card_id": "wildcat_strike",
+          "printing_id": "30002",
+          "copies": 2
+        },
+        {
+          "title": "Mutual Favor",
+          "card_id": "mutual_favor",
+          "printing_id": "30011",
+          "copies": 2
+        },
+        {
+          "title": "DZMZ Optimizer",
+          "card_id": "dzmz_optimizer",
+          "printing_id": "30022",
+          "copies": 2
+        },
+        {
+          "title": "Leech",
+          "card_id": "leech",
+          "printing_id": "30008",
+          "copies": 2
+        },
+        {
+          "title": "Conduit",
+          "card_id": "conduit",
+          "printing_id": "30024",
+          "copies": 2
+        }
+      ],
+      "deck_size_starter": 30,
+      "deck_size_boosted": 40
+    },
+    "corp": {
+      "identity_card_id": "the_syndicate_profit_over_principle",
+      "identity_printing_id": "30077",
+      "starter": [
+        {
+          "title": "Offworld Office",
+          "card_id": "offworld_office",
+          "printing_id": "30067",
+          "copies": 3
+        },
+        {
+          "title": "Send a Message",
+          "card_id": "send_a_message",
+          "printing_id": "30069",
+          "copies": 2
+        },
+        {
+          "title": "Superconducting Hub",
+          "card_id": "superconducting_hub",
+          "printing_id": "30070",
+          "copies": 2
+        },
+        {
+          "title": "Nico Campaign",
+          "card_id": "nico_campaign",
+          "printing_id": "30037",
+          "copies": 2
+        },
+        {
+          "title": "Urtica Cipher",
+          "card_id": "urtica_cipher",
+          "printing_id": "30045",
+          "copies": 2
+        },
+        {
+          "title": "Regolith Mining License",
+          "card_id": "regolith_mining_license",
+          "printing_id": "30071",
+          "copies": 2
+        },
+        {
+          "title": "Brân 1.0",
+          "card_id": "bran_1_0",
+          "printing_id": "30039",
+          "copies": 2
+        },
+        {
+          "title": "Diviner",
+          "card_id": "diviner",
+          "printing_id": "30046",
+          "copies": 2
+        },
+        {
+          "title": "Karunā",
+          "card_id": "karuna",
+          "printing_id": "30047",
+          "copies": 2
+        },
+        {
+          "title": "Palisade",
+          "card_id": "palisade",
+          "printing_id": "30072",
+          "copies": 3
+        },
+        {
+          "title": "Tithe",
+          "card_id": "tithe",
+          "printing_id": "30073",
+          "copies": 2
+        },
+        {
+          "title": "Whitespace",
+          "card_id": "whitespace",
+          "printing_id": "30074",
+          "copies": 2
+        },
+        {
+          "title": "Seamless Launch",
+          "card_id": "seamless_launch",
+          "printing_id": "30040",
+          "copies": 2
+        },
+        {
+          "title": "Government Subsidy",
+          "card_id": "government_subsidy",
+          "printing_id": "30064",
+          "copies": 2
+        },
+        {
+          "title": "Hedge Fund",
+          "card_id": "hedge_fund",
+          "printing_id": "30075",
+          "copies": 3
+        },
+        {
+          "title": "Manegarm Skunkworks",
+          "card_id": "manegarm_skunkworks",
+          "printing_id": "30042",
+          "copies": 1
+        }
+      ],
+      "booster_additions": [
+        {
+          "title": "Orbital Superiority",
+          "card_id": "orbital_superiority",
+          "printing_id": "30068",
+          "copies": 2
+        },
+        {
+          "title": "Funhouse",
+          "card_id": "funhouse",
+          "printing_id": "30054",
+          "copies": 2
+        },
+        {
+          "title": "Public Trail",
+          "card_id": "public_trail",
+          "printing_id": "30057",
+          "copies": 2
+        },
+        {
+          "title": "Predictive Planogram",
+          "card_id": "predictive_planogram",
+          "printing_id": "30056",
+          "copies": 2
+        },
+        {
+          "title": "Retribution",
+          "card_id": "retribution",
+          "printing_id": "30065",
+          "copies": 1
+        },
+        {
+          "title": "AMAZE Amusements",
+          "card_id": "amaze_amusements",
+          "printing_id": "30058",
+          "copies": 1
+        }
+      ],
+      "deck_size_starter": 34,
+      "deck_size_boosted": 44
+    }
+  }
+}

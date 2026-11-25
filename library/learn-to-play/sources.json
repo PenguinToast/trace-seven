@@ -1,0 +1,498 @@
+{
+  "schema_version": 1,
+  "path_base": "library/learn-to-play/",
+  "catalog_revision": "dd06164a17d19fd798a00c4d6f18d49074f30e61",
+  "official_index_url": "https://nullsignal.games/players/learn-to-play/",
+  "pages": {
+    "corp": {
+      "url": "https://nullsignal.games/players/learn-to-play/learn-to-play-corp/",
+      "raw_html_sha256": "e730bcb267793d8ee14f6e05e12895a525a9fe2ef6f233b340c530a2606313a1",
+      "content_type": "text/html; charset=UTF-8",
+      "http_date": "Tue, 17 Nov 2026 05:49:04 GMT",
+      "offline_path": "corp.html",
+      "offline_bytes": 104437,
+      "offline_sha256": "acbf6228d770ebc48cfd52fd74f6bad2232791f18864d8507b5359f8c7b3c5ae",
+      "transformation": "Preserved article content. Replaced WordPress theme assets and interactive accordions with a static reading layout and local images. Links to the other role guides resolve locally.",
+      "fragment_targets_verified": 50
+    },
+    "runner": {
+      "url": "https://nullsignal.games/players/learn-to-play/learn-to-play-runner/",
+      "raw_html_sha256": "0fc4e81506440f619b4bdc3d5c964bf55ffc4922fe819e70b68ddd0c47770668",
+      "content_type": "text/html; charset=UTF-8",
+      "http_date": "Tue, 17 Nov 2026 05:49:04 GMT",
+      "offline_path": "runner.html",
+      "offline_bytes": 99926,
+      "offline_sha256": "a0010290fa9a232741ed033b9a0ee367b31f5bc26c13ae063f58bc6e9789fe30",
+      "transformation": "Preserved article content. Replaced WordPress theme assets and interactive accordions with a static reading layout and local images. Links to the other role guides resolve locally.",
+      "fragment_targets_verified": 47
+    },
+    "run-guide": {
+      "url": "https://nullsignal.games/players/learn-to-play/run-guide/",
+      "raw_html_sha256": "50cfc9b0519b14b304428ebcf732c75352f160459d21da652a3b5e7543c8a04c",
+      "content_type": "text/html; charset=UTF-8",
+      "http_date": "Tue, 17 Nov 2026 05:49:04 GMT",
+      "offline_path": "run-guide.html",
+      "offline_bytes": 23274,
+      "offline_sha256": "092f3cd6cfd15b03f78ff14873ff8fa8a5c471e211e572350ef32106e6317ec1",
+      "transformation": "Preserved article content. Replaced WordPress theme assets and interactive accordions with a static reading layout and local images. Links to the other role guides resolve locally.",
+      "fragment_targets_verified": 0
+    },
+    "system-gateway": {
+      "url": "https://nullsignal.games/products/system-gateway/",
+      "raw_html_sha256": "726b27405331c0eba958fdba364b567daa471ae09e27463272c4880c000b6309",
+      "content_type": "text/html; charset=UTF-8",
+      "http_date": "Tue, 17 Nov 2026 05:49:04 GMT",
+      "offline_path": "starter-decks.json",
+      "offline_bytes": 7239,
+      "offline_sha256": "2eea907bca8b1fcaa600b6a86a41fd0d370d68d6c395339636b750ba931b41ea",
+      "transformation": "Matched the quantities, card titles, and linked teaching identity under the two System Gateway starter headings to the pinned English card catalog. Includes the expanded starter decks’ additions."
+    }
+  },
+  "article_illustrations": {
+    "https://nullsignal.games/wp-content/uploads/2021/03/1-1024x1024.png": {
+      "path": "images/819d3f9cf7cd-1-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "113f153860a620a37230d2bc560a699ffad4402346d40422a13a129ac487f7f5",
+      "size_bytes": 527522
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/10-1024x1024.png": {
+      "path": "images/5390ba22615c-10-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "9a3e7c6d4b6511bc9d93bc6aa7dc6b86027be7d432382f522f36844193c5ef2c",
+      "size_bytes": 531500
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/11-1024x1024.png": {
+      "path": "images/ba9dd549a478-11-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "20681c65a9b87a14c424b8d11a7e991461ecfbb0149adbff8300b8c240d97dbd",
+      "size_bytes": 505310
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/12-1024x1024.png": {
+      "path": "images/4391a1f9dcda-12-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "94febdfc8042ef02c8e8bb1dca34b49a0d66758498c1a7f29b338014b8cc9ca3",
+      "size_bytes": 510319
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/13-1024x1024.png": {
+      "path": "images/4ff6cdaf0652-13-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "30bda106632b225a37357c53a01c1bf5dbef39b85b3688f734b3771ba371f5c0",
+      "size_bytes": 537310
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/14-1024x1024.png": {
+      "path": "images/d25f88bdddea-14-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "f6d512c039f4a858d606e414a4c83980932b355d8e6fb0521f2bb0ab5ac665dc",
+      "size_bytes": 264796
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/14-2-1024x1024.png": {
+      "path": "images/811ed88c63ef-14-2-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "f6d512c039f4a858d606e414a4c83980932b355d8e6fb0521f2bb0ab5ac665dc",
+      "size_bytes": 264796
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/15b-1024x1024.png": {
+      "path": "images/2e03af0b017c-15b-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "50fa5dda931ad17b7699437d68805dffe19afd0d5469a3fd79bfdff2bbf554f8",
+      "size_bytes": 192980
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/16b-1024x1024.png": {
+      "path": "images/17b9a00148b5-16b-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "fa1b5ba8ce607ccb7efb058165577c34ae03fc9325ac909602fab6bd6ae3fc1d",
+      "size_bytes": 159646
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/17a-1024x1024.png": {
+      "path": "images/8fa6ae6ede04-17a-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "f52a5bd38af4ef06505c046d500b160871cf71efe63b5aa01063c585e4d285d5",
+      "size_bytes": 206798
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/17b-1024x1024.png": {
+      "path": "images/371049fd7710-17b-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "f188b9413c1e34236aa6b3b5b6794d02401573c5b1baaf4e7a8366a54d92015f",
+      "size_bytes": 173248
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/18-1024x1024.png": {
+      "path": "images/d36cfd996d95-18-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "eb988468609f858fa616777559c645165381b6fc45240b1491db185f51ae4e83",
+      "size_bytes": 574033
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/19-1024x1024.png": {
+      "path": "images/4f605546fc9f-19-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "d2e1d429f9f11a930c6ec4e562a9089ac364a830cbe6a6018d82fa12a862c6d3",
+      "size_bytes": 299043
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/20-1024x1024.png": {
+      "path": "images/4f8e46d9c117-20-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "206997833935e6fe1b8508b2d993423cd483fe17289a85ec38e5ce9d0328df2a",
+      "size_bytes": 255995
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/3-1024x1024.png": {
+      "path": "images/291749613553-3-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "4b1c0e59110cd06a7e70cca56a63962ac3564ab83b3023ef197f297bf405d770",
+      "size_bytes": 586174
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30006-8zoblaui39.png": {
+      "path": "images/82664f2f37d0-30006-8zoblaui39.png",
+      "content_type": "image/png",
+      "sha256": "697a0f8d3a57883c9c473513ae8d7d1842b640a938baad4a647b236cedbe3373",
+      "size_bytes": 307362
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30008-sitvn79ivi.png": {
+      "path": "images/877786a6730f-30008-sitvn79ivi.png",
+      "content_type": "image/png",
+      "sha256": "a7756d596aa68221384f543aa7b205c75f407fa9c621302fed7548cc692ee930",
+      "size_bytes": 354084
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30012-rmobhds03v.png": {
+      "path": "images/9e62bb6c7dbc-30012-rmobhds03v.png",
+      "content_type": "image/png",
+      "sha256": "ad72e43e0826b78353343d631db777685d6083e314b6b2975b9d0467a706cd5f",
+      "size_bytes": 293263
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30013-xcifa9mdke.png": {
+      "path": "images/a98708e7ce3b-30013-xcifa9mdke.png",
+      "content_type": "image/png",
+      "sha256": "1d7c5890e193f35cede727302493c35d4a32c037d10a03d514732ee760688775",
+      "size_bytes": 269255
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30014-ymee4mldci.png": {
+      "path": "images/17aff8bfb6a6-30014-ymee4mldci.png",
+      "content_type": "image/png",
+      "sha256": "43bf924351c77aa842a87fd5d556388abb368ff36a48a61329ec724709f7de6e",
+      "size_bytes": 293669
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30015-vop4539132.png": {
+      "path": "images/5109c4ff4122-30015-vop4539132.png",
+      "content_type": "image/png",
+      "sha256": "35505425de59d3e7ea0be2fd3bab27e0d6bdca02fd916e62172dc35cf21f71ce",
+      "size_bytes": 310378
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30018-78sji40ojy.png": {
+      "path": "images/5cf0246dfde4-30018-78sji40ojy.png",
+      "content_type": "image/png",
+      "sha256": "74d38f2be6dd5c2bbe70297dea1434a41426d95cc42567a04a323a4c6dabb5b1",
+      "size_bytes": 306884
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30020-85509dsnkf.png": {
+      "path": "images/88c931cea630-30020-85509dsnkf.png",
+      "content_type": "image/png",
+      "sha256": "6ecdf7d93d6e7f96f218a31bf0ab22cda317e6bdc054280228c74e472d16860a",
+      "size_bytes": 359838
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30021-dkf5ppblve.png": {
+      "path": "images/5f37b94e95ac-30021-dkf5ppblve.png",
+      "content_type": "image/png",
+      "sha256": "bfd872dc20976d8fc3b3f4ff066b61825e710b679f3ee02912378a2cc94dc14d",
+      "size_bytes": 334043
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30024-hxz4mx67pc.png": {
+      "path": "images/7f79df98c895-30024-hxz4mx67pc.png",
+      "content_type": "image/png",
+      "sha256": "018ecf90976c010b6767fd39799c16d9babe138f818e8a7b5fd42821bcf1de34",
+      "size_bytes": 329588
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30026-9y5stsxnpb.png": {
+      "path": "images/4b4656ef5bf0-30026-9y5stsxnpb.png",
+      "content_type": "image/png",
+      "sha256": "0d9f19e097f13c69c1036d38c84fe369dedfab23ff6189de3b75b29840e36534",
+      "size_bytes": 362431
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30027-1bzpa5kn9f.png": {
+      "path": "images/aa3e8eab71ed-30027-1bzpa5kn9f.png",
+      "content_type": "image/png",
+      "sha256": "1604f7d95dae964e981bd4900264763beb7ea04b899e1853d0a1268de388382c",
+      "size_bytes": 329699
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30028-tao3chm7o6.png": {
+      "path": "images/7ec35eda3b6c-30028-tao3chm7o6.png",
+      "content_type": "image/png",
+      "sha256": "3b34c1533aad27caa38195d1d4ff403b287483b5e387143062f075a2f1bdcc0f",
+      "size_bytes": 254213
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30029-mfggne97c3.png": {
+      "path": "images/2f943a696317-30029-mfggne97c3.png",
+      "content_type": "image/png",
+      "sha256": "4b3ac762a5fd8d1c714f5a2edfe03315d6ccd79ac01debd1ae65e02b0aa1866a",
+      "size_bytes": 336422
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30032-lzgmvarzql.png": {
+      "path": "images/730781740a9a-30032-lzgmvarzql.png",
+      "content_type": "image/png",
+      "sha256": "63569fe1c2ee74e58d9b894e34d7e5c53db5b7bb636d60f4ba45daf62098ff95",
+      "size_bytes": 337923
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30034-i7gtrqvaq4.png": {
+      "path": "images/f08ed8c070cf-30034-i7gtrqvaq4.png",
+      "content_type": "image/png",
+      "sha256": "39ab166657c885c968c3c1a42ab5d53013d9c77496fbb5ccef0579adfd87b257",
+      "size_bytes": 309029
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30039-sj5sjlrk96.png": {
+      "path": "images/9557728b531f-30039-sj5sjlrk96.png",
+      "content_type": "image/png",
+      "sha256": "1b5bef90bf48de15d5e7848bfc19a9a0c61cebcd14956e94d9bd5427cdf5fa50",
+      "size_bytes": 309899
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30040-hmwv2crfxf.png": {
+      "path": "images/453b2438e425-30040-hmwv2crfxf.png",
+      "content_type": "image/png",
+      "sha256": "3acb640110b6a3d33078493797d264013f4abc58acea9314e4d1ecf0b5bf8de1",
+      "size_bytes": 265514
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30042-zm8pjcrjz2.png": {
+      "path": "images/7bd336ba9b26-30042-zm8pjcrjz2.png",
+      "content_type": "image/png",
+      "sha256": "dd505c5782f7b135ddb9ff80d13c57ea2084e084e1daeda9fbe4cc2c47892258",
+      "size_bytes": 286960
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30045-kg5m6f9urp.png": {
+      "path": "images/b43c147b312d-30045-kg5m6f9urp.png",
+      "content_type": "image/png",
+      "sha256": "5dfa9e396b48ffb569d6bb8cc0f9789ae4246fef2a14acc5ece4f27c031a076a",
+      "size_bytes": 298263
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30046-0iojv781kl.png": {
+      "path": "images/96c6a3ce9c5e-30046-0iojv781kl.png",
+      "content_type": "image/png",
+      "sha256": "fdc4454c22215b9cfaa3006d121ef0b5a78d7d625c5b545020d53afd899e3797",
+      "size_bytes": 282302
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30047-ug8mzxmxzh.png": {
+      "path": "images/a89644a9efc1-30047-ug8mzxmxzh.png",
+      "content_type": "image/png",
+      "sha256": "eba41b7a8aefad2f0a1a19e4527c39a61b7a5555350923fe677b4cf1790b4ce1",
+      "size_bytes": 252500
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30054-06xfqjlcb9.png": {
+      "path": "images/014b75993cf7-30054-06xfqjlcb9.png",
+      "content_type": "image/png",
+      "sha256": "5c1f594a1a69c0c279c13179e77eeb163c744605615338643ce7a5ac1cf8d70d",
+      "size_bytes": 273935
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30056-e83ushlslu.png": {
+      "path": "images/b35bc6bdd0a2-30056-e83ushlslu.png",
+      "content_type": "image/png",
+      "sha256": "e2784062d81c9d41bc7656b44ff834019f760415a52c26850ce1db83bcfc71be",
+      "size_bytes": 275907
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30058-bd507rcgio.png": {
+      "path": "images/f43e16d851d9-30058-bd507rcgio.png",
+      "content_type": "image/png",
+      "sha256": "359baa62ef57a4f4ff8cd3625044598eac8656a4040a9fe518e6f15da62f3522",
+      "size_bytes": 320294
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30065-sy1ynv7ck0.png": {
+      "path": "images/8009e725e068-30065-sy1ynv7ck0.png",
+      "content_type": "image/png",
+      "sha256": "33b9b2f6de3dde4ddf64832b2110cc4b1fc798c710b70a76f03048d86856e879",
+      "size_bytes": 295501
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30068-3txvvregyf.png": {
+      "path": "images/5ddc082b2626-30068-3txvvregyf.png",
+      "content_type": "image/png",
+      "sha256": "fa14069825a9804013b22c36db2e5610f4f92ea44bc217f710d790ff48022329",
+      "size_bytes": 276335
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30069-8egpxwxrwe.png": {
+      "path": "images/525cf1588e28-30069-8egpxwxrwe.png",
+      "content_type": "image/png",
+      "sha256": "1b0066b9587ccc82499e0ac7f0a0f0680cbf9d4f99722fb0e1f96bb9f9b8c06d",
+      "size_bytes": 285115
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30070-sitz9xq4sc.png": {
+      "path": "images/8fbaef7bb4e2-30070-sitz9xq4sc.png",
+      "content_type": "image/png",
+      "sha256": "46d5295c924425e9f92f95bfb54456ffc50c3455578e72ddcfaebf28b0a62755",
+      "size_bytes": 285976
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30071-y5o5ekydik.png": {
+      "path": "images/52b0cef7f763-30071-y5o5ekydik.png",
+      "content_type": "image/png",
+      "sha256": "76b95107f1857b2e7a335a29544d7472d735123064fc909d4d5eec79ba282a77",
+      "size_bytes": 333674
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30072-ovfirpru69.png": {
+      "path": "images/8becd5a2f300-30072-ovfirpru69.png",
+      "content_type": "image/png",
+      "sha256": "0842a20945305fcf17a7450573eabc7478347406921a4ae0ddcec0fc54d971fe",
+      "size_bytes": 285408
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30073-12j2zmlvh4.png": {
+      "path": "images/fecbbad75f25-30073-12j2zmlvh4.png",
+      "content_type": "image/png",
+      "sha256": "f82718e43765bc7b19de666423af55d3ca4e8c855db9967674e5e00c02bccacc",
+      "size_bytes": 275921
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/30074-ybqg2dqq8r.png": {
+      "path": "images/f41581fae8ff-30074-ybqg2dqq8r.png",
+      "content_type": "image/png",
+      "sha256": "3a12fd3cad79b157bbcccdb987cbd624cc0f023bcef777622a686df037824d8a",
+      "size_bytes": 284076
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/4-1024x1024.png": {
+      "path": "images/5079fabee42f-4-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "6fdb7a5eba9f8f5909e020b916cb7dbdbb6cab9e23617cb4088a756c7d80455d",
+      "size_bytes": 548601
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/5-1024x1024.png": {
+      "path": "images/520dcf0a7f83-5-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "3397ad0b5c5b6825c75f526fca856eababddce329a2d8063b990695d68a5d5d6",
+      "size_bytes": 522954
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/6a-1024x1024.png": {
+      "path": "images/85eaad7f7c98-6a-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "9989cb4686eff6b1fa2b5f1c5290f21068077344fa5c9ee09c373d30e3cdb5d5",
+      "size_bytes": 576126
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/6b-1024x1024.png": {
+      "path": "images/3bbd18aedb2b-6b-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "386032f753ae274601ad60724e79315313d914054a1053d53c258f8f61601299",
+      "size_bytes": 652235
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/8-1024x1024.png": {
+      "path": "images/3b9b1d312388-8-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "9647eaa57afb18e47095d8ea471537bfb0ccd870641bee55fbb08818049549f4",
+      "size_bytes": 417162
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/9-1024x1024.png": {
+      "path": "images/998548b0f2ed-9-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "bd0ed9b55b0057ec85ee0d635af6f526c0308604d850b3d9f9f3993d9a4164a4",
+      "size_bytes": 543462
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Anarch-Glyph.png": {
+      "path": "images/483c667fe184-Anarch-Glyph.png",
+      "content_type": "image/png",
+      "sha256": "02b36f4dfbc15c5fe385338b397d923a98503fd71f5493f8a9d6d02c7b242168",
+      "size_bytes": 30574
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/ClicksCorp-1024x743.png": {
+      "path": "images/532038a6f294-ClicksCorp-1024x743.png",
+      "content_type": "image/png",
+      "sha256": "324be9675b912f5bcd5219a96293b161708c17a6763874ccb86ef09436911f74",
+      "size_bytes": 737901
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/ClicksRunner-1024x743.png": {
+      "path": "images/a4f61fab34ba-ClicksRunner-1024x743.png",
+      "content_type": "image/png",
+      "sha256": "de950f04092c01a6fdaab49cfe1112cf7a2c88fd685f9f476c45f493248df95d",
+      "size_bytes": 686568
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Corp-circle-edge.png": {
+      "path": "images/06ff0ddfbf9d-Corp-circle-edge.png",
+      "content_type": "image/png",
+      "sha256": "b73c1e3bed5a291b923d92170453650529d3c876352eae50d603488e90ec6592",
+      "size_bytes": 24154
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Corp-cross-edge.png": {
+      "path": "images/9e2e719c2ecf-Corp-cross-edge.png",
+      "content_type": "image/png",
+      "sha256": "05e7055f95498d5b47338a4aaf4bb1edc0d4e046adfcc0dbdaca15564afc4ec4",
+      "size_bytes": 24683
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Criminal-Glyph-920x1024.png": {
+      "path": "images/e310865704f3-Criminal-Glyph-920x1024.png",
+      "content_type": "image/png",
+      "sha256": "246fc82279a02f11998461c7e94d15a58bbecd9c36a577609589af165e9af173",
+      "size_bytes": 80348
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/HB-Glyph-1024x1024.png": {
+      "path": "images/c0611bf3c504-HB-Glyph-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "81c5289580b1b560e4f59bbc59a46d118ef146a9b43a4c640e8265e23ef759aa",
+      "size_bytes": 348754
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Jinteki-Glyph-1022x1024.png": {
+      "path": "images/80da0e53ebf3-Jinteki-Glyph-1022x1024.png",
+      "content_type": "image/png",
+      "sha256": "38e6307547209e1e49a3e9a31810d4185e2add2480d029ecd767c6da3bfa5de5",
+      "size_bytes": 409248
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/NBN-Glyph-1024x1024.png": {
+      "path": "images/69e21a743aeb-NBN-Glyph-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "581c5567bd124857cb98c4679c14da15f09ba61f4e57202a25497aa5a39e205f",
+      "size_bytes": 191581
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Run-Timing-Card-1-733x1024.jpg": {
+      "path": "images/43bfb5c346cc-Run-Timing-Card-1-733x1024.jpg",
+      "content_type": "image/jpeg",
+      "sha256": "c4b95242bf3df6b5d1ea8e689cf3ca3bb778622a8fb1a7e182d8a3d003378bc1",
+      "size_bytes": 756186
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Run-Timing-Card-733x1024.jpg": {
+      "path": "images/5634bb8eae85-Run-Timing-Card-733x1024.jpg",
+      "content_type": "image/jpeg",
+      "sha256": "c4b95242bf3df6b5d1ea8e689cf3ca3bb778622a8fb1a7e182d8a3d003378bc1",
+      "size_bytes": 756186
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Runner-circle-edge.png": {
+      "path": "images/439f5e9f3acf-Runner-circle-edge.png",
+      "content_type": "image/png",
+      "sha256": "750707e1ae73896441168ee190775f29ab8e89e762bb2fa63a24c6df6d17be0c",
+      "size_bytes": 20022
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Runner-cross-edge.png": {
+      "path": "images/b204df3f6112-Runner-cross-edge.png",
+      "content_type": "image/png",
+      "sha256": "6b5a0898af8f2b2672ed520242dad5550514aeea03cdb52139a9d99b3387125b",
+      "size_bytes": 25017
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/SetupCorp-1-1024x743.png": {
+      "path": "images/d0825ba06d5b-SetupCorp-1-1024x743.png",
+      "content_type": "image/png",
+      "sha256": "f21960f389d39ee9009b99ebd06e2f765c8a876e46f797cbbfe370719a88fcd2",
+      "size_bytes": 550769
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/SetupRunner-1-1024x743.png": {
+      "path": "images/1e1640ee4cde-SetupRunner-1-1024x743.png",
+      "content_type": "image/png",
+      "sha256": "0e842c8c1bf35fa489d62c332952ac6c8f9f95ba1c76a135afc5e78f08044a77",
+      "size_bytes": 596872
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Shaper-Glyph-1024x1024.png": {
+      "path": "images/70d1f6e724d7-Shaper-Glyph-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "7d7db43fc47fb548f71c42c03af3cf85cc355b277cbd38f27e207f71b6cb7ae4",
+      "size_bytes": 73585
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Sure-Gamble-1024x1024.png": {
+      "path": "images/63084004ce2f-Sure-Gamble-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "8c514cfa62a2a66095347bee044ae436b418cb3406b1c93c112db8ac9309560a",
+      "size_bytes": 261198
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/TrackerTags-743x1024.png": {
+      "path": "images/c17ead9bda6e-TrackerTags-743x1024.png",
+      "content_type": "image/png",
+      "sha256": "076dc154245daf0e7e0c7f2c6d930f0ae2fd837e4ea5473da27954bbeefbc14c",
+      "size_bytes": 774766
+    },
+    "https://nullsignal.games/wp-content/uploads/2021/03/Weyland-Glyph-1024x1024.png": {
+      "path": "images/c1dd7f5d16df-Weyland-Glyph-1024x1024.png",
+      "content_type": "image/png",
+      "sha256": "c9c47553001262198f79c07826ee38639f17d1ebf86099de022c3841f157bb69",
+      "size_bytes": 156456
+    }
+  },
+  "checks": {
+    "illustration_count": 73,
+    "runner_cards": 30,
+    "corp_cards": 34,
+    "added_cards_per_side": 10,
+    "all_card_and_printing_ids_matched": true
+  }
+}
