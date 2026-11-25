@@ -1,0 +1,119 @@
+import type { Definition } from '../../api.ts'
+import {
+  C,
+  R,
+  canAdvance,
+  central,
+  first,
+  increase,
+  once,
+  own,
+  stamp,
+  trigger,
+} from '../shared/characters.ts'
+import { sabotage } from '../shared/events.ts'
+
+export const identityCards: Record<string, Definition> = {
+  esa_afontov_eco_insurrectionist: first(
+    'damage',
+    function* (g, p) {
+      if (yield* g.yes(R, 'Draw 1 card and sabotage 2?', p)) {
+        yield* g.draw(R, 1)
+        yield* sabotage(g, 2)
+      }
+    },
+    (g) => !!g.flags.coreDamage,
+  ),
+  nyusha_sable_sintashta_symphonic_prodigy: {
+    when: { turnStart: own, success: (g, p) => !!g.flags['mark:' + g.run!.server] && once(g, p) },
+    on: {
+      turnStart: function* (g) {
+        if (!central.some((s) => g.flags['mark:' + s])) {
+          const s = central[g.random(3)]
+          g.flags['mark:' + s] = 1
+          g.log('Mark · ' + g.servers.find((t) => t.id === s)!.label)
+        }
+      },
+      success: function* (g, p) {
+        stamp(g, p)
+        g.runner.clicks++
+      },
+    },
+  },
+  captain_padma_isbister_intrepid_explorer: trigger(
+    'runStart',
+    function* (g, p) {
+      const c = yield* g.pick(
+        R,
+        'Charge a card?',
+        g.rig.filter((t) => t.counters.power > 0),
+        true,
+        p,
+      )
+      if (c) increase(c)
+    },
+    (g) => g.run!.server === 'rd' && g.flags['ran:rd'] === 1,
+  ),
+  pravdivost_consulting_political_solutions: trigger(
+    'success',
+    function* (g, p) {
+      const t = yield* g.pick(C, 'Place 1 advancement?', g.installed(C).filter(canAdvance), true, p)
+      if (t) increase(t, 'advancement')
+    },
+    (g) => g.flags.success === 1,
+  ),
+  ob_superheavy_logistics_extract_export_excel: trigger(
+    'trash',
+    function* (g, p, t) {
+      if (!once(g, p) || !(yield* g.yes(C, 'Search, install and rez a cheaper card?', p))) return
+      stamp(g, p)
+      const cost = (t!.card.cost ?? 0) - 1
+      const c = yield* g.pick(
+        C,
+        'Choose a card costing ' + cost,
+        g.corp.deck.filter(
+          (c) => c.card.type !== 'agenda' && c.card.cost === cost && g.canInstall(c, Infinity),
+        ),
+        true,
+        p,
+        { installDiscount: Infinity },
+      )
+      if (c) g.move(c, 'other')
+      g.shuffle(C)
+      if (c) {
+        yield* g.install(c, undefined, Infinity)
+        const nonCredit = ['piranhas', 'valentao', 'plutus'].includes(c.id)
+        if (!nonCredit || (yield* g.yes(C, 'Pay the additional rez cost?', c)))
+          yield* g.rez(c, nonCredit ? 999 : Infinity)
+        if (c.zone === 'installed' && !c.rezzed) g.revealCards(C, [c])
+      }
+    },
+    (g, p, t) => once(g, p) && !!t?.marks.wasRezzed && !!t.marks.byCorp && !g.flags.installTrash,
+  ),
+  nova_initiumia_catalyst_impetus: {},
+  thule_subsea_safety_below: {
+    on: {
+      steal: function* (g, p) {
+        if (
+          g.runner.clicks &&
+          g.money(R) >= 2 &&
+          (yield* g.yes(R, 'Spend 1 click and 2 credits to avoid 1 core damage?', p))
+        ) {
+          g.runner.clicks--
+          yield* g.fund(R, 2)
+        } else yield* g.damage(1, 'core', p)
+      },
+    },
+  },
+  issuaq_adaptics_sustaining_diversity: {
+    mod: { goal: (g, p) => -(p.counters.power || 0) },
+    ...trigger(
+      'score',
+      function* (g, p) {
+        increase(p)
+      },
+      (g, p, t) => !!t && t.installed !== g.serial && t.marks.lastAdvance !== g.serial,
+    ),
+  },
+  ampere_cybernetics_for_anyone: {},
+}

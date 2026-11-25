@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { registry } from '../../registry.ts'
-import { sabotage } from '../../engine/cards/events.ts'
+import { sabotage } from '../../engine/cards/shared/events.ts'
 import {
   fixture as F,
   add,

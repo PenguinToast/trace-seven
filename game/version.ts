@@ -7,8 +7,8 @@ for (const name of [
   'engine.ts',
   'registry.ts',
   'story/setup.ts',
-  // Include nested card programs and timing policies. Their choices affect
-  // input keys and therefore the engine needed to replay an existing game.
+  // A changed rules fingerprint requires checking every historical board
+  // on recovery, including after edits to a nested cycle or timing hook.
   ...readdirSync('engine', { recursive: true, encoding: 'utf8' })
     .map((x) => x.replaceAll('\\', '/'))
     .filter((x) => x.endsWith('.ts') && !x.endsWith('.test.ts'))
@@ -16,4 +16,5 @@ for (const name of [
     .map((x) => 'engine/' + x),
 ])
   rulesHash.update(readFileSync(name))
-export const version = 'last-address/1-' + rulesHash.digest('hex').slice(0, 16)
+export const replaySchema = 2
+export const version = 'last-address/' + replaySchema + '-' + rulesHash.digest('hex').slice(0, 16)

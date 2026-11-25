@@ -1,0 +1,80 @@
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { registry } from '../../api.ts'
+
+export const gain = (n: number): Effect =>
+  function* (g) {
+    g.gain('corp', n)
+  }
+
+export const count = (n: number): Effect =>
+  function* (g, p) {
+    p.counters.agenda = n
+  }
+
+export const all = (g: Game) => [...g.installed('corp'), ...g.rig]
+
+export const advance = (n: number, restrict = false): Effect =>
+  function* (g, p) {
+    const pool = restrict
+      ? all(g).filter((t) => t.card.type === 'agenda' || registry[t.id].advanceable)
+      : all(g)
+    const q = yield* g.pick('corp', 'Place ' + n + ' advancement counters', pool, false, p)
+    if (q) {
+      q.counters.advancement = (q.counters.advancement || 0) + n
+      g.log(
+        'Corp places ' + n + ' advancement on ' + (q.rezzed || q.faceup ? q.card.title : 'a facedown card'),
+      )
+    }
+  }
+
+export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+
+export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
+
+export const paid =
+  (
+    label: string,
+    fn: Effect,
+    when: (g: Game, p: Piece) => boolean = () => true,
+    click = false,
+  ): Definition['abilities'] =>
+  (g, p, side, phase) =>
+    side === 'corp' &&
+    (!click || (phase === 'action' && g.corp.clicks > 0)) &&
+    p.counters.agenda > 0 &&
+    when(g, p)
+      ? [
+          {
+            kind: 'ability',
+            label,
+            exec: function* () {
+              p.counters.agenda--
+              p.marks.used = g.serial
+              if (click) g.corp.clicks--
+              g.log('Corp spends a counter on ' + p.card.title)
+              yield* fn(g, p)
+            },
+          },
+        ]
+      : []
+
+export const both = (effect: Effect): Definition => ({ score: effect, steal: effect })
+
+export const installRez = (g: Game, list: Piece[]) => list.filter((t) => g.canInstall(t, Infinity))
+
+export function* free(g: Game, t: Piece) {
+  yield* g.install(t, undefined, Infinity)
+  yield* g.rez(t, Infinity)
+  if (t.zone === 'installed' && !t.rezzed) {
+    g.log('Cannot rez')
+    g.revealCards('corp', [t])
+  }
+}
+
+export function* derez(g: Game, t: Piece) {
+  t.rezzed = false
+  g.log('Corp derezzes ' + t.card.title)
+  yield* g.emit('derez', t)
+}
+
+export const iceAt = (g: Game, id?: string) => g.servers.find((s) => s.id === id)?.ice || []

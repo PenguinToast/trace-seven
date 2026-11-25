@@ -1,0 +1,181 @@
+import type { Definition, Effect } from '../../api.ts'
+import {
+  C,
+  R,
+  central,
+  clicks,
+  first,
+  increase,
+  install,
+  once,
+  own,
+  stamp,
+  topInstall,
+  trigger,
+  type,
+  unblank,
+} from '../shared/characters.ts'
+import * as runnerTiming from '../shared/runnerTiming.ts'
+
+const nuvem: Effect = function* (g, p) {
+  const q = g.corp.deck[0]
+  if (q && (yield* g.yes(C, 'Trash ' + q.card.title + ' from R&D?', q))) yield* g.trash(q)
+}
+
+const epiphany: Effect = function* (g, p) {
+  if (p.marks.powerTurn !== g.serial) {
+    increase(p)
+    p.marks.powerTurn = g.serial
+  }
+}
+
+export const identityCards: Record<string, Definition> = {
+  mercury_chrome_libertador: trigger(
+    'breach',
+    function* (g, p) {
+      if (yield* g.yes(R, 'Access 1 additional card this breach?', p)) {
+        stamp(g, p)
+        g.run!.extra++
+      }
+    },
+    (g, p) =>
+      once(g, p) &&
+      !g.run!.flags.offRun &&
+      !g.run!.flags.broken &&
+      !!(g.run!.flags['breaching:rd'] || g.run!.flags['breaching:hq']),
+  ),
+  arissana_rocha_nahu_street_artist: {
+    smartStop: (ctx) => {
+      // Act before the Corp can pass on unrezzed ice, without disclosing what is in the grip.
+      if (ctx.window === 'approach-ice' && ctx.game.run?.ice && !ctx.game.run.ice.rezzed) return true
+      return runnerTiming.installWindow(ctx)
+    },
+
+    abilities: clicks(
+      'Install a program during the run',
+      0,
+      function* (g, p) {
+        const q = (yield* g.pick(
+          R,
+          'Install a program',
+          g.runner.hand.filter((t) => type(t, 'program') && g.canInstall(t)),
+          false,
+          p,
+          { installDiscount: 0 },
+        ))!
+        yield* g.install(q)
+        if (!type(q, 'trojan')) g.run!.flags['arissana:' + q.uid] = 1
+      },
+      (g, p) => !!g.run && once(g, p) && g.runner.hand.some((t) => type(t, 'program') && g.canInstall(t)),
+    ),
+    on: {
+      runEnd: function* (g) {
+        for (const q of g.rig.slice()) if (g.run!.flags['arissana:' + q.uid]) yield* g.trash(q)
+      },
+    },
+  },
+  a_teia_ip_recovery: unblank(
+    {
+      mod: { remoteLimit: () => 2 },
+      ...first(
+        'install',
+        function* (g, p, t) {
+          const server = g.servers.find((s) => !central.includes(s.id) && s.id !== t!.server)?.id ?? 'new'
+          const q = yield* g.pick(
+            C,
+            'Install in the other remote for free?',
+            g.corp.hand.filter(
+              (c) => g.canInstall(c, Infinity) && g.destinations(c).some((s) => s.id === server),
+            ),
+            true,
+            p,
+            { installDiscount: Infinity, server },
+          )
+          if (!q) return
+          yield* g.install(q, server, Infinity)
+          q.marks.noScore = g.serial
+        },
+        (g, p, t) => t?.owner === C && !central.includes(t.server ?? ''),
+      ),
+    },
+    function* (g, p) {
+      const remotes = g.servers.filter((s) => !central.includes(s.id))
+      if (remotes.length <= 2) return
+      for (let i = 0; i < 2; i++) {
+        const keep = yield* g.choose(
+          C,
+          'Keep remote ' + (i + 1) + ' of 2',
+          remotes.map((s) => ({ value: s.id, label: s.label })),
+          p,
+        )
+        remotes.splice(keep, 1)
+      }
+      yield* g.trashMany(
+        remotes.flatMap((s) => [...s.root, ...s.ice]),
+        'game',
+      )
+    },
+  ),
+  epiphany_analytica_nations_undivided: {
+    oncePerTrash: true,
+    when: { trash: (g, p, t) => !!t?.marks.runnerTrash },
+    on: { steal: epiphany, trash: epiphany },
+    abilities: clicks(
+      'Spend power · install from top 3 of R&D',
+      1,
+      function* (g, p) {
+        increase(p, 'power', -1)
+        yield* topInstall(true)(g, p)
+      },
+      (g, p) => p.counters.power > 0,
+    ),
+  },
+  sebastiao_souza_pessoa_activist_organizer: {
+    mod: { trashResource: (g, p, t) => +type(t, 'connection') },
+    ...trigger(
+      'tag',
+      install((g, c) => type(c, 'connection'), 2),
+      (g) => !g.flags.beforeTags,
+    ),
+  },
+  thunderbolt_armaments_peace_through_power: {
+    when: {
+      rez: (g, p, t) => !!g.run && type(t, 'ice') && (type(t, 'ap') || type(t, 'destroyer')),
+      encounter: (g, p, t) => !!g.run?.flags['thunder:' + t?.uid],
+    },
+    on: {
+      rez: function* (g, p, t) {
+        g.run!.flags['thunder:' + t!.uid] = 1
+        g.run!.flags['strength:' + t!.uid] = 1
+      },
+      encounter: function* (g) {
+        g.run!.subs.push({
+          label: 'End the run unless the Runner trashes an installed card',
+          broken: false,
+          fired: false,
+          effect: function* (g, p) {
+            const q = yield* g.pick(R, 'Trash to continue the run?', g.rig, true, p)
+            if (q) yield* g.trashMany([q], R)
+            else g.endRun()
+          },
+        })
+      },
+    },
+  },
+  nuvem_sa_law_of_the_land: {
+    oncePerTrash: true,
+    when: {
+      action: (g) => !!g.flags.expend,
+      play: (g, p, t) => type(t, 'operation'),
+      trash: (g, p, t) => own(g, p) && !!t?.marks.fromDeck && t.owner === C && once(g, p),
+    },
+    on: {
+      action: nuvem,
+      play: nuvem,
+      trash: function* (g, p) {
+        stamp(g, p)
+        g.gain(C, 2)
+      },
+    },
+  },
+}

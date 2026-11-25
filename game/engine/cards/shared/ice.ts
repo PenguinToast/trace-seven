@@ -1,0 +1,336 @@
+import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
+import { choiceValue, registry } from '../../api.ts'
+
+export const is = (p: Piece | undefined, type: string) =>
+  p?.card.type === type || !!p?.card.subtypes.includes(type)
+
+export const attacked = (g: Game, p: Piece) => !!g.run && p.server === g.run.server
+
+export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
+
+export const adv = (p: Piece) => p.counters.advancement ?? 0
+
+export const defenses = (g: Game) => g.servers.flatMap((s) => s.ice)
+
+export function counter(p: Piece, type: string, n: number) {
+  if (p.zone === 'discard') return
+  p.counters[type] = Math.max(0, (p.counters[type] ?? 0) + n)
+}
+
+export const end: Effect = function* (g) {
+  g.endRun()
+}
+
+export const click: Effect = function* (g) {
+  g.runner.clicks = Math.max(0, g.runner.clicks - 1)
+}
+
+export const tag = (n = 1): Effect =>
+  function* (g) {
+    yield* g.tag(n)
+  }
+
+export const net = (n: number): Effect =>
+  function* (g, p) {
+    yield* g.damage(n, 'net', p)
+  }
+
+export const core = (n = 1): Effect =>
+  function* (g, p) {
+    yield* g.damage(n, 'core', p)
+  }
+
+export const gain = (n: number): Effect =>
+  function* (g) {
+    g.gain('corp', n)
+  }
+
+export const loss = (n: number): Effect =>
+  function* (g) {
+    g.gain('runner', -Math.min(g.runner.credits, n))
+  }
+
+export const selfTrash: Effect = function* (g, p) {
+  yield* g.trash(p)
+}
+
+export const chain = (...list: Effect[]): Effect =>
+  function* (g, p) {
+    for (const fx of list) yield* fx(g, p)
+  }
+
+export const when = (test: (g: Game, p: Piece) => boolean, fx: Effect): Effect =>
+  function* (g, p) {
+    if (test(g, p)) yield* fx(g, p)
+  }
+
+export const mayDraw = (n = 1): Effect =>
+  function* (g, p) {
+    if (yield* g.yes('corp', `Draw ${n} card${n === 1 ? '' : 's'}?`, p)) yield* g.draw('corp', n)
+  }
+
+export const payOr = (n: number, label: string, fx: Effect): Effect =>
+  function* (g, p) {
+    if (
+      g.money('runner') >= n &&
+      (yield* g.choose(
+        'runner',
+        p.card.title,
+        [
+          { value: 'pay', label: `Pay ${n} credits` },
+          { value: 'resolve', label: label },
+        ],
+        p,
+      )) === 0
+    )
+      yield* g.fund('runner', n)
+    else yield* fx(g, p)
+  }
+
+export const payEnd = (n: number) => payOr(n, 'End the run', end)
+
+export const spendOr = (label: string, fx: Effect): Effect =>
+  function* (g, p) {
+    if (
+      g.runner.clicks &&
+      (yield* g.choose(
+        'runner',
+        p.card.title,
+        [
+          { value: 'spend', label: 'Spend 1 click' },
+          { value: 'resolve', label: label },
+        ],
+        p,
+      )) === 0
+    )
+      yield* click(g, p)
+    else yield* fx(g, p)
+  }
+
+export const advanceable = (p: Piece) => is(p, 'agenda') || registry[p.id].advanceable
+
+export const purge: Effect = function* (g) {
+  for (const q of [...g.installed('corp'), ...g.installed('runner')])
+    if (q.counters.virus) q.counters.virus = 0
+  yield* g.emit('purge')
+}
+
+export const installFrom = (archives = false, free = false): Effect =>
+  function* (g, p) {
+    const options = archives ? [...g.corp.hand, ...g.corp.discard] : g.corp.hand
+    const q = yield* g.pick(
+      'corp',
+      'Install a card',
+      options.filter((c) => g.canInstall(c, free ? 999 : 0)),
+      true,
+      p,
+      { installDiscount: free ? 999 : 0 },
+    )
+    if (q) yield* g.install(q, undefined, free ? 999 : 0)
+  }
+
+export const eligible = (g: Game, type: string) => g.installed('runner').filter((q) => !type || is(q, type))
+
+export const trash = (type = '', optional = false, filter = (_q: Piece) => true): Effect =>
+  function* (g, p) {
+    const q = yield* g.pick(
+      'corp',
+      'Trash an installed Runner card',
+      eligible(g, type).filter(filter),
+      optional,
+      p,
+    )
+    if (q) yield* g.trash(q)
+  }
+
+const specialist = (q: Piece) => ['fracter', 'killer', 'decoder'].some((t) => is(q, t))
+
+export const trashNonSpecialist = trash('program', false, (q) => !specialist(q))
+
+export const bounce: Effect = function* (g, p) {
+  const q = yield* g.pick('corp', 'Return an installed card to the grip', g.installed('runner'), false, p)
+  if (q) {
+    for (const h of g.hosted(q)) yield* g.trash(h)
+    g.move(q, 'hand')
+  }
+}
+
+export const oncePass = (fx: Effect): Effect =>
+  function* (g, p, t) {
+    if (p === t) yield* fx(g, p)
+  }
+
+export const eSub = { label: 'End the run.', effect: end }
+
+export const eSubs = (n: number) => Array.from({ length: n }, () => ({ ...eSub }))
+
+export const trashHandFor = (label: string, fx: Effect): Effect =>
+  function* (g, p) {
+    const q = yield* g.pick('corp', label, g.corp.hand, true, p)
+    if (q) {
+      yield* g.trash(q, false)
+      yield* fx(g, p)
+    }
+  }
+
+export function breaker(
+  type: string,
+  breakCost: number | Value,
+  breaks: number | Value,
+  pumpCost: number | Value,
+  pump: number,
+): Definition {
+  return { breaker: { type, breakCost, breaks, pumpCost, pump } }
+}
+
+export const full = (fx: Effect, once = false): Definition => ({
+  when: { fullBreak: (g, p, t) => t === p && (!once || p.marks.full !== g.serial) },
+  on: {
+    fullBreak: function* (g, p) {
+      p.marks.full = g.serial
+      yield* fx(g, p)
+    },
+  },
+})
+
+export const tokenPump = (type: 'virus' | 'power', n: number): Definition => ({
+  install: function* (g, p) {
+    counter(p, type, n)
+  },
+  abilities: (g, p, side, phase) =>
+    side === 'runner' && (phase === 'encounter-ice' || phase === 'outside-pump') && p.counters[type] > 0
+      ? [
+          {
+            kind: 'ability',
+            card: p.uid,
+            label: `Spend 1 ${type} counter for +2 strength`,
+            dynamic: 'pump',
+            exec: function* () {
+              counter(p, type, -1)
+              g.boost(p, 2)
+            },
+          },
+        ]
+      : [],
+})
+
+export const expel: Effect = function* (g, p) {
+  for (const t of g.hosted(p)) yield* g.trash(t)
+  g.move(p, 'other')
+  g.log('Removed ' + p.card.title + ' from the game')
+}
+
+export const expend = (fx: Effect): Definition => ({
+  handAbilities: (g, p, side) =>
+    side === 'corp' && g.money(side) >= 1
+      ? [
+          {
+            kind: 'expend',
+            card: p.uid,
+            id: p.id,
+            label: 'Expend ' + p.card.title + ' for 1 credit',
+            exec: function* () {
+              g.corp.clicks--
+              yield* g.fund(side, 1)
+              yield* g.trash(p, true)
+              yield* fx(g, p)
+            },
+          },
+        ]
+      : [],
+})
+
+export const upAll = (n: number): Effect =>
+  function* (g, p) {
+    // Mark each ice separately so later installations don't get the bonus.
+    if (!g.run) return
+    const flags = g.run.flags
+    for (const q of defenses(g)) {
+      const key = p.uid + ':' + q.uid
+      flags[key] = (flags[key] ?? 0) + n
+    }
+  }
+
+export const strengthAll: Value = (g, p, t) => g.run?.flags[p.uid + ':' + t?.uid] ?? 0
+
+export const switchPump = (type: string, cost: number, n: number) => breaker(type, 0, 0, cost, n)
+
+// Non-credit and mixed costs are deliberately paid one activation at a time.
+export const customBreak =
+  (
+    type: string,
+    n: number,
+    enabled: (g: Game, p: Piece) => boolean,
+    label: string,
+    pay: Effect,
+    perSub = false,
+  ): NonNullable<Definition['abilities']> =>
+  (g, p, side, phase) => {
+    const r = g.run,
+      t = r?.ice
+    if (
+      side !== 'runner' ||
+      phase !== 'encounter-ice' ||
+      !r ||
+      !t ||
+      (type && !g.subtype(t, type)) ||
+      g.mod('preventBreak', t) ||
+      g.flags['noBreak' + p.uid] ||
+      !enabled(g, p) ||
+      g.strength(t) > g.strength(p)
+    )
+      return []
+    const max = Math.min(
+      n,
+      g.breakLimit(t, p),
+      r.subs.filter((s) => !s.broken && !s.fired).length,
+      perSub ? g.money('runner', 'ability', p) : Infinity,
+    )
+    if (!max) return []
+    const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
+    return options.map((count) => ({
+      kind: 'ability',
+      [choiceValue]: 'custom-break/' + count,
+      card: p.uid,
+      label: `Break ${!perSub && count > 1 ? 'up to ' : ''}${count} · ${
+        perSub ? count + ' cr + ' : ''
+      }${label}`,
+      exec: function* () {
+        if (perSub) yield* g.fund('runner', count, 'ability', p)
+        yield* pay(g, p)
+        yield* g.breakSubs(p, count)
+      },
+    }))
+  }
+
+export const alternatives =
+  (...fns: NonNullable<Definition['abilities']>[]): Definition['abilities'] =>
+  (g, p, s, phase) =>
+    fns.flatMap((f) => f(g, p, s, phase))
+
+export const extraBreak = (g: Game, p: Piece, n: number, key: string) => g.money('runner', key, p) >= n
+
+export const stealthPump =
+  (type: string, n: number, drain = false): Definition['abilities'] =>
+  (g, p, side, phase) => {
+    const t = g.run?.ice
+    if (
+      side !== 'runner' ||
+      (phase !== 'encounter-ice' && phase !== 'outside-pump') ||
+      !extraBreak(g, p, 1, 'stealth')
+    )
+      return []
+    if (drain && (phase !== 'encounter-ice' || !t || !g.subtype(t, type))) return []
+    return [
+      {
+        kind: 'ability',
+        label: 'Spend 1 stealth credit for ' + (drain ? '−' : '+') + n + ' strength',
+        dynamic: 'pump',
+        [choiceValue]: 'stealth',
+        exec: function* () {
+          yield* g.fund('runner', 1, 'stealth', p)
+          g.boost(drain ? t! : p, drain ? -n : n)
+        },
+      },
+    ]
+  }

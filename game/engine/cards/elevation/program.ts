@@ -1,0 +1,47 @@
+import type { Definition, Game, Piece } from '../../api.ts'
+import { breaker, is as iceIs, tokenPump } from '../shared/ice.ts'
+import { extra, is, set } from '../shared/rig.ts'
+
+const opposite = (g: Game, p: Piece, t?: Piece) => Number(p.host === t)
+
+export const programCards: Record<string, Definition> = {
+  gourmand: {
+    accessAbilities: (g, p, t) =>
+      is(t, 'agenda')
+        ? []
+        : [
+            {
+              kind: 'choice',
+              label: 'Trash Gourmand to trash this card and draw 1',
+              exec: function* () {
+                yield* g.trash(p)
+                yield* g.trash(t, true)
+                yield* g.draw('runner', 1)
+              },
+            },
+          ],
+  },
+  hantu: { ...breaker('sentry', 1, 1, 0, 0), ...tokenPump('virus', 2) },
+  rising_tide: {
+    ...breaker('barrier', 1, 1, 1, 1),
+    strength: (g) => g.runner.discard.filter((q) => iceIs(q, 'fracter')).length,
+  },
+  sang_kancil: breaker(
+    'code gate',
+    1,
+    1,
+    (g) => (iceIs(g.run?.source, 'event') && iceIs(g.run?.source, 'run') ? 1 : 3),
+    2,
+  ),
+  azimat: { recurring: 2, creditFor: (g, p, purpose) => purpose === 'trash' },
+  chromatophores: {
+    hostIce: true,
+    mod: { 'subtype:barrier': opposite, 'subtype:code gate': opposite, 'subtype:sentry': opposite },
+  },
+  devadatta_drone: {
+    install: set(2),
+    when: { breach: (g, p) => !!g.run?.flags['breaching:rd'] && p.counters.power > 0 },
+    on: { breach: extra(1) },
+  },
+  principia: { ...breaker('barrier', 1, 1, 2, 2), discountPerProgram: (q) => +iceIs(q, 'icebreaker') },
+}

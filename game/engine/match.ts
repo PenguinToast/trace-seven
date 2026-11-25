@@ -23,7 +23,7 @@ import type {
 import { boardView, hqVisible, isVisible } from './projection.ts'
 import { def, sub, title, action } from './pieces.ts'
 import { breakers, outsidePumps, rankPumps } from './breakers.ts'
-import { responseKey, recordRunPass, shouldPause } from './priority/index.ts'
+import { responseKey, recordRunPass, shouldPause } from './priority.ts'
 import { semanticIds } from './choices.ts'
 import { TimingRoute, wireOrder, type ReplayInput } from './replay.ts'
 
@@ -2548,6 +2548,9 @@ export class Match implements Game {
     for (const log of Object.values(this.transcript)) log.endStep()
     this.generation++
     this.order = undefined
+  }
+  get actingSeat(): Side {
+    return this.current.side
   }
   project(viewer: Side | 'omni', includeDeck = true): View {
     const d = this.current,

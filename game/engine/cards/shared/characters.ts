@@ -1,0 +1,109 @@
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { registry } from '../../api.ts'
+
+export const C = 'corp'
+
+export const R = 'runner'
+
+export const own = (g: Game, p: Piece) => p.owner === g.active
+
+export const canAdvance = (c: Piece) => c.card.type === 'agenda' || registry[c.id].advanceable
+
+export const central = ['hq', 'rd', 'archives']
+
+export const type = (p: Piece | undefined, t: string) => p?.card.type === t || !!p?.card.subtypes.includes(t)
+
+export const increase = (p: Piece, k = 'power', n = 1) => (p.counters[k] = (p.counters[k] || 0) + n)
+
+export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+
+export const stamp = (g: Game, p: Piece) => (p.marks.used = g.serial)
+
+export const flip = (g: Game, p: Piece) => {
+  p.marks.face = +!p.marks.face
+  g.log('Identity · ' + (p.marks.face ? p.card.faces[0].title : p.card.title))
+}
+
+export const trigger = (
+  event: string,
+  fx: Effect,
+  when: (g: Game, p: Piece, t?: Piece) => boolean = own,
+): Definition => ({
+  on: { [event]: fx },
+  when: { [event]: when },
+})
+
+export const clicks =
+  (
+    label: string,
+    n: number,
+    fx: Effect,
+    test: (g: Game, p: Piece) => boolean = () => true,
+  ): Definition['abilities'] =>
+  (g, p, s, phase) =>
+    p.owner === s && (!n || (phase === 'action' && g[s].clicks >= n)) && test(g, p)
+      ? [
+          {
+            kind: 'ability',
+            label,
+            exec: function* () {
+              g[s].clicks -= n
+              stamp(g, p)
+              yield* fx(g, p)
+            },
+          },
+        ]
+      : []
+
+export const install = (test: (g: Game, c: Piece) => boolean, discount = 0): Effect =>
+  function* (g, p) {
+    const t = yield* g.pick(
+      p.owner,
+      'Install from hand?',
+      g[p.owner].hand.filter((c) => test(g, c) && g.canInstall(c, discount)),
+      true,
+      p,
+      { installDiscount: discount },
+    )
+    if (t) yield* g.install(t, undefined, discount)
+  }
+
+export const look = (g: Game, p: Piece, arr: Piece[]) => {
+  if (arr.length) g.log(p.card.title + ' · ' + arr.map((c) => c.card.title).join(' · '), p.owner)
+}
+
+export const first = (
+  event: string,
+  fx: Effect,
+  test: (g: Game, p: Piece, t?: Piece) => boolean = () => true,
+): Definition =>
+  trigger(
+    event,
+    function* (g, p, t) {
+      stamp(g, p)
+      yield* fx(g, p, t)
+    },
+    (g, p, t) => once(g, p) && test(g, p, t),
+  )
+
+export const topInstall = (allowAgenda: boolean): Effect =>
+  function* (g, p) {
+    const top = g.corp.deck.slice(0, 3)
+    look(g, p, top)
+    const q = yield* g.pick(
+      C,
+      'Install from top of R&D?',
+      top.filter((t) => (allowAgenda || !type(t, 'agenda')) && g.canInstall(t)),
+      true,
+      p,
+      { installDiscount: 0 },
+    )
+    if (q) {
+      g.log('Corp installs card ' + (top.indexOf(q) + 1) + ' from the top of R&D')
+      yield* g.install(q)
+    }
+  }
+
+export function unblank(program: Definition, effect: Effect): Definition {
+  return { ...program, on: { ...program.on, unblanked: effect } }
+}

@@ -1,0 +1,232 @@
+import type { Definition, Game } from '../../api.ts'
+import {
+  C,
+  R,
+  canAdvance,
+  clicks,
+  first,
+  flip,
+  increase,
+  install,
+  look,
+  once,
+  own,
+  topInstall,
+  trigger,
+  type,
+} from '../shared/characters.ts'
+import * as corpTiming from '../shared/corpTiming.ts'
+
+const bioroids = (g: Game) =>
+  g.installed(C).filter((t) => t.rezzed && type(t, 'bioroid') && t.server === g.run?.server)
+
+export const identityCards: Record<string, Definition> = {
+  ryo_phoenix_ono_out_of_the_ashes: first(
+    'success',
+    function* (g, p) {
+      g.gain(R, 1)
+      const t = yield* g.pick(C, 'Trash from HQ', g.corp.hand, false, p)
+      if (t) yield* g.trashMany([t], C)
+    },
+    (g) => !!g.run!.flags.resolved,
+  ),
+  topan_ormas_leader: {
+    when: { install: (_g, _p, t) => !!t?.marks.topan },
+    on: {
+      install: function* (g, p) {
+        yield* g.damage(1, 'meat', p)
+      },
+    },
+    abilities: clicks(
+      'Install · save 2 credits, suffer 1 meat damage',
+      1,
+      function* (g, p) {
+        const c = (yield* g.pick(
+          R,
+          'Install with a discount of 2',
+          g.runner.hand.filter((t) => g.canInstall(t, 2)),
+          false,
+          p,
+          { installDiscount: 2 },
+        ))!
+        c.marks.topan = 1
+        yield* g.install(c, undefined, 2)
+        delete c.marks.topan
+      },
+      (g, p) => once(g, p) && g.runner.hand.some((t) => g.canInstall(t, 2)),
+    ),
+  },
+  barry_baz_wong_tri_maf_veteran: trigger(
+    'rez',
+    install((g, c) => type(c, 'resource') || type(c, 'hardware')),
+    (g, p, t) => type(t, 'ice'),
+  ),
+  muslihat_multifarious_marketeer: {
+    readsStackAtTurnStart: () => true,
+    ...trigger('turnStart', function* (g, p) {
+      const q = g.runner.deck[0]
+      if (!q) return
+      look(g, p, [q])
+      if (
+        (type(q, 'icebreaker') || (type(q, 'run') && type(q, 'event'))) &&
+        (yield* g.yes(R, 'Reveal ' + q.card.title + ' and add it to your grip?', q))
+      ) {
+        g.log('Runner reveals ' + q.card.title)
+        g.move(q, 'hand')
+      }
+    }),
+  },
+  dewi_subrotoputri_pedagogical_dhalang: trigger('success', function* (g, p) {
+    const back = p.marks.face
+    if (
+      (back ? g.memory() < g.maxMemory() : g.memory() === g.maxMemory()) &&
+      (yield* g.yes(R, 'Flip Dewi and ' + (back ? 'draw a card?' : 'gain a credit?'), p))
+    ) {
+      flip(g, p)
+      if (back) yield* g.draw(R, 1)
+      else g.gain(R, 1)
+    }
+  }),
+  magdalene_keino_chemutai_cryptarchitect: trigger('discard', function* (g, p) {
+    const list = g.runner.discard.filter(
+      (c) =>
+        c.marks.discarded === g.serial && ['hardware', 'program'].includes(c.card.type) && g.canInstall(c),
+    )
+    const q = yield* g.pick(R, 'Install a discarded card?', list, true, p, { installDiscount: 0 })
+    if (q) yield* g.install(q)
+  }),
+  leo_construction_labor_solutions: {
+    smartStop: corpTiming.endRunWindow,
+
+    abilities: clicks(
+      'Trash a bioroid · end the run',
+      0,
+      function* (g, p) {
+        const t = yield* g.pick(C, 'Choose a bioroid to trash', bioroids(g), false, p)
+        if (t) {
+          yield* g.trash(t)
+          g.endRun()
+        }
+      },
+      (g, p) => !!g.run && once(g, p) && !!bioroids(g).length,
+    ),
+  },
+  poetri_luxury_brands_all_the_rage: {
+    on: { score: topInstall(false), steal: install((g, t) => !type(t, 'agenda')) },
+  },
+  au_co_the_gold_standard_in_clones: {
+    oncePerTrash: true,
+    when: {
+      damage: (g) => !!g.flags.damageByCorp,
+      trash: (g, p, t) => t?.owner === C && !!t.marks.fromHand && !!t.marks.byCorp,
+      turnStart: own,
+    },
+    on: {
+      damage: function* (g, p) {
+        increase(p)
+      },
+      trash: function* (g, p) {
+        increase(p)
+      },
+      turnStart: function* (g, p) {
+        if (
+          p.counters.power >= 2 &&
+          (yield* g.yes(C, 'Spend 2 power to look at the top 3 cards of R&D?', p))
+        ) {
+          increase(p, 'power', -2)
+          const top = g.corp.deck.slice(0, 3)
+          look(g, p, top)
+          const t = yield* g.pick(C, 'Trash 1 and add the rest to HQ', top, false, p)
+          if (t) {
+            g.log('Corp trashes card ' + (top.indexOf(t) + 1) + ' from the top of R&D')
+            yield* g.trash(t)
+          }
+          for (const c of top) if (c !== t) g.move(c, 'hand')
+        }
+      },
+    },
+  },
+  pt_untaian_lifes_building_blocks: trigger('turnEnd', function* (g, p) {
+    if (g.corp.hand.length > 3 || !g.corp.credits) return
+    const t = yield* g.pick(
+      C,
+      'Pay 1 to place an advancement?',
+      g.installed(C).filter((c) => !c.rezzed && canAdvance(c)),
+      true,
+      p,
+    )
+    if (t) {
+      yield* g.fund(C, 1)
+      increase(t, 'advancement')
+    }
+  }),
+  nebula_talent_management_making_stars: {
+    when: {
+      actionEnd: (g, p) => own(g, p) && !p.marks.face && !!g.flags['played:operation'],
+      played: (g, p, t) => !!p.marks.face && type(t, 'operation') && g.flags['played:operation'] === 1,
+      success: (g, p) => !!p.marks.face && ['hq', 'rd'].includes(g.run!.server),
+    },
+    on: {
+      actionEnd: function* (g, p) {
+        g.gain(C, 1)
+        flip(g, p)
+      },
+      played: function* (g) {
+        g.corp.clicks++
+      },
+      success: function* (g, p) {
+        flip(g, p)
+      },
+    },
+  },
+  synapse_global_faster_than_thought: {
+    ...trigger(
+      'removeTag',
+      function* (g, p) {
+        const c = yield* g.pick(
+          C,
+          'Reveal and install from HQ for free?',
+          g.corp.hand.filter((t) => g.canInstall(t, Infinity)),
+          true,
+          p,
+          { installDiscount: Infinity },
+        )
+        if (c) {
+          g.revealCards('corp', [c])
+          yield* g.install(c, undefined, Infinity)
+        }
+      },
+      (g) => g.flags.removedTags === 1,
+    ),
+    abilities: clicks(
+      'Remove a tag · gain 2 credits',
+      1,
+      function* (g) {
+        yield* g.removeTags(1)
+        g.gain(C, 2)
+      },
+      (g) => !!g.runner.tags,
+    ),
+  },
+  bangun_when_disaster_strikes: {
+    when: {
+      install: (g, p, t) => type(t, 'agenda'),
+      access: (g, p, t) => t?.zone === 'installed' && t.faceup && type(t, 'agenda'),
+    },
+    on: {
+      install: function* (g, p, t) {
+        if (t && (yield* g.yes(C, 'Install ' + t.card.title + ' faceup?', t))) {
+          t.faceup = true
+          g.log('Faceup · ' + t.card.title)
+        }
+      },
+      access: function* (g, p) {
+        yield* g.damage(2, 'meat', p)
+        yield* g.tag(1)
+      },
+    },
+  },
+  the_zwicky_group_invisible_hands: first('agendaOpCredit', function* (g, p) {
+    if (yield* g.yes(C, 'Draw 1 card?', p)) yield* g.draw(C, 1)
+  }),
+}

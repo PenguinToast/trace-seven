@@ -1,0 +1,176 @@
+import type { Definition, Effect } from '../../api.ts'
+import { choosePrints } from '../../api.ts'
+import { C, R, ability, adv, atStart, gain, ice, once, own, plus, power } from '../shared/assets.ts'
+import * as corpTiming from '../shared/corpTiming.ts'
+
+const vera: Effect = function* (g, p) {
+  if (!g.runner.hand.length || !(yield* g.yes(C, 'Reveal the grip and trash 1 card?', p))) return
+  g.revealCards(C, g.runner.hand)
+  const i = yield* choosePrints(C, 'Trash 1 card', g.runner.hand, p)
+  yield* g.trash(g.runner.hand[i])
+}
+
+export const assetCards: Record<string, Definition> = {
+  refuge_campaign: atStart(gain(2)),
+  trieste_model_bioroids: {
+    rez: function* (g, p) {
+      const t = yield* g.pick(
+        C,
+        'Choose a rezzed bioroid',
+        ice(g).filter((t) => t.rezzed && g.subtype(t, 'bioroid')),
+        false,
+        p,
+      )
+      for (const key of Object.keys(p.marks)) if (key.startsWith('trieste:')) delete p.marks[key]
+      if (t) p.marks['trieste:' + t.uid] = 1
+    },
+    mod: { preventBreak: (g, p, t) => p.marks['trieste:' + t?.uid] || 0 },
+  },
+  bladderwort: atStart(function* (g, p) {
+    yield* gain(1)(g, p)
+    if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
+  }),
+  moon_pool: {
+    smartStop: (ctx) => {
+      if (corpTiming.beforeDraw(ctx)) return !ctx.game.corp.deck.length || corpTiming.earlyAdvance(ctx.game)
+      return corpTiming.approachingCentral(ctx) || corpTiming.threatened(ctx)
+    },
+
+    abilities: ability('Remove · recycle cards and advance', 0, function* (g, p) {
+      g.move(p, 'other')
+      for (let i = 0; i < 2; ++i) {
+        const c = yield* g.pick(C, 'Trash a card from HQ?', g.corp.hand, true, p)
+        if (!c) break
+        yield* g.trash(c)
+      }
+      let agendas = 0
+      for (let i = 0; i < 2; ++i) {
+        const c = yield* g.pick(
+          C,
+          'Reveal a facedown card and shuffle it into R&D?',
+          g.corp.discard.filter((t) => !t.faceup),
+          true,
+          p,
+        )
+        if (!c) break
+        g.revealCards(C, [c])
+        if (c.card.type === 'agenda') agendas++
+        g.move(c, 'deck')
+      }
+      g.shuffle(C)
+      for (let i = 0; i < agendas; i++) {
+        const t = yield* g.pick(C, 'Place an advancement?', [...g.installed(C), ...g.rig], true, p)
+        if (t) plus(t, 'advancement')
+      }
+    }),
+  },
+  chekist_scion: {
+    advanceable: true,
+    access: function* (g, p) {
+      if (p.zone === 'installed') yield* g.tag(1 + adv(p))
+    },
+  },
+  drago_ivanov: {
+    smartStop: () => false,
+
+    advanceable: true,
+    abilities: ability(
+      'Spend 2 advancements · tag the Runner',
+      0,
+      function* (g, p) {
+        plus(p, 'advancement', -2)
+        yield* g.tag(1)
+      },
+      (g, p) => own(g) && adv(p) >= 2,
+    ),
+  },
+  ubiquitous_vig: {
+    usesAdvancementsAtTurnStart: true,
+
+    advanceable: true,
+    ...atStart(function* (g, p) {
+      g.gain(C, adv(p))
+    }),
+  },
+  svyatogor_excavator: atStart(function* (g, p) {
+    const t = yield* g.pick(
+      C,
+      'Trash another card for 3 credits?',
+      g.installed(C).filter((q) => q !== p),
+      true,
+      p,
+    )
+    if (t) {
+      yield* g.trash(t)
+      g.gain(C, 3)
+    }
+  }),
+  nightmare_archive: {
+    access: function* (g, p) {
+      if (
+        yield* g.choose(
+          R,
+          'Nightmare Archive',
+          [
+            { value: 'score', label: 'Add to score area · −1 point' },
+            { value: 'damage', label: 'Suffer 1 core damage' },
+          ],
+          p,
+        )
+      ) {
+        g.move(p, 'other')
+        yield* g.damage(1, 'core', p)
+      } else {
+        g.move(p, 'scored', R)
+        p.marks.bonusPoints = -1
+      }
+    },
+  },
+  dr_vientiane_keeling: {
+    rez: power,
+    ...atStart(power),
+    mod: { opposingHandSize: (g, p) => -(p.counters.power || 0) },
+  },
+  reaper_function: atStart(function* (g, p) {
+    if (yield* g.yes(C, 'Trash to do 2 net damage?', p)) {
+      yield* g.trash(p)
+      yield* g.damage(2, 'net', p)
+    }
+  }),
+  gaslight: atStart(function* (g, p) {
+    if (!(yield* g.yes(C, 'Trash Gaslight to search for an operation?', p))) return
+    yield* g.trash(p)
+    const t = yield* g.pick(
+      C,
+      'Reveal an operation',
+      g.corp.deck.filter((t) => t.card.type === 'operation'),
+      true,
+      p,
+    )
+    if (t) {
+      g.revealCards(C, [t])
+      g.move(t, 'hand')
+    }
+    g.shuffle(C)
+  }),
+  vera_ivanovna_shuyskaya: { on: { score: vera, steal: vera } },
+  hostile_architecture: {
+    oncePerTrash: true,
+    when: { trash: (g, p, t) => !!t?.marks.runnerTrash && !!t?.marks.fromInstalled && once(g, p) },
+    on: {
+      trash: function* (g, p) {
+        p.marks.used = g.serial
+        yield* g.damage(2, 'meat', p)
+      },
+    },
+  },
+  superdeep_borehole: {
+    rez: function* (g, p) {
+      plus(p, 'badPub', 6)
+    },
+    ...atStart(function* (g, p) {
+      yield* g.badPublicity(1)
+      if (plus(p, 'badPub', -1) === 0) g.finish(C, p.card.title)
+    }),
+  },
+}

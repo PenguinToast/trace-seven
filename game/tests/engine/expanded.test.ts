@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs'
 import { Match } from '../../engine.ts'
 import { cards, decks } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
-import { sabotage } from '../../engine/cards/events.ts'
+import { sabotage } from '../../engine/cards/shared/events.ts'
 import type { Piece, Flow, Decision } from '../../engine/api.ts'
 
 const fixture = () => {

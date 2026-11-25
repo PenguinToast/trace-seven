@@ -1,0 +1,144 @@
+import type { Definition, Effect } from '../../api.ts'
+import { abilityMode } from '../../api.ts'
+import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
+import * as runnerTiming from '../shared/runnerTiming.ts'
+
+const hostBreaker: Effect = function* (g, p) {
+  const q = yield* g.pick(
+    'runner',
+    'Host GameDragon Pro on an icebreaker',
+    g.rig.filter((t) => is(t, 'icebreaker') && !is(t, 'ai')),
+    true,
+    p,
+  )
+  if (q) p.host = q
+}
+
+export const hardwareCards: Record<string, Definition> = {
+  bling: {
+    mod: { mu, hostedAsHand: () => 1 },
+    when: {
+      install: (g, p, t) => t?.owner === 'runner' && !t.marks.installFee && g.runner.deck.length > 0,
+      turnEnd: own,
+    },
+    on: {
+      install: function* (g, p) {
+        if (g.runner.deck.length && (yield* g.yes('runner', 'Host the top stack card on Bling?', p)))
+          g.host(p, g.runner.deck[0])
+      },
+      turnEnd: function* (g, p) {
+        for (const q of g.hosted(p)) yield* g.trash(q)
+      },
+    },
+  },
+  detente: {
+    mod: { mu },
+    when: { success: (g) => firstHQ(g) && g.corp.hand.length > 0 },
+    on: {
+      success: function* (g, p) {
+        const h = g.corp.hand
+        if (h.length && (yield* g.yes('runner', 'Host a random HQ card faceup on Détente?', p)))
+          g.host(p, h[g.random(h.length)])
+      },
+    },
+    abilities: (g, p, s, phase) =>
+      phase === 'action' && g[s].clicks && g.hosted(p).length >= 2
+        ? [
+            {
+              kind: 'ability',
+              label: 'Spend 1 click to return 2 Détente cards to HQ',
+              exec: function* () {
+                g[s].clicks--
+                for (let n = 0; n < 2; n++) {
+                  const q = yield* g.pick(s, 'Return a card to HQ', g.hosted(p), false, p)
+                  if (q) g.move(q, 'hand')
+                }
+                if (yield* g.yes('runner', 'Access a card from HQ at random?', p))
+                  yield* g.access(g.corp.hand[g.random(g.corp.hand.length)])
+              },
+            },
+          ]
+        : [],
+  },
+  maglectric_rapid_748_mod: {
+    when: { success: at('hq') },
+    on: {
+      success: function* (g, p) {
+        if (!(yield* g.yes('runner', 'Trash this hardware to derez a Corp card?', p))) return
+        yield* g.trash(p)
+        const q = yield* g.pick(
+          'runner',
+          'Derez a Corp card',
+          g.installed('corp').filter((t) => t.rezzed),
+          false,
+          p,
+        )
+        if (q) yield* derez(g, q)
+      },
+    },
+  },
+  gamedragon_pro: {
+    install: hostBreaker,
+    mod: {
+      strength: (g, p, t) => Number(!!t && t === p.host),
+      retainBoost: (g, p, t) => Number(!!t && t === p.host),
+    },
+    when: { turnStart: own, encounterEnd: (g, p) => !!p.host && !!g.run?.boosts[p.host.uid] },
+    on: {
+      turnStart: hostBreaker,
+      encounterEnd: function* (g, p) {
+        if (!p.host) return
+        const uid = p.host.uid,
+          key = 'retained:' + uid,
+          r = g.run!
+        r.flags[key] = (r.flags[key] ?? 0) + (r.boosts[uid] ?? 0)
+        delete r.boosts[uid]
+      },
+    },
+  },
+  madani: {
+    smartStop: runnerTiming.hostedInstall,
+
+    abilities: both(
+      abilityMode(
+        'host',
+        click(
+          'Host programs from the grip',
+          function* (g, p) {
+            for (;;) {
+              const q = yield* g.pick(
+                'runner',
+                'Host a program',
+                g.runner.hand.filter((t) => is(t, 'program')),
+                true,
+                p,
+              )
+              if (!q) break
+              g.host(p, q)
+            }
+          },
+          (g) => g.runner.hand.some((t) => is(t, 'program')),
+        ),
+      ),
+      abilityMode(
+        'install',
+        paid(
+          'Install a hosted program',
+          function* (g, p) {
+            p.marks.used = g.serial
+            const q = yield* g.pick(
+              'runner',
+              'Install a hosted program',
+              g.hosted(p).filter((t) => g.canInstall(t)),
+              false,
+              p,
+              { installDiscount: 0 },
+            )
+            if (q) yield* g.install(q)
+          },
+          (g, p) => p.marks.used !== g.serial && g.hosted(p).some((t) => g.canInstall(t)),
+        ),
+      ),
+    ),
+  },
+}

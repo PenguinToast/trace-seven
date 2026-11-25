@@ -1,0 +1,138 @@
+import type { Definition, Game, Piece } from '../../api.ts'
+import {
+  C,
+  R,
+  ability,
+  attacks,
+  central,
+  earned,
+  increase,
+  loaded,
+  onStart,
+  own,
+  power,
+  psi,
+  remote,
+  server,
+  used,
+} from '../shared/resources.ts'
+
+const runTax = (_g: Game, p: Piece, id: string) => (p.server === id ? power(p) : 0)
+
+export const upgradeCards: Record<string, Definition> = {
+  cold_site_server: {
+    runCost: runTax,
+    runClicks: runTax,
+    ...onStart(loaded(0, 'power')),
+    abilities: ability('Spend 1 click to add a power counter', earned, 1),
+  },
+  letheia_nisei: {
+    when: { approachServer: (g, p) => attacks(g, p) && g.run!.flags['approach:' + p.server] === 1 },
+    on: {
+      approachServer: function* (g, p) {
+        if (!(yield* psi(g)) || !(yield* g.yes(C, 'Trash to move the Runner outside this server?', p))) return
+        const n = server(g, p)!.ice.length
+        yield* g.trash(p)
+        if (yield* g.yes(R, 'Jack out?')) g.run!.ended = true
+        else g.run!.position = n
+      },
+    },
+  },
+  increased_drop_rates: {
+    access: function* (g, p) {
+      if (yield* g.yes(R, 'Take 1 tag to keep the Corp from removing 1 bad publicity?', p))
+        yield* g.tag(1, true)
+      else yield* g.badPublicity(-1)
+    },
+  },
+  reduced_service: {
+    runCost: (g, p, id) => 2 * runTax(g, p, id),
+    rez: function* (g, p) {
+      const n = yield* g.choose(
+        C,
+        'Pay for power counters',
+        ['0', '1', '2', '3', '4'].slice(0, g.money(C) + 1),
+        p,
+      )
+      yield* g.fund(C, n)
+      increase(p, 'power', n)
+    },
+    when: { success: (g, p) => central(g.run!.server) && power(p) > 0 },
+    on: {
+      success: function* (g, p) {
+        increase(p, 'power', -1)
+      },
+    },
+  },
+  tranquility_home_grid: {
+    location: remote,
+    when: {
+      install: (g, p, t) => !!t && server(g, p)!.root.includes(t) && g.flags['rootInstall:' + p.server] === 1,
+    },
+    on: {
+      install: function* (g, p) {
+        used(g, p)
+        if (
+          yield* g.choose(
+            C,
+            p.card.title,
+            [
+              { value: 'gain', label: 'Gain 2 credits' },
+              { value: 'draw', label: 'Draw 1 card' },
+            ],
+            p,
+          )
+        )
+          yield* g.draw(C, 1)
+        else g.gain(C, 2)
+      },
+    },
+  },
+  ganked: {
+    access: function* (g, p) {
+      const id =
+        p.zone === 'installed'
+          ? p.server
+          : p.zone === 'deck' || p.marks.setAsideRD
+          ? 'rd'
+          : p.zone === 'hand'
+          ? 'hq'
+          : p.zone === 'discard'
+          ? 'archives'
+          : undefined
+      if (p.zone === 'discard') return
+      const q = yield* g.pick(
+        C,
+        'Trash Ganked! to force an encounter?',
+        g.servers.find((s) => s.id === id)?.ice.filter((t) => t.rezzed) || [],
+        true,
+        p,
+      )
+      if (q) {
+        yield* g.trash(p, true)
+        yield* g.encounterIce(q)
+      }
+    },
+  },
+  la_costa_grid: {
+    location: remote,
+    ...onStart(function* (g, p) {
+      const q = yield* g.pick(C, 'Advance a card in this root', server(g, p)?.root || [])
+      if (q) increase(q, 'advancement')
+    }),
+  },
+  cayambe_grid: {
+    when: { turnStart: own, approachServer: attacks },
+    on: {
+      turnStart: function* (g, p) {
+        const q = yield* g.pick(C, 'Advance protecting ice', server(g, p)?.ice || [])
+        if (q) increase(q, 'advancement')
+      },
+      approachServer: function* (g, p) {
+        const n = 2 * (server(g, p)?.ice.filter((q) => q.counters.advancement > 0).length || 0)
+        if (g.money(R) >= n && (yield* g.yes(R, 'Pay ' + n + ' credits to continue?', p))) yield* g.fund(R, n)
+        else g.endRun()
+      },
+    },
+  },
+}

@@ -3,7 +3,18 @@ import assert from 'node:assert/strict'
 import { semanticIds } from '../../engine/choices.ts'
 import { choiceValue, type Decision } from '../../engine/api.ts'
 import { registry } from '../../registry.ts'
-import { add, agenda, exercise, fixture, install, live, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import {
+  add,
+  agenda,
+  exercise,
+  fixture,
+  install,
+  live,
+  pass,
+  run,
+  start,
+  step,
+} from '../rulings/corpRulingsHelpers.ts'
 
 function identities(d: Decision) {
   const ids = semanticIds(d)
@@ -16,7 +27,8 @@ test('Replaying No Free Lunch distinguishes removing a tag from gaining credits'
   const g = fixture()
   const p = install(g, 'no_free_lunch')
   const menu = (): Decision => ({
-    side: 'runner', phase: 'action',
+    side: 'runner',
+    phase: 'action',
     options: registry[p.id].abilities!(g, p, 'runner', 'action'),
   })
   const [gain] = identities(menu())
@@ -49,6 +61,43 @@ test('Brân’s identical end-the-run subroutines keep their identities after an
     return ids.indexOf(selected)
   })
   assert.deepEqual(r.subs.map((s) => s.broken), [true, false, true])
+})
+
+test('Pressure Spike keeps its normal boost when its Threat 4 boost is used', () => {
+  const g = fixture()
+  const breaker = install(g, 'pressure_spike')
+  live(g, 'palisade', 'rd')
+  g.corp.extraPoints = g.corp.points = 4
+  g.apply('runner', 'windows')
+  const initial = g.strength(breaker)
+  const credits = g.runner.credits
+  let normal: string | undefined
+  let outside = false
+  let checked = false
+  exercise(g.makeRun('rd'), (d) => {
+    if (d.side !== 'runner') return pass(d)
+    const pumps = d.options.filter((o) => o.card === breaker.uid && o.dynamic === 'pump')
+    if (d.window === 'approach-ice') {
+      assert.equal(pumps.length, 2)
+      identities(d)
+      outside = true
+    }
+    if (d.window !== 'encounter-ice') return pass(d)
+    const ids = identities(d)
+    if (!normal) {
+      assert.equal(pumps.length, 2)
+      const threat = pumps.find((o) => o[choiceValue] === 'threat-pump')!
+      normal = ids[d.options.indexOf(pumps.find((o) => o !== threat)!)]
+      return d.options.indexOf(threat)
+    }
+    assert.equal(pumps.length, 1)
+    assert.equal(ids[d.options.indexOf(pumps[0])], normal)
+    assert.equal(g.strength(breaker), initial + 9)
+    assert.equal(g.runner.credits, credits - 2)
+    checked = true
+    return pass(d)
+  })
+  assert.ok(outside && checked)
 })
 
 test('Yakov’s simultaneous triggers name each trashed copy independently', () => {

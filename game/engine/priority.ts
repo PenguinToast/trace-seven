@@ -1,8 +1,8 @@
-import type { Side } from '../../types.ts'
-import type { Game, Option, Piece } from '../api.ts'
-import type { Policy, Stop } from '../timing.ts'
-import { sourcePiece } from '../api.ts'
-import { def } from '../pieces.ts'
+import type { Side } from '../types.ts'
+import type { Game, Option, Piece } from './api.ts'
+import type { Policy, Stop } from './timing.ts'
+import { sourcePiece } from './api.ts'
+import { def } from './pieces.ts'
 
 const facedown = (p: Piece) => !p.rezzed && !p.faceup
 

@@ -1,0 +1,238 @@
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { abilityMode } from '../../api.ts'
+import { charge, mark, sabotage } from '../shared/events.ts'
+import {
+  R,
+  ability,
+  addPowerOnce,
+  both,
+  breachMain,
+  equipment,
+  everyVirus,
+  gainNine,
+  increase,
+  loaded,
+  onStart,
+  once,
+  own,
+  ownRun,
+  power,
+  remote,
+  thereIsRemote,
+  used,
+} from '../shared/resources.ts'
+import * as runnerTiming from '../shared/runnerTiming.ts'
+
+const marked: Effect = function* (g) {
+  mark(g)
+}
+
+const installTarget = (g: Game, p: Piece, t?: Piece) => !!t && t.owner === R && equipment(t)
+
+export const resourceCards: Record<string, Definition> = {
+  avgustina_ivanovskaya: everyVirus(function* (g) {
+    yield* sabotage(g, 1)
+  }),
+  light_the_fire: {
+    abilities: ability(
+      'Trash and suffer 1 core damage to run a remote',
+      function* (g, p) {
+        yield* g.trash(p)
+        yield* g.damage(1, 'core', p, true)
+        const sites = g.servers.filter((s) => remote(s.id))
+        const s =
+          sites[
+            yield* g.choose(
+              R,
+              'Run a remote',
+              sites.map((s) => ({ value: s.id, label: s.label })),
+            )
+          ]
+        yield* g.makeRun(s.id, p, { flags: { blankRoot: 1, useSource: 1 } })
+      },
+      1,
+      (g) => thereIsRemote(g),
+    ),
+    when: { success: ownRun },
+    on: {
+      success: function* (g) {
+        const list = g.servers.find((s) => s.id === g.run!.server)?.root.slice() ?? []
+        yield* g.trashMany(list, R)
+      },
+    },
+  },
+  the_twinning: {
+    when: {
+      spendInstalled: (g) => g.flags.spendInstalled === 1,
+      breach: (g, p) => breachMain(g) && power(p) > 0,
+    },
+    on: {
+      spendInstalled: addPowerOnce,
+      breach: function* (g, p) {
+        const n = yield* g.choose(
+          R,
+          'Spend power for extra accesses',
+          ['0', '1', '2'].slice(0, power(p) + 1),
+          p,
+        )
+        increase(p, 'power', -n)
+        g.run!.extra += n
+      },
+    },
+  },
+  backstitching: {
+    when: { turnStart: own, encounter: (g) => !!g.flags['mark:' + g.run!.server] },
+    on: {
+      turnStart: marked,
+      encounter: function* (g, p) {
+        if (yield* g.yes(R, 'Trash Backstitching to bypass?', p)) {
+          yield* g.trash(p)
+          g.run!.flags.bypass = 1
+        }
+      },
+    },
+  },
+  no_free_lunch: {
+    smartStop: (ctx) => runnerTiming.tagRemoval(ctx) || runnerTiming.emergencyCredits(ctx),
+    onSmartPass: runnerTiming.passTagRemoval,
+
+    abilities: both(
+      abilityMode(
+        'gain',
+        ability('Trash to gain 3 credits', function* (g, p) {
+          yield* g.trash(p)
+          g.gain(R, 3)
+        }),
+      ),
+      abilityMode(
+        'remove-tag',
+        ability(
+          'Trash to remove 1 tag',
+          function* (g, p) {
+            yield* g.trash(p)
+            yield* g.removeTags(1)
+          },
+          0,
+          (g) => g.runner.tags > 0,
+        ),
+      ),
+    ),
+  },
+  daeg_first_net_cat: { on: { score: charge, steal: charge } },
+  environmental_testing: {
+    when: { install: installTarget },
+    on: {
+      install: function* (g, p) {
+        increase(p)
+        if (power(p) >= 4) yield* gainNine(g, p)
+      },
+    },
+  },
+  stoneship_chart_room: {
+    smartStop: ({ game: g, window }) => {
+      const ice = g.run?.ice
+      // Waiting until after discard lets the Runner keep the extra cards.
+      if (window === 'end-window') return g.active === 'runner' && g.runner.deck.length > 0
+      if (window === 'response') return g.runner.deck.length > 0
+      if (
+        window === 'approach-ice' &&
+        ice?.rezzed &&
+        g.subtype(ice, 'barrier') &&
+        g.rig.some((p) => p.id === 'curupira' && p.counters.power === 2)
+      )
+        return true
+      return (
+        (window === 'approach-ice' && runnerTiming.encounterEffect(g, ice) && g.runner.deck.length > 0) ||
+        (window === 'approach-server' &&
+          (g.runner.deck.length > 0 || g.rig.some((p) => p.counters.power > 0)))
+      )
+    },
+
+    abilities: both(
+      abilityMode(
+        'draw',
+        ability('Trash to draw 2 cards', function* (g, p) {
+          yield* g.trash(p)
+          yield* g.draw(R, 2)
+        }),
+      ),
+      abilityMode(
+        'charge',
+        ability(
+          'Trash to charge an installed card',
+          function* (g, p) {
+            yield* g.trash(p)
+            yield* charge(g, p)
+          },
+          0,
+          (g) => g.rig.some((q) => power(q) > 0),
+        ),
+      ),
+    ),
+  },
+  tsakhia_bankhar_gantulga: {
+    when: { turnStart: own },
+    mod: { bankhar: (g, p, t) => +(!!t && !!g.flags[p.uid + t.server]) },
+    on: {
+      turnStart: function* (g, p) {
+        const s =
+          g.servers[
+            yield* g.choose(
+              R,
+              'Protect against ice on which server?',
+              [
+                ...g.servers.map((t) => ({ value: t.id, label: t.label })),
+                { value: 'decline', label: 'Decline' },
+              ],
+              p,
+            )
+          ]
+        if (s) {
+          g.flags[p.uid + s.id] = 1
+          g.log('Bankhar · ' + s.label)
+        }
+      },
+    },
+  },
+  asmund_pudlat: {
+    install: function* (g, p) {
+      for (let i = 0; i < 2; i++) {
+        const options = g.runner.deck.filter(
+          (t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !g.hosted(p).some((o) => o.id === t.id),
+        )
+        const q = yield* g.pick(R, 'Host a virus or weapon?', options, true)
+        if (!q) break
+        g.host(p, q)
+      }
+      g.shuffle(R)
+    },
+    ...onStart(function* (g, p) {
+      const q = yield* g.pick(R, 'Take a hosted card?', g.hosted(p), true)
+      if (q) g.move(q, 'hand')
+      if (!g.hosted(p).length) yield* g.trash(p)
+    }),
+  },
+  info_bounty: {
+    when: { turnStart: own, runEnd: (g, p) => once(g, p) && !!g.flags['mark:' + g.run!.server] },
+    on: {
+      turnStart: marked,
+      runEnd: function* (g, p) {
+        used(g, p)
+        if (g.run!.flags['breach:' + g.run!.server]) g.gain(R, 2)
+      },
+    },
+  },
+  dr_nuka_vrolyck: {
+    install: loaded(2, 'power'),
+    abilities: ability(
+      'Spend 1 click and 1 power to draw 3 cards',
+      function* (g, p) {
+        increase(p, 'power', -1)
+        if (!power(p)) yield* g.trash(p)
+        yield* g.draw(R, 3)
+      },
+      1,
+      (_g, p) => power(p) > 0,
+    ),
+  },
+}

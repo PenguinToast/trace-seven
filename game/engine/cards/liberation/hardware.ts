@@ -1,0 +1,241 @@
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { choosePrints } from '../../api.ts'
+import {
+  at,
+  click,
+  derez,
+  expend,
+  faced,
+  firstTrash,
+  increment,
+  is,
+  mu,
+  own,
+  paid,
+  remove,
+  runCredit,
+  set,
+} from '../shared/rig.ts'
+import * as runnerTiming from '../shared/runnerTiming.ts'
+
+const mayDraw: Effect = function* (g, p) {
+  if (yield* g.yes('runner', 'Draw 1 card?', p)) yield* g.draw('runner', 1)
+}
+
+const hermes: Effect = function* (g, p) {
+  const q = yield* g.pick(
+    'runner',
+    'Add an unrezzed card to HQ',
+    g.installed('corp').filter((t) => !t.rezzed && !t.faceup),
+    false,
+    p,
+  )
+  if (q) {
+    for (const h of g.hosted(q)) yield* g.trash(h)
+    g.move(q, 'hand')
+  }
+}
+
+const all = (g: Game) => ['hq', 'rd', 'archives'].every((s) => !!g.flags['success:' + s])
+
+export const hardwareCards: Record<string, Definition> = {
+  solidarity_badge: {
+    when: { trash: firstTrash, turnStart: (g, p) => own(g) && p.counters.power > 0 },
+    on: {
+      trash: increment,
+      turnStart: function* (g, p) {
+        const labels = [
+          { value: 'decline', label: 'Decline' },
+          { value: 'draw', label: 'Draw 1' },
+          ...(g.runner.tags ? [{ value: 'untag', label: 'Remove 1 tag' }] : []),
+        ]
+        const i = yield* g.choose('runner', 'Spend 1 power counter?', labels, p)
+        if (i === 0) return
+        p.counters.power--
+        if (i === 1) yield* g.draw('runner', 1)
+        else yield* g.removeTags(1)
+      },
+    },
+  },
+  capybara: {
+    on: {
+      bypass: function* (g, p, t) {
+        if (t?.rezzed && (yield* g.yes('runner', 'Remove Capybara to derez ' + t.card.title + '?', p))) {
+          g.run!.flags['bypassedRezzed:' + t.uid] = 1
+          remove(g, p)
+          yield* derez(g, t)
+        }
+      },
+    },
+  },
+  hermes: { mod: { mu }, on: { score: hermes, steal: hermes } },
+  airbladex_jsrf_ed: {
+    paidPrevention: true,
+    install: set(3),
+    when: {
+      beforeDamage: (g) => runCredit(g) && g.flags['damage:net'] > 0,
+      beforeEncounter: (g) => !g.run?.flags.preventEncounter,
+    },
+    on: {
+      beforeDamage: function* (g, p) {
+        const n = Math.min(p.counters.power, g.flags['damage:net'])
+        if (!n) return
+        const i = yield* g.choose(
+          'runner',
+          'Spend counters to prevent net damage?',
+          Array.from({ length: n + 1 }, (_, i) => String(i)),
+          p,
+        )
+        g.flags['damage:net'] -= i
+        p.counters.power -= i
+        if (!p.counters.power) yield* g.trash(p)
+      },
+      beforeEncounter: function* (g, p, t) {
+        if (
+          !g.run?.flags.preventEncounter &&
+          (yield* g.yes('runner', 'Prevent the encounter ability on ' + t!.card.title + '?', p))
+        ) {
+          yield* expend(g, p)
+          g.run!.flags.preventEncounter = 1
+        }
+      },
+    },
+  },
+  lilypad: {
+    mod: { mu: () => 2 },
+    when: { install: (g, p, t) => is(t, 'program') && g.flags['install:program'] === 1 },
+    on: { install: mayDraw },
+  },
+  amanuensis: {
+    mod: { mu },
+    when: {
+      turnEnd: (g) => own(g) && !!g.runner.tags,
+      removeTag: (g, p) => !g.flags.corpRemovedTag && !!p.counters.power,
+    },
+    on: {
+      turnEnd: increment,
+      removeTag: function* (g, p) {
+        if (yield* g.yes('runner', 'Remove 1 power counter to draw 2?', p)) {
+          p.counters.power--
+          yield* g.draw('runner', 2)
+        }
+      },
+    },
+  },
+  the_wizards_chest: {
+    smartStop: runnerTiming.installWindow,
+
+    abilities: paid(
+      'Trash to find and install a card for free',
+      function* (g, p) {
+        yield* g.trash(p)
+        const types = ['hardware', 'program', 'resource']
+        const type = types[yield* g.choose('runner', 'Choose a card type', types, p)]
+        const held: Piece[] = []
+        let n = 0
+        while (n < 2 && g.runner.deck.length) {
+          const q = g.runner.deck[0]
+          faced(g, q)
+          held.push(q)
+          if (is(q, type)) n++
+        }
+        const q = yield* g.pick(
+          'runner',
+          'Install at no cost',
+          held.filter((t) => is(t, type) && g.canInstall(t, Infinity)),
+          true,
+          p,
+          { installDiscount: Infinity },
+        )
+        if (q) yield* g.install(q, undefined, Infinity)
+        for (const t of held) if (t !== q) g.move(t, 'deck')
+        g.shuffle('runner')
+      },
+      all,
+    ),
+  },
+  alarm_clock: {
+    when: { turnStart: own, encounter: (g, p) => g.run?.source === p && !g.run.flags[p.uid] },
+    on: {
+      turnStart: function* (g, p) {
+        if (g.money('runner') >= g.runFee('hq') && (yield* g.yes('runner', 'Run HQ?', p)))
+          yield* g.makeRun('hq', p)
+      },
+      encounter: function* (g, p) {
+        g.run!.flags[p.uid] = 1
+        if (g.runner.clicks >= 2 && (yield* g.yes('runner', 'Spend 2 clicks to bypass?', p))) {
+          g.runner.clicks -= 2
+          g.run!.flags.bypass = 1
+        }
+      },
+    },
+  },
+  jeitinho: {
+    discardTriggers: ['bypass'],
+    when: {
+      turnEnd: (g) => own(g) && all(g),
+      bypass: (g, p) =>
+        p.zone === 'discard' &&
+        Math.max(g.runner.points, g.corp.points) >= 3 &&
+        g.runner.clicks > 0 &&
+        g.canInstall(p),
+    },
+    on: {
+      turnEnd: function* (g, p) {
+        if (yield* g.yes('runner', 'Score Jeitinho as an assassination agenda?', p)) {
+          g.move(p, 'scored')
+          g.log('Runner scores Jeitinho')
+          if (g.runner.scored.filter((t) => is(t, 'assassination') || t.id === 'jeitinho').length >= 3)
+            g.finish('runner', 'Three assassination agendas')
+        }
+      },
+      bypass: function* (g, p) {
+        if (
+          g.runner.clicks &&
+          g.canInstall(p) &&
+          (yield* g.yes('runner', 'Spend 1 click to install Jeitinho from the heap?', p))
+        ) {
+          g.runner.clicks--
+          yield* g.install(p)
+        }
+      },
+    },
+  },
+  cataloguer: {
+    install: set(2),
+    abilities: click(
+      'Spend a power counter to breach R&D',
+      function* (g, p) {
+        yield* expend(g, p)
+        yield* g.breach('rd')
+      },
+      (g) => !!g.flags['success:rd'],
+    ),
+    when: { replaceBreach: (g) => at('rd')(g) && !g.run!.flags.noBreach },
+    on: {
+      replaceBreach: function* (g, p) {
+        if (
+          g.run!.flags.noBreach ||
+          !(yield* g.yes('runner', 'Reorder the top 4 cards instead of breaching R&D?', p))
+        )
+          return
+        g.run!.flags.noBreach = 1
+        yield* expend(g, p)
+        const top = g.corp.deck.slice(0, 4),
+          result: Piece[] = []
+        g.log('Top of R&D · ' + top.map((t) => t.card.title).join(', '), 'runner')
+        while (top.length > 1) {
+          const i = yield* choosePrints(
+            'runner',
+            'Put which card in position ' + (result.length + 1) + '?',
+            top,
+            p,
+          )
+          result.push(top.splice(i, 1)[0])
+        }
+        result.push(...top)
+        for (const t of result.reverse()) g.move(t, 'deck')
+      },
+    },
+  },
+}

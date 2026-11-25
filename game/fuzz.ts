@@ -3,6 +3,7 @@
 import { cards, validate, type Deck } from './catalog.ts'
 import { supported } from './registry.ts'
 import { Match } from './engine.ts'
+import type { ReplayInput } from './engine/replay.ts'
 import { choose, type Memory } from './ai.ts'
 import type { View, Action, Side } from './types.ts'
 import { strict as assert } from 'node:assert'
@@ -114,7 +115,7 @@ for (let i = first; i < first + count; i++) {
   const seed = 'fuzz-' + i,
     corp = sampledDeck('corp'),
     runner = sampledDeck('runner')
-  const history: { side: Side; action: Action }[] = []
+  const history: { side: Side; action: Action; input: ReplayInput }[] = []
   const agents: Record<Side, Memory> = { corp: {}, runner: {} }
   let latest: View | undefined
   const restore = () => {
@@ -167,15 +168,18 @@ for (let i = first; i < first + count; i++) {
       const a = key ? v.actions.find((o) => o.key === key)! : sample(v)
       if (a.id) used.add(a.id)
       if (v.focus?.id) used.add(v.focus.id)
-      history.push({ side: v.side, action: a })
+      history.push({ side: v.side, action: a, input: m.record(v.side, a.key) })
       decisions++
-      m.apply(v.side, a.key)
-      if (i % 20 === 0 && history.length === 80) {
-        const reloaded = restore()
-        for (const entry of history) reloaded.apply(entry.side, entry.action.key)
-        assert.deepEqual(reloaded.frame(), m.frame())
-        replays++
+    }
+    if (i % 20 === 0) {
+      const reloaded = restore()
+      for (const { side, input } of history) {
+        // A different pending menu order must still resolve the same moves.
+        reloaded.restoreMenu(reloaded.menu().reverse())
+        reloaded.resume(side, input)
       }
+      assert.deepEqual(reloaded.frame(), m.frame())
+      replays++
     }
     if (m.winner === 'runner') runnerWins++
     else corpWins++

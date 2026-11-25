@@ -1,0 +1,91 @@
+import type { Definition, Effect } from '../../api.ts'
+import { sabotage } from '../shared/events.ts'
+import {
+  R,
+  ability,
+  addPowerOnce,
+  credit,
+  gainNine,
+  ice,
+  increase,
+  loaded,
+  onStart,
+  once,
+  own,
+  power,
+  trash,
+} from '../shared/resources.ts'
+
+const loadSide: Effect = function* (g, p) {
+  increase(p, 'credit')
+  if (credit(p) >= 6) {
+    g.gain(R, credit(p))
+    yield* g.trash(p)
+    yield* g.draw(R, 1)
+  }
+}
+
+export const resourceCards: Record<string, Definition> = {
+  cacophony: {
+    oncePerTrash: true,
+    when: {
+      steal: once,
+      trash: (g, p, t) => !!t?.marks.runnerTrash && once(g, p),
+      actionEnd: (g, p) => own(g, p) && power(p) >= 2,
+    },
+    on: {
+      steal: addPowerOnce,
+      trash: addPowerOnce,
+      actionEnd: function* (g, p) {
+        if (yield* g.yes(R, 'Spend 2 power counters to sabotage 3?', p)) {
+          increase(p, 'power', -2)
+          yield* sabotage(g, 3)
+        }
+      },
+    },
+  },
+  rent_rioters: { abilities: ability('Spend 3 clicks and trash to gain 9 credits', gainNine, 3) },
+  fransofia_ward: {
+    mod: { rezCost: (_g, _p, t) => (t && ice(t) ? 1 : 0) },
+    when: { encounter: (g) => g.corp.credits >= 15 },
+    on: {
+      encounter: function* (g, p) {
+        if (yield* g.yes(R, 'Trash Fransofia Ward to bypass this ice?', p)) {
+          yield* g.trash(p)
+          g.run!.flags.bypass = 1
+        }
+      },
+    },
+  },
+  open_market: {
+    install: loaded(6),
+    empty: trash,
+    creditFor: (g, p, k, t) =>
+      k === 'install' && t?.card.type === 'resource' && (g.subtype(t, 'job') || g.subtype(t, 'connection')),
+    ...onStart(function* (g, p) {
+      increase(p, 'credit', -1)
+      g.gain(R, 1)
+      if (!credit(p)) yield* g.trash(p)
+    }),
+  },
+  knickknack_obrian: {
+    when: { runStart: (g) => g.flags.runs === 1 },
+    on: {
+      runStart: function* (g, p) {
+        const q = yield* g.pick(
+          R,
+          'Trash a card for its printed cost and draw 1?',
+          g.rig.filter((t) => t !== p),
+          true,
+          p,
+        )
+        if (q) {
+          yield* g.trash(q)
+          g.gain(R, q.card.cost || 0)
+          yield* g.draw(R, 1)
+        }
+      },
+    },
+  },
+  side_hustle: { install: loadSide, on: { runStart: loadSide } },
+}

@@ -1,0 +1,123 @@
+import type { Definition, Effect } from '../../api.ts'
+import { breaker, stealthPump } from '../shared/ice.ts'
+import { alone, at, click, earn, ice, money, paid, pay, set, swap, turn } from '../shared/rig.ts'
+import * as runnerTiming from '../shared/runnerTiming.ts'
+
+const turnHand: Effect = function* (g, p) {
+  if (g.hosted(p).length >= 4) return
+  const q = yield* g.pick('runner', 'Host a facedown card to draw 1', g.runner.hand, true, p)
+  if (q) {
+    g.host(p, q, false)
+    yield* g.draw('runner', 1)
+  }
+}
+
+export const programCards: Record<string, Definition> = {
+  corsair: {
+    smartStop: runnerTiming.canAffectIce,
+    iceRemoval: (g, p, ice) => ({
+      stealthReduction: g.subtype(ice, 'barrier') ? 3 * g.money('runner', 'stealth', p) : 0,
+    }),
+    pumpBenefit: (g, p, ice) => !!ice && g.strength(ice) > 0,
+    pumpTarget: () => false,
+    ...breaker('barrier', 1, 1, 0, 0),
+    abilities: stealthPump('barrier', 3, true),
+  },
+  lampades: {
+    install: set(3),
+    accessAbilities: (g, p, t) => {
+      const cost = t.card.cost
+      return cost !== null && p.counters.power > 0 && money(g, p, true) >= cost
+        ? [
+            {
+              kind: 'choice',
+              label: 'Trash with Lampades · ' + cost + ' stealth credits',
+              exec: function* () {
+                yield* pay(g, p, cost, true)
+                p.counters.power--
+                yield* g.trash(t, true)
+              },
+            },
+          ]
+        : []
+    },
+  },
+  baker: {
+    abilities: click(
+      'Run Archives · may redirect for 1 stealth credit',
+      function* (g, p) {
+        p.marks.used = g.serial
+        yield* g.makeRun('archives', p, { flags: { useSource: 1 } })
+      },
+      (g, p) => alone(g, p) && g.money('runner') >= g.runFee('archives'),
+    ),
+    when: { beforeApproach: (g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0 },
+    on: {
+      beforeApproach: function* (g, p) {
+        const i = yield* g.choose(
+          'runner',
+          'Pay 1 stealth credit to redirect the run?',
+          [
+            { value: 'archives', label: 'Stay on Archives' },
+            { value: 'hq', label: 'HQ' },
+            { value: 'rd', label: 'R&D' },
+          ],
+          p,
+        )
+        if (i) {
+          yield* pay(g, p, 1, true)
+          g.run!.server = i === 1 ? 'hq' : 'rd'
+        }
+      },
+    },
+  },
+  read_write_share: {
+    smartStop: runnerTiming.beforeStackDraw,
+
+    install: turnHand,
+    ...turn(turnHand),
+    abilities: paid(
+      'Shuffle hosted cards into the stack',
+      function* (g, p) {
+        const held = g.hosted(p)
+        for (const q of held) {
+          q.host = undefined
+          q.zone = 'aside'
+        }
+        yield* g.trash(p)
+        for (const q of held) g.move(q, 'deck')
+        g.shuffle('runner')
+      },
+      (g, p) => g.hosted(p).length > 0,
+    ),
+  },
+  sipa: {
+    when: {
+      passIce: (g, p, t) => {
+        const s = g.servers.find((s) => s.id === t?.server)
+        return !!s && s.ice.at(-1) === t && !!g.run?.flags.lastFullyBroken && g.flags.breakOuter === 1
+      },
+    },
+    on: {
+      passIce: function* (g, p, t) {
+        p.marks.used = g.serial
+        const q = yield* g.pick(
+          'runner',
+          'Swap the outermost ice with another ice',
+          ice(g).filter((q) => q !== t),
+          true,
+          p,
+        )
+        if (t && q) {
+          swap(g, t, q)
+          g.run!.flags.keepPosition = 1
+        }
+      },
+    },
+  },
+  stowaway: {
+    hostIce: true,
+    when: { success: (g, p) => g.run?.server === p.host?.server },
+    on: { success: earn(2) },
+  },
+}

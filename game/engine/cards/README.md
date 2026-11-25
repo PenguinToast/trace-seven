@@ -1,0 +1,36 @@
+# Adding a card
+
+Use the canonical ID, type and set from the [catalog](../../data/cards.json). A card has one definition. Reprints use the canonical entry.
+
+| Cycle | Sets | Cards |
+| --- | --- | ---: |
+| [Ashes](ashes/index.ts) | Downfall, Uprising and its booster | 130 |
+| [System Gateway](system_gateway/index.ts) | System Gateway | 77 |
+| [Borealis](borealis/index.ts) | Midnight Sun, Parhelion | 128 |
+| [Liberation](liberation/index.ts) | The Automata Initiative, Rebellion Without Rehearsal | 130 |
+| [Elevation](elevation/index.ts) | Elevation | 82 |
+| [Vantage Point](vantage_point/index.ts) | Vantage Point | 66 |
+
+1. Add the catalog entry, art and ruling records for a new design. Find its cycle and open the file named for its type, such as [Liberation programs](liberation/program.ts).
+2. Add one entry keyed by the card ID. Keep card-specific rules and Smart timing hints together. Reuse [shared effects](shared) when several cards resolve the same way.
+3. For a new set, add its ID to the cycle's `sets` array. For a new cycle, create its type files and `index.ts` and register it once in the [registry](../../registry.ts). Startup rejects duplicate IDs, overlapping sets and misplaced definitions. The build also checks for missing programs.
+4. Test the card in a real interaction. Run `npm run check`, `npm test` and `npm run build` from `game/`. Add ruling references to the cases that actually exercise them.
+
+## Legal plays and Smart timing
+
+Generate every legal option in `abilities`. For an ability whose timing merits special treatment, provide `smartStop({ game, source, window, option })` on its [definition](../api.ts). A false result lets Smart pass when nothing else warrants a pause. If able, Always and Hold still offer legal plays. The [priority rules](../priority.ts) also pause for public decisions such as unresolved subroutines and unrezzed ice.
+
+Keep pause tests pure. An opponent can see when a player stops. Avoid basing a pause on private card identities. [Buffer Drive](ashes/hardware.ts) checks whether the Runner's identity reads the stack at turn start. [Audrey v2](liberation/program.ts) uses `pumpBenefit` to highlight a useful grip trash in an already open menu. It cannot announce the contents of the grip by opening a window.
+
+Use `onSmartPass` for temporary reminders such as declining tag removal until a new tag arrives. The engine can call this for multiple legal modes of one card. Keep it idempotent. For combinations, a card can advertise a turn-start effect or its contribution to removing ice. The shared timing helpers combine these hints.
+
+## Choices that survive a restart
+
+The engine records a private [action identity](../choices.ts) and [timing decisions](../replay.ts) for each move. Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode.
+
+- Use `pick` for a card copy and `choosePrints` for named or revealed cards. Keep private copy IDs out of public labels and views.
+- For `choose`, supply `{ value, label }` for text options. Use a stable rule value such as `'remove-tag'`, a server ID or the amount paid. A plain string is suitable for a domain value such as an ice subtype.
+- Give multiple abilities distinct modes with `abilityMode`, as in [No Free Lunch](borealis/resource.ts). For generated options use the private `[choiceValue]` field. A subroutine's position on a piece of ice identifies it even when earlier subroutines disappear from the menu.
+- Never derive a rule value from the displayed text or the position in the current menu. Avoid reusing a mode for a different effect. Duplicate identities fail explicitly.
+
+See the [card choice tests](../../tests/engine/choices.test.ts) and [restart tests](../../tests/server/recording.test.ts). The [random deck sampler](../../fuzz.ts) records every play and replays every twentieth seed with reversed menus.

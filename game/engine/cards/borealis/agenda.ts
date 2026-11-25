@@ -1,0 +1,101 @@
+import type { Definition } from '../../api.ts'
+import { derez } from '../shared/extras.ts'
+
+export const agendaCards: Record<string, Definition> = {
+  elivagar_bifurcation: {
+    score: function* (g, p) {
+      const t = yield* g.pick(
+        'corp',
+        'Derez a card',
+        g.installed('corp').filter((t) => t.rezzed),
+        true,
+        p,
+      )
+      if (t) yield* derez(g, t)
+    },
+  },
+  midnight_3_arcology: {
+    score: function* (g) {
+      g.flags.skipDiscard = 1
+      yield* g.draw('corp', 3)
+    },
+  },
+  blood_in_the_water: { requirement: (g) => g.runner.hand.length },
+  regenesis: {
+    score: function* (g, p) {
+      if (g.flags.addedArchives) return
+      const t = yield* g.pick(
+        'corp',
+        'Add an agenda to your score area',
+        g.corp.discard.filter((t) => t.card.type === 'agenda' && !t.faceup),
+        true,
+        p,
+      )
+      if (t) g.move(t, 'scored')
+    },
+  },
+  artificial_cryptocrash: {
+    score: function* (g) {
+      g.gain('runner', -7)
+    },
+  },
+  azef_protocol: {
+    canScore: (g) => g.installed('corp').length > 1,
+    beforeScore: function* (g, p) {
+      yield* g.trash(
+        (yield* g.pick(
+          'corp',
+          'Trash another installed card to score',
+          g.installed('corp').filter((t) => t !== p),
+          false,
+          p,
+        ))!,
+      )
+    },
+    score: function* (g, p) {
+      yield* g.damage(2, 'meat', p)
+    },
+  },
+  ontological_dependence: { requirement: (g) => -g.runner.core },
+  hybrid_release: {
+    score: function* (g, p) {
+      const t = yield* g.pick(
+        'corp',
+        'Install from Archives',
+        g.corp.discard.filter((q) => !q.faceup && g.canInstall(q)),
+        true,
+        p,
+        { installDiscount: 0 },
+      )
+      if (t) yield* g.install(t)
+    },
+  },
+  freedom_of_information: { requirement: (g) => -g.runner.tags },
+  post_truth_dividend: {
+    score: function* (g, p) {
+      if (yield* g.yes('corp', 'Draw a card?', p)) yield* g.draw('corp', 1)
+    },
+  },
+  regulatory_capture: { requirement: (g) => -Math.min(g.corp.badPub, 4) },
+  kimberlite_field: {
+    score: function* (g, p) {
+      const q = yield* g.pick(
+        'corp',
+        'Trash a rezzed card',
+        g.installed('corp').filter((t) => t.rezzed),
+        true,
+        p,
+      )
+      if (!q) return
+      yield* g.trash(q)
+      const t = yield* g.pick(
+        'corp',
+        'Trash a Runner card',
+        g.rig.filter((t) => (t.card.cost ?? Infinity) <= (q.card.cost ?? 0)),
+        false,
+        p,
+      )
+      if (t) yield* g.trash(t)
+    },
+  },
+}

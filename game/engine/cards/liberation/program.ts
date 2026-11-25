@@ -1,0 +1,376 @@
+import { choiceValue, type Definition, type Piece } from '../../api.ts'
+import {
+  alternatives,
+  breaker,
+  counter,
+  customBreak,
+  full,
+  is as iceIs,
+  threat,
+  when,
+} from '../shared/ice.ts'
+import { alone, earn, hostedIce, is, money, own, paid, pay, program, remove, set } from '../shared/rig.ts'
+import * as runnerTiming from '../shared/runnerTiming.ts'
+
+export const programCards: Record<string, Definition> = {
+  audrey_v2: {
+    pumpTarget: (g, p) => p.counters.virus > 0,
+    // A private benefit affects the ordering of options only. It must never signal a pause.
+    pumpBenefit: (g) => g.runner.hand.some((t) => t.id === 'strike_fund' || t.id === 'steelskin_scarring'),
+
+    on: {
+      accessTrash: function* (g, p) {
+        counter(p, 'virus', 1)
+      },
+    },
+    abilities: alternatives(
+      customBreak(
+        '',
+        2,
+        (g, p) => p.counters.virus > 0,
+        '1 virus counter',
+        function* (g, p) {
+          counter(p, 'virus', -1)
+        },
+      ),
+      (g, p, side, phase) =>
+        side === 'runner' && g.runner.hand.length
+          ? [
+              {
+                kind: 'ability',
+                card: p.uid,
+                label:
+                  'Trash 1 grip card for +3 strength' +
+                  (phase === 'encounter-ice' ? '' : ' · expires immediately'),
+                dynamic: 'pump',
+                exec: function* () {
+                  const q = yield* g.pick('runner', 'Trash a card from the grip', g.runner.hand, false, p)
+                  if (q) {
+                    yield* g.trash(q)
+                    g.boost(p, 3)
+                  }
+                },
+              },
+            ]
+          : [],
+    ),
+  },
+  banner: {
+    smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
+
+    abilities: (g, p, s, phase) =>
+      s === 'runner' &&
+      phase === 'encounter-ice' &&
+      !!g.run?.ice &&
+      g.subtype(g.run.ice, 'barrier') &&
+      !g.run!.flags.noEtr &&
+      g.money(s, 'ability', p) >= 2 &&
+      g.strength(p) >= g.strength(g.run!.ice!)
+        ? [
+            {
+              kind: 'ability',
+              card: p.uid,
+              label: 'Pay 2 credits to prevent this barrier ending the run',
+              exec: function* () {
+                yield* g.fund(s, 2, 'ability', p)
+                g.run!.flags.noEtr = 1
+              },
+            },
+          ]
+        : [],
+  },
+  monkeywrench: {
+    hostIce: true,
+    mod: {
+      strength: (g, p, t) => (!is(t, 'ice') ? 0 : p.host === t ? -2 : p.host?.server === t?.server ? -1 : 0),
+    },
+  },
+  curupira: {
+    ...breaker('barrier', 1, 1, 1, 1),
+    when: {
+      encounter: (g, p, t) => !!t && g.subtype(t, 'barrier') && p.counters.power >= 3,
+      fullBreak: (g, p, t) => t === p,
+    },
+    on: {
+      encounter: function* (g, p) {
+        if (yield* g.yes('runner', 'Spend 3 power counters to bypass this barrier?', p)) {
+          counter(p, 'power', -3)
+          g.run!.flags.bypass = 1
+        }
+      },
+      fullBreak: function* (g, p) {
+        counter(p, 'power', 1)
+      },
+    },
+  },
+  laser_pointer: {
+    when: { encounter: (g, p, t) => is(t, 'ap') || is(t, 'destroyer') || is(t, 'observer') },
+    on: {
+      encounter: function* (g, p) {
+        if (yield* g.yes('runner', 'Trash Laser Pointer to bypass this ice?', p)) {
+          yield* g.trash(p)
+          g.run!.flags.bypass = 1
+        }
+      },
+    },
+  },
+  saci: { hostIce: true, when: { rez: hostedIce, derez: hostedIce }, on: { rez: earn(3), derez: earn(3) } },
+  shibboleth: { ...breaker('code gate', 1, 1, 2, 2), strength: (g) => (threat(g) >= 4 ? -2 : 0) },
+  living_mural: {
+    ...breaker('sentry', 1, (g, p) => (g.run?.server === p.host?.server ? 1 : 0), 1, 2),
+    hostIce: true,
+    install: function* (g, p) {
+      if (threat(g) >= 4) p.marks.pumped = g.serial
+    },
+    strength: (g, p) => (p.marks.pumped === g.serial ? 3 : 0),
+  },
+  pichacao: {
+    hostIce: true,
+    when: { passIce: hostedIce },
+    on: {
+      passIce: function* (g, p) {
+        if (yield* g.yes('runner', 'Gain 1 click from Pichação?', p)) {
+          g.runner.clicks++
+          if (g.flags.gainedRunClick) g.move(p, 'hand')
+          g.flags.gainedRunClick = 1
+        }
+      },
+    },
+  },
+  slap_vandal: {
+    hostIce: true,
+    abilities: customBreak(
+      '',
+      1,
+      (g, p) =>
+        g.run?.ice === p.host && !g.run?.subs.some((s) => s.by === p) && g.money('runner', 'ability', p) >= 1,
+      '1 cr',
+      function* (g, p) {
+        yield* g.fund('runner', 1, 'ability', p)
+      },
+    ),
+  },
+  umbrella: {
+    breaker: {
+      type: 'code gate',
+      breakCost: 2,
+      breaks: (g, p, t) => (g.rig.some((q) => iceIs(q, 'trojan') && q.host === t) ? 3 : 0),
+      pump: 0,
+      pumpCost: 0,
+      onBreak: function* (g, p) {
+        const first = g.active,
+          second = first === 'runner' ? 'corp' : 'runner'
+        const a = yield* g.yes(first, 'Draw 1 card?', p)
+        const b = yield* g.yes(second, 'Draw 1 card?', p)
+        if (a && b) yield* g.drawTogether()
+        else if (a || b) yield* g.draw(a ? first : second, 1)
+      },
+    },
+  },
+  boi_tata: breaker(
+    'sentry',
+    (g) => (g.flags.trashedOwn ? 1 : 2),
+    2,
+    (g) => (g.flags.trashedOwn ? 2 : 3),
+    3,
+  ),
+  heliamphora: {
+    when: {
+      beforeArchivesAccess: (g, p, t) =>
+        !!t && p.marks.breach !== g.serial * 10000 + g.flags['breach:archives'],
+    },
+    on: {
+      beforeArchivesAccess: function* (g, p, t) {
+        if (
+          t?.zone === 'discard' &&
+          (yield* g.yes(
+            'runner',
+            'Host ' + (t.faceup ? t.card.title : 'a facedown card') + ' instead of accessing it?',
+            p,
+          ))
+        ) {
+          p.marks.breach = g.serial * 10000 + g.flags['breach:archives']
+          g.host(p, t)
+        }
+      },
+      purge: function* (g, p) {
+        const hand = g.corp.hand.slice(),
+          chosen: Piece[] = []
+        while (chosen.length < 2 && hand.length) chosen.push(hand.splice(g.random(hand.length), 1)[0])
+        yield* g.trashMany(chosen, 'corp')
+        yield* g.trash(p)
+      },
+    },
+  },
+  cupellation: {
+    nonTrashAccess: true,
+    accessAbilities: (g, p, t) =>
+      !is(t, 'agenda') && money(g, p) > 0 && !g.hosted(p).length
+        ? [
+            {
+              kind: 'choice',
+              label: 'Host on Cupellation · 1 cr',
+              exec: function* () {
+                yield* pay(g, p, 1)
+                for (const h of g.hosted(t)) yield* g.trash(h)
+                g.host(p, t)
+              },
+            },
+          ]
+        : [],
+    when: { breach: (g, p) => !!g.run?.flags['breaching:hq'] && !!g.hosted(p).length && money(g, p) > 0 },
+    on: {
+      breach: function* (g, p) {
+        if (
+          money(g, p) > 0 &&
+          (yield* g.yes('runner', 'Pay 1 and trash Cupellation to access 2 more cards?', p))
+        ) {
+          yield* pay(g, p, 1)
+          yield* g.trash(p)
+          g.run!.extra += 2
+        }
+      },
+    },
+  },
+  malandragem: {
+    install: set(2),
+    on: {
+      encounter: function* (g, p, t) {
+        if (!t) return
+        const spend = alone(g, p) && g.strength(t) <= 3
+        const banish = Math.max(g.corp.points, g.runner.points) >= 4
+        const opts = [
+          { value: 'decline', label: 'Decline' },
+          ...(spend ? [{ value: 'spend', label: 'Spend 1 power counter' }] : []),
+          ...(banish ? [{ value: 'remove', label: 'Remove Malandragem' }] : []),
+        ]
+        if (opts.length === 1) return
+        const i = yield* g.choose('runner', 'Bypass ' + t.card.title + '?', opts, p)
+        if (!i) return
+        if (i === 1 && spend) {
+          p.marks.used = g.serial
+          if (--p.counters.power === 0) remove(g, p)
+        } else remove(g, p)
+        g.run!.flags.bypass = 1
+      },
+    },
+  },
+  physarum_entangler: {
+    hostIce: true,
+    when: { encounter: hostedIce },
+    on: {
+      encounter: function* (g, p, t) {
+        const n = g.run!.subs.length
+        if (
+          t &&
+          !g.subtype(t, 'barrier') &&
+          money(g, p) >= n &&
+          (yield* g.yes('runner', 'Pay ' + n + ' to bypass?', p))
+        ) {
+          yield* pay(g, p, n)
+          g.run!.flags.bypass = 1
+        }
+      },
+      purge: function* (g, p) {
+        yield* g.trash(p)
+      },
+    },
+  },
+  coalescence: {
+    smartStop: runnerTiming.emergencyCredits,
+
+    install: set(2),
+    abilities: paid(
+      'Spend 1 power counter to gain 2 credits',
+      function* (g, p) {
+        p.counters.power--
+        g.gain('runner', 2)
+      },
+      (g, p) => own(g) && p.counters.power > 0,
+    ),
+  },
+  lobisomem: {
+    pumpTarget: (g, p, ice) =>
+      g.subtype(ice, 'code gate') || (g.subtype(ice, 'barrier') && p.counters.power > 0),
+
+    ...breaker('code gate', 1, 1, 1, 2),
+    install: function* (g, p) {
+      counter(p, 'power', 1)
+    },
+    ...full(
+      when(
+        (g) => !!g.run?.ice && g.subtype(g.run.ice, 'code gate'),
+        function* (g, p) {
+          counter(p, 'power', 1)
+        },
+      ),
+    ),
+    abilities: customBreak(
+      'barrier',
+      999,
+      (g, p) => p.counters.power > 0,
+      '1 power counter',
+      function* (g, p) {
+        counter(p, 'power', -1)
+      },
+      true,
+    ),
+  },
+  muse: {
+    install: function* (g, p) {
+      const i = yield* g.choose(
+        'runner',
+        'Where should Muse search?',
+        [
+          { value: 'deck', label: 'Stack' },
+          { value: 'discard', label: 'Heap' },
+          { value: 'hand', label: 'Grip' },
+        ],
+        p,
+      )
+      const source = [g.runner.deck, g.runner.discard, g.runner.hand][i]
+      const q = yield* g.pick(
+        'runner',
+        'Choose a non-daemon program',
+        source.filter(
+          (t) => program(t) && !is(t, 'daemon') && g.canInstall(is(t, 'trojan') ? t : { ...t, host: p }),
+        ),
+        i === 0,
+        p,
+        { installDiscount: 0 },
+      )
+      if (i === 0) g.shuffle('runner')
+      if (q) {
+        if (!is(q, 'trojan')) q.host = p
+        yield* g.install(q)
+        if (q.zone !== 'installed') q.host = undefined
+      }
+    },
+  },
+  pressure_spike: {
+    ...breaker('barrier', 1, 1, 2, 3),
+    abilities: (g, p, side, phase) =>
+      side === 'runner' &&
+      (phase === 'encounter-ice' || phase === 'outside-pump') &&
+      g.run &&
+      !g.run.flags[p.uid] &&
+      g.money(side, 'ability', p) >= 2 &&
+      threat(g) >= 4
+        ? [
+            {
+              kind: 'ability',
+              card: p.uid,
+              label: 'Pay 2 credits for +9 strength',
+              dynamic: 'pump',
+              [choiceValue]: 'threat-pump',
+              exec: function* () {
+                const run = g.run!
+                run.flags[p.uid] = 1
+                yield* g.fund(side, 2, 'ability', p)
+                g.boost(p, 9)
+              },
+            },
+          ]
+        : [],
+  },
+}

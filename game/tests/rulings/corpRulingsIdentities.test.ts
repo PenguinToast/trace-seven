@@ -20,7 +20,7 @@ import {
 } from './corpRulingsHelpers.ts'
 import { registry } from '../../registry.ts'
 import type { Decision } from '../../engine/api.ts'
-import { mark, sabotage } from '../../engine/cards/events.ts'
+import { mark, sabotage } from '../../engine/cards/shared/events.ts'
 import { validate, cards, decks } from '../../catalog.ts'
 const ob = 'ob_superheavy_logistics_extract_export_excel'
 test('NRDB 374 512 513 · Jinteki and Lat check hand and Archives after the discard step', () => {

@@ -111,6 +111,14 @@ export type Definition = {
   smartStop?: (ctx: SmartContext) => boolean
   onSmartPass?: (ctx: SmartContext) => void
   usesAdvancementsAtTurnStart?: boolean
+  readsStackAtTurnStart?: (g: Game, source: Piece) => boolean
+  // Smart can combine independent reductions to reach a trash or derez
+  // threshold. Stealth credits can only be spent once across all copies.
+  iceRemoval?: (g: Game, source: Piece, ice: Piece) => {
+    threshold?: number
+    reduction?: number
+    stealthReduction?: number
+  }
   // Does this breaker have an interface available against this ice?
   pumpTarget?: (g: Game, source: Piece, ice: Piece) => boolean
   // Other reasons to highlight a boost in an already open private menu.

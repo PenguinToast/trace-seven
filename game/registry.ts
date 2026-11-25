@@ -1,17 +1,28 @@
-import { assets } from './engine/cards/assets.ts'
-import { characters } from './engine/cards/characters.ts'
-import { gateway } from './engine/cards/gateway.ts'
-import { resources } from './engine/cards/resources.ts'
-import { events } from './engine/cards/events.ts'
-import { ice } from './engine/cards/ice.ts'
-import { rig } from './engine/cards/rig.ts'
-import { extras } from './engine/cards/extras.ts'
-import { registry } from './engine/api.ts'
-export { registry }
-for (const pack of [gateway, assets, characters, events, resources, ice, rig, extras]) {
-  for (const [id, program] of Object.entries(pack)) {
-    if (Object.hasOwn(registry, id)) throw Error('Duplicate card definition: ' + id)
-    registry[id] = program
+import { cards } from './catalog.ts'
+import { registry, type Definition } from './engine/api.ts'
+import { ashes } from './engine/cards/ashes/index.ts'
+import { borealis } from './engine/cards/borealis/index.ts'
+import { elevation } from './engine/cards/elevation/index.ts'
+import { liberation } from './engine/cards/liberation/index.ts'
+import { system_gateway } from './engine/cards/system_gateway/index.ts'
+import { vantage_point } from './engine/cards/vantage_point/index.ts'
+
+type Cycle = { sets: string[]; byType: Record<string, Record<string, Definition>> }
+const cycles: Cycle[] = [ashes, system_gateway, borealis, liberation, elevation, vantage_point]
+const claimed = new Set<string>()
+for (const { sets, byType } of cycles) {
+  for (const set of sets) {
+    if (claimed.has(set)) throw Error('Duplicate card set: ' + set)
+    claimed.add(set)
+  }
+  for (const [type, definitions] of Object.entries(byType)) {
+    for (const [id, definition] of Object.entries(definitions)) {
+      if (Object.hasOwn(registry, id)) throw Error('Duplicate card definition: ' + id)
+      if (cards[id]?.type !== type || !sets.includes(cards[id].set))
+        throw Error('Card is in the wrong cycle or type: ' + id)
+      registry[id] = definition
+    }
   }
 }
+export { registry }
 export const supported = new Set(Object.keys(registry))

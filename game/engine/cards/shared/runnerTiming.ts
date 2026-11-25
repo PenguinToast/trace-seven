@@ -15,25 +15,16 @@ export function encounterEffect(g: Game, ice: Piece | undefined) {
 function canRemoveIce(g: Game, ice: Piece) {
   let target = -1,
     reduction = 0,
-    stealth = 0
+    stealthReduction = 0
   for (const p of g.rig) {
     if (p.marks.muted) continue
-    switch (p.id) {
-      case 'baklan_bochkin':
-        target = Math.max(target, p.counters.power || 0)
-        break
-      case 'arruaceiras_crew':
-        if (g.money('runner') >= 2 && !g.mod('cannotTrash', ice)) target = Math.max(target, 0)
-        if (p.marks.used !== g.serial) reduction += 2
-        break
-      case 'leech':
-        reduction += p.counters.virus || 0
-        break
-      case 'corsair':
-        if (g.subtype(ice, 'barrier')) stealth = Math.max(stealth, g.money('runner', 'stealth', p))
-    }
+    const effect = registry[p.id].iceRemoval?.(g, p, ice)
+    if (!effect) continue
+    target = Math.max(target, effect.threshold ?? -1)
+    reduction += effect.reduction ?? 0
+    stealthReduction = Math.max(stealthReduction, effect.stealthReduction ?? 0)
   }
-  return target >= 0 && g.strength(ice) <= target + reduction + 3 * stealth
+  return target >= 0 && g.strength(ice) <= target + reduction + stealthReduction
 }
 
 export function canAffectIce({ game: g }: SmartContext): boolean {
@@ -125,10 +116,10 @@ export function passTagRemoval({ game: g }: SmartContext) {
 }
 
 export function beforeStackDraw({ game: g, window }: SmartContext): boolean {
+  const identity = g.runner.identity
   return (
     window === 'start-window' &&
     g.active === 'runner' &&
-    ((g.runner.identity.id === 'hoshiko_shiro_untold_protagonist' && !!g.runner.identity.marks.face) ||
-      g.runner.identity.id === 'muslihat_multifarious_marketeer')
+    !!registry[identity.id].readsStackAtTurnStart?.(g, identity)
   )
 }

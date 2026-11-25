@@ -1,0 +1,174 @@
+import type { Definition } from '../../api.ts'
+import {
+  C,
+  R,
+  ability,
+  adv,
+  atStart,
+  gain,
+  ice,
+  install,
+  mayDraw,
+  once,
+  own,
+  paidTrap,
+  plus,
+  runnerTrash,
+} from '../shared/assets.ts'
+
+export const assetCards: Record<string, Definition> = {
+  calvin_b4l3y: {
+    abilities: ability(
+      'Draw 2',
+      1,
+      function* (g) {
+        yield* g.draw(C, 2)
+      },
+      once,
+    ),
+    trash: runnerTrash(function* (g, p) {
+      if (yield* g.yes(C, 'Draw 2 cards?', p)) yield* g.draw(C, 2)
+    }),
+  },
+  nanoetching_matrix: {
+    abilities: ability('Gain 2 credits', 1, gain(2), once),
+    trash: runnerTrash(function* (g, p) {
+      if (yield* g.yes(C, 'Gain 2 credits?', p)) g.gain(C, 2)
+    }),
+  },
+  public_health_portal: atStart(function* (g) {
+    g.revealCards(C, g.corp.deck.slice(0, 1))
+    g.gain(C, 2)
+  }),
+  storgotic_resonator: {
+    oncePerTrash: true,
+    when: {
+      trash: (g, p, t) =>
+        p.marks.trigger !== g.serial &&
+        !g.runner.identity.card.faction.startsWith('neutral') &&
+        t?.card.faction === g.runner.identity.card.faction &&
+        !!t.marks.byCorp,
+    },
+    on: {
+      trash: function* (g, p) {
+        p.marks.trigger = g.serial
+        plus(p)
+      },
+    },
+    abilities: ability(
+      'Spend 1 power · 1 net damage',
+      1,
+      function* (g, p) {
+        plus(p, 'power', -1)
+        yield* g.damage(1, 'net', p)
+      },
+      (g, p) => p.counters.power > 0,
+    ),
+  },
+  daily_quest: {
+    canRez: (g) => own(g) && !!g.flags.actionPhase,
+    when: {
+      success: (g, p) => g.run!.server === p.server,
+      turnStart: (g, p) => own(g) && !g.flags['lastSuccess:' + p.server],
+    },
+    on: {
+      success: function* (g) {
+        g.gain(R, 2)
+      },
+      turnStart: gain(3),
+    },
+  },
+  tiered_subscription: { when: { runStart: (g) => g.flags.runs === 1 }, on: { runStart: gain(1) } },
+  roughneck_repair_squad: {
+    abilities: ability('Gain 6 and remove bad publicity', 3, function* (g, p) {
+      g.gain(C, 6)
+      if (g.corp.badPub && (yield* g.yes(C, 'Remove 1 bad publicity?', p))) g.corp.badPub--
+    }),
+  },
+  csr_campaign: atStart(mayDraw),
+  bass_ch1r180g4: {
+    abilities: ability('Trash · gain 2 clicks', 1, function* (g, p) {
+      yield* g.trash(p)
+      g.corp.clicks += 2
+    }),
+  },
+  cerebral_overwriter: {
+    advanceable: true,
+    access: function* (g, p) {
+      if (p.zone === 'installed')
+        yield* paidTrap(3, function* (g, p) {
+          yield* g.damage(adv(p), 'core', p)
+        })(g, p)
+    },
+  },
+  vaporframe_fabricator: {
+    abilities: ability(
+      'Install from HQ ignoring costs',
+      1,
+      function* (g, p) {
+        yield* install(g, p, Infinity, false, false)
+      },
+      (g, p) => once(g, p) && g.corp.hand.some((t) => g.canInstall(t, Infinity)),
+    ),
+    trash: runnerTrash(function* (g, p) {
+      const t = yield* g.pick(
+        C,
+        'Install from HQ ignoring costs?',
+        g.corp.hand.filter((t) => g.canInstall(t, Infinity)),
+        true,
+        p,
+        { installDiscount: Infinity },
+      )
+      if (!t) return
+      const locations = g.destinations(t).filter((s) => t.card.type === 'ice' || s.id !== p.server)
+      if (locations.length)
+        yield* g.install(t, yield* g.installDestination(t, 'Choose a server', locations, Infinity), Infinity)
+    }),
+  },
+  prana_condenser: {
+    when: { beforeDamage: (g) => g.flags['damage:net'] > 0 },
+    on: {
+      beforeDamage: function* (g, p) {
+        if (
+          g.flags['damage:net'] > 0 &&
+          (yield* g.yes(C, 'Prevent 1 net damage for 3 credits and a power counter?', p))
+        ) {
+          g.flags['damage:net']--
+          plus(p)
+          g.gain(C, 3)
+        }
+      },
+    },
+    abilities: ability('Trash · deal net damage equal to power', 2, function* (g, p) {
+      const n = p.counters.power || 0
+      yield* g.trash(p)
+      yield* g.damage(n, 'net', p)
+    }),
+  },
+  wall_to_wall: atStart(function* (g, p) {
+    const count = g.activeCards(C).some((t) => t.card.type === 'asset' && t !== p) ? 1 : 3
+    const modes = [
+      { value: 'draw', label: 'Draw 1' },
+      { value: 'gain', label: 'Gain 1 credit' },
+      ...(ice(g).length ? [{ value: 'advance', label: 'Advance ice' }] : []),
+      { value: 'return', label: 'Return to HQ' },
+    ]
+    for (let i = 0; i < count; i++) {
+      const k = yield* g.choose(
+        C,
+        'Choose an effect',
+        count === 1 ? modes : [...modes, { value: 'done', label: 'Done' }],
+        p,
+      )
+      const mode = modes.splice(k, 1)[0]
+      if (!mode) break
+      if (mode.value === 'draw') yield* g.draw(C, 1)
+      if (mode.value === 'gain') g.gain(C, 1)
+      if (mode.value === 'advance') {
+        const q = yield* g.pick(C, 'Place an advancement on ice', ice(g), false, p)
+        if (q) plus(q, 'advancement')
+      }
+      if (mode.value === 'return') g.move(p, 'hand')
+    }
+  }),
+}
