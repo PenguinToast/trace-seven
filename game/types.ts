@@ -55,6 +55,23 @@ export type Player = {
   other: Face[]
 }
 export type Server = { marked?: boolean; id: string; label: string; ice: Face[]; root: Face[] }
+// Indices always refer to the complete list on this ice, including broken rows.
+export type BreakPlan = { ice: string; subs: number[] }
+export type BreakQuote = {
+  ice: string
+  eligible: number[]
+  native?: number[]
+  nativeLimit?: number
+  max: number
+  boost: number
+  price: number
+  per: number
+  clicks?: number
+  // A specialty ability authorizes just one activation. Its cost can
+  // include counters, trashing a card, or credits per selected row.
+  otherCost?: string
+  exact?: number
+}
 export type Action = {
   key: string
   kind: string
@@ -64,6 +81,8 @@ export type Action = {
   target?: string
   dynamic?: string
   secondary?: boolean
+  breakQuote?: BreakQuote
+  subIndex?: number
   replaces?: string[]
   installCost?: number
   // An effect can fix the destination while the player chooses a card.

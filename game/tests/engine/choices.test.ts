@@ -54,10 +54,12 @@ test('Brân’s identical end-the-run subroutines keep their identities after an
     const ids = identities(d)
     if (!selected) {
       assert.equal(d.options[1].label, d.options[2].label)
+      assert.deepEqual(d.options.map((a) => a.subIndex), [0, 1, 2])
       selected = ids[2]
       return 0
     }
     assert.equal(ids.indexOf(selected), 1)
+    assert.equal(d.options[1].subIndex, 2)
     return ids.indexOf(selected)
   })
   assert.deepEqual(r.subs.map((s) => s.broken), [true, false, true])

@@ -1,9 +1,11 @@
+import type { BreakPlan } from '../types.ts'
+
 // Server-private. A step includes every automatic timing decision between
 // one player input and the next prompt. Never include this in a seat's view.
 type Point = [site: string, taken: boolean]
 export type ReplayInput = (
-  | { choice: string; trashInstalled?: string[]; trashIce?: string[] } // trashIce is read-only legacy input
-  | { control: string; trashInstalled?: never; trashIce?: never }
+  | { choice: string; trashInstalled?: string[]; trashIce?: string[]; breakPlan?: BreakPlan } // trashIce is read-only legacy input
+  | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never }
 ) & { route: Point[] }
 
 /** While restoring, advance only through the recorded decisions. A different

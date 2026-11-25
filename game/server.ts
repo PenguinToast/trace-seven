@@ -4,6 +4,7 @@ import { WebSocket } from 'ws'
 import pg from 'pg'
 import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
+import { InvalidBreak } from './engine/breakers.ts'
 import type { Side } from './types.ts'
 import { formats, validate } from './catalog.ts'
 import { sides, rival, levels, difficulty, campaignId } from './protocol.ts'
@@ -344,10 +345,22 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
           'Invalid selection of installed cards',
         )
       }
+      // A peer still running the previous release must reject this request
+      // instead of playing an ordinary boost with the plan silently ignored.
+      const selective = p.key.startsWith('break/')
+      const key = selective ? p.key.slice(6) : p.key
+      if (selective || p.breakPlan !== undefined) {
+        check(
+          selective && s === 'runner' && key !== 'undo' && key !== 'free-play' &&
+            identifier(p.breakPlan?.ice) && Array.isArray(p.breakPlan.subs) &&
+            p.breakPlan.subs.every(Number.isSafeInteger),
+          'Invalid selection of subroutines',
+        )
+      }
       if (p.key === 'free-play' && m.lesson && !m.room) {
         m.unguided = true
         await store.save(m)
-      } else await store.move(m, s, p.key, p.trashInstalled)
+      } else await store.move(m, s, key, p.trashInstalled, p.breakPlan)
     }
     if (p.op === 'rewind') await store.requestRewind(m, s, p.to)
     if (p.op === 'answer') await store.answerRewind(m, s, p.proposal, p.agree)
@@ -477,7 +490,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       ws.close(1008, 'Invalid request')
       return
     }
-    const invalid = e instanceof Invalid || e instanceof InvalidInstall
+    const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak
     if (!invalid) report(e)
     send(ws, {
       id: requestId,

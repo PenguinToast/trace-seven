@@ -1,3 +1,4 @@
+import { Subroutines } from './Subroutines.tsx'
 import { board, isCardPick } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
@@ -61,7 +62,19 @@ export function DecisionPanel({ match, controls }: Props) {
     : more
     ? [...menu.primary, ...menu.extra]
     : menu.primary
-  const list = !chosen && picks?.automatic ? availableList.filter(a => !isCardPick(a)) : availableList
+  const { breaks } = controls.board
+  const manual = !guide && !chosen && encountered?.subs
+    ? availableList.filter(a => a.subIndex !== undefined && encountered.subs![a.subIndex])
+    : []
+  const picker = encountered?.subs && (manual.length || (encountered.subs.length > 1 && breaks.offers.length))
+    ? encountered : undefined
+  const inlineHeader = picker && !focus && !manual.length && !v.prompt
+  const selecting = !!picker && !!breaks.picked.length
+  const disabled = !!waiting || busy || !!snap.rewind
+  const list = selecting ? [] : availableList.filter(a =>
+    !(picker && !chosen && a.breakQuote && a.kind === 'runner-ability' && a.key !== advice?.action.key) &&
+    !manual.includes(a) && !(picks?.automatic && !chosen && isCardPick(a)),
+  )
   const notes = choiceLabels(v, list)
   const fires = (a: Action) =>
     !!liveSubs &&
@@ -113,7 +126,7 @@ export function DecisionPanel({ match, controls }: Props) {
       onBlur={() => pointTo()}
       onPointerEnter={() => pointTo(a)}
       onPointerLeave={() => pointTo()}
-      onClick={() => pressed(a.key)}
+      onClick={(e) => { if (e.detail < 2 || !fires(a)) pressed(a.key) }}
     >
       {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
       {text(
@@ -175,6 +188,11 @@ export function DecisionPanel({ match, controls }: Props) {
                 ? 'Your turn'
                 : 'Your decision'}
             </small>
+          )}
+          {inlineHeader && (
+            <div className="inlineIce"><strong>{title(picker)}</strong>
+              <small>{picker.iceTypes?.join(' · ') || 'Ice'} · Strength {picker.strength}</small>
+            </div>
           )}
           {basicTurn && (
             <strong className="clickCount">
@@ -244,7 +262,7 @@ export function DecisionPanel({ match, controls }: Props) {
               {encountered.iceTypes?.join(' · ') || 'Ice'} · Strength {encountered.strength}
             </small>
           )}
-          {!chosen &&
+          {!picker && !chosen &&
             encountered?.subs?.map((sub, i) => (
               <div key={i} className={sub.broken ? 'broken' : sub.fired ? 'resolvedSub' : 'sub'}>
                 {sub.broken ? '× ' : sub.fired ? '✓ ' : '↳ '}
@@ -257,12 +275,13 @@ export function DecisionPanel({ match, controls }: Props) {
             </p>
           )}
         </div>
+        {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
         {v.pickProgress && !chosen && (
           <small role="status">{v.pickProgress.picked.length} / {v.pickProgress.limit} chosen</small>
         )}
         <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
-        {pointer && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {pointer && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             {pointer}
           </p>
@@ -283,7 +302,7 @@ export function DecisionPanel({ match, controls }: Props) {
             <b>{text(advice.action.label)}</b> {advice.reason}
           </div>
         )}
-        <fieldset className="commands" disabled={!!waiting || busy || !!snap.rewind}>
+        <fieldset className="commands" disabled={disabled}>
           {!chosen && picks && (picks.automatic || picks.items.length > 4) && (
             <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
               {picks.automatic ? 'Choose a card' : 'View eligible cards'} · {picks.items.length}
@@ -305,7 +324,7 @@ export function DecisionPanel({ match, controls }: Props) {
               btn(a)
             ),
           )}
-          {!guide && !!menu.extra.length && (
+          {!guide && !selecting && !!menu.extra.length && (
             <button aria-expanded={more} onClick={() => setMore(!more)}>
               {more ? 'Fewer options' : 'More options'}
             </button>

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react'
+import { breakPrice } from './Subroutines.tsx'
 import { clickAbility, isCardPick } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
@@ -54,17 +55,23 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
       ['rez', 'score', 'advance'].includes(only.kind))
       ? only
       : undefined
-  const breaks = quick ? plays.filter((a) => a.dynamic === 'auto-pump-and-break') : []
+  const count = controls.breaks.picked.length
+  const matching = count ? controls.breaks.sources.filter(a => a.card === f.uid) : []
+  const partial = quick && !zone && matching.length === 1 ? matching[0] : undefined
+  const breaks = quick && !count ? plays.filter((a) => a.dynamic === 'auto-pump-and-break') : []
   const breakAll = breaks.length === 1 ? breaks[0] : undefined
   const direct =
     actionable && v.phase !== 'access' && chosen?.uid !== f.uid
-      ? dest || selectable || scoreAbility || breakAll || (activation ? only : quick ? instant : undefined)
+      ? dest || selectable || scoreAbility || partial || breakAll || (activation ? only : quick ? instant : undefined)
       : undefined
   const canDrag = i !== undefined && plays.some((a) => a.kind === 'play')
   const chip = selectable
     ? install?.label ?? (v.prompt === 'Choose the next card to access' ? 'Access' : selectable.installCost != null ? 'Install ' + selectable.installCost + '₡' : 'Select')
+    : partial
+    ? 'Break ' + count + ' · ' + breakPrice(partial.breakQuote, count)
+    : matching.length ? 'Break ' + count + ' ↗'
     : breakAll
-    ? 'Break · ' + breakAll.label.split(' · ').at(-1)!.replace(' cr', '₡')
+    ? 'Break all · ' + breakAll.label.split(' · ').at(-1)!.replace(' cr', '₡')
     : activation
     ? '◆ ' + activation
     : instant && quick
@@ -98,7 +105,9 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
     ? (direct.clickCost ? direct.clickCost + ' clicks. ' : '') + 'Shift-click to inspect'
     : plays.length ? 'Show card actions' : undefined
   const scoreHint = scored && direct ? (selectable ? 'Select' : direct.label) + ' · Shift-click to inspect' : undefined
-  const actionHint = destinationHint ?? (direct && install?.hint) ?? scoreHint
+  const breakHint = partial ? title(f) + ' · ' + chip + ' · Selected subroutines only'
+    : breakAll && !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1) ? 'Break all · Select individual subroutines in the encounter panel' : undefined
+  const actionHint = destinationHint ?? (direct && install?.hint) ?? scoreHint ?? breakHint
   return (
     <span
       className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')}
@@ -117,7 +126,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         title={actionHint || activationLabel}
         aria-haspopup={direct && install?.dialog ? 'dialog' : undefined}
         aria-label={
-          activationLabel ||
+          (partial && breakHint) || activationLabel ||
           (direct ? (dest || breakAll || scored ? title(f) + ' · ' + direct.label : direct.label) : title(f))
         }
         aria-description={[...stats.map(s => s.description), destinationHint || install?.hint, hint].filter(Boolean).join('. ') || undefined}
@@ -142,8 +151,10 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         onClick={(e) => {
           e.stopPropagation()
           if (e.detail > 1) return
-          if (direct && !e.shiftKey && !e.ctrlKey) pressed(direct.key)
-          else if (zone && (e.shiftKey || e.ctrlKey || (!fromPile && !plays.length && !f.hosted?.length)))
+          if (direct && !e.shiftKey && !e.ctrlKey) {
+            if (direct === partial) controls.breakSelected(direct)
+            else pressed(direct.key)
+          } else if (zone && (e.shiftKey || e.ctrlKey || (!fromPile && !plays.length && !f.hosted?.length)))
             inspect({ ...zone, detail: f })
           else if (chosen?.uid === f.uid) cancel()
           else select(f)
@@ -164,7 +175,8 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         {fromPile && <span className="pileTitle">{title(f)}</span>}
         {scoreRow && <strong className="scoreName">{title(f)}</strong>}
         {chip && actionable && !dest && chosen?.uid !== f.uid && (
-          <span className={activation || only?.clickCost || selectable?.installCost != null ? 'cardChip activation' : 'cardChip'}>
+          <span data-trash={partial && breakPrice(partial.breakQuote, count) === 'Trash' || undefined}
+            className={activation || breakAll || partial || only?.clickCost || selectable?.installCost != null ? 'cardChip activation' : 'cardChip'}>
             {only?.clickCost && only.clickCost > 1 ? only.clickCost + '◆ ' : ''}{chip}
           </span>
         )}

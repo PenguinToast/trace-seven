@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
 import { board, canKeepAll, cardChoices, isCardPick } from './board.ts'
-import type { Action, Face, Side } from '../../types.ts'
+import { useBreakSelection } from './Subroutines.tsx'
+import type { Action, BreakPlan, Face, Side } from '../../types.ts'
 import { sides, type Snapshot, retiredChapter } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import { recommend } from '../../ai.ts'
@@ -20,7 +21,7 @@ export type TableProps = {
   chapter?: Chapter
   opponent?: string
   waiting?: boolean
-  command?: (key: string, trashInstalled?: string[]) => Promise<unknown>
+  command?: (key: string, trashInstalled?: string[], breakPlan?: BreakPlan) => Promise<unknown>
   retry: () => void
   review?: ReactNode
   result: ReactNode
@@ -66,7 +67,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
   const taught = instruction ? actions[0] : undefined
+  const breaks = useBreakSelection(instruction ? [] : actions, chosen)
   const cancel = () => {
+    breaks.clear()
     setChosen(undefined)
     setMore(false)
     setAdvice(undefined)
@@ -87,7 +90,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (!command || busy || waiting || snap.rewind || !action.serverInstall || !actions.includes(action)) return
     setReplace(action)
   }
-  const pressed = (key: string, confirmed = false, trashInstalled?: string[]) => {
+  const pressed = (key: string, confirmed = false, trashInstalled?: string[], breakPlan?: BreakPlan) => {
     if (!command || busy || waiting || snap.rewind) return
     const a = actions.find((a) => a.key === key)
     if (a?.serverInstall && trashInstalled === undefined) {
@@ -106,11 +109,16 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     cancel()
     inspect(undefined)
     if (popup !== 'timing') open('')
-    command(key, trashInstalled).finally(() => setBusy(false))
+    command(key, trashInstalled, breakPlan).finally(() => setBusy(false))
+  }
+  const breakSelected = (source: Action) => {
+    const offer = breaks.sources.find(a => a === source)
+    if (offer) pressed(offer.key, false, undefined, { ice: offer.breakQuote.ice, subs: breaks.picked })
   }
   const select = (f: Face) => {
     inspect(undefined)
     cancel()
+    if (breaks.sources.some(a => a.card === f.uid)) breaks.pick(breaks.picked)
     setChosen(f)
   }
   const onMove = v.decision === side
@@ -163,7 +171,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       keyboardMove.current = true
       if (e.key === 'l' && !covered && !(e.target instanceof HTMLSelectElement)) open('log')
       if (e.key === 'Escape') {
-        if (chosen || more || advice) back()
+        if (breaks.picked.length) breaks.clear()
+        else if (chosen || more || advice) back()
         else if ((e.target as HTMLElement)?.closest('.serverrow'))
           document.querySelector<HTMLElement>('.task')?.focus()
       }
@@ -186,7 +195,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
         focusServer(sites[index < 0 ? 0 : (index + next + sites.length) % sites.length])
       }
       if (['ArrowUp', 'ArrowDown'].includes(e.key) && (e.target as HTMLElement)?.closest('.task')) {
-        const options = [...document.querySelectorAll<HTMLButtonElement>('.commands [data-action]:enabled')]
+        const options = [...document.querySelectorAll<HTMLButtonElement>('.breakPicker button:enabled, .commands [data-action]:enabled')]
         if (!options.length) return
         e.preventDefault()
         const index = options.indexOf(document.activeElement as HTMLButtonElement)
@@ -281,7 +290,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
 
   return {
     board: {
-      v, actions, menu, chosen, zone, quick, target, drag, highlight,
+      v, actions, menu, chosen, zone, quick, target, drag, highlight, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
       pressed, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setTarget, setDrag, setHighlight,
     },

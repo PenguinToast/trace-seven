@@ -78,6 +78,12 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
         to sentries. Raise the breaker's strength to match the ice before breaking its subroutines. Unbroken
         subroutines fire in order. Jack out between encounters to retreat.
       </p>
+      <p>
+        To leave some subroutines unbroken, select numbered rows in the encounter panel. Choose a breaker
+        at the displayed price, which includes any strength boosts. <b>Clear</b> or Escape cancels the
+        selection. With no selection, <b>Break all</b> on the breaker handles the whole ice. Use ⓘ to
+        activate abilities individually.
+      </p>
       <h3>Protect yourself</h3>
       <p>
         Programs take memory (MU). Damage trashes random cards from the Runner’s hand. More damage than cards

@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
 import { choiceValue, registry } from '../../api.ts'
+import { singleBreak } from '../../breakers.ts'
 
 export const is = (p: Piece | undefined, type: string) =>
   p?.card.type === type || !!p?.card.subtypes.includes(type)
@@ -295,11 +296,7 @@ export const customBreak =
       label: `Break ${!perSub && count > 1 ? 'up to ' : ''}${count} · ${
         perSub ? count + ' cr + ' : ''
       }${label}`,
-      exec: function* () {
-        if (perSub) yield* g.fund('runner', count, 'ability', p)
-        yield* pay(g, p)
-        yield* g.breakSubs(p, count)
-      },
+      ...singleBreak(g, p, count, label.replace(/ cr$/, '₡'), pay, perSub),
     }))
   }
 

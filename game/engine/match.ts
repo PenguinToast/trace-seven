@@ -9,7 +9,7 @@ import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
-import type { Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { BreakPlan, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   Piece,
@@ -24,7 +24,7 @@ import type {
 } from './api.ts'
 import { boardView, hqVisible, isVisible } from './projection.ts'
 import { def, sub, title, action } from './pieces.ts'
-import { breakers, outsidePumps, rankPumps } from './breakers.ts'
+import { InvalidBreak, breakers, outsidePumps, plannedBreak, rankPumps } from './breakers.ts'
 import { responseKey, recordRunPass, shouldPause } from './priority.ts'
 import { semanticIds } from './choices.ts'
 import { TimingRoute, wireOrder, type ReplayInput } from './replay.ts'
@@ -78,6 +78,7 @@ export class Match implements Game {
   private policies: Record<Side, Policies> = { corp: {}, runner: {} }
   private holds = { corp: false, runner: false }
   private declinedDuringBreak?: Set<string>
+  private selectedBreak?: () => Flow
   private responsePass = ''
   private windowDepth = 0
   private installing = new Set<Site>()
@@ -1754,11 +1755,14 @@ export class Match implements Game {
         if (phase === 'response' && side !== this.active)
           this.responsePass = o.kind === 'continue' ? responseKey(this, side, options.slice(0, -1)) : ''
         if (o.exec) {
-          if (o.dynamic === 'auto-pump-and-break') this.declinedDuringBreak = new Set()
+          const exec = this.selectedBreak ?? o.exec
+          const quick = !!this.selectedBreak || o.dynamic === 'auto-pump-and-break'
+          this.selectedBreak = undefined
+          if (quick) this.declinedDuringBreak = new Set()
           try {
-            yield* this.controlled(side, o.exec)
+            yield* this.controlled(side, exec)
           } finally {
-            if (o.dynamic === 'auto-pump-and-break') this.declinedDuringBreak = undefined
+            if (quick) this.declinedDuringBreak = undefined
           }
           if (o.id && this.run && cards[o.id]?.type === 'hardware') yield* this.emit('usedHardware')
           yield* this.resolveEndRun()
@@ -1940,7 +1944,7 @@ export class Match implements Game {
       .map((t) => t.split('\n')[0].trim())
     return subs.map((effect, i) => ({ label: labels[i] ?? 'Subroutine ' + (i + 1), effect }))
   }
-  private printedLeft(ice: Piece, source: Piece) {
+  printedLeft(ice: Piece, source: Piece) {
     const limit = def(ice).maxPrintedBreak?.(this, ice, source) ?? Infinity
     return limit === Infinity
       ? limit
@@ -1952,11 +1956,11 @@ export class Match implements Game {
     if (left === Infinity) return max
     return Math.min(max, left + this.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length)
   }
-  *breakSubs(p: Piece, n: number, all = false): Flow {
+  *breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow {
     if (this.flags['noBreak' + p.uid] || (!sub(p, 'icebreaker') && this.mod('nonBreaker', p))) return
     const r = this.run!,
       ice = r.ice!
-    const remaining = r.subs.filter((s) => !s.broken && !s.fired)
+    const remaining = (Array.isArray(auto) ? auto : r.subs).filter((s) => !s.broken && !s.fired)
     n = Math.min(n, remaining.length, this.breakLimit(ice, p))
     if (!n || (p.owner === 'runner' && this.mod('preventBreak', ice))) return
     let count = 0
@@ -1965,12 +1969,13 @@ export class Match implements Game {
         for (let j = remaining.length - 1; j >= 0; j--) if (remaining[j].native) remaining.splice(j, 1)
       }
       let i = 0
-      if (!all && (remaining.length > 1 || count > 0)) {
-        const options = remaining.map((s) => ({
-          value: 'sub/' + ice.uid + '/' + r.subs.indexOf(s), label: '↳ ' + s.label,
-        }))
-        if (count) options.push({ value: 'done', label: 'Done' })
-        i = yield* this.choose('runner', 'Break a subroutine · ' + title(ice), options, p)
+      if (!auto && (remaining.length > 1 || count > 0)) {
+        const options: Option[] = remaining.map((s) => {
+          const subIndex = r.subs.indexOf(s)
+          return { kind: 'choice', label: '↳ ' + s.label, subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
+        })
+        if (count) options.push({ kind: 'choice', label: 'Done', [choiceValue]: 'done' })
+        i = yield { side: 'runner', phase: 'choice', prompt: 'Break a subroutine · ' + title(ice), focus: p, options }
         if (i === remaining.length) break
       }
       const s = remaining.splice(i, 1)[0]
@@ -2566,11 +2571,13 @@ export class Match implements Game {
   }
   /** Persist this alongside the resulting frame. Simulations can use apply
    * directly to avoid constructing or retaining a replay transcript. */
-  record(side: Side, key: string, trashInstalled?: string[]): ReplayInput {
+  record(side: Side, key: string, trashInstalled?: string[], breakPlan?: BreakPlan): ReplayInput {
     const input = control(key) ? { control: key } : { choice: this.menu()[this.wireIndex(side, key)] }
     this.route = new TimingRoute()
     try {
-      this.apply(side, key, trashInstalled)
+      this.apply(side, key, trashInstalled, breakPlan)
+      if (input.choice !== undefined && breakPlan !== undefined)
+        return { choice: input.choice, breakPlan: { ice: breakPlan.ice, subs: breakPlan.subs.slice() }, route: this.route.points }
       if (input.choice !== undefined && trashInstalled !== undefined)
         return { choice: input.choice, trashInstalled: trashInstalled.slice(), route: this.route.points }
       return { ...input, route: this.route.points }
@@ -2599,14 +2606,16 @@ export class Match implements Game {
     }
     this.route = new TimingRoute(input.route)
     try {
-      this.apply(side, key, input.trashInstalled === undefined ? input.trashIce : input.trashInstalled)
+      this.apply(side, key, input.trashInstalled === undefined ? input.trashIce : input.trashInstalled, input.breakPlan)
       this.route.finish()
     } finally {
       this.route = undefined
     }
   }
-  apply(side: Side, key: string, trashInstalled?: string[]) {
+  apply(side: Side, key: string, trashInstalled?: string[], breakPlan?: BreakPlan) {
     if (this.winner) throw Error('Match finished')
+    if (breakPlan !== undefined && (trashInstalled !== undefined || control(key)))
+      throw new InvalidBreak('Invalid subroutine selection')
     if (trashInstalled !== undefined && control(key)) throw new InvalidInstall('Invalid install plan')
     if (key === 'concede') {
       this.winner = other(side)
@@ -2634,6 +2643,7 @@ export class Match implements Game {
       const i = this.order?.[wire] ?? wire
       const option = d.options[i]
       const barrier = this.disclosure
+      if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
       if (trashInstalled === undefined) this.next(i)
       else {
         this.installPlan = this.planServerInstall(option, trashInstalled)
@@ -2727,8 +2737,13 @@ export class Match implements Game {
             ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
             focus: d.focus ? face(d.focus, side === 'runner' && d.focus === this.reveal) : undefined,
             actions: d.options.map((option, i) => {
-              const { exec, [sourcePiece]: _source, [choiceValue]: _value, ...publicAction } =
+              const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...publicAction } =
                 this.order ? d.options[this.order[i]] : option
+              if (publicAction.breakQuote) {
+                const quote = publicAction.breakQuote
+                publicAction.breakQuote = { ...quote, eligible: quote.eligible.slice() }
+                if (quote.native) publicAction.breakQuote.native = quote.native.slice()
+              }
               if (publicAction.serverInstall) {
                 const quote = { ...publicAction.serverInstall }
                 if (quote.required) quote.required = quote.required.slice()

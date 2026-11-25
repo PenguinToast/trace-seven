@@ -67,6 +67,7 @@ export const choiceValue = Symbol('choiceValue')
 export type RuleChoice = string | { value: string | number; label: string }
 export type Option = Omit<Action, 'key'> & {
   exec?: () => Flow
+  breakSelected?: (subs: number[]) => Flow
   [sourcePiece]?: Piece
   [choiceValue]?: string | number
 }
@@ -202,6 +203,7 @@ export interface Game {
   servers: Site[]
   rig: Piece[]
   breakLimit(ice: Piece, source: Piece): number
+  printedLeft(ice: Piece, source: Piece): number
   removeTags(n: number, source?: Piece, purpose?: string): Flow
   badPublicity(n: number): Flow
   finish(side: Side, reason: string): never
@@ -267,7 +269,7 @@ export interface Game {
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow
   jackOut(): Flow
   endRun(): void
-  breakSubs(p: Piece, n: number, all?: boolean): Flow
+  breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow
   emit(event: string, target?: Piece): Flow
 }
 

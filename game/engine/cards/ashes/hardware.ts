@@ -1,5 +1,6 @@
 import type { Definition, Effect } from '../../api.ts'
-import { abilityMode, canBreak } from '../../api.ts'
+import { abilityMode } from '../../api.ts'
+import { toolBreak } from '../../breakers.ts'
 import {
   alone,
   at,
@@ -182,14 +183,13 @@ export const hardwareCards: Record<string, Definition> = {
         p.marks[q.uid] = 1
       }
     },
-    abilities: paid(
-      'Trash Boomerang to break up to 2 subroutines',
+    abilities: toolBreak(
+      'Trash Boomerang to break up to 2 subroutines', 2, 'Trash',
       function* (g, p) {
         yield* g.trash(p)
         ;(g.run!.deferred ??= []).push({ ...p, marks: { returnCopy: 1 } })
-        yield* g.breakSubs(p, 2)
       },
-      (g, p) => canBreak(g, p) && (!p.marks.chosen || !!p.marks[g.run!.ice!.uid]),
+      (g, p) => !p.marks.chosen || !!p.marks[g.run!.ice!.uid],
     ),
     when: { runEnd: (g, p) => !!g.run?.successful && !!p.marks.returnCopy },
     on: {
