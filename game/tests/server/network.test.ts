@@ -9,6 +9,18 @@ import { getChapter } from '../../story/index.ts'
 import { campaignId, retiredChapter, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
 
+// The Runner bot's mulligan also advances the revision. Wait for it
+// before sending another Corp move, even one legal out of turn.
+async function afterMulligan(watch: () => Promise<Snapshot>) {
+  for (let i = 0; i < 80; i++) {
+    const state = await watch()
+    assert.equal(state.botError, undefined)
+    if (state.view.decision === 'corp') return state
+    await new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  throw Error('Bot did not decide mulligan')
+}
+
 test('A waiting Standard table rechecks both decks without revealing private cards', async (t) => {
   const { peer, db } = await localServer(t)
   const corp = await peer('a'), runner = await peer('b')
@@ -220,6 +232,7 @@ test(
     assert.equal(saved.independent, true)
     assert.equal(saved.instruction, undefined)
     await move(a, 'keep')
+    await afterMulligan(() => watch(a))
     await move(a, 'concede')
     const tape = await a.send('replay', { match, perspective: 'corp' })
     assert.deepEqual(tape.views[0].mission, first.view.mission)
@@ -481,12 +494,7 @@ test(
       JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data).memory
     const deal = async () => {
       await move(a, 'keep')
-      for (let i = 0; i < 60; i++) {
-        const state = await watch(a)
-        if (state.view.decision === 'corp') return state
-        await new Promise((resolve) => setTimeout(resolve, 25))
-      }
-      throw Error('Bot did not decide mulligan')
+      return afterMulligan(() => watch(a))
     }
     const state = await deal(),
       before = await memory()
