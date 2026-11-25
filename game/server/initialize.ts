@@ -1,0 +1,100 @@
+import { createHash } from 'node:crypto'
+import type pg from 'pg'
+import { accountSchema, gameSchema } from './schema.ts'
+
+// These migrations are append-only. An online change must keep every runtime
+// supported by its predecessor working until the old writer has handed off.
+type Migration = { sql: string; minimumRuntime: number; online?: true }
+const migrations: Migration[] = [{ sql: gameSchema + accountSchema, minimumRuntime: 1 }]
+const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
+const tables = ['rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions']
+const permissions = ['SELECT', 'INSERT', 'UPDATE', 'DELETE']
+type Revision = { version: number; minimum_runtime: number; checksum: string }
+
+async function history(db: pg.Client): Promise<Revision[]> {
+  const exists = await db.query("SELECT to_regclass('netrunner_migrations') IS NOT NULL AS present")
+  if (!exists.rows[0].present) return []
+  const { rows } = await db.query<Revision>(
+    'SELECT version, minimum_runtime, checksum FROM netrunner_migrations ORDER BY version',
+  )
+  for (const [i, row] of rows.entries()) {
+    const migration = migrations[i]
+    if (row.version !== i + 1 || row.minimum_runtime < (rows[i - 1]?.minimum_runtime ?? 1))
+      throw Error('Invalid Netrunner schema migration history.')
+    if (migration && (row.checksum !== checksums[i] || row.minimum_runtime !== migration.minimumRuntime))
+      throw Error('Installed Netrunner migration differs from this release. Append a new migration instead.')
+  }
+  if ((rows.at(-1)?.minimum_runtime ?? 1) > migrations.length)
+    throw Error('The installed Netrunner schema requires a newer game release.')
+  return rows
+}
+
+async function runtimeGrants(db: pg.Client, role: string) {
+  const { rows } = await db.query(`
+    SELECT has_database_privilege($1::name, current_database(), 'CONNECT')
+       AND has_schema_privilege($1::name, current_schema(), 'USAGE')
+       AND has_table_privilege($1::name, 'netrunner_migrations', 'SELECT')
+       AND NOT EXISTS (
+         SELECT 1 FROM unnest($2::text[]) t CROSS JOIN unnest($3::text[]) p
+          WHERE NOT coalesce(has_table_privilege($1::name, to_regclass(t), p), false)
+       ) AS ready`, [role, tables, permissions])
+  return rows[0].ready === true
+}
+
+// Safe before writer handoff. The standby must be able to activate with its
+// own credentials before the incumbent gives up its live sockets and timers.
+export async function verifyRuntimeSchema(db: pg.Client) {
+  if ((await history(db)).length < migrations.length)
+    throw Error('Initialize the Netrunner schema before starting the standby.')
+  const { rows } = await db.query('SELECT current_user AS role')
+  if (!await runtimeGrants(db, rows[0].role))
+    throw Error('Netrunner runtime database grants are incomplete.')
+}
+
+export async function initializeDatabase(db: pg.Client, runtimeRole: string) {
+  await db.query('BEGIN')
+  try {
+    await db.query("SET LOCAL lock_timeout = '5s'")
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('netrunner-schema'), hashtext(current_schema()))")
+    const { rows } = await db.query(`
+      SELECT quote_ident(current_database()) AS database, quote_ident(current_schema()) AS schema,
+             quote_ident(rolname) AS role FROM pg_roles WHERE rolname = $1 AND rolcanlogin`, [runtimeRole])
+    if (!rows.length) throw Error('Create the game runtime login before initializing the database.')
+
+    const revisions = await history(db)
+    let previousMinimum = revisions.at(-1)?.minimum_runtime ?? 0
+    for (let i = revisions.length; i < migrations.length; i++) {
+      const version = i + 1
+      const migration = migrations[i]
+      if (migration.minimumRuntime < Math.max(1, previousMinimum) || migration.minimumRuntime > version)
+        throw Error('Invalid minimum compatible runtime for Netrunner migration ' + version)
+      if (migration.online && migration.minimumRuntime > previousMinimum)
+        throw Error('An online Netrunner migration cannot drop compatibility with a live writer.')
+      if (!migration.online) {
+        const result = await db.query("SELECT pg_try_advisory_xact_lock(hashtext('netrunner'), hashtext(current_schema())) AS acquired")
+        if (!result.rows[0].acquired) throw Error('Stop the active Netrunner writer before applying migration ' + version)
+      }
+      if (version === 1) await db.query(`CREATE TABLE netrunner_migrations (
+        version integer PRIMARY KEY CHECK (version > 0),
+        minimum_runtime integer NOT NULL CHECK (minimum_runtime BETWEEN 1 AND version),
+        checksum text NOT NULL
+      )`)
+      await db.query(migration.sql)
+      await db.query('INSERT INTO netrunner_migrations(version, minimum_runtime, checksum) VALUES ($1, $2, $3)',
+        [version, migration.minimumRuntime, checksums[i]])
+      previousMinimum = migration.minimumRuntime
+    }
+    if (!await runtimeGrants(db, runtimeRole)) {
+      const { database, schema, role } = rows[0]
+      await db.query(`GRANT CONNECT ON DATABASE ${database} TO ${role}`)
+      await db.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`)
+      await db.query(`GRANT SELECT ON netrunner_migrations TO ${role}`)
+      await db.query(`GRANT ${permissions.join(', ')} ON ${tables.join(', ')} TO ${role}`)
+      if (!await runtimeGrants(db, runtimeRole)) throw Error('Could not prepare Netrunner runtime grants.')
+    }
+    await db.query('COMMIT')
+  } catch (error) {
+    await db.query('ROLLBACK')
+    throw error
+  }
+}

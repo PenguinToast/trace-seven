@@ -76,6 +76,7 @@ jobs:
           docker run -d --name game-smoke --network game-tests \
             -e DATABASE_URL=postgresql://player@game-db/game \
             -e PUBLIC_ORIGIN=https://netrunner.home.penguintoast.net \
+            -e GAME_WRITER_SOCKET=/tmp/writer.sock \
             netrunner-integration:ci node --experimental-strip-types server.ts >/dev/null
           trap 'docker rm -fv game-smoke game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
           docker exec game-smoke node -e '
@@ -94,6 +95,10 @@ jobs:
               }
               throw Error("Public-mode game did not become healthy");
             })()'
+          # The next pod runs this as the schema owner while the game still serves.
+          docker run --rm --network game-tests \
+            -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
+            netrunner-integration:ci node --experimental-strip-types server/initDatabase.ts
 
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
