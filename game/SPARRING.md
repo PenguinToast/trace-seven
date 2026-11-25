@@ -18,6 +18,10 @@ All seven decks use System Gateway and Elevation and meet both [competitive ban 
 
 For a first pairing, try Zahya against Precision Design. You can see why protecting HQ matters even when the Corp has built a scoring remote. To practice reading a bluff, try Loup against Restoring Humanity. Check how many cards will remain in your grip **after** the ice. Net damage equal to your grip empties it. One more card of damage flatlines you.
 
+**Tāo against Reality Plus.** When you can, move costly ice off R&D and make two cheap Conduit runs in the same turn. The second breach can reach a fresh card even if the first showed you nothing worth taking. Budget a click and 2 credits per tag before you commit. Ending untagged protects your breakers from Retribution, though Public Trail can give you another tag on the Corp's turn.
+
+**Zahya against Built to Last.** If Pharos makes HQ expensive, a Red Team run on an open Archives can pay for your attack on the scoring remote. Once either player has 4 points, count your cards and credits *after* your final play. Even an untagged Runner can lose to Measured Response after a successful run. Four cards let you absorb the hit. Eight credits let you prevent it.
+
 ## What changed when the Runner played better?
 
 We replayed 1,500 fresh deals for each of 12 matchups with the same Architect Corp, rules, initial shuffles and decks from `652cc44`. Only the Runner policy changed. Later draws and random effects can diverge as the players make different decisions. Both bots see only their own seat's view.
@@ -29,11 +33,34 @@ We replayed 1,500 fresh deals for each of 12 matchups with the same Architect Co
 
 The old Runner left tags on the table with clicks and credits to spare. Now it clears tags before routine setup unless its deck benefits from them. It also presses cheap Conduit runs to reach fresh cards before a purge. Against Weyland, the Runner keeps four cards or eight credits when possible after a successful run at threat 4. It can decline the Manegarm toll when the upgrade is alone and out of reach. It infers Measured Response from the Corp faction or a public copy in Archives, so it can be cautious against a deck that lacks the card.
 
-Better defense alone left both Corps ahead. The largest gain for Criminal came when the Runner started valuing credits lost to ice more highly and using Red Team or Clean Getaway on open Archives to rebuild its bank. The middle column omits this Archives incentive and uses the original 0.26 weight per credit spent on a run. NBN flatlines fell from 137 to 57 and Weyland flatlines from 81 to 25. Corp wins on points also fell, by 61 and 120 games respectively.
+Even with better defense and Conduit play, both Corps were still ahead. The largest gain for Criminal came when the Runner started valuing credits lost to ice more highly and using Red Team or Clean Getaway on open Archives to rebuild its bank. The middle column omits this Archives incentive and uses the original 0.26 weight per credit spent on a run. NBN flatlines fell from 137 to 57 and Weyland flatlines from 81 to 25. Corp wins on points also fell, by 61 and 120 games respectively.
 
 Across all factions, Corp wins fell from 9,455 to 8,380 of 18,000 (52.5% to 46.6%). On 1,320 paired deals across 11 other teaching and constructed matchups, Runner wins rose from 599 to 731. Replaying the two original 1,000-deal samples below gave 48.2% NBN and 48.4% Weyland. These older deals helped identify mistakes and are excluded from the fresh comparison.
 
 The [paired counts](bench/runner-response.csv) include games that switched winners in each direction. Each interval uses the mean paired change in Runner wins (−1, 0 or +1 per deal) ± 1.96 standard errors. A single faction win rate near 50% in 1,500 games has about ±2.5 points of sampling uncertainty. Neither interval measures policy errors or human skill. There is no evidence here to strengthen Shaper or weaken either Corp.
+
+### Should the decks change?
+
+**Keep the seven lists.** Here are the Corp win rates with the revised Runner. Criminal's edge extends beyond Weyland. Against Jinteki and NBN it warrants particular attention in human games. Trade seats and compare games on points as well as flatlines.
+
+| Corp | Anarch | Criminal | Shaper |
+| --- | ---: | ---: | ---: |
+| Haas-Bioroid | 47.7% | 46.4% | 48.7% |
+| Jinteki | 45.9% | 43.0% | 44.8% |
+| NBN | 52.1% | 42.6% | 48.4% |
+| Weyland | 48.1% | 45.0% | 45.9% |
+
+Beyoken's 2018 [Hayley](https://netrunnerdb.com/en/decklist/bdae6ae9-29cc-4834-8e20-970a305aa48a/sparring-shaper) could find the right program with Self-modifying Code. [Leela](https://netrunnerdb.com/en/decklist/eb96f868-68d6-41d9-876f-60c429debf8d/sparring-crim) had Special Order for breakers and The Maker's Eye and Sneakdoor Beta for alternative lines of attack. Zahya already has three Mutual Favors. We tested trading some income for a third Sang Kancil, so a new player could find a decoder more often without a search. Both legal variants moved closer to parity in the first sample. Neither showed a clear benefit on fresh deals.
+
+| Criminal list | Corp wins, initial 6,000 deals | Corp wins, fresh 6,000 deals | Fresh change in Corp wins, percentage points |
+| --- | ---: | ---: | ---: |
+| Unchanged | 2,655 | 2,707 | — |
+| Replace one Side Hustle | 2,777 | 2,699 | −0.1 [−1.1, +0.8] |
+| Replace one Red Team | 2,796 | 2,745 | +0.6 [−0.5, +1.7] |
+
+These trials use the revised Architect on both sides. Each replacement changes one card in the sorted deck, keeping all other shuffled positions fixed before mulligans. Against Weyland alone, the original list gave the Corp 662 of 1,500 fresh wins, compared with 677 and 670 for the variants. Keeping both Red Teams preserves a useful way to learn when to switch servers.
+
+We also tried letting the Corp install one affordable piece of ice on Archives when Red Team was in play. Across the same 6,000 fresh deals with the original Zahya, this raised Corp wins by 0.8 points [−0.2, +1.7]. NBN gained 3.7 points, Weyland gained 1.1, Jinteki was nearly unchanged and HB lost 1.9. We left this exploratory policy out. The variation suggests that the Corp's ability to exploit a particular ice placement matters too.
 
 ### Reproduce the policy comparison
 
@@ -44,6 +71,8 @@ export BASELINE=/path/to/652cc44/game/ai.ts
 SPARRING=hard LEVEL=hard MODES="bb bn" OUTCOMES=1 node --experimental-strip-types policyEval.ts 1500 runner-response-01
 LEVEL=hard MODES="bb bn" node --experimental-strip-types policyEval.ts 120 response-transfer-01
 ```
+
+For the deck comparison, use `MODES=nn` and `RUNNER=spar-criminal` with the sparring command above. Run each list on both `runner-response-01` and `criminal-reserve-01`. Reproduce [the revised difficulty table](bench/runner-levels.txt) with `SPARRING=all node --experimental-strip-types selfplay.ts 48 runner-levels-01`.
 
 ## Initial sparring evaluation at `652cc44`
 
