@@ -13,6 +13,7 @@ import {
   install,
   mark,
   modes,
+  placePower,
   prog,
   reveal,
   run,
@@ -104,7 +105,7 @@ export const eventCards: Record<string, Definition> = {
     play: function* (g, p) {
       const q = yield* install(g, R, g.runner.hand.filter(hwProg), 3, false)
       if (q && q.counters.power > 0 && (yield* g.yes(R, 'Charge ' + q.card.title + '?', p)))
-        counter(q, 1, 'power')
+        yield* placePower(g, q)
     },
   },
   finality: {

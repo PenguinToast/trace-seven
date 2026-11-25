@@ -1,6 +1,6 @@
 import type { Definition, Effect } from '../../api.ts'
 import { abilityMode } from '../../api.ts'
-import { mark } from '../shared/events.ts'
+import { charge, mark } from '../shared/events.ts'
 import {
   alternatives,
   breaker,
@@ -22,24 +22,12 @@ import {
   first,
   hostedIce,
   ice,
-  increment,
   is as rigIs,
   program,
   runCredit,
   sabotage,
   set,
 } from '../shared/rig.ts'
-
-const holdCharge: Effect = function* (g, p) {
-  const t = yield* g.pick(
-    'runner',
-    'Charge an installed card',
-    g.rig.filter((q) => q.counters.power > 0),
-    true,
-    p,
-  )
-  if (t) yield* increment(g, t)
-}
 
 const hush: Effect = function* (g, p) {
   if (p.host) p.host.marks.suppressHost = (p.host.marks.suppressHost ?? 0) + 1
@@ -176,23 +164,14 @@ export const programCards: Record<string, Definition> = {
       },
       break: function* (g, p) {
         p.marks.used = 1
-        yield* holdCharge(g, p)
+        yield* charge(g, p)
       },
     },
   },
   nanuq: { ...breaker('all', 2, 2, 1, 1), removeOnUninstall: true, on: { score: expel, steal: expel } },
   orca: {
     ...breaker('sentry', 2, 999, 2, 3),
-    ...full(function* (g, p) {
-      const q = yield* g.pick(
-        'runner',
-        'Add a power counter',
-        g.rig.filter((t) => t.counters.power > 0),
-        true,
-        p,
-      )
-      if (q) counter(q, 'power', 1)
-    }, true),
+    ...full(charge, true),
   },
   k2cp_turbine: { mod: { strength: (g, p, t) => (rigIs(t, 'icebreaker') && !rigIs(t, 'ai') ? 2 : 0) } },
   world_tree: {

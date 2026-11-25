@@ -11,7 +11,7 @@ import {
   stamp,
   trigger,
 } from '../shared/characters.ts'
-import { sabotage } from '../shared/events.ts'
+import { charge, sabotage } from '../shared/events.ts'
 
 export const identityCards: Record<string, Definition> = {
   esa_afontov_eco_insurrectionist: first(
@@ -42,16 +42,7 @@ export const identityCards: Record<string, Definition> = {
   },
   captain_padma_isbister_intrepid_explorer: trigger(
     'runStart',
-    function* (g, p) {
-      const c = yield* g.pick(
-        R,
-        'Charge a card?',
-        g.rig.filter((t) => t.counters.power > 0),
-        true,
-        p,
-      )
-      if (c) increase(c)
-    },
+    charge,
     (g) => g.run!.server === 'rd' && g.flags['ran:rd'] === 1,
   ),
   pravdivost_consulting_political_solutions: trigger(

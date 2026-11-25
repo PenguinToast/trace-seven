@@ -235,3 +235,22 @@ test('CR 9.2.4e, 10.3.1 · Aniccam sees Bling’s lost event before Environmenta
   assert.ok(drew)
   assert.equal(testing.counters.power, prior + 1)
 })
+
+test('Padma and Into the Depths charge Environmental Testing in time to pay for Bellona on the same run', () => {
+  const g = fixture()
+  g.active = 'runner'
+  identity(g, 'captain_padma_isbister_intrepid_explorer')
+  const testing = install(g, 'environmental_testing')
+  install(g, 'cleaver')
+  install(g, 'unity')
+  assert.equal(testing.counters.power, 2)
+  live(g, 'palisade', 'rd')
+  const bellona = add(g, 'bellona', 'deck')
+  g.runner.credits = 2 // One for the event, one for Cleaver.
+  exercise(g.play(add(g, 'into_the_depths')), (d) =>
+    pick(d, 'R&D', testing, /^Fully break/, /^Approach/, /^Charge/, /^Steal Bellona/),
+  )
+  assert.equal(testing.zone, 'discard')
+  assert.ok(g.runner.scored.includes(bellona))
+  assert.equal(g.runner.credits, 4)
+})
