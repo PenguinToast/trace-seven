@@ -1,0 +1,199 @@
+/* Color reinforces a distinct silhouette for each kind of counter. */
+[data-stat] {
+  --accent: #d5dded;
+}
+[data-stat='power'] {
+  --accent: #c1a6ff;
+}
+[data-stat='virus'] {
+  --accent: #a3f77c;
+}
+[data-stat='credit'] {
+  --accent: #ffd36d;
+}
+[data-stat='advancement'] {
+  --accent: #ffa268;
+}
+[data-stat='agenda'] {
+  --accent: #65f4d9;
+}
+[data-stat='badPub'] {
+  --accent: #ff8094;
+}
+[data-stat='strength'] {
+  --accent: #94d4ff;
+}
+
+.tokens {
+  --unit: clamp(19px, calc(var(--h, 150px) * 0.19), 27px);
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+}
+.face .tokens {
+  position: absolute;
+  inset: auto -1px -1px;
+}
+.token,
+.tokenSummaryItem {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  border: 1px solid color-mix(in srgb, var(--accent) 80%, #142434);
+  background: linear-gradient(140deg, color-mix(in srgb, var(--accent) 24%, #0a1422), #0b1725 74%);
+  font-variant-numeric: tabular-nums;
+}
+.token {
+  flex: none;
+  gap: calc(var(--unit) * 0.08);
+  height: var(--unit);
+  padding: 0 calc(var(--unit) * 0.17);
+  border-radius: calc(var(--unit) * 0.24);
+  box-shadow:
+    0 1px 4px #020510ba,
+    inset 0 1px #fff2;
+  font: calc(var(--unit) * 0.79) / 1 cond;
+}
+.token svg,
+.tokenSummaryItem svg {
+  width: 0.98em;
+  height: 0.98em;
+  color: var(--accent);
+}
+.token > span {
+  position: relative;
+  min-width: 0.45em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Strength occupies the printed strength corner. Its shield scales
+   horizontally for double digits without stretching the number. */
+.token[data-stat='strength'] {
+  --shield: polygon(50% 0, 100% 10%, 100% 78%, 50% 100%, 0 78%, 0 10%);
+  position: relative;
+  isolation: isolate;
+  margin-right: auto;
+  min-width: var(--unit);
+  padding-bottom: 2px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 1px 2px #020510ba);
+}
+.token[data-stat='strength']::before,
+.token[data-stat='strength']::after {
+  position: absolute;
+  content: '';
+  inset: -2px 0;
+  background: var(--accent);
+  clip-path: var(--shield);
+  z-index: -1;
+}
+.token[data-stat='strength']::after {
+  inset: -1px 1px;
+  background: linear-gradient(#2c5577, #112a43 70%);
+}
+.token[data-stat='strength'] svg {
+  display: none;
+}
+.token[data-stat='unrezzed'] {
+  margin-right: auto;
+  padding: 0;
+  width: var(--unit);
+}
+.ident .tokens {
+  --unit: 20px;
+  justify-content: start;
+  margin-top: 3px;
+}
+.eligible .face .tokens {
+  inset: auto 0 0;
+  width: 72px;
+}
+
+/* Ice overlaps from the bottom. Unrotate the entire row onto the
+   exposed top edge, leaving the lower edge free for actions. */
+.icebank .tokens {
+  inset: 100% auto auto 0;
+  width: var(--h);
+  flex-wrap: wrap;
+  transform-origin: top left;
+  transform: rotate(-90deg);
+}
+/* Pin the action and inspect control to opposite ends of the lower edge. */
+.icebank .face:has(.tokens) .cardChip {
+  width: max-content;
+  left: 100%;
+  top: 0;
+  translate: none;
+  transform-origin: top left;
+  transform: translate(-100%, -100%);
+}
+.icebank .cardWrap:has(.tokens) .peek {
+  inset: auto auto calc(14.25% - 2px) -23%;
+}
+.icebank > div:has(.token:nth-child(3)) + div {
+  margin-top: calc(-0.12 * var(--h));
+}
+.icebank > div:has(.tokens):has(.cardChip) + div {
+  margin-top: 4px;
+}
+@media (max-width: 850px) {
+  /* Reserve a second row when multiple counters wrap on a narrow card. */
+  :is(.roots, .rig) .face:has(.token:nth-child(2)) .cardChip {
+    top: min(42%, calc(100% - 43px));
+    translate: -50% -85%;
+    padding-block: 2px;
+    line-height: 1;
+  }
+  :is(.roots, .rig) .cardWrap:has(.token:nth-child(2)) .peek {
+    top: -11px;
+  }
+  .icebank > div:has(.token:nth-child(3)):has(.cardChip) {
+    padding-bottom: 14px;
+    height: calc(0.715 * var(--h) + 14px);
+  }
+  .icebank .face:has(.token:nth-child(3)) .cardChip {
+    left: calc(100% + 12px);
+  }
+  .icebank .cardWrap:has(.token:nth-child(3)):has(.cardChip) .peek {
+    bottom: calc(14.25% - 14px);
+  }
+}
+.face:has(.token:nth-child(3)) .tokens {
+  --unit: clamp(18px, calc(var(--h, 150px) * 0.16), 23px);
+}
+.tokenSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.details .tokenSummary,
+details .tokenSummary {
+  margin-top: 12px;
+}
+.tokenSummaryItem {
+  max-width: 100%;
+  gap: 5px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  font: 16px/1.15 cond;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .token > span {
+    animation: counterChange 260ms ease-out;
+  }
+  @keyframes counterChange {
+    from {
+      color: var(--accent);
+      transform: scale(1.24);
+    }
+  }
+}

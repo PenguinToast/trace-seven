@@ -283,21 +283,6 @@
   scale: 1.07;
   z-index: 4;
 }
-.tokens {
-  position: absolute;
-  bottom: 2px;
-  left: -3px;
-  display: flex;
-  gap: 1px;
-}
-.tokens b {
-  padding: 2px 6px;
-  background: #172437;
-  border: 1px solid #ffd878;
-  border-radius: 99px;
-  color: #fff6cf;
-  font: 1rem cond;
-}
 .icebank {
   display: grid;
   place-items: center;
@@ -323,9 +308,6 @@
 }
 .icebank .face {
   transform: rotate(90deg);
-}
-.icebank .tokens b {
-  transform: rotate(-90deg);
 }
 .icebank:has(div:nth-child(2)) .encounter {
   z-index: 2;

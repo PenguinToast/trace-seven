@@ -1,6 +1,8 @@
 import type { Side } from '../../types.ts'
 import { difficulty, rival } from '../../protocol.ts'
 import { cast } from '../../story/index.ts'
+import { cardStats } from '../cards/cardStats.ts'
+import { CardTokens } from '../cards/CardTokens.tsx'
 import { Icon, title, two } from '../shared.tsx'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { discardName, faceArt, here } from './presentation.ts'
@@ -23,6 +25,7 @@ export function Players({ controls, match, covered }: Props) {
       player = s === b.side
     const discard = discardName(s)
     const available = menu.piles[s].size
+    const stats = cardStats(p.identity, { hosted: true })
     const pilotName = chapter
       ? player
         ? cast[runner ? 'Iara' : 'Celia'].name
@@ -35,6 +38,7 @@ export function Players({ controls, match, covered }: Props) {
           data-preview={faceArt(p.identity)}
           data-uid={p.identity.uid}
           onClick={() => select(p.identity)}
+          aria-description={stats.map(s => s.description).join('. ') || undefined}
           title={title(p.identity)}
         >
           <span
@@ -55,6 +59,7 @@ export function Players({ controls, match, covered }: Props) {
               {s} · {player ? 'You' : opponent || difficulty[b.level || 0]}
             </small>
             <h3>{pilotName}</h3>
+            <CardTokens stats={stats} />
           </div>
         </button>
         <button className="track bare" onClick={() => inspect({ title: 'Scored agendas', faces: p.scored })}>

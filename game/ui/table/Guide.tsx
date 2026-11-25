@@ -1,4 +1,5 @@
 import type { Chapter } from '../../story/index.ts'
+import { TokenSummary } from '../cards/CardTokens.tsx'
 import { Orders } from '../campaign/mission.tsx'
 
 export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number }) {
@@ -28,6 +29,24 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
         Inspect a breaker for strength boosts and individual breaks. Open Match to turn off one-click actions
         or choose credit sources.
       </p>
+      <details>
+        <summary>What do the symbols on my cards mean?</summary>
+        <TokenSummary stats={[
+          { kind: 'strength', description: 'Current strength' },
+          { kind: 'power', description: 'Power counters' },
+          { kind: 'virus', description: 'Virus counters' },
+          { kind: 'credit', description: 'Hosted credits' },
+          { kind: 'advancement', description: 'Advancement counters' },
+          { kind: 'agenda', description: 'Agenda counters' },
+          { kind: 'badPub', description: 'Bad publicity counters' },
+          { kind: 'hosted', description: 'Hosted cards' },
+          { kind: 'unrezzed', description: 'Unrezzed' },
+        ]} />
+        <p>
+          Hover or inspect a card to see its current values. Read the card to see how to use
+          its counters. Credits on a card can have spending restrictions.
+        </p>
+      </details>
       <h3>Make a run</h3>
       <p>
         HQ gives access to a random card from the Corp hand. R&D gives the top card of the deck. Archives

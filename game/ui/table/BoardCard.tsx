@@ -1,5 +1,7 @@
 import type { CSSProperties } from 'react'
 import { clickAbility, isCardPick } from './board.ts'
+import { cardStats } from '../cards/cardStats.ts'
+import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { Mark, title } from '../shared.tsx'
@@ -77,9 +79,17 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
     ? 'Use ↗'
     : ''
   const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
-  const counters = Object.entries(f.counters || {}).filter(([, n]) => n)
+  const stats = cardStats(f, {
+    strength: i === undefined && (f.rezzed || cards[f.id ?? '']?.side === 'runner'),
+    unrezzed: !f.rezzed && !!art && cards[f.id!].type !== 'agenda' && !chip.startsWith('Rez') &&
+      v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
+    hosted: true,
+  })
+  const hint = direct
+    ? (direct.clickCost ? direct.clickCost + ' clicks. ' : '') + 'Shift-click to inspect'
+    : plays.length ? 'Show card actions' : undefined
   return (
-    <span className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')} data-preview={art}>
+    <span className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')} data-preview={art ?? (stats.length ? '' : undefined)}>
       <button
         data-uid={f.uid}
         {...control(dest ? undefined : direct)}
@@ -89,11 +99,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
           activationLabel ||
           (direct ? (dest || breakAll ? title(f) + ' · ' + direct.label : direct.label) : title(f))
         }
-        aria-description={
-          direct
-            ? (direct.clickCost ? direct.clickCost + ' clicks. ' : '') + 'Shift-click to inspect'
-            : plays.length ? 'Show card actions' : undefined
-        }
+        aria-description={[...stats.map(s => s.description), hint].filter(Boolean).join('. ') || undefined}
         aria-pressed={f.uid === chosen?.uid}
         draggable={canDrag}
         onDragStart={(e) => {
@@ -146,36 +152,9 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
           </span>
         )}
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip">✓ Chosen</span>}
-        <div className="tokens">
-          {f.strength !== undefined &&
-            i === undefined &&
-            (f.rezzed || (spec(f) && cards[f.id!].side === 'runner')) && (
-              <b className="str" title="Current strength">
-                {f.strength}
-              </b>
-            )}
-          {!f.rezzed &&
-            art &&
-            !chip.startsWith('Rez') &&
-            v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)) && <b title="Unrezzed">◌</b>}
-          {counters.map(([k, n]) => (
-            <b title={k} key={k + '-' + n}>
-              {k === 'advancement'
-                ? '◆'
-                : k === 'credit'
-                ? '₡'
-                : k === 'virus'
-                ? 'V'
-                : k === 'power'
-                ? 'P'
-                : '●'}
-              {n}
-            </b>
-          ))}
-          {!!f.hosted?.length && <b title="Hosted">+{f.hosted.length}</b>}
-        </div>
+        <CardTokens stats={stats} />
       </button>
-      {(direct || fromPile || (zone && plays.length > 0)) && (art || counters.length > 0 || !!f.hosted?.length) && (
+      {(direct || fromPile || (zone && plays.length > 0)) && (art || stats.length > 0) && (
         <button
           className="peek"
           aria-label={'Inspect ' + title(f)}

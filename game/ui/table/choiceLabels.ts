@@ -1,5 +1,6 @@
 import { cards } from '../../catalog.ts'
 import type { Action, Face, View } from '../../types.ts'
+import { cardStats } from '../cards/cardStats.ts'
 
 type Spot = { face: Face; zone: string; onBoard: boolean }
 
@@ -58,8 +59,7 @@ export function choiceLabels(v: View, actions: Action[]) {
     const details = group.map(a => {
       const spot = a.card && (locations ??= cardLocations(v)).get(a.card)
       if (!spot) return ''
-      const counters = Object.entries(spot.face.counters ?? {}).filter(([, n]) => n)
-      return [spot.zone, ...counters.map(([name, n]) => n + ' ' + name)].join(' · ')
+      return [spot.zone, ...cardStats(spot.face).map((s) => s.description)].join(' · ')
     })
     group.forEach((a, i) => {
       const detail = details[i]

@@ -1,17 +1,38 @@
-.hoverArt {
+.hoverPreview {
   pointer-events: none;
   position: fixed;
   inset: auto;
   margin: 0;
   padding: 0;
   border: 0;
+  background: transparent;
+  overflow: visible;
+  max-width: min(375px, 100vw - 24px);
+  z-index: 40;
+  animation: showCard 0.12s ease-out;
+}
+.hoverArt {
+  display: block;
+  margin: 0 auto;
+  width: 100%;
   height: auto;
   aspect-ratio: 5/7;
-  background: transparent;
-  z-index: 40;
   border-radius: 6%;
   box-shadow: 0 12px 40px #000b;
-  animation: showCard 0.12s ease-out;
+}
+.hoverPreview .tokenSummary {
+  position: relative;
+  justify-content: center;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: #081321;
+  box-shadow: inset 0 0 0 1px #a6cdeb35, 0 8px 24px #0008;
+}
+.hoverArt + .tokenSummary {
+  margin-top: 6px;
 }
 @keyframes showCard {
   from { opacity: 0; transform: scale(0.98) }

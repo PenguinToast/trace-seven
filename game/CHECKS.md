@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## On-card counters
+
+TypeScript, all 642 tests and the production build passed. The rules fingerprint remains `2-99104e767cd4c66f`. New cases exercise advancement on a hidden agenda, strength and public counters after derezzing Echo, bad publicity and selecting between copies of Audrey v2.
+
+Chromium checks used a read-only Runner view at 1440 × 900, 390 × 844 and 780 × 500. Hover, touch inspection and the details dialog showed the same live values. Reduced motion disabled the count animation. Separate layouts exercised multiple counters on rotated ice, action and inspect controls, stacked ice, hidden cards, and an open preview during a count change.
+
 ## npm registry install
 
 Build `2-99104e767cd4c66f` was rebuilt in a separate directory with the tracked game files, card library, rules references and a fresh install from the npm registry. On Node 22.22.2 and npm 10.9.7, `npm run check` verified the TypeScript and all 451 campaign clips. All 638 tests passed with none skipped. Database tests used disposable PostgreSQL schemas.
