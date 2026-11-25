@@ -14,6 +14,7 @@ import { counters, has, isAgenda, plan, type Plan, skip, spec } from './shared.t
 function retain(x: Context, id: string) {
   if (cards[id]?.type === 'agenda') return 18
   if (has(x.v.rig, id)) return 0
+  if (x.hard && (id === 'retribution' || id === 'public_trail')) return 6
   if (classes[id]) return Math.max(1, breakerValue(x, id))
   if (
     [
@@ -78,8 +79,6 @@ function choice(x: Context, a: Action, f?: Face): Plan {
     return plan(/tag/.test(label) === accept ? 8 : 4, 'A tag costs one click and two credits to remove later.')
   }
   if (source === 'wildcat_strike') return plan(/draw/.test(label) ? 3 : 1, 'Deny the Runner immediate income.')
-  if (source === 'predictive_planogram')
-    return plan(/both/.test(label) ? 12 : /gain/.test(label) ? 8 : 1, 'Fund your next ice or advancement.')
   if (source === 'superconducting_hub' && c.deck < 3 && /^yes|draw/.test(label)) return skip
   if (source === 'seamless_launch' && f)
     return isAgenda(f) ? plan(16, 'Advance the agenda you want to score this turn.') : skip

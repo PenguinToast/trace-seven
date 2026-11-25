@@ -42,6 +42,11 @@ export function iceThreat(x: Context, f: Face, s: Server) {
       return Math.min(threat + 1.3, 2.3)
     case 'whitespace':
       return r.credits >= 7 ? Math.min(threat, 2.6) : threat
+    case 'n_pot': {
+      // Even without a decoder the Runner can pay 3 per live subroutine.
+      const level = Math.max(x.v.corp.points, r.points)
+      return Math.min(threat, level >= 4 ? 9 : level >= 2 ? 6 : 3)
+    }
     case 'ping':
       return threat + (!f.rezzed ? 0.6 : 0)
     case 'sandstone':
@@ -80,7 +85,7 @@ export function barrier(x: Context, s: Server, budget: number) {
     if (!value) continue
     paid += fee
     tax += value
-    if (value >= 7 && !Number.isFinite(price(x, ice, s))) stop = true
+    if (ice.id !== 'n_pot' && value >= 7 && !Number.isFinite(price(x, ice, s))) stop = true
   }
   const gate = s.root.find((f) => f.id === 'manegarm_skunkworks')
   if (gate && (gate.rezzed || budget - paid >= 2)) {
@@ -90,10 +95,15 @@ export function barrier(x: Context, s: Server, budget: number) {
   for (const t of s.root) {
     const fee = t.rezzed ? 0 : (spec(t).cost ?? 0)
     if (budget - paid < fee) continue
-    if (t.id === 'anoetic_void' && x.v.corp.hand.length >= 3 && budget - paid >= fee + 2) {
-      tax += 7
-      paid += fee + 2
-      stop = true
+    if (t.id === 'anoetic_void') {
+      // Every stop buys another trip through the ice and costs the Runner
+      // a click. They can still get through once credits or HQ run out.
+      const cards = x.v.corp.hand.filter((card) => !isAgenda(card)).length
+      const uses = Math.floor(Math.min(cards, budget - paid - fee) / 2)
+      if (uses) {
+        tax += (tax + 3) * uses
+        paid += fee + 2 * uses
+      }
     }
     if (t.id === 'reduced_service') {
       const toll = t.rezzed ? counters(t, 'power') : Math.min(4, budget - paid)
@@ -323,7 +333,20 @@ export function corpInstall(x: Context, s: Server, f: Face): Plan {
         if (protect) return protect
         if (v.mission.id === 'ballots' && remote(s) && !v.mission.targets.includes(s.id)) return skip
       }
-      if (s.id === 'archives') return skip
+      const cost = spec(f).cost ?? 0
+      const redTeam = has(v.rig, 'red_team')
+      if (s.id === 'archives') {
+        if (!hard || s.ice.length || cost > budget) return skip
+        const urgent = c.discard.some(isAgenda)
+        // Asset-heavy decks rarely have ice to spare for denying income.
+        if (!urgent && !(redTeam && (x.m.corpStyle?.ice ?? 0) >= 0.3)) return skip
+        const tax = iceThreat(x, f, s)
+        if (tax < 1.3) return skip
+        return plan(
+          (urgent ? 10 : 5.6) + tax * 0.2 - cost * 0.22,
+          urgent ? 'Guard the agendas in Archives.' : 'Cut off an easy source of credits for Red Team.',
+        )
+      }
       if (
         deployed &&
         s.ice.length &&
@@ -332,7 +355,6 @@ export function corpInstall(x: Context, s: Server, f: Face): Plan {
         )
       )
         return skip
-      const cost = spec(f).cost ?? 0
       const duplicate = s.ice.some((i) => i.id === id)
       const coverage = iceThreat(x, f, s)
       if (x.m.corpStyle?.swarm && x.m.corpStyle.ice < 0.23) {
@@ -418,6 +440,14 @@ export function corpInstall(x: Context, s: Server, f: Face): Plan {
             else if (payoff && !s.ice.length) score = Math.max(score, 5.4)
           } else if (pressure || s.ice.length) score = Math.max(score, pressure ? 8.3 : 6.1)
         }
+        // Repeated cheap central visits can fund the next attack. Add
+        // a payable tax even when no single layer will stop the Runner.
+        const runIncome = redTeam || has(v.rig, 'pennyshaver') || r.identity.id === 'zahya_sadeghi_versatile_smuggler'
+        if (
+          hard && runIncome && (s.id === 'rd' || agendas.length || redTeam) &&
+          defense < 4.5 && coverage >= 1.3 && s.ice.length < 3 && cost <= budget - s.ice.length
+        )
+          score = Math.max(score, multiHQ && agendas.length ? 9 : 8)
       }
       score +=
         (attrition ? 0.85 : fortress(x) ? 0.16 : hard ? 0.2 : 0.31) * (coverage - 3.2) -

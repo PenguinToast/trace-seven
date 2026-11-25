@@ -37,13 +37,13 @@ for (const level of levels)
         runner: mode[1] === 'n' ? choose : reference,
       }
       const outcomes: string[] | undefined = process.env.OUTCOMES === '1' ? [] : undefined
+      const steals = { hq: 0, rd: 0, archives: 0, remote: 0 }
       let wins = 0,
         flatlines = 0,
         turns = 0,
         exposed = 0,
         naked = 0,
         undefended = 0,
-        remoteSteals = 0,
         steps = 0,
         ms = 0
       for (let i = 0; i < samples; i++) {
@@ -59,10 +59,15 @@ for (const level of levels)
             key = agent[seat](v, level, mem[seat])
           ms += performance.now() - t
           const a = v.actions.find((a) => a.key === key)!
-          if (a.label.startsWith('Steal') && v.run?.server.startsWith('remote')) remoteSteals++
           if (seed === process.env.TRACE)
-            console.error(v.turn, seat, v[seat].clicks, v[seat].credits, v.phase, a.label)
+            console.error(v.turn, seat, v[seat].clicks, v[seat].credits, v.phase, v.run?.server ?? '', a.label)
           m.apply(seat, key)
+          // In the sparring lists a card added to the Runner's score area
+          // during a breach is a steal, including the one that ends play.
+          const server = v.run?.server
+          const added = m.runner.scored.length - v.runner.scored.length
+          if (server && added > 0)
+            steals[server === 'hq' || server === 'rd' || server === 'archives' ? server : 'remote'] += added
           if (v.active === 'corp' && m.active === 'runner') {
             turns++
             const pending = m.servers.filter((s) => s.root.some((t) => t.card.type === 'agenda'))
@@ -103,7 +108,8 @@ for (const level of levels)
           exposed,
           naked,
           undefended,
-          remoteSteals,
+          remoteSteals: steals.remote,
+          steals,
           steps,
           ms,
         }),
