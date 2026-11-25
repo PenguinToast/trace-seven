@@ -289,7 +289,7 @@ function App({ account }: { account: SessionControl }) {
           command={
             b.winner || tape
               ? undefined
-              : (key, trashIce) => rpc('move', { match, revision: b.revision, branch: b.branch, key, trashIce })
+              : (key, trashInstalled) => rpc('move', { match, revision: b.revision, branch: b.branch, key, trashInstalled })
           }
           retry={() => conn.watch(match)}
           review={

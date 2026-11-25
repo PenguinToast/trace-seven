@@ -2,6 +2,7 @@ import { board, isCardPick } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { choiceLabels } from './choiceLabels.ts'
+import { InstallPreference, installIntent } from './InstallPreference.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
@@ -65,6 +66,8 @@ export function DecisionPanel({ match, controls }: Props) {
   function shortLabel(a: Action) {
     if (v.pickProgress?.picked.length && a.label === 'Decline') return 'Done'
     if (chosen && isCardPick(a) && a.card === chosen.uid) {
+      const install = installIntent(v, a, controls.board.editInstall)
+      if (install) return install.label
       if (a.installCost != null) return 'Install · ' + a.installCost + ' cr'
       return v.prompt === 'Choose the next card to access' ? 'Access this card' : 'Choose this card'
     }
@@ -245,6 +248,8 @@ export function DecisionPanel({ match, controls }: Props) {
         {v.pickProgress && !chosen && (
           <small role="status">{v.pickProgress.picked.length} / {v.pickProgress.limit} chosen</small>
         )}
+        <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
+          editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
         {pointer && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             {pointer}

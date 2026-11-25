@@ -1,0 +1,102 @@
+/* Keep both choices at the top edge, with the whole server still
+   acting as the primary install target. */
+.site[data-server-install] {
+  flex-shrink: 0;
+}
+.site .installActions {
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 5px 2px;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: #0e1e2d;
+}
+.table .site .installActions .siteVerb {
+  display: grid;
+  place-items: center;
+  flex: 1;
+  margin: 0;
+  padding-inline: 3px;
+  letter-spacing: 0;
+  align-self: stretch;
+  min-height: 30px;
+}
+.table .site .installActions .siteVerb:only-child {
+  color: #ffc3c8;
+  border-color: #ec939c;
+  background: #371c2a;
+}
+.installActions .manageInstall {
+  border-radius: 4px;
+  min-height: 30px;
+  min-width: 44px;
+  padding: 0 3px;
+  color: #d9e6f1;
+  border-color: #799bb76b;
+  font: 14px cond;
+  white-space: nowrap;
+}
+.installActions .manageInstall:is(:hover, :focus-visible, .dragOver) {
+  color: #ffc3c8;
+  border-color: #ec939c;
+  background: #371c2a;
+}
+.table .site .installActions:has(.manageInstall:is(:hover, :focus-visible, .dragOver)) .siteVerb {
+  color: var(--c);
+  background: #06161f;
+}
+@media (min-width: 851px) {
+  .sites:has(.site[data-server-install]) .site {
+    --h: clamp(80px, calc((100cqh - 114px) / var(--depth)), var(--slot));
+  }
+}
+@media (any-pointer: coarse) {
+  .table .site .installActions :is(.siteVerb, .manageInstall) {
+    min-height: 44px;
+  }
+  /* During placement the pile is one target. The chooser also lets you
+     inspect each layer, without controls obscuring the stack's counters. */
+  .site[data-server-install="ice"] .icebank .peek {
+    display: none;
+  }
+}
+
+.installPreference {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 16px;
+  padding: 6px 9px;
+  color: #d5e6ff;
+  background: #112738;
+  box-shadow: inset 0 0 0 1px #c9d8ee3d;
+  border-radius: 6px;
+  margin: 6px 0;
+}
+.installPreference strong {
+  font-size: 1rem;
+}
+.installPreference label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  margin: 0;
+  color: #ffd7bc;
+  font: 16px/1.1 cond;
+  min-height: 32px;
+  cursor: pointer;
+}
+.installPreference input[type='checkbox'] {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  flex: none;
+}
+.pickSheet .installPreference {
+  margin: 0;
+}

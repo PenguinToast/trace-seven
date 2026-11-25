@@ -86,6 +86,7 @@ export type SmartContext = {
 export type PickDetails = {
   installDiscount?: number
   server?: string
+  inwardFrom?: string
   progress?: View['pickProgress']
 }
 // A revealed copy keeps its UID private so the seat can't track a later

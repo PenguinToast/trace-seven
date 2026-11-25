@@ -5,15 +5,18 @@ import { choiceLabels } from '../table/choiceLabels.ts'
 import { cards } from '../../catalog.ts'
 import { Details, Modal, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
+import { InstallPreference, installIntent } from '../table/InstallPreference.tsx'
 
 export function CardChooser({
-  choices, view, close, choose, disabled,
+  choices, view, close, choose, disabled, editInstall, setEditInstall,
 }: {
   choices: NonNullable<ReturnType<typeof cardChoices>>
   view: View
   close: () => void
   choose: (a: Action) => void
   disabled: boolean
+  editInstall: boolean
+  setEditInstall: (edit: boolean) => void
 }) {
   const [search, filter] = useState('')
   const [detail, inspect] = useState<Face>()
@@ -41,12 +44,15 @@ export function CardChooser({
           {results.length} {results.length === 1 ? 'card' : 'cards'}
           {items.some(({ a }) => a.installCost != null) && ' · ' + view[view.side].credits + '₡ in pool'}
         </small>
+        <InstallPreference view={view} actions={items.map(({ a }) => a)}
+          editInstall={editInstall} setEditInstall={setEditInstall} />
         {items.length > 10 && (
           <input type="search" aria-label="Filter eligible cards" placeholder="Find a name or type"
             value={search} onChange={e => filter(e.target.value)} />
         )}
         <div className={'pickList' + (items.length > 10 ? ' searchable' : '')}>
           {results.map(({ a, face, zone }) => {
+            const install = installIntent(view, a, editInstall)
             const c = cards[face.id || '']
             const art = face.face ? c?.faces[face.face - 1]?.art : c?.art
             const location = zone === a.label ? '' : zone
@@ -55,6 +61,8 @@ export function CardChooser({
             return (
               <div className="pickTile" key={a.key}>
                 <button className="pickCard" data-action={a.key} data-preview={art} disabled={disabled}
+                  data-action-note={install?.hint} aria-description={install?.hint}
+                  aria-haspopup={install?.dialog ? 'dialog' : undefined}
                   onContextMenu={e => { e.preventDefault(); inspect(face) }}
                   onClick={e => {
                     if (e.detail > 1) return
@@ -65,8 +73,8 @@ export function CardChooser({
                   <span>
                     <strong>{text(a.label)}</strong>
                     <small>{[note, c?.type].filter(Boolean).join(' · ')}</small>
-                    {a.installCost != null && <b>Install · {a.installCost}₡</b>}
-                    {!!a.replaces?.length && <b>Replaces a card</b>}
+                    {install ? <b>{install.label}</b> : a.installCost != null && <b>Install · {a.installCost}₡</b>}
+                    {!install && !!a.replaces?.length && <b>Replaces a card</b>}
                   </span>
                 </button>
                 {art && <button className="bare pickInfo" aria-label={'Inspect ' + title(face)} onClick={() => inspect(face)}>ⓘ</button>}

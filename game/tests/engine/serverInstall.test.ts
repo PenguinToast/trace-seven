@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { InvalidIceInstall, type Match } from '../../engine.ts'
+import { InvalidInstall, type Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
-import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function destination(g: Match, card?: Piece, server = 'rd') {
   const a = g.project('corp').actions.find((a) => a.server === server && (!card || a.card === card.uid))
@@ -28,8 +28,8 @@ test('planning an ice install trashes the same copies in one batch as manual sel
   const manual = layered()
   const { g, incoming, inner, middle, outer, hosted } = layered()
   const a = destination(g, incoming)
-  assert.deepEqual(a.iceInstall, { server: 'rd', cost: 3, minimum: 1 })
-  assert.equal(destination(g, incoming, 'hq').iceInstall, undefined)
+  assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 3, minimum: 1 })
+  assert.equal(destination(g, incoming, 'hq').serverInstall, undefined)
   assert.deepEqual(g.project('runner').actions, [])
   const planned = g.record('corp', a.key, [outer.uid, inner.uid])
   assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [middle, incoming])
@@ -41,7 +41,7 @@ test('planning an ice install trashes the same copies in one batch as manual sel
 
   const old = manual.g
   const input = old.record('corp', destination(old, manual.incoming).key)
-  assert.equal('trashIce' in input, false)
+  assert.equal('trashInstalled' in input, false)
   assert.match(old.project('corp').prompt!, /afford/)
   step(old, 'select', manual.outer)
   step(old, 'select', manual.inner)
@@ -56,6 +56,10 @@ test('planning an ice install trashes the same copies in one batch as manual sel
   restored.restoreMenu(restored.menu().reverse())
   restored.resume('corp', JSON.parse(JSON.stringify(planned)))
   assert.deepEqual(restored.frame(), g.frame())
+  const legacy = layered().g
+  assert.ok('choice' in planned)
+  legacy.resume('corp', { choice: planned.choice, route: planned.route, trashIce: planned.trashInstalled })
+  assert.deepEqual(legacy.frame(), g.frame())
 })
 
 test('invalid or unaffordable ice plans leave the action, click, and board intact', () => {
@@ -69,9 +73,9 @@ test('invalid or unaffordable ice plans leave the action, click, and board intac
   start(g)
   const before = g.frame()
   const a = destination(g, incoming)
-  a.iceInstall!.minimum = 0 // A projected quote cannot change the live menu.
+  a.serverInstall!.minimum = 0 // A projected quote cannot change the live menu.
   for (const uids of [[], [elsewhere.uid], [upgrade.uid], [incoming.uid], [inner.uid, inner.uid], ['missing']])
-    assert.throws(() => g.record('corp', a.key, uids), InvalidIceInstall)
+    assert.throws(() => g.record('corp', a.key, uids), InvalidInstall)
   assert.throws(() => g.apply('runner', a.key, [inner.uid]))
   assert.throws(() => g.apply('corp', 'concede', [inner.uid]))
   assert.throws(() => g.apply('corp', before.corp.actions.find((o) => o.kind === 'credit')!.key, []))
@@ -97,16 +101,16 @@ test('keep-all includes Cybersand credits, preserves manual funding, and expires
   start(g)
   g.apply('corp', 'funding')
   const a = destination(g, incoming)
-  assert.deepEqual(a.iceInstall, { server: 'rd', cost: 2, minimum: 0 })
+  assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 2, minimum: 0 })
   const input = g.record('corp', a.key, [])
-  assert.deepEqual(input.trashIce, [])
+  assert.deepEqual(input.trashInstalled, [])
   const payment = g.project('corp')
   assert.match(payment.prompt!, /How many from Cybersand Harvester/)
   g.apply('corp', payment.actions.find((o) => o.label.startsWith('1 from'))!.key)
   assert.equal(bank.counters.credit, 1)
   assert.equal(g.corp.credits, 0)
   const b = destination(g, next)
-  assert.equal(b.iceInstall?.minimum, 2)
+  assert.equal(b.serverInstall?.minimum, 2)
   g.apply('corp', b.key)
   assert.match(g.project('corp').prompt!, /afford/)
 })
@@ -120,7 +124,7 @@ test('Secure and Protect quotes its discount on the occupied destination only', 
   step(g, 'play', op)
   step(g, 'select', incoming)
   const a = destination(g)
-  assert.deepEqual(a.iceInstall, { server: 'rd', cost: 1, minimum: 0 })
+  assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 1, minimum: 0 })
   const pool = g.corp.credits
   g.apply('corp', a.key, [])
   assert.equal(g.corp.credits, pool - 1)
@@ -137,7 +141,7 @@ test('Reanimation Protocol still asks how to split the discount after the select
   g.apply('corp', 'funding')
   step(g, 'play', op)
   const a = destination(g)
-  assert.deepEqual(a.iceInstall, { server: 'rd', minimum: 0 })
+  assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', minimum: 0 })
   const pool = g.corp.credits
   g.apply('corp', a.key, [clear.uid])
   assert.equal(clear.zone, 'discard')
@@ -146,4 +150,95 @@ test('Reanimation Protocol still asks how to split the discount after the select
   g.apply('corp', split.actions.find((o) => o.label.startsWith('0 off install'))!.key)
   assert.equal(g.corp.credits, pool - 1)
   assert.equal(incoming.rezzed, true)
+})
+
+test('a region replaces only the old region and can trash other root cards in that same instruction', () => {
+  const g = fixture()
+  const asset = install(g, 'nico_campaign', 'new')
+  const server = asset.server!
+  const old = install(g, 'la_costa_grid', server)
+  const guard = install(g, 'ping', server)
+  const next = add(g, 'tranquility_home_grid')
+  start(g)
+  const a = destination(g, next, server)
+  assert.deepEqual(a.serverInstall, { server, zone: 'root', required: [old.uid], minimum: 0, cost: 0 })
+  assert.deepEqual(a.replaces, [old.card.title])
+  const before = g.frame()
+  a.serverInstall!.required!.length = 0
+  for (const selection of [[], [asset.uid], [old.uid, guard.uid], [old.uid, old.uid]]) {
+    assert.throws(() => g.record('corp', a.key, selection), InvalidInstall)
+    assert.deepEqual(g.frame(), before)
+  }
+  g.apply('corp', a.key, [asset.uid, old.uid])
+  const remote = g.servers.find((s) => s.id === server)!
+  assert.deepEqual(remote.root, [next])
+  assert.deepEqual(remote.ice, [guard])
+  assert.equal(old.marks.trashBatch, asset.marks.trashBatch)
+  assert.deepEqual(g.corp.discard, [old, asset]) // mandatory first, as in the manual flow
+})
+
+test('A Teia offers a separate plan for the other remote, retaining its upgrade when replacing an agenda', () => {
+  const g = fixture()
+  const first = install(g, 'offworld_office', 'new')
+  const second = install(g, 'offworld_office', 'new')
+  const upgrade = install(g, 'la_costa_grid', second.server)
+  identity(g, 'a_teia_ip_recovery')
+  const incoming = add(g, 'anoetic_void')
+  const followup = add(g, 'nico_campaign')
+  const ice = add(g, 'ping')
+  start(g)
+  const initial = destination(g, incoming, first.server)
+  assert.deepEqual(initial.serverInstall, { server: first.server, zone: 'root', cost: 0, minimum: 0 })
+  g.apply('corp', initial.key, [])
+  const emptyBank = g.project('corp').actions.find((o) => o.card === ice.uid)!
+  assert.equal(emptyBank.fixedServer, second.server)
+  assert.equal(emptyBank.serverInstall, undefined)
+  const other = g.project('corp').actions.find((o) => o.card === followup.uid)!
+  assert.equal(other.kind, 'select')
+  assert.equal(other.fixedServer, second.server)
+  assert.deepEqual(other.serverInstall, {
+    server: second.server, zone: 'root', cost: 0, minimum: 0, required: [second.uid],
+  })
+  g.apply('corp', other.key, [second.uid])
+  assert.equal(followup.server, upgrade.server)
+  assert.equal(followup.marks.noScore, g.serial)
+  assert.equal(first.zone, 'installed')
+  assert.equal(upgrade.zone, 'installed')
+  assert.equal(second.zone, 'discard')
+})
+
+function encounterBran() {
+  const g = fixture()
+  const inner = install(g, 'ping', 'rd')
+  const bran = live(g, 'bran_1_0', 'rd')
+  const next = add(g, 'diviner', 'discard')
+  start(g)
+  for (let i = 0; i < 3; i++) step(g, 'credit')
+  step(g, 'end-turn')
+  while (g.actingSeat === 'corp') step(g, 'select')
+  g.apply('runner', g.project('runner').actions.find((a) => a.kind === 'run' && a.server === 'rd')!.key)
+  step(g, 'continue')
+  const choice = g.project('corp').actions.find((a) => a.card === next.uid)!
+  assert.deepEqual(choice.serverInstall, { server: 'rd', zone: 'ice', minimum: 0, cost: 0, inwardFrom: bran.uid })
+  return { g, inner, bran, next, choice }
+}
+
+test('keeping every layer with Brân installs inward from it and lets its next subroutine end the run', () => {
+  const { g, inner, bran, next, choice } = encounterBran()
+  const credits = g.corp.credits
+  g.apply('corp', choice.key, [])
+  assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [inner, next, bran])
+  assert.equal(g.corp.credits, credits)
+  assert.equal(g.run, undefined)
+})
+
+test('Brân can clear itself and an inner layer during its free inward install without firing remaining subs', () => {
+  const { g, inner, bran, next, choice } = encounterBran()
+  g.apply('corp', choice.key, [bran.uid, inner.uid])
+  assert.equal(g.run?.phase, 'movement')
+  assert.equal(g.run?.position, 2)
+  assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [next])
+  step(g, 'continue')
+  assert.equal(g.run?.ice, next)
+  assert.equal(g.run?.position, 1)
 })

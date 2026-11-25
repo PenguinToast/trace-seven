@@ -6,7 +6,8 @@ import { MissionStory, Orders } from '../campaign/mission.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { stops, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
-import { IceInstall } from './IceInstall.tsx'
+import { ServerInstall } from './ServerInstall.tsx'
+import { InstallPreference } from './InstallPreference.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
 
 type Props = {
@@ -147,7 +148,7 @@ export function TableDialogs({ match, controls }: Props) {
   const { snap, chapter, logReplay, waiting } = match
   const { brief: b } = snap
   const { popup, replace, setReplace, busy, covered } = controls
-  const { v, open, zone, inspect, actions, pressed } = controls.board
+  const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
   const { picking, picks, decisionId, eligible, showPicks } = controls.picker
   const { focus } = controls.decision
   const card = (f: Face) => <BoardCard key={f.uid} face={f} controls={controls.board} />
@@ -170,11 +171,14 @@ export function TableDialogs({ match, controls }: Props) {
       )}
       {picking && picks && !covered && (
         <CardChooser key={decisionId} choices={picks} view={v}
+          editInstall={editInstall} setEditInstall={setEditInstall}
           choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
       )}
       {zone && (
         <Modal close={() => inspect(undefined)} wide={zone.faces.length > (eligible?.size ? 6 : 5)}>
           <h2>{zone.title}</h2>
+          <InstallPreference view={v} editInstall={editInstall} setEditInstall={setEditInstall}
+            actions={actions.filter((a) => a.fixedServer && zone.faces.some((f) => f.uid === a.card))} />
           {eligible?.size ? (
             <>
               <p>{v.prompt ? text(v.prompt) : 'Available cards'}</p>
@@ -198,8 +202,8 @@ export function TableDialogs({ match, controls }: Props) {
           )}
         </Modal>
       )}
-      {replace?.iceInstall && actions.includes(replace) && (
-        <IceInstall
+      {replace?.serverInstall && actions.includes(replace) && (
+        <ServerInstall
           key={decisionId + '/' + replace.key}
           action={replace}
           view={v}
@@ -208,7 +212,7 @@ export function TableDialogs({ match, controls }: Props) {
           confirm={(trash) => pressed(replace.key, true, trash)}
         />
       )}
-      {replace?.replaces?.length && actions.includes(replace) && (
+      {!replace?.serverInstall && !!replace?.replaces?.length && actions.includes(replace) && (
         <Modal close={() => setReplace(undefined)}>
           <h2>Replace installed card?</h2>
           <p>

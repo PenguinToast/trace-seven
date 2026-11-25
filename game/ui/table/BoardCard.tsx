@@ -6,6 +6,7 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { Mark, title } from '../shared.tsx'
 import { faceArt, here, spec } from './presentation.ts'
+import { installIntent } from './InstallPreference.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './facedown.css'
 
@@ -34,6 +35,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
       ? plays[0]
       : undefined
   const selectable = only && isCardPick(only) ? only : undefined
+  const install = installIntent(v, selectable, controls.editInstall)
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
   const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
   const actionable = !zone || fromPile || inHand || !!selectable || scored
@@ -60,7 +62,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
       : undefined
   const canDrag = i !== undefined && plays.some((a) => a.kind === 'play')
   const chip = selectable
-    ? v.prompt === 'Choose the next card to access' ? 'Access' : selectable.installCost != null ? 'Install ' + selectable.installCost + '₡' : 'Select'
+    ? install?.label ?? (v.prompt === 'Choose the next card to access' ? 'Access' : selectable.installCost != null ? 'Install ' + selectable.installCost + '₡' : 'Select')
     : breakAll
     ? 'Break · ' + breakAll.label.split(' · ').at(-1)!.replace(' cr', '₡')
     : activation
@@ -96,11 +98,12 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
     ? (direct.clickCost ? direct.clickCost + ' clicks. ' : '') + 'Shift-click to inspect'
     : plays.length ? 'Show card actions' : undefined
   const scoreHint = scored && direct ? (selectable ? 'Select' : direct.label) + ' · Shift-click to inspect' : undefined
+  const actionHint = destinationHint ?? (direct && install?.hint) ?? scoreHint
   return (
     <span
       className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')}
       data-preview={art ?? (stats.length ? '' : undefined)}
-      data-action-note={destinationHint ?? scoreHint}
+      data-action-note={actionHint}
       style={
         i !== undefined
           ? ({ '--angle': angle + 'deg', '--rise': Math.abs(angle) ** 2 * 0.21 + 'px' } as CSSProperties)
@@ -111,12 +114,13 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         data-uid={f.uid}
         {...control(dest ? undefined : direct)}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
-        title={destinationHint || scoreHint || activationLabel}
+        title={actionHint || activationLabel}
+        aria-haspopup={direct && install?.dialog ? 'dialog' : undefined}
         aria-label={
           activationLabel ||
           (direct ? (dest || breakAll || scored ? title(f) + ' · ' + direct.label : direct.label) : title(f))
         }
-        aria-description={[...stats.map(s => s.description), destinationHint, hint].filter(Boolean).join('. ') || undefined}
+        aria-description={[...stats.map(s => s.description), destinationHint || install?.hint, hint].filter(Boolean).join('. ') || undefined}
         aria-pressed={f.uid === chosen?.uid}
         draggable={canDrag}
         onDragStart={(e) => {

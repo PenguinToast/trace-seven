@@ -1,1 +1,1 @@
-export { InvalidIceInstall, Match } from './engine/match.ts'
+export { InvalidInstall, Match } from './engine/match.ts'

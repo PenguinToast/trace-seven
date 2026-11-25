@@ -1,0 +1,183 @@
+dialog:has(.installPicker) {
+  max-height: 94dvh;
+  padding: clamp(14px, 3vw, 26px);
+  width: min(94%, 574px);
+}
+.installPicker h2 {
+  margin: 0 46px 12px 0;
+  overflow-wrap: anywhere;
+}
+.installPicker {
+  max-height: calc(94dvh - 2 * clamp(14px, 3vw, 26px) - 2px);
+  display: flex;
+  flex-direction: column;
+}
+.installPicker > :not(ol) {
+  flex-shrink: 0;
+}
+.installPicker .newInstall {
+  justify-content: flex-start;
+  padding: 0 12px 0 0;
+  border-top-color: var(--c);
+  text-align: left;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.newInstall img {
+  width: 72px;
+  height: 66px;
+  object-fit: cover;
+  object-position: center bottom;
+}
+.installPicker[data-zone='root'] img {
+  object-position: center 25%;
+}
+.newInstall strong {
+  display: block;
+  font: 1.28rem/1.15 cond;
+  color: #fff;
+}
+.newInstall b {
+  margin-left: auto;
+}
+.installPicker p {
+  margin: 0;
+  line-height: 1.32;
+}
+.installPicker ol {
+  margin: 12px 0;
+  padding: 0;
+  list-style: none;
+  max-height: 44dvh;
+  min-height: min(64px, 15dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.installRow {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  margin-bottom: 4px;
+}
+.installRow button:first-child {
+  flex: 1;
+  min-height: 68px;
+  padding: 0 10px 0 0;
+  text-align: left;
+  justify-content: start;
+}
+.installRow button:focus-visible {
+  outline-offset: -3px;
+}
+.installRow img {
+  width: 68px;
+  object-fit: cover;
+  object-position: center bottom;
+  align-self: stretch;
+  contain: size;
+}
+.installRow .tokens {
+  --unit: 20px;
+  justify-content: flex-start;
+  margin-top: 3px;
+}
+.installInfo {
+  min-width: 42px;
+  padding: 0;
+  color: var(--dim);
+}
+.installName {
+  padding: 5px 0;
+  flex: 1;
+  font: 1.12rem/1.08 cond;
+  overflow-wrap: anywhere;
+}
+.installName > span:first-child {
+  display: block;
+  font: 0.85rem bar;
+  color: var(--dim);
+}
+.installState {
+  font: 1rem cond;
+  color: var(--mint);
+  text-transform: uppercase;
+}
+.installState b {
+  display: block;
+  font: 0.86rem cond;
+  color: inherit;
+}
+.installRow button[data-required] {
+  opacity: 1;
+}
+.installHosted {
+  display: block;
+  margin-top: 4px;
+  font: 0.88rem/1.17 bar;
+  color: #ffad95;
+}
+.installRow [aria-pressed='true'] {
+  background: #391f22;
+  color: #fff;
+  border-color: #f89385;
+}
+[aria-pressed='true'] .installState {
+  color: #ffad95;
+}
+.installBill {
+  border-top: 1px solid var(--line);
+  padding: 10px 0 14px;
+  text-align: right;
+}
+.installBill strong {
+  margin-left: 0.5em;
+  font-size: 1.32rem;
+  color: #fdda92;
+}
+.installPicker .row {
+  flex-wrap: nowrap;
+}
+.installPicker .primary {
+  flex: 1;
+  font-size: 1.15rem;
+  padding: 10px;
+}
+@media (max-width: 460px) {
+  .installPicker h2 {
+    font-size: 1.45rem;
+  }
+  .installRow img {
+    width: 48px;
+  }
+  .installRow button:first-child {
+    gap: 6px;
+    padding-right: 6px;
+  }
+}
+@media (max-height: 460px) {
+  dialog:has(.installPicker) {
+    padding: 10px;
+  }
+  .installPicker {
+    max-height: calc(94dvh - 22px);
+  }
+  .installPicker h2 {
+    font-size: 1.28rem;
+    margin-bottom: 5px;
+  }
+  .installPicker .newInstall {
+    margin: 0 46px 4px 0;
+  }
+  .newInstall img {
+    height: 44px;
+  }
+  .newInstall strong {
+    font-size: 1.08rem;
+  }
+  .installPicker ol {
+    margin: 5px 0;
+  }
+  .installBill {
+    padding: 3px 0;
+  }
+}

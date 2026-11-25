@@ -3,7 +3,8 @@ import { Icon } from '../shared.tsx'
 import { capitalize, here } from './presentation.ts'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
-import './iceActions.css'
+import { installIntent } from './InstallPreference.tsx'
+import './installActions.css'
 
 // The two-player mat, read from the Corp seat. Keep engine and replay order intact.
 const centrals: Record<string, { position: number; zone: string }> = {
@@ -15,7 +16,7 @@ const centrals: Record<string, { position: number; zone: string }> = {
 function Servers({ controls }: { controls: BoardControls }) {
   const {
     v, menu, siteRow, target, drag, guide, guidedPile, zone,
-    control, pressed, chooseIce, inspect, setTarget, setDrag,
+    control, pressed, chooseInstall, inspect, setTarget, setDrag,
   } = controls
   const side = v.side
   const sites = useMemo(() => {
@@ -35,12 +36,8 @@ function Servers({ controls }: { controls: BoardControls }) {
         {sites.map((s) => {
           const missionTarget = v.mission?.targets.includes(s.id)
           const dest = menu.targets.get(s.id)
-          const install = dest?.iceInstall
-          const layerCost = install?.cost === undefined ? '' : ' · ' + install.cost + '₡'
-          const manage = 'Choose ice to trash before installing at ' + s.label
-          const installHint = !install ? undefined
-            : install.minimum ? 'Choose at least ' + install.minimum + ' ice to trash at ' + s.label
-            : (dest.kind === 'play' ? 'Install outermost at ' : 'Install at ') + s.label + layerCost + ' · Keep all ice'
+          const install = installIntent(v, dest)
+          const installHint = install?.hint
           const archives = s.id === 'archives'
           const available = archives && !dest && menu.piles.corp.size > 0
           const central = centrals[s.id]
@@ -70,7 +67,7 @@ function Servers({ controls }: { controls: BoardControls }) {
               key={s.id}
               data-site={s.id}
               data-central={central ? s.id : undefined}
-              data-ice-install={install ? true : undefined}
+              data-server-install={dest?.serverInstall?.zone}
               data-objective={missionTarget || undefined}
               className={
                 'site ' +
@@ -112,7 +109,7 @@ function Servers({ controls }: { controls: BoardControls }) {
                 className="bare sitename"
                 {...control(dest)}
                 data-discard={archives && !dest ? 'corp' : undefined}
-                aria-haspopup={!dest || install?.minimum ? 'dialog' : undefined}
+                aria-haspopup={!dest || install?.dialog ? 'dialog' : undefined}
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
                   dest
@@ -153,20 +150,20 @@ function Servers({ controls }: { controls: BoardControls }) {
                   <small>◇ No ice</small>
                 )}
               </div>
-              {install ? (
-                <div className="iceActions" title={installHint}>
+              {install && dest ? (
+                <div className="installActions" title={installHint}>
                   <span className="siteVerb" aria-hidden="true">
-                    {install.minimum ? 'Trash ' + install.minimum + '+ ice…' : 'Add' + layerCost}
+                    {install.label}
                   </span>
-                  {!install.minimum && (
+                  {install.secondary && (
                     <button
-                      className="manageIce"
-                      aria-label={manage}
-                      title={manage}
+                      className="manageInstall"
+                      aria-label={install.manage}
+                      title={install.manage}
                       aria-haspopup="dialog"
                       onClick={(e) => {
                         e.stopPropagation()
-                        if (e.detail <= 1) chooseIce(dest)
+                        if (e.detail <= 1) chooseInstall(dest)
                       }}
                       onDragEnter={(e) => {
                         if (drag && drag === dest.card) e.currentTarget.classList.add('dragOver')
@@ -178,11 +175,11 @@ function Servers({ controls }: { controls: BoardControls }) {
                           e.stopPropagation()
                           e.currentTarget.classList.remove('dragOver')
                           setDrag('')
-                          chooseIce(dest)
+                          chooseInstall(dest)
                         }
                       }}
                     >
-                      Trash…
+                      {install.secondary}
                     </button>
                   )}
                 </div>

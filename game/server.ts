@@ -2,7 +2,7 @@ import { createServer } from 'node:http'
 import { createHash } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 import { version } from './version.ts'
-import { InvalidIceInstall } from './engine.ts'
+import { InvalidInstall } from './engine.ts'
 import type { Side } from './types.ts'
 import { formats } from './catalog.ts'
 import { sides, rival, levels, difficulty, campaignId } from './protocol.ts'
@@ -253,17 +253,20 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       'The board changed. Select the action again.',
     )
     if (p.op === 'move') {
-      if (p.trashIce !== undefined) {
+      // Don't interpret a selection from an open tab on the old build as
+      // an install with no selection.
+      check(p.trashIce === undefined, 'Refresh the game to use the updated install controls.')
+      if (p.trashInstalled !== undefined) {
         check(
           s === 'corp' && p.key !== 'undo' && p.key !== 'free-play' &&
-            Array.isArray(p.trashIce) && p.trashIce.every((uid: unknown) => typeof uid === 'string'),
-          'Invalid ice selection',
+            Array.isArray(p.trashInstalled) && p.trashInstalled.every((uid: unknown) => typeof uid === 'string'),
+          'Invalid selection of installed cards',
         )
       }
       if (p.key === 'free-play' && m.lesson && !m.room) {
         m.unguided = true
         await store.save(m)
-      } else await store.move(m, s, p.key, p.trashIce)
+      } else await store.move(m, s, p.key, p.trashInstalled)
     }
     if (p.op === 'rewind') await store.requestRewind(m, s, p.to)
     if (p.op === 'answer') await store.answerRewind(m, s, p.proposal, p.agree)
@@ -402,7 +405,7 @@ sockets.on('connection', (ws, req) => {
         if (reply.match) await publish(reply.match)
         send(ws, response)
       } catch (e) {
-        const invalid = e instanceof Invalid || e instanceof InvalidIceInstall
+        const invalid = e instanceof Invalid || e instanceof InvalidInstall
         if (!invalid) report(e)
         send(ws, {
           id: requestId,
