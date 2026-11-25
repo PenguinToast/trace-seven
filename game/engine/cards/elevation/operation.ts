@@ -1,0 +1,165 @@
+import type { Definition, Piece } from '../../api.ts'
+import { choosePrints } from '../../api.ts'
+import {
+  C,
+  R,
+  advance,
+  advanceable,
+  counter,
+  draw,
+  gain,
+  hasTag,
+  ice,
+  install,
+  installRemote,
+  modes,
+  number,
+  reveal,
+  threat,
+  types,
+} from '../shared/events.ts'
+
+export const operationCards: Record<string, Definition> = {
+  nanomanagement: {
+    play: function* (g) {
+      g.corp.clicks += 2
+    },
+  },
+  top_down_solutions: {
+    play: function* (g) {
+      yield* g.draw(C, 2)
+      if (yield* install(g, C, g.corp.hand)) yield* install(g, C, g.corp.hand)
+    },
+  },
+  peer_review: {
+    play: function* (g, p) {
+      const q = yield* g.pick(C, 'Keep one card hidden', g.corp.hand)
+      reveal(
+        g,
+        g.corp.hand.filter((t) => t !== q),
+      )
+      g.gain(C, 7)
+      yield* g.emit('agendaOpCredit', p)
+      yield* installRemote(g, g.corp.hand)
+    },
+  },
+  bigger_picture: {
+    canPlay: hasTag,
+    play: function* (g, p) {
+      if (
+        !(yield* g.choose(
+          C,
+          p.card.title,
+          [
+            { value: 'tag', label: 'Give 1 tag' },
+            { value: 'take', label: 'Remove tags and take credits' },
+          ],
+          p,
+        ))
+      )
+        yield* g.tag(1)
+      else {
+        const n = yield* number(g, C, 'Remove how many tags?', g.runner.tags)
+        const loss = Math.min(g.runner.credits, 5 * n)
+        yield* g.removeTags(n)
+        g.gain(R, -loss)
+        g.gain(C, loss)
+      }
+    },
+  },
+  ip_enforcement: {
+    variableCost: (g, p, mod) =>
+      number(g, C, 'Pay X credits and remove X tags', Math.min(g.runner.tags, g.money(C, 'play', p) - mod)),
+    payExtra: function* (g, p) {
+      yield* g.removeTags(p.marks.x)
+    },
+    play: function* (g, p) {
+      const n = p.marks.x
+      const q = yield* g.pick(
+        C,
+        'Install a stolen agenda',
+        g.runner.scored.filter((t) => t.card.points === n),
+      )
+      if (q) {
+        yield* g.uninstall(q, 'other')
+        yield* g.install(q)
+        if (g.runner.tags) counter(q, 1)
+      }
+    },
+  },
+  touch_ups: {
+    play: function* (g) {
+      const q = yield* g.pick(C, 'Place 2 advancement counters', g.installed(C).filter(advanceable))
+      if (!q) return
+      counter(q, 2)
+      const type = types[yield* g.choose(C, 'Choose a Runner card type', types)]
+      reveal(g, g.runner.hand)
+      // Revealed cards are known for this choice, without making the grip public afterwards.
+      const candidates = g.runner.hand.filter((c) => c.card.type === type)
+      const chosen: Piece[] = []
+      while (chosen.length < 2 && candidates.length) {
+        const i = yield* choosePrints(C, 'Shuffle into the stack?', candidates, undefined, 'Done')
+        if (i === candidates.length) break
+        chosen.push(candidates.splice(i, 1)[0])
+      }
+      for (const card of chosen) g.move(card, 'deck')
+      if (chosen.length) g.shuffle(R)
+    },
+  },
+  key_performance_indicators: {
+    play: function* (g, p) {
+      yield* modes(g, p, 2, {
+        'draw-1-card': { label: 'Draw 1 card', effect: draw(C, 1) },
+        'shuffle-1-card-from-hq-into-r-d': {
+          label: 'Shuffle 1 card from HQ into R&D',
+          effect: function* (g) {
+            const q = yield* g.pick(C, 'Shuffle into R&D', g.corp.hand)
+            if (q) {
+              g.move(q, 'deck')
+              g.shuffle(C)
+            }
+          },
+        },
+        'install-ice-for-free': {
+          label: 'Install ice for free',
+          effect: function* (g) {
+            yield* install(g, C, g.corp.hand.filter(ice), Infinity, false)
+          },
+        },
+        'place-1-advancement-counter': { label: 'Place 1 advancement counter', effect: advance(1) },
+        'gain-2-credits': { label: 'Gain 2 credits', effect: gain(C, 2) },
+      })
+    },
+  },
+  measured_response: {
+    canPlay: (g) => threat(g) >= 4 && !!g.flags.lastSuccess,
+    play: function* (g, p) {
+      if (g.money(R) >= 8 && (yield* g.yes(R, 'Pay 8 credits to prevent 4 meat damage?', p)))
+        yield* g.fund(R, 8)
+      else yield* g.damage(4, 'meat', p)
+    },
+  },
+  petty_cash: {
+    canPlay: (g) => !g.flags.acted,
+    play: function* (g, p) {
+      g.gain(C, 5)
+      if (p.marks.replay) g.corp.clicks++
+    },
+    discardAbilities: (g, p) =>
+      g.canPlay(p) && g.corp.clicks > 0
+        ? [
+            {
+              kind: 'play',
+              card: p.uid,
+              id: p.id,
+              dynamic: 'discard-action',
+              label: 'Play Petty Cash from Archives · ' + g.playCost(p) + ' cr',
+              exec: function* () {
+                g.corp.clicks--
+                yield* g.play(p, true)
+              },
+            },
+          ]
+        : [],
+  },
+}

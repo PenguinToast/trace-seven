@@ -1,0 +1,135 @@
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
+
+export const gain = (n: number): Effect =>
+  function* (g, p) {
+    g.gain(p.owner, n)
+    g.log(p.card.title + ' · gain ' + n + ' credits')
+  }
+
+export const tag: Effect = function* (g) {
+  yield* g.tag(1)
+}
+
+export const central = (server?: string) => ['hq', 'rd', 'archives'].includes(server ?? '')
+
+export const ice = (g: Game) => g.servers.flatMap((s) => s.ice)
+
+const opponentTurn = (g: Game, p: Piece) => g.active !== p.owner
+
+export const ownerTurn = (g: Game, p: Piece) => !opponentTurn(g, p)
+
+export const attacked = (g: Game, p: Piece) => !g.run?.ended && g.run?.server === p.server
+
+export const source = (g: Game, p: Piece) => g.run?.source === p
+
+export const add = (p: Piece, key: string, n = 1) => (p.counters[key] = (p.counters[key] || 0) + n)
+
+export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+
+export const click =
+  (label: string, exec: Effect, allowed = (g: Game, p: Piece) => true): Definition['abilities'] =>
+  (g, p, side, phase) =>
+    phase === 'action' && side === p.owner && g[side].clicks > 0 && allowed(g, p)
+      ? [
+          {
+            kind: 'ability',
+            label,
+            exec: function* () {
+              g[side].clicks--
+              p.marks.used = g.serial
+              yield* exec(g, p)
+            },
+          },
+        ]
+      : []
+
+export const take = (n: number, empty = false): Effect =>
+  function* (g, p) {
+    const amount = Math.min(n, p.counters.credit || 0)
+    add(p, 'credit', -amount)
+    yield* gain(amount)(g, p)
+    if (empty && !p.counters.credit) yield* g.trash(p)
+  }
+
+export const load = (n: number): Effect =>
+  function* (g, p) {
+    add(p, 'credit', n)
+  }
+
+export const trashPair: Effect = function* (g, p) {
+  const side = p.owner,
+    label = side === 'corp' ? 'Trash from HQ' : 'Trash from grip'
+  const hand = g[side].hand
+  const first = (yield* g.pick(side, label, hand, false, p))!
+  const second = (yield* g.pick(
+    side,
+    label,
+    hand.filter((t) => t !== first),
+    false,
+    p,
+  ))!
+  yield* g.trashMany([first, second], side)
+}
+
+export const runEvent = (ids?: string[], bonus = 0): Effect =>
+  function* (g, p) {
+    const sites = g.servers.filter((s) => !ids || ids.includes(s.id))
+    const i = yield* g.choose(
+      'runner',
+      'Choose a server to run',
+      sites.map((s) => ({ value: s.id, label: s.label })),
+      p,
+    )
+    if (bonus) p.counters.credit = bonus
+    const flags = Object.fromEntries(sites.map((s) => ['eligible:' + s.id, 1]))
+    yield* g.makeRun(sites[i].id, p, { flags })
+  }
+
+export const opMoney = (n: number): Definition => ({ play: gain(n) })
+
+export const trashRunner = (types: string[], optional = false): Effect =>
+  function* (g, p) {
+    const t = yield* g.pick(
+      'corp',
+      'Trash an installed Runner card',
+      g.rig.filter((q) => types.includes(q.card.type)),
+      optional,
+      p,
+    )
+    if (t) yield* g.trash(t)
+  }
+
+export const toDeck = (zone: 'hand' | 'discard', max: number, optional = true): Effect =>
+  function* (g, p) {
+    for (let n = 0; n < max; n++) {
+      const t = yield* g.pick(
+        'corp',
+        'Shuffle a card from ' + (zone === 'hand' ? 'HQ' : 'Archives') + ' into R&D?',
+        g.corp[zone],
+        optional,
+        p,
+      )
+      if (!t) break
+      g.move(t, 'deck')
+    }
+    g.shuffle('corp')
+    g.log('Corp shuffles R&D')
+  }
+
+export const tagUnless = (cost: number): Effect =>
+  function* (g, p) {
+    if (
+      g.money('runner') >= cost &&
+      (yield* g.choose(
+        'runner',
+        'Avoid 1 tag?',
+        [
+          { value: 'take-tag', label: 'Take 1 tag' },
+          { value: 'pay', label: 'Pay ' + cost + ' credits' },
+        ],
+        p,
+      ))
+    )
+      yield* g.fund('runner', cost)
+    else yield* g.tag(1)
+  }

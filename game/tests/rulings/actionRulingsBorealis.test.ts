@@ -15,7 +15,7 @@ import {
   proxy,
   use,
 } from './actionCases.ts'
-import { mark, sabotage } from '../../engine/cards/events.ts'
+import { mark, sabotage } from '../../engine/cards/shared/events.ts'
 
 test('NRDB 443 523 · Ganked stays at the server and Karunā can interrupt the remaining breach', () => {
   const g = fixture(),

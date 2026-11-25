@@ -91,8 +91,8 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 
 | Area | Start here |
 | --- | --- |
-| Rules and card effects | [Match](engine/match.ts) runs the turn and run sequences. [Card definitions](engine/cards) use the [card API](engine/api.ts). |
-| Smart pauses | [Priority policies](engine/priority/index.ts) decide whether to pause. [Breakers](engine/breakers.ts) generates and ranks legal plays. |
+| Rules and card effects | [Match](engine/match.ts) runs the turn and run sequences. [Card definitions](engine/cards/README.md) are organized by cycle and type and use the [card API](engine/api.ts). |
+| Smart pauses | [Priority](engine/priority.ts) applies private preferences and public board stops. Card definitions advise Smart when to pause. [Breaker logic](engine/breakers.ts) ranks legal plays. |
 | Hidden information | [Board projection](engine/projection.ts) controls card visibility. [Server projections](server/model.ts) control access to seats and match history. |
 | AI and hints | [AI entry point](ai.ts) and [strategy guide](AI.md) |
 | Multiplayer and recovery | [Server entry point](server.ts), [match storage](server/matchStore.ts) and [account handling](server/auth.ts) |

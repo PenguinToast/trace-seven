@@ -1,0 +1,83 @@
+import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+
+export const C = 'corp'
+
+export const R = 'runner'
+
+export const own = (g: Game) => g.active === C
+
+export const atStart = (fx: Effect): Definition => ({ when: { turnStart: own }, on: { turnStart: fx } })
+
+export const ice = (g: Game) => g.servers.flatMap((t) => t.ice)
+
+export const plus = (p: Piece, key = 'power', n = 1) => (p.counters[key] = (p.counters[key] || 0) + n)
+
+export const adv = (p: Piece) => p.counters.advancement || 0
+
+export const gain = (n: number): Effect =>
+  function* (g, p) {
+    g.gain(C, n)
+    g.log(p.card.title + ' · gain ' + n + ' credits')
+  }
+
+export const power: Effect = function* (g, p) {
+  plus(p)
+}
+
+export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
+
+export const mayDraw: Effect = function* (g, p) {
+  if (yield* g.yes(C, 'Draw a card?', p)) yield* g.draw(C, 1)
+}
+
+export const runnerTrash = (fx: Effect): Effect =>
+  function* (g, p) {
+    if (p.marks.runnerTrash && p.marks.wasRezzed) yield* fx(g, p)
+  }
+
+export const ability =
+  (
+    label: string,
+    n: number,
+    fx: Effect,
+    test: (g: Game, p: Piece) => boolean = () => true,
+  ): NonNullable<Definition['abilities']> =>
+  (g, p, s, phase) =>
+    s === C && (!n || (phase === 'action' && g.corp.clicks >= n)) && test(g, p)
+      ? [
+          {
+            kind: 'ability',
+            label,
+            exec: function* () {
+              g.corp.clicks -= n
+              p.marks.used = g.serial
+              yield* fx(g, p)
+            },
+          },
+        ]
+      : []
+
+export function* install(
+  g: Game,
+  p: Piece,
+  discount = 0,
+  archives = false,
+  optional = true,
+): Flow<Piece | undefined> {
+  const cs = [...g.corp.hand, ...(archives ? g.corp.discard : [])].filter((t) => g.canInstall(t, discount))
+  const t = yield* g.pick(C, 'Choose a card to install', cs, optional, p, { installDiscount: discount })
+  if (t) yield* g.install(t, undefined, discount)
+  return t
+}
+
+export const paidTrap = (cost: number, fx: Effect): Effect =>
+  function* (g, p) {
+    if (
+      p.zone !== 'discard' &&
+      g.money(C) >= cost &&
+      (yield* g.yes(C, 'Pay ' + cost + ' credits to trigger ' + p.card.title + '?', p))
+    ) {
+      yield* g.fund(C, cost)
+      yield* fx(g, p)
+    }
+  }

@@ -1,0 +1,123 @@
+import type { Definition, Effect, Game } from '../../api.ts'
+import { canBreak } from '../../api.ts'
+import { mark, sabotage as doSabotage } from '../shared/events.ts'
+import {
+  at,
+  central,
+  expend,
+  extra,
+  first,
+  firstHQ,
+  increment,
+  is,
+  mu,
+  oneCard,
+  own,
+  paid,
+  sabotage,
+  set,
+  turn,
+} from '../shared/rig.ts'
+
+const successes = (g: Game) =>
+  ['rd', 'hq', 'archives'].reduce((n, id) => n + (g.flags['success:' + id] ?? 0), 0)
+
+const hurt = (type: 'core' | 'meat', n = 1): Effect =>
+  function* (g, p) {
+    yield* g.damage(n, type, p)
+  }
+
+const marked = (g: Game) => !!g.flags['mark:' + g.run?.server]
+
+export const hardwareCards: Record<string, Definition> = {
+  ghosttongue: { install: hurt('core'), mod: { playCost: (g, p, t) => (is(t, 'event') ? -1 : 0) } },
+  marrow: { mod: { mu, handSize: () => 3 }, install: hurt('core'), on: { score: sabotage(1) } },
+  pan_weave: {
+    install: hurt('meat'),
+    when: { success: firstHQ },
+    on: {
+      success: function* (g) {
+        if (g.corp.credits > 0) {
+          g.gain('corp', -1)
+          g.gain('runner', 1)
+        }
+      },
+    },
+  },
+  virtuoso: {
+    mod: { mu },
+    when: {
+      turnStart: own,
+      success: (g) => marked(g) && g.flags.markSuccess === 1,
+      runEnd: (g, p) => !!g.run?.flags[p.uid],
+    },
+    on: {
+      turnStart: function* (g) {
+        mark(g)
+      },
+      success: function* (g, p) {
+        p.marks.used = g.serial
+        if (at('hq')(g)) g.run!.flags['bonus:hq'] = (g.run!.flags['bonus:hq'] || 0) + 1
+        else g.run!.flags[p.uid] = 1
+      },
+      runEnd: function* (g) {
+        const r = g.run
+        g.run = undefined
+        yield* g.breach('hq')
+        g.run = r
+      },
+    },
+  },
+  endurance: {
+    mod: { mu: () => 2 },
+    install: set(3),
+    when: { success: first },
+    on: { success: increment },
+    abilities: paid(
+      'Spend 2 power counters to break up to 2 subroutines',
+      function* (g, p) {
+        p.counters.power -= 2
+        yield* g.breakSubs(p, 2)
+      },
+      (g, p) => p.counters.power >= 2 && canBreak(g, p),
+    ),
+  },
+  time_bomb: {
+    install: set(1),
+    canPlay: (g) => successes(g) > 0,
+    ...turn(function* (g, p) {
+      if (p.counters.power >= 3) {
+        yield* doSabotage(g, 3, p)
+      } else yield* increment(g, p)
+    }),
+  },
+  poison_vial: {
+    install: set(3),
+    abilities: paid(
+      'Break up to 2 subroutines · 1 power counter',
+      function* (g, p) {
+        yield* expend(g, p)
+        yield* g.breakSubs(p, 2)
+      },
+      (g, p) => canBreak(g, p) && g.run!.subs.some((q) => q.broken),
+    ),
+  },
+  wake_implant_v2a_jrj: {
+    install: hurt('meat'),
+    when: { success: at('hq'), breach: (g, p) => !!g.run?.flags['breaching:rd'] && p.counters.power > 0 },
+    on: { success: increment, breach: extra(3) },
+  },
+  zenit_chip_jz_2mj: {
+    install: hurt('core'),
+    when: { success: (g) => central(g) && successes(g) === 1 },
+    on: { success: oneCard },
+  },
+  hippocampic_mechanocytes: {
+    install: function* (g, p) {
+      yield* set(2)(g, p)
+      yield* g.damage(1, 'meat', p)
+    },
+    mod: { handSize: (g, p) => p.counters.power || 0 },
+  },
+  basilar_synthgland_2kvj: { mod: { clicks: () => 1 }, install: hurt('core', 2) },
+}

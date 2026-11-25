@@ -1,0 +1,321 @@
+import { cards } from '../../../catalog.ts'
+import type { Definition, Effect } from '../../api.ts'
+import { abilityMode, choosePrints, duringRun } from '../../api.ts'
+import { link } from '../shared/events.ts'
+import {
+  C,
+  R,
+  ability,
+  addPowerOnce,
+  both,
+  credit,
+  earned,
+  equipment,
+  everyVirus,
+  increase,
+  loaded,
+  onStart,
+  once,
+  own,
+  power,
+  startCredit,
+  trash,
+  used,
+} from '../shared/resources.ts'
+import * as runnerTiming from '../shared/runnerTiming.ts'
+
+const companion = (allowed: Definition['creditFor'], excess: Effect): Definition => ({
+  creditFor: allowed,
+  when: { turnStart: own, turnEnd: (g, p) => own(g, p) && credit(p) >= 3 },
+  on: { turnStart: startCredit, steal: startCredit, turnEnd: excess },
+})
+
+const paidTurn = (n: number): Effect =>
+  function* (g, p) {
+    if (g.money(R) >= n && (yield* g.yes(R, 'Pay ' + n + ' credit to keep ' + p.card.title + '?', p)))
+      yield* g.fund(R, n)
+    else yield* g.trash(p)
+  }
+
+const nihilist = everyVirus(function* (g, p) {
+  increase(p, 'virus', 2)
+})
+
+export const resourceCards: Record<string, Definition> = {
+  climactic_showdown: {
+    ...onStart(function* (g, p) {
+      g.move(p, 'other')
+      const servers = g.servers.filter((s) => s.ice.length)
+      if (!servers.length) return
+      const s =
+        servers[
+          yield* g.choose(
+            R,
+            'Challenge a server',
+            servers.map((t) => ({ value: t.id, label: t.label })),
+          )
+        ]
+      const q = yield* g.pick(C, 'Trash ice to deny two extra central accesses?', s.ice, true, p)
+      if (q) {
+        yield* g.trash(q)
+        return
+      }
+      g.flags.nextMainAccess = (g.flags.nextMainAccess || 0) + 2
+    }),
+  },
+  fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, paidTurn(1)),
+  the_nihilist: {
+    when: { ...nihilist.when, turnStart: own },
+    on: {
+      ...nihilist.on,
+      turnStart: function* (g, p) {
+        if (
+          g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) < 2 ||
+          !(yield* g.yes(R, 'Spend 2 virus counters?', p))
+        )
+          return
+        for (let i = 0; i < 2; i++) {
+          const q = yield* g.pick(
+            R,
+            'Spend a virus counter',
+            g.rig.filter((t) => t.counters.virus > 0),
+          )
+          if (q) increase(q, 'virus', -1)
+        }
+        if (
+          g.corp.deck.length &&
+          (yield* g.yes(C, 'Trash the top card of R&D to stop the Runner drawing 2?', p))
+        )
+          yield* g.trash(g.corp.deck[0])
+        else yield* g.draw(R, 2)
+      },
+    },
+  },
+  trickster_taka: companion(
+    (g, p, k, t) => duringRun(g) && (k === 'ability' || k === 'stealth') && t?.card.type === 'program',
+    function* (g, p) {
+      if (yield* g.yes(R, 'Take a tag to keep Trickster Taka?', p)) yield* g.tag(1)
+      else yield* g.trash(p)
+    },
+  ),
+  baklan_bochkin: {
+    smartStop: runnerTiming.canAffectIce,
+    iceRemoval: (g, p) => ({ threshold: power(p) }),
+    when: { encounter: (g) => g.run!.flags.encounters === 1 },
+    on: { encounter: earned },
+    abilities: ability(
+      'Trash for a tag and derez if strong enough',
+      function* (g, p) {
+        const t = g.run!.ice!
+        const total = power(p)
+        const x =
+          total -
+          (yield* g.choose(
+            R,
+            'Spend how many power counters?',
+            Array.from({ length: total + 1 }, (_, i) => String(total - i)),
+            p,
+          ))
+        yield* g.trash(p)
+        if (g.strength(t) <= x) {
+          t.rezzed = false
+          yield* g.emit('derez', t)
+        }
+        yield* g.tag(1)
+      },
+      0,
+      (g, p) => g.run?.phase === 'encounter-ice' && !!g.run.ice,
+    ),
+  },
+  the_class_act: {
+    when: {
+      turnEnd: (g, p) => p.installed === g.serial,
+      beforeDraw: (g, p, t) => t?.owner === R && g.flags['draw:runner'] === 1,
+    },
+    on: {
+      turnEnd: function* (g) {
+        yield* g.draw(R, 4)
+      },
+      beforeDraw: function* (g, p) {
+        used(g, p)
+        const options = g.runner.deck.slice(0, g.flags.drawing + 1)
+        if (options.length) g.log('Top of stack · ' + options.map((q) => q.card.title).join(', '), R)
+        const q = yield* g.pick(R, 'Put one card on the bottom of the stack', options, false, p)
+        if (q) {
+          g.move(q, 'deck')
+          g.runner.deck.push(g.runner.deck.shift()!)
+        }
+      },
+    },
+  },
+  the_artist: {
+    abilities: both(
+      abilityMode(
+        'gain',
+        ability(
+          'Spend 1 click to gain 2 credits',
+          function* (g, p) {
+            used(g, p)
+            g.gain(R, 2)
+          },
+          1,
+          once,
+        ),
+      ),
+      abilityMode(
+        'install',
+        ability(
+          'Spend 1 click to install equipment at a discount',
+          function* (g, p) {
+            p.marks.equipped = g.serial
+            const q = yield* g.pick(
+              R,
+              'Install from grip',
+              g.runner.hand.filter((t) => equipment(t) && g.canInstall(t, 1)),
+              false,
+              p,
+              { installDiscount: 1 },
+            )
+            if (q) yield* g.install(q, undefined, 1)
+          },
+          1,
+          (g, p) =>
+            p.marks.equipped !== g.serial && g.runner.hand.some((t) => equipment(t) && g.canInstall(t, 1)),
+        ),
+      ),
+    ),
+  },
+  whistleblower: {
+    on: {
+      success: function* (g, p) {
+        if (!(yield* g.yes(R, 'Trash to name an agenda?', p))) return
+        const list = Object.values(cards).filter((q) => q.type === 'agenda')
+        const q = list[yield* choosePrints(R, 'Steal which agenda for free?', list, p)]
+        yield* g.trash(p)
+        g.run!.flags['whistle:' + q.id] = 1
+        g.log('Runner names ' + q.title)
+      },
+    },
+  },
+  paladin_poemu: companion(
+    (g, p, k, t) => !!t && k === 'install' && !g.subtype(t, 'connection'),
+    function* (g, p) {
+      const q = yield* g.pick(R, 'Trash one installed card', g.rig, false, p)
+      if (q) yield* g.trash(q)
+    },
+  ),
+  penumbral_toolkit: {
+    cost: (g) => (g.flags['success:hq'] ? -2 : 0),
+    install: loaded(4),
+    empty: trash,
+    creditFor: duringRun,
+  },
+  the_back: {
+    when: { usedHardware: (g, p) => duringRun(g) && once(g, p) },
+    on: { usedHardware: addPowerOnce },
+    abilities: ability(
+      'Spend 1 click and remove to recover cards',
+      function* (g, p) {
+        const n = 2 * power(p)
+        g.move(p, 'other')
+        for (let i = 0; i < n; i++) {
+          const q = yield* g.pick(
+            R,
+            'Shuffle back a card with a trash ability?',
+            g.runner.discard.filter((t) => t.card.text.includes('[trash]')),
+            true,
+          )
+          if (!q) break
+          g.move(q, 'deck')
+        }
+        g.shuffle(R)
+      },
+      1,
+    ),
+  },
+  paules_cafe: {
+    smartStop: runnerTiming.hostedInstall,
+
+    abilities: both(
+      abilityMode(
+        'host',
+        ability(
+          'Spend 1 click to host equipment',
+          function* (g, p) {
+            const q = yield* g.pick(R, 'Host from the grip', g.runner.hand.filter(equipment))
+            if (q) g.host(p, q)
+          },
+          1,
+          (g) => g.runner.hand.some(equipment),
+        ),
+      ),
+      abilityMode(
+        'install',
+        ability(
+          'Pay 1 credit to install a hosted card',
+          function* (g, p) {
+            const discount =
+              once(g, p) && own(g, p)
+                ? g.rig.filter((t) => t.card.unique && g.subtype(t, 'connection')).length
+                : 0
+            yield* g.fund(R, 1)
+            const q = yield* g.pick(
+              R,
+              'Install a hosted card',
+              g.hosted(p).filter((t) => g.canInstall(t, discount)),
+              false,
+              p,
+              { installDiscount: discount },
+            )
+            if (q) {
+              used(g, p)
+              yield* g.install(q, undefined, discount)
+            }
+          },
+          0,
+          (g, p) => g.money(R) >= 1 && g.hosted(p).length > 0,
+        ),
+      ),
+    ),
+  },
+  daily_casts: {
+    install: loaded(8),
+    ...onStart(function* (g, p) {
+      const n = Math.min(credit(p), 2)
+      g.gain(R, n)
+      increase(p, 'credit', -n)
+      if (!credit(p)) yield* g.trash(p)
+    }),
+  },
+  dreamnet: {
+    when: { success: (g) => g.flags.success === 1 },
+    on: {
+      success: function* (g) {
+        yield* g.draw(R, 1)
+        const t = g.runner.identity
+        if (
+          link(g) >= 2 ||
+          g.subtype(t, 'digital') ||
+          (t.id === 'hoshiko_shiro_untold_protagonist' && t.marks.face)
+        )
+          g.gain(R, 1)
+      },
+    },
+  },
+  mystic_maemi: companion(
+    (g, p, k, t) => k === 'play' && t?.card.type === 'event',
+    function* (g, p) {
+      if (g.runner.hand.length && (yield* g.yes(R, 'Trash a random grip card to keep Mystic Maemi?', p)))
+        yield* g.trash(g.runner.hand[g.random(g.runner.hand.length)])
+      else yield* g.trash(p)
+    },
+  ),
+  cybertrooper_talut: {
+    mod: { link: () => 1, strength: (g, p, t) => (t && g.flags[p.uid + t.uid] ? 2 : 0) },
+    on: {
+      install: function* (g, p, t) {
+        if (t && g.subtype(t, 'icebreaker') && !g.subtype(t, 'ai')) g.flags[p.uid + t.uid] = 1
+      },
+    },
+  },
+}

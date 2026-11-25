@@ -1,0 +1,56 @@
+import type { Definition, Effect } from '../../api.ts'
+import { add, click, gain, load, once, take, trashPair } from '../shared/gateway.ts'
+
+const mu = () => 1
+
+const pantograph: Effect = function* (g, p) {
+  yield* gain(1)(g, p)
+  const t = yield* g.pick(
+    'runner',
+    'Install a card from your grip?',
+    g.runner.hand.filter((q) => g.canInstall(q)),
+    true,
+    p,
+    { installDiscount: 0 },
+  )
+  if (t) yield* g.install(t)
+}
+
+export const hardwareCards: Record<string, Definition> = {
+  carnivore: {
+    mod: { mu },
+    accessAbilities: (g, p, target) =>
+      once(g, p) && g.runner.hand.length >= 2 + g.mod('trashGrip', target)
+        ? [
+            {
+              kind: 'choice',
+              label: 'Carnivore · trash 2 cards from grip to trash this card',
+              exec: function* () {
+                p.marks.used = g.serial
+                yield* trashPair(g, p)
+                yield* g.trash(target, true)
+              },
+            },
+          ]
+        : [],
+  },
+  docklands_pass: {
+    mod: { access: (g) => (g.run?.flags['breaching:hq'] && g.flags['breach:hq'] === 1 ? 1 : 0) },
+  },
+  pennyshaver: {
+    mod: { mu },
+    on: { success: load(1) },
+    abilities: click('Load 1 and take all credits', function* (g, p) {
+      add(p, 'credit')
+      yield* take(Infinity)(g, p)
+    }),
+  },
+  dzmz_optimizer: {
+    mod: {
+      mu,
+      installCost: (g, p, t) => (t?.card.type === 'program' && !g.flags['install:program'] ? -1 : 0),
+    },
+  },
+  pantograph: { mod: { mu }, on: { steal: pantograph, score: pantograph } },
+  t400_memory_diamond: { mod: { mu, handSize: () => 1 } },
+}

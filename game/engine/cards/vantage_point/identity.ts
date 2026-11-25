@@ -1,0 +1,83 @@
+import type { Definition, Effect } from '../../api.ts'
+import { C, R, central, clicks, first, look, once, type } from '../shared/characters.ts'
+
+const inspectTop: Effect = function* (g, p) {
+  look(g, p, g.corp.deck.slice(0, 1))
+}
+
+export const identityCards: Record<string, Definition> = {
+  virtual_intelligence_p_i_you_can_call_me_vic: {
+    abilities: clicks(
+      'Pay 1 · draw 1 and remove 1 tag',
+      1,
+      function* (g) {
+        yield* g.fund(R, 1)
+        yield* g.draw(R, 1)
+        yield* g.removeTags(1)
+      },
+      (g, p) => once(g, p) && g.money(R) >= 1,
+    ),
+  },
+  hiram_0mission_svensson_shadow_of_the_past: {
+    when: {
+      install: (g, p, t) => type(t, 'hardware'),
+      trash: (g, p, t) => !t?.marks.byCorp && !t?.marks.byGame && type(t, 'hardware'),
+    },
+    on: { install: inspectTop, trash: inspectTop },
+  },
+  melies_u_only_the_brightest: {
+    when: {
+      success: (g, p) => !p.marks.face && central.includes(g.run!.server),
+      actionEnd: (g, p) => g.active === R && !p.marks.face,
+    },
+    on: {
+      turnEnd: function* (g, p) {
+        if (g.active === R) p.marks.face = 0
+        else
+          p.marks.secret =
+            1 +
+            (yield* g.choose(
+              C,
+              'Secretly choose a campus',
+              p.card.faces.map((f, i) => ({
+                value: i,
+                label: f.title + ' · ' + ['HQ', 'R&D', 'Archives'][i],
+              })),
+              p,
+            ))
+      },
+      success: function* (g, p) {
+        p.marks.face = p.marks.secret || 1
+        g.log('Méliès flips to ' + p.card.faces[p.marks.face - 1].title)
+        if (g.run!.server !== central[p.marks.face - 1] || !g.corp.deck.length) return
+        const top = g.corp.deck[0]
+        if (yield* g.yes(C, 'Trash ' + top.card.title + ' from R&D?', top)) {
+          yield* g.trash(top)
+          const t = yield* g.pick(C, 'Return a card to HQ', g.corp.discard, false, p)
+          if (t) g.move(t, 'hand')
+        }
+      },
+      actionEnd: function* (g) {
+        g.gain(C, 1)
+      },
+    },
+  },
+  editorial_division_ad_nihilum: first('badPub', function* (g, p) {
+    if (yield* g.yes(C, 'Search R&D?', p)) {
+      const c = yield* g.pick(
+        C,
+        'Reveal a card',
+        g.corp.deck.filter(
+          (c) => !type(c, 'agenda') && (type(c, 'black ops') || type(c, 'gray ops') || type(c, 'liability')),
+        ),
+        true,
+        p,
+      )
+      if (c) {
+        g.revealCards('corp', [c])
+        g.move(c, 'hand')
+      }
+      g.shuffle(C)
+    }
+  }),
+}

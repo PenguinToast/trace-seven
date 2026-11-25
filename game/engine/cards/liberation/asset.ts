@@ -1,0 +1,255 @@
+import type { Definition, Game, Piece } from '../../api.ts'
+import { abilityMode, registry } from '../../api.ts'
+import { C, ability, adv, atStart, install, mayDraw, own, paidTrap, plus, power } from '../shared/assets.ts'
+import * as corpTiming from '../shared/corpTiming.ts'
+
+const bare = (g: Game, p: Piece) => !g.servers.find((s) => s.id === p.server)?.ice.length
+
+const eligible = (g: Game) =>
+  g.installed(C).filter((p) => p.card.type === 'agenda' || registry[p.id].advanceable)
+
+export const assetCards: Record<string, Definition> = {
+  wage_workers: {
+    when: { action: (g) => own(g) && g.flags.actionRepeat === 3 },
+    on: {
+      action: function* (g) {
+        g.corp.clicks++
+      },
+    },
+  },
+  front_company: {
+    canRez: own,
+    mod: { 'runCost:remote': (g) => (g.flags.runs ? 0 : Infinity) },
+    when: { runStart: (g, p) => g.run?.server === 'archives' && g.flags['ran:archives'] === 1 },
+    on: {
+      runStart: function* (g, p) {
+        if (bare(g, p)) yield* g.damage(2, 'net', p)
+      },
+    },
+  },
+  balanced_coverage: atStart(function* (g, p) {
+    const t = g.corp.deck[0]
+    if (!t) return
+    const choices = [
+      'agenda',
+      'asset',
+      'ice',
+      'operation',
+      'upgrade',
+      'program',
+      'resource',
+      'hardware',
+      'event',
+      'identity',
+    ]
+    const i = yield* g.choose(
+      C,
+      'Predict the type of the top card of R&D',
+      [...choices, { value: 'decline', label: 'Decline' }],
+      p,
+    )
+    if (i === choices.length) return
+    g.log('Top card · ' + t.card.title, C)
+    if (t.card.type === choices[i] && (yield* g.yes(C, 'Reveal for 2 credits?', t))) {
+      g.revealCards(C, [t])
+      g.gain(C, 2)
+    }
+  }),
+  behold: {
+    access: paidTrap(4, function* (g) {
+      yield* g.tag(2)
+    }),
+  },
+  federal_fundraising: atStart(function* (g, p) {
+    if (g.corp.deck.length && (yield* g.yes(C, 'Look at and arrange the top 3 of R&D?', p))) {
+      const list = g.corp.deck.slice(0, 3)
+      g.log('R&D · ' + list.map((q) => q.card.title).join(', '), C)
+      for (let i = 0; list.length; i++) {
+        const q =
+          list.length === 1
+            ? list[0]
+            : (yield* g.pick(C, 'Position ' + (i + 1) + ' from top', list, false, p))!
+        list.splice(list.indexOf(q), 1)
+        g.corp.deck.splice(g.corp.deck.indexOf(q), 1)
+        g.corp.deck.splice(i, 0, q)
+      }
+    }
+    if (bare(g, p)) yield* mayDraw(g, p)
+  }),
+  cybersand_harvester: {
+    smartStop: (ctx) => !!ctx.source.counters.credit && corpTiming.threatened(ctx),
+
+    creditFor: (g, p, use) => use === 'install',
+    when: { rez: (g, p, t) => t?.card.type === 'ice' },
+    on: {
+      rez: function* (g, p) {
+        plus(p, 'credit', 2)
+      },
+    },
+    abilities: ability('Trash · take all credits', 0, function* (g, p) {
+      const n = p.counters.credit || 0
+      yield* g.trash(p)
+      g.gain(C, n)
+    }),
+  },
+  b_1001: {
+    smartStop: ({ game, window }) =>
+      !!game.run &&
+      !game.run.flags.noEtr &&
+      (window === 'approach-server' || game.run.flags.passedTag !== (game.flags.tagged || 0)),
+    onSmartPass: ({ game }) => {
+      // Count tag events so removing one tag and gaining another restores the stop.
+      if (game.run) game.run.flags.passedTag = game.flags.tagged || 0
+    },
+
+    abilities: ability(
+      'Remove a tag · end the run',
+      0,
+      function* (g) {
+        yield* g.removeTags(1)
+        g.endRun()
+      },
+      (g, p) => !!g.run && !g.run.ended && p.server !== g.run.server && g.runner.tags > 0,
+    ),
+  },
+  warm_reception: atStart(function* (g, p) {
+    const t = yield* install(g, p)
+    if (t) t.marks.noScore = g.serial
+    if (bare(g, p)) {
+      const q = yield* g.pick(
+        C,
+        'Derez Warm Reception and another card?',
+        g.installed(C).filter((t) => t.rezzed && t !== p),
+        true,
+        p,
+      )
+      if (q) {
+        p.rezzed = false
+        q.rezzed = false
+        yield* g.emit('derez', p)
+        yield* g.emit('derez', q)
+      }
+    }
+  }),
+  working_prototype: {
+    on: { rez: power },
+    abilities: (...args) => [
+      ...abilityMode(
+        'gain',
+        ability(
+          'Spend 1 power · gain 3',
+          1,
+          function* (g, p) {
+            plus(p, 'power', -1)
+            g.gain(C, 3)
+          },
+          (g, p) => p.counters.power >= 1,
+        ),
+      )(...args),
+      ...abilityMode(
+        'return-resource',
+        ability(
+          'Spend 5 power · gain 6 and return a resource',
+          1,
+          function* (g, p) {
+            plus(p, 'power', -5)
+            g.gain(C, 6)
+            const t = yield* g.pick(
+              C,
+              'Return a resource to the top of the stack',
+              g.rig.filter((t) => t.card.type === 'resource'),
+              false,
+              p,
+            )
+            if (t) g.move(t, 'deck')
+          },
+          (g, p) => p.counters.power >= 5,
+        ),
+      )(...args),
+    ],
+  },
+  charlotte_cacador: {
+    usesAdvancementsAtTurnStart: true,
+    smartStop: corpTiming.threatened,
+
+    advanceable: true,
+    ...atStart(function* (g, p) {
+      if (adv(p) && (yield* g.yes(C, 'Remove an advancement to gain 4 and draw 1?', p))) {
+        plus(p, 'advancement', -1)
+        g.gain(C, 4)
+        yield* g.draw(C, 1)
+      }
+    }),
+    abilities: ability(
+      'Trash · gain 3',
+      0,
+      function* (g, p) {
+        yield* g.trash(p)
+        g.gain(C, 3)
+      },
+      (g, p) => adv(p) > 0,
+    ),
+  },
+  cohort_guidance_program: atStart(function* (g, p) {
+    const cards = [...g.corp.hand, ...g.corp.discard.filter((t) => !t.faceup)]
+    const t = yield* g.pick(
+      C,
+      'Trash from HQ for money and a draw, or reveal in Archives for advancement?',
+      cards,
+      true,
+      p,
+    )
+    if (t?.zone === 'hand') {
+      yield* g.trash(t)
+      g.gain(C, 2)
+      yield* g.draw(C, 1)
+    } else if (t) {
+      t.faceup = true
+      const q = yield* g.pick(C, 'Place 1 advancement', [...g.installed(C), ...g.rig], false, p)
+      if (q) plus(q, 'advancement')
+    }
+  }),
+  janaina_jk_dumont_kindelan: {
+    ...atStart(function* (g, p) {
+      plus(p, 'credit', 3)
+    }),
+    abilities: ability('Return to HQ · take all credits and install', 1, function* (g, p) {
+      g.gain(C, p.counters.credit || 0)
+      g.move(p, 'hand')
+      yield* install(g, p)
+    }),
+  },
+  hearts_and_minds: atStart(function* (g, p) {
+    const t = yield* g.pick(
+      C,
+      'Move 1 advancement from a card?',
+      [...g.installed(C), ...g.rig].filter(adv),
+      true,
+      p,
+    )
+    if (t) {
+      const q = yield* g.pick(
+        C,
+        'Move the advancement to',
+        eligible(g).filter((c) => c !== t),
+        false,
+        p,
+      )
+      if (q) {
+        plus(t, 'advancement', -1)
+        plus(q, 'advancement')
+      }
+    }
+    if (bare(g, p)) {
+      const q = yield* g.pick(C, 'Place 1 advancement?', eligible(g), true, p)
+      if (q) plus(q, 'advancement')
+    }
+  }),
+  the_powers_that_be: {
+    on: {
+      score: function* (g, p) {
+        yield* install(g, p, Infinity, true)
+      },
+    },
+  },
+}

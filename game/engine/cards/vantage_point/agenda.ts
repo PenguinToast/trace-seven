@@ -1,0 +1,132 @@
+import type { Definition, Game, Piece } from '../../api.ts'
+import * as corpTiming from '../shared/corpTiming.ts'
+import { both, count, isCorp, once, paid } from '../shared/extras.ts'
+
+const gridTargets = (g: Game, p: Piece) =>
+  g.servers.filter(
+    (s) =>
+      s.id !== p.server &&
+      g.destinations(p).some((t) => s.id === t.id) &&
+      !(p.card.subtypes.includes('region') && s.root.some((t) => t.card.subtypes.includes('region'))),
+  )
+
+const grids = (g: Game) =>
+  g.installed('corp').filter((t) => t.card.type === 'upgrade' && t.rezzed && gridTargets(g, t).length)
+
+export const agendaCards: Record<string, Definition> = {
+  melies_city_luxury_line: {
+    canSteal: (g) => g.runner.clicks > 0,
+    stealLabel: ' · 1 click',
+    beforeSteal: function* (g) {
+      g.runner.clicks--
+    },
+    score: function* (g) {
+      g.corp.clicks++
+    },
+  },
+  lotus_haze: {
+    smartStop: corpTiming.beforeIceOrAccess,
+
+    score: count(3),
+    abilities: paid(
+      'Move a rezzed upgrade',
+      function* (g, p) {
+        const t = yield* g.pick('corp', 'Move a rezzed upgrade', grids(g), false, p)
+        if (!t) return
+        const old = g.servers.find((s) => s.id === t.server)!,
+          list = gridTargets(g, t)
+        const to =
+          list[
+            yield* g.choose(
+              'corp',
+              'Move to which root?',
+              list.map((s) => ({ value: s.id, label: s.label })),
+              t,
+            )
+          ]
+        old.root.splice(old.root.indexOf(t), 1)
+        to.root.push(t)
+        t.server = to.id
+        g.log(t.card.title + ' moves to ' + to.label)
+      },
+      (g) => grids(g).length > 0,
+    ),
+  },
+  witch_hunt: {
+    ...both(function* (g, p) {
+      p.marks.scored = g.serial
+      yield* g.badPublicity(1)
+    }),
+    when: { actionEnd: (g, p) => p.marks.scored === g.serial },
+    on: {
+      actionEnd: function* (g) {
+        yield* g.removeTags(g.runner.tags)
+        yield* g.tag(3)
+      },
+    },
+  },
+  sacrifice_zone_expansion: {
+    faceup: true,
+    when: {
+      advance: (g, p, t) => t === p && p.marks.first !== g.serial,
+      success: (g, p) =>
+        p.zone === 'installed' && g.run?.server !== p.server && once(g, p) && p.counters.advancement > 0,
+    },
+    on: {
+      advance: function* (g, p) {
+        p.marks.first = g.serial
+        g.gain('corp', 3)
+      },
+      success: function* (g, p) {
+        if (yield* g.yes('corp', 'Remove an advancement to do 1 meat damage?', p)) {
+          p.marks.used = g.serial
+          p.counters.advancement--
+          yield* g.damage(1, 'meat', p)
+        }
+      },
+    },
+  },
+  let_them_dream: {
+    stolenActive: true,
+    mod: { points: (g, p, t) => (p === t && !isCorp(g, p) ? -1 : 0) },
+    score: function* (g, p) {
+      const n = yield* g.choose(
+        'corp',
+        'Search for an agenda',
+        [
+          { value: 'hq', label: 'HQ' },
+          { value: 'rd', label: 'R&D' },
+          { value: 'archives', label: 'Archives' },
+          { value: 'decline', label: 'Decline' },
+        ],
+        p,
+      )
+      if (n === 3) return
+      const t = yield* g.pick(
+        'corp',
+        'Reveal an agenda',
+        [g.corp.hand, g.corp.deck, g.corp.discard][n].filter((t) => t.card.type === 'agenda'),
+        true,
+        p,
+      )
+      if (n === 1) g.shuffle('corp')
+      if (t) {
+        g.revealCards('corp', [t])
+        if (
+          yield* g.choose(
+            'corp',
+            'Where?',
+            [
+              { value: 'hq', label: 'HQ' },
+              { value: 'bottom', label: 'Bottom of R&D' },
+            ],
+            t,
+          )
+        ) {
+          g.move(t, 'deck')
+          g.corp.deck.push(g.corp.deck.shift()!)
+        } else g.move(t, 'hand')
+      }
+    },
+  },
+}

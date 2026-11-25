@@ -1,0 +1,151 @@
+import type { Definition, Effect, Piece } from '../../api.ts'
+import {
+  C,
+  ability,
+  attacks,
+  fromHere,
+  ice,
+  increase,
+  moveGrid,
+  onStart,
+  once,
+  own,
+  psi,
+  remote,
+  server,
+  threat,
+  used,
+} from '../shared/resources.ts'
+
+const move: Effect = function* (g, p) {
+  yield* moveGrid(g, p)
+}
+
+const movedCard: Effect = function* (g, p) {
+  const q = yield* g.pick(
+    C,
+    'Place a first advancement counter?',
+    server(g, p)?.ice.filter((t) => !t.counters.advancement) || [],
+    true,
+    p,
+  )
+  if (q) increase(q, 'advancement')
+}
+
+const origin = (p: Piece) =>
+  p.zone === 'installed'
+    ? p.server
+    : p.zone === 'deck' || p.marks.setAsideRD
+    ? 'rd'
+    : p.zone === 'hand'
+    ? 'hq'
+    : p.zone === 'discard'
+    ? 'archives'
+    : undefined
+
+const installRez: Effect = function* (g, p) {
+  if (!(yield* g.yes(C, 'Search R&D for ice to install and rez?', p))) return
+  const q = yield* g.pick(C, 'Choose ice', g.corp.deck.filter(ice), true)
+  if (q) g.move(q, 'other')
+  g.shuffle(C)
+  if (!q) return
+  yield* g.installAndRez(q, 3)
+}
+
+export const upgradeCards: Record<string, Definition> = {
+  vovo_ozetti: {
+    mod: { rezCost: (g, p, t) => (t && t.server === p.server && (ice(t) || threat(g) >= 4) ? -2 : 0) },
+    when: { turnEnd: own },
+    on: { turnEnd: move },
+  },
+  adrian_seis: {
+    when: { turnEnd: own, success: attacks },
+    on: {
+      turnEnd: move,
+      success: function* (g, p) {
+        if (yield* psi(g)) {
+          g.run!.flags.onlyAccess = 1
+          g.run!.flags['only:' + p.uid] = 1
+        } else g.run!.flags['skip:' + p.uid] = 1
+      },
+    },
+  },
+  daniela_jorge_inacio: {
+    mod: {
+      trashGrip: (_g, p, t) => (p === t ? 2 : 0),
+      stealGrip: (_g, p, t) => (t && origin(t) === p.server ? 2 : 0),
+    },
+  },
+  angelique_garza_correa: {
+    handAbilities: (g, p, s) =>
+      s === C && threat(g) >= 3 && g.corp.clicks > 0 && g.money(C) >= 1
+        ? [
+            {
+              kind: 'expend',
+              card: p.uid,
+              id: p.id,
+              label: 'Expend for 1 meat damage',
+              exec: function* () {
+                g.corp.clicks--
+                yield* g.fund(C, 1)
+                yield* g.trash(p, true)
+                yield* g.damage(1, 'meat', p)
+              },
+            },
+          ]
+        : [],
+    access: function* (g, p) {
+      if (p.rezzed && g.money(C) >= 2 && (yield* g.yes(C, 'Pay 2 credits to do 2 meat damage?', p))) {
+        yield* g.fund(C, 2)
+        yield* g.damage(2, 'meat', p)
+      }
+    },
+  },
+  tucana: {
+    location: remote,
+    when: { score: fromHere, steal: fromHere },
+    on: { score: installRez, steal: installRez },
+  },
+  brasilia_government_grid: {
+    when: { rez: (g, p, t) => !!t && ice(t) && attacks(g, p) && once(g, p) },
+    on: {
+      rez: function* (g, p, t) {
+        const q = yield* g.pick(
+          C,
+          'Derez another piece of ice for +3 strength?',
+          g.installed(C).filter((i) => ice(i) && i.rezzed && i !== t),
+          true,
+          p,
+        )
+        if (q && t) {
+          used(g, p)
+          q.rezzed = false
+          yield* g.emit('derez', q)
+          g.run!.flags['strength:' + t.uid] = 3
+        }
+      },
+    },
+  },
+  the_holo_man: {
+    ...onStart(move),
+    abilities: ability(
+      'Spend 1 click and 4 credits for advancement counters',
+      function* (g, p) {
+        const s = server(g, p)!
+        const q = yield* g.pick(C, 'Place advancement counters', [...s.ice, ...s.root])
+        if (q) {
+          used(g, p)
+          yield* g.fund(C, 4)
+          increase(q, 'advancement', g.flags.installedHQ ? 2 : 3)
+        }
+      },
+      1,
+      (g, p) => once(g, p) && g.money(C) >= 4,
+    ),
+  },
+  isaac_liberdade: {
+    mod: { strength: (_g, p, t) => (t && ice(t) && t.server === p.server && t.counters.advancement ? 2 : 0) },
+    when: { turnEnd: own, moveGrid: (_g, p, t) => p === t },
+    on: { turnEnd: move, moveGrid: movedCard },
+  },
+}

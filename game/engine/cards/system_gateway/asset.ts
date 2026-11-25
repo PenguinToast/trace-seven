@@ -1,0 +1,66 @@
+import type { Definition } from '../../api.ts'
+import * as corpTiming from '../shared/corpTiming.ts'
+import { click, load, ownerTurn, take, toDeck } from '../shared/gateway.ts'
+
+export const assetCards: Record<string, Definition> = {
+  nico_campaign: {
+    rez: load(9),
+    when: { turnStart: ownerTurn },
+    on: {
+      turnStart: function* (g, p) {
+        yield* take(3, true)(g, p)
+        if (p.zone === 'discard') yield* g.draw('corp', 1)
+      },
+    },
+  },
+  urtica_cipher: {
+    advanceable: true,
+    access: function* (g, p) {
+      if (p.zone === 'installed') yield* g.damage(2 + (p.counters.advancement || 0), 'net', p)
+    },
+  },
+  spin_doctor: {
+    smartStop: (ctx) => {
+      const { game: g, window } = ctx
+      if (corpTiming.beforeDraw(ctx)) return !g.corp.deck.length && g.corp.discard.length > 0
+      return (
+        corpTiming.threatened(ctx) ||
+        (window === 'approach-server' &&
+          (g.run?.server === 'rd' || (g.run?.server === 'archives' && g.corp.discard.length > 0)))
+      )
+    },
+
+    rez: function* (g) {
+      yield* g.draw('corp', 2)
+    },
+    abilities: (g, p, side) =>
+      side === 'corp'
+        ? [
+            {
+              kind: 'ability',
+              label: 'Remove from game · recycle up to 2 cards',
+              exec: function* () {
+                g.move(p, 'other')
+                yield* toDeck('discard', 2)(g, p)
+              },
+            },
+          ]
+        : [],
+  },
+  clearinghouse: {
+    usesAdvancementsAtTurnStart: true,
+
+    advanceable: true,
+    when: { turnStart: ownerTurn },
+    on: {
+      turnStart: function* (g, p) {
+        const n = p.counters.advancement || 0
+        if (yield* g.yes('corp', 'Trash Clearinghouse to do ' + n + ' meat damage?', p)) {
+          yield* g.trash(p)
+          yield* g.damage(n, 'meat', p)
+        }
+      },
+    },
+  },
+  regolith_mining_license: { rez: load(15), abilities: click('Take 3 credits', take(3, true)) },
+}

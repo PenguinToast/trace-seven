@@ -1,0 +1,112 @@
+import type { Definition, Site } from '../../api.ts'
+import {
+  C,
+  R,
+  additionalCost,
+  allCentrals,
+  iced,
+  install,
+  prog,
+  remote,
+  remove,
+  run,
+  runAt,
+  select,
+  site,
+} from '../shared/events.ts'
+
+const main = (s: Site) => ['hq', 'rd'].includes(s.id)
+
+export const eventCards: Record<string, Definition> = {
+  chain_reaction: {
+    canPlay: allCentrals,
+    play: function* (g) {
+      const targets = yield* select(g, R, 'Trash 2 installed Corp cards', g.installed(C), 2, false)
+      yield* g.trashMany(targets, R)
+      const q = yield* g.pick(C, 'Trash an installed Runner card', g.rig)
+      if (q) yield* g.trashMany([q], C)
+    },
+  },
+  take_a_dive: {
+    when: { success: (g) => g.run?.server === 'rd' || g.run?.server === 'hq' },
+    play: function* (g, p) {
+      yield* run(g, p, main)
+      remove(g, p)
+    },
+    on: {
+      success: function* (g) {
+        if (g.run?.flags.resolved) yield* g.badPublicity(1)
+      },
+    },
+  },
+  kompromat: {
+    canPlay: (g) => g.servers.some(iced),
+    play: function* (g, p) {
+      yield* run(g, p, iced)
+      remove(g, p)
+    },
+    on: {
+      runEnd: function* (g, p) {
+        if (!g.run?.successful) return
+        const q = yield* g.pick(
+          C,
+          'Derez ice to avoid 1 bad publicity?',
+          site(g)?.ice.filter((c) => c.rezzed) ?? [],
+          true,
+          p,
+        )
+        if (q) {
+          q.rezzed = false
+          yield* g.emit('derez', q)
+        } else yield* g.badPublicity(1)
+      },
+    },
+  },
+  sell_out: additionalCost('resource', 4, 2),
+  tailgate: {
+    cost: (g) => -g.servers[0].ice.length,
+    play: runAt('hq'),
+    on: {
+      success: function* (g) {
+        if (g.run?.server === 'hq') g.run.extra += 2
+      },
+    },
+  },
+  aircheck: {
+    creditFor: () => true,
+    play: function* (g, p) {
+      g.flags.freezePool = 1
+      p.counters.credit = 4
+      yield* run(g, p, main)
+      if (p.marks.success && g.servers.some(remote) && (yield* g.yes(R, 'Run a remote server?', p)))
+        yield* run(g, p, remote)
+      g.flags.freezePool = 0
+    },
+    on: {
+      runEnd: function* (g, p) {
+        p.marks.success = Number(g.run!.successful)
+      },
+    },
+  },
+  beta_build: {
+    play: function* (g, p) {
+      const q = yield* install(
+        g,
+        R,
+        g.runner.deck.filter((c) => prog(c) && !c.card.subtypes.includes('virus')),
+        Infinity,
+        true,
+      )
+      if (q) q.marks['beta:' + p.uid] = 1
+      g.shuffle(R)
+      yield* run(g, p)
+    },
+    when: { runEnd: (g, p) => g.run?.source === p },
+    on: {
+      runEnd: function* (g, p) {
+        const q = g.rig.find((q) => q.marks['beta:' + p.uid])
+        if (q) yield* g.uninstall(q, 'deck')
+      },
+    },
+  },
+}

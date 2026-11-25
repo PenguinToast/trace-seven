@@ -1,5 +1,22 @@
 # Netrunner · Beta test results
 
+## Card cycles and saved choices
+
+Build `2-99104e767cd4c66f` passed all 638 tests, TypeScript, the 451-clip voice check and the production build. All 613 catalog IDs are registered by cycle and type. Of 864 ruling records, 859 link to passing cases and five have explicit exclusions. An offline install with an empty npm cache and only the files staged for Git produced an identical browser bundle and manifest.
+
+The current engine matched the previous release on all 65,318 frames in 310 seeded games. Recording and restoring the same games from JSON inputs also reproduced all frames. A separate run across the 92 legal built-in deck pairings replayed 22,183 moves with the pending menus reversed. PostgreSQL tests covered renamed and reordered buttons across restart, incompatible intermediate boards and rewind. The server no longer loads an archived engine.
+
+The random sampler found two indistinguishable boosts on Pressure Spike. A regression covers the normal +3 and the once-per-run +9 when Threat 4 is active. After the fix, the following runs completed 900 matches and 329,838 decisions with zero errors. Each run observed 611 card IDs as identities, choices or focused cards. All 45 complete replays with reversed menus matched the final frame. These samples do not cover every combination.
+
+```sh
+node --experimental-strip-types fuzz.ts 500 30014
+WINDOWS=1 MANUAL=1 node --experimental-strip-types fuzz.ts 400 57001
+```
+
+## Earlier build results
+
+The sections below describe the behavior and recovery mechanisms of the releases tested at the time.
+
 ## Smart timing and code reorganization
 
 Build `1-007b4518668625c9` passed type checking, all 626 tests and the production build. All 870 links from ruling records to passing assertions resolve to files in the new test tree.

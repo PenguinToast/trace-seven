@@ -6,7 +6,7 @@ import { cards, formats, validate } from './catalog.ts'
 import { fullArt } from './ui/cards/cardArt.ts'
 import { library } from './lists.ts'
 import { storyVersion, chapterCount } from './story/index.ts'
-import { version } from './version.ts'
+import { version, replaySchema } from './version.ts'
 
 for (const id of supported) if (!cards[id]) throw Error('Unknown card ' + id)
 for (const c of Object.values(cards)) {
@@ -52,7 +52,7 @@ const manifest = {
   game: 'netrunner',
   version,
   rules: 'NSG CR 26.03',
-  replaySchema: 2,
+  replaySchema,
   storyVersion,
   chapterCount,
   definitions: [...supported].sort(),

@@ -1,0 +1,177 @@
+import type { Definition, Effect } from '../../api.ts'
+import {
+  adv,
+  advanceable,
+  attacked,
+  chain,
+  core,
+  counter,
+  defenses,
+  eligible,
+  end,
+  installFrom,
+  is,
+  loss,
+  net,
+  payOr,
+  purge,
+  tag,
+  threat,
+  trash,
+  when,
+} from '../shared/ice.ts'
+
+const advance: Effect = function* (g, p) {
+  const q = yield* g.pick(
+    'corp',
+    'Place 1 advancement counter',
+    g.installed('corp').filter(advanceable),
+    true,
+    p,
+  )
+  if (q) counter(q, 'advancement', 1)
+}
+
+const lightOut: Effect = function* (g, p, t) {
+  if ((g.run?.server ?? t?.server) === p.server) yield* g.trash(p)
+}
+
+const trashOrEnd = (type: string): Effect =>
+  function* (g, p) {
+    if (!eligible(g, type).length) {
+      if (
+        (yield* g.choose(
+          'corp',
+          p.card.title,
+          [
+            { value: 'end', label: 'End the run' },
+            { value: 'trash', label: 'Trash 1 installed ' + type },
+          ],
+          p,
+        )) === 0
+      )
+        g.endRun()
+      return
+    }
+    const q = yield* g.pick('corp', `Trash a ${type} or end the run`, eligible(g, type), true, p)
+    if (q) yield* g.trash(q)
+    else g.endRun()
+  }
+
+const resolveOther = (kind: string): Effect =>
+  function* (g, p) {
+    const opts = defenses(g).filter(
+      (t) => t.rezzed && g.subtype(t, kind) && g.subs(t).length && (kind !== 'code gate' || t !== p),
+    )
+    const q = yield* g.pick('corp', 'Resolve a subroutine on a ' + kind, opts, false, p)
+    if (!q) return
+    const subs = g.subs(q)
+    const i = yield* g.choose(
+      'corp',
+      'Choose a subroutine',
+      subs.map((s, i) => ({ value: i, label: s.label })),
+      q,
+    )
+    yield* g.fireSub(q, subs[i])
+  }
+
+export const iceCards: Record<string, Definition> = {
+  bumi_1_0: {
+    iceBreakCost: -1,
+    rez: when(attacked, trash('trojan', true)),
+    subs: [trash('program'), core()],
+  },
+  scatter_field: {
+    strength: (g, p) => (g.servers.find((s) => s.id === p.server)?.ice.length === 1 ? 4 : 0),
+    subs: [installFrom(), end],
+  },
+  empiricist: {
+    subs: [
+      function* (g, p) {
+        yield* g.draw('corp', 1)
+        const q = yield* g.pick('corp', 'Return an HQ card to the top of R&D', g.corp.hand, true, p)
+        if (q) g.move(q, 'deck')
+      },
+      chain(net(1), tag()),
+      net(2),
+    ],
+  },
+  mycoweb: {
+    subs: [
+      function* (g, p) {
+        const q = yield* g.pick(
+          'corp',
+          'Install ice from Archives at no cost',
+          g.corp.discard.filter((t) => is(t, 'ice')),
+          true,
+          p,
+          { installDiscount: Infinity },
+        )
+        if (q) yield* g.install(q, undefined, Infinity)
+      },
+      function* (g, p) {
+        const q = yield* g.pick(
+          'corp',
+          'Rez ice for 2 credits less',
+          defenses(g).filter((t) => !t.rezzed),
+          true,
+          p,
+        )
+        if (q) yield* g.rez(q, 2)
+      },
+      resolveOther('sentry'),
+      resolveOther('code gate'),
+    ],
+  },
+  semak_samun: {
+    maxPrintedBreak: (g, p, t) => (is(t, 'fracter') ? Infinity : 0),
+    subs: [
+      function* (g, p) {
+        if (
+          (yield* g.choose(
+            'runner',
+            p.card.title,
+            [
+              { value: 'end', label: 'End the run' },
+              { value: 'damage', label: 'Suffer 3 net damage' },
+            ],
+            p,
+          )) === 0
+        )
+          g.endRun()
+        else yield* g.damage(3, 'net', p, true)
+      },
+    ],
+  },
+  doomscroll: { subs: [tag(), net(1), when((g) => g.runner.tags >= 2, net(2))] },
+  n_pot: { iceBreakCost: 3, subs: [end, when((g) => threat(g) >= 2, end), when((g) => threat(g) >= 4, end)] },
+  biawak: {
+    rezDiscount: (g) => (g.corp.scored.some((t) => !t.marks.noForfeit) ? 10 : 0),
+    payRez: function* (g, p, cost) {
+      const q = yield* g.pick(
+        'corp',
+        'Forfeit an agenda to reduce the rez cost by 10',
+        g.corp.scored.filter((t) => !t.marks.noForfeit),
+        g.money('corp', 'rez', p) >= cost,
+        p,
+      )
+      if (!q) return cost
+      g.log('Corp forfeits ' + q.card.title)
+      g.move(q, 'other')
+      yield* g.emit('forfeit', q)
+      return Math.max(0, cost - 10)
+    },
+    subs: [trashOrEnd('program'), trashOrEnd('resource'), end],
+  },
+  kessleroid: { subs: [end, end], mod: { cannotTrash: (g, p, t) => Number(t === p) } },
+  syailendra: {
+    advanceable: true,
+    encounter: when((g, p) => adv(p) >= 3, advance),
+    subs: [advance, loss(2), net(1)],
+  },
+  flyswatter: { rez: when(attacked, purge), subs: [end] },
+  lamplighter: {
+    on: { score: lightOut, steal: lightOut },
+    subs: [payOr(3, 'Take 1 tag', tag()), when((g) => g.runner.tags > 0, end)],
+  },
+}

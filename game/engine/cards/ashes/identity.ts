@@ -1,0 +1,129 @@
+import type { Definition, Piece } from '../../api.ts'
+import {
+  C,
+  R,
+  central,
+  clicks,
+  flip,
+  once,
+  own,
+  stamp,
+  trigger,
+  type,
+  unblank,
+} from '../shared/characters.ts'
+
+const az = (t?: Piece) => type(t, 'job') || type(t, 'connection') || type(t, 'hardware')
+
+export const identityCards: Record<string, Definition> = {
+  az_mccaffrey_mechanical_prodigy: {
+    mod: { installCost: (g, p, t) => (once(g, p) && az(t) ? -1 : 0) },
+    ...trigger(
+      'install',
+      function* (g, p) {
+        stamp(g, p)
+      },
+      (g, p, t) => az(t),
+    ),
+  },
+  lat_ethical_freelancer: trigger('turnEnd', function* (g, p) {
+    if (g.runner.hand.length === g.corp.hand.length && (yield* g.yes(R, 'Draw a card?', p)))
+      yield* g.draw(R, 1)
+  }),
+  mirrormorph_endless_iteration: trigger(
+    'action',
+    function* (g, p) {
+      if (g.flags.terminal) {
+        g.gain(C, 1)
+        return
+      }
+      if (
+        yield* g.choose(
+          C,
+          'After 3 different actions',
+          [
+            { value: 'gain', label: 'Gain 1 credit' },
+            { value: 'action', label: 'Take a different action' },
+          ],
+          p,
+        )
+      ) {
+        g.flags.mirror = 1
+        g.corp.clicks++
+      } else g.gain(C, 1)
+    },
+    (g) => g.active === C && g.flags.actions === 3 && g.flags.distinct === 3,
+  ),
+  hyoubu_institute_absolute_clarity: {
+    mod: { revealCredit: () => 1 },
+    abilities: clicks(
+      'Reveal a card in the grip or stack',
+      1,
+      function* (g, p) {
+        const choices = [
+          ...(g.runner.hand.length ? [{ value: 'grip', label: 'Grip' }] : []),
+          ...(g.runner.deck.length ? [{ value: 'stack', label: 'Stack' }] : []),
+        ]
+        const fromGrip = choices[yield* g.choose(C, 'Reveal from', choices, p)].value === 'grip'
+        const t = fromGrip ? g.runner.hand[g.random(g.runner.hand.length)] : g.runner.deck[0]
+        g.revealCards('corp', [t])
+      },
+      (g) => g.runner.hand.length + g.runner.deck.length > 0,
+    ),
+  },
+  hoshiko_shiro_untold_protagonist: {
+    readsStackAtTurnStart: (g, p) => !!p.marks.face,
+    when: { turnStart: (g, p) => own(g, p) && !!p.marks.face, turnEnd: own },
+    on: {
+      turnStart: function* (g) {
+        yield* g.draw(R, 1)
+        g.gain(R, -1)
+      },
+      turnEnd: function* (g, p) {
+        if (!!g.flags.accessed !== !!p.marks.face) {
+          if (!p.marks.face) g.gain(R, 2)
+          flip(g, p)
+        }
+      },
+    },
+  },
+  gamenet_where_dreams_are_real: { mod: { corpDemand: () => 1 } },
+  earth_station_sea_headquarters: unblank(
+    {
+      mod: {
+        remoteLimit: () => 1,
+        'runCost:hq': (g, p) => +!p.marks.face,
+        'runCost:remote': (g, p) => (p.marks.face ? 6 : 0),
+      },
+      abilities: clicks(
+        'Flip Earth Station',
+        1,
+        function* (g, p) {
+          flip(g, p)
+        },
+        (g, p) => !p.marks.face,
+      ),
+      ...trigger(
+        'success',
+        function* (g, p) {
+          flip(g, p)
+        },
+        (g, p) => !!p.marks.face && g.run!.server === 'hq',
+      ),
+    },
+    function* (g, p) {
+      const remotes = g.servers.filter((s) => !central.includes(s.id))
+      if (remotes.length < 2) return
+      const keep = yield* g.choose(
+        C,
+        'Keep one remote server',
+        remotes.map((s) => ({ value: s.id, label: s.label })),
+        p,
+      )
+      yield* g.trashMany(
+        remotes.filter((_, i) => i !== keep).flatMap((s) => [...s.root, ...s.ice]),
+        'game',
+      )
+    },
+  ),
+}
