@@ -47,6 +47,8 @@ Open Archives when it shows **Plays**. Eligible discards appear first, with thei
 
 From the Corp seat, Archives, R&D and HQ run left to right. From either seat the ice nearest the Runner is the first they approach. Each central has a distinct border even with upgrades installed. A striped edge and a crossed-out eye mark a facedown card whose art you can see, including your own discards in Archives. A faceup agenda doesn’t need to be rezzed.
 
+To add outermost ice, drag it onto the server or select it and click the server. Dropping it on existing ice also keeps every layer. **Add** shows the install price. Click or drop on **Trash…** to choose layers to remove and review the new cost. If you can’t afford to keep them all, the server shows how many you must trash and opens the chooser. Nothing is selected for trashing until you choose it. Canceling leaves the destination undecided. Card effects that specify a destination can still ask separately about trashing.
+
 Scored cards appear under each points bar when space allows. Hover to read an agenda and its counters. With one-click actions enabled, **Use** activates a single available ability. Click the points bar to open the complete score area. **Ready** means a card you can use or select is out of view.
 
 The blue shield shows current strength, including zero. Colored symbols count power, viruses, hosted credits, advancement, agenda and bad publicity counters. Stacked cards indicate how many cards are hosted. Hover to read the current values beneath the enlarged card, or use ⓘ to inspect it on touchscreens. A card back shows only public information. Press **?** for the symbol key.

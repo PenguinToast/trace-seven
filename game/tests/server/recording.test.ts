@@ -3,9 +3,57 @@ import assert from 'node:assert/strict'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { decks } from '../../catalog.ts'
 import type { Frame } from '../../types.ts'
-import { localServer, session } from './testServer.ts'
+import { matchStore } from '../../server/matchStore.ts'
+import { openStorage } from '../../server/storage.ts'
+import { decode, encode } from '../../server/recording.ts'
+import { localServer, session, testDB } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
+
+test('a resumed Corp can layer ice, rewind and replace it without exposing either private choice', async (t) => {
+  const { url } = await testDB(t)
+  const db = await openStorage(url)
+  try {
+    const store = matchStore(db)
+    const seat = (owner: string) => ({ owner, name: owner, ready: true, deck: decks['starter-' + owner] })
+    let m = await store.create({ corp: seat('corp'), runner: seat('runner') }, 'Install', { seed: 'layers' })
+    for (const s of ['corp', 'runner'] as const) {
+      const keep = (await store.head(m)).frame[s].actions.find((a) => a.kind === 'keep')!
+      await store.move(m, s, keep.key)
+    }
+    const first = (await store.head(m)).frame.corp.actions.find((a) => a.server === 'hq')!
+    await store.move(m, 'corp', first.key)
+    const to = m.head
+    // The pending decision was saved before install plans existed.
+    const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, to])
+    const { frame, menu } = decode(rows[0])
+    for (const v of [frame.corp, frame.omni!]) for (const a of v.actions) delete a.iceInstall
+    await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, to, encode(frame, menu!)])
+    m.version = 'earlier-engine'
+    await store.save(m)
+    m = await store.get('matches', m.id)
+    const offer = async () => (await store.displayHead(m)).frame.corp.actions.find((a) => a.iceInstall)!
+    const ice = async () => (await store.head(m)).frame.corp.servers.find((s) => s.id === 'hq')!.ice
+    const second = await offer()
+    assert.equal(m.version, 'earlier-engine')
+    assert.equal(second.iceInstall!.cost, 1)
+    await store.move(m, 'corp', second.key, [])
+    assert.equal((await ice()).length, 2)
+    assert.match((await store.history(m, 'corp')).history.at(-1)!.label, /Keep all ice/)
+    await store.requestRewind(m, 'corp', to)
+    assert.deepEqual(await offer(), second)
+    await store.move(m, 'corp', second.key, [(await ice())[0].uid])
+    assert.deepEqual((await ice()).map((f) => f.id), [second.id])
+    assert.match((await store.history(m, 'corp')).history.at(-1)!.label, /Trash #1 Whitespace/)
+    assert.equal((await store.history(m, 'runner')).history.at(-1)!.label, 'Corp decision')
+    store.release(m.id)
+    await store.move(m, 'corp', 'concede') // Replays the replacement from storage.
+    assert.match((await store.replay(m, 'corp', 'corp')).decisions.at(-2)!, /Trash #1 Whitespace/)
+    assert.equal((await store.replay(m, 'runner', 'runner')).decisions.at(-2), 'corp decision')
+  } finally {
+    await db.end()
+  }
+})
 
 test('Semantic saves survive menu edits, including buttons still open on the old board', async (t) => {
   const { peer, db, restart } = await localServer(t)

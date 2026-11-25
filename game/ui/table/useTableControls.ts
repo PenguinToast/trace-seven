@@ -19,7 +19,7 @@ export type TableProps = {
   chapter?: Chapter
   opponent?: string
   waiting?: boolean
-  command?: (key: string) => Promise<unknown>
+  command?: (key: string, trashIce?: string[]) => Promise<unknown>
   retry: () => void
   review?: ReactNode
   result: ReactNode
@@ -77,9 +77,18 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     }
     cancel()
   }
-  const pressed = (key: string, confirmed = false) => {
+  const chooseIce = (action: Action) => {
+    if (!command || busy || waiting || snap.rewind || !action.iceInstall || !actions.includes(action)) return
+    setReplace(action)
+  }
+  const pressed = (key: string, confirmed = false, trashIce?: string[]) => {
     if (!command || busy || waiting || snap.rewind) return
     const a = actions.find((a) => a.key === key)
+    if (a?.iceInstall && !trashIce) {
+      if (a.iceInstall.minimum) return chooseIce(a)
+      // The normal destination click, keyboard command and drop all mean keep.
+      trashIce = []
+    }
     if (!confirmed && a?.replaces?.length) {
       setReplace(a)
       return
@@ -91,7 +100,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     cancel()
     inspect(undefined)
     if (popup !== 'timing') open('')
-    command(key).finally(() => setBusy(false))
+    command(key, trashIce).finally(() => setBusy(false))
   }
   const select = (f: Face) => {
     inspect(undefined)
@@ -268,7 +277,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     board: {
       v, actions, menu, chosen, zone, quick, target, drag, highlight,
       guide, taught, guidedPile, control, siteRow,
-      pressed, select, cancel, inspect, open, setTarget, setDrag, setHighlight,
+      pressed, chooseIce, select, cancel, inspect, open, setTarget, setDrag, setHighlight,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted },

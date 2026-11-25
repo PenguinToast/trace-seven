@@ -36,6 +36,7 @@ const control = (key: string) =>
   key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
 const Halt = Symbol('result')
 type Occurrence = { event: string; target?: Piece; extra?: Effect }
+export class InvalidIceInstall extends Error {}
 function remove<T>(list: T[], item: T) {
   const index = list.indexOf(item)
   if (index >= 0) list.splice(index, 1)
@@ -78,6 +79,7 @@ export class Match implements Game {
   private responsePass = ''
   private windowDepth = 0
   private installing = new Set<Site>()
+  private icePlan?: { incoming: string; site: Site; replacing: Piece[] }
   private program: Flow
   private current!: Decision
   private route?: TimingRoute
@@ -1075,6 +1077,37 @@ export class Match implements Game {
     }
     a.installCost = fee
   }
+  private quoteIceInstall(a: Option, p: Piece, fee: number, split = false) {
+    const server = a.server
+    if (!server || !this.servers.find((s) => s.id === server)?.ice.length) return
+    const minimum = fee <= this.corp.credits ? 0 : Math.max(0, fee - this.money('corp', 'install', p))
+    a.iceInstall = split ? { server, minimum } : { server, minimum, cost: fee }
+  }
+  private planIceInstall(a: Option, uids: string[]) {
+    const quote = a.iceInstall
+    const incoming = a.card ?? this.current.focus?.uid
+    const site = this.servers.find((s) => s.id === a.server)
+    if (
+      this.current.side !== 'corp' ||
+      !quote ||
+      !incoming ||
+      !site ||
+      !Array.isArray(uids) ||
+      uids.length > site.ice.length
+    )
+      throw new InvalidIceInstall('Invalid ice install plan')
+    if (uids.length < quote.minimum)
+      throw new InvalidIceInstall('Trash at least ' + quote.minimum + ' ice to afford this install')
+    const available = new Map(site.ice.map((p) => [p.uid, p]))
+    const replacing: Piece[] = []
+    for (const uid of uids) {
+      const p = available.get(uid)
+      if (!p) throw new InvalidIceInstall('Choose distinct ice protecting this server')
+      available.delete(uid)
+      replacing.push(p)
+    }
+    return { incoming, site, replacing }
+  }
   *installDestination(
     p: Piece,
     msg: string,
@@ -1085,6 +1118,8 @@ export class Match implements Game {
     const options = sites.map((site) => {
       const a = action('choice', site.label, undefined, undefined, site.id)
       this.quoteInstall(a, p, discount, site.id, split)
+      if (p.owner === 'corp' && p.card.type === 'ice')
+        this.quoteIceInstall(a, p, a.installCost ?? this.installFee(p, discount, site.id), split)
       return a
     })
     return sites[yield { side: p.owner, phase: 'choice', prompt: msg, focus: p, options }].id
@@ -1136,10 +1171,14 @@ export class Match implements Game {
       const list = ice ? s.ice : s.root
       const alreadyInstalling = this.installing.has(s)
       this.installing.add(s)
-      const replacing = this.conflicts(p, s.id)
+      // Consume only this installation's selection, before trashing, funding
+      // or nested triggers can suspend the program or install other cards.
+      const plan = this.icePlan?.incoming === p.uid && this.icePlan.site === s ? this.icePlan : undefined
+      if (plan) this.icePlan = undefined
+      const replacing = plan?.replacing ?? this.conflicts(p, s.id)
       // Choose all like cards before trashing any. Mandatory conflicts
       // and voluntarily cleared cards are one instruction (CR 8.5.16c).
-      while (list.length > replacing.length) {
+      while (!plan && list.length > replacing.length) {
         const required =
           ice && this.installFee(p, discount, s.id) - replacing.length > this.money('corp', 'install', p)
         const discard = yield* this.pick(
@@ -1511,16 +1550,18 @@ export class Match implements Game {
             action('play', 'Install ' + title(p) + ' · ' + g.installFee(p) + ' cr', p, () => g.install(p)),
           )
         else
-          for (const s of g.destinations(p))
-            install(
-              action(
-                'play',
-                'Install ' + title(p) + ' → ' + s.label + ' · ' + g.installFee(p, 0, s.id) + ' cr',
-                p,
-                () => g.install(p, s.id),
-                s.id,
-              ),
+          for (const s of g.destinations(p)) {
+            const fee = g.installFee(p, 0, s.id)
+            const a = action(
+              'play',
+              'Install ' + title(p) + ' → ' + s.label + ' · ' + fee + ' cr',
+              p,
+              () => g.install(p, s.id),
+              s.id,
             )
+            if (p.card.type === 'ice') g.quoteIceInstall(a, p, fee)
+            install(a)
+          }
       }
     }
     for (const p of pl.discard) options.push(...(def(p).discardAbilities?.(g, p) ?? []))
@@ -2484,11 +2525,13 @@ export class Match implements Game {
   }
   /** Persist this alongside the resulting frame. Simulations can use apply
    * directly to avoid constructing or retaining a replay transcript. */
-  record(side: Side, key: string): ReplayInput {
+  record(side: Side, key: string, trashIce?: string[]): ReplayInput {
     const input = control(key) ? { control: key } : { choice: this.menu()[this.wireIndex(side, key)] }
     this.route = new TimingRoute()
     try {
-      this.apply(side, key)
+      this.apply(side, key, trashIce)
+      if (input.choice !== undefined && trashIce !== undefined)
+        return { choice: input.choice, trashIce: trashIce.slice(), route: this.route.points }
       return { ...input, route: this.route.points }
     } finally {
       this.route = undefined
@@ -2509,14 +2552,15 @@ export class Match implements Game {
     }
     this.route = new TimingRoute(input.route)
     try {
-      this.apply(side, key)
+      this.apply(side, key, input.trashIce)
       this.route.finish()
     } finally {
       this.route = undefined
     }
   }
-  apply(side: Side, key: string) {
+  apply(side: Side, key: string, trashIce?: string[]) {
     if (this.winner) throw Error('Match finished')
+    if (trashIce !== undefined && control(key)) throw new InvalidIceInstall('Invalid ice install plan')
     if (key === 'concede') {
       this.winner = other(side)
       this.reason = 'Concession'
@@ -2543,7 +2587,15 @@ export class Match implements Game {
       const i = this.order?.[wire] ?? wire
       const option = d.options[i]
       const barrier = this.disclosure
-      this.next(i)
+      if (trashIce === undefined) this.next(i)
+      else {
+        this.icePlan = this.planIceInstall(option, trashIce)
+        try {
+          this.next(i)
+        } finally {
+          this.icePlan = undefined
+        }
+      }
       this.reversible =
         (option.kind === 'credit' || option.kind === 'advance') &&
         barrier === this.disclosure &&
@@ -2630,6 +2682,7 @@ export class Match implements Game {
             actions: d.options.map((option, i) => {
               const { exec, [sourcePiece]: _source, [choiceValue]: _value, ...publicAction } =
                 this.order ? d.options[this.order[i]] : option
+              if (publicAction.iceInstall) publicAction.iceInstall = { ...publicAction.iceInstall }
               return { ...publicAction, key: this.generation + '.' + i }
             }),
           }

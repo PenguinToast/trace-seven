@@ -66,6 +66,9 @@ export type Action = {
   secondary?: boolean
   replaces?: string[]
   installCost?: number
+  // Occupied ice bank. Cost is for keeping every layer, unless the player
+  // must divide a discount between installation and rezzing.
+  iceInstall?: { server: string; minimum: number; cost?: number }
   clickCost?: number
   cardPick?: boolean
   abilityIndex?: number

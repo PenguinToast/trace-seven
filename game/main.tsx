@@ -287,7 +287,9 @@ function App({ account }: { account: SessionControl }) {
           recorded={recorded}
           logReplay={tape && { views: tape.views, index }}
           command={
-            b.winner || tape ? undefined : (key) => rpc('move', { match, revision: b.revision, branch: b.branch, key })
+            b.winner || tape
+              ? undefined
+              : (key, trashIce) => rpc('move', { match, revision: b.revision, branch: b.branch, key, trashIce })
           }
           retry={() => conn.watch(match)}
           review={

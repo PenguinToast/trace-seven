@@ -57,7 +57,11 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
       <p>
         HQ gives access to a random card from the Corp hand. R&D gives the top card of the deck. Archives
         contains discards. Click anywhere on a server marked Run to attack it. Check new remotes for agendas.
-        To defend a server, install ice in front of it. You can pay to rez it when the Runner approaches.
+      </p>
+      <p>
+        As Corp, drop ice on a server or select the ice and click the server. It goes on the outside.
+        Each piece of ice already there adds 1 credit to the install cost. Choose Trash… to remove
+        any layers first. You can pay to rez the new ice when the Runner approaches.
       </p>
       <p>
         When Archives shows Plays, open it to play an eligible discard. The player panels also open
