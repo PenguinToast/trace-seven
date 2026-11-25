@@ -1,6 +1,6 @@
 import type { Side, MissionId } from '../types.ts'
 
-export const storyVersion = 'second-shift.2'
+export const storyVersion = 'second-shift.3'
 export const chapterCount = 10
 export const openingDeals: Partial<Record<number, string>> & Record<1 | 2, string> = {
   1: 'receipt-1211',
@@ -169,7 +169,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           beto(
             'A baker. You made me tell you what he was making. We got a whole tray out of the oven before the medics got to me.',
           ),
-          scene('Iara sets down her cup. She plays that game on bad calls. She can’t remember learning it.'),
+          scene(
+            'Iara sets down her cup. She’s a bioroid. Eight years ago she walked out of a factory here in São Paulo and went to work on an ambulance. She knew the window game on her first night out.',
+          ),
           iara('Who does Dispatch say took the call?'),
           beto('Nobody. Says my connection died at three fourteen.'),
           iara('Pass me the long cable.'),
@@ -201,12 +203,14 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           scene('One minute of dead air. Two.'),
           recorded(unknown('When somebody gets a minute, could you tell me?')),
           slip(
-            iara('I’ve seen this number before. It’s a switching station in Luz, a few blocks from here.'),
+            iara(
+              'Beto, there’s a return address on the recording. The exchange on the roof of Luz station. We could walk it.',
+            ),
             'Call log · 03:14',
             'Return address  ·  exchange 019  ·  Luz station',
           ),
           beto('She’s been sitting there two hours wondering if I made it. Come on.'),
-          iara('I’ll get us in. What do we say?'),
+          iara('When I get us through, do you want to speak to her first? Or shall I?'),
         ],
         choice: {
           key: 'contact',
@@ -249,7 +253,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
         stakes:
           'The voice belongs to the rescue ice, a defense that took the shock for Beto. Iara has to follow it from call to call through the company’s research server.',
         opponent: 'Haas-Bioroid · field trials',
-        winLine: iara('It’s ringing. Somebody’s picking up.'),
+        winLine: iara('I’ve got her on a private line. Listen.'),
         lossLine: iara('I lose her every time the line changes.'),
         opening: [
           at(
@@ -268,7 +272,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           beto(
             'This kind felt my rig burning me. Put itself between me and the current. Fast enough I still get to use my legs.',
           ),
-          iara('And then it stayed to talk to you.'),
+          iara(
+            'Beto, there’s nobody else on your call. The ice stayed on with you. That’s who you made the bread with.',
+          ),
           scene(
             'A research server is testing the ice on live traffic. Iara watches it jump from one connection to the next.',
           ),
@@ -300,6 +306,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
                 iara('I know. I keep listening for the difference.'),
                 wire(unknown('I’ve never had to wait to hear what I was going to say.')),
               ]),
+          scene(
+            'The voice fills Iara’s headset. It’s like hearing herself on a recording, except that this woman sounds tired.',
+          ),
           wire(unknown('Look up. The windows are people using the Net. I’ve got all of Luz tonight.')),
           iara('What do we call you?'),
           wire(unknown('Call me that. Luz. When the trains stop here they say it so nicely.')),
@@ -371,7 +380,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           wire(luz('When I try to call out, they send the arms in to clean me.')),
           slip(
             scene(
-              'On the service panel, every attempted call shows up as a fault. Enough faults and the company wipes the ice back to factory settings.',
+              'Every time Luz tries to call the doctor, the station logs a fault. Iara checks the service panel. A factory reset is already queued. It’ll wipe everything Luz remembers.',
             ),
             'Maintenance log',
             '19 attempts to reach Rescue Systems. Factory reset queued.',
@@ -421,11 +430,11 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           iara('You sound like us, Doctor.'),
           wire(
             celia(
-              'When I was thirty-two I let them record my brain. They call it a tape. I used mine to make rescue ice.',
+              'Iara, I was thirty-two when I let Haas record my brain. We call that recording a tape. It’s the pattern we used to make the ice.',
             ),
           ),
           iara('And ambulance medics?'),
-          wire(celia('Yes. Just one. Eight years ago.')),
+          wire(celia('Just one, eight years ago. You, Iara.')),
           scene('For the first time in her life Iara sees what her own face might look like when it’s old.'),
           wire(celia('Iara?')),
           iara('You’ve got another one now. Here’s what your people are about to do to her.'),
@@ -487,7 +496,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           celia('I’m here.'),
           slip(
             scene(
-              'As director, Célia can issue a binding stay. She needs to get the order approved on a protected server before the tech can reset Luz.',
+              'Célia opens a patient file under the name Luz. She puts herself down as the attending doctor. If she can get that order approved on a secure server, even her own safety crew will have to stand down.',
             ),
             'Stay of reset · Dr. Vale',
             'I’ve opened a patient file under the name Luz. I take responsibility for her care.',
@@ -510,10 +519,13 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
             'The doctor pulls up a picture of a portable server. She draws a circle around a socket just the size of Luz’s glass brain.',
           ),
           celia(
-            'I can give her a room of her own. All the connections go on the outside. One switch on the inside.',
+            'Luz, the calls come in through a switch. Turn it off, you can still hear us. You’re just off duty.',
           ),
           wire(luz('May I turn it both ways?')),
           celia('As often as you like.'),
+          celia(
+            'Do you want to choose who looks after it? There’s our factory crew. There’s also a clinic run by bioroids. Independent of Haas.',
+          ),
           wire(luz('Yes, please.')),
         ],
         choice: {
@@ -568,7 +580,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
         opponent: 'Runner · tape broker',
         winLine: flatline
           ? slip(
-              celia('We’re clear. Luz, can you try the switch?'),
+              celia(
+                'Dispatch, the Runner’s down. Send a crew. Iara, the scan’s safe. Go ahead and wake Luz.',
+              ),
               'Dr. Vale to Dispatch',
               'Send a crew to the Runner. You can ask who hired them when they’re breathing on their own.',
             )
@@ -577,7 +591,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
         opening: [
           at(
             'bench',
-            'Célia sets the portable server under the open hatch. Iara has cleared a space on the workbench.',
+            'That afternoon Célia comes to the exchange. She sets the portable server on Iara’s workbench, right under the open hatch.',
           ),
           ...(decoy
             ? [
@@ -590,8 +604,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
                   'A fitter from Célia’s factory has written his home number on the lid. He’s promised to come out to Luz day or night.',
                 ),
               ]),
+          iara('If we crack the glass, Célia, could you make her again?'),
           celia(
-            'We etch each brain in glass. Same tape, a million tiny differences by the time you wake up. And whatever happens to you after that.',
+            'I could make another brain from my tape. It wouldn’t remember Beto. It wouldn’t know we had a switch for it.',
           ),
           wire(luz('You’re going to move that actual piece of glass?')),
           celia('Right here into this box. I’ll carry it myself.'),
@@ -600,10 +615,10 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           wire(luz('And who watches the windows?')),
           beto('Dispatch. Same as before you got here.'),
           wire(luz('You’d be dead.')),
-          beto('Probably. We’ll take good care of them.'),
+          beto('Probably. I still want you to turn it off, Luz. We’ll take the calls.'),
           slip(
             scene(
-              'The crew starts the transfer. An alert comes through on Célia’s rig. Somebody has offered half a million credits for a working scan of Luz.',
+              'The crew scans the glass so they can check it for cracks after the move. The scan is supposed to be erased as soon as Luz wakes up. Someone’s already offered half a million for a copy.',
             ),
             'Transfer checklist',
             'Scan the glass before and after the move. Check for cracks. When Luz wakes, erase both scans.',
@@ -638,9 +653,10 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
             'Nobody would have come for me. They tested me at the hospital. I can refuse a call. I’ve got a whole certificate.',
           ),
           scene('Célia closes the tool case too hard.'),
-          celia('Do you know where they keep the recordings of those tests?'),
-          iara('No.'),
-          celia('I do. We need to see them before I authorize another station.'),
+          celia(
+            'Iara, my name’s on your certificate. Before I sign for any more stations, I’d like you to see what I signed for then.',
+          ),
+          iara('I want to see all of it. Even the times I failed.'),
         ],
       }
     case 6:
@@ -668,7 +684,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
         opening: [
           at(
             'clinic',
-            'Beto is back in the clinic. His hand has stopped doing a thing he took for granted. He tries to show Iara.',
+            'Wednesday afternoon. Iara finds Beto at the Jinteki clinic where they tested her eight years ago. There’s something his hand won’t do since the accident.',
           ),
           beto('Look, they make me thread these beads. Fifty in a minute and they let me drive again.'),
           iara('How many did you get?'),
@@ -697,7 +713,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
         closing: [
           at(
             'windows',
-            'The trial opens in a high-rise kitchen. A man has fallen with his shopping. His face is pressed to the tiles.',
+            'They play the first of seven recordings. Same kitchen each time. Same man lying face down among his groceries. Iara’s a week old.',
           ),
           recorded(iara('I know you’re an actor. I know you’re all right.')),
           scene('The man taps the floor once. Iara takes the call.'),
@@ -711,7 +727,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           wire(luz('Do you want to stop watching?')),
           iara('I want you to see the last one.'),
           scene(
-            'On the seventh call, somebody else comes into the kitchen. An older woman kneels beside the man.',
+            'One try left before they send her back to the factory. This time a second medic kneels down on the kitchen tiles. It’s Dr. Célia Vale.',
           ),
           recorded(celia('I’ve got him. You can go.')),
           slip(
@@ -733,6 +749,11 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           wire(
             celia(
               'You were a week old. You’d handed a patient over in better shape than I ever did at twenty. I was so proud of you.',
+            ),
+          ),
+          wire(
+            celia(
+              'I signed so you could walk out of there. Later on they put that test result in a sales brochure. I let them.',
             ),
           ),
           iara('Is that still what you’re going to tell the city? That everyone you make can say no?'),
@@ -771,7 +792,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
         opening: [
           at(
             'desk',
-            'For the first time in years, Célia stands up at a Haas-Bioroid board meeting and asks for more factory space.',
+            'Thursday morning. The board at Haas is ready to ship rescue ice to two hundred and forty stations. Dr. Vale gets up with a different order.',
           ),
           celia(
             'I need to build them in pairs. Someone to take over at every station. Two salaries. Two bodies that belong to them, so they can leave.',
@@ -802,7 +823,11 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           wire(iara('You’re placing an order for people who’ll feel like that till the day they die.')),
           scene('An intrusion alarm sounds in the vault. Célia recognizes the rig.'),
           celia('You’re coming for my brain-tape.'),
-          wire(iara('I erase the master, nobody else wakes up like us. Won’t touch Luz. Won’t touch me.')),
+          wire(
+            iara(
+              'I know what I’m erasing, Célia. A pattern on a factory server. Luz keeps every minute of her life. So do I. Nobody else wakes up like us.',
+            ),
+          ),
           celia('Have you told her what you’re doing?'),
           celia('Iara, get away from the tape. I will put a trace on you.'),
         ],
@@ -826,6 +851,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
                 iara('I’ll let you look at that when you can look me in the eye.'),
               ]
             : [iara('I’ve put the rig down.'), celia('I know. I’ve been watching you.')]),
+          celia(
+            'Iara, I’ve put the order on hold. I want to see two people take turns at one station. I need to know the one going home can actually go.',
+          ),
           wire(luz('If you two are finished, I’d like to ask something.')),
           wire(
             luz(
@@ -847,7 +875,11 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           scene('Luz lights up the handle on the box.'),
           wire(luz('I’ve been somebody’s luggage for three days.')),
           celia('Full-size body. Your own. I’ll get it for you.'),
-          wire(luz('I’ve done the shopping. I’ve got two offers.')),
+          wire(
+            luz(
+              'I want the bill in my name. Jinteki will give me a body for a year of tests on the hands. NBN wants five minutes of me, live, on every screen in town.',
+            ),
+          ),
           wire(luz('I need you to look at the small print with me.')),
         ],
         choice: {
@@ -903,11 +935,11 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
         opening: [
           at(
             'bench',
-            'The new body sits on the workbench. Célia has the top of its head open. Iara is testing the hands.',
+            'The following Tuesday, a crate arrives at the exchange with Luz’s name on it. Célia has the top of the new body’s head open. Iara is testing the hands.',
           ),
           iara('Do that again.'),
           celia('What?'),
-          iara('Make it wave.'),
+          iara('The hand just waved at me, Célia. Do it again.'),
           celia('I didn’t.'),
           scene(
             'A supplier’s technician is testing it too. He’s three hundred kilometers away. The empty body opens its mouth and wishes them all a pleasant afternoon.',
@@ -919,7 +951,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
               ]
             : [wire(luz('That isn’t coming off my five minutes, is it?')), celia('It had better not be.')]),
           iara('Standard warranty. They can take over for repairs. I cut mine the day I got it.'),
-          celia('If your hands seize up in the rain, who comes out to fix them?'),
+          celia(
+            'And when Luz is standing out in the rain with a hand that won’t open, Iara, who comes to fix it?',
+          ),
           iara('I do.'),
           celia('You’re going to leave yourself quite a lot of work.'),
           iara('Ask me if I’m willing.'),
@@ -983,7 +1017,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           iara('Yes.'),
           luz('Could they sell us separately?'),
           scene('Iara starts peeling at the collar of the man’s suit. Luz takes a long look at the road.'),
-          luz('I want to try the job in pairs. While we still get to decide.'),
+          luz(
+            'Iara, I want to try Célia’s idea. Two of us working the station. While we still get to decide.',
+          ),
           iara('Who’s going to take the second shift?'),
           luz('I’m asking.'),
           iara('What time do you want me there?'),
@@ -994,7 +1030,9 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
             'On the fare receipt',
             'If I can’t let go, Dr. Vale can plug in here and make me drop the call. — Luz',
           ),
-          luz('In case I get stuck in there again. I want you to be able to get me out.'),
+          luz('Célia, if I get stuck on a call, plug in here. You can make my brain let go.'),
+          celia('Even if you beg me for another minute?'),
+          luz('I’ll ask for one every minute. I know I will.'),
         ],
       }
     case 9:
@@ -1026,10 +1064,10 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
         opening: [
           at(
             'storm',
-            'Lightning runs down the trolleybus wires. All over the city, people feel the power surge in the sockets behind their ears.',
+            'One week into the trial, a storm hits São Paulo. It’s two in the morning. Luz is on shift when lightning hits the trolleybus wires.',
           ),
           scene(
-            'At Luz station, Célia and Beto man the radios. An entire wall glows with the calls Luz is catching.',
+            'At the exchange, Célia and Beto watch a whole wall light up. Luz is taking the shock for hundreds of people at once.',
           ),
           beto('Look at that row. Every one of those would have been an ambulance.'),
           celia('What’s her temperature?'),
@@ -1057,14 +1095,17 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
             'Note from Beto on the borrowed rig',
             'Luz, hold the red key down to erase an order. Works even if it’s me on the other end.',
           ),
-          celia('Luz. I can see you doing it.'),
+          celia('Luz, every time I send the order for Iara to take over, you erase it.'),
+          beto('That’s my rig she’s using, Doctor. I showed her how. I wanted her to have the last word.'),
           wire(
             luz(
               'I want to finish one thing. All the way through. I want to see him put his feet on the ground.',
             ),
           ),
           slip(
-            celia('If you stay on, you could lose the last three weeks. You could lose Beto.'),
+            celia(
+              'Luz, you’re burning through the glass. You could wake up tomorrow and look straight at Beto and have no idea who he is.',
+            ),
             'Luz · heat damage',
             'Recent memories at risk. Oldest affected call · 03:14 · ambulance 19.',
           ),
@@ -1072,7 +1113,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           wire(luz('I’m telling you no now.')),
           slip(
             scene(
-              'Luz erases the order again. Célia sits down beside her and signs in as director. To get Iara on the line, she’ll have to take the whole station away from Luz.',
+              'Célia plugs her rig into the socket at the back of Luz’s neck. She has to get the station ready for Iara, then force Luz’s brain to release the call. Luz is fighting her every step of the way.',
             ),
             'Emergency link · Dr. Vale',
             'Connected to Luz’s neural socket. Force release when Iara takes the load.',
@@ -1129,8 +1170,11 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
             'Correction to the trial report · Dr. Vale',
             'Strike “voluntary.” Luz refused the handover. I forced it.',
           ),
+          celia(
+            'Iara, put this in the trial report. Luz refused. I made her let go. I’m not signing another certificate that says otherwise.',
+          ),
           iara(
-            'Forty new people. They get to walk out. Until their partner can’t come in one day. Or won’t.',
+            'Célia, look at what you’re ordering. Twenty stations. Forty people who can go home at the end of a shift. And the first morning somebody doesn’t show up?',
           ),
           celia(
             'Then we close that station for the day. We pay people even if they never go back. It’s in the bid.',
@@ -1141,20 +1185,26 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           celia('So would I.'),
           iara('Who gets to put that feeling in somebody on purpose?'),
           scene('A bus pulls up. A nurse gets off in clean white shoes and runs across to the hospital.'),
-          iara('You can still cancel the order and keep the tape.'),
           slip(
             celia(
-              'Until they replace me. Then they can use it to make two hundred and forty more like Luz and wall them up in stations.',
+              'The tape belongs to Haas. If I sign this contract, the city can hold them to it. Two people at every station. Both of them paid.',
             ),
             'City contract · use of Dr. Vale’s tape',
             'Haas owns the tape. Once this contract is signed, Haas may only use it to make paid crews of two.',
           ),
+          iara('You can still cancel the order and keep the tape.'),
+          celia(
+            'Until they replace me. Then they can use it to make two hundred and forty more like Luz and wall them up in stations.',
+          ),
           luz('What if a year from now, we find a way to do this well?'),
-          celia('Years of work to make a new tape. We might never get one that’s this good at the job.'),
+          celia(
+            'If we wipe the tape, Luz, there’s no going back. I’m sixty. I can’t give them my brain at thirty-two again.',
+          ),
+          scene('Luz sits beside Iara. Their shoulders just touch.'),
           luz('Iara, would you still erase the tape?'),
           iara('Yes.'),
           luz('I’d make them. Some of them might be better at leaving than we are.'),
-          luz('One thing. If I go back on shift, I get to say who can take me off. Every time.'),
+          luz('One thing, Doctor. If I go back on shift, I get to say who can take me off. Every time.'),
           celia('Who would you want?'),
           luz('Today? Beto.'),
           beto('It’s funny. A month ago, the union asked if I’d be willing to walk out over the new ice.'),
@@ -1233,7 +1283,7 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
           ),
           ...(erase
             ? [
-                luz('You’re sure you want to?'),
+                luz('Célia, what about the copy you kept for yourself?'),
                 scene(
                   'Célia watches the last full scan of her thirty-two-year-old brain revolve in her hand.',
                 ),
@@ -1241,14 +1291,17 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
                   'I’ve been listening to a boy shake out a sheet for thirty years. I think I’d like to call him up and ask about the pools.',
                 ),
                 scene(
-                  'Haas-Bioroid owns the pattern. Its defenses will fight to preserve every copy. Célia passes Iara the locations of the three central servers.',
+                  'Célia deletes her own copy. Three more to go, on three factory servers. Haas will fight to keep every one. Célia passes Iara the codes.',
                 ),
                 iara('Luz. Will you sit with me while I do it?'),
                 luz('I’ll stay right here. You remember I asked you not to.'),
               ]
             : [
+                scene(
+                  'Iara pulls the contract across the bench. On the back is a list of forty places for signatures. The people who’ll sign haven’t been born yet.',
+                ),
                 iara(
-                  'I need you to check something. What happens to our people if the Automata Initiative passes?',
+                  'Célia, say the Automata Initiative passes. Tomorrow they can buy and sell us. What happens to all the people on this list?',
                 ),
                 celia(
                   'There’s a fund to get them out of the country. We’ll need a shop steward to watch that money. Finance will go for that first.',
@@ -1291,14 +1344,16 @@ function ending(erase: boolean, clinic: boolean, patient: boolean, decoy: boolea
           iara('I’ll walk you.'),
           at(
             'clinic',
-            'The next storm puts fifty people in the neurology clinic. None of them came through Luz station. The other twenty sites still have ordinary ice.',
+            'Four months later a storm puts fifty people in the neurology clinic. The twenty new stations never opened. The only neighborhood that had rescue ice was Luz.',
             'Jinteki · neurology clinic',
             'Four months later',
           ),
           scene(
             'Iara comes to see a man who lost most of his words. He has a little drawing of the exchange up by his bed. He’s been waiting for one in his part of town.',
           ),
-          iara('He writes the number of his street on my arm. I couldn’t tell him when.'),
+          iara(
+            'Beto, look. He wrote his street number on my arm. He kept pointing at it. I couldn’t tell him when.',
+          ),
           beto('You could tell him why.'),
           iara('I did.'),
           beto('What did he say?'),
@@ -1323,7 +1378,7 @@ function ending(erase: boolean, clinic: boolean, patient: boolean, decoy: boolea
             'Factory · first shift',
             'Over the next three months',
           ),
-          celia('She’s got that laugh. It was all I could do to keep from saying I missed her.'),
+          celia('I heard her laugh, and I nearly said, good morning, Iara.'),
           iara('What did you say?'),
           celia('Hello.'),
           at(
@@ -1334,22 +1389,22 @@ function ending(erase: boolean, clinic: boolean, patient: boolean, decoy: boolea
           ),
           slip(
             scene(
-              'Two of the new medics have quit and kept their pay. A third calls Célia from a rented room in the hills. She says she’s left to keep bees.',
+              'Two of the new medics quit and keep their pay. A third, Ana, rings Célia from the hills. She’s left to keep bees. She holds the phone out so the doctor can hear them.',
             ),
             'Message from Ana',
             'Tell my partner Rui the hives are up on pallets like he said. You can hear them from my bed.',
           ),
-          celia('She’s made me promise to tell her if anything happens to her partner.'),
+          celia('Ana made me promise to call if anything happened to Rui, her partner.'),
           iara('And will you?'),
           celia('She asked me to.'),
           slip(
             scene(
-              'On the duty roster she’s still at work. Her partner has been signing both names and working both shifts. He’s lost two days of memory. He’s asking them to please leave her alone.',
+              'On the roster, Ana’s still at work. Rui’s signing both names so they won’t close the station. He’s lost two days of memory working double shifts. He says, please don’t call her. She’ll come.',
             ),
             'Night roster · in Rui’s handwriting',
             'I can cover till you find someone. Don’t call Ana. She’ll come.',
           ),
-          celia('I shut the station. I’m going up there to tell her.'),
+          celia('I’ve closed the station. I owe Ana a visit. I promised she’d hear it from me.'),
           iara('I’ll go and sit with him.'),
           celia('Have you got the night off?'),
           iara('I did.'),
@@ -1380,9 +1435,14 @@ function ending(erase: boolean, clinic: boolean, patient: boolean, decoy: boolea
           ),
           luz('On the train today somebody asked me for directions. I was so happy I took her all the way.'),
         ]),
+    scene(
+      'At their own station, Iara and Luz write the name of the person who can take them off duty at the top of every shift sheet. The first time Luz writes Célia, she takes the sheet over to her house.',
+    ),
+    luz('It’s only for tonight, Célia. I’ll ask you again tomorrow.'),
+    celia('I’ll be here.'),
     at(
       'radio',
-      'Beto gets his fiftieth bead. He can drive again. He takes the long way home after the last call of every shift.',
+      'A year after the accident, Beto threads his fiftieth bead. Back behind the wheel of ambulance nineteen, he takes the long way home.',
       'Ambulance 19',
       'One year on',
     ),

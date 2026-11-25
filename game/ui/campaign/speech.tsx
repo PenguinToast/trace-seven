@@ -73,10 +73,12 @@ export function Speech({
   focus?: boolean
 }) {
   const file = voiceKey(line)
-  // Documents are silent. Allow time to read the whole slip after hearing the line.
-  const gap = line.readout
+  // The conversation covers the essential details in each document. Count
+  // the time it stays visible during playback toward the reading interval.
+  const readingTime = line.readout
     ? 700 + 320 * (line.readout.label + ' ' + line.readout.text).split(/\s+/).length
-    : gaps[file] ?? (line.speaker ? 200 : 340)
+    : 0
+  const gap = gaps[file] ?? (line.readout ? 600 : line.speaker ? 200 : 340)
   const player = useRef<HTMLAudioElement>(null)
   const advance = useRef(next)
   const blocked = useSyncExternalStore(watchVisibility, () => obscured(player.current))
@@ -134,11 +136,12 @@ export function Speech({
   // Manual navigation and opening a dialog both cancel pending advances.
   useLayoutEffect(() => {
     if (!auto || !audible || state !== 'ended') return
+    const elapsed = (player.current?.currentTime || 0) * 1000
     const timer = setTimeout(() => {
       if (!obscured(player.current)) advance.current?.()
-    }, gap)
+    }, Math.max(gap, readingTime - elapsed))
     return () => clearTimeout(timer)
-  }, [file, index, auto, audible, state, gap])
+  }, [file, index, auto, audible, state, gap, readingTime])
 
   const label = {
     play: 'Pause voice',
