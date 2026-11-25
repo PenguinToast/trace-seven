@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Ban lists and faction sparring
+
+All 701 tests passed with PostgreSQL, including Google sign-in, stale multiplayer decks, format limits, and AI decisions. A clean install from the lockfile reproduced the local `jose` 6.2.17 dependency. TypeScript, the 462 voice checks and the production build passed. The rules fingerprint stayed at `2-6c9c4c2222036665`.
+
+Chromium checks on an isolated server covered selecting all 12 matchups, inspecting the guide, opening-hand advice, copying and repairing a deck, and seating faction decks in Core Sets, Startup and Standard. Layouts were checked at widths from 320 to 1,280 pixels. The local server delivered the rebuilt assets and listed all seven new decks. See [the release matchups and AI comparisons](SPARRING.md) and [format sources](FORMATS.md).
+
 ## Hosting and player privacy
 
 The rules fingerprint stayed at `2-6c9c4c2222036665`. TypeScript, the production build, all 462 voice checks and all 673 tests passed with PostgreSQL. The npm registry audit reported no known vulnerabilities in the locked dependencies. Regression checks cover sign-in and session revocation, request origins, private seats and replays, hidden card identifiers, asset access and hosting limits.

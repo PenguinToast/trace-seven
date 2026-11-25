@@ -1,0 +1,13 @@
+corp,runner,corp_wins,runner_wins,games,flatlines,rd_exhausted,total_corp_turns
+spar-hb,spar-anarch,503,497,1000,5,2,14751
+spar-hb,spar-criminal,504,496,1000,0,0,13850
+spar-hb,spar-shaper,561,439,1000,0,1,15035
+spar-jinteki,spar-anarch,447,553,1000,43,1,13630
+spar-jinteki,spar-criminal,482,518,1000,4,0,13062
+spar-jinteki,spar-shaper,487,513,1000,3,0,13503
+spar-nbn,spar-anarch,551,449,1000,66,1,15030
+spar-nbn,spar-criminal,535,465,1000,82,1,14009
+spar-nbn,spar-shaper,593,407,1000,69,1,15243
+spar-weyland,spar-anarch,531,469,1000,64,1,16140
+spar-weyland,spar-criminal,582,418,1000,64,0,15728
+spar-weyland,spar-shaper,545,455,1000,54,0,15776

@@ -5,6 +5,7 @@
 @import './table/board.css';
 @import './table/decisions.css';
 @import './responsive.css';
+@import './decks.css';
 @import './table/feedback.css';
 @import './table/interactions.css';
 @import './campaign/dialogue.css';

@@ -5,7 +5,7 @@ import pg from 'pg'
 import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import type { Side } from './types.ts'
-import { formats } from './catalog.ts'
+import { formats, validate } from './catalog.ts'
 import { sides, rival, levels, difficulty, campaignId } from './protocol.ts'
 import { choose } from './ai.ts'
 import { bots, canPair, library } from './lists.ts'
@@ -252,9 +252,17 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       if (p.op === 'ready') {
         check(us.deck, 'Choose a legal deck first')
         check(typeof p.ready === 'boolean')
+        // A waiting table (or a rematch) can outlive a ban-list update.
+        if (p.ready) cleanDeck(us.deck, s, r.format)
         us.ready = p.ready
-        if (us.ready && r.seats[rival(s)]?.ready) {
-          await quota.start(us.owner, r.seats[rival(s)]!.owner)
+        const opponent = r.seats[rival(s)]
+        if (us.ready && opponent?.ready) {
+          // Do not expose the opposing deck or banned card in the reply.
+          check(
+            opponent.deck?.format === r.format && !validate(opponent.deck).length,
+            'Your opponent needs to choose a legal deck again.',
+          )
+          await quota.start(us.owner, opponent.owner)
           match = await store.create(r.seats as Record<Side, Seat>, r.title, { room: r.id })
           r.match = match.id
         }
@@ -339,6 +347,10 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
       if (c && seats.corp.deck?.format === 'starter') {
         for (const side of sides)
           seats[side] = { ...seats[side], deck: library[side === c.side ? c.deck : c.enemyDeck] }
+      }
+      for (const side of sides) {
+        const deck = seats[side].deck!
+        cleanDeck(deck, side, deck.format)
       }
       await quota.start(o)
       const match = await store.create(seats, m.title, {

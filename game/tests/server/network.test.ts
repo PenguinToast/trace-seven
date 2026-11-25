@@ -4,9 +4,33 @@ import { randomUUID } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { localServer, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
+import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
 import { campaignId, retiredChapter, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
+
+test('A waiting Standard table rechecks both decks without revealing private cards', async (t) => {
+  const { peer, db } = await localServer(t)
+  const corp = await peer('a'), runner = await peer('b')
+  const room = await corp.send('room', { format: 'standard', side: 'corp' })
+  await runner.send('join', { room, side: 'runner' })
+  const banned = structuredClone(library.switchyard)
+  delete banned.cards.above_the_law
+  banned.cards.offworld_office = 1
+  await assert.rejects(corp.send('deck', { room, deck: banned }), /Offworld Office is banned/)
+  await runner.send('deck', { room, deck: library.nightshift })
+  // Simulate a Corp that chose this deck and readied up before a list change.
+  const stored = JSON.parse((await db.query('SELECT data FROM rooms WHERE id=$1', [room])).rows[0].data)
+  Object.assign(stored.seats.corp, { deck: banned, ready: true })
+  await db.query('UPDATE rooms SET data=$1 WHERE id=$2', [JSON.stringify(stored), room])
+  await assert.rejects(runner.send('ready', { room, ready: true }), {
+    message: 'Your opponent needs to choose a legal deck again.',
+  })
+  await assert.rejects(corp.send('ready', { room, ready: true }), /Offworld Office is banned/)
+  await corp.send('deck', { room, deck: library.switchyard })
+  for (const p of [corp, runner]) await p.send('ready', { room, ready: true })
+  assert.ok((await corp.send('inspect', { room })).match)
+})
 
 test(
   'private table, seat race, stale branch, restart at private access, scoped replays and rematch',

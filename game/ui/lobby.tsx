@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
-import { tab, rpc, useStored, type Connection } from './client.ts'
+import { tab, rpc, sameJson, useStored, type Connection } from './client.ts'
 import { sides, rival, type RoomInfo } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { formats, validate, fixedList } from '../catalog.ts'
 import { Icon, Modal } from './shared.tsx'
 import { Selector, type Library } from './decks.tsx'
+import { sparring } from '../lists.ts'
+import { FormatRules } from './formatRules.tsx'
 
 export function Lobby({
   conn,
@@ -60,8 +62,10 @@ export function Lobby({
     (k) =>
       lists[k].name === r?.deck?.name &&
       lists[k].identity === r.deck.identity &&
-      JSON.stringify(lists[k].cards) === JSON.stringify(r.deck.cards),
+      sameJson(lists[k].cards, r.deck.cards),
   )
+  const issues = r?.deck ? validate({ ...r.deck, format: r.format }) : []
+  if (!selected && r?.deck && !issues.length) lists.current = r.deck
   return (
     <section className="narrow sheet">
       <small>Two players{conn.user && ' · ' + conn.user}</small>
@@ -117,21 +121,34 @@ export function Lobby({
           </p>
           {r.side && (
             <>
+              <FormatRules format={r.format} />
+              {issues.length > 0 && (
+                <p className="issues">Choose a new deck. {issues.join(' ')}</p>
+              )}
               <Selector
                 lists={lists}
-                deck={selected || ''}
+                deck={selected || (lists.current ? 'current' : '')}
+                caption={'Your deck · legal in ' + formats[r.format]}
                 select={(k) => call('deck', { deck: lists[k] })}
               />
               <div className="row wrap">
                 <button
                   className="primary"
-                  disabled={!r.deck}
+                  disabled={!r.deck || (issues.length > 0 && !r.seats[r.side]?.ready)}
                   onClick={() => call('ready', { ready: !r.seats[r.side!]?.ready })}
                 >
                   {r.seats[r.side]?.ready ? 'Cancel ready' : 'Ready'}
                 </button>
                 <button onClick={() => go('deck')}>Deck workshop</button>
-                <button onClick={() => call('leave').then(() => choose(''))}>Leave seat</button>
+                <button
+                  onClick={() => {
+                    // The room can disappear from the lobby before the reply arrives.
+                    void call('leave')
+                    choose('')
+                  }}
+                >
+                  Leave seat
+                </button>
               </div>
             </>
           )}
@@ -177,6 +194,11 @@ export function Lobby({
               ))}
             </select>
           </label>
+          {Object.values(sparring).every((d) => !validate({ ...d, format }).length) && (
+            <p>All seven faction sparring decks are legal here.</p>
+          )}
+          {fixedList(format) && <p>For faction sparring, choose Standard.</p>}
+          <FormatRules format={format} />
           <button onClick={() => switchSide(rival(side))}>
             <Icon name={side} />
             {side} ⇄

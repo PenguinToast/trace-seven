@@ -8,7 +8,7 @@ import { runnerRedraw } from './decks.ts'
 import { classes } from './encounters.ts'
 import { missionChoice } from './mission.ts'
 import { breakerValue, runner, runnerChoice } from './runner.ts'
-import { prepareRemote, run } from './runs.ts'
+import { prepareRemote, run, taoSwap } from './runs.ts'
 import { counters, has, isAgenda, plan, type Plan, skip, spec } from './shared.ts'
 
 function retain(x: Context, id: string) {
@@ -181,6 +181,10 @@ function evaluate(x: Context, a: Action): Plan {
 }
 
 export function rank(x: Context) {
+  if (x.v.side === 'runner' && x.v.focus?.id === 'tao_salonga_telepresence_magician') {
+    const swap = taoSwap(x)
+    if (swap) return swap
+  }
   let best: { action: Action; reason: string; score: number } | undefined
   for (const action of x.v.actions) {
     const result = evaluate(x, action)

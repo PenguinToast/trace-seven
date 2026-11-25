@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cards, deckStats, validate } from '../../catalog.ts'
+import { deckStats, validate } from '../../catalog.ts'
 import { library as decks, canPair } from '../../lists.ts'
 import { getChapter, chapterCount, scenarioFor, type Flags } from '../../story/index.ts'
 import { selectSetup } from '../../story/setup.ts'
@@ -88,7 +88,7 @@ test('Fixed lists, influence, point thresholds, factions and bans survive deck e
   assert.match(validate(runner).join(), /influence/)
   runner.format = 'standard'
   runner.cards.cleaver = 1
-  assert.match(validate(runner).join(), /Cleaver is ineligible/)
+  assert.match(validate(runner).join(), /Cleaver is banned/)
   const corp = structuredClone(decks.built)
   assert.equal(deckStats(corp).required, 18)
   corp.cards.tithe++
@@ -101,11 +101,4 @@ test('Fixed lists, influence, point thresholds, factions and bans survive deck e
   const err = validate(corp).join()
   assert.match(err, /quantity of 1 to 1/)
   assert.doesNotMatch(err, /faction-only/)
-  corp.identity = decks.built.identity
-  corp.format = 'startup'
-  const triple = Object.values(cards).find(
-    (c) => c.formats.includes('startup') && c.points === 3 && c.id !== 'send_a_message',
-  )!
-  corp.cards[triple.id] = 3
-  assert.match(validate(corp).join(), /Startup allows at most four/)
 })

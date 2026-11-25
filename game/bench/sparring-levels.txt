@@ -1,0 +1,11 @@
+Deck pairs | 12
+Corp | Runner | Corp wins | Runner wins | Games
+easy | easy | 349 | 227 | 576
+easy | medium | 285 | 291 | 576
+easy | hard | 193 | 383 | 576
+medium | easy | 315 | 261 | 576
+medium | medium | 298 | 278 | 576
+medium | hard | 184 | 392 | 576
+hard | easy | 408 | 168 | 576
+hard | medium | 387 | 189 | 576
+hard | hard | 302 | 274 | 576

@@ -1098,6 +1098,7 @@
     "set": "rebellion_without_rehearsal",
     "faction": "neutral_runner",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 5,
@@ -1973,6 +1974,7 @@
     "set": "uprising",
     "faction": "nbn",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": null,
@@ -2650,6 +2652,7 @@
     "set": "downfall",
     "faction": "criminal",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 3,
@@ -3228,6 +3231,7 @@
     "set": "uprising_booster_pack",
     "faction": "weyland_consortium",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 3,
@@ -3665,6 +3669,8 @@
     "formats": [
       "system_gateway",
       "core",
+      "startup",
+      "standard",
       "open"
     ],
     "cost": 3,
@@ -4334,6 +4340,7 @@
     "set": "uprising",
     "faction": "neutral_corp",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": null,
@@ -4364,6 +4371,7 @@
     "set": "the_automata_initiative",
     "faction": "weyland_consortium",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 2,
@@ -5135,6 +5143,7 @@
     "set": "parhelion",
     "faction": "jinteki",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 3,
@@ -5200,6 +5209,7 @@
     "set": "midnight_sun",
     "faction": "nbn",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 0,
@@ -5616,6 +5626,7 @@
     "set": "midnight_sun",
     "faction": "shaper",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 8,
@@ -5649,6 +5660,7 @@
     "set": "uprising",
     "faction": "jinteki",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 2,
@@ -5948,6 +5960,7 @@
     "set": "midnight_sun",
     "faction": "weyland_consortium",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 3,
@@ -6080,6 +6093,7 @@
     "set": "uprising",
     "faction": "neutral_corp",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": null,
@@ -7014,6 +7028,7 @@
     "set": "uprising",
     "faction": "nbn",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 3,
@@ -7771,6 +7786,7 @@
     "set": "uprising",
     "faction": "anarch",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": null,
@@ -8709,6 +8725,7 @@
     "set": "parhelion",
     "faction": "shaper",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 4,
@@ -9490,6 +9507,7 @@
     "set": "vantage_point",
     "faction": "neutral_corp",
     "formats": [
+      "startup",
       "standard",
       "open"
     ],
@@ -10038,6 +10056,7 @@
       "system_gateway",
       "core",
       "startup",
+      "standard",
       "open"
     ],
     "cost": null,
@@ -10684,6 +10703,7 @@
     "set": "parhelion",
     "faction": "neutral_runner",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 3,
@@ -10934,6 +10954,7 @@
     "faction": "jinteki",
     "formats": [
       "startup",
+      "standard",
       "open"
     ],
     "cost": null,
@@ -10968,6 +10989,7 @@
     "faction": "haas_bioroid",
     "formats": [
       "core",
+      "startup",
       "standard",
       "open"
     ],
@@ -11333,6 +11355,7 @@
     "set": "uprising",
     "faction": "anarch",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 0,
@@ -11701,6 +11724,7 @@
     "set": "parhelion",
     "faction": "jinteki",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 2,
@@ -12381,6 +12405,7 @@
     "set": "midnight_sun",
     "faction": "criminal",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": null,
@@ -12517,6 +12542,8 @@
     "formats": [
       "system_gateway",
       "core",
+      "startup",
+      "standard",
       "open"
     ],
     "cost": null,
@@ -14024,6 +14051,7 @@
     "set": "uprising",
     "faction": "haas_bioroid",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": null,
@@ -14495,6 +14523,7 @@
     "set": "downfall",
     "faction": "haas_bioroid",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 1,
@@ -15036,6 +15065,7 @@
     "set": "downfall",
     "faction": "shaper",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 2,
@@ -15744,6 +15774,7 @@
     "formats": [
       "system_gateway",
       "core",
+      "startup",
       "standard",
       "open"
     ],
@@ -16956,6 +16987,7 @@
     "set": "downfall",
     "faction": "jinteki",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": null,
@@ -18536,6 +18568,7 @@
     "formats": [
       "core",
       "startup",
+      "standard",
       "open"
     ],
     "cost": 2,
@@ -18880,6 +18913,7 @@
     "set": "rebellion_without_rehearsal",
     "faction": "jinteki",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 3,
@@ -18912,6 +18946,7 @@
     "set": "rebellion_without_rehearsal",
     "faction": "shaper",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 1,
@@ -19045,6 +19080,7 @@
     "set": "parhelion",
     "faction": "anarch",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 1,
@@ -20541,6 +20577,7 @@
     "set": "parhelion",
     "faction": "shaper",
     "formats": [
+      "standard",
       "open"
     ],
     "cost": 6,

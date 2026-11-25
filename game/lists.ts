@@ -3,14 +3,32 @@ import { decks, fixedList, validate } from './catalog.ts'
 import challengers from './data/challengers.json' with { type: 'json' }
 import worlds from './data/worlds.json' with { type: 'json' }
 import archetypes from './data/archetypes.json' with { type: 'json' }
+import sparringCorp from './data/sparringCorp.json' with { type: 'json' }
+import sparringRunner from './data/sparringRunner.json' with { type: 'json' }
+
+export const sparring: Record<string, Deck & { opening: string; watch: string; counter: string }> = Object.assign(
+  Object.create(null), sparringCorp, sparringRunner,
+)
+// Coaching belongs to the preset. Saved copies and room submissions are ordinary decks.
+const sparringDecks = Object.fromEntries(
+  Object.entries(sparring).map(([key, { opening, watch, counter, ...deck }]) => [key, deck]),
+)
 export const library: Record<string, Deck> = Object.assign(
   Object.create(null),
   decks,
+  sparringDecks,
   challengers,
   archetypes,
   worlds,
 )
 export const bots = library
+
+export function constructedPairs(pool: Record<string, Deck>) {
+  const ids = (side: Deck['side']) =>
+    Object.keys(pool).filter((k) => pool[k].side === side && !fixedList(pool[k].format))
+  const runners = ids('runner')
+  return ids('corp').flatMap((c) => runners.map((r) => [c, r]))
+}
 
 // Constructed lists can cross formats in Skirmish. The introductory
 // decks have their own scoring or deckbuilding rules and must be paired.

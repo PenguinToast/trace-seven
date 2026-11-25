@@ -149,6 +149,29 @@ export function valuable(id: string) {
   return q.type === 'asset' || q.type === 'upgrade' ? 3 : 0
 }
 
+// An installed Cipher can flatline even if the Corp has no credits.
+// Reserve cards through the last ice, using only public evidence. A
+// revealed agenda shares its root only with upgrades, never this asset.
+export function ambushBuffer(x: Context, s?: Server) {
+  if (!s || !remote(s)) return 0
+  const known = s.root.find((f) => f.id === 'urtica_cipher')
+  if (known) return 2 + counters(known)
+  if (spec(x.v.corp.identity)?.faction !== 'jinteki' && !has(x.v.corp.discard, 'urtica_cipher')) return 0
+  if (s.root.some((f) => isAgenda(f) || spec(f)?.type === 'asset' || x.m.agendas?.includes(f.uid))) return 0
+  // With an empty stack there may never be a safer check. Don't concede
+  // match point to an unchecked, advanced card just because it could be bait.
+  if (
+    !x.v.runner.deck &&
+    x.v.corp.points >= x.v.corp.goal - 2 &&
+    s.root.some((f) => !f.id && counters(f) > 0 && !x.m.checked?.includes(f.uid))
+  )
+    return 0
+  let damage = 0
+  // "Checked" only rules out an agenda. An untrashed ambush fires again.
+  for (const f of s.root) if (!f.id) damage = Math.max(damage, 2 + counters(f))
+  return damage
+}
+
 // Before making a run, walk known ice outside in with a budget of credits,
 // clicks and damage capacity. Unknown ice is a risk term, never looked up.
 export function run(x: Context, s: Server, via = ''): Plan {
@@ -258,6 +281,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
       const available = c.credits - (via === 'tread_lightly' ? 3 : 0)
       if (available > 0) {
         if (hard) {
+          if (grip - damage < 2 && r.deck && spec(c.identity)?.faction === 'jinteki') risk += 6
           const missing = has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
           risk += 0.25 + missing * (remote(s) ? 0.9 : 0.36)
           if (budget - cost < 4) risk += remote(s) ? 2 : 0.7
@@ -313,11 +337,57 @@ export function run(x: Context, s: Server, via = ''): Plan {
   )
     risk += 13
   if (cost > budget || damage > grip) return skip
+  if (hard && grip - damage < ambushBuffer(x, s)) return skip
   if (!easy && damage && remote(s) && unknown.length && grip - damage < 2) risk += 6
   // An unopposed HQ or R&D breach remains worthwhile even with an empty bank.
   const tax = (Math.max(0, cost - funding) + entry) * (hard ? 0.26 : 0.36)
   if (via === 'overclock' && cost === 0 && s.ice.some((f) => !f.rezzed) && x.breakers.length) reward += 0.55
   return plan(reward - risk - tax, reason)
+}
+
+// Evaluate Tāo's two picks together. On the second pick the first ice is
+// absent from the options, so hints and resumed games need no extra memory.
+export function taoSwap(x: Context) {
+  const { v } = x
+  const options = new Map(v.actions.filter((a) => a.kind === 'select' && a.card).map((a) => [a.card, a]))
+  if (!options.size) return
+  const decline = v.actions.find((a) => a.kind === 'choice' && !a.card)
+  const pieces = v.servers.flatMap((server) => {
+    const priority =
+      server.id === 'rd'
+        ? has(v.rig, 'conduit')
+          ? 4
+          : 2
+        : server.id === 'hq'
+        ? has(v.rig, 'docklands_pass')
+          ? 3
+          : 1.8
+        : remote(server)
+        ? server.root.some((f) => counters(f) > 0)
+          ? 3
+          : 1
+        : 0
+    return server.ice.map((ice) => ({
+      action: options.get(ice.uid),
+      server,
+      priority,
+      cost: !ice.id ? 4 : Math.min(9, price(x, ice, server)),
+    }))
+  })
+  const pinned = pieces.filter((p) => !p.action)
+  if (!decline && pinned.length !== 1) return
+  let best = decline && { action: decline, ...plan(0, 'Keep the current routes open.') }
+  for (const a of pieces) {
+    if (!a.action) continue
+    for (const b of decline ? pieces : pinned) {
+      if (a.server === b.server || (decline && !b.action)) continue
+      const score = (a.cost - b.cost) * (a.priority - b.priority)
+      const target = a.priority > b.priority ? a.server : b.server
+      if (!best || score > best.score)
+        best = { action: a.action, ...plan(score, 'Move costly ice away from ' + target.label + '.') }
+    }
+  }
+  return best
 }
 
 export function bestRun(x: Context, id: string) {

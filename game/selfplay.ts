@@ -1,29 +1,31 @@
 import { Match } from './engine.ts'
-import { library } from './lists.ts'
-import { fixedList } from './catalog.ts'
+import { constructedPairs, library, sparring } from './lists.ts'
+import { levels as difficulties } from './protocol.ts'
 import { choose, type Memory, type Difficulty } from './ai.ts'
 import type { Side } from './types.ts'
 
 // Every difficulty pairing sees the same decks and opening shuffles. Later
 // randomness can diverge when policies cause different sequences of effects.
 const advanced = !!process.env.CHALLENGE
-const constructed = (side: Side) =>
-  Object.keys(library).filter((k) => library[k].side === side && !fixedList(library[k].format))
-const decksToTest = process.env.WIDE
-  ? constructed('corp').flatMap((c) => constructed('runner').map((r) => [c, r]))
-  : advanced
-  ? ['built', 'mirror', 'switchyard'].flatMap((c) =>
-      ['docklands', 'conduit', 'nightshift'].map((r) => [c, r]),
-    )
-  : [
-      ['starter-corp', 'starter-runner'],
-      ['boosted-corp', 'boosted-runner'],
-      ['built', 'docklands'],
-      ['mirror', 'conduit'],
-      ['built', 'conduit'],
-      ['mirror', 'docklands'],
-    ]
-const levels: Difficulty[] = advanced ? ['hard'] : ['easy', 'medium', 'hard']
+const practice = difficulties.find((level) => level === process.env.SPARRING)
+if (process.env.SPARRING && !practice && process.env.SPARRING !== 'all')
+  throw Error('Set SPARRING to easy, medium, hard or all.')
+const decksToTest =
+  process.env.SPARRING || process.env.WIDE
+    ? constructedPairs(process.env.SPARRING ? sparring : library)
+    : advanced
+    ? ['built', 'mirror', 'switchyard'].flatMap((c) =>
+        ['docklands', 'conduit', 'nightshift'].map((r) => [c, r]),
+      )
+    : [
+        ['starter-corp', 'starter-runner'],
+        ['boosted-corp', 'boosted-runner'],
+        ['built', 'docklands'],
+        ['mirror', 'conduit'],
+        ['built', 'conduit'],
+        ['mirror', 'docklands'],
+      ]
+const levels: readonly Difficulty[] = practice ? [practice] : advanced ? ['hard'] : difficulties
 const samples = Number(process.argv[2] ?? 4)
 if (!Number.isInteger(samples) || samples < 1) throw Error('Expected a positive seed count')
 const prefix = process.argv[3] ?? 'evaluate'
@@ -38,11 +40,17 @@ let steps = 0,
   latency = 0
 const since = performance.now()
 console.log(`Deck pairs | ${pairs.length}`)
-console.log('Corp | Runner | Corp wins | Runner wins | Games')
+console.log(
+  'Corp | Runner | Corp wins | Runner wins | Games' +
+    (practice ? ' | Flatlines | R&D exhausted | Turns' : ''),
+)
 for (const c of levels)
   for (const r of levels) {
     let corp = 0,
-      runner = 0
+      runner = 0,
+      flatlines = 0,
+      exhausted = 0,
+      turns = 0
     for (const [cd, rd] of pairs)
       for (let n = 0; n < samples; n++) {
         const seed = [prefix, n, cd, rd].join('-')
@@ -73,15 +81,22 @@ for (const c of levels)
         }
         if (game.winner === 'corp') corp++
         else runner++
-        if (advanced && n === samples - 1) {
-          console.log([cd, rd, corp, runner, corp + runner].join(' | '))
-          corp = runner = 0
+        if (practice) {
+          if (game.reason === 'Flatline') flatlines++
+          else if (game.reason === 'R&D exhausted') exhausted++
+          else if (game.reason !== 'Agenda points') throw Error('Unexpected sparring result: ' + game.reason)
+          turns += game.turn
+        }
+        if ((advanced || practice) && n === samples - 1) {
+          const stats = practice ? [flatlines, exhausted, turns] : []
+          console.log([cd, rd, corp, runner, corp + runner, ...stats].join(' | '))
+          corp = runner = flatlines = exhausted = turns = 0
         }
         steps += decisions
         games++
         longest = Math.max(longest, decisions)
       }
-    if (!advanced) console.log([c, r, corp, runner, corp + runner].join(' | '))
+    if (!advanced && !practice) console.log([c, r, corp, runner, corp + runner].join(' | '))
   }
 const elapsed = performance.now() - since
 console.log({

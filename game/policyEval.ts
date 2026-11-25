@@ -5,8 +5,7 @@
 // and shuffles. Each policy receives only the deciding seat's private view.
 import { resolve } from 'node:path'
 import { Match } from './engine.ts'
-import { decks, type Deck } from './catalog.ts'
-import extras from './data/challengers.json' with { type: 'json' }
+import { constructedPairs, library, sparring } from './lists.ts'
 import { choose, type Memory, type Difficulty } from './ai.ts'
 import type { Side } from './types.ts'
 
@@ -18,14 +17,15 @@ const modes = (process.env.MODES ?? (reference === choose ? 'nn' : 'bb nb bn nn'
 const samples = Number(process.argv[2] ?? 6),
   prefix = process.argv[3] ?? 'holdout'
 if (!Number.isSafeInteger(samples) || samples < 1) throw Error('expected positive samples per pairing')
-const library: Record<string, Deck> = { ...decks, ...(extras as Record<string, Deck>) }
-const pairs = [
-  ['starter-corp', 'starter-runner'],
-  ['boosted-corp', 'boosted-runner'],
-  ...['mirror', 'built', 'switchyard'].flatMap((c) =>
-    ['docklands', 'conduit', 'nightshift'].map((r) => [c, r]),
-  ),
-]
+const pairs = process.env.SPARRING
+  ? constructedPairs(sparring)
+  : [
+      ['starter-corp', 'starter-runner'],
+      ['boosted-corp', 'boosted-runner'],
+      ...['mirror', 'built', 'switchyard'].flatMap((c) =>
+        ['docklands', 'conduit', 'nightshift'].map((r) => [c, r]),
+      ),
+    ]
 for (const level of levels)
   for (const mode of modes) {
     for (const [c, r] of pairs) {
@@ -36,6 +36,7 @@ for (const level of levels)
         runner: mode[1] === 'n' ? choose : reference,
       }
       let wins = 0,
+        flatlines = 0,
         turns = 0,
         exposed = 0,
         naked = 0,
@@ -80,6 +81,7 @@ for (const level of levels)
           }
         }
         wins += +(m.winner === 'corp')
+        if (m.reason === 'Flatline') flatlines++
         steps += decisions
       }
       console.log(
@@ -90,6 +92,7 @@ for (const level of levels)
           r,
           samples,
           wins,
+          flatlines,
           turns,
           exposed,
           naked,
