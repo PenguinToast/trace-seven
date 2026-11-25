@@ -1,11 +1,12 @@
 import pg from 'pg'
 import { gameSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
+import { verifyRuntimeSchema } from './initialize.ts'
 
 // Live engines and AI timers belong to one process. Hold the writer lock
 // on the connection doing all game writes, including imports. Never pool
 // or reconnect this client: loss of the session also loses the lock.
-export async function openStorage(connectionString = process.env.DATABASE_URL) {
+async function connect(connectionString = process.env.DATABASE_URL) {
   if (!connectionString) throw Error('Set DATABASE_URL to a PostgreSQL connection URL')
   const db = new pg.Client({ connectionString })
   await db.connect()
@@ -26,10 +27,34 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
       initialized = rows[0].initialized
       await db.query("SET statement_timeout = '15s'; SET lock_timeout = '5s'")
     }
-    const { rows } = await db.query(
-      "SELECT pg_try_advisory_lock(hashtext('netrunner'),hashtext(current_schema())) AS acquired",
-    )
-    if (!rows[0].acquired) throw Error('Another Netrunner writer holds the PostgreSQL lock')
+    return { db, initialized }
+  } catch (error) {
+    await db.end()
+    throw error
+  }
+}
+
+export async function acquireWriter(db: pg.Client): Promise<boolean> {
+  const { rows } = await db.query("SELECT pg_try_advisory_lock(hashtext('netrunner'),hashtext(current_schema())) AS acquired")
+  return rows[0].acquired
+}
+
+export async function openStandby() {
+  if (!publicOrigin) throw Error('A shared writer socket requires PUBLIC_ORIGIN')
+  const { db } = await connect()
+  try {
+    await verifyRuntimeSchema(db)
+    return db
+  } catch (error) {
+    await db.end()
+    throw error
+  }
+}
+
+export async function openStorage(connectionString = process.env.DATABASE_URL) {
+  const { db, initialized } = await connect(connectionString)
+  try {
+    if (!(await acquireWriter(db))) throw Error('Another Netrunner writer holds the PostgreSQL lock')
     if (!initialized) await db.query(gameSchema)
     return db
   } catch (error) {

@@ -1,3 +1,5 @@
+// These SQL strings are the installed version 1 migration. Add new migrations
+// in initialize.ts so running deployments can verify their recorded checksums.
 // Keep serialized game data as text. Reordering a deck's keys (e.g., in
 // jsonb) can change a seeded deal and make an existing save unreplayable.
 export const gameSchema = `

@@ -1,5 +1,6 @@
 import type { IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
+import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
@@ -10,9 +11,11 @@ import { choose } from './ai.ts'
 import { bots, canPair, library } from './lists.ts'
 import { chapterCount, getChapter, openingDeals } from './story/index.ts'
 import { training } from './story/lessons.ts'
-import { openStorage } from './server/storage.ts'
+import { acquireWriter, openStandby, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
-import { publicOrigin } from './server/network.ts'
+import { host, publicOrigin } from './server/network.ts'
+import { startWriterRelay } from './server/writerRelay.ts'
+import { writerSocket } from './server/writerSocket.ts'
 import { budget, listen, send } from './server/transport.ts'
 import { limits } from './server/limits.ts'
 import { matchStore } from './server/matchStore.ts'
@@ -23,13 +26,23 @@ import {
 import { check, cleanDeck, identifier, Invalid, plain, report, selectSide } from './server/validation.ts'
 
 const port = Number(process.env.PORT || 4310)
+const socketPath = process.env.GAME_WRITER_SOCKET
+const writer = socketPath ? writerSocket(socketPath) : undefined
+let serving = !writer
+let stopping = false
+let relay: Awaited<ReturnType<typeof startWriterRelay>> | undefined
+let stopRuntime: (() => Promise<void>) | undefined
+process.on('SIGTERM', shutdown)
+process.on('SIGINT', shutdown)
 if (process.env.DB) throw Error('SQLite DB is no longer supported. Import the database and set DATABASE_URL.')
-const db = await openStorage()
+const db = writer ? await openStandby() : await openStorage()
 db.on('error', () => {
   console.error('PostgreSQL writer connection lost. Restart to resume from committed decisions.')
   process.exit(1)
 })
-const auth = await accounts(db)
+const auth = await accounts(db, !!writer)
+const pruneSessions = () => db.query('DELETE FROM sessions WHERE expires <= now()')
+if (!writer) await pruneSessions()
 const store = matchStore(db)
 const quota = limits(db)
 const owners = new Map<WebSocket, string>()
@@ -67,7 +80,6 @@ async function roomsChanged(initial?: WebSocket, starting?: string) {
   }
 }
 let tail = Promise.resolve()
-let stopping = false
 function enqueue(fn: () => Promise<void>) {
   if (!stopping) tail = tail.then(fn).catch(report)
 }
@@ -405,8 +417,9 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
 }
 
 let refreshQueued = false
-const stopListening = listen(port, {
+const stopListening = await listen(writer?.socket ?? port, {
   http: auth.http, enqueue, message,
+  serving: () => serving,
   authenticated: ws => owners.has(ws),
   close(ws) {
     if (!owners.delete(ws) || refreshQueued) return
@@ -418,20 +431,38 @@ const stopListening = listen(port, {
   },
 })
 
+if (writer && socketPath) {
+  writer.prepare()
+  relay = await startWriterRelay(host, port, socketPath)
+  console.log('Netrunner relay • http://' + (host === '::1' ? '[::1]' : host) + ':' + relay.port)
+  // The standby serves the incumbent through its relay while waiting. Its
+  // own private listener rejects traffic until this session owns the lock.
+  while (!(await acquireWriter(db))) await delay(50)
+  await pruneSessions()
+  writer.publish()
+  serving = true
+  console.log('Netrunner writer ready.')
+}
+stopRuntime = async () => {
+  await stopListening(tail)
+  await db.end()
+}
+
 async function shutdown() {
   if (stopping) return
   stopping = true
+  const relayClosed = relay?.close()
+  // Before promotion this process owns no game work. Its DB connection
+  // and unpublished socket can close immediately, including during boot.
+  if (!stopRuntime) process.exit(0)
   // A stalled client cannot hold a rollout open. PostgreSQL rolls back any
   // unfinished transaction if the process hits this deadline.
   setTimeout(() => process.exit(1), 5000).unref()
   try {
-    await stopListening(tail)
-    await db.end()
+    await Promise.all([stopRuntime(), relayClosed])
     process.exit(0)
   } catch (error) {
     report(error)
     process.exit(1)
   }
 }
-process.on('SIGTERM', shutdown)
-process.on('SIGINT', shutdown)

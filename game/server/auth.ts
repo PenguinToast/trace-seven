@@ -206,12 +206,12 @@ function present(account: Account, identity?: string) {
   }
 }
 
-export async function accounts(game: pg.Client) {
-  const initialized = publicOrigin && (await game.query(
+export async function accounts(game: pg.Client, verifiedSchema = false) {
+  const initialized = verifiedSchema || (publicOrigin && (await game.query(
     `SELECT to_regclass('sessions') IS NOT NULL AND EXISTS (
        SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('accounts') AND attname='email' AND NOT attisdropped
      ) AS initialized`,
-  )).rows[0].initialized
+  )).rows[0].initialized)
   if (!initialized) {
     try {
       await game.query(accountSchema)
@@ -221,7 +221,6 @@ export async function accounts(game: pg.Client) {
       throw error
     }
   }
-  await game.query('DELETE FROM sessions WHERE expires <= now()')
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   db.on('error', () => {
     console.error('PostgreSQL session connection lost. Restart to recheck player sessions.')

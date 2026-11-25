@@ -1,11 +1,15 @@
 import type { IncomingMessage } from 'node:http'
-import { isIP } from 'node:net'
+import { isIP, type Socket } from 'node:net'
 
 // A public instance has exactly one TLS origin and one trusted proxy hop.
 // Never infer a public origin or a client identity from an arbitrary Host
 // or a chain of client-supplied forwarding headers.
 export const publicOrigin = process.env.PUBLIC_ORIGIN || undefined
 export const host = process.env.HOST || '127.0.0.1'
+const writerConnections = new WeakSet<Socket>()
+export function trustWriterConnection(socket: Socket) {
+  writerConnections.add(socket)
+}
 if (!['127.0.0.1', '::1'].includes(host))
   throw Error('Bind HOST to loopback. For remote play configure PUBLIC_ORIGIN and a local HTTPS proxy.')
 if (publicOrigin && process.geteuid?.() === 0)
@@ -27,7 +31,7 @@ function realIP(req: IncomingMessage) {
 
 // Also checked before accepting a WebSocket upgrade and before setting cookies.
 export function accountOrigin(req: IncomingMessage): string | undefined {
-  if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '')) return
+  if (!writerConnections.has(req.socket) && !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '')) return
   const authority = req.headers.host
   if (req.headersDistinct.host?.length !== 1 || !authority) return
   if (external) {
