@@ -37,7 +37,7 @@ export const operationCards: Record<string, Definition> = {
   backroom_machinations: {
     canPlay: hasTag,
     play: function* (g, p) {
-      yield* g.removeTags(1)
+      yield* g.removeTags(1, p)
       g.move(p, 'scored')
     },
     mod: { points: (_g, p, t) => (t === p ? 1 : 0) },
@@ -122,8 +122,8 @@ export const operationCards: Record<string, Definition> = {
   },
   end_of_the_line: {
     canPlay: hasTag,
-    payExtra: function* (g) {
-      yield* g.removeTags(1)
+    payExtra: function* (g, p) {
+      yield* g.removeTags(1, p)
     },
     play: function* (g, p) {
       yield* g.damage(4, 'meat', p)

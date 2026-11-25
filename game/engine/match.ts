@@ -922,7 +922,7 @@ export class Match implements Game {
   }
   // Access can expose a facedown card to the Runner. The Corp cannot
   // see an unrevealed R&D access, even though it owns the card.
-  private damageAudience(p: Piece): Side | 'omni' | undefined {
+  private sourceAudience(p: Piece): Side | 'omni' | undefined {
     if (this.reveal === p)
       return p.zone === 'deck' && !p.card.text.includes('must reveal it') ? 'runner' : undefined
     if (p.zone === 'deck') return 'omni'
@@ -932,7 +932,7 @@ export class Match implements Game {
     const lost: Piece[] = []
     this.flags.damageBatch = (this.flags.damageBatch || 0) + 1
     if (n <= 0) return lost
-    const audience = source && this.damageAudience(source)
+    const audience = source && this.sourceAudience(source)
     const attribution = source && !audience ? ' · ' + title(source) : ''
     const key = 'damage:' + type
     const previous = this.flags[key] || 0
@@ -959,7 +959,8 @@ export class Match implements Game {
     }
     return lost
   }
-  *tag(n: number, asCost = false): Flow {
+  *tag(n: number, asCost = false, source?: Piece): Flow {
+    const attribution = source && !this.sourceAudience(source) ? ' · ' + title(source) : ''
     this.flags.incomingTags = n
     if (!asCost) yield* this.emit('beforeTag')
     n = this.flags.incomingTags
@@ -968,17 +969,20 @@ export class Match implements Game {
     this.runner.tags += n
     this.mission?.begin()
     this.mission?.tagged(n)
-    this.log('Runner takes ' + n + ' tag' + (n > 1 ? 's' : ''))
+    this.log('Runner takes ' + n + ' tag' + (n > 1 ? 's' : '') + attribution)
     this.flags.tagged = (this.flags.tagged || 0) + 1
     yield* this.emit('tag')
     this.mission?.resolve(this)
   }
-  *removeTags(n: number): Flow {
+  *removeTags(n: number, source?: Piece, purpose?: string): Flow {
     n = Math.min(n, this.runner.tags)
     if (n <= 0) return
-    this.flags.corpRemovedTag = +(this.effectSide === 'corp')
+    const corp = (this.effectSide ?? source?.owner) === 'corp'
+    this.flags.corpRemovedTag = +corp
     this.runner.tags -= n
-    this.log('Runner removes ' + n + ' tag' + (n > 1 ? 's' : ''))
+    const actor = corp ? 'Corp' : 'Runner'
+    const via = source && !this.sourceAudience(source) ? ' uses ' + title(source) + ' ·' : ''
+    this.log(actor + via + ' removes ' + n + ' tag' + (n > 1 ? 's' : '') + (purpose ? ' ' + purpose : ''))
     this.flags.removedTags = (this.flags.removedTags || 0) + 1
     yield* this.emit('removeTag')
   }
@@ -1100,7 +1104,7 @@ export class Match implements Game {
   *installAndRez(p: Piece, totalDiscount: number): Flow {
     yield* this.install(p, undefined, totalDiscount, undefined, true)
     if (p.zone !== 'installed') return
-    const additional = ['piranhas', 'valentao', 'plutus'].includes(p.id)
+    const additional = !!def(p).additionalRezCost || p.id === 'plutus'
     if (!additional || (yield* this.yes('corp', 'Pay the additional rez cost?', p)))
       yield* this.rez(p, p.marks.rezAllowance)
     if (p.zone === 'installed' && !p.rezzed) this.revealCards('corp', [p])
@@ -1316,7 +1320,14 @@ export class Match implements Game {
     let cost = Math.max(0, this.rezFee(p) - discount)
     if (d.payRez && discount !== Infinity) cost = yield* d.payRez(this, p, cost)
     if (cost < 0 || cost > this.money('corp', 'rez', p)) return
+    // CR 8.1.2e. Choose the additional cost first. Its reactions see the
+    // credits paid and the card still facedown.
+    const extra = d.additionalRezCost && discount !== Infinity ? yield* d.additionalRezCost(this, p) : undefined
     yield* this.fund('corp', cost, 'rez', p)
+    if (extra) {
+      yield* this.controlled('corp', extra)
+      if (p.zone !== 'installed' || p.rezzed) return
+    }
     if (p.card.type === 'ice') this.flags.iceRezzed = (this.flags.iceRezzed || 0) + 1
     p.rezzed = true
     if (d.recurring) p.counters.credit = Math.max(d.recurring, p.counters.credit || 0)
@@ -1526,7 +1537,7 @@ export class Match implements Game {
         add(
           action('remove-tag', 'Remove a tag · 2 cr', undefined, function* () {
             yield* g.fund(side, 2)
-            yield* g.removeTags(1)
+            yield* g.removeTags(1, undefined, '· 1 click and 2 credits')
           }),
         )
     } else {

@@ -87,7 +87,7 @@ export const agendaCards: Record<string, Definition> = {
               label: 'Remove a tag to recover Oracle Thinktank',
               exec: function* () {
                 g.corp.clicks--
-                yield* g.removeTags(1)
+                yield* g.removeTags(1, p)
                 g.move(p, 'deck')
                 g.shuffle('corp')
               },

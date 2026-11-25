@@ -28,8 +28,8 @@ export const assetCards: Record<string, Definition> = {
     },
     when: { turnStart: own, turnEnd: own },
     on: {
-      turnStart: function* (g) {
-        yield* g.removeTags(1)
+      turnStart: function* (g, p) {
+        yield* g.removeTags(1, p)
         yield* g.badPublicity(-1)
       },
       turnEnd: function* (g, p) {

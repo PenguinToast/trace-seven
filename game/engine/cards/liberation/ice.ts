@@ -30,7 +30,7 @@ import {
   when,
 } from '../shared/ice.ts'
 
-const liab: Definition['payRez'] = function* (g, p, cost) {
+const liability: Definition['additionalRezCost'] = function* (g, p) {
   if (
     g.runner.tags &&
     (yield* g.choose(
@@ -43,9 +43,8 @@ const liab: Definition['payRez'] = function* (g, p, cost) {
       p,
     )) === 1
   )
-    g.runner.tags--
-  else yield* g.badPublicity(1)
-  return cost
+    return () => g.removeTags(1, p, 'to rez ice')
+  return () => g.badPublicity(1)
 }
 
 const trashForEnd = trashHandFor('Trash a card from HQ to end the run', end)
@@ -198,7 +197,10 @@ export const iceCards: Record<string, Definition> = {
     strength: (g, p) => adv(p),
     subs: [chain(gain(1), end)],
   },
-  valentao: { payRez: liab, subs: [gain(2), loss(2), when((g) => g.corp.credits > g.runner.credits, end)] },
+  valentao: {
+    additionalRezCost: liability,
+    subs: [gain(2), loss(2), when((g) => g.corp.credits > g.runner.credits, end)],
+  },
   lycian_multi_munition: {
     rez: function* (g, p) {
       const sets = Array.from({ length: 7 }, (_, i) => iceTypes.filter((_, j) => (1 + i) & (1 << j)))
@@ -299,7 +301,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   piranhas: {
-    payRez: liab,
+    additionalRezCost: liability,
     subs: [mayDraw(), net(1), when((g) => g.corp.hand.length > g.runner.hand.length, end)],
   },
   seraph: {

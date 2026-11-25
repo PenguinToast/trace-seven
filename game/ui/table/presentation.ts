@@ -50,13 +50,26 @@ export function pileOf(menu: Menu, a?: Action) {
   return f && sides.find((s) => menu.piles[s].has(f))
 }
 
+const runPhases: Record<string, string> = {
+  initiation: 'Run begins',
+  'approach-ice': 'Approach ice',
+  'encounter-ice': 'Encounter ice',
+  movement: 'Movement',
+  'approach-server': 'Approach server',
+  success: 'Successful run',
+  breach: 'Breach',
+  'run-end': 'Run ends',
+}
+
 export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const priority = v.window && v.phase !== 'action' ? v.window : undefined
   const phase = priority
     ? stops[priority]
     : v.run?.phase === 'movement' && v.phase === 'movement'
     ? 'Continue or jack out'
-    : clean(v.run?.phase || v.phase)
+    : v.run
+    ? runPhases[v.run.phase] ?? capitalize(clean(v.run.phase))
+    : capitalize(clean(v.phase))
   const stage = v.run
     ? (v.servers.find((s) => s.id === v.run!.server)?.label ?? 'Former remote') + '　/　' + phase
     : phase

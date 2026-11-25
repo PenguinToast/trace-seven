@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Opponent decisions and tag attribution
+
+Build `2-af21e15f831a56f9` passed TypeScript, all 647 tests and the production build. A read-only replay of an active campaign match reproduced every board through 43 decisions, including Ping giving a tag and B-1001 removing it to end the run. The Runner’s clicks and credits stayed unchanged. Tests also cover Valentina on both turns, Oracle Thinktank in the Runner’s score area and reactions to the additional rez costs on Piranhas and Valentão. These corrections can affect older histories if the original engine resolved those interactions differently.
+
+Chromium checks at 1440 × 900, 390 × 844 and 760 × 415 verified that the panel stays mounted as a Corp turn moves between actions and private selections. Public ice details, reduced motion, reconnection, retry and replay were checked. The match log highlights both tag gains and removals and links visible sources to card previews. Historical entries with no source keep neutral wording.
+
 ## On-card counters
 
 TypeScript, all 642 tests and the production build passed. The rules fingerprint remains `2-99104e767cd4c66f`. New cases exercise advancement on a hidden agenda, strength and public counters after derezzing Echo, bad publicity and selecting between copies of Audrey v2.

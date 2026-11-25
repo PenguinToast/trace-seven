@@ -74,7 +74,7 @@ const Entries = memo(function Entries({
       )}
       <ol>
         {entries.map(({ event, count }, i) => (
-          <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} key={i}>
+          <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} data-tags={event.tagChange} key={i}>
             {event.parts.map((p, j) => {
               if (p.kind === 'card' && p.id)
                 return (

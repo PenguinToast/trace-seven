@@ -53,7 +53,7 @@ export const hardwareCards: Record<string, Definition> = {
         if (i === 0) return
         p.counters.power--
         if (i === 1) yield* g.draw('runner', 1)
-        else yield* g.removeTags(1)
+        else yield* g.removeTags(1, p)
       },
     },
   },

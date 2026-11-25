@@ -201,8 +201,8 @@ export const identityCards: Record<string, Definition> = {
     abilities: clicks(
       'Remove a tag · gain 2 credits',
       1,
-      function* (g) {
-        yield* g.removeTags(1)
+      function* (g, p) {
+        yield* g.removeTags(1, p)
         g.gain(C, 2)
       },
       (g) => !!g.runner.tags,

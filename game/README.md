@@ -37,7 +37,9 @@ The lockfile pins npm versions and integrity checksums. Keep the sibling `librar
 
 An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. Running with Conduit gives its additional accesses. Selecting R&D directly makes a basic run.
 
-Open **Match log** or press **L** to see events in play order, search or select a turn. **Highlights** shows agenda events, damage, tags and results. **Full turn** shows the events around a search result or highlight. Hover over a card name for a preview or select it for rules. Consecutive identical events show a repeat count. Replay logs stop at the selected move. Older recordings may omit events that exceeded their 18-line window in a single move or repeated without changing that window.
+While your opponent plays, the decision panel shows the side and remaining clicks. During a run it shows the attacked server and step, with the current ice and its subroutines when visible. You can still inspect cards, open the log or hold priority.
+
+Open **Match log** or press **L** to see events in play order, search or select a turn. **Highlights** shows agenda events, damage, tags and results. **Full turn** shows the events around a search result or highlight. Tag removals identify the acting side and public source. A plain “Runner loses 1 tag” in an older log gives no information about who removed it. Hover over a card name for a preview or select it for rules. Consecutive identical events show a repeat count. Replay logs stop at the selected move. Older recordings may omit events that exceeded their 18-line window in a single move or repeated without changing that window.
 
 Click a priced card in hand to play or install it. Drag to the rig or a server, or select a Corp install and tap its destination. Destructive replacements ask for confirmation. As Runner, click anywhere on a server marked **Run**, including its ice and root. Press **R** to focus a server, use the arrow keys to move and Enter to run. Click a breaker with a **Break** price to match strength and break all remaining subroutines. Each payment and reaction resolves separately.
 

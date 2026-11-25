@@ -59,8 +59,8 @@ export const agendaCards: Record<string, Definition> = {
     }),
     when: { actionEnd: (g, p) => p.marks.scored === g.serial },
     on: {
-      actionEnd: function* (g) {
-        yield* g.removeTags(g.runner.tags)
+      actionEnd: function* (g, p) {
+        yield* g.removeTags(g.runner.tags, p)
         yield* g.tag(3)
       },
     },

@@ -71,8 +71,8 @@ export const operationCards: Record<string, Definition> = {
   },
   unleash: {
     canPlay: hasTag,
-    payExtra: function* (g) {
-      yield* g.removeTags(1)
+    payExtra: function* (g, p) {
+      yield* g.removeTags(1, p)
     },
     play: function* (g) {
       const q = yield* g.pick(

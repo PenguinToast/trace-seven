@@ -4,7 +4,7 @@ import { TokenSummary } from '../cards/CardTokens.tsx'
 import { choiceLabels } from './choiceLabels.ts'
 import { cards } from '../../catalog.ts'
 import type { Action } from '../../types.ts'
-import { rival } from '../../protocol.ts'
+import { OpponentStatus } from './OpponentStatus.tsx'
 import { Icon, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
@@ -29,7 +29,7 @@ export function DecisionPanel({ match, controls }: Props) {
     v, chosen, guide, taught, menu, target, control,
     pressed, select, cancel, open, setTarget, setHighlight,
   } = controls.board
-  const them = rival(v.side), our = v[v.side]
+  const our = v[v.side]
   const link = (a: Action) =>
     a.server ||
     (v.phase === 'choice' && a.kind === 'choice' ? v.servers.find((s) => s.label === a.label)?.id : undefined)
@@ -45,7 +45,8 @@ export function DecisionPanel({ match, controls }: Props) {
   const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
   const access = v.phase === 'access' && !!focus && v.prompt === 'Access · ' + title(focus)
   const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
-  const showStage = !basicTurn && (!recorded || v.winner || v.prompt || encountered)
+  const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
+  const showStage = (!opponentMove || encountered?.id) && !basicTurn && (!recorded || v.winner || v.prompt || encountered)
   const availableList = guide
     ? guide.action
       ? board(v, v.actions, chosen).primary.filter((a) => a === taught || !a.secondary)
@@ -127,26 +128,30 @@ export function DecisionPanel({ match, controls }: Props) {
     <aside className="desk" inert={covered}>
       {!focus && <RecentLog view={v} open={() => open('log')} />}
       <div
-        className="task"
+        className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         tabIndex={-1}
         role="region"
         aria-label="Decision panel"
-        key={chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
+        key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
         <div className="row">
-          <small>
-            {instruction
-              ? 'Lesson · ' + instruction.number + ' / ' + instruction.total
-              : chosen
-              ? choosingSite
-                ? 'Install'
-                : 'Card'
-              : review
-              ? v.winner
+          {opponentMove ? (
+            <OpponentStatus
+              view={v}
+              phase={phase}
+              paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
+            />
+          ) : (
+            <small>
+              {instruction
+                ? 'Lesson · ' + instruction.number + ' / ' + instruction.total
+                : chosen
+                ? choosingSite ? 'Install' : 'Card'
+                : v.winner
                 ? 'Final board'
-                : 'Replay'
-              : onMove
-              ? access
+                : review
+                ? 'Replay'
+                : access
                 ? 'Access'
                 : priority
                 ? 'Priority · ' + step(priority, v.active)
@@ -154,9 +159,9 @@ export function DecisionPanel({ match, controls }: Props) {
                 ? 'Free play'
                 : v.phase === 'action'
                 ? 'Your turn'
-                : 'Your decision'
-              : capitalize(them) + ' deciding'}
-          </small>
+                : 'Your decision'}
+            </small>
+          )}
           {basicTurn && (
             <strong className="clickCount">
               {our.clicks} {our.clicks === 1 ? 'click' : 'clicks'} left

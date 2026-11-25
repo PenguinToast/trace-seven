@@ -93,7 +93,7 @@ export const resourceCards: Record<string, Definition> = {
           function* (g, p) {
             yield* g.trash(p)
             g.runner.clicks += 2
-            yield* g.removeTags(1)
+            yield* g.removeTags(1, p)
           },
           1,
         ),
@@ -216,7 +216,7 @@ export const resourceCards: Record<string, Definition> = {
           function* (g, p) {
             yield* g.trash(p)
             g.gain(R, 5)
-            yield* g.removeTags(1)
+            yield* g.removeTags(1, p)
           },
           1,
         ),
@@ -284,7 +284,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   valentina_ferreira_carvalho: {
-    when: { removeTag: (g) => g.active === R },
+    when: { removeTag: (g) => !g.flags.corpRemovedTag },
     on: {
       removeTag: function* (g) {
         g.gain(R, 1)
@@ -303,7 +303,7 @@ export const resourceCards: Record<string, Definition> = {
           p,
         )
         if (n === 0) g.gain(R, 2)
-        if (n === 1) yield* g.removeTags(1)
+        if (n === 1) yield* g.removeTags(1, p)
       }
     },
   },

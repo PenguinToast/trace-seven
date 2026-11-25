@@ -110,7 +110,7 @@ export const resourceCards: Record<string, Definition> = {
           'Trash to remove 1 tag',
           function* (g, p) {
             yield* g.trash(p)
-            yield* g.removeTags(1)
+            yield* g.removeTags(1, p)
           },
           0,
           (g) => g.runner.tags > 0,

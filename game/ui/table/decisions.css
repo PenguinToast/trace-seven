@@ -244,3 +244,62 @@
   transition: none !important;
 }
 
+
+/* Stay mounted and steady through consecutive opponent decisions. */
+.task.opponentTask {
+  animation: none;
+  padding: 13px 15px;
+  border: 1px solid color-mix(in srgb, var(--c) 30%, #1a2c3b);
+  background: linear-gradient(108deg, color-mix(in srgb, var(--c) 14%, #0d1827), #0d1c2b 60%);
+}
+.opponentStatus {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.opponentStatus strong {
+  display: block;
+  font: 1.18rem/1.15 cond;
+}
+.opponentStatus strong + span {
+  display: block;
+  margin-top: 2px;
+  font: 0.87rem/1.25 bar;
+  color: #c3cfdb;
+  font-variant-numeric: tabular-nums;
+}
+.statusLight {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  flex: none;
+  width: 39px;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--c) 50%, transparent);
+  border-radius: 50%;
+  color: var(--c);
+  background: radial-gradient(color-mix(in srgb, var(--c) 12%, #101b28), #111a25);
+}
+.statusLight i {
+  width: 5px;
+  height: 5px;
+  background: currentColor;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .statusLight i {
+    animation: waitingDot 1.5s ease-in-out infinite;
+  }
+  .statusLight i:nth-child(2) { animation-delay: 0.18s; }
+  .statusLight i:nth-child(3) { animation-delay: 0.36s; }
+  @keyframes waitingDot {
+    40% { opacity: 0.35; }
+  }
+}
+@media (max-width: 850px) {
+  .task.opponentTask { padding: 8px 12px; }
+  .statusLight { width: 34px; }
+  .opponentStatus { gap: 9px; }
+}

@@ -61,7 +61,7 @@ export const operationCards: Record<string, Definition> = {
       else {
         const n = yield* number(g, C, 'Remove how many tags?', g.runner.tags)
         const loss = Math.min(g.runner.credits, 5 * n)
-        yield* g.removeTags(n)
+        yield* g.removeTags(n, p)
         g.gain(R, -loss)
         g.gain(C, loss)
       }
@@ -71,7 +71,7 @@ export const operationCards: Record<string, Definition> = {
     variableCost: (g, p, mod) =>
       number(g, C, 'Pay X credits and remove X tags', Math.min(g.runner.tags, g.money(C, 'play', p) - mod)),
     payExtra: function* (g, p) {
-      yield* g.removeTags(p.marks.x)
+      yield* g.removeTags(p.marks.x, p)
     },
     play: function* (g, p) {
       const n = p.marks.x
