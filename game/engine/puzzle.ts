@@ -1,0 +1,87 @@
+import type { Puzzle, Slot } from '../puzzles/types.ts'
+import type { Side } from '../types.ts'
+import type { Game, Piece } from './api.ts'
+
+// Reconstruct a position at an action window. Nothing here is being
+// installed or scored now, so setup must not fire those triggers.
+export function placePuzzle(g: Game, p: Puzzle) {
+  const pool = { corp: g.corp.deck.splice(0), runner: g.runner.deck.splice(0) }
+  const take = (side: Side, id: string) => {
+    const cards = pool[side]
+    const i = cards.findIndex((f) => f.id === id)
+    if (i < 0) throw Error('Missing puzzle card: ' + id)
+    return cards.splice(i, 1)[0]
+  }
+  g.active = p.side
+  g.turn = 5
+  g.serial = p.side === 'corp' ? 9 : 10
+  Object.assign(g.flags, p.flags)
+  for (const side of ['corp', 'runner'] as const) {
+    const seat = p[side]
+    const pl = g[side]
+    pl.credits = seat.credits
+    pl.tags = seat.tags ?? 0
+    pl.clicks = side === p.side ? p.clicks : 0
+    for (const zone of ['hand', 'deck', 'discard', 'scored'] as const)
+      for (const id of seat[zone] ?? []) {
+        const f = take(zone === 'scored' ? 'corp' : side, id)
+        f.zone = zone
+        f.faceup = zone === 'discard' || zone === 'scored'
+        pl[zone].push(f)
+      }
+  }
+  function install(side: Side, slot: Slot, server?: string): Piece {
+    const { id, rezzed, counters } = typeof slot === 'string' ? { id: slot } : slot
+    const f = take(side, id)
+    f.zone = 'installed'
+    f.installed = g.serial - 2
+    f.rezzed = side === 'corp' && (rezzed ?? f.card.type === 'ice')
+    f.faceup = side === 'runner' || f.rezzed
+    f.server = server
+    Object.assign(f.counters, counters)
+    return f
+  }
+  for (const slot of p.rig ?? []) g.rig.push(install('runner', slot))
+  let remote = 0
+  for (const server of p.servers ?? []) {
+    let site = g.servers.find((s) => s.id === server.id)
+    if (!site) {
+      const n = Number(/^remote([1-9]\d*)$/.exec(server.id)?.[1])
+      if (!Number.isSafeInteger(n)) throw Error('Invalid puzzle server: ' + server.id)
+      remote = Math.max(remote, n)
+      site = { id: server.id, label: 'Server ' + n, ice: [], root: [] }
+      g.servers.push(site)
+    }
+    for (const zone of ['ice', 'root'] as const)
+      for (const slot of server[zone] ?? []) site[zone].push(install('corp', slot, site.id))
+  }
+  if (pool.corp.length || pool.runner.length) throw Error('Unexpected cards in puzzle inventory')
+  g.log('Puzzle · ' + p.title)
+  return remote
+}
+
+export class Objective {
+  readonly position: Puzzle
+  private count = 0
+
+  constructor(p: Puzzle) {
+    this.position = p
+  }
+
+  collected(side: Side, id: string, from?: string) {
+    const t = this.position.target
+    if (t.kind !== 'score' && t.kind !== 'steal') return false
+    if (side !== this.position.side || t.kind !== (side === 'corp' ? 'score' : 'steal')) return false
+    if ((t.card && t.card !== id) || (t.server && from !== t.server)) return false
+    return ++this.count >= (t.count ?? 1)
+  }
+
+  accepts(reason: string) {
+    const { kind } = this.position.target
+    return (
+      (kind === 'flatline' && reason === 'Flatline') ||
+      (kind === 'points' && reason === 'Agenda points') ||
+      reason === 'Puzzle solved'
+    )
+  }
+}

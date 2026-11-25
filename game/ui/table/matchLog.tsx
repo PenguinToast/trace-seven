@@ -51,11 +51,13 @@ const Entries = memo(function Entries({
   preview,
   inspect,
   compact,
+  puzzle,
   showTurn,
 }: {
   groups: Group[]
   preview: (part?: LogPart) => void
   inspect: (part: LogPart) => void
+  puzzle?: boolean
   compact?: boolean
   showTurn?: (turn: number) => void
 }) {
@@ -64,7 +66,7 @@ const Entries = memo(function Entries({
       {turn !== undefined && (
         <h3 className={'eventTurn ' + (side || '')}>
           {side && <Icon name={side} />}
-          {turn ? 'Turn ' + turn + ' · ' + side : 'Opening hands'}
+          {turn ? 'Turn ' + turn + ' · ' + side : puzzle ? 'Puzzle' : 'Opening hands'}
           {showTurn && turn > 0 && (
             <button className="bare" onClick={() => showTurn(turn)} aria-label={'Show all of turn ' + turn}>
               Full turn ↗
@@ -256,7 +258,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
             <option value="">All turns</option>
             {turns.map((n) => (
               <option key={n} value={n}>
-                {n ? 'Turn ' + n : 'Setup'}
+                {n ? 'Turn ' + n : snap.brief.puzzle ? 'Puzzle' : 'Setup'}
               </option>
             ))}
           </select>
@@ -293,6 +295,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
             >
               <Entries
                 groups={filtered}
+                puzzle={!!snap.brief.puzzle}
                 preview={preview}
                 inspect={inspect}
                 showTurn={term || only ? showTurn : undefined}

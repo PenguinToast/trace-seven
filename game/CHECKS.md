@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## One-turn puzzles
+
+All 729 tests passed with PostgreSQL. TypeScript, all 462 campaign voice checks and the production build passed. Rules fingerprint `2-cce251803c99d4fa`. The new cases play all ten published lines against Architect, exercise alternate routes and failed attempts, and check privacy, restart, stale decisions, undo across an AI response and saved completion.
+
+All ten [puzzles](PUZZLES.md) were solved through the board in Chromium on disposable servers. Checks included individual subroutine selection, an alternate scoring trigger order, playing from Archives, previewing and inspecting named cards inside the hints dialog, replay, stepping back after a solve and restarting after a missed goal. Layouts were checked from 320 to 1600 pixels wide. The local server returned the rebuilt script, stylesheet and manifest byte for byte. The production image definition includes the puzzle sources. No image was published or deployed.
+
 ## Architect Corp and revised sparring decks
 
 All 717 tests passed with PostgreSQL, including 11 new Corp decision cases and legality checks in Core Sets, Startup and Standard. One recovery test raced the bot's mulligan during a parallel benchmark. The test now waits for the Corp decision before submitting a revision-stamped concession. TypeScript, all 462 campaign voice checks and the production build passed. The rules fingerprint stayed at `2-6c9c4c2222036665`.

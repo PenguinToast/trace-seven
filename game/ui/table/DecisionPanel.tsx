@@ -14,9 +14,10 @@ import { TableTalk } from './tableTalk.tsx'
 import { step } from '../../engine/timing.ts'
 import { capitalize, faceArt, here, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
+import { PuzzleDesk } from '../puzzles.tsx'
 
 type Props = {
-  match: Pick<TableProps, 'recorded' | 'snap' | 'waiting' | 'command' | 'retry' | 'review'>
+  match: TableProps
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
 }
 
@@ -132,9 +133,14 @@ export function DecisionPanel({ match, controls }: Props) {
       )}
     </button>
   )
+  const puzzle = match.puzzle && !review && (
+    <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />
+  )
+  if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
   return (
     <aside className="desk" inert={covered}>
-      {!focus && <RecentLog view={v} open={() => open('log')} />}
+      {puzzle}
+      {!focus && !puzzle && <RecentLog view={v} open={() => open('log')} />}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         tabIndex={-1}
@@ -312,7 +318,7 @@ export function DecisionPanel({ match, controls }: Props) {
       <div className="tools" hidden={!!review}>
         {command && !v.winner && (
           <>
-            {snap.undo && (
+            {snap.undo && !puzzle && (
               <button disabled={!!snap.rewind || waiting || busy} onClick={() => pressed('undo')}>
                 ↶ Undo
               </button>
@@ -342,7 +348,7 @@ export function DecisionPanel({ match, controls }: Props) {
                     Timing
                   </button>
                 )}
-                {onMove && !b.room && (
+                {onMove && !b.room && !puzzle && (
                   <button onClick={advice ? cancel : requestHint} aria-pressed={!!advice}>
                     {advice ? 'Hide hint' : 'Hint'}
                   </button>

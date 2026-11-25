@@ -1,3 +1,4 @@
+import { cardMentions } from './cards/cardMentions.tsx'
 import { useState } from 'react'
 import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
@@ -16,38 +17,21 @@ const factions: Record<string, string> = {
 }
 const faction = (deck: Deck) => factions[cards[deck.identity].faction]
 
-// Offer card inspection directly in the guide wherever a full title appears.
-function guideText(deck: Deck, text: string, pick: (id: string) => void) {
-  const byTitle = new Map(Object.keys(deck.cards).map((id) => [cards[id].title, cards[id]]))
-  const names = [...byTitle.keys()]
-    .sort((a, b) => b.length - a.length)
-    .map((name) => name.replace(/[.*+?^$(){}|[\]\\]/g, '\\$&'))
-  return text.split(new RegExp('(?<!\\p{L})(' + names.join('|') + ')(?!\\p{L})', 'u')).map((part, i) => {
-    const c = byTitle.get(part)
-    return c ? (
-      <button key={i} className="card-mention" data-preview={c.art} onClick={() => pick(c.id)}>
-        {c.title}
-      </button>
-    ) : (
-      part
-    )
-  })
-}
-
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
   const [info, set] = useState('')
   const guide = guideKey ? sparring[guideKey] : undefined
+  const mention = guide ? cardMentions(Object.keys(d.cards), set) : (text: string) => text
   return (
     <div className={'deck-list ' + d.side}>
       {guide && <small>Faction sparring · {faction(d)}</small>}
       <h2>{d.name}</h2>
-      {d.plan && <p>{guide ? guideText(d, d.plan, set) : d.plan}</p>}
+      {d.plan && <p>{mention(d.plan)}</p>}
       {guide && (
         <div className="deck-guide">
           <small>Opening hand</small>
-          <p>{guideText(d, guide.opening, set)}</p>
+          <p>{mention(guide.opening)}</p>
           <small>Keep in mind</small>
-          <p>{guideText(d, guide.watch, set)}</p>
+          <p>{mention(guide.watch)}</p>
         </div>
       )}
       <small>

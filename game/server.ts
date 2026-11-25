@@ -11,6 +11,8 @@ import { choose } from './ai.ts'
 import { bots, canPair, library } from './lists.ts'
 import { chapterCount, getChapter, openingDeals } from './story/index.ts'
 import { training } from './story/lessons.ts'
+import { findPuzzle } from './puzzles/index.ts'
+import { puzzleDecks, puzzleSeed } from './puzzles/setup.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { publicOrigin } from './server/network.ts'
@@ -157,6 +159,24 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
     ready: false,
   }
   if (p.op === 'solo') {
+    // Puzzle decks describe a position and need not be legal constructed
+    // lists. Only server-owned cards and settings may enter this branch.
+    if (p.puzzle !== undefined) {
+      const puzzle = identifier(p.puzzle) && findPuzzle(p.puzzle)
+      check(puzzle, 'Unknown puzzle')
+      const existing = await store.puzzleAttempt(o, puzzle.id)
+      if (existing) return { value: existing }
+      await quota.start(o)
+      const decks = puzzleDecks(puzzle)
+      who.deck = decks[puzzle.side]
+      const bot = { owner: 'AI', ready: true, name: difficulty[2], deck: decks[rival(puzzle.side)] }
+      const match = await store.create(
+        puzzle.side === 'corp' ? { corp: who, runner: bot } : { corp: bot, runner: who },
+        puzzle.title,
+        { puzzle: puzzle.id, seed: puzzleSeed(puzzle), level: 2 },
+      )
+      return { match, value: match.id }
+    }
     check(Number.isInteger(p.level) && p.level >= 0 && p.level <= 2)
     let s = selectSide(p.side),
       level = p.level,
@@ -305,10 +325,12 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
   }
   if (p.op === 'history') return { value: await store.history(m, s) }
   if (p.op === 'move' || p.op === 'rewind' || p.op === 'answer') {
+    const retry = m.puzzle && (p.op === 'rewind' || (p.op === 'move' && p.key === 'undo'))
     check(
-      !m.winner && p.revision === m.revision && p.branch === m.branch,
+      (!m.winner || retry) && p.revision === m.revision && p.branch === m.branch,
       'The board changed. Select the action again.',
     )
+    if (m.winner) await quota.reopen(o)
     if (p.op === 'rewind' || (p.op === 'move' && p.key !== 'concede')) quota.revision(m.revision)
     if (p.op === 'move') {
       check(plain(p.key, 128))
@@ -339,6 +361,7 @@ async function handle(o: string, p: any, user?: string | null): Promise<Reply> {
     return { match: m }
   }
   if (p.op === 'rematch') {
+    check(!m.puzzle, 'Restart this puzzle on its current board.')
     if (!m.room) {
       // Replays keep the original lists. A retry of an old six-point chapter
       // needs the current lists to match its guided opening and win condition.

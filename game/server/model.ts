@@ -128,6 +128,8 @@ export function brief(m: Match, s: Side): Brief {
     branch,
     winner,
     reason: m.reason,
+    puzzle: m.puzzle,
+    solved: m.solved,
     chapter,
     campaign: m.campaign,
     runId,
@@ -189,7 +191,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     independent:
       m.lesson && (m.unguided || retiredChapter(m) || (m.lessonPos ?? 0) >= lessons[m.lesson].steps.length),
     decklist: m.room ? undefined : m.seats[s].deck?.cards,
-    undo: !m.winner && !r && prev.side === s && prev.frame.reversible,
+    undo: m.puzzle ? m.head > 0 : !m.winner && !r && prev.side === s && prev.frame.reversible,
     chat: m.chat,
     rewind: r && { by: r.by, to: r.to, proposal: r.proposal, context: r.context, point: scopedPoint(r.point, s) },
     botError,

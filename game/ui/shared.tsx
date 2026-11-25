@@ -33,6 +33,7 @@ export function Icon({ name }: { name: string }) {
   const d: Record<string, string> = {
     camp: 'M3 18V6l6-3 6 3 6-3v15l-6 3-6-3-6 3v-3m6-15v15m6-12v15',
     practice: 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 1-.01 0M12 10l2 2-2 2-2-2z',
+    puzzles: 'M3 3h6v2a3 3 0 0 0 6 0V3h6v6h-2a3 3 0 0 0 0 6h2v6h-6v-2a3 3 0 0 0-6 0v2H3v-6h2a3 3 0 0 0 0-6H3z',
     deck: 'M3 7l9-5 9 5-9 5-9-5zm0 5 9 5 9-5M3 17l9 5 9-5',
     lobby: 'M7 7l8 10m2-10L9 17M2 3h5v5H2zM17 3h5v5h-5zM10 16h5v5h-5z',
     archive: 'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2',

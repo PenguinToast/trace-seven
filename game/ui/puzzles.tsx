@@ -1,0 +1,158 @@
+import { useLayoutEffect, useMemo, useState } from 'react'
+import { cards } from '../catalog.ts'
+import type { Brief, Snapshot } from '../protocol.ts'
+import { puzzles } from '../puzzles/index.ts'
+import type { Puzzle } from '../puzzles/types.ts'
+import { cardMentions } from './cards/cardMentions.tsx'
+import { puzzleDecks } from '../puzzles/setup.ts'
+import { Details, Icon, Modal, two } from './shared.tsx'
+import './puzzles.css'
+
+const levels = ['Introductory', 'Intermediate', 'Advanced']
+const solved = (games: Brief[]) => new Set(games.filter((g) => g.solved).map((g) => g.puzzle))
+
+export function nextPuzzle(current: string, games: Brief[]) {
+  const done = solved(games)
+  const i = puzzles.findIndex((p) => p.id === current)
+  return [...puzzles.slice(i + 1), ...puzzles.slice(0, i)].find((p) => !done.has(p.id))
+}
+
+export function PuzzleLibrary({ games, play, offline }: {
+  games: Brief[]
+  play: (p: Puzzle) => void
+  offline: boolean
+}) {
+  const done = solved(games)
+  useLayoutEffect(() => window.scrollTo(0, 0), [])
+  return (
+    <main className="puzzleLibrary">
+      <header>
+        <h1>Puzzles</h1>
+        <p>Meet the goal in one turn. Step back to try a different move.</p>
+      </header>
+      <div className="puzzleSides">
+        {(['runner', 'corp'] as const).map((side) => {
+          const entries = puzzles.filter((p) => p.side === side)
+          return (
+            <section className={side} key={side} aria-label={side + ' puzzles'}>
+              <header>
+                <h2><Icon name={side} /> {side === 'runner' ? 'Runner' : 'Corp'}</h2>
+                <span>{entries.filter(p => done.has(p.id)).length} / {entries.length} solved</span>
+              </header>
+              {entries.map((p, i) => {
+                const attempt = games.find(g => g.puzzle === p.id)
+                const status = done.has(p.id) ? '✓ Solved' : !attempt ? '' : attempt.winner ? 'Attempted' : 'Resume'
+                return (
+                  <button className="puzzleEntry" key={p.id} onClick={() => play(p)} disabled={offline}>
+                    <span className="puzzleArt" style={{ backgroundImage: 'url(' + cards[p.art].art + ')' }} />
+                    <span className="puzzleCopy">
+                      <span className="puzzleMeta">
+                        {two(i + 1)} <span aria-hidden="true">·</span> {levels[p.difficulty - 1]}
+                        {status && <b>{status}</b>}
+                      </span>
+                      <strong>{p.title}</strong>
+                      <span>{p.goal}</span>
+                    </span>
+                    <Icon name="arrow" />
+                  </button>
+                )
+              })}
+            </section>
+          )
+        })}
+      </div>
+    </main>
+  )
+}
+
+export type PuzzleControls = {
+  position: Puzzle
+  next?: () => void
+  library: () => void
+  review: () => void
+}
+
+export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
+  puzzle: PuzzleControls
+  snap: Snapshot
+  disabled: boolean
+  log: () => void
+  press: (key: string) => void
+}) {
+  const { position: p, library, next, review } = puzzle
+  const { brief: b, view } = snap
+  const [open, setOpen] = useState(false)
+  const [revealed, reveal] = useState(0)
+  const [info, inspect] = useState('')
+  const mention = useMemo(() => {
+    const { corp, runner } = puzzleDecks(p)
+    return cardMentions(Object.keys({ ...corp.cards, ...runner.cards }), inspect)
+  }, [p])
+  const won = b.winner === b.side
+  const fail = view.reason === 'Turn ended' ? 'Turn ended'
+    : view.reason === 'Flatline' ? 'Flatlined' : 'Goal missed'
+  const restart = () => {
+    reveal(0)
+    press('reset-puzzle')
+  }
+  return (
+    <section className={'puzzleDesk' + (b.winner ? ' finished' : '')} aria-label="Puzzle goal">
+      <div className="puzzleScope"><Icon name="puzzles" /> {b.winner ? p.title : 'This turn'}</div>
+      {b.winner && (
+        <div className="puzzleResult">
+          <h2 role="status">{won ? 'Puzzle solved' : fail}</h2>
+          <button className="bare compactLog" aria-label="Match log" title="Match log (L)" aria-haspopup="dialog" onClick={log}>
+            <Icon name="log" />
+          </button>
+        </div>
+      )}
+      <strong>{mention(p.goal)}</strong>
+      {won ? <p>{mention(p.insight)}</p> : !b.winner && (
+        <p className="puzzleIntel"><small>Starting position</small>{mention(p.intel)}</p>
+      )}
+      <div className="puzzleActions">
+        <button aria-haspopup="dialog" onClick={() => setOpen(true)}>
+          {won ? 'Solution' : <><span className="compactIntel">Intel &amp; </span>Hints</>}
+        </button>
+        <button disabled={disabled || !snap.undo} onClick={() => press('undo')}>Step back</button>
+        <button disabled={disabled || !snap.undo} onClick={restart} className={b.winner && !won ? 'primary' : ''}>Restart</button>
+      </div>
+      {b.winner && (
+        <div className="puzzleAfter">
+          {won && next && <button className="primary" disabled={disabled} onClick={next}>Next puzzle <Icon name="arrow" /></button>}
+          <button disabled={disabled} onClick={review}>Review moves</button>
+          <button onClick={library}>{won && !next ? 'All puzzles solved' : 'All puzzles'}</button>
+        </div>
+      )}
+      {info && (
+        <Modal close={() => inspect('')} wide label={cards[info].title}>
+          <Details card={cards[info]} />
+        </Modal>
+      )}
+      {open && (
+        <Modal label={p.title} close={() => setOpen(false)}>
+          <div className={'puzzleNotes ' + p.side}>
+            <small>{p.side} · {levels[p.difficulty - 1]}</small>
+            <h2>{p.title}</h2>
+            <strong>{mention(p.goal)}</strong>
+            <p><small>Starting position</small>{mention(p.intel)}</p>
+            <div aria-live="polite">
+              {won || revealed === 3 ? (
+                <section><small>One solution</small><p>{mention(p.solution)}</p></section>
+              ) : p.hints.slice(0, revealed).map((h, i) => (
+                <section key={i}><small>Hint {i + 1}</small><p>{mention(h)}</p></section>
+              ))}
+            </div>
+            {!won && revealed < 3 && (
+              <div className="puzzleActions">
+                {revealed < 2 && <button onClick={() => reveal(revealed + 1)}>Show hint {revealed + 1}</button>}
+                <button onClick={() => reveal(3)}>Reveal solution</button>
+              </div>
+            )}
+            <button onClick={() => setOpen(false)}>Back to board</button>
+          </div>
+        </Modal>
+      )}
+    </section>
+  )
+}

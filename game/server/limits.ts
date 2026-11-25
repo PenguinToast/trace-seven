@@ -18,7 +18,7 @@ export function limits(db: Client) {
     }
     check(!full, 'Game storage is full. Contact the operator.')
   }
-  async function start(...owners: string[]) {
+  async function admit(owners: string[], newMatch: boolean) {
     if (!publicOrigin) return
     for (const owner of [...new Set(owners)].sort()) {
       await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':match-quota'), hashtext($1))", [owner])
@@ -29,7 +29,7 @@ export function limits(db: Client) {
       )
       check(Number(rows[0].active) < 16, 'A player has 16 open matches. Finish or concede one first.')
       check(
-        Number(rows[0].total) < 500,
+        !newMatch || Number(rows[0].total) < 500,
         'A player has reached the match storage limit. Contact the operator.',
       )
     }
@@ -51,5 +51,11 @@ export function limits(db: Client) {
   function revision(rev: number) {
     check(!publicOrigin || rev < 4000, 'This match has reached its recording limit. You can still concede.')
   }
-  return { write, start, table, revision }
+  return {
+    write,
+    start: (...owners: string[]) => admit(owners, true),
+    reopen: (owner: string) => admit([owner], false),
+    table,
+    revision,
+  }
 }
