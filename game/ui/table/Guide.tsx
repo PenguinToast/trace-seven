@@ -64,7 +64,8 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
         new ice when the Runner approaches.
       </p>
       <p>
-        Add keeps existing cards. Use Edit ice… or Edit root… to choose installed cards to trash.
+        Add keeps existing cards. Trash installed ice… and Trash installed root cards… open a
+        list of cards already at that server. Nothing is trashed until you confirm.
         When an effect picks the server, check Choose installed cards to trash before selecting the new
         card. Required replacements always ask for confirmation.
       </p>

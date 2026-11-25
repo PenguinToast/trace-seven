@@ -158,7 +158,8 @@ function Servers({ controls }: { controls: BoardControls }) {
                   {install.secondary && (
                     <button
                       className="manageInstall"
-                      aria-label={install.manage}
+                      aria-label={install.secondary + ' · ' + s.label}
+                      aria-description={install.manage}
                       title={install.manage}
                       aria-haspopup="dialog"
                       onClick={(e) => {

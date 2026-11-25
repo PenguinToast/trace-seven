@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## On-board install labels
+
+The rules fingerprint stayed at `2-6c9c4c2222036665`. TypeScript, the production build and all 660 tests passed. The local server returned the updated assets byte for byte. Isolated Chromium checks covered both trash targets, required replacements, fixed destinations, dragging, touch, keyboard and cancellation. The labels and an 18-credit price fit at six widths from 320 to 1440 pixels. After inspecting an eligible card, the Review button was fully visible at 320 × 568 and 320 × 610.
+
 ## Corp installs in the root and at fixed destinations
 
 Build `2-6c9c4c2222036665` passed TypeScript, the production build and all 660 tests with PostgreSQL. The local server returned the built script, stylesheet and manifest byte for byte.
