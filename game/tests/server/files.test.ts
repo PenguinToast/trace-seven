@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { test, type TestContext } from 'node:test'
@@ -10,7 +11,7 @@ import { fullArt } from '../../ui/cards/cardArt.ts'
 async function host(t: TestContext) {
   const server = createServer((req, res) => {
     securityHeaders(res, true)
-    void serveAsset(req, res, req.url!, 'https://table.example')
+    void serveAsset(req, res, req.url!.split('?')[0], 'https://table.example')
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
   t.after(() => server.close())
@@ -49,12 +50,40 @@ test('Mutable files revalidate, while catalog image hashes cache across games', 
   const get = await host(t)
   const f = Object.values(cards)[0]
   for (const path of ['/', f.art, fullArt(f.art)]) {
-    const first = await get(path, { method: 'HEAD' })
+    const first = await get(path)
     assert.equal(first.status, 200)
+    const hash = createHash('sha256').update(Buffer.from(await first.arrayBuffer())).digest('hex')
+    assert.equal(first.headers.get('etag'), `W/"${hash}"`)
     const cached = await get(path, { headers: { 'If-None-Match': first.headers.get('etag')! } })
     assert.equal(cached.status, 304)
     assert.match(cached.headers.get('cache-control')!, path === '/' ? /no-cache/ : /immutable/)
     assert.equal(cached.headers.get('content-security-policy'), first.headers.get('content-security-policy'))
+  }
+})
+
+test('Only current bundle fingerprints cache immutably across releases', async t => {
+  const get = await host(t)
+  const shell = await (await get('/')).text()
+  for (const name of ['game.js', 'game.css']) {
+    const raw = await get('/' + name)
+    const bytes = Buffer.from(await raw.arrayBuffer())
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    const current = '/' + name + '?v=' + hash
+    assert.ok(shell.includes('"' + current + '"'))
+    assert.equal(raw.headers.get('cache-control'), 'no-cache')
+    const fresh = await get(current, { headers: { 'If-None-Match': '"old-build"' } })
+    assert.equal(fresh.status, 200)
+    assert.deepEqual(Buffer.from(await fresh.arrayBuffer()), bytes)
+    assert.equal(fresh.headers.get('cache-control'), 'public,max-age=31536000,immutable')
+    const cached = await get(current, { headers: { 'If-None-Match': `W/"${hash}"` } })
+    assert.equal(cached.status, 304)
+    assert.equal(cached.headers.get('cache-control'), fresh.headers.get('cache-control'))
+    const stale = await get('/' + name + '?v=' + '0'.repeat(64), {
+      redirect: 'manual', headers: { 'If-None-Match': '*' },
+    })
+    assert.equal(stale.status, 307)
+    assert.equal(stale.headers.get('location'), current)
+    assert.equal(stale.headers.get('cache-control'), 'no-store')
   }
 })
 
@@ -63,6 +92,7 @@ test('Campaign audio supports byte probes, suffix ranges and full playback', asy
   const clip = '/voice/' + script.keys().next().value + '.mp3'
   const whole = await get(clip)
   assert.equal(whole.status, 200)
+  assert.equal(whole.headers.get('cache-control'), 'no-cache')
   assert.equal(whole.headers.get('content-type'), 'audio/mpeg')
   const bytes = Buffer.from(await whole.arrayBuffer())
   for (const [range, offset] of [['0-1', 0], ['-2', bytes.length - 2]] as const) {

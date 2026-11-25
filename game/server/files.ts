@@ -1,7 +1,8 @@
-import { constants } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { constants, type BigIntStats } from 'node:fs'
 import { open, realpath, type FileHandle } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { extname, resolve } from 'node:path'
+import { basename, extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { cards } from '../catalog.ts'
 import { script } from '../story/recordedLines.ts'
@@ -50,6 +51,20 @@ for (const card of Object.values(cards)) {
 
 const locked = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
+// Hash mutable files on first use. Metadata only decides when this process
+// must reread a file; browser validators are stable across image rebuilds.
+const hashes = new Map<string, { revision: string; hash: string }>()
+async function contentHash(path: string, file: FileHandle, stat: BigIntStats) {
+  const revision = [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
+  const cached = hashes.get(path)
+  if (cached?.revision === revision) return cached.hash
+  const digest = createHash('sha256')
+  for await (const chunk of file.createReadStream({ start: 0, autoClose: false })) digest.update(chunk)
+  const hash = digest.digest('hex')
+  hashes.set(path, { revision, hash })
+  return hash
+}
+
 // Applied before routing so that errors and account responses have safe defaults.
 export function securityHeaders(res: ServerResponse, https: boolean) {
   res.setHeader('Cache-Control', 'no-store')
@@ -73,9 +88,9 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
   try {
     if ((await realpath(path)) !== path) return void res.writeHead(404).end()
     file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-    const stat = await file.stat()
+    const stat = await file.stat({ bigint: true })
     if (res.destroyed) return
-    const { size } = stat
+    const size = Number(stat.size)
     if (!stat.isFile() || !size) return void res.writeHead(404).end()
 
     if (url === '/' || url === '/index.html') {
@@ -89,9 +104,15 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     }
 
     const voice = url.startsWith('/voice/')
-    const cache = url.startsWith('/art/') ? 'public,max-age=31536000,immutable'
-      : voice ? 'public,max-age=86400' : 'no-cache'
-    const tag = `W/"${size}-${stat.mtimeMs}-${stat.ctimeMs}"`
+    const art = url.startsWith('/art/')
+    const hash = art ? basename(path, extname(path)) : await contentHash(path, file, stat)
+    const versioned = (url === '/game.js' || url === '/game.css') && req.url?.startsWith(url + '?v=')
+    if (versioned && req.url !== url + '?v=' + hash) {
+      // HTML fetched just before a rollout may still refer to the old build.
+      return void res.writeHead(307, { Location: url + '?v=' + hash, 'Cache-Control': 'no-store' }).end()
+    }
+    const cache = art || versioned ? 'public,max-age=31536000,immutable' : 'no-cache'
+    const tag = `W/"${hash}"`
     const validators = req.headers['if-none-match']?.split(',').map(s => s.trim())
     if (validators?.some(s => s === tag || s === tag.slice(2) || s === '*'))
       return void res.writeHead(304, { ETag: tag, 'Cache-Control': cache }).end()
