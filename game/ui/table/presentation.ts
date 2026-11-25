@@ -1,4 +1,4 @@
-import { board, canKeepAll, isCardPick } from './board.ts'
+import { board, isCardPick } from './board.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
@@ -85,10 +85,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const choosingSite = menu.targets.size > 0 && (chosen || v.phase === 'choice')
   const piles = sides.filter((s) => menu.piles[s].size).map(discardName).join(' or ')
   const onlyPiles = ready.length && ready.every((a) => !!pileOf(menu, a))
-  const editZone = choosingSite && [...menu.targets.values()].find(canKeepAll)?.serverInstall?.zone
-  const pointer = editZone
-    ? `Add keeps every card. To trash installed cards, use Edit ${editZone}…`
-    : choosingSite
+  const pointer = choosingSite
     ? chosen || !v.prompt
       ? 'Choose a highlighted server'
       : ''

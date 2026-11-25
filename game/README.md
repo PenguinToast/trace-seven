@@ -47,7 +47,7 @@ Open Archives when it shows **Plays**. Eligible discards appear first, with thei
 
 From the Corp seat, Archives, R&D and HQ run left to right. From either seat the ice nearest the Runner is the first they approach. Each central has a distinct border even with upgrades installed. A striped edge and a crossed-out eye mark a facedown card whose art you can see, including your own discards in Archives. A faceup agenda doesn’t need to be rezzed.
 
-Click or drop on **Add** or anywhere on the server, including an existing card, to install and keep everything already there. A normal ice install adds the outermost layer. Click or drop on **Edit ice…** or **Edit root…** to choose installed cards to trash. If a card effect supplies the server, pick the incoming card to keep everything, or first check **Choose installed cards to trash**. That setting lasts for this choice only.
+Click or drop on **Add** or an existing card at the server to install and keep everything already there. A normal ice install adds the outermost layer. Click or drop on **Trash installed ice…** or **Trash installed root cards…** to review the cards already at that server. Nothing is trashed until you confirm. If a card effect supplies the server, pick the incoming card to keep everything, or first check **Choose installed cards to trash**. Cards that allow optional trashing then show **Review…**. That setting lasts for this choice only.
 
 The review shows the incoming card separately. A conflicting asset, agenda or region is marked **Required** and you must confirm before replacing it. If you can’t afford to keep all the ice, choose which layers to trash to lower the price. Optional removals always start unselected. Canceling leaves the current choice open.
 
