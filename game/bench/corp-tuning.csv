@@ -1,0 +1,7 @@
+corp,runner,deals,old_corp_wins,new_corp_wins,old_flatlines,new_flatlines,old_exhausted,new_exhausted,corp_gains,corp_losses,corp_delta_pp,ci95_low_pp,ci95_high_pp
+jinteki,anarch,1500,898,809,54,75,17,20,270,359,-5.93,-9.2,-2.67
+jinteki,criminal,1500,823,729,10,15,1,2,232,326,-6.27,-9.34,-3.2
+jinteki,shaper,1500,779,742,12,4,6,6,284,321,-2.47,-5.68,0.75
+nbn,anarch,1500,854,800,35,55,4,6,274,328,-3.6,-6.8,-0.4
+nbn,criminal,1500,870,814,31,29,3,2,248,304,-3.73,-6.8,-0.67
+nbn,shaper,1500,805,747,61,51,2,2,256,314,-3.87,-6.98,-0.75

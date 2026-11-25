@@ -30,6 +30,39 @@ For a first pairing, try Zahya against Precision Design. You can see why protect
 
 **Both Corps.** An open R&D can supply credits as well as agendas. A second affordable layer can make repeated runs too expensive. Watch for Red Team before committing spare ice to Archives. Wait until the start of your turn to rez Nico Campaign so you keep your credits if the Runner trashes it before the first payout.
 
+## Current sparring balance
+
+After the fixed-deck Corp comparison below, we replaced two copies of N-Pot with Flyswatter in NBN and one in Jinteki. Both keep their agenda mix, ice count and signature plays. Flyswatter is cheap to rez and easy to break with a decoder. Rezzing it during a run against its server purges virus counters, which gives the Corp an answer to a growing Conduit. The five other lists are unchanged.
+
+Each cell shows the **Corp win rate** in 1,500 new Architect games, with both policies and all lists fixed before evaluation.
+
+| Corp | Anarch | Criminal | Shaper |
+| --- | ---: | ---: | ---: |
+| Haas-Bioroid | 52.8% | 52.9% | 48.3% |
+| Jinteki | 53.9% | 48.6% | 49.5% |
+| NBN | 53.3% | 54.3% | 49.8% |
+| Weyland | 46.9% | 55.1% | 46.2% |
+
+Across [18,000 games](bench/sparring-02.csv), Corp won 9,176 (51.0%) and Runner won 8,824. There were 17,605 wins by points, 345 flatlines and 50 R&D exhaustions. Weyland vs Criminal and NBN vs Criminal still favor the Corp in this sample. At 1,500 deals, a single rate near 50% has about ±2.5 percentage points of sampling uncertainty. **Human balance is still unmeasured.** Seat-swapped games with experienced players are especially useful for testing whether the Runner can exploit the Corp's investment in central defense.
+
+### Isolating the deck changes
+
+The comparison below used the same revised bots and seeds for the original and selected lists. A changed deck can put other cards at different positions in the shuffle. These figures come from a different sample than the AI comparison.
+
+| Corp vs Criminal | Original list | Selected list | Change in Corp win rate, 95% interval |
+| --- | ---: | ---: | ---: |
+| NBN | 58.0% | 54.3% | −3.7 points [−6.8, −0.7] |
+| Jinteki | 54.9% | 48.6% | −6.3 points [−9.3, −3.2] |
+
+In selection trials on `corp-decks-01`, NBN won 58.1% against Criminal with two copies of Whitespace, 55.5% with two Flyswatters, and 54.7% with Flyswatters and a Bigger Picture replacing one Retribution. We chose the simpler ice-only change. Jinteki won 51.4% with a single Flyswatter. We excluded all selection trials from the table above.
+
+To reproduce the [paired deck results](bench/corp-tuning.csv), run the first command from `game/` at `e128250` (revised bots with original lists) and again with the current lists. The second command reproduces the [difficulty comparison](bench/corp-levels.txt) on the current lists. No network or database is required.
+
+```sh
+SPARRING=hard LEVEL=hard MODES=nn OUTCOMES=1 node --experimental-strip-types policyEval.ts 1500 spar-release-02
+SPARRING=all node --experimental-strip-types selfplay.ts 48 corp-levels-01
+```
+
 ## Corp AI comparison on the original decks
 
 We held the rules, Runner policy and seven decks at `18fbdce` and changed only the Architect Corp. Each cell shows the original and revised Corp win rates on 1,500 fresh paired shuffles. The decision code gets only the Corp's seat view. Each full game continued until a player won.
@@ -58,7 +91,7 @@ Two training deals illustrate the original errors. In `nbn-dev-spar-nbn-spar-cri
 
 ### Reproduce the Corp comparison
 
-Use the original sparring lists for both runs. `bb` uses the baseline for both seats and `nb` changes just the Corp. The evaluator reports steals by server and optionally records each deal in order. Pair by prefix, matchup and index. Later random outcomes can diverge after different choices. The intervals use the paired changes in Corp wins and exclude uncertainty from policy errors and differences in human play.
+Use the checkout at `e128250` for both runs. `bb` uses the baseline for both seats and `nb` changes just the Corp. The evaluator reports steals by server and optionally records each deal in order. Pair by prefix, matchup and index. Later random outcomes can diverge after different choices. The intervals use the paired changes in Corp wins and exclude uncertainty from policy errors and differences in human play.
 
 ```sh
 export BASELINE=/path/to/18fbdce/game/ai.ts
