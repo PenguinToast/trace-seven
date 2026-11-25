@@ -18,7 +18,34 @@ All seven decks use System Gateway and Elevation and meet both [competitive ban 
 
 For a first pairing, try Zahya against Precision Design. You can see why protecting HQ matters even when the Corp has built a scoring remote. To practice reading a bluff, try Loup against Restoring Humanity. Check how many cards will remain in your grip **after** the ice. Net damage equal to your grip empties it. One more card of damage flatlines you.
 
-## Balance at the highest difficulty
+## What changed when the Runner played better?
+
+We replayed 1,500 fresh deals for each of 12 matchups with the same Architect Corp, rules, initial shuffles and decks from `652cc44`. Only the Runner policy changed. Later draws and random effects can diverge as the players make different decisions. Both bots see only their own seat's view.
+
+| Corp win rate | Original Runner | Better defense and Conduit play | Plus better spending | Runner gain in percentage points, 95% interval |
+| --- | ---: | ---: | ---: | ---: |
+| NBN vs Shaper | 57.8% | 53.4% | 48.4% | +9.4 [+6.4, +12.4] |
+| Weyland vs Criminal | 56.7% | 54.5% | 45.0% | +11.7 [+8.7, +14.7] |
+
+The old Runner left tags on the table with clicks and credits to spare. Now it clears tags before routine setup unless its deck benefits from them. It also presses cheap Conduit runs to reach fresh cards before a purge. Against Weyland, the Runner keeps four cards or eight credits when possible after a successful run at threat 4. It can decline the Manegarm toll when the upgrade is alone and out of reach. It infers Measured Response from the Corp faction or a public copy in Archives, so it can be cautious against a deck that lacks the card.
+
+Better defense alone left both Corps ahead. The largest gain for Criminal came when the Runner started valuing credits lost to ice more highly and using Red Team or Clean Getaway on open Archives to rebuild its bank. The middle column omits this Archives incentive and uses the original 0.26 weight per credit spent on a run. NBN flatlines fell from 137 to 57 and Weyland flatlines from 81 to 25. Corp wins on points also fell, by 61 and 120 games respectively.
+
+Across all factions, Corp wins fell from 9,455 to 8,380 of 18,000 (52.5% to 46.6%). On 1,320 paired deals across 11 other teaching and constructed matchups, Runner wins rose from 599 to 731. Replaying the two original 1,000-deal samples below gave 48.2% NBN and 48.4% Weyland. These older deals helped identify mistakes and are excluded from the fresh comparison.
+
+The [paired counts](bench/runner-response.csv) include games that switched winners in each direction. Each interval uses the mean paired change in Runner wins (−1, 0 or +1 per deal) ± 1.96 standard errors. A single faction win rate near 50% in 1,500 games has about ±2.5 points of sampling uncertainty. Neither interval measures policy errors or human skill. There is no evidence here to strengthen Shaper or weaken either Corp.
+
+### Reproduce the policy comparison
+
+Run from `game/` with the **original** decklists. Set `BASELINE` to the absolute path to `game/ai.ts` at `652cc44`. For a replay, set `TRACE` to a deal such as `runner-response-01-spar-nbn-spar-shaper-0`. The ordered outcomes record C for Corp points, F for flatline, R for Runner points and E for R&D exhaustion. Pair the outcomes by prefix, matchup and index.
+
+```sh
+export BASELINE=/path/to/652cc44/game/ai.ts
+SPARRING=hard LEVEL=hard MODES="bb bn" OUTCOMES=1 node --experimental-strip-types policyEval.ts 1500 runner-response-01
+LEVEL=hard MODES="bb bn" node --experimental-strip-types policyEval.ts 120 response-transfer-01
+```
+
+## Initial sparring evaluation at `652cc44`
 
 Each cell shows Corp wins as a percentage of 1,000 full Architect vs Architect games. Subtract from 100% for Runner wins. The release evaluation used new deals after tuning. No matchup bonuses or scripted openings apply.
 
@@ -33,7 +60,7 @@ Corp won 6,321 of 12,000 games (52.7%). The Runner won 5,679. Of the 12,000 game
 
 At 1,000 games per pairing, sampling uncertainty near 50% is about ±3 percentage points for a single 95% interval. Policy errors are a separate source of uncertainty. **These are AI results.** Tournament players may sequence turns, bluff, adapt to a known list or exploit a weakness differently. Prioritize NBN against Shaper and Weyland against Criminal in human testing. Swap seats between games and record the winner and cause. Anonymized human results have not been collected.
 
-## AI comparisons
+### Initial AI comparisons
 
 For a separate comparison, each policy pairing played the same 120 deals per faction matchup. The baseline was the Architect policy at `9d9ec20`. Both policies received only the deciding seat’s view, with the same current rules and decklists.
 
@@ -48,9 +75,9 @@ The revised Corp reinforces vulnerable central servers and preserves its hand wh
 
 The [difficulty comparison](bench/sparring-levels.txt) uses the same 48 deals per matchup across nine difficulty pairings. The decks were tuned for the highest level. Lower levels can favor one side more strongly.
 
-## Reproduce the measurements
+### Reproduce the initial measurements
 
-Run from `game/`. No server, database, user data or network is needed. Set `CORP=spar-hb` or `RUNNER=spar-criminal` to narrow the run. Deck entry order affects the seeded shuffles.
+Run from `game/` at `652cc44`. No server, database, user data or network is needed. Set `CORP=spar-hb` or `RUNNER=spar-criminal` to narrow the run. Card IDs are sorted before the shuffle.
 
 ```sh
 SPARRING=hard node --experimental-strip-types selfplay.ts 1000 spar-release-01

@@ -1,6 +1,7 @@
 // BASELINE=bench/previous.ts node --experimental-strip-types policyEval.ts 60 release
 // Modes list Corp first, Runner second. b = baseline, n = current policy.
 // "wins" counts Corp wins. Subtract from "samples" for Runner wins.
+// OUTCOMES=1 includes each deal in order for paired comparisons.
 // Compare against a saved policy module through identical engine rules, decks
 // and shuffles. Each policy receives only the deciding seat's private view.
 import { resolve } from 'node:path'
@@ -35,6 +36,7 @@ for (const level of levels)
         corp: mode[0] === 'n' ? choose : reference,
         runner: mode[1] === 'n' ? choose : reference,
       }
+      const outcomes: string[] | undefined = process.env.OUTCOMES === '1' ? [] : undefined
       let wins = 0,
         flatlines = 0,
         turns = 0,
@@ -48,20 +50,19 @@ for (const level of levels)
         const seed = [prefix, c, r, i].join('-')
         const m = new Match(seed, library[c], library[r])
         const mem: Record<Side, Memory> = { corp: {}, runner: {} }
-        let decisions = 0,
-          prev: Side = 'corp'
+        let decisions = 0
         while (!m.winner) {
           if (++decisions > 1600) throw Error('Possible stall ' + seed + ' ' + mode)
-          let v = m.project(prev)
-          if (v.decision !== prev) v = m.project((prev = v.decision))
+          const seat = m.actingSeat
+          const v = m.project(seat)
           const t = performance.now(),
-            key = agent[prev](v, level, mem[prev])
+            key = agent[seat](v, level, mem[seat])
           ms += performance.now() - t
           const a = v.actions.find((a) => a.key === key)!
           if (a.label.startsWith('Steal') && v.run?.server.startsWith('remote')) remoteSteals++
           if (seed === process.env.TRACE)
-            console.error(v.turn, prev, v[prev].clicks, v[prev].credits, v.phase, a.label)
-          m.apply(prev, key)
+            console.error(v.turn, seat, v[seat].clicks, v[seat].credits, v.phase, a.label)
+          m.apply(seat, key)
           if (v.active === 'corp' && m.active === 'runner') {
             turns++
             const pending = m.servers.filter((s) => s.root.some((t) => t.card.type === 'agenda'))
@@ -82,15 +83,20 @@ for (const level of levels)
         }
         wins += +(m.winner === 'corp')
         if (m.reason === 'Flatline') flatlines++
+        outcomes?.push(
+          m.reason === 'Flatline' ? 'F' : m.reason === 'R&D exhausted' ? 'E' : m.winner === 'corp' ? 'C' : 'R',
+        )
         steps += decisions
       }
       console.log(
         JSON.stringify({
           level,
           mode,
+          prefix,
           c,
           r,
           samples,
+          outcomes: outcomes?.join(''),
           wins,
           flatlines,
           turns,

@@ -220,3 +220,79 @@ test('With no cards left to draw, the Runner risks a bluff to contest a possible
   play(attack.exec!(), decide)
   assert.ok(g.runner.scored.includes(root))
 })
+
+test('After a successful run at threat four, reserve cards or credits against Measured Response', () => {
+  const g = fixture('weyland_consortium_built_to_last')
+  for (let n = 0; n < 3; n++) add(g, 'unity')
+  put(g, 'docklands_pass')
+  add(g, 'hedge_fund')
+  g.runner.clicks = 1
+  g.runner.credits = 4
+  g.runner.points = 4
+  const decide = policy(g, 'spar-criminal', { turn: g.turn, success: true })
+  assert.equal(action(g, decide).kind, 'draw')
+  g.runner.credits = 7
+  assert.equal(action(g, decide).kind, 'credit')
+  g.runner.points = 3
+  assert.equal(action(g, decide).server, 'hq')
+})
+
+test('Decline the Manegarm toll on an empty remote if even the upgrade cannot be trashed', () => {
+  const g = fixture()
+  const gate = rez(g, 'manegarm_skunkworks', 'new')
+  g.runner.credits = 0
+  g.runner.clicks = 2
+  const decide = policy(g, 'spar-criminal')
+  play(g.makeRun(gate.server!), decide)
+  assert.equal(g.runner.clicks, 2)
+  const agenda = put(g, 'project_ingatan', gate.server!)
+  play(g.makeRun(gate.server!), decide)
+  assert.ok(g.runner.scored.includes(agenda))
+})
+
+test('A Runner with two clicks left clears both tags instead of drawing through the last safe window', () => {
+  const g = fixture('nbn_reality_plus')
+  put(g, 'unity')
+  add(g, 'vrcation')
+  g.runner.clicks = 2
+  g.runner.tags = 2
+  g.runner.credits = 4
+  const decide = policy(g, 'spar-shaper')
+  for (let i = 0; i < 2; i++) {
+    const a = action(g, decide)
+    assert.equal(a.kind, 'remove-tag')
+    play(a.exec!(), decide)
+  }
+  assert.equal(g.runner.tags, 0)
+})
+
+test('Press an open R&D twice with Conduit to reach past a known top card', () => {
+  const g = fixture()
+  const conduit = put(g, 'conduit')
+  const agenda = add(g, 'send_a_message', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  for (let i = 0; i < 3; i++) add(g, 'rising_tide')
+  const decide = policy(g, 'spar-shaper')
+  for (let i = 0; i < 2; i++) {
+    const a = action(g, decide)
+    assert.equal(a.card, conduit.uid)
+    play(a.exec!(), decide)
+  }
+  assert.ok(g.runner.scored.includes(agenda))
+})
+
+test('Red Team funds the next attack on open Archives when HQ and R&D are locked', () => {
+  const g = fixture(undefined, 'zahya_sadeghi_versatile_smuggler')
+  const team = put(g, 'red_team')
+  team.counters.credit = 9
+  rez(g, 'palisade', 'rd')
+  rez(g, 'palisade', 'hq')
+  for (let i = 0; i < 3; i++) add(g, 'carmen')
+  g.runner.credits = 0
+  const decide = policy(g, 'spar-criminal')
+  const a = action(g, decide)
+  assert.equal(a.card, team.uid)
+  play(a.exec!(), decide)
+  assert.equal(g.runner.credits, 3)
+  assert.equal(team.counters.credit, 6)
+})

@@ -4,7 +4,7 @@ import type { Context } from './context.ts'
 import { cashEvents, engineCards } from './decks.ts'
 import { breakCost, classes, encounterValue, price, quote, subDanger, supports } from './encounters.ts'
 import { missionPreparation } from './mission.ts'
-import { ambushBuffer, bestRun, run, valuable } from './runs.ts'
+import { ambushBuffer, bestRun, responseRisk, run, valuable } from './runs.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength, subtypes } from './shared.ts'
 
 const gains = /\bgain\b|\btake\b|\bload\b/
@@ -102,6 +102,16 @@ function otherPlay(x: Context, id: string) {
 
 const titleId = new Map(Object.values(cards).map((q) => [q.title, q.id]))
 
+function trashFunds({ v }: Context) {
+  return (
+    counters(v.rig.find((f) => f.id === 'azimat'), 'credit') +
+    bank(v, 'fencer_fueno') +
+    bank(v, 'penumbral_toolkit') +
+    (v.run?.credits || 0) +
+    v.runner.other.reduce((n, f) => n + counters(f, 'credit'), 0)
+  )
+}
+
 export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x,
     r = v.runner
@@ -114,6 +124,24 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
       l === 'done' ? 0 : subDanger(l),
       'Prioritize effects that block access, damage you or remove a program.',
     )
+  if (x.hard && source === 'manegarm_skunkworks' && p.includes('pay to pass')) {
+    const s = x.server(v.run?.server)
+    const hosted = v.run?.credits ?? 0
+    const cost = l.startsWith('pay') ? 5 : 0
+    const fundsAfter = r.credits + trashFunds(x) - cost
+    if (l.includes('end the run')) return plan(0, 'Save the toll for a run that can reach an agenda.')
+    const freeTrash = has(v.rig, 'gourmand') || (has(v.rig, 'carnivore') && r.hand.length >= 2)
+    if (
+      s && remote(s) && s.root.length === 1 && !v.mission && !freeTrash &&
+      fundsAfter < 3 && x.m.runCard !== 'clean_getaway'
+    )
+      return plan(-1, 'This remote contains only the upgrade, and you cannot afford to trash it.')
+    const pay = hosted >= 3 || r.credits > 8 || (r.clicks === 2 && responseRisk(x, r.hand.length, r.credits))
+    return plan(
+      (cost > 0) === pay ? 9 : 7,
+      cost > 0 ? 'Keep your clicks for after the breach.' : 'Spend clicks to keep credits for the breach.',
+    )
+  }
   const damage = /^suffer (\d+) (?:net|meat|core) damage/.exec(l)
   if (damage) {
     const reserve = x.hard ? remainingRisk(x) : 0
@@ -133,16 +161,10 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     if (l.includes('gourmand'))
       return plan(11, 'Trash a card without spending credits and replace the card in your grip.')
     if (l.startsWith('trash')) {
-      const funds =
-        counters(
-          v.rig.find((t) => t.id === 'azimat'),
-          'credit',
-        ) +
-        bank(v, 'fencer_fueno') +
-        bank(v, 'penumbral_toolkit') +
-        (v.run?.credits || 0) +
-        v.runner.other.reduce((n, f) => n + counters(f, 'credit'), 0)
+      const funds = trashFunds(x)
       const fee = Math.max(0, quote(a) - funds)
+      if (!r.clicks && r.credits >= 8 && responseRisk(x, r.hand.length, r.credits - fee))
+        return plan(-5, 'Keep eight credits to survive Measured Response after this run.')
       const benefit =
         valuable(source) + (x.style.trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
       return plan(
@@ -350,6 +372,19 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     const preparation = missionPreparation(x, a, id)
     if (preparation) return preparation
   }
+  if (m.success && responseRisk(x, hand, money)) {
+    const why = 'After a successful run at threat 4, keep four cards or eight credits for Measured Response.'
+    if (a.kind === 'draw' && hand + r.deck >= 4 && r.handSize >= 4 && r.clicks <= 4 - hand)
+      return plan(8, why)
+    if (a.kind === 'credit' && money === 7 && r.clicks === 1) return plan(8.1, why)
+    if (a.kind === 'ability' && id === 'pennyshaver' && money + 1 + counters(f, 'credit') >= 8)
+      return plan(9, why)
+  }
+  if (
+    m.success && a.kind === 'play' && r.clicks === 1 && cards[id]?.type !== 'event' &&
+    !responseRisk(x, hand, money) && responseRisk(x, hand - 1, money - (cards[id]?.cost ?? 0))
+  )
+    return plan(-1, 'Keep this card and the credits to survive Measured Response.')
   switch (a.kind) {
     case 'credit':
       if (hard && money >= 2 && money < 5 && has(r.hand, 'sure_gamble'))
@@ -377,6 +412,13 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     case 'remove-tag':
       if (x.style.tags && r.clicks > 1 && hand >= 3 && !m.success)
         return plan(2, 'Use your tagged access before clearing the tag.')
+      // Clearing the last tag shuts off most tag punishments.
+      // Reserve the last clearable clicks over ordinary setup and draw.
+      if (hard && !x.style.tags && r.tags && r.tags <= r.clicks)
+        return plan(
+          r.tags === r.clicks ? 11 : 8,
+          'Clear the tags while you still have enough clicks to protect your rig and resources.',
+        )
       return plan(
         easy ? 3 : hard && (r.clicks === 1 || hand < 4) ? 6.6 : 4.6,
         'While tagged, your resources are vulnerable and some Corp cards can deal heavy damage.',

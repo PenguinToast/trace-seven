@@ -1,0 +1,13 @@
+corp,runner,deals,old_corp_wins,new_corp_wins,old_flatlines,new_flatlines,old_exhausted,new_exhausted,runner_gains,runner_losses,runner_delta_pp,ci95_low_pp,ci95_high_pp
+hb,anarch,1500,753,716,11,12,3,3,228,191,2.47,-0.21,5.14
+hb,criminal,1500,807,696,0,0,1,0,289,178,7.40,4.60,10.20
+hb,shaper,1500,790,731,0,0,1,2,285,226,3.93,0.99,6.88
+jinteki,anarch,1500,699,688,59,65,0,2,166,155,0.73,-1.61,3.07
+jinteki,criminal,1500,726,645,4,3,0,0,239,158,5.40,2.81,7.99
+jinteki,shaper,1500,658,672,5,9,0,0,242,256,-0.93,-3.85,1.98
+nbn,anarch,1500,844,781,101,32,2,4,290,227,4.20,1.24,7.16
+nbn,criminal,1500,836,639,91,30,1,0,362,165,13.13,10.21,16.06
+nbn,shaper,1500,867,726,137,57,3,2,348,207,9.40,6.36,12.44
+weyland,anarch,1500,781,722,79,36,2,1,271,212,3.93,1.07,6.80
+weyland,criminal,1500,851,675,81,25,0,0,360,184,11.73,8.74,14.72
+weyland,shaper,1500,843,689,69,34,0,2,348,194,10.27,7.27,13.27
