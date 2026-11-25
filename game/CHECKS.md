@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## Campaign home page
+
+Checked the title, story teaser and navigation in Chromium at 1440 × 900 and 390 × 844 after removing the chapter and voice label. Settings still identifies the generated voices. TypeScript, voice checks and the production build passed.
+
 ## Engine and card interactions
 
 All 820 tests passed with PostgreSQL, including 65 new cases. TypeScript, the 462 voice checks and the production build passed. Rules fingerprint `2-b88729111f895044`. The [audit](CARD_AUDIT.md) records the sources, per-card results and seeds. Across 6,250 sampled games the engine completed 1,727,145 decisions and 312 replays with reordered menus. No invariant or replay failures remained. The restarted local server passed its health check and served the rebuilt script, stylesheet and manifest byte for byte.

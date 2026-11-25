@@ -56,9 +56,6 @@
   .home {
     padding: 19vh 6% 3vh;
   }
-  .lead small {
-    font-size: 0.71rem;
-  }
   .lead h1 {
     font-size: clamp(4rem, 16vw, 6rem);
   }

@@ -73,17 +73,6 @@ nav {
 .lead {
   margin: auto 0;
 }
-.lead small {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  font-size: 0.77rem;
-}
-.lead small span {
-  height: 1px;
-  width: 34px;
-  background: var(--c);
-}
 .lead h1 {
   font: clamp(4rem, min(9.3vw, 15.5vh), 10rem) / 0.865 cond;
   letter-spacing: -0.022em;
