@@ -1,0 +1,375 @@
+import type { Client } from 'pg'
+import { WebSocket } from 'ws'
+import type { Match as Game } from '../engine.ts'
+import { parseStop } from '../engine/timing.ts'
+import { newEvents } from '../logEvents.ts'
+import { sides, type Brief, type HistoryPoint } from '../protocol.ts'
+import { lessons } from '../story/lessons.ts'
+import type { Side, Frame, View } from '../types.ts'
+import { version } from '../version.ts'
+import { id, brief, lessonStep, scopedPoint, type Match, type Room, type Seat, type Head } from './model.ts'
+import { deal, decode, encode, moveFrom, restoreGame, type Move, type Step } from './recording.ts'
+import { check } from './validation.ts'
+
+type Decision = Omit<Step, 'frame'> & { turn: number; phase: string; label: string | null }
+type EventLog = {
+  branch: number
+  head: number
+  last?: Pick<View, 'log' | 'logCount'>
+  entries: string[]
+}
+
+function actionLabel(v: View, key: string) {
+  const a = v.actions.find((a) => a.key === key)
+  if (a) return v.prompt ? v.prompt + ' · ' + a.label : a.label
+  if (key === 'windows') return 'Change priority stops'
+  if (key === 'funding') return 'Change credit sources'
+  if (key === 'hold') return 'Change next priority stop'
+  if (parseStop(key)) return 'Change window preference'
+  return 'Decision'
+}
+// Each history row describes the decision we would undo. The target is
+// its parent, never its own revision. Older saves have no decision index.
+function historyPoint(d: Decision, before?: Frame): HistoryPoint {
+  const { parent: rev, side, turn, phase, label } = d
+  if (label !== null) return { rev, side, turn, phase, label }
+  const v = before![side]
+  return { rev, side, turn: v.turn, phase: v.phase, label: actionLabel(v, moveFrom(d.key).key) }
+}
+
+// One store per PostgreSQL writer. The server serializes requests and AI
+// moves through write() so each rollback can evict the affected live engine.
+export function matchStore(db: Client) {
+  const live = new Map<string, Game>()
+  const botErrors = new Map<string, string>()
+
+  type Tables = { matches: Match; rooms: Room }
+  async function get<T extends keyof Tables>(table: T, key: string): Promise<Tables[T]> {
+    check(typeof key === 'string')
+    const { rows } = await db.query('SELECT data FROM ' + table + ' WHERE id=$1', [key])
+    check(rows[0], 'Table unavailable')
+    return JSON.parse(rows[0].data)
+  }
+  // Keep only the scoped briefs in memory while building a lobby shared
+  // by multiple tabs. Full records include decks and private AI observations.
+  async function lobbyGames(owners: string[]) {
+    const games = new Map<string, Brief[]>(owners.map((owner) => [owner, []]))
+    const { rows } = await db.query('SELECT data FROM matches WHERE c=ANY($1::text[]) OR r=ANY($1::text[])', [
+      owners,
+    ])
+    for (const row of rows) {
+      const m: Match = JSON.parse(row.data)
+      for (const s of sides) games.get(m.seats[s].owner)?.push(brief(m, s))
+    }
+    for (const list of games.values()) list.sort((a, b) => b.at - a.at)
+    return games
+  }
+  async function listRooms(): Promise<Room[]> {
+    const { rows } = await db.query('SELECT data FROM rooms')
+    return rows.map((row) => JSON.parse(row.data))
+  }
+  async function deleteRoom(key: string) {
+    await db.query('DELETE FROM rooms WHERE id=$1', [key])
+  }
+  async function save(m: Match) {
+    await db.query(
+      'INSERT INTO matches VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO UPDATE SET data=excluded.data',
+      [m.id, m.seats.corp.owner, m.seats.runner.owner, JSON.stringify(m)],
+    )
+  }
+  async function saveRoom(r: Room) {
+    await db.query('INSERT INTO rooms VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET data=excluded.data', [
+      r.id,
+      JSON.stringify(r),
+    ])
+  }
+  // A Match object belongs to one queued request. Reuse its frame for
+  // validation, broadcasts to both seats and the AI, without another read.
+  const heads = new WeakMap<Match, Head>()
+  async function add(m: Match, game: Game, side?: Side, move?: Move) {
+    const f = game.frame()
+    const parent = m.head
+    m.head = m.revision
+    m.winner = f.corp.winner
+    m.reason = f.corp.reason
+    await db.query('INSERT INTO steps VALUES ($1,$2,$3,$4,$5,$6)', [
+      m.id,
+      m.head,
+      parent,
+      side || null,
+      move ? JSON.stringify(move) : null,
+      encode(f, game.menu()),
+    ])
+    heads.set(m, { rev: m.head, parent, side, frame: f })
+    await save(m)
+  }
+  async function head(m: Match) {
+    const cached = heads.get(m)
+    if (cached?.rev === m.head) return cached
+    const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
+    const { rev, parent, side } = rows[0]
+    const current = { rev, parent, side, frame: decode(rows[0]).frame }
+    heads.set(m, current)
+    return current
+  }
+  async function frames(m: Match, revisions: number[]) {
+    if (!revisions.length) return new Map<number, Step>()
+    const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=ANY($2::int[])', [
+      m.id,
+      revisions,
+    ])
+    return new Map(rows.map((step) => [step.rev, step]))
+  }
+  async function timeline(m: Match) {
+    const { rows: all } = await db.query<Decision>(
+      `SELECT rev,parent,side,key,turn,phase,label FROM steps
+       LEFT JOIN decisions USING(id,rev) WHERE id=$1 AND rev<=$2 ORDER BY rev DESC`,
+      [m.id, m.head],
+    )
+    let n = m.head
+    return all
+      .filter((s) => {
+        if (s.rev !== n) return false
+        n = s.parent
+        return true
+      })
+      .reverse()
+  }
+  // Read only the requested seat's events along the live branch. The view may
+  // be a few revisions behind the server while the AI is taking a turn.
+  const logs = new Map<string, EventLog>()
+  async function matchLog(m: Match, side: Side, revision: number) {
+    const key = m.id + '/' + side
+    let cached = logs.get(key)
+    if (cached?.branch !== m.branch || cached.head > revision)
+      cached = { branch: m.branch, head: -1, entries: [] }
+    logs.delete(key)
+    const through = Math.min(revision, m.head)
+    if (cached.head < through) {
+      const after = cached.head
+      const revisions = (await timeline(m)).filter((d) => after < d.rev && d.rev <= through).map((d) => d.rev)
+      // Bound decompression memory independently of match length. Subsequent
+      // reads extend the log without inflating any frames already visited.
+      for (let i = 0; i < revisions.length; i += 128) {
+        const batch = revisions.slice(i, i + 128)
+        const rows = await frames(m, batch)
+        for (const rev of batch) {
+          const { log, logCount } = decode(rows.get(rev)!).frame[side]
+          const current = { log, logCount }
+          for (const entry of newEvents(cached.last, current)) cached.entries.push(entry)
+          cached.last = current
+          cached.head = rev
+        }
+      }
+    }
+    logs.set(key, cached)
+    if (logs.size > 64) logs.delete(logs.keys().next().value!)
+    return cached.entries
+  }
+
+  function release(key: string) {
+    live.delete(key)
+  }
+  // A write can create, advance or rebuild one live engine. Discard it on
+  // rollback so the next decision resumes from the committed head.
+  let changedEngine: string | undefined
+  function cache(key: string, engine: Game) {
+    changedEngine = key
+    live.delete(key)
+    live.set(key, engine)
+    if (live.size > 64) release(live.keys().next().value!)
+  }
+  async function write<T>(apply: () => Promise<T>, ws?: WebSocket): Promise<T> {
+    await db.query('BEGIN')
+    try {
+      const result = await apply()
+      // Logout or a claimed guest seat can invalidate a socket during a query.
+      check(!ws || ws.readyState === WebSocket.OPEN, 'Seat disconnected')
+      await db.query('COMMIT')
+      return result
+    } catch (error) {
+      await db.query('ROLLBACK')
+      if (changedEngine) release(changedEngine)
+      throw error
+    } finally {
+      changedEngine = undefined
+    }
+  }
+  async function restore(m: Match) {
+    let game = live.get(m.id)
+    if (!game || m.version !== version) {
+      game = await restoreGame(m, await timeline(m), (revisions) => frames(m, revisions))
+      // Persist only when the move or accepted rewind commits. Reads never
+      // change a saved match or require its original engine to be installed.
+      m.version = version
+    }
+    cache(m.id, game)
+    return game
+  }
+
+  async function create(
+    seats: Record<Side, Seat>,
+    title: string,
+    extras: Partial<
+      Pick<
+        Match,
+        'room' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson'
+      >
+    >,
+  ) {
+    const m: Match = {
+      id: id(),
+      title,
+      at: Date.now(),
+      head: -1,
+      revision: 0,
+      branch: 0,
+      shares: [],
+      votes: [],
+      version,
+      seats,
+      memory: {},
+      seed: id(),
+      ...extras,
+    }
+    if (m.lesson) m.seed = lessons[m.lesson].seed
+    const game = deal(m)
+    cache(m.id, game)
+    await add(m, game)
+    return m
+  }
+  async function rewind(m: Match, to: number) {
+    m.head = to
+    if (m.lesson) m.lessonPos = (await timeline(m)).length - 1
+    m.revision++
+    m.branch++
+    delete m.rewind
+    if (!m.room) {
+      const { rows } = await db.query('SELECT memory FROM decisions WHERE id=$1 AND rev=$2', [m.id, to])
+      // Initial deals and pre-index saves lack observations. Forget them
+      // instead of carrying information from the abandoned line forward.
+      m.memory = rows[0]?.memory ? JSON.parse(rows[0].memory) : {}
+    }
+    // Rebuild and verify the engine state before committing the pointer.
+    // Old steps remain on disk, unreachable via history and replays.
+    release(m.id)
+    await restore(m)
+    botErrors.delete(m.id)
+    await save(m)
+  }
+  async function move(m: Match, s: Side, key: string) {
+    check(!m.rewind, 'Resolve the pending rewind first')
+    if (key === 'undo') {
+      const prev = await head(m)
+      check(prev.side === s && prev.frame.reversible, 'Undo locked')
+      await rewind(m, prev.parent)
+    } else {
+      const v = (await head(m)).frame[s]
+      check(
+        key === 'concede' ||
+          key === 'hold' ||
+          key === 'funding' ||
+          key === 'windows' ||
+          (v.stops && typeof key === 'string' && parseStop(key)) ||
+          v.actions.some((a) => a.key === key),
+        'That action is unavailable',
+      )
+      const game = await restore(m)
+      if (m.lesson && !m.unguided && (m.lessonPos ?? 0) < lessons[m.lesson].steps.length) {
+        if (key !== lessonStep(m, v)?.key) m.unguided = true
+        else m.lessonPos = (m.lessonPos ?? 0) + 1
+      }
+      const input = game.record(s, key)
+      m.revision++
+      await db.query('INSERT INTO decisions VALUES ($1,$2,$3,$4,$5,$6)', [
+        m.id,
+        m.revision,
+        v.turn,
+        v.phase,
+        actionLabel(v, key),
+        m.room ? null : JSON.stringify(m.memory),
+      ])
+      await add(m, game, s, { key, input })
+    }
+  }
+
+  async function history(m: Match, s: Side) {
+    check(!m.winner, 'The match is over')
+    const path = (await timeline(m)).slice(1)
+    const legacy = await frames(
+      m,
+      path.filter((d) => d.label === null).map((d) => d.parent),
+    )
+    const history = path.map((d) => {
+      const prev = legacy.get(d.parent)
+      return scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
+    })
+    return { history }
+  }
+  async function requestRewind(m: Match, s: Side, to: number) {
+    check(!m.rewind, 'Resolve the pending rewind first')
+    check(Number.isSafeInteger(to) && to >= 0)
+    const path = await timeline(m)
+    const target = path.find((d) => d.parent === to)
+    check(target, 'Choose an earlier decision on this timeline')
+    if (m.room) {
+      const frame = decode((await frames(m, [to])).get(to)!).frame
+      const before = frame.corp
+      const back = path.length - path.indexOf(target)
+      const server = before.servers.find((site) => site.id === before.run?.server)
+      const context =
+        back +
+        (back === 1 ? ' decision back' : ' decisions back') +
+        (server ? ' · Run on ' + server.label : '') +
+        ' · Corp ' +
+        before.corp.credits +
+        '₡ · Runner ' +
+        before.runner.credits +
+        '₡'
+      m.rewind = { by: s, to, proposal: id(), point: historyPoint(target, frame), context }
+      m.revision++
+      await save(m)
+    } else await rewind(m, to)
+  }
+  async function answerRewind(m: Match, s: Side, proposal: string, agree: boolean) {
+    check(m.rewind && m.rewind.proposal === proposal, 'That request is no longer pending')
+    check(typeof agree === 'boolean')
+    if (agree) {
+      check(m.rewind.by !== s, 'Only the other player can approve a rewind')
+      await rewind(m, m.rewind.to)
+    } else {
+      delete m.rewind
+      m.revision++
+      await save(m)
+    }
+  }
+  async function replay(m: Match, s: Side, perspective: Side | 'omni') {
+    check(m.winner, 'Complete the match first')
+    check(
+      perspective === s || ((!m.room || m.shares.length === 2) && ['omni', ...sides].includes(perspective)),
+      'Both seats must share first',
+    )
+    const path = await timeline(m)
+    const tape = await frames(
+      m,
+      path.map((d) => d.rev),
+    )
+    const views = path.map(({ rev }) => decode(tape.get(rev)!).frame[perspective]!)
+    const decisions = path.map(({ side, key }, i) => {
+      if (!i) return 'Opening deal'
+      // Only the acting seat may see its private menu. Never reconstruct
+      // the opponent's input from a privileged frame for a limited tape.
+      if (side !== perspective && perspective !== 'omni') return side + ' decision'
+      const original = moveFrom(key).key
+      return side + ' · ' + (views[i - 1].actions.find((a) => a.key === original)?.label ?? original)
+    })
+    if (perspective === 'omni') for (const v of views) v.side = s
+    return { version: m.version, perspective, branch: m.branch, views, decisions }
+  }
+
+  return {
+    get, save, saveRoom, deleteRoom, lobbyGames, listRooms,
+    head, write, create, move, release,
+    matchLog, history, replay, requestRewind, answerRewind, botErrors,
+  }
+}

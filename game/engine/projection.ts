@@ -1,0 +1,86 @@
+import type { Face, Player, Side } from '../types.ts'
+import type { Game, Piece } from './api.ts'
+
+type Board = Game & {
+  goal: number
+  advancement(p: Piece): number
+  handSize(side: Side): number
+}
+
+export function isVisible(viewer: Side | 'omni', p: Piece) {
+  return (
+    viewer === 'omni' ||
+    p.owner === viewer ||
+    p.faceup ||
+    p.rezzed ||
+    p.zone === 'identity' ||
+    p.zone === 'scored'
+  )
+}
+
+export function hqVisible(g: Game, p: Piece): boolean {
+  const r = g.run
+  return (
+    p.owner === 'corp' &&
+    p.zone === 'hand' &&
+    !!r?.flags['breaching:hq'] &&
+    !!r.flags['seenHQ:' + p.uid] &&
+    r.flags['seenHQ:' + p.uid] === g.flags['breach:hq']
+  )
+}
+
+// Never expose a stable handle for a hidden hand card. A revealed HQ
+// card is only visible to the Runner for the breach that exposed it.
+export function boardView(g: Board, viewer: Side | 'omni') {
+  const r = g.run
+  const face = (p: Piece, force = false): Face => {
+    const f: Face = { uid: p.uid }
+    if (p.rezzed) f.rezzed = true
+    if (Object.keys(p.counters).length) f.counters = { ...p.counters }
+    if (p.zone === 'installed') {
+      const h = g.hosted(p)
+      if (h.length) f.hosted = h.map((q) => face(q))
+    }
+    if (force || isVisible(viewer, p)) {
+      f.id = p.id
+      if (p.marks.face) {
+        f.face = p.marks.face
+        f.title = p.card.faces[p.marks.face - 1]?.title
+      }
+      if (p.card.strength !== null && p.zone === 'installed') f.strength = g.strength(p)
+      if (p.card.type === 'agenda') f.advancement = g.advancement(p)
+      if (p.card.type === 'ice' && p.zone === 'installed') {
+        if (r?.ice === p) f.iceTypes = ['barrier', 'code gate', 'sentry'].filter((type) => g.subtype(p, type))
+        if (r?.ice === p && (r.subs.length || r.phase === 'encounter-ice'))
+          f.subs = r.subs.map(({ label, broken, fired }) => ({ label, broken, fired }))
+        else f.subs = g.subs(p).map((s) => ({ label: s.label, broken: false, fired: false }))
+      }
+    }
+    return f
+  }
+  const pile = (cards: Piece[]) => cards.map((p) => face(p))
+  const player = (s: Side): Player => {
+    const p = g[s]
+    return {
+      identity: face(p.identity),
+      hand:
+        viewer === s || viewer === 'omni'
+          ? pile(p.hand)
+          : p.hand.map((t, index) => (hqVisible(g, t) ? face(t, true) : { uid: 'hidden-' + index })),
+      deck: p.deck.length,
+      ...(viewer === 'omni' ? { deckOrder: p.deck.map((q) => q.id) } : {}),
+      discard: pile(p.discard),
+      scored: pile(p.scored),
+      other: pile(p.other.filter((q) => !q.host)),
+      clicks: p.clicks,
+      credits: p.credits,
+      goal: g.goal + g.mod('goal', p.identity, s),
+      points: p.points,
+      handSize: g.handSize(s),
+      ...(s === 'corp'
+        ? { badPub: p.badPub, playedDouble: g.active === 'corp' && !!g.flags.double }
+        : { tags: p.tags, memory: g.memory(), maxMemory: g.maxMemory() }),
+    }
+  }
+  return { face, pile, player }
+}

@@ -1,0 +1,53 @@
+#!/bin/sh
+# Start only this checkout's private cluster, or use a supplied DATABASE_URL.
+set -eu
+cd "$(dirname "$0")"
+mode=${1:-start}
+if [ "$mode" = run ] && [ -n "${DATABASE_URL:-}" ]; then
+  shift
+  exec "$@"
+fi
+if ! command -v initdb >/dev/null && command -v pg_config >/dev/null; then
+  PATH="$(pg_config --bindir):$PATH"
+fi
+command -v initdb >/dev/null || { echo "Install PostgreSQL or set DATABASE_URL." >&2; exit 1; }
+dir="$PWD/.postgres"
+data="$dir/data"
+case "$mode" in
+  stop) exec pg_ctl -D "$data" -w -m fast stop ;;
+  status) exec pg_ctl -D "$data" status ;;
+  run|start) ;;
+  *) echo 'Usage: ./postgres [start|stop|status|run COMMAND …]' >&2; exit 2 ;;
+esac
+umask 077
+mkdir -p "$dir"
+export PGHOST="$dir" PGPORT=55431 PGUSER="$(id -un)" PGDATABASE=postgres
+unset PGSERVICE PGHOSTADDR PGOPTIONS
+if [ ! -f "$data/PG_VERSION" ]; then
+  initdb -D "$data" --encoding=UTF8 --locale=C --auth-local=peer --auth-host=scram-sha-256 >&2
+  cat >>"$data/postgresql.conf" <<EOF
+listen_addresses = ''
+port = $PGPORT
+unix_socket_directories = '$(printf '%s' "$dir" | sed "s/'/''/g")'
+unix_socket_permissions = 0700
+EOF
+  echo "game $PGUSER nr_game" >>"$data/pg_ident.conf"
+  printf '%s\n' 'local netrunner nr_game peer map=game' 'local all all peer' >"$data/pg_hba.conf"
+fi
+if ! pg_ctl -D "$data" status >/dev/null; then
+  pg_ctl -D "$data" -l "$dir/server.log" -w start >&2
+fi
+if [ "$(psql -XAtc "select count(*) from pg_roles where rolname='nr_game'")" = 0 ]; then
+  createuser --no-superuser --no-createdb --no-createrole nr_game
+fi
+if [ "$(psql -XAtc "select count(*) from pg_database where datname='netrunner'")" = 0 ]; then
+  createdb --owner=nr_game netrunner
+fi
+export PGUSER=nr_game PGDATABASE=netrunner
+DATABASE_URL="postgresql://nr_game@localhost:$PGPORT/netrunner?host=$(node -p 'encodeURIComponent(process.env.PGHOST)')"
+export DATABASE_URL
+if [ "$mode" = run ]; then
+  shift
+  exec "$@"
+fi
+printf '%s\n' "$DATABASE_URL"

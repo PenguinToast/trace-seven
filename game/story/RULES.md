@@ -1,0 +1,69 @@
+# Second Shift
+
+## The lessons
+
+Learn to play offers three Runner lessons and two Corp lessons outside the campaign. Chapters 1, 2 and 4 offer the same guided openings. The first lesson on each side takes you all the way to a story victory. The others leave you a live position to finish on your own. Every step is an ordinary legal action. Free play ends the script for the rest of that match. You keep the board. The opponent uses the selected difficulty from that point on.
+
+## In the Netrunner world
+
+Second Shift is an original, unofficial story set in São Paulo during the struggle over the Automata Initiative. The rescue crew, their brain-tape, the neural accidents and the city contract are inventions for the game.
+
+- Haas-Bioroid builds artificial workers using brain-tapes. Its adaptive ice uses software related to that of bioroid brains. [Null Signal Games’ guide to the corporations](https://nullsignal.games/players/learn-to-play/learn-to-play-corp/)
+- Brazil grants freedom to bioroids and clones. The proposed Automata Initiative threatens bioroids’ legal status specifically. [The Liberation Cycle](https://nullsignal.games/blog/announcing-the-liberation-cycle/)
+- Bioroids can struggle with duties built into them even when legally free. NSG’s fiction explores how they reinterpret those duties and what happens under stress. The president’s promise in the epilogue echoes the news in [To Find A Way](https://nullsignal.games/blog/to-find-a-way/). See also [Directive(s)](https://nullsignal.games/blog/directives/).
+- Three cards helped shape the story. [Nanoetching Matrix](https://netrunnerdb.com/en/card/26034) describes the differences that arise in etching glass brains. [Manegarm Skunkworks](https://netrunnerdb.com/en/card/30042) raises the question of whose protected memory-tape lies behind the ice. [Prāna Condenser](https://netrunnerdb.com/en/card/26107) gives neural feedback a frightening consequence.
+
+The idea of a particular piece of ice capable of becoming an embodied bioroid is speculative. The game makes no claim that every piece of ice is conscious, that a brain-tape can resurrect its donor, or that the people made from one share a single identity.
+
+## Chapter guide · spoilers
+
+Every chapter uses the normal target of seven agenda points. Chapters 1, 2 and 4 use the boosted System Gateway decks. Outside the campaign, the smaller first-game decks use [Null Signal’s six-point teaching rule](https://nullsignal.games/players/learn-to-play/learn-to-play-runner/).
+
+Every route includes a full Runner game in chapter 8 and a full Corp game in chapter 9. Both use a normal shuffle, deal and mulligan. There are no preinstalled cards, story shortcuts or deadlines. Flatline and an exhausted R&D can still end a match. In the other chapters, a story objective gives you an additional way to win. The defense missions and finales also have special loss conditions. Those limits count turns or breaches, never real time.
+
+| Chapter | Opening and strategy | Story victory |
+| --- | --- | --- |
+| 1 · Wrong medic | Find Beto’s call number in HQ. Palisade guards the recording in Archives. | Breach HQ, then Archives. |
+| 2 · A city in the dark | Follow the rescue ice with Unity and Conduit. | Breach R&D in three different rounds. |
+| 3 · The donor | Get through to the doctor on a network that tags intruders. | End a Runner turn with two or more points, no tags and an HQ breach that turn. |
+| 4 · The last window | Protect Luz from a reset. Start with an iced remote and Offworld Office in hand. | Score an agenda in a remote with ice. |
+| 5 · A room with a switch | Defend a Weyland vault against HQ multiaccess or a Jinteki clinic against R&D pressure. | Hold the chosen central through six Runner turns. A third breach there interrupts the transfer. |
+| 6 · The seventh call | Use Beto’s sabotage rig to reconstruct the deleted trials. Two cards start in Archives. | Breach Archives when it holds at least seven cards. |
+| 7 · A price per pair | Turn the tag system against Iara and the rig you gave her. | Land three tags over the match and score an agenda. Removed tags still count. |
+| 8 · Three things of my own | Take control of the supplier’s network with Mercury. Face NBN’s asset economy or Thule’s damage traps. | Win a full game as Runner. |
+| 9 · I’ve got him | Take charge of the station against Luz herself. Build two remotes with A Teia and defend Archives against Esa’s sabotage. | Win a full game as Corp. |
+| 10 · Second shift | Erase the tape as Iara or commission the pairs as Célia. Both earlier deck choices return. | As Runner, breach all three centrals and reach three points by the end of turn 10. As Corp, reach four points by the end of turn 8 and prevent a third Archives breach. |
+
+Scripted openings move real cards from each deck. Mulligans still shuffle the initial hand back in. Substituted constructed decks only use the setup cards they contain, and may lack the tools for a particular objective. A multiaccess breach counts as a single breach. Ordinary game results during resolution take precedence over the objective. Earlier saves and recordings retain their original mission rules. New attempts and practice rematches use the current chapter rules.
+
+## Testing
+
+The campaign benchmark runs a medium and a hard AI in the player’s seat against each chapter’s default opponent. It makes one attempt per chapter on all 32 routes, advancing even after a loss. Guided chapters repeat the same opening steps. Both AIs use the same deals. Other seeds vary by route, repetition and chapter. Decision counts include confirmation prompts and exclude retries, reading time and interface actions. These are simulations. There has been no human playtime study.
+
+The [before](../bench/seven-before.csv) and [after](../bench/seven-after.csv) comparisons each cover 5,120 matches. “Seven” counts a victory by either side with at least seven agenda points. “Player seven” counts those won by the AI in the player’s seat. Across all chapters, seven-point results rose from 764 to 1,311 and player seven-point results rose from 222 to 430. Chapter 8 went from 96 to 441 of 512 and chapter 9 from 191 to 393 of 512. All other finishes in the two full games were flatlines (167) or an exhausted R&D (23).
+
+Reproduce the comparison with `node --experimental-strip-types story/benchmark.ts second-shift-7 8`. Add `--legacy` to use the old scenarios for chapters 8 and 9, or `--unguided` to disable the opening scripts.
+
+From the game directory, run `node --experimental-strip-types story/benchmark.ts` to measure decision counts and wins. Run `npm test` to check story branches, deck rules, local art and card interactions.
+
+## Beyond the campaign
+
+The catalog includes 606 NSG designs, plus the seven NSG reprints in the bundled Standard pool. Open NSG uses that pool without bans or the two learning identities. System Gateway, Core Sets, Startup and Standard use the local November 2026 legality snapshot. Open NSG is a house format. The two starter formats require the published lists exactly.
+
+## Rulings and coverage
+
+The card pool contains 220 events, operations, resources and upgrades, including 194 outside System Gateway. The test suite names at least one assertion for each of the 322 NetrunnerDB ruling rows associated with those card types. Numbers after `NRDB` refer to one-based rows in the bundled `library/raw/netrunnerdb-rulings.json` array. A test marked `fixture` may simulate an ability on a historical card outside the pool. The simulator does not make that card playable.
+
+One ruling row can contain several questions. A passing test is evidence for the specific behavior named in its title. It does not establish that the game handles every clause of a ruling or every pairing of cards.
+
+From the game directory run `node --experimental-strip-types --test tests/rulings/actionRulings*.test.ts tests/engine/expanded.test.ts` to exercise most of these interactions. The full suite also includes related tests for other card types. In particular, [the run rulings](../tests/rulings/actionRulingsRuns.test.ts) cover redirection, competing breach replacements, off-run encounters and payments from multiple sources.
+
+### Remaining risks
+
+- Credit payments are automatic by default. Manual payments let players allocate credits across legal sources and split discounts between installing and rezzing. Automatic choices may leave fewer credits for a subsequent action.
+- Several common multi-card effects apply simultaneously. Some other combinations still resolve in sequence. Trigger order can matter, especially when an ability moves or disables a card before another ability resolves.
+- Cards that grant or suppress abilities, move ice during a nested encounter or resolve subroutines outside an encounter can interact with a third card in ways the tests do not cover. For example, test cases for Nanisivik Grid and ZATO City Grid cover specific subroutines and prevention effects.
+
+### Future cards
+
+Comprehensive Rules 7.3.8 delays a second breach until the current breach ends. No combination requiring that delay was identified in the 613-card pool. Eru and Beatriz replace the original breach, Cataloguer requires a separate action to breach R&D, and Virtuoso breaches HQ after the run ends. The engine would need a way to defer breaches if a future card triggered one during another.

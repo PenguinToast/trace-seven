@@ -1,0 +1,21 @@
+import { cards } from '../catalog.ts'
+import type { Face, Server, View } from '../types.ts'
+
+export type Plan = { score: number; reason: string }
+export const plan = (score: number, reason: string): Plan => ({ score, reason })
+export const skip = plan(-100, 'Keep your resources for the next window.')
+export const spec = (c?: Face) => cards[c?.id ?? '']
+export const counters = (c?: Face, type = 'advancement') => c?.counters?.[type] ?? 0
+export const remote = (s: Server) => !['hq', 'rd', 'archives'].includes(s.id)
+export const isAgenda = (c: Face) => spec(c)?.type === 'agenda'
+export const left = (c: Face) => (c.advancement ?? spec(c)?.advancement ?? 0) - counters(c)
+export const has = (list: Face[], id: string) => list.some((c) => c.id === id)
+export const strength = (c: Face) => c.strength ?? spec(c)?.strength ?? 0
+
+export const bank = (v: View, id: string) =>
+  counters(
+    v.rig.find((f) => f.id === id),
+    'credit',
+  )
+export const subtypes = (v: View, name: string) => v.rig.filter((f) => spec(f)?.subtypes.includes(name)).length
+export const threat = (v: View) => Math.max(v.corp.points, v.runner.points)

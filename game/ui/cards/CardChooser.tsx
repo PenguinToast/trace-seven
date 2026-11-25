@@ -1,0 +1,92 @@
+import { useState } from 'react'
+import type { Action, Face, View } from '../../types.ts'
+import type { cardChoices } from '../table/board.ts'
+import { choiceLabels } from '../table/choiceLabels.ts'
+import { cards } from '../../catalog.ts'
+import { Details, Modal, text, title } from '../shared.tsx'
+
+export function CardChooser({
+  choices, view, close, choose, disabled,
+}: {
+  choices: NonNullable<ReturnType<typeof cardChoices>>
+  view: View
+  close: () => void
+  choose: (a: Action) => void
+  disabled: boolean
+}) {
+  const [search, filter] = useState('')
+  const [detail, inspect] = useState<Face>()
+  const progress = view.pickProgress
+  const needle = search.trim().toLowerCase()
+  const { items, alternatives } = choices
+  const notes = choiceLabels(view, items.map(({ a }) => a))
+  const source = view.focus
+  const results = items.filter(({ a, face, zone }) => {
+    const card = cards[face.id || '']
+    return !needle || [a.label, zone, card?.type, ...(card?.subtypes || [])].join(' ').toLowerCase().includes(needle)
+  })
+  const large = items.length > 6
+  return (
+    <Modal close={close} wide={large}>
+      <div className="pickSheet">
+        {source?.id && (
+          <button className="bare pickSource" data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
+            {title(source)} ⓘ
+          </button>
+        )}
+        <h2>{text(view.prompt || 'Choose a card')}</h2>
+        <small aria-live="polite">
+          {progress && progress.picked.length + ' / ' + progress.limit + ' chosen · '}
+          {results.length} {results.length === 1 ? 'card' : 'cards'}
+          {items.some(({ a }) => a.installCost != null) && ' · ' + view[view.side].credits + '₡ in pool'}
+        </small>
+        {items.length > 10 && (
+          <input type="search" aria-label="Filter eligible cards" placeholder="Find a name or type"
+            value={search} onChange={e => filter(e.target.value)} />
+        )}
+        <div className={'pickList' + (items.length > 10 ? ' searchable' : '')}>
+          {results.map(({ a, face, zone }) => {
+            const c = cards[face.id || '']
+            const art = face.face ? c?.faces[face.face - 1]?.art : c?.art
+            const location = zone === a.label ? '' : zone
+            const counters = Object.entries(face.counters || {}).filter(([,n]) => n).map(([k,n]) => n + ' ' + k)
+            return (
+              <div className="pickTile" key={a.key}>
+                <button className="pickCard" data-action={a.key} data-preview={art} disabled={disabled}
+                  onContextMenu={e => { e.preventDefault(); inspect(face) }}
+                  onClick={e => {
+                    if (e.detail > 1) return
+                    if (e.shiftKey || e.ctrlKey) inspect(face)
+                    else choose(a)
+                  }}>
+                  {art ? <img src={art} alt="" loading="lazy" width="58" height="81" /> : <span aria-hidden="true">◇</span>}
+                  <span>
+                    <strong>{text(a.label)}</strong>
+                    <small>{[notes.get(a) || [location, ...counters].filter(Boolean).join(' · '), c?.type].filter(Boolean).join(' · ')}</small>
+                    {a.installCost != null && <b>Install · {a.installCost}₡</b>}
+                    {!!a.replaces?.length && <b>Replaces a card</b>}
+                  </span>
+                </button>
+                {art && <button className="bare pickInfo" aria-label={'Inspect ' + title(face)} onClick={() => inspect(face)}>ⓘ</button>}
+              </div>
+            )
+          })}
+          {!results.length && <button className="bare" onClick={() => filter('')}>No matches · Clear filter</button>}
+        </div>
+        <div className="pickFooter">
+          <button className="bare" onClick={close}>View board</button>
+          {alternatives.map(a => (
+            <button data-action={a.key} key={a.key} disabled={disabled} onClick={() => choose(a)}>
+              {progress?.picked.length && a.label === 'Decline' ? 'Done' : text(a.label)}
+            </button>
+          ))}
+        </div>
+      </div>
+      {detail && (
+        <Modal wide close={() => inspect(undefined)}>
+          <Details card={cards[detail.id || '']} face={detail} />
+        </Modal>
+      )}
+    </Modal>
+  )
+}

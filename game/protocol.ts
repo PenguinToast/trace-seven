@@ -1,0 +1,61 @@
+import type { View, Side, MissionId } from './types.ts'
+import type { Deck } from './catalog.ts'
+import type { Flags } from './story/index.ts'
+import type { LessonKey } from './story/lessons.ts'
+export const sides: Side[] = ['corp', 'runner']
+export const rival = (s: Side): Side => (s === 'runner' ? 'corp' : 'runner')
+export const levels = ['easy', 'medium', 'hard'] as const
+export const difficulty = ['Apprentice', 'Operator', 'Architect']
+export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean }
+export type RoomInfo = {
+  id: string
+  title: string
+  private: boolean
+  format: string
+  seats: Partial<Record<Side, SeatInfo>>
+  side?: Side
+  deck?: Deck
+  match?: string
+}
+export type Brief = {
+  id: string
+  room?: string
+  title: string
+  at: number
+  side: Side
+  revision: number
+  branch: number
+  winner?: Side
+  reason?: string
+  chapter?: number
+  campaign?: string
+  runId?: string
+  storyFlags?: Flags
+  mission?: MissionId
+  fullGame?: boolean
+  lesson?: LessonKey
+  level?: number
+  shared: boolean
+  share: boolean
+  rematch: boolean
+}
+// Shared chapter numbers and mission setups can belong to different stories.
+// Older matches have no campaign field, including journal practice and lessons.
+export const campaignId = 'second-shift'
+export const retiredChapter = (m: Pick<Brief, 'chapter' | 'campaign'>) =>
+  !!m.chapter && m.campaign !== campaignId
+export type HistoryPoint = { rev: number; turn: number; side: Side; phase: string; label: string }
+export type ChatLine = { side: Side; text: string; n: number }
+export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
+export type Snapshot = {
+  instruction?: { key: string; title: string; text: string; number: number; total: number }
+  independent?: boolean
+  decklist?: Record<string, number>
+  brief: Brief
+  view: View
+  undo: boolean
+  botError?: string
+  chat?: ChatLine[]
+  rewind?: Rewind
+}
+export type Lobby = { rooms: RoomInfo[]; games: Brief[] }

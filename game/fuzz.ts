@@ -1,0 +1,205 @@
+/** Legal Open NSG deck and move sampler. A seed can be repeated with
+ * node --experimental-strip-types fuzz.ts 1 SEED for a given pack. */
+import { cards, validate, type Deck } from './catalog.ts'
+import { supported } from './registry.ts'
+import { Match } from './engine.ts'
+import { choose, type Memory } from './ai.ts'
+import type { View, Action, Side } from './types.ts'
+import { strict as assert } from 'node:assert'
+
+const pool = Object.values(cards).filter((c) => supported.has(c.id) && c.formats.includes('open'))
+const identityPool = pool.filter((c) => c.type === 'identity')
+const count = Number(process.argv[2] ?? 1200),
+  first = Number(process.argv[3] ?? 1)
+if (!Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(first) || first < 1)
+  throw Error('Expected a positive count and seed')
+let rng = 0
+function random() {
+  rng ^= rng << 13
+  rng ^= rng >>> 17
+  rng ^= rng << 5
+  return (rng >>> 0) / 4294967296
+}
+function one<T>(a: T[]): T {
+  return a[Math.floor(random() * a.length)]
+}
+function sampledDeck(side: Side): Deck {
+  for (let retry = 0; retry < 100; retry++) {
+    const identity = one(identityPool.filter((id) => id.side === side))
+    const d: Deck = { identity: identity.id, side, name: 'Simulation', format: 'open', cards: {} }
+    const singleton = d.identity.startsWith('ampere_') || d.identity.startsWith('nova_')
+    const options = pool.filter(
+      (c) =>
+        c.side === side &&
+        c.type !== 'identity' &&
+        (c.faction === identity.faction || c.influence !== null || singleton),
+    )
+    const target = Math.max(40, identity.minSize)
+    const points = side === 'runner' ? 0 : 2 * Math.floor(target / 5) + 2
+    const agendaCount: Record<string, number> = {}
+    let used = 0,
+      scoring = 0
+    for (let i = 0; i < target; i++) {
+      const eligible = options.filter(
+        (c) =>
+          (d.cards[c.id] ?? 0) < (singleton ? 1 : c.copies) &&
+          (c.faction === identity.faction || used + (c.influence ?? 0) <= (identity.limit ?? Infinity)) &&
+          (scoring >= points
+            ? c.type !== 'agenda'
+            : c.type === 'agenda' &&
+              (c.points ?? 0) + scoring <= points + 1 &&
+              (!singleton || c.influence !== null || (agendaCount[c.faction] ?? 0) < 2)),
+      )
+      if (!eligible.length) break
+      const c = one(eligible)
+      d.cards[c.id] = (d.cards[c.id] ?? 0) + 1
+      if (c.type === 'agenda') {
+        scoring += c.points ?? 0
+        agendaCount[c.faction] = (agendaCount[c.faction] ?? 0) + 1
+      }
+      if (c.faction !== identity.faction) used += c.influence ?? 0
+    }
+    if (!validate(d).length) return d
+  }
+  throw Error('Could not assemble a legal deck')
+}
+
+// Sample kinds before targets so numerous install destinations do not drown
+// out funding, advancing an agenda or breaching a central server.
+function sample(v: View): Action {
+  const actions = v.actions
+  if (actions.length === 1) return actions[0]
+  if (random() < 0.2) return one(actions)
+  const choices = actions.filter((a) => a.kind === 'choice' || a.kind === 'select')
+  if (choices.length) {
+    const decline = choices.find((a) => a.label === 'Decline')
+    if (decline && v.prompt?.includes('Trash an existing')) return decline
+    return one(choices)
+  }
+  const weight: Record<string, number> = {
+    score: 20,
+    continue: 4,
+    'jack-out': 0.35,
+    ability: 2,
+    rez: 5,
+    draw: v[v.side].hand.length < 3 ? 3 : 1,
+    credit: v[v.side].credits < 6 ? 6 : 1,
+    play: 5,
+    run: 4,
+    advance: 3,
+    'dynamic-ability': 8,
+    'end-turn': 3,
+    purge: 0.3,
+  }
+  const kinds = [...new Set(actions.map((a) => a.kind))]
+  let n = random() * kinds.reduce((total, key) => total + (weight[key] ?? 1), 0)
+  for (const key of kinds) {
+    n -= weight[key] ?? 1
+    if (n < 0) return one(actions.filter((a) => a.kind === key))
+  }
+  return one(actions)
+}
+
+const used = new Set<string>()
+let errors = 0,
+  decisions = 0,
+  replays = 0,
+  corpWins = 0,
+  runnerWins = 0
+const since = performance.now()
+for (let i = first; i < first + count; i++) {
+  rng = i
+  random()
+  random()
+  const seed = 'fuzz-' + i,
+    corp = sampledDeck('corp'),
+    runner = sampledDeck('runner')
+  const history: { side: Side; action: Action }[] = []
+  const agents: Record<Side, Memory> = { corp: {}, runner: {} }
+  let latest: View | undefined
+  const restore = () => {
+    const m = new Match(seed, corp, runner)
+    if (process.env.WINDOWS) {
+      m.apply('runner', 'windows')
+      m.apply('corp', 'windows')
+    }
+    if (process.env.MANUAL) {
+      m.apply('runner', 'funding')
+      m.apply('corp', 'funding')
+    }
+    return m
+  }
+  try {
+    const m = restore()
+    used.add(corp.identity)
+    used.add(runner.identity)
+    while (!m.winner) {
+      const c = m.project('corp'),
+        r = m.project('runner')
+      const v = c.decision === 'corp' ? c : r
+      latest = v
+      // CR 7.4. Already accessed cards in HQ are public for this breach only.
+      assert.ok(
+        r.corp.hand.every(
+          (f) =>
+            !f.id ||
+            (m.run?.flags['breaching:hq'] &&
+              m.run.flags['seenHQ:' + f.uid] > 0 &&
+              m.run.flags['seenHQ:' + f.uid] === m.flags['breach:hq']),
+        ),
+      )
+      assert.ok(c.runner.hand.every((f) => !f.id))
+      assert.equal((v === r ? c : r).actions.length, 0)
+      if (v.window && v.phase !== 'action')
+        assert.ok(v.actions.every((a) => !['credit', 'play', 'advance', 'run'].includes(a.kind)))
+      assert.ok(c.corp.credits >= 0 && r.runner.credits >= 0)
+      for (const p of [c.corp, r.runner]) {
+        assert.ok(Number.isFinite(p.credits) && Number.isFinite(p.clicks) && Number.isFinite(p.points))
+      }
+      for (const p of m.installed('runner')) {
+        if (p.host)
+          assert.equal(p.host.zone, 'installed', p.card.title + ' is orphaned from ' + p.host.card.title)
+        assert.ok(Object.values(p.counters).every(Number.isFinite), p.card.title + ' has invalid counters')
+      }
+      assert.ok(v.actions.length)
+      assert.ok(history.length < 2000, 'Possible stall')
+      const key = process.env.BOT ? choose(v, 'hard', agents[v.side]) : ''
+      const a = key ? v.actions.find((o) => o.key === key)! : sample(v)
+      if (a.id) used.add(a.id)
+      if (v.focus?.id) used.add(v.focus.id)
+      history.push({ side: v.side, action: a })
+      decisions++
+      m.apply(v.side, a.key)
+      if (i % 20 === 0 && history.length === 80) {
+        const reloaded = restore()
+        for (const entry of history) reloaded.apply(entry.side, entry.action.key)
+        assert.deepEqual(reloaded.frame(), m.frame())
+        replays++
+      }
+    }
+    if (m.winner === 'runner') runnerWins++
+    else corpWins++
+  } catch (err) {
+    console.error(seed, corp.identity, runner.identity, err)
+    console.error(
+      'Choices',
+      history.slice(-8).map(({ action: a }) => a.label),
+      'Prompt',
+      latest?.prompt,
+      'Log',
+      latest?.log.slice(-6),
+    )
+    errors++
+    if (errors >= 12) break
+  }
+}
+console.log({
+  decisions,
+  replays,
+  corpWins,
+  runnerWins,
+  errors,
+  observed: used.size,
+  ms: Math.round(performance.now() - since),
+})
+if (errors) process.exitCode = 1

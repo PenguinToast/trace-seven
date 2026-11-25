@@ -1,0 +1,1302 @@
+{
+  "all": {
+    "deals": 1620,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 1005,
+      "percent": 62.04,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 24171,
+      "open": 111,
+      "disguised": 18,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 93
+    },
+    "guard,new": {
+      "wins": 592,
+      "percent": 36.54,
+      "delta": -25.49,
+      "ci": [
+        -28.42,
+        -22.57
+      ],
+      "turns": 20699,
+      "open": 250,
+      "disguised": 65,
+      "advanced": 13,
+      "unicedScores": 49,
+      "unicedSteals": 51
+    },
+    "new,guard": {
+      "wins": 1042,
+      "percent": 64.32,
+      "delta": 2.28,
+      "ci": [
+        -0.55,
+        5.12
+      ],
+      "turns": 22762,
+      "open": 62,
+      "disguised": 62,
+      "advanced": 0,
+      "unicedScores": 3,
+      "unicedSteals": 58
+    },
+    "new,new": {
+      "wins": 888,
+      "percent": 54.81,
+      "delta": -7.22,
+      "ci": [
+        -10.34,
+        -4.1
+      ],
+      "turns": 21449,
+      "open": 130,
+      "disguised": 114,
+      "advanced": 3,
+      "unicedScores": 45,
+      "unicedSteals": 30
+    }
+  },
+  "corp/blackout": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 129,
+      "percent": 79.63,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2642,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "guard,new": {
+      "wins": 67,
+      "percent": 41.36,
+      "delta": -38.27,
+      "ci": [
+        -47.54,
+        -29.01
+      ],
+      "turns": 2312,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,guard": {
+      "wins": 100,
+      "percent": 61.73,
+      "delta": -17.9,
+      "ci": [
+        -25.36,
+        -10.44
+      ],
+      "turns": 2692,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,new": {
+      "wins": 118,
+      "percent": 72.84,
+      "delta": -6.79,
+      "ci": [
+        -15.04,
+        1.46
+      ],
+      "turns": 2088,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    }
+  },
+  "corp/built": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 113,
+      "percent": 69.75,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2132,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "guard,new": {
+      "wins": 74,
+      "percent": 45.68,
+      "delta": -24.07,
+      "ci": [
+        -31.9,
+        -16.25
+      ],
+      "turns": 1936,
+      "open": 1,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 1
+    },
+    "new,guard": {
+      "wins": 122,
+      "percent": 75.31,
+      "delta": 5.56,
+      "ci": [
+        -3.4,
+        14.52
+      ],
+      "turns": 2220,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,new": {
+      "wins": 94,
+      "percent": 58.02,
+      "delta": -11.73,
+      "ci": [
+        -21.03,
+        -2.42
+      ],
+      "turns": 2124,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    }
+  },
+  "corp/doubleblind": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 87,
+      "percent": 53.7,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 1969,
+      "open": 92,
+      "disguised": 2,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 92
+    },
+    "guard,new": {
+      "wins": 66,
+      "percent": 40.74,
+      "delta": -12.96,
+      "ci": [
+        -22.84,
+        -3.08
+      ],
+      "turns": 1563,
+      "open": 183,
+      "disguised": 1,
+      "advanced": 11,
+      "unicedScores": 48,
+      "unicedSteals": 46
+    },
+    "new,guard": {
+      "wins": 103,
+      "percent": 63.58,
+      "delta": 9.88,
+      "ci": [
+        0.92,
+        18.83
+      ],
+      "turns": 2125,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,new": {
+      "wins": 87,
+      "percent": 53.7,
+      "delta": 0,
+      "ci": [
+        -10.01,
+        10.01
+      ],
+      "turns": 1818,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    }
+  },
+  "corp/highwater": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 119,
+      "percent": 73.46,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2645,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "guard,new": {
+      "wins": 69,
+      "percent": 42.59,
+      "delta": -30.86,
+      "ci": [
+        -39.49,
+        -22.23
+      ],
+      "turns": 2614,
+      "open": 2,
+      "disguised": 0,
+      "advanced": 2,
+      "unicedScores": 1,
+      "unicedSteals": 1
+    },
+    "new,guard": {
+      "wins": 115,
+      "percent": 70.99,
+      "delta": -2.47,
+      "ci": [
+        -9.74,
+        4.8
+      ],
+      "turns": 2798,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,new": {
+      "wins": 88,
+      "percent": 54.32,
+      "delta": -19.14,
+      "ci": [
+        -28.46,
+        -9.81
+      ],
+      "turns": 2757,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    }
+  },
+  "corp/mirror": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 99,
+      "percent": 61.11,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2359,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "guard,new": {
+      "wins": 69,
+      "percent": 42.59,
+      "delta": -18.52,
+      "ci": [
+        -28.41,
+        -8.63
+      ],
+      "turns": 1940,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,guard": {
+      "wins": 99,
+      "percent": 61.11,
+      "delta": 0,
+      "ci": [
+        -8.58,
+        8.58
+      ],
+      "turns": 2243,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,new": {
+      "wins": 80,
+      "percent": 49.38,
+      "delta": -11.73,
+      "ci": [
+        -21.19,
+        -2.27
+      ],
+      "turns": 2048,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    }
+  },
+  "corp/nrdb92328": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 64,
+      "percent": 39.51,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 1676,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "guard,new": {
+      "wins": 63,
+      "percent": 38.89,
+      "delta": -0.62,
+      "ci": [
+        -10.4,
+        9.17
+      ],
+      "turns": 1262,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,guard": {
+      "wins": 105,
+      "percent": 64.81,
+      "delta": 25.31,
+      "ci": [
+        14.97,
+        35.65
+      ],
+      "turns": 1249,
+      "open": 33,
+      "disguised": 33,
+      "advanced": 0,
+      "unicedScores": 3,
+      "unicedSteals": 30
+    },
+    "new,new": {
+      "wins": 116,
+      "percent": 71.6,
+      "delta": 32.1,
+      "ci": [
+        21.71,
+        42.49
+      ],
+      "turns": 1277,
+      "open": 50,
+      "disguised": 42,
+      "advanced": 1,
+      "unicedScores": 16,
+      "unicedSteals": 10
+    }
+  },
+  "corp/nrdb92415": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 85,
+      "percent": 52.47,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2684,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "guard,new": {
+      "wins": 19,
+      "percent": 11.73,
+      "delta": -40.74,
+      "ci": [
+        -48.89,
+        -32.59
+      ],
+      "turns": 2055,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,guard": {
+      "wins": 71,
+      "percent": 43.83,
+      "delta": -8.64,
+      "ci": [
+        -18.56,
+        1.28
+      ],
+      "turns": 2357,
+      "open": 29,
+      "disguised": 29,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 28
+    },
+    "new,new": {
+      "wins": 58,
+      "percent": 35.8,
+      "delta": -16.67,
+      "ci": [
+        -26.26,
+        -7.07
+      ],
+      "turns": 2492,
+      "open": 80,
+      "disguised": 72,
+      "advanced": 2,
+      "unicedScores": 29,
+      "unicedSteals": 20
+    }
+  },
+  "corp/nrdb99046": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 73,
+      "percent": 45.06,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2947,
+      "open": 19,
+      "disguised": 16,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 1
+    },
+    "guard,new": {
+      "wins": 25,
+      "percent": 15.43,
+      "delta": -29.63,
+      "ci": [
+        -38.36,
+        -20.9
+      ],
+      "turns": 2348,
+      "open": 50,
+      "disguised": 50,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 3
+    },
+    "new,guard": {
+      "wins": 93,
+      "percent": 57.41,
+      "delta": 12.35,
+      "ci": [
+        1.66,
+        23.03
+      ],
+      "turns": 1602,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,new": {
+      "wins": 60,
+      "percent": 37.04,
+      "delta": -8.02,
+      "ci": [
+        -19.01,
+        2.96
+      ],
+      "turns": 1867,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    }
+  },
+  "corp/switchyard": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 128,
+      "percent": 79.01,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2274,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "guard,new": {
+      "wins": 89,
+      "percent": 54.94,
+      "delta": -24.07,
+      "ci": [
+        -33.29,
+        -14.86
+      ],
+      "turns": 2305,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,guard": {
+      "wins": 124,
+      "percent": 76.54,
+      "delta": -2.47,
+      "ci": [
+        -9.32,
+        4.39
+      ],
+      "turns": 2255,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,new": {
+      "wins": 100,
+      "percent": 61.73,
+      "delta": -17.28,
+      "ci": [
+        -25.96,
+        -8.6
+      ],
+      "turns": 2297,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    }
+  },
+  "corp/undertow": {
+    "deals": 162,
+    "side": "corp",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 108,
+      "percent": 66.67,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2843,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "guard,new": {
+      "wins": 51,
+      "percent": 31.48,
+      "delta": -35.19,
+      "ci": [
+        -44.5,
+        -25.87
+      ],
+      "turns": 2364,
+      "open": 14,
+      "disguised": 14,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,guard": {
+      "wins": 110,
+      "percent": 67.9,
+      "delta": 1.23,
+      "ci": [
+        -7.17,
+        9.64
+      ],
+      "turns": 3221,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    },
+    "new,new": {
+      "wins": 87,
+      "percent": 53.7,
+      "delta": -12.96,
+      "ci": [
+        -23.14,
+        -2.79
+      ],
+      "turns": 2681,
+      "open": 0,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 0
+    }
+  },
+  "runner/conduit": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 94,
+      "percent": 52.22,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2521,
+      "open": 15,
+      "disguised": 1,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 11
+    },
+    "guard,new": {
+      "wins": 112,
+      "percent": 62.22,
+      "delta": 10.0,
+      "ci": [
+        1.67,
+        18.33
+      ],
+      "turns": 2286,
+      "open": 19,
+      "disguised": 0,
+      "advanced": 3,
+      "unicedScores": 3,
+      "unicedSteals": 7
+    },
+    "new,guard": {
+      "wins": 86,
+      "percent": 47.78,
+      "delta": -4.44,
+      "ci": [
+        -13.29,
+        4.4
+      ],
+      "turns": 2440,
+      "open": 7,
+      "disguised": 7,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 7
+    },
+    "new,new": {
+      "wins": 87,
+      "percent": 48.33,
+      "delta": -3.89,
+      "ci": [
+        -12.81,
+        5.03
+      ],
+      "turns": 2402,
+      "open": 13,
+      "disguised": 11,
+      "advanced": 0,
+      "unicedScores": 6,
+      "unicedSteals": 1
+    }
+  },
+  "runner/depthsounder": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 61,
+      "percent": 33.89,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2879,
+      "open": 9,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 9
+    },
+    "guard,new": {
+      "wins": 81,
+      "percent": 45.0,
+      "delta": 11.11,
+      "ci": [
+        2.26,
+        19.97
+      ],
+      "turns": 2588,
+      "open": 45,
+      "disguised": 6,
+      "advanced": 0,
+      "unicedScores": 8,
+      "unicedSteals": 6
+    },
+    "new,guard": {
+      "wins": 58,
+      "percent": 32.22,
+      "delta": -1.67,
+      "ci": [
+        -10.73,
+        7.4
+      ],
+      "turns": 2751,
+      "open": 9,
+      "disguised": 9,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 9
+    },
+    "new,new": {
+      "wins": 59,
+      "percent": 32.78,
+      "delta": -1.11,
+      "ci": [
+        -10.63,
+        8.41
+      ],
+      "turns": 2571,
+      "open": 16,
+      "disguised": 14,
+      "advanced": 0,
+      "unicedScores": 9,
+      "unicedSteals": 3
+    }
+  },
+  "runner/docklands": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 112,
+      "percent": 62.22,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2712,
+      "open": 17,
+      "disguised": 9,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 8
+    },
+    "guard,new": {
+      "wins": 123,
+      "percent": 68.33,
+      "delta": 6.11,
+      "ci": [
+        -1.94,
+        14.16
+      ],
+      "turns": 2366,
+      "open": 7,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 4,
+      "unicedSteals": 3
+    },
+    "new,guard": {
+      "wins": 91,
+      "percent": 50.56,
+      "delta": -11.67,
+      "ci": [
+        -20.57,
+        -2.76
+      ],
+      "turns": 2445,
+      "open": 5,
+      "disguised": 5,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 5
+    },
+    "new,new": {
+      "wins": 95,
+      "percent": 52.78,
+      "delta": -9.44,
+      "ci": [
+        -18.67,
+        -0.22
+      ],
+      "turns": 2589,
+      "open": 11,
+      "disguised": 10,
+      "advanced": 0,
+      "unicedScores": 7,
+      "unicedSteals": 2
+    }
+  },
+  "runner/nightshift": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 95,
+      "percent": 52.78,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2506,
+      "open": 8,
+      "disguised": 2,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 8
+    },
+    "guard,new": {
+      "wins": 122,
+      "percent": 67.78,
+      "delta": 15.0,
+      "ci": [
+        6.91,
+        23.09
+      ],
+      "turns": 2296,
+      "open": 20,
+      "disguised": 11,
+      "advanced": 1,
+      "unicedScores": 3,
+      "unicedSteals": 4
+    },
+    "new,guard": {
+      "wins": 88,
+      "percent": 48.89,
+      "delta": -3.89,
+      "ci": [
+        -13.07,
+        5.29
+      ],
+      "turns": 2218,
+      "open": 1,
+      "disguised": 1,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 1
+    },
+    "new,new": {
+      "wins": 87,
+      "percent": 48.33,
+      "delta": -4.44,
+      "ci": [
+        -13.81,
+        4.93
+      ],
+      "turns": 2295,
+      "open": 13,
+      "disguised": 13,
+      "advanced": 1,
+      "unicedScores": 3,
+      "unicedSteals": 6
+    }
+  },
+  "runner/nrdb92519": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 37,
+      "percent": 20.56,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2766,
+      "open": 20,
+      "disguised": 5,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 15
+    },
+    "guard,new": {
+      "wins": 84,
+      "percent": 46.67,
+      "delta": 26.11,
+      "ci": [
+        17.89,
+        34.34
+      ],
+      "turns": 2401,
+      "open": 21,
+      "disguised": 5,
+      "advanced": 1,
+      "unicedScores": 7,
+      "unicedSteals": 4
+    },
+    "new,guard": {
+      "wins": 38,
+      "percent": 21.11,
+      "delta": 0.56,
+      "ci": [
+        -6.6,
+        7.72
+      ],
+      "turns": 2517,
+      "open": 9,
+      "disguised": 9,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 9
+    },
+    "new,new": {
+      "wins": 47,
+      "percent": 26.11,
+      "delta": 5.56,
+      "ci": [
+        -2.72,
+        13.83
+      ],
+      "turns": 2374,
+      "open": 21,
+      "disguised": 15,
+      "advanced": 0,
+      "unicedScores": 5,
+      "unicedSteals": 2
+    }
+  },
+  "runner/nrdb98898": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 31,
+      "percent": 17.22,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2744,
+      "open": 11,
+      "disguised": 1,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 11
+    },
+    "guard,new": {
+      "wins": 137,
+      "percent": 76.11,
+      "delta": 58.89,
+      "ci": [
+        50.6,
+        67.17
+      ],
+      "turns": 2406,
+      "open": 45,
+      "disguised": 4,
+      "advanced": 3,
+      "unicedScores": 8,
+      "unicedSteals": 8
+    },
+    "new,guard": {
+      "wins": 42,
+      "percent": 23.33,
+      "delta": 6.11,
+      "ci": [
+        -1.32,
+        13.54
+      ],
+      "turns": 2671,
+      "open": 8,
+      "disguised": 8,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 8
+    },
+    "new,new": {
+      "wins": 88,
+      "percent": 48.89,
+      "delta": 31.67,
+      "ci": [
+        22.34,
+        40.99
+      ],
+      "turns": 2544,
+      "open": 17,
+      "disguised": 14,
+      "advanced": 2,
+      "unicedScores": 4,
+      "unicedSteals": 5
+    }
+  },
+  "runner/nrdb99237": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 63,
+      "percent": 35.0,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2623,
+      "open": 9,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 9
+    },
+    "guard,new": {
+      "wins": 137,
+      "percent": 76.11,
+      "delta": 41.11,
+      "ci": [
+        32.54,
+        49.68
+      ],
+      "turns": 2232,
+      "open": 15,
+      "disguised": 1,
+      "advanced": 1,
+      "unicedScores": 6,
+      "unicedSteals": 6
+    },
+    "new,guard": {
+      "wins": 58,
+      "percent": 32.22,
+      "delta": -2.78,
+      "ci": [
+        -11.57,
+        6.02
+      ],
+      "turns": 2644,
+      "open": 10,
+      "disguised": 10,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 9
+    },
+    "new,new": {
+      "wins": 102,
+      "percent": 56.67,
+      "delta": 21.67,
+      "ci": [
+        12.89,
+        30.44
+      ],
+      "turns": 2338,
+      "open": 18,
+      "disguised": 17,
+      "advanced": 0,
+      "unicedScores": 4,
+      "unicedSteals": 4
+    }
+  },
+  "runner/sidechannel": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 72,
+      "percent": 40.0,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2570,
+      "open": 11,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 11
+    },
+    "guard,new": {
+      "wins": 106,
+      "percent": 58.89,
+      "delta": 18.89,
+      "ci": [
+        9.91,
+        27.87
+      ],
+      "turns": 2105,
+      "open": 40,
+      "disguised": 23,
+      "advanced": 2,
+      "unicedScores": 5,
+      "unicedSteals": 4
+    },
+    "new,guard": {
+      "wins": 67,
+      "percent": 37.22,
+      "delta": -2.78,
+      "ci": [
+        -11.57,
+        6.02
+      ],
+      "turns": 2409,
+      "open": 7,
+      "disguised": 7,
+      "advanced": 0,
+      "unicedScores": 1,
+      "unicedSteals": 6
+    },
+    "new,new": {
+      "wins": 91,
+      "percent": 50.56,
+      "delta": 10.56,
+      "ci": [
+        0.73,
+        20.38
+      ],
+      "turns": 2103,
+      "open": 10,
+      "disguised": 10,
+      "advanced": 0,
+      "unicedScores": 4,
+      "unicedSteals": 3
+    }
+  },
+  "runner/snowmelt": {
+    "deals": 180,
+    "side": "runner",
+    "reference": "guard,guard",
+    "guard,guard": {
+      "wins": 50,
+      "percent": 27.78,
+      "delta": 0,
+      "ci": [
+        0.0,
+        0.0
+      ],
+      "turns": 2850,
+      "open": 11,
+      "disguised": 0,
+      "advanced": 0,
+      "unicedScores": 0,
+      "unicedSteals": 11
+    },
+    "guard,new": {
+      "wins": 126,
+      "percent": 70.0,
+      "delta": 42.22,
+      "ci": [
+        33.77,
+        50.67
+      ],
+      "turns": 2019,
+      "open": 38,
+      "disguised": 15,
+      "advanced": 2,
+      "unicedScores": 5,
+      "unicedSteals": 9
+    },
+    "new,guard": {
+      "wins": 50,
+      "percent": 27.78,
+      "delta": 0,
+      "ci": [
+        -8.17,
+        8.17
+      ],
+      "turns": 2667,
+      "open": 6,
+      "disguised": 6,
+      "advanced": 0,
+      "unicedScores": 2,
+      "unicedSteals": 4
+    },
+    "new,new": {
+      "wins": 76,
+      "percent": 42.22,
+      "delta": 14.44,
+      "ci": [
+        5.04,
+        23.85
+      ],
+      "turns": 2233,
+      "open": 11,
+      "disguised": 10,
+      "advanced": 0,
+      "unicedScores": 3,
+      "unicedSteals": 4
+    }
+  }
+}

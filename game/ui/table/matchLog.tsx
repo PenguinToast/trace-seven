@@ -1,0 +1,336 @@
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from 'react'
+import { cards } from '../../catalog.ts'
+import { rpc } from '../client.ts'
+import { parseLog, type LogEvent, type LogPart } from './logText.ts'
+import { collectLog } from '../../logEvents.ts'
+import type { Snapshot } from '../../protocol.ts'
+import type { Side, View } from '../../types.ts'
+import { Details, Icon, Modal, text } from '../shared.tsx'
+import { fullArt } from '../cards/cardArt.ts'
+import './matchLog.css'
+
+type Entry = { raw: string; event: LogEvent; count: number }
+type Group = { turn?: number; side?: Side; entries: Entry[] }
+const highlights = new Set(['score', 'damage', 'tags', 'result'])
+const turnLine = /^Turn (\d+) · (corp|runner)$/i
+const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+
+function groupsOf(lines: string[], partial = false): Group[] {
+  const groups: Group[] = []
+  let group: Group = { turn: partial ? undefined : 0, entries: [] }
+  for (const raw of lines) {
+    const start = turnLine.exec(raw)
+    if (start) {
+      if (group.entries.length) groups.push(group)
+      group = { turn: +start[1], side: start[2].toLowerCase() as Side, entries: [] }
+    } else {
+      const prev = group.entries.at(-1)
+      if (prev?.raw === raw) prev.count++
+      else group.entries.push({ raw, event: parseLog(raw), count: 1 })
+    }
+  }
+  if (group.entries.length || group.side) groups.push(group)
+  return groups
+}
+
+const art = (part: LogPart) => {
+  const c = cards[part.id!]
+  return fullArt(part.face ? c.faces[part.face - 1].art : c.art)
+}
+
+function Inspect({ part, close }: { part: LogPart; close: () => void }) {
+  return (
+    <Modal close={close} wide>
+      <Details card={cards[part.id!]} face={{ uid: '', face: part.face }} />
+    </Modal>
+  )
+}
+
+const Entries = memo(function Entries({
+  groups,
+  preview,
+  inspect,
+  compact,
+  showTurn,
+}: {
+  groups: Group[]
+  preview: (part?: LogPart) => void
+  inspect: (part: LogPart) => void
+  compact?: boolean
+  showTurn?: (turn: number) => void
+}) {
+  return groups.map(({ turn, side, entries }, group) => (
+    <section className="eventGroup" key={group}>
+      {turn !== undefined && (
+        <h3 className={'eventTurn ' + (side || '')}>
+          {side && <Icon name={side} />}
+          {turn ? 'Turn ' + turn + ' · ' + side : 'Opening hands'}
+          {showTurn && turn > 0 && (
+            <button className="bare" onClick={() => showTurn(turn)} aria-label={'Show all of turn ' + turn}>
+              Full turn ↗
+            </button>
+          )}
+        </h3>
+      )}
+      <ol>
+        {entries.map(({ event, count }, i) => (
+          <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} key={i}>
+            {event.parts.map((p, j) => {
+              if (p.kind === 'card' && p.id)
+                return (
+                  <button
+                    key={j}
+                    className="eventCard"
+                    aria-haspopup="dialog"
+                    aria-label={'Inspect ' + p.text}
+                    onPointerEnter={(e) => {
+                      if (e.pointerType === 'mouse') preview(p)
+                    }}
+                    onFocus={(e) => {
+                      if (e.currentTarget.matches(':focus-visible')) preview(p)
+                    }}
+                    onPointerLeave={compact ? () => preview() : undefined}
+                    onBlur={compact ? () => preview() : undefined}
+                    onClick={() => inspect(p)}
+                  >
+                    {p.text}
+                  </button>
+                )
+              return p.kind === 'text' ? (
+                text(p.text)
+              ) : (
+                <span key={j} data-type={p.kind}>
+                  {text(p.text)}
+                </span>
+              )
+            })}
+            {count > 1 && (
+              <span className="eventRepeat" aria-label={count + ' times'}>
+                ×{count}
+              </span>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  ))
+})
+
+export function RecentLog({ view, open }: { view: View; open: () => void }) {
+  const [hover, preview] = useState<LogPart>()
+  const [detail, inspect] = useState<LogPart>()
+  const groups = useMemo(() => groupsOf(view.log.slice(-12), true), [view.log])
+  useLayoutEffect(() => {
+    preview(undefined)
+  }, [groups])
+  return (
+    <section className="tape">
+      <button className="bare logLink" onClick={open} aria-haspopup="dialog">
+        <Icon name="log" /> Match log <span aria-hidden="true">↗</span>
+      </button>
+      <div className="recentStream">
+        <div>
+          <Entries groups={groups} preview={preview} inspect={inspect} compact />
+        </div>
+        {!groups.length && <p>Waiting for opening hands.</p>}
+      </div>
+      {hover && !detail && <img className="eventHover" src={art(hover)} alt="" />}
+      {detail && <Inspect part={detail} close={() => inspect(undefined)} />}
+    </section>
+  )
+}
+
+export type LogReplay = { views: View[]; index: number }
+
+// History is loaded only when opened. During play use the seat's event count
+// to append new messages without fetching the entire match on each action.
+function useEvents({ brief, view }: Snapshot, replay?: LogReplay) {
+  const { id: match, branch, revision } = brief
+  const [history, save] = useState<{ lines: string[]; revision: number }>()
+  const [failed, fail] = useState(false)
+  const [retry, again] = useState(0)
+  const tape = useMemo(
+    () => replay && collectLog(replay.views.slice(0, replay.index + 1)),
+    [replay?.views, replay?.index],
+  )
+  useEffect(() => {
+    if (tape || history?.revision === revision) return
+    fail(false)
+    if (history && view.logCount !== undefined) {
+      const added = view.logCount - history.lines.length
+      if (added >= 0 && added <= view.log.length) {
+        save({ revision, lines: added ? history.lines.concat(view.log.slice(-added)) : history.lines })
+        return
+      }
+    }
+    let live = true
+    rpc<string[]>('log', { match, branch, revision })
+      .then((lines) => {
+        if (live) save({ revision, lines })
+      })
+      .catch(() => {
+        if (live) fail(true)
+      })
+    return () => {
+      live = false
+    }
+  }, [match, branch, revision, tape, retry])
+  const full = tape ?? (failed ? undefined : history?.lines)
+  return { lines: full ?? view.log, partial: !full, failed, retry: () => again((n) => n + 1) }
+}
+
+export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: LogReplay; close: () => void }) {
+  const { lines, partial, failed, retry } = useEvents(snap, replay)
+  const [turn, select] = useState('')
+  const [query, search] = useState('')
+  const [only, highlight] = useState(false)
+  const [hover, preview] = useState<LogPart>()
+  const [detail, inspect] = useState<LogPart>()
+  const [away, setAway] = useState(false)
+  const stream = useRef<HTMLDivElement>(null)
+  const groups = useMemo(() => groupsOf(lines, partial), [lines, partial])
+  const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
+  const term = fold(query.trim())
+  const filtered = useMemo(() => {
+    const result = turn ? groups.filter((g) => g.turn === +turn) : groups
+    if (!term && !only) return result
+    return result
+      .map((g) => ({
+        ...g,
+        entries: g.entries.filter(
+          ({ event }) =>
+            (!only || highlights.has(event.kind)) &&
+            (!term || fold(text(event.parts.map((p) => p.text).join(''))).includes(term)),
+        ),
+      }))
+      .filter((g) => g.entries.length)
+  }, [groups, turn, term, only])
+  const latest = useMemo(() => {
+    for (let i = filtered.length - 1; i >= 0; --i) {
+      const { entries } = filtered[i]
+      for (let j = entries.length - 1; j >= 0; --j) {
+        const card = entries[j].event.parts.findLast((part) => part.id)
+        if (card) return card
+      }
+    }
+  }, [filtered])
+  const showing = hover || latest
+  const showTurn = useCallback((n: number) => {
+    select(String(n))
+    search('')
+    highlight(false)
+  }, [])
+  const reset = () => {
+    search('')
+    select('')
+    highlight(false)
+  }
+  const bottom = () => {
+    const el = stream.current!
+    el.scrollTop = el.scrollHeight
+    preview(undefined)
+  }
+  // Native dialogs get their first layout after Modal calls showModal.
+  useEffect(bottom, [])
+  useLayoutEffect(() => {
+    preview(undefined)
+    if (turn) stream.current!.scrollTop = 0
+    else bottom()
+  }, [turn, term, only, partial])
+  useLayoutEffect(() => {
+    if (!turn && !away) bottom()
+  }, [lines])
+  return (
+    <Modal close={close} wide>
+      <section className="matchEvents">
+        <h2>Match log</h2>
+        <div className="eventFilters">
+          <input
+            type="search"
+            placeholder="Find a card or event"
+            aria-label="Search match log"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <select aria-label="Filter by turn" value={turn} onChange={(e) => select(e.target.value)}>
+            <option value="">All turns</option>
+            {turns.map((n) => (
+              <option key={n} value={n}>
+                {n ? 'Turn ' + n : 'Setup'}
+              </option>
+            ))}
+          </select>
+          <button
+            aria-pressed={only}
+            onClick={() => highlight(!only)}
+            title="Show scores, damage, tags and results"
+          >
+            ◆ Highlights
+          </button>
+        </div>
+        {partial && (
+          <div className="eventStatus" role="status">
+            {failed ? (
+              <>
+                Recent events only. <button onClick={retry}>Retry</button>
+              </>
+            ) : (
+              'Loading earlier turns…'
+            )}
+          </div>
+        )}
+        <div className="eventBody">
+          <div className="eventPane">
+            <div
+              className="eventStream"
+              ref={stream}
+              tabIndex={0}
+              role="region"
+              aria-label="Match events in play order"
+              onScroll={({ currentTarget: el }) =>
+                setAway(el.scrollHeight - el.scrollTop - el.clientHeight > 48)
+              }
+            >
+              <Entries
+                groups={filtered}
+                preview={preview}
+                inspect={inspect}
+                showTurn={term || only ? showTurn : undefined}
+              />
+              {!filtered.length && (
+                <div className="eventEmpty">
+                  {term || only || turn ? (
+                    <>
+                      No matching events. <button onClick={reset}>Clear filters</button>
+                    </>
+                  ) : (
+                    'Waiting for opening hands.'
+                  )}
+                </div>
+              )}
+            </div>
+            {away && !turn && (
+              <button className="latestEvent" onClick={bottom}>
+                Latest ↓
+              </button>
+            )}
+          </div>
+          {showing && (
+            <aside className="eventPreview">
+              <button
+                className="bare"
+                onClick={() => inspect(showing)}
+                aria-label={'Read ' + showing.text}
+                aria-haspopup="dialog"
+              >
+                <img src={art(showing)} alt={showing.text} />
+                <span>{hover ? 'Card preview' : 'Latest card'} · Inspect ↗</span>
+              </button>
+            </aside>
+          )}
+        </div>
+        {detail && <Inspect part={detail} close={() => inspect(undefined)} />}
+      </section>
+    </Modal>
+  )
+}

@@ -1,0 +1,1 @@
+Work on the game in `game/`. Keep the project documentation current, run the relevant checks, and commit completed changes locally. Only add tests for meaningful business logic. Leave saves, secrets and generated builds out of Git. Do not push, force-push or amend commits unless asked.

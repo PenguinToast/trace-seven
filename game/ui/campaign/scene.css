@@ -1,0 +1,219 @@
+.story {
+  --reading-width: min(920px, 100%);
+  --reading-inset: 34px;
+  min-height: calc(100dvh - var(--nav));
+  display: flex;
+  flex-direction: column;
+  padding: 3vh 5% 6vh;
+}
+.story header {
+  margin-bottom: 3vh;
+}
+.campPage {
+  background: #071526;
+}
+.storyArt {
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  container-type: size;
+  overflow: hidden;
+  pointer-events: none;
+  --x: 50%;
+  --y: 50%;
+}
+/* Keep the image, actors and weather on the same plane at every crop. */
+.celFrame {
+  position: absolute;
+  width: max(100cqw, calc(100cqh * 1672 / 940));
+  aspect-ratio: 1672 / 940;
+  left: var(--x);
+  top: var(--y);
+  translate: calc(0% - var(--x)) calc(0% - var(--y));
+}
+.celFrame > img,
+.celFrame > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.campPage .rain,
+.still .celFrame > :not(img) {
+  display: none;
+}
+.frozen .celFrame * {
+  animation-play-state: paused !important;
+}
+.storyArt:after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#050c17de, transparent var(--clear, 35%), transparent 60%, #071526);
+}
+@media (min-width: 851px) {
+  /* Bring the subjects above the dialogue, even when the window is short. */
+  .scene0,
+  .scene1,
+  .scene4 {
+    bottom: 20dvh;
+    --y: 60%;
+  }
+  .scene4 {
+    --x: 60%;
+    --y: 40%;
+  }
+  .scene3,
+  .scene5,
+  .scene6,
+  .scene7,
+  .scene8,
+  .scene9,
+  .scene10,
+  .scene11,
+  .scene12,
+  .scene13 {
+    --clear: 33%;
+    bottom: 19dvh;
+  }
+  .scene3 {
+    --y: 27%;
+  }
+  .scene6 {
+    --y: 40%;
+  }
+  .scene7 {
+    --y: 65%;
+  }
+  .scene11 {
+    --y: 29%;
+  }
+}
+@media (min-width: 851px) and (min-aspect-ratio: 19/10) {
+  .scene5 {
+    --y: 64%;
+  }
+}
+@media (min-width: 851px) and (min-aspect-ratio: 2/1) {
+  .scene0,
+  .scene1,
+  .scene4,
+  .scene9,
+  .scene10,
+  .scene11,
+  .scene12,
+  .scene13 {
+    --y: 36%;
+  }
+}
+.dialogue {
+  width: var(--reading-width);
+  margin: auto auto 0;
+  position: relative;
+  padding: 22px var(--reading-inset);
+  border-top-color: var(--voice);
+  transition: border-color 0.15s;
+  clip-path: var(--clip);
+}
+.scene-context {
+  margin: auto auto 0;
+  width: var(--reading-width);
+  padding: 12px var(--reading-inset);
+  background: #061524eb;
+  color: #c0d1dc;
+  line-height: 1.38;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+}
+.scene-context b {
+  color: var(--voice, var(--c));
+  font: 1.08em cond;
+  margin-right: 0.35em;
+}
+.scene-context + .dialogue {
+  margin-top: 0;
+}
+.journal-pages {
+  display: grid;
+  grid-template-columns: repeat(10, 1fr);
+  gap: 4px;
+  margin: 1.5rem 0;
+}
+.journal-pages button {
+  padding-inline: 0;
+}
+.journal-pages button.primary {
+  padding: 7px 0;
+}
+.journal-recap {
+  border-left: 2px solid var(--c);
+  background: #061421ad;
+  margin: 1.2rem 0;
+  padding: 1rem;
+}
+.journal-recap p {
+  margin: 0.4em 0 0;
+}
+.match-recap,
+.journal-cast {
+  margin-bottom: 1rem;
+}
+.journal-cast > div {
+  display: flex;
+  gap: 14px;
+  margin-top: 1em;
+}
+.journal-cast .portrait {
+  width: 44px;
+  height: 44px;
+}
+.journal-cast h3 {
+  color: var(--voice);
+  font-size: 1.2rem;
+}
+.journal-cast p {
+  margin: 0.25em 0;
+  line-height: 1.4;
+}
+.chapter-label {
+  display: block;
+  padding-right: 42px;
+  text-wrap: balance;
+}
+.match-recap summary,
+.journal-cast summary {
+  cursor: pointer;
+  color: var(--c);
+  padding: 6px 0;
+}
+.dialogue p {
+  font-size: 1.3rem;
+  color: #fff;
+  min-height: 4.5em;
+  animation: storyline 0.16s ease-out;
+  margin: 0.55em 0 0.8em;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.dialogue small {
+  font-size: 0.9rem;
+}
+.dialogue .primary {
+  margin-left: auto;
+}
+.story .panel {
+  margin: auto;
+}
+.choice {
+  margin: 18px 0;
+}
+.choice button:first-child {
+  display: grid;
+  text-align: left;
+  width: 100%;
+  justify-content: start;
+  padding: 18px;
+}
+.choice strong {
+  color: var(--c);
+  font-size: 1.5rem;
+}

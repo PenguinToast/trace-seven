@@ -1,0 +1,47 @@
+{
+  "overall": {
+    "games": 1296,
+    "seen": 9514,
+    "hits": 3973,
+    "mean": 0.41497,
+    "constant": 0.24659,
+    "baseline": 0.14266,
+    "trained": 0.08878
+  },
+  "blackout": {
+    "games": 324,
+    "seen": 2318,
+    "hits": 1329,
+    "mean": 0.51808,
+    "constant": 0.25415,
+    "baseline": 0.12801,
+    "trained": 0.07047
+  },
+  "doubleblind": {
+    "games": 324,
+    "seen": 2372,
+    "hits": 958,
+    "mean": 0.47788,
+    "constant": 0.24592,
+    "baseline": 0.28469,
+    "trained": 0.17808
+  },
+  "nrdb92328": {
+    "games": 324,
+    "seen": 1680,
+    "hits": 739,
+    "mean": 0.37712,
+    "constant": 0.24767,
+    "baseline": 0.10495,
+    "trained": 0.08428
+  },
+  "nrdb99046": {
+    "games": 324,
+    "seen": 3144,
+    "hits": 947,
+    "mean": 0.31171,
+    "constant": 0.24093,
+    "baseline": 0.06646,
+    "trained": 0.03731
+  }
+}

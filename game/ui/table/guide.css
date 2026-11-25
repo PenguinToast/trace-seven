@@ -1,0 +1,94 @@
+.table.guided {
+  --guide: #ffe194;
+}
+.guided .guideHint {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+  color: var(--guide);
+  font: 1.13rem/1.17 cond;
+}
+.guideHint span {
+  font-size: 0.7em;
+}
+.guided .cardWrap:has(> [data-guide]) {
+  z-index: 7;
+}
+.guided .face:is(.lit, .encounter):not([data-guide]) {
+  box-shadow: 0 0 0 2px var(--c), 0 0 12px color-mix(in srgb, var(--c) 48%, transparent);
+}
+.guided .hand .face[data-guide] {
+  transform: translateY(-11px);
+  scale: 1;
+}
+.guided .task button[data-guide] {
+  position: relative;
+  clip-path: none;
+  border-radius: 4px;
+}
+/* Outline the whole server, including its contents, for a run or install.
+   For rez, advance, etc. outline only the relevant card. */
+.table.guided :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide])) {
+  box-shadow: 0 0 0 2px #111c23, 0 0 0 4px var(--guide), 0 0 14px #ffc96980;
+}
+.guided :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide]))::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: 0 0 0 3px #fff, 0 0 26px 6px #ffd17b;
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .guided :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide]))::after {
+    animation: guideGlow 1.4s ease-out 3;
+  }
+}
+@keyframes guideGlow {
+  20% { opacity: 0.85; }
+}
+.guided .task .commands:empty {
+  display: none;
+}
+.guided .commands button:disabled:not([data-guide]) {
+  color: var(--dim);
+  opacity: 0.65;
+  background: #10202c;
+  border: 1px solid var(--line);
+}
+.guided .task:has(.lessonText) .commands {
+  gap: 9px;
+}
+@media (max-width: 850px) {
+  .guided .hand .face[data-guide] {
+    transform: translateY(-7px);
+  }
+  .guided .task:has(.lessonText) .commands {
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+    position: static;
+    padding: 5px;
+    margin: 0 -5px;
+    background: #0b1b28;
+  }
+  .guided .commands button {
+    padding: 6px;
+    justify-content: center;
+    text-align: center;
+  }
+  .guided .commands button.primary {
+    font-size: 1rem;
+  }
+  .guided .guideHint {
+    font-size: 1.06rem;
+  }
+  .guided .desk:has(.lessonText) {
+    max-height: 55dvh;
+  }
+  .guided .task:has(.lessonText) {
+    max-height: 48dvh;
+  }
+  .guided .commands:has(> :nth-child(3)) > button:disabled:not([data-guide]) {
+    display: none;
+  }
+}

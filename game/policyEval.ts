@@ -1,0 +1,103 @@
+// BASELINE=bench/previous.ts node --experimental-strip-types policyEval.ts 60 release
+// Modes list Corp first, Runner second. b = baseline, n = current policy.
+// "wins" counts Corp wins. Subtract from "samples" for Runner wins.
+// Compare against a saved policy module through identical engine rules, decks
+// and shuffles. Each policy receives only the deciding seat's private view.
+import { resolve } from 'node:path'
+import { Match } from './engine.ts'
+import { decks, type Deck } from './catalog.ts'
+import extras from './data/challengers.json' with { type: 'json' }
+import { choose, type Memory, type Difficulty } from './ai.ts'
+import type { Side } from './types.ts'
+
+const reference = process.env.BASELINE
+  ? ((await import(resolve(process.env.BASELINE))).choose as typeof choose)
+  : choose
+const levels = (process.env.LEVEL ?? 'easy medium hard').split(' ') as Difficulty[]
+const modes = (process.env.MODES ?? (reference === choose ? 'nn' : 'bb nb bn nn')).split(' ')
+const samples = Number(process.argv[2] ?? 6),
+  prefix = process.argv[3] ?? 'holdout'
+if (!Number.isSafeInteger(samples) || samples < 1) throw Error('expected positive samples per pairing')
+const library: Record<string, Deck> = { ...decks, ...(extras as Record<string, Deck>) }
+const pairs = [
+  ['starter-corp', 'starter-runner'],
+  ['boosted-corp', 'boosted-runner'],
+  ...['mirror', 'built', 'switchyard'].flatMap((c) =>
+    ['docklands', 'conduit', 'nightshift'].map((r) => [c, r]),
+  ),
+]
+for (const level of levels)
+  for (const mode of modes) {
+    for (const [c, r] of pairs) {
+      if (process.env.CORP && process.env.CORP !== c) continue
+      if (process.env.RUNNER && process.env.RUNNER !== r) continue
+      const agent = {
+        corp: mode[0] === 'n' ? choose : reference,
+        runner: mode[1] === 'n' ? choose : reference,
+      }
+      let wins = 0,
+        turns = 0,
+        exposed = 0,
+        naked = 0,
+        undefended = 0,
+        remoteSteals = 0,
+        steps = 0,
+        ms = 0
+      for (let i = 0; i < samples; i++) {
+        const seed = [prefix, c, r, i].join('-')
+        const m = new Match(seed, library[c], library[r])
+        const mem: Record<Side, Memory> = { corp: {}, runner: {} }
+        let decisions = 0,
+          prev: Side = 'corp'
+        while (!m.winner) {
+          if (++decisions > 1600) throw Error('Possible stall ' + seed + ' ' + mode)
+          let v = m.project(prev)
+          if (v.decision !== prev) v = m.project((prev = v.decision))
+          const t = performance.now(),
+            key = agent[prev](v, level, mem[prev])
+          ms += performance.now() - t
+          const a = v.actions.find((a) => a.key === key)!
+          if (a.label.startsWith('Steal') && v.run?.server.startsWith('remote')) remoteSteals++
+          if (seed === process.env.TRACE)
+            console.error(v.turn, prev, v[prev].clicks, v[prev].credits, v.phase, a.label)
+          m.apply(prev, key)
+          if (v.active === 'corp' && m.active === 'runner') {
+            turns++
+            const pending = m.servers.filter((s) => s.root.some((t) => t.card.type === 'agenda'))
+            if (pending.length) exposed++
+            if (pending.some((s) => !s.ice.length)) naked++
+            // Count a turn as undefended if any agenda has no rezzed or
+            // affordable ice or Manegarm. Printed costs suffice for these decks.
+            if (
+              pending.some(
+                (s) =>
+                  ![...s.ice, ...s.root.filter((q) => q.id === 'manegarm_skunkworks')].some(
+                    (t) => t.rezzed || (t.card.cost ?? 0) <= m.corp.credits,
+                  ),
+              )
+            )
+              undefended++
+          }
+        }
+        wins += +(m.winner === 'corp')
+        steps += decisions
+      }
+      console.log(
+        JSON.stringify({
+          level,
+          mode,
+          c,
+          r,
+          samples,
+          wins,
+          turns,
+          exposed,
+          naked,
+          undefended,
+          remoteSteals,
+          steps,
+          ms,
+        }),
+      )
+    }
+  }

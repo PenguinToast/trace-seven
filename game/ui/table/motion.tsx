@@ -1,0 +1,167 @@
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import type { View, Action } from '../../types.ts'
+import { sides, type Snapshot } from '../../protocol.ts'
+import { cards } from '../../catalog.ts'
+import { title } from '../shared.tsx'
+import { cue } from '../client.ts'
+import { capitalize, faceArt } from './presentation.ts'
+
+// A click and its resulting frame arrive separately. Preserve the originating
+// card rectangle across both steps so installs can fly from their actual seat.
+export function useTableMotion(snap: Snapshot, review: boolean) {
+  const { view: v, brief: b } = snap
+  const our = v[v.side]
+  const flight = useRef<{ uid: string; id: string; box: DOMRect } | undefined>(undefined)
+  const prev = useRef<View>(v),
+    positions = useRef(new Map<string, DOMRect>())
+  const finished = useRef(!!b.winner)
+  const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
+  function rememberPlay(a?: Action) {
+    if (a?.kind === 'play' && a.card && a.id && positions.current.has(a.card)) {
+      flight.current = { uid: a.card, id: a.id, box: positions.current.get(a.card)! }
+    } else if (v.phase === 'action') flight.current = undefined
+  }
+
+  useLayoutEffect(() => {
+    const p = prev.current
+    if (p !== v) {
+      if (v.run?.ice !== p.run?.ice || v.run?.server !== p.run?.server)
+        document
+          .querySelector('.encounter,.site.invasion')
+          ?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+      if (!review && !finished.current)
+        cue(
+          v.winner
+            ? 'win'
+            : sides.some((s) => p[s].points !== v[s].points)
+            ? 'score'
+            : !p.run && v.run
+            ? 'run'
+            : v.focus?.id !== p.focus?.id && v.focus?.id
+            ? 'reveal'
+            : 'play',
+        )
+      if (!review && !v.winner && !document.documentElement.classList.contains('still')) {
+        const scored = sides.find((s) => v[s].points > p[s].points)
+        if (scored)
+          setFlash({
+            key: b.revision,
+            id: v[scored].scored.at(-1)?.id,
+            caption: capitalize(scored) + ' · +' + (v[scored].points - p[scored].points) + ' AP',
+          })
+        else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
+          const ice = v.servers.flatMap((s) => s.ice).find((q) => q.uid === v.run?.ice)
+          if (ice?.id) setFlash({ key: b.revision, id: ice.id, caption: 'Encounter · ' + title(ice) })
+        } else {
+          const played = sides
+            .flatMap((s) => v[s].discard.filter((f) => f.id && !p[s].discard.some((a) => a.uid === f.uid)))
+            .at(-1)
+          const pending = flight.current
+          if (
+            pending &&
+            !our.hand.some((f) => f.uid === pending.uid) &&
+            ['event', 'operation'].includes(cards[pending.id].type)
+          ) {
+            setFlash({ key: b.revision, id: pending.id, caption: cards[pending.id].title, from: pending.box })
+            flight.current = undefined
+          } else if (played?.id) setFlash({ key: b.revision, id: played.id, caption: title(played) })
+          else if (!v.run && p.run) setFlash({ key: b.revision, caption: 'Run ends' })
+          else if (v.active !== p.active)
+            setFlash({ key: b.revision, caption: capitalize(v.active) + ' turn' })
+        }
+      }
+      prev.current = v
+      finished.current = !!b.winner
+    }
+    if (document.documentElement.classList.contains('still')) {
+      positions.current.clear()
+      flight.current = undefined
+      return
+    }
+    // Finish measuring the board before any new animation invalidates layout.
+    const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
+    const m = new Map(elements.map((el) => [el.dataset.uid!, el.getBoundingClientRect()] as const))
+    const pending = flight.current
+    const installed =
+      pending && !our.hand.some((f) => f.uid === pending.uid)
+        ? [...v.rig, ...v.servers.flatMap((s) => [...s.ice, ...s.root])].find(
+            (f) => f.id === pending.id && (!positions.current.has(f.uid) || f.uid === pending.uid),
+          )
+        : undefined
+    for (const el of elements) {
+      const key = el.dataset.uid!,
+        now = m.get(key)!,
+        old = positions.current.get(key)
+      if (pending && installed?.uid === key) {
+        flight.current = undefined
+        const tile = document.createElement('img')
+        tile.src = faceArt(installed)!
+        tile.className = 'flyingCard'
+        tile.setAttribute('aria-hidden', 'true')
+        const ice = el.closest('.icebank')
+        const width = ice ? now.height : now.width
+        tile.style.width = width + 'px'
+        document.querySelector('.table')!.append(tile)
+        const at = (r: DOMRect) =>
+          'translate(' +
+          (r.left + r.width / 2) +
+          'px, ' +
+          (r.top + r.height / 2) +
+          'px) translate(-50%, -50%) '
+        const fly = tile.animate(
+          [
+            { transform: at(pending.box) + 'scale(' + pending.box.width / width + ') rotate(-4deg)' },
+            { transform: at(now) + 'rotate(' + (ice ? 90 : 0) + 'deg)' },
+          ],
+          { duration: 380, easing: 'cubic-bezier(.23,.67,.25,1)' },
+        )
+        fly.onfinish = fly.oncancel = () => tile.remove()
+        el.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], 380)
+        continue
+      }
+      if (old && Math.hypot(old.x - now.x, old.y - now.y) > 65)
+        el.animate(
+          [
+            { translate: old.x - now.x + 'px ' + (old.y - now.y) + 'px', scale: 1.1 },
+            { translate: '0 0', scale: 1 },
+          ],
+          { duration: 410, easing: 'cubic-bezier(.16,.7,.21,1)' },
+        )
+      if (!old)
+        el.animate(
+          [
+            { opacity: 0, translate: el.closest('.hand') ? '60px 45px' : '0 -24px' },
+            { opacity: 1, translate: '0' },
+          ],
+          { duration: 325, easing: 'ease-out' },
+        )
+    }
+    positions.current = m
+  }, [v])
+
+  return { rememberPlay, flash, clearFlash: () => setFlash(undefined) }
+}
+
+export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotion> }) {
+  const { flash, clearFlash } = motion
+  if (!flash) return null
+  return (
+    <div
+      className="flash"
+      key={flash.key}
+      aria-hidden="true"
+      style={
+        flash.from
+          ? ({
+              '--startX': flash.from.x + flash.from.width / 2 - innerWidth * 0.49 + 'px',
+              '--startY': flash.from.y + flash.from.height / 2 - innerHeight * 0.46 + 'px',
+            } as CSSProperties)
+          : undefined
+      }
+      onAnimationEnd={clearFlash}
+    >
+      {flash.id && <img src={cards[flash.id].art} alt="" />}
+      <strong>{flash.caption}</strong>
+    </div>
+  )
+}

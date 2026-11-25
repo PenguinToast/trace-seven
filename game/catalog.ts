@@ -1,0 +1,144 @@
+import cardData from './data/cards.json' with { type: 'json' }
+import deckData from './data/decks.json' with { type: 'json' }
+import type { Side } from './types.ts'
+
+export type Card = {
+  id: string
+  code: string
+  title: string
+  text: string
+  art: string
+  faces: { title: string; text: string; art: string }[]
+  designer: string
+  artist: string
+  type: string
+  side: Side
+  subtypes: string[]
+  set: string
+  faction: string
+  formats: string[]
+  cost: number | null
+  strength: number | null
+  link: number
+  memory: number | null
+  trash: number | null
+  advancement: number | null
+  points: number | null
+  unique: boolean
+  copies: number
+  minSize: number
+  limit: number | null
+  influence: number | null
+}
+export type Deck = {
+  name: string
+  identity: string
+  side: Side
+  cards: Record<string, number>
+  format: string
+  plan?: string
+}
+
+export const cards: Record<string, Card> = Object.create(null)
+for (const card of cardData) cards[card.id] = card as Card
+export const decks: Record<string, Deck> = Object.assign(Object.create(null), deckData)
+export const formats: Record<string, string> = {
+  starter: 'First game',
+  boosted: 'Boosted starter',
+  system_gateway: 'System Gateway',
+  core: 'Core Sets',
+  startup: 'Startup',
+  standard: 'Standard',
+  open: 'Open NSG',
+}
+export const fixedList = (format: string) => format === 'starter' || format === 'boosted'
+const ampere = 'ampere_cybernetics_for_anyone'
+const nova = 'nova_initiumia_catalyst_impetus'
+
+export function deckStats(deck: Deck) {
+  const id = cards[deck.identity]
+  let size = 0,
+    influence = 0,
+    points = 0
+  for (const [key, n] of Object.entries(deck.cards)) {
+    const card = cards[key]
+    if (!card || !Number.isSafeInteger(n) || n < 1) continue
+    size += n
+    points += (card.points ?? 0) * n
+    if (card.faction !== id?.faction) influence += n * (card.influence ?? 0)
+  }
+  const minimum = id?.minSize ?? 40
+  // A constructed Corp needs 18–19 at 40–44, then two more per five cards (CR 1.4.6).
+  const required =
+    deck.side === 'runner'
+      ? 0
+      : fixedList(deck.format)
+      ? deck.format === 'starter'
+        ? 14
+        : 18
+      : 2 * Math.floor(Math.max(size, minimum, 40) / 5) + 2
+  return { size, influence, points, minimum, limit: id?.limit ?? null, required }
+}
+
+export function validate(deck: Deck): string[] {
+  if (!deck || typeof deck.name !== 'string' || !deck.name.trim() || deck.name.length > 120)
+    return ['Give the deck a name of 1 to 120 characters.']
+  if (typeof deck.format !== 'string' || !Object.hasOwn(formats, deck.format))
+    return ['Choose a known format.']
+  if (deck.side !== 'runner' && deck.side !== 'corp') return ['Choose Runner or Corp.']
+  if (
+    typeof deck.identity !== 'string' ||
+    cards[deck.identity]?.type !== 'identity' ||
+    cards[deck.identity].side !== deck.side
+  )
+    return ['Choose an identity for your side.']
+  if (!deck.cards || typeof deck.cards !== 'object' || Array.isArray(deck.cards))
+    return ['Submit a list of card quantities.']
+
+  const { format, side } = deck
+  const id = cards[deck.identity]
+  const entries = Object.entries(deck.cards)
+  if (fixedList(format)) {
+    const template = decks[format + '-' + side]
+    return template.identity === id.id &&
+      entries.length === Object.keys(template.cards).length &&
+      entries.every(([k, n]) => Object.hasOwn(template.cards, k) && template.cards[k] === n)
+      ? []
+      : [
+          'Starter games require the exact NSG list. To customize it, choose System Gateway and a faction identity.',
+        ]
+  }
+
+  const errors: string[] = []
+  if (!id.formats.includes(format)) errors.push(`${id.title} is ineligible for ${formats[format]}.`)
+  let big = 0
+  const factionAgendas = new Map<string, number>()
+  for (const [key, n] of entries) {
+    const c = cards[key]
+    if (!c) {
+      errors.push(`Unknown card ${key}.`)
+      continue
+    }
+    if (c.type === 'identity' || c.side !== side) errors.push(`Remove ${c.title} from your ${side} deck.`)
+    if (!c.formats.includes(format)) errors.push(`${c.title} is ineligible for ${formats[format]}.`)
+    const cap = id.id === ampere || id.id === nova ? 1 : c.copies
+    if (!Number.isSafeInteger(n) || n < 1 || n > cap)
+      errors.push(`${c.title} requires a whole quantity of 1 to ${cap}, or remove it.`)
+    if ((c.points ?? 0) >= 3) big += n
+    if (c.faction !== id.faction && c.influence === null) {
+      if (id.id !== ampere || c.type !== 'agenda') errors.push(`${c.title} is faction-only.`)
+      else factionAgendas.set(c.faction, (factionAgendas.get(c.faction) ?? 0) + 1)
+    }
+  }
+  for (const [faction, count] of factionAgendas)
+    if (count > 2) errors.push(`Ampère allows only two different ${faction.replaceAll('_', ' ')} agendas.`)
+  if (format === 'startup' && big > 4)
+    errors.push('Startup allows at most four agendas worth 3 or more points.')
+  const { size, minimum, limit, influence, required, points } = deckStats(deck)
+  if (size < minimum) errors.push(`Add ${minimum - size} more cards to reach ${minimum}.`)
+  if (limit !== null && influence > limit)
+    errors.push(`Cut ${influence - limit} influence to stay within ${limit}.`)
+  if (side === 'corp' && (points < required || points > required + 1))
+    errors.push(`Include ${required} or ${required + 1} agenda points. You have ${points}.`)
+  return errors
+}

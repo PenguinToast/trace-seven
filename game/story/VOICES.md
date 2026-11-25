@@ -1,0 +1,34 @@
+# Second Shift voices
+
+The campaign uses the quiet [GPT-Realtime-2.1](https://developers.openai.com/api/docs/models/gpt-realtime-2.1) cast. All speech is AI-generated. The game plays local 24 kHz, mono, 128 kbps MP3s from `public/voice`. Players need no API key or internet connection. The first 14 cues use the [audition performances](../design/second-shift-realtime-quiet.mp3). Auto uses the pauses from that mix and stops at the end of each scene.
+
+Sage narrates in a dry, conversational register. Cedar plays Beto. Iara, Luz and Célia share Marin because the resemblance of their voices matters to the story. Individual directions vary how they pace a sentence, where they hesitate and what they let the listener hear. Calls and archived recordings use a narrower frequency range. The narrator sits slightly below the dialogue in the mix.
+
+## Check coverage
+
+From the game directory, run this command.
+
+```sh
+node --experimental-strip-types story/voiceScript.ts --check
+```
+
+The export walks all chapters, choices, match outcomes and flatline variants. It checks key collisions and missing or empty files. Without `--check` it prints the cue list as JSON. The hash depends on the speaker, text and channel. Identical cues share one clip. The `r1-` prefix separates this edition from the older Kokoro clips, which remain available to older clients. The legacy generator [voices.py](voices.py) writes only `a1-` clips.
+
+## Record a script change
+
+Recording new audio sends the selected text and acting directions to OpenAI's public Realtime API and incurs charges. Get approval for the script and budget and check current rates first. Use Node 22.13+, Python with `websockets>=15` and `numpy`, and FFmpeg with libmp3lame. Supply `OPENAI_API_KEY` to the recorder only. Keep the work directory private and outside the served game.
+
+1. Export the script. For each new character cue, add a direction keyed by its eight-digit hexadecimal hash to [chapters 1–5](direction-1.json) or [chapters 6–10](direction-2.json). The narrator has a common direction in [recordRealtime.py](recordRealtime.py).
+2. Set `work` to a persistent working directory and `budget` to the approved cumulative USD limit. Use the same directory and limit for retries and retakes.
+3. Record, master and check the assets.
+
+```sh
+umask 077
+python story/recordRealtime.py "$work" --budget "$budget"
+python story/masterRealtime.py "$work"
+node --experimental-strip-types story/voiceScript.ts --check
+```
+
+Existing takes are skipped. Use `--retake HASH` on the recorder for a replacement and optionally `--clarity` to slow the delivery. Generation is nondeterministic. Preserve the originals before a retake. The working directory contains PCM and a usage ledger with returned transcripts. Each request reserves a conservative allowance and settles at the undiscounted token rates in the recorder. Unsettled reservations count against the limit. This is a local safeguard using estimated prices. It cannot determine the actual account bill.
+
+[masterRealtime.py](masterRealtime.py) works offline and re-encodes new or changed PCM. Compare recordings with the script by ear before release, particularly names and short lines. A matching provider transcript alone cannot guarantee clear speech. Allow for the one-day audio cache when replacing takes with the same hash.

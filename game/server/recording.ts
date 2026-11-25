@@ -1,0 +1,113 @@
+import { isDeepStrictEqual } from 'node:util'
+import { deflateSync, inflateSync } from 'node:zlib'
+import { Match as Game } from '../engine.ts'
+import type { ReplayInput } from '../engine/replay.ts'
+import { scenarioFor } from '../story/index.ts'
+import type { Side, Frame } from '../types.ts'
+import { version } from '../version.ts'
+import type { Match } from './model.ts'
+import { check, Invalid } from './validation.ts'
+
+export type Step = { rev: number; parent: number; side: Side; key: string; frame: Uint8Array }
+export type Move = { key: string; input: ReplayInput }
+type Recording = { frame: Frame; menu?: string[] }
+
+// Keep engine metadata outside the three seat views. The small move, stored
+// in steps.key, lets a restart under the same rules skip inflating older frames.
+export function encode(frame: Frame, menu: string[]) {
+  return deflateSync(JSON.stringify({ frame, menu }), { level: 1 })
+}
+export function decode(s: Step): Recording {
+  const value = JSON.parse(inflateSync(s.frame).toString())
+  return 'frame' in value ? value : { frame: value }
+}
+export function moveFrom(key: string): { key: string; input?: ReplayInput } {
+  check(typeof key === 'string', 'Missing saved decision')
+  if (!key.startsWith('{')) return { key }
+  const move = JSON.parse(key)
+  check(typeof move.key === 'string' && move.input, 'Invalid saved decision')
+  return move
+}
+
+export function deal(m: Match) {
+  return new Game(m.seed, m.seats.corp.deck!, m.seats.runner.deck!, scenarioFor(m))
+}
+
+// Keep the hidden hands, deck order, run position, card state, mission,
+// decision owner and timing. A different menu order, wording or log entry
+// doesn't change these. Normalize optional fields as in the stored JSON.
+const display = new Set(['actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
+function board(frame: Frame) {
+  return JSON.parse(JSON.stringify(frame, (key, value) => display.has(key) ? undefined : value))
+}
+
+export async function restoreGame(
+  m: Match,
+  path: Omit<Step, 'frame'>[],
+  load: (revisions: number[]) => Promise<Map<number, Step>>,
+) {
+  const older = m.version !== version
+  const failure = older
+    ? 'This match used earlier rules and cannot resume. Start a new match or rewind to an earlier decision.'
+    : 'Could not reproduce this save. The recorded match was preserved.'
+  check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, failure)
+  // Each move leads from a board to the following board. The opening
+  // frame itself has no incoming key.
+  const moves = path.slice(1).map((d) => moveFrom(d.key))
+
+  // Verify every active ancestor when rules change. For positional saves,
+  // even one unchecked menu could silently turn the next key into another play.
+  const verifyAll = older || moves.some((move) => !move.input)
+  let game: Game
+  try {
+    game = deal(m)
+  } catch {
+    throw new Invalid(failure)
+  }
+  for (let i = 0; i < path.length; i += 128) {
+    const batch = path.slice(i, i + 128)
+    const required = verifyAll ? batch : batch.filter((d) => d.rev === m.head)
+    const tape = await load(required.map((d) => d.rev))
+    for (const [offset, d] of batch.entries()) {
+      const pos = i + offset
+      if (pos) {
+        const { key, input } = moves[pos - 1]
+        try {
+          if (input) game.resume(d.side, input)
+          else game.apply(d.side, key)
+        } catch {
+          throw new Invalid(failure)
+        }
+      }
+      const last = d.rev === m.head
+      if (!verifyAll && !last) continue
+      const step = tape.get(d.rev)
+      check(step, failure)
+      const recorded = decode(step)
+      const actual = game.frame()
+      const positional = last ? !recorded.menu : !moves[pos].input
+      if (positional) {
+        check(JSON.stringify(actual) === JSON.stringify(recorded.frame), failure)
+      } else {
+        check(isDeepStrictEqual(board(actual), board(recorded.frame)), failure)
+      }
+      if (last && recorded.menu) {
+        // The saved board may still be open in another tab. Interpret all
+        // outstanding wire keys in their original order until the next input.
+        const seat = actual.corp.decision
+        const pending = recorded.frame[seat].actions
+        check(
+          pending.length === recorded.menu.length &&
+            pending.every((a, j) => a.key === actual[seat].actions[j]?.key),
+          failure,
+        )
+        try {
+          game.restoreMenu(recorded.menu)
+        } catch {
+          throw new Invalid(failure)
+        }
+      }
+    }
+  }
+  return game
+}

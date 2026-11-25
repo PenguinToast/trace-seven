@@ -1,0 +1,254 @@
+import { CardChooser } from '../cards/CardChooser.tsx'
+import type { Face } from '../../types.ts'
+import { cards } from '../../catalog.ts'
+import { Modal, Details, title, text, two } from '../shared.tsx'
+import { Orders } from '../campaign/mission.tsx'
+import { MatchLog } from './matchLog.tsx'
+import { stops, type Stop } from '../../engine/timing.ts'
+import { BoardCard } from './BoardCard.tsx'
+import type { TableControls, TableProps } from './useTableControls.ts'
+
+type Props = {
+  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'logReplay' | 'waiting'>
+  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered'>
+}
+
+function TimingDialog({ match, controls }: Props) {
+  const { waiting } = match
+  const { busy } = controls
+  const { v, open, pressed } = controls.board
+  return (
+    <Modal close={() => open('')}>
+      <small>Private settings · this match</small>
+      <h2>Paid ability windows</h2>
+      <p>
+        Smart waits until a play is likely to matter, such as before an encounter or access.
+        To act earlier, press Hold (H) before continuing.
+      </p>
+      <p>
+        If able pauses for any legal play. Always pauses even with no plays. Pass skips the window,
+        including rezzing, scoring and breaking ice.
+      </p>
+      <details>
+        <summary>What does Smart skip?</summary>
+        <p>
+          Strength boosts and stack setup rarely need their own stop. Select a card at an open window
+          to see its other plays. Smart remembers passes between opposing clicks until your plays
+          change. During a full break it skips repeats of effects you decline.
+        </p>
+        <p>
+          Facedown ice and cards in the attacked root get a Corp stop even when nothing can be rezzed.
+          For an early rez or a special combo, set that window to If able before the run.
+        </p>
+      </details>
+      <label>
+        <input
+          type="checkbox"
+          checked={!!v.manualWindows}
+          disabled={busy || waiting}
+          onChange={() => pressed('windows')}
+        />{' '}
+        Stop at all windows
+      </label>
+      <fieldset disabled={busy || waiting || v.manualWindows}>
+        {(Object.keys(stops) as Stop[]).map((id) => (
+          <label key={id} className="timingOption">
+            <span>{stops[id]}</span>
+            <select
+              aria-label={stops[id]}
+              value={v.stops?.[id] || 'smart'}
+              onChange={(e) => pressed('stop/' + id + '/' + e.target.value)}
+            >
+              <option value="smart">Smart</option>
+              <option value="able">If able</option>
+              <option value="always">Always</option>
+              <option value="pass">Pass</option>
+            </select>
+          </label>
+        ))}
+      </fieldset>
+      <p>
+        Both players must pass in succession to close a window. A click action closes the combined menu.
+        Interrupts, access decisions and jack out have separate prompts.
+      </p>
+      <button className="primary" onClick={() => open('')}>
+        Return to table
+      </button>
+    </Modal>
+  )
+}
+
+function SettingsDialog({ match, controls }: Props) {
+  const { snap, command } = match
+  const { brief: b } = snap
+  const { v, open, quick, pressed } = controls.board
+  const { setAdvice, setQuick } = controls.options
+  const { tutorial, setTutorial, coaching, scripted } = controls.lesson
+  return (
+    <Modal close={() => open('')}>
+      <h2>Match</h2>
+      <button onClick={() => open('log')}>Match log</button>
+      <h3>Controls</h3>
+      <label>
+        <input
+          type="checkbox"
+          checked={quick}
+          onChange={() => {
+            setAdvice(undefined)
+            setQuick(!quick)
+          }}
+        />
+        One-click plays, abilities, rez, advance, score and full breaks
+      </label>
+      {!v.stops && (
+        <p>This saved match uses the previous rules. New matches include individual timing controls.</p>
+      )}
+      {scripted && (
+        <p>
+          Free play unlocks all legal moves, timing windows and payment choices. You can take over at any
+          point.
+        </p>
+      )}
+      {command && !v.winner && !scripted && (
+        <label>
+          <input type="checkbox" checked={!!v.manualFunding} onChange={() => pressed('funding')} /> Choose
+          credit sources
+        </label>
+      )}
+      {command && !v.winner && !scripted && !v.stops && (
+        <label>
+          <input type="checkbox" checked={!!v.manualWindows} onChange={() => pressed('windows')} /> Stop
+          at all windows
+        </label>
+      )}
+      {coaching && (
+        <label>
+          <input type="checkbox" checked={tutorial} onChange={() => setTutorial(!tutorial)} /> Show free
+          play tips
+        </label>
+      )}
+      {b.chapter && !v.mission && !b.fullGame && (
+        <p>
+          This match started before story objectives were introduced. The usual Netrunner win conditions
+          apply.
+        </p>
+      )}
+      {command && !v.winner && (
+        <button disabled={!!snap.rewind} onClick={() => open('exit')}>
+          Concede
+        </button>
+      )}
+    </Modal>
+  )
+}
+
+export function TableDialogs({ match, controls }: Props) {
+  const { snap, chapter, logReplay, waiting } = match
+  const { brief: b } = snap
+  const { popup, replace, setReplace, busy, covered } = controls
+  const { v, open, zone, inspect, actions, pressed } = controls.board
+  const { picking, picks, decisionId, eligible, showPicks } = controls.picker
+  const { focus } = controls.decision
+  const card = (f: Face) => <BoardCard key={f.uid} face={f} controls={controls.board} />
+  return (
+    <>
+      {popup === 'free' && (
+        <Modal close={() => open('')}>
+          <h2>Take over now?</h2>
+          <p>
+            The scripted steps end for this match. You keep the board and can make any legal play. The
+            opponent will play at your chosen difficulty.
+          </p>
+          <button className="primary" onClick={() => pressed('free-play')}>
+            Take over
+          </button>
+          <button className="bare" onClick={() => open('')}>
+            Stay in lesson
+          </button>
+        </Modal>
+      )}
+      {picking && picks && !covered && (
+        <CardChooser key={decisionId} choices={picks} view={v}
+          choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
+      )}
+      {zone && (
+        <Modal close={() => inspect(undefined)} wide={zone.faces.length > (eligible?.size ? 6 : 5)}>
+          <h2>{zone.title}</h2>
+          {eligible?.size ? (
+            <>
+              <p>{v.prompt ? text(v.prompt) : 'Available cards'}</p>
+              <div className="pile eligible">{[...eligible].map(card)}</div>
+              {v[zone.discard!].discard.length > eligible.size && (
+                <>
+                  <p>Other discards</p>
+                  <div className="pile">
+                    {v[zone.discard!].discard.filter((f) => !eligible.has(f)).map(card)}
+                  </div>
+                </>
+              )}
+            </>
+          ) : (
+            <div className="pile">{zone.faces.map(card)}</div>
+          )}
+          {zone.detail && (
+            <Modal close={() => inspect({ ...zone, detail: undefined })} wide>
+              <Details card={cards[zone.detail.id || '']} face={zone.detail} />
+            </Modal>
+          )}
+        </Modal>
+      )}
+      {replace && actions.includes(replace) && (
+        <Modal close={() => setReplace(undefined)}>
+          <h2>Replace installed card?</h2>
+          <p>
+            Installing {cards[replace.id || '']?.title || (focus && title(focus)) || 'this card'} will trash {replace.replaces!.join(', ')}.
+            {b.room && ' Rewinding this play requires the other player’s consent.'}
+          </p>
+          <div className="row">
+            <button onClick={() => setReplace(undefined)}>Cancel</button>
+            <button className="primary" onClick={() => pressed(replace.key, true)}>
+              Replace and install
+            </button>
+          </div>
+        </Modal>
+      )}
+      {popup === 'detail' && focus && (
+        <Modal close={() => open('')} wide>
+          <Details card={cards[focus.id || '']} face={focus} />
+        </Modal>
+      )}
+      {popup === 'log' && (
+        <MatchLog key={b.branch} snap={snap} replay={logReplay} close={() => open('')} />
+      )}
+      {popup === 'exit' && (
+        <Modal close={() => open('')}>
+          <h2>Concede this match?</h2>
+          <p>This records a loss. Use the back arrow to leave and resume later.</p>
+          <button onClick={() => pressed('concede')}>Concede match</button>
+        </Modal>
+      )}
+      {popup === 'timing' && <TimingDialog match={match} controls={controls} />}
+      {popup === 'mission' && (v.mission || (b.fullGame && chapter)) && (
+        <Modal close={() => open('')}>
+          <small className="chapter-label">
+            Chapter {two(b.chapter!)} · {chapter?.title ?? b.title}
+          </small>
+          <h2>{chapter?.objective ?? 'The Last Address'}</h2>
+          <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} />
+          <p>{chapter?.lesson ?? 'This saved match from the previous campaign is available in free play.'}</p>
+          {v.mission && <p>A gold diamond marks a server that matters to this objective.</p>}
+          {chapter && b.runId !== 'lessons' && (
+            <details className="match-recap">
+              <summary>Story so far</summary>
+              <p>{chapter.recap}</p>
+            </details>
+          )}
+          <button className="primary" onClick={() => open('')}>
+            Return to table
+          </button>
+        </Modal>
+      )}
+      {popup === 'match' && <SettingsDialog match={match} controls={controls} />}
+    </>
+  )
+}

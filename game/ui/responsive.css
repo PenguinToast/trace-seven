@@ -1,0 +1,284 @@
+@media (max-height: 730px) and (min-width: 851px) {
+  :root {
+    --nav: 52px;
+  }
+  .pilot {
+    padding: 8px 14px;
+  }
+  .table {
+    min-height: 535px;
+  }
+  .clock {
+    padding: 0;
+  }
+  .duel img {
+    height: 85px;
+  }
+  .sheet {
+    padding: 16px 28px;
+  }
+  .sheet h1 {
+    font-size: 2.2rem;
+  }
+  .duel {
+    margin: 9px 0;
+  }
+  .sheet label {
+    margin: 7px 0;
+  }
+}
+@media (max-width: 850px) {
+  :root {
+    --nav: 56px;
+    font-size: 16px;
+  }
+  .context,
+  .home footer span {
+    display: none;
+  }
+  nav {
+    gap: 3px;
+  }
+  .brand.bare {
+    font-size: 1.3rem;
+  }
+  .signal {
+    font-size: 0;
+    margin: 0;
+  }
+  .signal.off {
+    font-size: 0.6rem;
+    letter-spacing: 0;
+  }
+  .brand svg {
+    width: 27px;
+  }
+  .home {
+    padding: 19vh 6% 3vh;
+  }
+  .lead small {
+    font-size: 0.71rem;
+  }
+  .lead h1 {
+    font-size: clamp(4rem, 16vw, 6rem);
+  }
+  .home footer {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 3vh;
+  }
+  .home footer button {
+    font-size: 1.12rem;
+    gap: 9px;
+    height: 54px;
+    padding: 0 10px;
+  }
+  .home footer svg {
+    width: 20px;
+  }
+  .editor {
+    display: block;
+    height: auto;
+  }
+  .editor .panel {
+    padding: 14px;
+  }
+  .editor .list {
+    max-height: 28vh;
+    overflow: auto;
+  }
+  .gallery {
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+  .editor .list .row,
+  .collection .row {
+    flex-wrap: nowrap;
+  }
+  .story header button {
+    position: static;
+  }
+  .story header h2 {
+    font-size: 1.45rem;
+  }
+  .dialogue {
+    padding: 20px;
+  }
+  .dialogue p {
+    font-size: 1.17rem;
+  }
+  .dialogue .primary {
+    padding: 10px 12px;
+  }
+  .duel {
+    gap: 12px;
+  }
+  .duel img {
+    height: 110px;
+  }
+  .details {
+    display: block;
+  }
+  .details > img {
+    display: block;
+    width: min(100%, 43dvh, 375px);
+    margin: 24px auto 18px;
+  }
+  .table {
+    height: auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    --h: 94px;
+    padding: 0 8px 30px;
+  }
+  .players {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .pilot {
+    padding: 6px 10px;
+  }
+  .pilot .row {
+    flex-wrap: nowrap;
+  }
+  .pilot small,
+  .ident small {
+    font-size: 0.62rem;
+    letter-spacing: 0.02em;
+  }
+  .ident h3 {
+    font-size: 1rem;
+  }
+  .avatar {
+    width: 34px;
+  }
+  .money {
+    font-size: 1.3rem;
+  }
+  .clock,
+  .tape {
+    display: none;
+  }
+  .track.bare,
+  .zones button.bare {
+    min-height: 26px;
+    font-size: 0.92rem;
+  }
+  .zones {
+    margin: 2px 0;
+  }
+  .zones svg {
+    width: 14px;
+  }
+  .arena,
+  .table.corp .arena {
+    display: flex;
+    flex-direction: column;
+  }
+  .sites {
+    gap: 7px;
+  }
+  .site {
+    min-width: calc(var(--h) + 12px);
+  }
+  .serverrow {
+    max-height: 272px;
+  }
+  .arena .hand {
+    margin: 0;
+  }
+  .hand .face {
+    height: 124px;
+  }
+  .hand > div {
+    padding: 15px 10px;
+  }
+  .rig > div {
+    padding: 8px;
+  }
+  .desk {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    max-height: 42dvh;
+  }
+  .task {
+    padding: 10px 13px;
+    min-height: 0;
+  }
+  .task h3 {
+    margin: 6px 0;
+    font-size: 1.1rem;
+  }
+  .focusCard img {
+    width: auto;
+    height: 62px;
+  }
+  .commands {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .commands button {
+    padding: 7px;
+    font-size: 0.94rem;
+  }
+  .tools {
+    padding: 5px;
+    display: flex;
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .tools button {
+    flex: 1;
+    min-width: max-content;
+  }
+  .scrub {
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .scrub > :is(select,button) {
+    padding: 6px;
+    min-height: 42px;
+  }
+  .scrub .timeline {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .table.replay {
+    padding-bottom: calc(118px + env(safe-area-inset-bottom));
+  }
+  .replay .desk {
+    bottom: calc(58px + env(safe-area-inset-bottom));
+  }
+  .replay:has(.timeline) .desk {
+    bottom: calc(105px + env(safe-area-inset-bottom));
+  }
+  .divider small {
+    font-size: 0.67rem;
+  }
+}
+@media (max-width: 380px) {
+  .scrub {
+    font-size: 0.9rem;
+  }
+  .timeline button {
+    flex-basis: 36px;
+  }
+  .brand svg,
+  .avatar {
+    display: none;
+  }
+  .duel {
+    grid-template-columns: 1fr;
+  }
+  .home footer button {
+    font-size: 1rem;
+  }
+  .lead .primary {
+    min-width: 190px;
+  }
+}
+

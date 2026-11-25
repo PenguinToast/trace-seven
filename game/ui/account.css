@@ -1,0 +1,97 @@
+.checkingAccount {
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  color: var(--mint);
+}
+nav .accountButton {
+  border-left: 1px solid var(--line);
+  position: relative;
+  max-width: 22vw;
+}
+nav > button {
+  flex-shrink: 0;
+}
+nav .context {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.accountButton span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 10em;
+  white-space: nowrap;
+}
+.accountButton b {
+  position: absolute;
+  right: -3px;
+  top: 0;
+}
+.accountButton.problem,
+.accountButton.problem b,
+.accountPanel [role='alert'] {
+  color: var(--ember);
+}
+.accountPanel,
+.accountPanel form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.accountPanel {
+  overflow-wrap: anywhere;
+}
+.accountPanel > small {
+  padding-right: 45px;
+}
+.accountPanel h2,
+.accountPanel h3,
+.accountPanel p {
+  margin: 0;
+}
+.accountPanel form label {
+  display: grid;
+  width: 100%;
+  gap: 5px;
+  margin: 0;
+  color: inherit;
+}
+.accountPanel label span {
+  color: var(--dim);
+  font-size: 0.9rem;
+}
+.accountPanel input {
+  font-size: max(16px, 1rem);
+  color: #fff;
+}
+.accountPanel .secret {
+  padding: 12px;
+  background: #061423;
+  font: 1.1rem/1.5 monospace;
+  color: var(--mint);
+  user-select: all;
+}
+.accountConflict {
+  padding: 10px;
+  border: 1px solid var(--ember);
+}
+.accountConflict .duel {
+  margin-bottom: 0;
+}
+.accountConflict button {
+  width: 100%;
+}
+@media (max-width: 850px) {
+  .accountButton span {
+    display: none;
+  }
+}
+@media (max-width: 440px) {
+  nav .brand.bare {
+    font-size: 0;
+    gap: 0;
+  }
+}

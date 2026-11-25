@@ -1,0 +1,47 @@
+// Server-private. A step includes every automatic timing decision between
+// one player input and the next prompt. Never include this in a seat's view.
+type Point = [site: string, taken: boolean]
+export type ReplayInput = ({ choice: string } | { control: string }) & { route: Point[] }
+
+/** While restoring, advance only through the recorded decisions. A different
+ * rules path must not consume a saved pass intended for another window. */
+export class TimingRoute {
+  readonly points: Point[]
+  readonly restoring: boolean
+  private cursor = 0
+
+  constructor(saved?: Point[]) {
+    this.restoring = saved !== undefined
+    this.points = saved ?? []
+  }
+
+  decide(site: string, current: () => boolean): boolean {
+    if (!this.restoring) {
+      const taken = current()
+      this.points.push([site, taken])
+      return taken
+    }
+    const point = this.points[this.cursor++]
+    if (point?.[0] !== site || typeof point[1] !== 'boolean') throw Error('Incompatible timing history')
+    return point[1]
+  }
+
+  finish() {
+    if (this.restoring && this.cursor !== this.points.length) throw Error('Incomplete timing replay')
+  }
+}
+
+/** Map pending wire keys back to the generator's original option indices.
+ * Never reorder a Decision in place: the suspended generator may retain a
+ * parallel array of effects, targets, payments or subroutines. */
+export function wireOrder(saved: string[], current: string[]): number[] | undefined {
+  if (!Array.isArray(saved) || saved.length !== current.length) throw Error('Incompatible saved menu')
+  if (current.every((id, i) => id === saved[i])) return
+  const indices = new Map(current.map((id, i) => [id, i]))
+  return Array.from(saved, (id) => {
+    const index = indices.get(id)
+    if (index === undefined) throw Error('Incompatible saved menu')
+    indices.delete(id)
+    return index
+  })
+}
