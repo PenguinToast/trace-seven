@@ -4,6 +4,8 @@ The campaign uses the quiet [GPT-Realtime-2.1](https://developers.openai.com/api
 
 Sage narrates in a dry, conversational register. Cedar plays Beto. Iara, Luz and Célia share Marin because the resemblance of their voices matters to the story. Individual directions vary how they pace a sentence, where they hesitate and what they let the listener hear. Calls and archived recordings use a narrower frequency range. The narrator sits slightly below the dialogue in the mix.
 
+Edition `second-shift.2` uses 447 distinct performances. The chapter 1 loss cue `r1-b9268421` ends after the first sentence of `r1-d5af281d`. The edit was made locally. A line’s optional `readout` is a written document in the scene. It stays out of the recording script and extends Auto’s reading time. The journal preserves both the document and the voice.
+
 ## Check coverage
 
 From the game directory, run this command.

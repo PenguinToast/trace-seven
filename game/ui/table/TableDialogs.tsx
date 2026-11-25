@@ -2,7 +2,7 @@ import { CardChooser } from '../cards/CardChooser.tsx'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Modal, Details, title, text, two } from '../shared.tsx'
-import { Orders } from '../campaign/mission.tsx'
+import { MissionStory, Orders } from '../campaign/mission.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { stops, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
@@ -233,7 +233,11 @@ export function TableDialogs({ match, controls }: Props) {
           <small className="chapter-label">
             Chapter {two(b.chapter!)} · {chapter?.title ?? b.title}
           </small>
-          <h2>{chapter?.objective ?? 'The Last Address'}</h2>
+          {chapter && b.runId !== 'lessons' ? (
+            <MissionStory chapter={chapter} />
+          ) : (
+            <h2>{chapter?.objective ?? 'The Last Address'}</h2>
+          )}
           <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} />
           <p>{chapter?.lesson ?? 'This saved match from the previous campaign is available in free play.'}</p>
           {v.mission && <p>A gold diamond marks a server that matters to this objective.</p>}

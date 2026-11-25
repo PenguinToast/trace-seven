@@ -67,6 +67,16 @@ test('Flatlining a crew member changes the aftermath without changing the setup 
   }
 })
 
+test('Both transfer routes refer a flatlined broker for care without interrupting Luz’s move', () => {
+  for (const custody of ['vault', 'decoy']) {
+    const { winLine, ...move } = getChapter(5, { custody })
+    const { winLine: response, ...after } = getChapter(5, { custody }, 'Flatline')
+    assert.ok(response.readout)
+    assert.equal(winLine.readout, undefined)
+    assert.deepEqual(after, move)
+  }
+})
+
 test('Fixed lists, influence, point thresholds, factions and bans survive deck edits', () => {
   const starter = structuredClone(decks['starter-runner'])
   starter.cards.mayfly--

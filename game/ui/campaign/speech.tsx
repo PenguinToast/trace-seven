@@ -73,7 +73,10 @@ export function Speech({
   focus?: boolean
 }) {
   const file = voiceKey(line)
-  const gap = gaps[file] ?? (line.speaker ? 200 : 340)
+  // Documents are silent. Allow time to read the whole slip after hearing the line.
+  const gap = line.readout
+    ? 700 + 320 * (line.readout.label + ' ' + line.readout.text).split(/\s+/).length
+    : gaps[file] ?? (line.speaker ? 200 : 340)
   const player = useRef<HTMLAudioElement>(null)
   const advance = useRef(next)
   const blocked = useSyncExternalStore(watchVisibility, () => obscured(player.current))
