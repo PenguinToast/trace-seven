@@ -4,6 +4,10 @@ import pg from 'pg'
 import { WebSocket } from 'ws'
 import { cards, formats } from '../catalog.ts'
 import { chapterCount } from '../story/index.ts'
+import { accountOrigin, clientAddress, publicOrigin } from './network.ts'
+import { budget, send } from './transport.ts'
+import { limits } from './limits.ts'
+import { Invalid as LimitError, plain } from './validation.ts'
 
 class Invalid extends Error {
   status: number
@@ -17,24 +21,20 @@ const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 const tokenOK = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
 const object = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x)
 const sessionSecs = 14 * 86400
-const external = process.env.PUBLIC_ORIGIN
-if (external && (!external.startsWith('https://') || new URL(external).origin !== external))
-  throw Error('PUBLIC_ORIGIN must be a canonical HTTPS origin with no trailing slash')
-const cookie = external ? '__Host-netrunner' : 'netrunner'
-function origin(req: IncomingMessage) {
-  const host = req.headers.host || ''
-  if (external) return new URL(external).host === host ? external : undefined
-  return /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host) &&
-    ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '')
-    ? 'http://' + host
-    : undefined
-}
+const sessionLimit = 8
+const registration = !publicOrigin || process.env.PUBLIC_REGISTRATION === '1'
+const signedOut = publicOrigin ? { user: null, requiresAccount: true, registration } : { user: null }
+const cookie = publicOrigin ? '__Host-netrunner' : 'netrunner'
+// Local cookies must not authenticate on a later public deployment.
+const sessionId = (value: string) => digest(publicOrigin ? publicOrigin + '\0' + value : value)
 function credential(req: IncomingMessage) {
-  const part = req.headers.cookie
+  const parts = req.headers.cookie
     ?.split(';')
     .map((x) => x.trim())
-    .find((x) => x.startsWith(cookie + '='))
-  return part && digest(part.slice(cookie.length + 1))
+    .filter((x) => x.startsWith(cookie + '='))
+  if (parts?.length !== 1) return
+  const value = parts[0].slice(cookie.length + 1)
+  if (/^[\w-]{43}$/.test(value)) return sessionId(value)
 }
 function setSession(res: ServerResponse, value: string) {
   res.setHeader(
@@ -44,16 +44,14 @@ function setSession(res: ServerResponse, value: string) {
       value +
       '; Path=/; SameSite=Strict; HttpOnly; Max-Age=' +
       (value ? sessionSecs : 0) +
-      (external ? '; Secure' : ''),
+      (publicOrigin ? '; Secure' : ''),
   )
 }
 
 // Memory-bound asynchronous hashing. Cap the number of concurrent KDFs so
 // logins cannot starve gameplay or the file-serving thread pool.
 let hashing = 0
-async function derive(pass: unknown, salt = secret()) {
-  if (typeof pass !== 'string' || [...pass].length < 12 || [...pass].length > 128)
-    throw new Invalid(400, 'Use a password of 12–128 characters.')
+async function derive(pass: string, salt = secret(), version = 's2') {
   if (hashing >= 2) throw new Invalid(429, 'Too many sign-in attempts. Try again shortly.')
   hashing++
   try {
@@ -62,10 +60,29 @@ async function derive(pass: unknown, salt = secret()) {
         err ? reject(err) : resolve(key),
       )
     })
-    return 's1.' + salt + '.' + key.toString('hex')
+    return version + '.' + salt + '.' + key.toString('hex')
   } finally {
     hashing--
   }
+}
+function newPassword(value: unknown, name: string) {
+  if (typeof value !== 'string' || value.length > 1024 || /[\uD800-\uDFFF]/u.test(value))
+    throw new Invalid(400, 'Use a password of 15–128 characters.')
+  const pass = value.normalize('NFC')
+  const length = [...pass].length
+  if (length < 15 || length > 128) throw new Invalid(400, 'Use a password of 15–128 characters.')
+  // Reject predictable whole passwords, without imposing composition rules.
+  const lower = pass.trim().toLowerCase()
+  const common = [name, 'password', 'netrunner', 'letmein', 'qwertyuiop', 'correct horse battery staple']
+  if (
+    !lower ||
+    /^(\S{1,8})\1+$/u.test(lower) ||
+    ['0123456789', '9876543210', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm']
+      .some((pattern) => pattern.repeat(14).includes(lower)) ||
+    common.some((word) => lower.startsWith(word) && /^[\p{N}\p{P}\s]*$/u.test(lower.slice(word.length)))
+  )
+    throw new Invalid(400, 'This password is easy to guess. Try a longer, unique passphrase.')
+  return pass
 }
 function equal(a: string, b: string) {
   return a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
@@ -76,14 +93,17 @@ function username(value: unknown) {
   return value.toLowerCase()
 }
 
-async function body(req: IncomingMessage) {
+async function body(req: IncomingMessage, save: boolean) {
   if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
     throw new Invalid(415, 'Expected JSON.')
   const chunks: Buffer[] = []
+  const limit = save ? 1024 * 1024 : 8192
+  const oversized = () => new Invalid(413, save ? 'Save is too large (maximum 1 MB).' : 'Request is too large.')
+  if (Number(req.headers['content-length']) > limit) throw oversized()
   let size = 0
   for await (const part of req.iterator({ destroyOnReturn: false })) {
     size += part.length
-    if (size > 1024 * 1024) throw new Invalid(413, 'Save is too large (maximum 1 MB).')
+    if (size > limit) throw oversized()
     chunks.push(part)
   }
   try {
@@ -98,17 +118,22 @@ async function body(req: IncomingMessage) {
 function profile(data: unknown) {
   if (!object(data)) throw new Invalid(400, 'Missing save data.')
   const { custom, campaign } = data
+  const only = (x: object, fields: string[]) => Object.keys(x).every((k) => fields.includes(k))
   if (custom !== undefined) {
-    if (!object(custom)) throw new Invalid(400, 'Invalid deck library.')
+    if (!object(custom) || Object.keys(custom).length > 500) throw new Invalid(400, 'Invalid deck library.')
     for (const [id, d] of Object.entries(custom)) {
       if (
         !tokenOK(id) ||
         !object(d) ||
-        typeof d.name !== 'string' ||
-        (d.plan !== undefined && typeof d.plan !== 'string') ||
+        !only(d, ['name', 'plan', 'identity', 'side', 'format', 'cards']) ||
+        !plain(d.name, 256) ||
+        (d.plan !== undefined && !plain(d.plan, 8192, true)) ||
+        typeof d.format !== 'string' ||
         !Object.hasOwn(formats, d.format) ||
         !['corp', 'runner'].includes(d.side) ||
-        cards[d.identity]?.side !== d.side ||
+        typeof d.identity !== 'string' ||
+        cards[d.identity]?.type !== 'identity' ||
+        cards[d.identity].side !== d.side ||
         !object(d.cards) ||
         !Object.entries(d.cards).every(([k, n]) => cards[k] && Number.isInteger(n) && n >= 0 && n <= 99)
       )
@@ -117,14 +142,19 @@ function profile(data: unknown) {
   }
   if (campaign !== undefined) {
     const c = campaign
-    const strings = (x: unknown) => object(x) && Object.values(x).every((v) => typeof v === 'string')
+    const strings = (x: unknown) =>
+      object(x) && Object.keys(x).length <= 128 && Object.entries(x).every(([k, v]) =>
+        /^[\w-]{1,64}$/.test(k) && !Object.hasOwn(Object.prototype, k) && plain(v, 1024),
+      )
     if (
       !object(c) ||
-      typeof c.id !== 'string' ||
+      !only(c, ['edition', 'id', 'number', 'line', 'phase', 'flags', 'outcomes']) ||
+      !plain(c.id, 128) ||
+      (c.edition !== undefined && !plain(c.edition, 128)) ||
       !Number.isInteger(c.number) ||
       c.number < 1 ||
       c.number > chapterCount ||
-      !Number.isInteger(c.line) ||
+      !Number.isSafeInteger(c.line) ||
       c.line < 0 ||
       !['opening', 'brief', 'closing', 'choice', 'response', 'end'].includes(c.phase) ||
       !strings(c.flags) ||
@@ -132,7 +162,9 @@ function profile(data: unknown) {
     )
       throw new Invalid(400, 'Invalid campaign progress.')
   }
-  return JSON.stringify({ custom, campaign })
+  const json = JSON.stringify({ custom, campaign })
+  if (Buffer.byteLength(json) > 1024 * 1024) throw new Invalid(413, 'Save is too large (maximum 1 MB).')
+  return json
 }
 
 type Player = { owner: string; user: string | null; session?: string }
@@ -149,7 +181,10 @@ function present(account: Account) {
 }
 
 export async function accounts(game: pg.Client) {
-  await game.query(`
+  const initialized = publicOrigin && (await game.query(
+    "SELECT to_regclass('accounts') IS NOT NULL AND to_regclass('sessions') IS NOT NULL AS initialized",
+  )).rows[0].initialized
+  if (!initialized) await game.query(`
     CREATE TABLE IF NOT EXISTS accounts (
       owner text PRIMARY KEY, username text UNIQUE NOT NULL, password text NOT NULL,
       recovery text NOT NULL, profile text NOT NULL, version integer NOT NULL DEFAULT 1,
@@ -161,14 +196,17 @@ export async function accounts(game: pg.Client) {
     );
     CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(owner);
     CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
-    DELETE FROM sessions WHERE expires <= now()
   `)
+  await game.query('DELETE FROM sessions WHERE expires <= now()')
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   db.on('error', () => {
     console.error('PostgreSQL session connection lost. Restart to recheck player sessions.')
     process.exit(1)
   })
   await db.connect()
+  if (publicOrigin) await db.query("SET statement_timeout = '15s'; SET lock_timeout = '5s'")
+  const quota = limits(db)
+  const saveBytes = budget(4 * 1024 * 1024, 256 * 1024)
   // Independent of game transactions. Serialize handshakes with session
   // revocation so an in-flight upgrade cannot resurrect a signed-out seat.
   let queue: Promise<unknown> = Promise.resolve()
@@ -181,11 +219,11 @@ export async function accounts(game: pg.Client) {
   function revoke(shouldClose: (p: Player) => boolean) {
     for (const [ws, p] of sockets) if (shouldClose(p)) ws.close(4001, 'Session changed')
   }
-  async function active(session?: string) {
+  async function active(session?: string, full = true) {
     if (!session) return
     const result = await db.query<Account & { ttl: number }>(
       `
-      SELECT a.*, extract(epoch from (expires-now()))::float AS ttl
+      SELECT ${full ? 'a.*' : 'a.owner, a.username'}, extract(epoch from (expires-now()))::float AS ttl
       FROM sessions JOIN accounts a USING(owner) WHERE token=$1 AND expires>now()`,
       [session],
     )
@@ -194,14 +232,16 @@ export async function accounts(game: pg.Client) {
   function hello(ws: WebSocket, req: IncomingMessage, p: Record<string, unknown>) {
     return ordered(async () => {
       const reject = (auth: 'claimed' | 'changed', error: string) => {
-        ws.send(JSON.stringify({ auth, error }))
+        send(ws, { auth, error })
         ws.close(4001, 'Session changed')
         return undefined
       }
       const session = credential(req)
-      if (session && (!origin(req) || req.headers.origin !== origin(req)))
+      const origin = accountOrigin(req)
+      if (!origin || req.headers.origin !== origin)
         return reject('changed', 'Invalid account connection.')
-      const signed = await active(session)
+      const signed = await active(session, false)
+      if (!signed && publicOrigin) return reject('changed', 'Sign in to play on this server.')
       if ((signed?.username ?? null) !== (p.user ?? null))
         return reject('changed', 'Session changed. Reconnect to continue.')
       let player: Player
@@ -235,18 +275,28 @@ export async function accounts(game: pg.Client) {
       attempts.delete(k)
     }
     const item = attempts.get(key) ?? { until: now + 10 * 60 * 1000, count: 0 }
-    if (attempts.size >= 10000 || item.count++ >= max)
+    if ((!attempts.has(key) && attempts.size >= 10000) || item.count >= max)
       throw new Invalid(429, 'Too many attempts. Try again in ten minutes.')
+    item.count++
     attempts.set(key, item)
+  }
+  async function registrationRoom() {
+    if (!publicOrigin) return
+    await quota.write()
+    if ((await db.query('SELECT 1 FROM accounts LIMIT 1 OFFSET 499')).rowCount)
+      throw new Invalid(403, 'Account creation is closed. This server is full.')
   }
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = req.url!.split('?')[0]
     const session = credential(req)
-    const host = origin(req)
+    const host = accountOrigin(req)
+    const site = req.headers['sec-fetch-site']
+    if (!host || (req.headers.origin && req.headers.origin !== host) ||
+        (site && site !== 'none' && site !== 'same-origin'))
+      throw new Invalid(403, 'Use the same origin to access your account.')
     if (url === '/api/account' && req.method === 'GET') {
-      if (!host) return { user: null }
       const signed = await ordered(() => active(session))
-      return signed ? present(signed) : { user: null }
+      return signed ? present(signed) : signedOut
     }
     if (
       req.method !== 'POST' ||
@@ -255,9 +305,13 @@ export async function accounts(game: pg.Client) {
       )
     )
       throw new Invalid(404, 'Unknown operation.')
-    if (!host || req.headers.origin !== host)
+    if (req.headers.origin !== host)
       throw new Invalid(403, 'Accounts require a local connection or the configured HTTPS origin.')
-    const p = await body(req)
+    const register = url === '/api/register'
+    if (register && !registration) throw new Invalid(403, 'Account creation is closed on this server.')
+    if (!session && ['/api/profile', '/api/logout', '/api/password', '/api/code'].includes(url))
+      throw new Invalid(401, 'Your session changed. Sign in again.')
+    const p = await body(req, url === '/api/profile' || (register && !publicOrigin))
     async function requireAccount() {
       const signed = await active(session)
       if (!signed || signed.username !== p.user)
@@ -273,6 +327,9 @@ export async function accounts(game: pg.Client) {
         }
         const data = profile(p.data)
         if (data === signed.profile) return { version: signed.version }
+        if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
+          throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')
+        await quota.write()
         const version = signed.version + 1
         await db.query('UPDATE accounts SET profile=$2,version=$3 WHERE owner=$1', [
           signed.owner,
@@ -280,8 +337,7 @@ export async function accounts(game: pg.Client) {
           version,
         ])
         for (const [ws, player] of sockets)
-          if (ws.readyState === WebSocket.OPEN && player.user === signed.username)
-            ws.send(JSON.stringify({ profileVersion: version }))
+          if (player.user === signed.username) send(ws, { profileVersion: version })
         return { version }
       })
     if (url === '/api/logout')
@@ -290,49 +346,63 @@ export async function accounts(game: pg.Client) {
         await db.query('DELETE FROM sessions WHERE token=$1', [session])
         revoke((player) => player.session === session)
         setSession(res, '')
-        return { user: null }
+        return signedOut
       })
-    const register = url === '/api/register'
     const reset = url === '/api/recover'
     const change = url === '/api/password'
     const renew = url === '/api/code'
     const name = username(change || renew ? p.user : p.username)
-    const address = req.socket.remoteAddress
-    limit('ip:' + address, 120)
-    limit('name:' + name + ':' + address, 15)
-    const lookup = async () => {
+    const address = clientAddress(req)
+    limit('ip:' + address, 60)
+    if (register && publicOrigin) limit('register:' + address, 5)
+    const lookup = async (full = false) => {
       if (change || renew) return requireAccount()
-      if (await active(session)) throw new Invalid(409, 'Sign out before switching accounts.')
-      return (await db.query<Account>('SELECT * FROM accounts WHERE username=$1', [name])).rows[0]
+      if (await active(session, false)) throw new Invalid(409, 'Sign out before switching accounts.')
+      if (register) await registrationRoom()
+      const fields = full ? '*' : 'password,recovery'
+      return (await db.query<Account>('SELECT ' + fields + ' FROM accounts WHERE username=$1', [name])).rows[0]
     }
     const old = await ordered(lookup)
+    // Distributed guesses share a name budget. Exhausting the login budget
+    // does not block recovery or password changes from a signed-in session.
+    const attempt = (reset ? 'recovery:' : change || renew ? 'settings:' : 'login:') + name
+    if (!register) limit(attempt, 12)
     const denied = new Invalid(
       401,
       reset ? 'Username or recovery key is incorrect.' : 'Username or password is incorrect.',
     )
     if (register) {
-      if (!tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
+      if (!publicOrigin && !tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
       if (old) throw new Invalid(409, 'That username is taken.')
     } else if (reset) {
       if (!old || typeof p.code !== 'string' || !equal(digest(p.code.trim()), old.recovery)) throw denied
     } else {
-      const hash = await derive(p.password, old?.password.split('.')[1])
+      if (typeof p.password !== 'string' || p.password.length > 1024) throw denied
+      const [version, salt] = old?.password.split('.') ?? ['s2']
+      // Legacy passwords were hashed byte for byte. Never normalize them.
+      const pass = version === 's1' ? p.password : p.password.normalize('NFC')
+      if (pass.length < 12 || (version !== 's1' && /[\uD800-\uDFFF]/u.test(pass))) throw denied
+      const hash = await derive(pass, salt, version)
       if (!old || !equal(hash, old.password)) throw denied
     }
+    const data = register ? profile(p.data ?? {}) : undefined
     const password =
-      register || reset || change ? await derive(register ? p.password : p.newPassword) : undefined
-    const code = register || reset || renew ? secret() : undefined
+      register || reset || change ? await derive(newPassword(register ? p.password : p.newPassword, name)) : undefined
+    const code = register || reset || change || renew ? secret() : undefined
     return ordered(async () => {
       // A second request may have changed the password or consumed the
       // recovery key while the password hash was being computed.
-      let account = await lookup()
+      let account = await lookup(true)
       if (!register && (!account || account.password !== old.password || account.recovery !== old.recovery))
         throw denied
       if (renew) {
         await db.query('UPDATE accounts SET recovery=$1 WHERE owner=$2', [digest(code!), account.owner])
+        attempts.delete(attempt)
+        attempts.delete('recovery:' + name)
         return { ...present(account), code }
       }
       const token = secret()
+      const retired = new Set<string>()
       await db.query('BEGIN')
       try {
         if (register) {
@@ -340,7 +410,7 @@ export async function accounts(game: pg.Client) {
             `
             INSERT INTO accounts(owner,username,password,recovery,profile) VALUES($1,$2,$3,$4,$5)
             ON CONFLICT DO NOTHING RETURNING *`,
-            [digest(p.token), name, password, digest(code!), profile(p.data)],
+            [digest(publicOrigin ? secret() : p.token), name, password, digest(code!), data],
           )
           if (!created.rowCount) throw new Invalid(409, 'Username or guest seat already claimed.')
           account = created.rows[0]
@@ -348,14 +418,23 @@ export async function accounts(game: pg.Client) {
         if (change || reset) {
           await db.query('UPDATE accounts SET password=$1,recovery=$2 WHERE owner=$3', [
             password,
-            code ? digest(code) : account.recovery,
+            digest(code!),
             account.owner,
           ])
           await db.query('DELETE FROM sessions WHERE owner=$1', [account.owner])
         }
         await db.query('DELETE FROM sessions WHERE expires<=now()')
+        if (!register && !change && !reset) {
+          const result = await db.query<{ token: string }>(
+            `DELETE FROM sessions WHERE token IN
+              (SELECT token FROM sessions WHERE owner=$1 ORDER BY expires DESC, token OFFSET $2)
+             RETURNING token`,
+            [account.owner, sessionLimit - 1],
+          )
+          for (const row of result.rows) retired.add(row.token)
+        }
         await db.query("INSERT INTO sessions VALUES($1,$2,now()+$3*interval '1 second')", [
-          digest(token),
+          sessionId(token),
           account.owner,
           sessionSecs,
         ])
@@ -365,26 +444,47 @@ export async function accounts(game: pg.Client) {
         throw error
       }
       if (register || change || reset) revoke((player) => player.owner === account.owner)
+      else if (retired.size) revoke((player) => !!player.session && retired.has(player.session))
+      attempts.delete(attempt)
+      if (register || change || reset) {
+        attempts.delete('login:' + name)
+        attempts.delete('recovery:' + name)
+        attempts.delete('settings:' + name)
+      }
       setSession(res, token)
       return { ...present(account), code }
     })
   }
+  let pending = 0
+  let saves = 0
   async function http(req: IncomingMessage, res: ServerResponse) {
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('Cache-Control', 'no-store')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('X-Frame-Options', 'DENY')
+    // Bound buffered bodies and pending database work, even when callers
+    // disconnect while a credential check is still running.
+    const url = req.url!.split('?')[0]
+    const save = url === '/api/profile' || (url === '/api/register' && !publicOrigin)
+    pending++
+    if (save) saves++
     try {
+      if (pending > 32 || (save && saves > 8))
+        throw new Invalid(429, 'The account service is busy. Try again shortly.')
       res.end(JSON.stringify(await handle(req, res)))
     } catch (error) {
-      if (error instanceof Invalid) {
-        res.statusCode = error.status
+      if (!req.complete) res.setHeader('Connection', 'close')
+      if (error instanceof Invalid || error instanceof LimitError) {
+        res.statusCode = error instanceof Invalid ? error.status : 507
         res.end(JSON.stringify({ error: error.message }))
       } else {
         console.error('Account request failed:', (error as { code?: string })?.code ?? 'internal error')
         res.statusCode = 500
         res.end(JSON.stringify({ error: 'Unable to update the account. Please retry.' }))
       }
+    } finally {
+      pending--
+      if (save) saves--
     }
   }
   return { http, hello, user: (ws: WebSocket) => sockets.get(ws)?.user }

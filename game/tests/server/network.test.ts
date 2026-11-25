@@ -35,6 +35,8 @@ test(
     await ready()
     const match = (await b.send('inspect', { room })).match
     assert.ok(match)
+    assert.equal(b.lobby().rooms.find((r: { id: string }) => r.id === room)?.match, match)
+    await assert.rejects(stranger.send('inspect', { room }), /Table unavailable/)
     await assert.rejects(stranger.send('watch', { match }))
     const watch = (p: typeof a): Promise<Snapshot> => p.send('watch', { match })
     const first = (await watch(a)).view
@@ -371,7 +373,7 @@ test(
     )
 
     for (const op of ['chat', 'history', 'rewind', 'answer'])
-      await assert.rejects(c.send(op, { match }), /No access/)
+      await assert.rejects(c.send(op, { match }), /Table unavailable/)
     await assert.rejects(a.send('chat', { match, text: '  ' }))
     await assert.rejects(a.send('chat', { match, text: 'x'.repeat(501) }))
     const table = await watch(b)

@@ -1,0 +1,45 @@
+# Hosting Netrunner securely
+
+The default game is for one trusted computer. Keep port 4310 and PostgreSQL off the internet. For remote play, use a dedicated, patched server and a separate database. Treat the proxy, other processes on the host, and the database operator as trusted. Do not run a public copy under a developer account or on a machine with work credentials.
+
+## Deployment
+
+1. Build a clean release with a patched, supported Node runtime. Run `npm ci --ignore-scripts`, `npm audit`, `npm run check`, `npm test` against a disposable database, and `npm run build` in `game`. Stage the runtime files, production dependencies, built assets, card art and rulebook in a read-only release tree. Leave out saves, the cluster, dumps, old auditions, development tools, secrets and Git metadata. Build and check new releases before replacing the running version.
+2. Use an isolated PostgreSQL database over a private Unix socket. Initialize the tables once by starting the app on loopback as the schema owner with its own `DATABASE_URL`. Stop that process. Run the public instance with a separate, non-owner PostgreSQL login. Neither Node nor the proxy needs access to the database files. Keep the cluster and credentials outside the release tree.
+3. Use the [Linux service example](deploy/netrunner.service) with a dedicated OS user named `netrunner`, peer authentication to PostgreSQL, and no inherited API keys, SSH agent or cloud credentials. Adjust paths for your host. Restrict outbound traffic at the firewall as well. Verify service isolation on your kernel. [Node permissions](https://nodejs.org/docs/latest-v22.x/api/permissions.html) provide an extra restriction on file access and subprocesses. They cannot contain arbitrary malicious code.
+4. Set `PUBLIC_ORIGIN` to the exact HTTPS origin, for example `https://table.example.org`, without a path or trailing slash. Use the [nginx example](deploy/nginx.conf) inside the proxy’s HTTP configuration. Replace the domain and certificate paths. Use a dedicated hostname. Enable certificate renewal. The app sends one year of HSTS on this hostname.
+5. Expose only the TLS listener. Keep Node on loopback. The proxy must preserve the external Host and browser Origin, handle [WebSocket upgrades](https://nginx.org/en/docs/http/websocket.html), and **overwrite** `X-Real-IP` with the actual peer IP and `X-Forwarded-Proto` with the actual scheme. The example assumes a single directly connected proxy. Revisit the trust and rate-limit configuration before adding a CDN or another hop. Never forward raw TCP to the local game or rewrite an external Host to localhost.
+6. Sign-in is mandatory in public mode. Registration is closed by default. Provision initial accounts during private setup, or temporarily enable `PUBLIC_REGISTRATION=1` behind an access-controlled proxy for enrollment. Removing the setting and restarting closes enrollment. During any open enrollment, everyone who can reach the origin can register. A room invite does not register a player. Local guest claims are disabled on the public origin.
+7. From an authorized test client, verify the exact hostname, certificate, response headers, closed sign-up, sign-in, WSS, logout, and both players’ privacy. Verify that the backend and database are unreachable directly. Test backups and the restore process before admitting players.
+
+### Database permissions
+
+For an initialized, dedicated database and an ordinary login named `netrunner`, the following is an example for the database owner to apply there. Do not apply these changes to a shared database. Use a separate migration identity for schema upgrades.
+
+```sql
+REVOKE ALL ON DATABASE netrunner FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT CONNECT ON DATABASE netrunner TO netrunner;
+GRANT USAGE ON SCHEMA public TO netrunner;
+GRANT SELECT, INSERT, UPDATE, DELETE
+  ON public.rooms, public.matches, public.steps, public.decisions,
+     public.receipts, public.accounts, public.sessions TO netrunner;
+```
+
+Public mode refuses root on Unix and PostgreSQL roles with selected administrative or server file privileges. Review [role memberships](https://www.postgresql.org/docs/current/predefined-roles.html) and grants manually as well. The runtime needs no DDL after initialization. Do not give it ownership of the database, schema or tables. The local launcher is for development.
+
+## Player and service limits
+
+- Public login cookies are secure, HTTP-only, same-site and bound to the configured origin. Sessions last 14 days. A ninth login retires the oldest session. Changing a password or using recovery revokes other sessions and issues a new recovery key. Keep the key offline. Older passwords still work. Use unique passphrases, including on older accounts.
+- A private room code grants access to the waiting room. Share it only with the other player. New invitation links put the code in the URL fragment. After play starts, only the seats have access. Both players must agree before a multiplayer replay can show the other hand.
+- The server limits connections, queued work, message sizes, authentication attempts and expensive actions. A single proxy IP shared by many players can exhaust their shared allowance. Rate limits are held in memory and reset on restart.
+- Public limits are 500 accounts, 128 waiting rooms, 4 waiting rooms per player, 16 unfinished and 500 total matches per player, 120 cards per deck, and 4,000 revisions per match. A player can still concede at the revision limit. A replay over 32 MiB for a perspective is unavailable. The board and log remain available.
+- `GAME_STORAGE_MIB` defaults to 4096 in public mode. The app checks database size periodically and pauses new game writes, registration and profile growth at this threshold. It never removes saves automatically. This is a soft limit. Use disk quotas and monitor free space separately, including PostgreSQL logs, transaction logs, and backups.
+
+## Operating safely
+
+There is no built-in MFA, extensive compromised-password database, account moderation or distributed denial-of-service protection. For a private beta, restrict the entire origin through an identity-aware gateway with MFA or a private network. Even with registration closed, shipped art, audio and the application bundle are public unless the proxy limits access. Review rights to distribute these assets before public launch.
+
+Keep the OS, proxy, runtime, PostgreSQL and locked dependencies patched. Monitor error rates, sign-in refusals, memory, disk space and restarts. Use access logs that omit request URLs, headers and bodies. Never log cookies, invite links, credentials, raw messages or snapshots. Review [WebSocket security guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) when changing the proxy or protocol.
+
+Private hands, chat, account data and abandoned rewind branches remain in the database. Protect and encrypt backups, exclude session rows, and restrict restore access. If compromise is suspected, disconnect the proxy, stop Node to close live sockets, preserve evidence privately, invalidate sessions and rotate affected credentials before reopening. Restoring an old backup can also restore old passwords and recovery keys.

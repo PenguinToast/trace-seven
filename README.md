@@ -6,6 +6,8 @@ Run `./play` here and open [the game](http://127.0.0.1:4310). You need Node 22.1
 
 Read the [game guide](game/README.md) for controls, development commands and save behavior. See [checks](game/CHECKS.md) for verified behavior and [AI results](game/AI.md) for match data.
 
+For remote play, follow the [hosting and security guide](game/SECURITY.md). Keep the local launcher and database off the network.
+
 ## Original offline card-game handoff
 
 The following notes describe the workshop that preceded the game. The optional ZIP files are excluded from Git.

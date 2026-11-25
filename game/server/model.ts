@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto'
-import { decks, type Deck } from '../catalog.ts'
+import { cards, decks, type Deck } from '../catalog.ts'
 import type { choose } from '../ai.ts'
-import type { Side, Frame, View } from '../types.ts'
+import type { Side, Face, Frame, View } from '../types.ts'
 import { sides, retiredChapter } from '../protocol.ts'
 import type { Brief, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
+import { check } from './validation.ts'
 
 // Room and Match are serialized verbatim. Return only the requesting seat's
 // fields when preparing lobby, history and board views.
@@ -38,8 +39,56 @@ export function seat(m: Match | Room, o: string) {
   return sides.find((s) => m.seats[s]?.owner === o)
 }
 export function scopedPoint(point: HistoryPoint, s: Side): HistoryPoint {
-  if (point.side === s) return point
-  return { ...point, label: point.side === 'corp' ? 'Corp decision' : 'Runner decision' }
+  const { rev, side, turn, phase } = point
+  const label = side === s ? point.label : side === 'corp' ? 'Corp decision' : 'Runner decision'
+  // Even the acting player may not see an event from the other player's log.
+  return { rev, side, turn, phase, label }
+}
+export function sharedReplay(m: Match) {
+  return (!m.room && !!seat(m, 'AI')) || sides.every((s) => m.shares.includes(s))
+}
+export function seatView(frame: Frame, s: Side): View {
+  const v = frame[s]
+  check(v?.side === s && !v.corp.deckOrder && !v.runner.deckOrder, 'Seat view unavailable')
+  if (s === 'corp') return v
+  // HQ has no public order. Put known cards first so accessing one never
+  // reveals when it entered HQ. Access handles describe slots in this view,
+  // not physical copies that could be tracked across breaches or reorders.
+  const known = v.corp.hand.filter((f) => f.id)
+  // An on-access ability can suspend in a choice before the access menu.
+  const access = v.focus?.id && cards[v.focus.id]?.side === 'corp' ? v.focus.uid : undefined
+  if (!known.length && !access) return v
+  const aliases = new Map<string, string>()
+  let corp = v.corp
+  if (known.length) {
+    known.sort((a, b) => a.id!.localeCompare(b.id!) || Number(b.uid === access) - Number(a.uid === access))
+    const hand: Face[] = known.map((f, i) => {
+      const uid = 'seen-' + i
+      aliases.set(f.uid, uid)
+      return { ...f, uid }
+    })
+    while (hand.length < corp.hand.length) hand.push({ uid: 'hidden-' + hand.length })
+    corp = { ...corp, hand }
+  }
+  if (access && !aliases.has(access)) {
+    // Preserve public locations, including Deep Dive's set-aside cards.
+    const matches = (f: Face): boolean => f.uid === access || !!f.hosted?.some(matches)
+    const onBoard =
+      matches(corp.identity) || corp.discard.some(matches) || corp.other.some(matches) || corp.scored.some(matches) ||
+      v.runner.scored.some(matches) || v.rig.some(matches) ||
+      v.servers.some((s) => s.root.some(matches) || s.ice.some(matches))
+    if (!onBoard) aliases.set(access, 'access')
+  }
+  if (!aliases.size) return v
+  return {
+    ...v, corp,
+    focus: v.focus && { ...v.focus, uid: aliases.get(v.focus.uid) ?? v.focus.uid },
+    actions: v.actions.map((a) => ({
+      ...a,
+      card: a.card && (aliases.get(a.card) ?? a.card),
+      target: a.target && (aliases.get(a.target) ?? a.target),
+    })),
+  }
 }
 // Journal practice can send choices from the whole campaign. Only earlier
 // decisions belong to this match, and only declared choices may be stored.
@@ -87,7 +136,7 @@ export function brief(m: Match, s: Side): Brief {
     lesson: m.lesson,
     level,
     side: s,
-    shared: !room || m.shares.length === 2,
+    shared: sharedReplay(m),
     share: m.shares.includes(s),
     rematch: m.votes.includes(s),
   }
@@ -130,17 +179,18 @@ export function lessonStep(m: Match, v: View) {
   }
 }
 export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snapshot {
-  const f = prev.frame
+  const view = seatView(prev.frame, s)
+  const r = m.rewind
   return {
     brief: brief(m, s),
-    view: f[s],
-    instruction: lessonStep(m, f[s]),
+    view,
+    instruction: lessonStep(m, view),
     independent:
       m.lesson && (m.unguided || retiredChapter(m) || (m.lessonPos ?? 0) >= lessons[m.lesson].steps.length),
     decklist: m.room ? undefined : m.seats[s].deck?.cards,
-    undo: !m.winner && !m.rewind && prev.side === s && f.reversible,
+    undo: !m.winner && !r && prev.side === s && prev.frame.reversible,
     chat: m.chat,
-    rewind: m.rewind && { ...m.rewind, point: scopedPoint(m.rewind.point, s) },
+    rewind: r && { by: r.by, to: r.to, proposal: r.proposal, context: r.context, point: scopedPoint(r.point, s) },
     botError,
   }
 }

@@ -23,7 +23,7 @@ export async function testDB(t: TestContext) {
   return { db, url: url.href }
 }
 
-export async function localServer(t: TestContext) {
+export async function localServer(t: TestContext, env: Record<string, string> = {}) {
   // Close the game before dropping its private test schema.
   t.after(async () => {
     if (server?.proc.exitCode === null && !server.proc.killed) await stop()
@@ -38,7 +38,9 @@ export async function localServer(t: TestContext) {
         DATABASE_URL: url,
         DB: '',
         PUBLIC_ORIGIN: '',
+        PUBLIC_REGISTRATION: '',
         HOST: '127.0.0.1',
+        ...env,
       },
       stdio: ['ignore', 'pipe', 'inherit'],
     })
@@ -63,13 +65,24 @@ export async function localServer(t: TestContext) {
   }
   const origin = () => server.url.replace(/^ws/, 'http')
   async function connect(token: string, user?: string, cookie?: string) {
-    const ws = new WebSocket(server.url, cookie ? { origin: origin(), headers: { cookie } } : {})
+    const ws = new WebSocket(server.url, {
+      origin: env.PUBLIC_ORIGIN || origin(),
+      headers: {
+        ...(env.PUBLIC_ORIGIN && {
+          host: new URL(env.PUBLIC_ORIGIN).host,
+          'x-forwarded-proto': 'https',
+          'x-real-ip': '192.0.2.1',
+        }),
+        ...(cookie && { cookie }),
+      },
+    })
     await once(ws, 'open')
     let lobby: any
     const replies = new Map<string, (msg: any) => void>()
     ws.on('message', (s) => {
       const msg = JSON.parse(String(s))
       if (msg.lobby) lobby = msg.lobby
+      if (msg.rooms) lobby = { ...lobby, rooms: msg.rooms }
       if (msg.id) replies.get(msg.id)?.(msg)
     })
     ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token: token.repeat(64) }))
