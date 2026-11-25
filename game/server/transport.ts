@@ -53,6 +53,8 @@ export function listen(port: number, handlers: Handlers) {
   const upgrades = budget(20, 1)
   const messages = budget(publicOrigin ? 150 : 600, publicOrigin ? 30 : 200)
   const addresses = new Map<string, number>()
+  const accountRequests = new Set<Promise<void>>()
+  let stopping = false
   let streams = 0
   const server = createServer(
     {
@@ -63,6 +65,10 @@ export function listen(port: number, handlers: Handlers) {
     },
     (req, res) => {
       securityHeaders(res, !!publicOrigin)
+      if (stopping) {
+        res.writeHead(503, { Connection: 'close', 'Retry-After': '1' }).end()
+        return
+      }
       const origin = accountOrigin(req)
       if (!origin || (req.headers.origin !== undefined && req.headers.origin !== origin)) {
         res.writeHead(403, { Connection: 'close', 'Content-Type': 'application/json' })
@@ -77,7 +83,10 @@ export function listen(port: number, handlers: Handlers) {
         return
       }
       if (account) {
-        void handlers.http(req, res)
+        // Account work may outlive its HTTP connection if the browser disconnects.
+        const request = handlers.http(req, res)
+        accountRequests.add(request)
+        void request.finally(() => accountRequests.delete(request))
       } else if (url === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
         res.writeHead(200, { 'Content-Type': 'text/plain' }).end('ok')
       } else if (streams >= 128) {
@@ -102,6 +111,10 @@ export function listen(port: number, handlers: Handlers) {
     maxBufferedChunks: 1024,
   })
   server.on('upgrade', (req, socket, head) => {
+    if (stopping) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
+      return
+    }
     const origin = accountOrigin(req)
     if (req.url !== '/' || !origin || req.headers.origin !== origin) {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
@@ -149,7 +162,7 @@ export function listen(port: number, handlers: Handlers) {
       handlers.close(ws)
     })
     ws.on('message', (raw, binary) => {
-      if (ws.readyState !== WebSocket.OPEN) return
+      if (stopping || ws.readyState !== WebSocket.OPEN) return
       if (binary || pending >= 12 || queued >= 128 || !messages(address)) {
         ws.close(1008, 'Invalid or excessive requests')
         return
@@ -174,4 +187,13 @@ export function listen(port: number, handlers: Handlers) {
         (server.address() as { port: number }).port,
     ),
   )
+  return async (gameQueue: Promise<void>) => {
+    stopping = true
+    const closed = new Promise<void>(resolve => server.close(() => resolve()))
+    await Promise.all([gameQueue, ...accountRequests])
+    // Send replies for accepted moves before asking players to reconnect.
+    const seatsClosed = new Promise<void>(resolve => sockets.close(() => resolve()))
+    for (const ws of sockets.clients) ws.close(1012, 'Server restarting')
+    await Promise.all([closed, seatsClosed])
+  }
 }
