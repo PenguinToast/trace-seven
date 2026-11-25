@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## Architect Runner and matchup review
+
+All 706 PostgreSQL-backed suite tests passed, including five new decisions exercised through the rules engine. TypeScript, the production build and all 462 voice checks passed. The rules fingerprint stayed at `2-6c9c4c2222036665`. The [fixed-deck comparison and subsequent tuning trials](SPARRING.md) found that stronger Runner play removed the original Corp edge in both target matchups. All seven sparring lists remain unchanged.
+
 ## Ban lists and faction sparring
 
 All 701 tests passed with PostgreSQL, including Google sign-in, stale multiplayer decks, format limits, and AI decisions. A clean install from the lockfile reproduced the local `jose` 6.2.17 dependency. TypeScript, the 462 voice checks and the production build passed. The rules fingerprint stayed at `2-6c9c4c2222036665`.
