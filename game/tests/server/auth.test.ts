@@ -244,9 +244,10 @@ test('new passphrases use Unicode character counts while legacy credentials reta
   const { url, db } = await localServer(t)
   const call = api(url)
   const register = (password: string) => call('register', { username, token, password })
-  assert.equal((await register('one 🐝 two 🐈 34')).status, 400)
+  // Seven Unicode code points, eight UTF-16 code units.
+  assert.equal((await register('soleil🐈')).status, 400)
   assert.equal((await register('Netrunner1234567')).status, 400)
-  const phrase = 'rêves de neige 🐈'
+  const phrase = 'rêvebleu'
   assert.equal((await register(phrase.normalize('NFD'))).status, 200)
   assert.equal((await call('login', { username, password: phrase })).status, 200)
 

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { tab, local, guestToken, sameJson as same, stored, uid, User, type Connection } from './client.ts'
-import { campaignId } from '../protocol.ts'
+import { campaignId, minPasswordLength, maxPasswordLength } from '../protocol.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
 import { getChapter } from '../story/index.ts'
 import { fresh, type Save } from './campaign/campaign.tsx'
@@ -590,10 +590,10 @@ export function AccountButton({
                         autoComplete="new-password"
                         aria-label={creating ? 'Password' : 'New password'}
                         name={creating ? 'password' : 'newPassword'}
-                        minLength={15}
+                        minLength={minPasswordLength}
                         required
                       />
-                      <span>Use a unique passphrase of 15–128 characters.</span>
+                      <span>Use a unique password of {minPasswordLength}–{maxPasswordLength} characters.</span>
                     </label>
                   )}
                   <button className="primary" disabled={busy}>
