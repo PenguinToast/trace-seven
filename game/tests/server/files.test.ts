@@ -5,13 +5,15 @@ import type { AddressInfo } from 'node:net'
 import { test, type TestContext } from 'node:test'
 import { cards } from '../../catalog.ts'
 import { securityHeaders, serveAsset } from '../../server/files.ts'
+import { archivedBundles, bundleSchema, publishBundles, type FindBundle } from '../../server/bundles.ts'
+import { testDB } from './testServer.ts'
 import { script } from '../../story/recordedLines.ts'
 import { fullArt } from '../../ui/cards/cardArt.ts'
 
-async function host(t: TestContext) {
+async function host(t: TestContext, findBundle?: FindBundle) {
   const server = createServer((req, res) => {
     securityHeaders(res, true)
-    void serveAsset(req, res, req.url!.split('?')[0], 'https://table.example')
+    void serveAsset(req, res, req.url!.split('?')[0], 'https://table.example', findBundle)
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
   t.after(() => server.close())
@@ -61,7 +63,7 @@ test('Mutable files revalidate, while catalog image hashes cache across games', 
   }
 })
 
-test('Only current bundle fingerprints cache immutably across releases', async t => {
+test('Current bundles cache under the exact content hash and unknown versions return a cache miss', async t => {
   const get = await host(t)
   const shell = await (await get('/')).text()
   for (const name of ['game.js', 'game.css']) {
@@ -81,10 +83,37 @@ test('Only current bundle fingerprints cache immutably across releases', async t
     const stale = await get('/' + name + '?v=' + '0'.repeat(64), {
       redirect: 'manual', headers: { 'If-None-Match': '*' },
     })
-    assert.equal(stale.status, 307)
-    assert.equal(stale.headers.get('location'), current)
+    assert.equal(stale.status, 404)
+    assert.equal(stale.headers.get('location'), null)
     assert.equal(stale.headers.get('cache-control'), 'no-store')
   }
+})
+
+test('any replica serves exact bytes from recent browser releases during a rolling update', async t => {
+  const { db } = await testDB(t)
+  await db.query(bundleSchema)
+  const get = await host(t, archivedBundles(db))
+  const js = (n: number) => Buffer.from('let release = ' + n)
+  const css = Buffer.from('p { color: blue }')
+  const hash = (body: Buffer) => createHash('sha256').update(body).digest('hex')
+  const publish = (n: number) => publishBundles(db, n, async path => path === '/game.js' ? js(n) : css)
+  for (let i = 1; i <= 10; i++) await publish(i)
+  await publish(1) // restarting an old init cannot evict an active version
+  assert.deepEqual((await db.query('SELECT path, count(*)::int AS n FROM release_bundles GROUP BY path ORDER BY path')).rows,
+    [{ path: '/game.css', n: 1 }, { path: '/game.js', n: 8 }])
+  for (const [path, bytes] of [['/game.js', js(9)], ['/game.js', js(10)], ['/game.css', css]] as const) {
+    const url = path + '?v=' + hash(bytes)
+    const r = await get(url, { redirect: 'manual' })
+    assert.equal(r.status, 200)
+    assert.deepEqual(Buffer.from(await r.arrayBuffer()), bytes)
+    assert.equal(r.headers.get('etag'), `W/"${hash(bytes)}"`)
+    assert.equal(r.headers.get('cache-control'), 'public,max-age=31536000,immutable')
+    assert.equal((await get(url, { method: 'HEAD' })).headers.get('content-length'), String(bytes.length))
+    assert.equal((await get(url, { headers: { 'If-None-Match': r.headers.get('etag')! } })).status, 304)
+  }
+  const expired = await get('/game.js?v=' + hash(js(1)))
+  assert.equal(expired.status, 404)
+  assert.equal(expired.headers.get('cache-control'), 'no-store')
 })
 
 test('Campaign audio supports byte probes, suffix ranges and full playback', async t => {

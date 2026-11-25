@@ -55,6 +55,8 @@ COPY --link game/package.json game/ai.ts game/catalog.ts game/engine.ts game/lis
     game/logEvents.ts game/protocol.ts game/registry.ts game/server.ts game/types.ts game/version.ts ./
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
     /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json ./public/
+ARG GAME_RELEASE_NUMBER=0
+ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER}
 USER node
 EXPOSE 4310
 CMD ["node", "--experimental-strip-types", "server.ts"]

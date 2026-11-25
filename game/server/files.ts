@@ -7,6 +7,7 @@ import { pipeline } from 'node:stream/promises'
 import { cards } from '../catalog.ts'
 import { script } from '../story/recordedLines.ts'
 import { fullArt } from '../ui/cards/cardArt.ts'
+import type { FindBundle } from './bundles.ts'
 
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -78,7 +79,7 @@ export function securityHeaders(res: ServerResponse, https: boolean) {
   if (https) res.setHeader('Strict-Transport-Security', 'max-age=31536000')
 }
 
-export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string) {
+export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string, findBundle?: FindBundle) {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return void res.writeHead(405, { Allow: 'GET, HEAD' }).end()
   const path = assets.get(url)
@@ -90,7 +91,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     const stat = await file.stat({ bigint: true })
     if (res.destroyed) return
-    const size = Number(stat.size)
+    let size = Number(stat.size)
     if (!stat.isFile() || !size) return void res.writeHead(404).end()
 
     if (url === '/' || url === '/index.html') {
@@ -105,11 +106,20 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
 
     const voice = url.startsWith('/voice/')
     const art = url.startsWith('/art/')
-    const hash = art ? basename(path, extname(path)) : await contentHash(path, file, stat)
+    let hash = art ? basename(path, extname(path)) : await contentHash(path, file, stat)
+    let archived: Buffer | undefined
     const versioned = (url === '/game.js' || url === '/game.css') && req.url?.startsWith(url + '?v=')
     if (versioned && req.url !== url + '?v=' + hash) {
-      // HTML fetched just before a rollout may still refer to the old build.
-      return void res.writeHead(307, { Location: url + '?v=' + hash, 'Cache-Control': 'no-store' }).end()
+      const requested = req.url!.slice(url.length + 3)
+      if (!/^[0-9a-f]{64}$/.test(requested)) return void res.writeHead(404).end()
+      try {
+        archived = await findBundle?.(url, requested)
+      } catch {
+        return void res.writeHead(503, { 'Retry-After': '1' }).end()
+      }
+      if (!archived) return void res.writeHead(404).end()
+      hash = requested
+      size = archived.length
     }
     const cache = art || versioned ? 'public,max-age=31536000,immutable' : 'no-cache'
     const tag = `W/"${hash}"`
@@ -137,6 +147,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
     res.setHeader('ETag', tag)
     res.setHeader('Cache-Control', cache)
     if (req.method === 'HEAD') return void res.end()
+    if (archived) return void res.end(archived)
     await pipeline(file.createReadStream({ start, end }), res)
   } catch {
     if (res.destroyed) return

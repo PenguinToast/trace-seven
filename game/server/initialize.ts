@@ -1,13 +1,18 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { accountSchema, gameSchema } from './schema.ts'
+import { authClusterSchema } from './authClusterSchema.ts'
+import { bundleSchema } from './bundles.ts'
 
 // These migrations are append-only. An online change must keep every runtime
 // supported by its predecessor working until the old writer has handed off.
 type Migration = { sql: string; minimumRuntime: number; online?: true }
-const migrations: Migration[] = [{ sql: gameSchema + accountSchema, minimumRuntime: 1 }]
+const migrations: Migration[] = [
+  { sql: gameSchema + accountSchema, minimumRuntime: 1 },
+  { sql: authClusterSchema + bundleSchema, minimumRuntime: 1, online: true },
+]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
-const tables = ['rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions']
+const tables = ['rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts']
 const permissions = ['SELECT', 'INSERT', 'UPDATE', 'DELETE']
 type Revision = { version: number; minimum_runtime: number; checksum: string }
 
@@ -34,6 +39,7 @@ async function runtimeGrants(db: pg.Client, role: string) {
     SELECT has_database_privilege($1::name, current_database(), 'CONNECT')
        AND has_schema_privilege($1::name, current_schema(), 'USAGE')
        AND has_table_privilege($1::name, 'netrunner_migrations', 'SELECT')
+       AND has_table_privilege($1::name, 'release_bundles', 'SELECT')
        AND NOT EXISTS (
          SELECT 1 FROM unnest($2::text[]) t CROSS JOIN unnest($3::text[]) p
           WHERE NOT coalesce(has_table_privilege($1::name, to_regclass(t), p), false)
@@ -88,7 +94,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string) {
       const { database, schema, role } = rows[0]
       await db.query(`GRANT CONNECT ON DATABASE ${database} TO ${role}`)
       await db.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`)
-      await db.query(`GRANT SELECT ON netrunner_migrations TO ${role}`)
+      await db.query(`GRANT SELECT ON netrunner_migrations, release_bundles TO ${role}`)
       await db.query(`GRANT ${permissions.join(', ')} ON ${tables.join(', ')} TO ${role}`)
       if (!await runtimeGrants(db, runtimeRole)) throw Error('Could not prepare Netrunner runtime grants.')
     }

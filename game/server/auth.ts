@@ -6,6 +6,8 @@ import { cards, formats } from '../catalog.ts'
 import { chapterCount } from '../story/index.ts'
 import { minPasswordLength, maxPasswordLength } from '../protocol.ts'
 import { accountSchema } from './schema.ts'
+import { authClusterSchema } from './authClusterSchema.ts'
+import { clusterChannel } from './clusterEvents.ts'
 import { verifiedEmail } from './accessIdentity.ts'
 import { accountOrigin, clientAddress, publicOrigin } from './network.ts'
 import { budget, send } from './transport.ts'
@@ -221,12 +223,16 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       throw error
     }
   }
+  if (!verifiedSchema && !(await game.query("SELECT to_regclass('account_attempts') IS NOT NULL AS ready")).rows[0].ready)
+    await game.query(authClusterSchema)
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
   db.on('error', () => {
     console.error('PostgreSQL session connection lost. Restart to recheck player sessions.')
     process.exit(1)
   })
   await db.connect()
+  const { rows: [connection] } = await db.query('SELECT current_schema() AS schema, pg_backend_pid() AS pid')
+  const channel = clusterChannel(connection.schema, 'account')
   if (publicOrigin) await db.query("SET statement_timeout = '15s'; SET lock_timeout = '5s'")
   const quota = limits(db)
   const saveBytes = budget(4 * 1024 * 1024, 256 * 1024)
@@ -239,8 +245,77 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     return answer
   }
   const sockets = new Map<WebSocket, Player>()
-  function revoke(shouldClose: (p: Player) => boolean) {
-    for (const [ws, p] of sockets) if (shouldClose(p)) ws.close(4001, 'Session changed')
+  // Password hashing and body parsing happen before taking this lock. Every
+  // credential commit for one owner shares its order with game commands.
+  function lockOwner(client: pg.Client, owner: string, shared = false) {
+    const lock = shared ? 'pg_advisory_xact_lock_shared' : 'pg_advisory_xact_lock'
+    return client.query(`SELECT ${lock}(hashtextextended(current_schema() || ':account:' || $1, 0))`, [owner])
+  }
+  async function transaction<T>(fn: () => Promise<T>) {
+    await db.query('BEGIN')
+    try {
+      const result = await fn()
+      await db.query('COMMIT')
+      return result
+    } catch (error) {
+      await db.query('ROLLBACK')
+      throw error
+    }
+  }
+  async function notify(type: 'profile' | 'sessions', owner: string) {
+    await db.query('SELECT pg_notify($1,$2)', [channel, type + ':' + owner])
+  }
+  // The database delivers these hints only after commit. Derive both
+  // recipients and their authorization from local sockets and committed rows.
+  async function refresh(owner: string, profileChanged: boolean) {
+    const devices = [...sockets].filter(([, p]) => p.owner === owner)
+    if (!devices.length) return
+    const { rows } = await db.query<{version: number; token: string | null}>(`
+      SELECT a.version, s.token FROM accounts a LEFT JOIN sessions s
+        ON s.owner=a.owner AND s.expires>now() WHERE a.owner=$1`, [owner])
+    const valid = new Set(rows.map(row => row.token))
+    for (const [ws, p] of devices) {
+      if (p.session ? !valid.has(p.session) : rows.length > 0) ws.close(4001, 'Session changed')
+      else if (profileChanged && p.user) send(ws, { profileVersion: rows[0].version })
+    }
+  }
+  db.on('notification', event => {
+    if (event.channel !== channel || event.processId === connection.pid) return
+    const parts = /^(profile|sessions):([a-f0-9]{64})$/.exec(event.payload ?? '')
+    if (parts) void ordered(() => refresh(parts[2], parts[1] === 'profile')).catch(() => {
+      console.error('Unable to recheck player sessions after an account change.')
+      process.exit(1)
+    })
+  })
+  await db.query('LISTEN ' + channel)
+  // Reads and fanout use their existing repeatable-read snapshot so the
+  // session decision and private game state refer to the same commit.
+  async function authorizedSockets(candidates: WebSocket[], client: pg.Client) {
+    const devices = candidates.flatMap(ws => {
+      const player = sockets.get(ws)
+      return player && ws.readyState === WebSocket.OPEN ? [{ ws, player }] : []
+    })
+    const allowed = new Set<WebSocket>()
+    if (!devices.length) return allowed
+    const { rows } = await client.query<{ index: number }>(`
+      SELECT (p.ordinality - 1)::integer AS index
+      FROM unnest($1::text[], $2::text[]) WITH ORDINALITY AS p(owner,token,ordinality)
+      WHERE (p.token IS NULL AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.owner=p.owner))
+         OR EXISTS (SELECT 1 FROM sessions s WHERE s.owner=p.owner AND s.token=p.token AND s.expires>now())`,
+      [devices.map(d => d.player.owner), devices.map(d => d.player.session ?? null)])
+    for (const row of rows) allowed.add(devices[row.index].ws)
+    for (const { ws } of devices) if (!allowed.has(ws)) ws.close(4001, 'Session changed')
+    return allowed
+  }
+  async function authorize(ws: WebSocket, client: pg.Client) {
+    const p = sockets.get(ws)
+    if (!p || ws.readyState !== WebSocket.OPEN) return false
+    await lockOwner(client, p.owner, true)
+    const valid = p.session
+      ? (await client.query('SELECT 1 FROM sessions WHERE owner=$1 AND token=$2 AND expires>now()', [p.owner, p.session])).rowCount
+      : !(await client.query('SELECT 1 FROM accounts WHERE owner=$1', [p.owner])).rowCount
+    if (!valid) ws.close(4001, 'Session changed')
+    return !!valid
   }
   async function active(session?: string, full = true) {
     if (!session) return
@@ -296,18 +371,23 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       return player
     })
   }
-  const attempts = new Map<string, { until: number; count: number }>()
-  function limit(key: string, max: number) {
-    const now = Date.now()
-    for (const [k, item] of attempts) {
-      if (item.until > now) break
-      attempts.delete(k)
-    }
-    const item = attempts.get(key) ?? { until: now + 10 * 60 * 1000, count: 0 }
-    if ((!attempts.has(key) && attempts.size >= 10000) || item.count >= max)
-      throw new Invalid(429, 'Too many attempts. Try again in ten minutes.')
-    item.count++
-    attempts.set(key, item)
+  async function limit(key: string, max: number) {
+    const allowed = await ordered(() => transaction(async () => {
+      // Keep a bounded set of counters across all pods. This lock covers
+      // only the short counter update, never a credential check.
+      await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':account-attempts',0))")
+      await db.query('DELETE FROM account_attempts WHERE expires<=now()')
+      return (await db.query(`INSERT INTO account_attempts(bucket,expires,attempts)
+        SELECT $1, now()+interval '10 minutes', 1
+        WHERE EXISTS(SELECT 1 FROM account_attempts WHERE bucket=$1)
+          OR NOT EXISTS(SELECT 1 FROM account_attempts OFFSET 9999 LIMIT 1)
+        ON CONFLICT (bucket) DO UPDATE SET attempts=account_attempts.attempts+1
+        WHERE account_attempts.attempts < $2 RETURNING 1`, [digest(key), max])).rowCount
+    }))
+    if (!allowed) throw new Invalid(429, 'Too many attempts. Try again in ten minutes.')
+  }
+  async function clearAttempts(...keys: string[]) {
+    await db.query('DELETE FROM account_attempts WHERE bucket = ANY($1::text[])', [keys.map(digest)])
   }
   async function registrationRoom() {
     if (!publicOrigin) return
@@ -362,33 +442,43 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         throw new Invalid(401, 'Your session changed. Sign in again.')
       return signed
     }
+    async function signedMutation<T>(fn: (signed: Account) => Promise<T>) {
+      const owner = (await requireAccount()).owner
+      return transaction(async () => {
+        await lockOwner(db, owner)
+        return fn(await requireAccount())
+      })
+    }
     if (url === '/api/profile')
       return ordered(async () => {
-        const signed = await requireAccount()
-        if (p.version !== signed.version) {
-          res.statusCode = 409
-          return { error: 'Your save changed on another device.', ...present(signed, identity) }
-        }
-        const data = profile(p.data)
-        if (data === signed.profile) return { version: signed.version }
-        if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
-          throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')
-        await quota.write()
-        const version = signed.version + 1
-        await db.query('UPDATE accounts SET profile=$2,version=$3 WHERE owner=$1', [
-          signed.owner,
-          data,
-          version,
-        ])
-        for (const [ws, player] of sockets)
-          if (player.user === signed.username) send(ws, { profileVersion: version })
-        return { version }
+        let changed: string | undefined
+        const result = await signedMutation(async signed => {
+          if (p.version !== signed.version) {
+            res.statusCode = 409
+            return { error: 'Your save changed on another device.', ...present(signed, identity) }
+          }
+          const data = profile(p.data)
+          if (data === signed.profile) return { version: signed.version }
+          if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
+            throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')
+          await quota.write()
+          const version = signed.version + 1
+          await db.query('UPDATE accounts SET profile=$2,version=$3 WHERE owner=$1', [signed.owner, data, version])
+          await notify('profile', signed.owner)
+          changed = signed.owner
+          return { version }
+        })
+        if (changed) await refresh(changed, true)
+        return result
       })
     if (url === '/api/logout')
       return ordered(async () => {
-        await requireAccount()
-        await db.query('DELETE FROM sessions WHERE token=$1', [session])
-        revoke((player) => player.session === session)
+        const owner = await signedMutation(async signed => {
+          await db.query('DELETE FROM sessions WHERE token=$1', [session])
+          await notify('sessions', signed.owner)
+          return signed.owner
+        })
+        await refresh(owner, false)
         setSession(res, '')
         return signedOutState()
       })
@@ -397,8 +487,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     const renew = url === '/api/code'
     const name = emailSignIn && !register ? identity! : username(change || renew || link ? p.user : p.username)
     const address = clientAddress(req)
-    limit('ip:' + address, 60)
-    if (register && publicOrigin) limit('register:' + address, 5)
+    await limit('ip:' + address, 60)
+    if (register && publicOrigin) await limit('register:' + address, 5)
     if (emailSignIn && !register && session) {
       const signed = await ordered(() => active(session))
       if (signed && signed.email === identity) return present(signed, identity)
@@ -407,7 +497,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       if (change || renew || link) return requireAccount()
       if (await active(session, false)) throw new Invalid(409, 'Sign out before switching accounts.')
       if (register) await registrationRoom()
-      const fields = full ? '*' : 'email,password,recovery'
+      const fields = full ? '*' : 'owner,email,password,recovery'
       const column = emailSignIn && !register ? 'email' : 'username'
       return (await db.query<Account>(`SELECT ${fields} FROM accounts WHERE ${column}=$1`, [name])).rows[0]
     }
@@ -415,7 +505,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     // Distributed guesses share a name budget. Exhausting the login budget
     // does not block recovery or password changes from a signed-in session.
     const attempt = (reset ? 'recovery:' : change || renew || link ? 'settings:' : 'login:') + name
-    if (!register) limit(attempt, 12)
+    if (!register) await limit(attempt, 12)
     const denied = new Invalid(
       401,
       reset ? 'Username or recovery key is incorrect.' : 'Username or password is incorrect.',
@@ -442,37 +532,38 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       (register && !emailSignIn) || reset || change ? await derive(newPassword(register ? p.password : p.newPassword, name)) : null
     const code = register || reset || change || renew ? secret() : undefined
     return ordered(async () => {
-      // A second request may have changed the password or consumed the
-      // recovery key while the password hash was being computed.
-      let account = await lookup(true)
-      if (!register && (!account || account.password !== old.password || account.recovery !== old.recovery || account.email !== old.email))
-        throw denied
-      if (link) {
-        try {
-          account = (await db.query<Account>('UPDATE accounts SET email=$1 WHERE owner=$2 RETURNING *', [identity, account.owner])).rows[0]
-        } catch (error) {
-          if ((error as pg.DatabaseError).code === '23505') throw new Invalid(409, 'This email is already linked to another account.')
-          throw error
-        }
-        attempts.delete(attempt)
-        return present(account, identity)
-      }
-      if (renew) {
-        await db.query('UPDATE accounts SET recovery=$1 WHERE owner=$2', [digest(code!), account.owner])
-        attempts.delete(attempt)
-        attempts.delete('recovery:' + name)
-        return { ...present(account, identity), code }
-      }
+      const owner = register ? digest(publicOrigin || emailSignIn ? secret() : p.token) : old.owner
       const token = secret()
-      const retired = new Set<string>()
-      await db.query('BEGIN')
-      try {
+      const result = await transaction(async () => {
+        if (publicOrigin && register)
+          await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':registrations',0))")
+        await lockOwner(db, owner)
+        // Recheck credential and session proofs after acquiring the owner's
+        // guard. A peer may have consumed a recovery code during hashing.
+        let account = await lookup(true)
+        if (!register && (!account || account.owner !== owner || account.password !== old.password ||
+            account.recovery !== old.recovery || account.email !== old.email)) throw denied
+        if (link) {
+          try {
+            account = (await db.query<Account>('UPDATE accounts SET email=$1 WHERE owner=$2 RETURNING *', [identity, owner])).rows[0]
+          } catch (error) {
+            if ((error as pg.DatabaseError).code === '23505') throw new Invalid(409, 'This email is already linked to another account.')
+            throw error
+          }
+          await clearAttempts(attempt)
+          return present(account, identity)
+        }
+        if (renew) {
+          await db.query('UPDATE accounts SET recovery=$1 WHERE owner=$2', [digest(code!), owner])
+          await clearAttempts(attempt, 'recovery:' + name)
+          return { ...present(account, identity), code }
+        }
         if (register) {
           const created = await db.query<Account>(
             `
             INSERT INTO accounts(owner,username,password,recovery,profile,email) VALUES($1,$2,$3,$4,$5,$6)
             ON CONFLICT DO NOTHING RETURNING *`,
-            [digest(publicOrigin || emailSignIn ? secret() : p.token), name, password, digest(code!), data, identity ?? null],
+            [owner, name, password, digest(code!), data, identity ?? null],
           )
           if (!created.rowCount) throw new Invalid(409, identity ? 'Email or display name already in use.' : 'Username or guest seat already claimed.')
           account = created.rows[0]
@@ -486,36 +577,28 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
           await db.query('DELETE FROM sessions WHERE owner=$1', [account.owner])
           account.password = password
         }
-        await db.query('DELETE FROM sessions WHERE expires<=now()')
+        await db.query('DELETE FROM sessions WHERE owner=$1 AND expires<=now()', [owner])
         if (!register && !change && !reset) {
-          const result = await db.query<{ token: string }>(
+          await db.query(
             `DELETE FROM sessions WHERE token IN
-              (SELECT token FROM sessions WHERE owner=$1 ORDER BY expires DESC, token OFFSET $2)
-             RETURNING token`,
+              (SELECT token FROM sessions WHERE owner=$1 ORDER BY expires DESC, token OFFSET $2)`,
             [account.owner, sessionLimit - 1],
           )
-          for (const row of result.rows) retired.add(row.token)
         }
         await db.query("INSERT INTO sessions VALUES($1,$2,now()+$3*interval '1 second')", [
           sessionId(token, identity),
           account.owner,
           sessionSecs,
         ])
-        await db.query('COMMIT')
-      } catch (error) {
-        await db.query('ROLLBACK')
-        throw error
+        await notify('sessions', owner)
+        await clearAttempts(attempt, ...(register || change || reset ? ['login:' + name, 'recovery:' + name, 'settings:' + name] : []))
+        return { ...present(account, identity), code: emailSignIn ? undefined : code }
+      })
+      if (!link && !renew) {
+        setSession(res, token)
+        await refresh(owner, false)
       }
-      if (register || change || reset) revoke((player) => player.owner === account.owner)
-      else if (retired.size) revoke((player) => !!player.session && retired.has(player.session))
-      attempts.delete(attempt)
-      if (register || change || reset) {
-        attempts.delete('login:' + name)
-        attempts.delete('recovery:' + name)
-        attempts.delete('settings:' + name)
-      }
-      setSession(res, token)
-      return { ...present(account, identity), code: emailSignIn ? undefined : code }
+      return result
     })
   }
   let pending = 0
@@ -550,5 +633,5 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       if (save) saves--
     }
   }
-  return { http, hello, user: (ws: WebSocket) => sockets.get(ws)?.user }
+  return { http, hello, authorize, authorizedSockets, user: (ws: WebSocket) => sockets.get(ws)?.user }
 }

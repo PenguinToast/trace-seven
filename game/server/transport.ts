@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { WebSocket, WebSocketServer } from 'ws'
 import { accountOrigin, clientAddress, host, publicOrigin, trustWriterConnection } from './network.ts'
 import { securityHeaders, serveAsset } from './files.ts'
+import type { FindBundle } from './bundles.ts'
 
 // Keep the accounting itself bounded. Expired buckets are at the front;
 // active clients keep their budget even if they reconnect or open more tabs.
@@ -40,6 +41,7 @@ export function send(ws: WebSocket, value: unknown) {
 }
 
 type Handlers = {
+  findBundle?: FindBundle
   http: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   enqueue: (fn: () => Promise<void>) => void
   message: (ws: WebSocket, req: IncomingMessage, raw: string) => Promise<void>
@@ -94,7 +96,7 @@ export async function listen(address: number | string, handlers: Handlers) {
         res.writeHead(503, { Connection: 'close', 'Retry-After': '1' }).end()
       } else {
         streams++
-        void serveAsset(req, res, url, origin).finally(() => {
+        void serveAsset(req, res, url, origin, handlers.findBundle).finally(() => {
           streams--
         })
       }
