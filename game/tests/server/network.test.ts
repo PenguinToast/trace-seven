@@ -361,6 +361,9 @@ test(
       theirs = await history(b)
     assert.ok(mine.at(-1)!.label.includes(discard.view.actions[0].label))
     assert.equal(theirs.at(-1)!.label, 'Corp decision')
+    const { event, ...masked } = theirs.at(-1)!
+    assert.match(event!, /^corp discards 1$/i)
+    assert.equal(theirs.filter(p => /^corp gains 1 credit$/i.test(p.event ?? '')).length, 3)
     assert.equal(mine.at(-1)!.rev, discard.brief.revision)
     assert.deepEqual(
       mine.map((x) => x.rev),
@@ -384,7 +387,7 @@ test(
     assert.deepEqual(stamp(await watch(b)), stamp(table))
     await a.send('rewind', { ...stamp(table), to: discard.brief.revision })
     const pending = await watch(b)
-    assert.deepEqual(pending.rewind!.point, theirs.at(-1))
+    assert.deepEqual(pending.rewind!.point, masked)
     assert.deepEqual((await watch(a)).rewind!.point, mine.at(-1))
     const approval = { ...stamp(pending), proposal: pending.rewind!.proposal, agree: true }
     await assert.rejects(a.send('answer', approval))
@@ -399,6 +402,7 @@ test(
     const answered = await Promise.allSettled([b.send('answer', approval), b.send('answer', approval)])
     assert.equal(answered.filter((d) => d.status === 'fulfilled').length, 1)
     const restored = await watch(a)
+    assert.ok(!(await history(b)).some(p => p.event === event))
     assert.deepEqual(restored.view, discard.view)
     assert.equal(restored.rewind, undefined)
     assert.equal(restored.chat!.at(-1)!.n, 66)

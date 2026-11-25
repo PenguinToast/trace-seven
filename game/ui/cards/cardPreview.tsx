@@ -17,6 +17,12 @@ function updateSummary(preview: HTMLElement, source: HTMLElement) {
     item.append(token.dataset.description!)
     summary.append(item)
   }
+  if (source.dataset.actionNote) {
+    const note = document.createElement('span')
+    note.className = 'previewAction'
+    note.textContent = source.dataset.actionNote
+    summary.append(note)
+  }
   if (summary.childElementCount) preview.append(summary)
 }
 
@@ -62,6 +68,11 @@ function place(preview: HTMLElement, source: HTMLElement) {
   const artWidth = Math.max(0, Math.min(width, (maxHeight - extra) * ratio))
   art.style.width = artWidth + 'px'
   const height = artWidth / ratio + extra
+  const scores = source.closest('.scoreTray') && source.closest('.players')
+  if (scores && edge === 1) {
+    const x = Math.min(scores.getBoundingClientRect().right + gap, w - gap - width)
+    return position(x, Math.max(gap, Math.min(h - gap - height, (top + bottom - height) / 2)))
+  }
   position(
     outside ? dialog.right + gap : edge === 0 ? gap : edge === 1 ? w - gap - width : (w - width) / 2,
     edge === 2 ? gap : edge === 3 ? h - gap - height : (h - height) / 2,
@@ -118,7 +129,7 @@ export function CardPreview() {
         preview.showPopover?.()
         place(preview, el)
         changes.observe(document.body, { childList: true, subtree: true })
-        changes.observe(el, { attributeFilter: ['data-preview', 'data-description', 'data-stat'], subtree: true })
+        changes.observe(el, { attributeFilter: ['data-preview', 'data-description', 'data-stat', 'data-action-note'], subtree: true })
       }, 170)
     }
     const leave = (e: PointerEvent) => {

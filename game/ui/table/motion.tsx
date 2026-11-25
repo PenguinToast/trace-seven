@@ -5,6 +5,7 @@ import { cards } from '../../catalog.ts'
 import { title } from '../shared.tsx'
 import { cue } from '../client.ts'
 import { capitalize, faceArt } from './presentation.ts'
+import { reveal } from './focus.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -14,6 +15,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const flight = useRef<{ uid: string; id: string; box: DOMRect } | undefined>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
+  const branch = useRef(b.branch)
   const finished = useRef(!!b.winner)
   const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
   function rememberPlay(a?: Action) {
@@ -24,11 +26,16 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
 
   useLayoutEffect(() => {
     const p = prev.current
-    if (p !== v) {
-      if (v.run?.ice !== p.run?.ice || v.run?.server !== p.run?.server)
-        document
-          .querySelector('.encounter,.site.invasion')
-          ?.scrollIntoView({ inline: 'nearest', block: 'nearest' })
+    const rewound = branch.current !== b.branch
+    if (rewound) {
+      // Restoring an agenda or returning to an encounter is not a new
+      // score or run. Leave the rewind notice and restored cards in view.
+      branch.current = b.branch
+      flight.current = undefined
+      setFlash(undefined)
+      prev.current = v
+      finished.current = !!b.winner
+    } else if (p !== v) {
       if (!review && !finished.current)
         cue(
           v.winner
@@ -73,6 +80,12 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       prev.current = v
       finished.current = !!b.winner
     }
+    if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || v.run.server !== p.run?.server)) {
+      const target =
+        document.querySelector<HTMLElement>('.icebank .encounter') ??
+        document.querySelector<HTMLElement>('.site.invasion .roots')
+      if (target) reveal(target)
+    }
     if (document.documentElement.classList.contains('still')) {
       positions.current.clear()
       flight.current = undefined
@@ -92,6 +105,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       const key = el.dataset.uid!,
         now = m.get(key)!,
         old = positions.current.get(key)
+      const piece = el.closest('.cardWrap') ?? el
       if (pending && installed?.uid === key) {
         flight.current = undefined
         const tile = document.createElement('img')
@@ -116,19 +130,19 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
           { duration: 380, easing: 'cubic-bezier(.23,.67,.25,1)' },
         )
         fly.onfinish = fly.oncancel = () => tile.remove()
-        el.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], 380)
+        piece.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], 380)
         continue
       }
       if (old && Math.hypot(old.x - now.x, old.y - now.y) > 65)
-        el.animate(
+        piece.animate(
           [
             { translate: old.x - now.x + 'px ' + (old.y - now.y) + 'px', scale: 1.1 },
-            { translate: '0 0', scale: 1 },
+            { translate: '0 0' },
           ],
           { duration: 410, easing: 'cubic-bezier(.16,.7,.21,1)' },
         )
       if (!old)
-        el.animate(
+        piece.animate(
           [
             { opacity: 0, translate: el.closest('.hand') ? '60px 45px' : '0 -24px' },
             { opacity: 1, translate: '0' },
@@ -137,7 +151,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         )
     }
     positions.current = m
-  }, [v])
+  }, [v, b.branch])
 
   return { rememberPlay, flash, clearFlash: () => setFlash(undefined) }
 }

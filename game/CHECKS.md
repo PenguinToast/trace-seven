@@ -1,5 +1,17 @@
 # Netrunner · Beta test results
 
+## The table and the third edition of Second Shift
+
+Build `2-b1273031b4a0605b` passed TypeScript, the production build and all 650 tests using PostgreSQL. A read-only check replayed the current chapter 4 game through 30 decisions. The new facedown indicator is display data. Older frames retain their original appearance until a new decision produces a fresh view.
+
+Two Chromium clients played against a temporary PostgreSQL schema. The Corp requested a rewind, the Runner saw a discard count without the private card name, both players could chat, and approval returned to the discard decision. Isolated checks also covered decline, cancellation, revisions after branching and a 1,214-decision timeline.
+
+Both the Corp and Runner tutorials were played through on desktop and phone layouts. Board checks covered six layers of ice, upgrades, hand and rig targets, scored abilities, counters and limited space at either seat. Very tall ice stacks scroll to the active ice. The player panels prioritize available plays and counters when they can’t fit every scored card.
+
+Chromium checks sampled the card and inspect button together during animation and tested the pointer path between them, keyboard focus, dragging and compact card lists. Touch checks used an emulated coarse pointer.
+
+In edition `second-shift.3` all 462 spoken cues were served byte for byte, including 62 newly recorded performances. Checks used provider transcripts and a separate offline transcription of the new MP3s. The scene navigation buttons remained visible over 449 distinct transitions on four phone sizes down to 320 × 568. No first-time listener study was conducted.
+
 ## Second Shift, second edition
 
 The production build and type check passed. All 648 tests passed with PostgreSQL, including the 32 story routes, 16 epilogue variants and both transfer missions after a flatline. The match rules fingerprint is unchanged at `2-af21e15f831a56f9`. All 447 distinct spoken cues have local audio. The running server returned the updated script bundle, stylesheet and shortened chapter 1 clip byte for byte.

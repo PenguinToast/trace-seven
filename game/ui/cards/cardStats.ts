@@ -24,7 +24,9 @@ export function cardStats(
   }
   if (opts.strength && face.strength !== undefined)
     stats.push({ kind: 'strength', count: face.strength, description: 'Strength ' + face.strength })
-  if (opts.unrezzed && !face.rezzed)
+  if (face.facedown && face.id)
+    stats.push({ kind: 'facedown', count: undefined, description: opts.unrezzed ? 'Facedown · Unrezzed' : 'Facedown' })
+  else if (opts.unrezzed && !face.rezzed)
     stats.push({ kind: 'unrezzed', count: undefined, description: 'Unrezzed' })
   const counters = face.counters
   if (counters) {

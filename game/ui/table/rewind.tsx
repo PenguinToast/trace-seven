@@ -1,0 +1,217 @@
+import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import type { Brief, HistoryPoint, Rewind } from '../../protocol.ts'
+import type { Side } from '../../types.ts'
+import { rpc } from '../client.ts'
+import { text } from '../shared.tsx'
+
+const turnName = (turn: number) => (turn ? 'Turn ' + turn : 'Setup')
+const amount = (n: number) => n + (n === 1 ? ' decision' : ' decisions')
+
+// Never infer a hidden action from the present board. Events come from this
+// seat's historical log and can be a consequence rather than the action itself.
+function decision(p: HistoryPoint, side: Side) {
+  if (p.side === side) return text(p.label)
+  return p.event ? 'Result · ' + text(p.event) : 'Decision hidden'
+}
+
+function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: string }) {
+  return (
+    <span>
+      <span className="decisionHead">
+        <span>
+          {turnName(p.turn)} ·{' '}
+          <strong className={p.side}>
+            {p.side === side ? 'You' : p.side === 'corp' ? 'Corp' : 'Runner'}
+          </strong>{' '}
+          · {p.phase.replaceAll('-', ' ')}
+        </span>
+        <b>{tag}</b>
+      </span>
+      <span className="decisionTitle">{decision(p, side)}</span>
+    </span>
+  )
+}
+
+type Props = {
+  brief: Brief
+  request?: Rewind
+  disabled?: boolean
+  updated: boolean
+  rewind: (rev: number) => void
+  answer: (agree: boolean) => void
+}
+
+// Remounted on a new revision so a click cannot confirm a longer rewind than
+// the one shown. Counts use timeline indices, never differences between IDs.
+export function RewindControls({ brief: b, request: r, disabled, updated, rewind, answer }: Props) {
+  const [history, load] = useState<HistoryPoint[]>()
+  const [error, report] = useState('')
+  const [selected, pick] = useState(-1)
+  const list = useRef<HTMLOListElement>(null)
+  useEffect(() => {
+    let active = true
+    rpc<{ history: HistoryPoint[] }>('history', { match: b.id })
+      .then((data) => {
+        if (active) load(data.history)
+      })
+      .catch((e) => {
+        if (active) report(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [b.id])
+  useLayoutEffect(() => {
+    const el = list.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [history])
+
+  const points = history ?? []
+  const at = r ? points.findIndex((p) => p.rev === r.to) : selected
+  const first = points[at]
+  const back = points.length - at
+  const side = b.side
+  const summary =
+    at < 0 ? null : (
+      <strong>
+        Undo {amount(back)} · {at ? 'Keep ' + at : 'Back to setup'}
+      </strong>
+    )
+  const note = (
+    <p className="rewindNote">
+      {b.room && !r && 'Both players must agree. '}
+      Timing changes roll back too.{' '}
+      {b.room
+        ? 'Chat stays. Both players still know what they saw.'
+        : 'The AI takes its turns automatically.'}
+    </p>
+  )
+
+  if (r) {
+    const own = r.by === side
+    // The proposal itself includes the target and a public snapshot. It
+    // remains actionable on reconnect even if detailed history fails to load.
+    const context = at >= 0 ? r.context?.replace(/^\d+ decisions? back · /, '') : r.context
+    return (
+      <section className="proposal">
+        <p>{own ? 'Play paused · Waiting for your opponent' : 'Play paused · Your approval is needed'}</p>
+        {at > 0 && (
+          <div className="reviewPoint">
+            <Step p={points[at - 1]} side={side} tag="Last kept" />
+          </div>
+        )}
+        <div className="reviewPoint" data-status="undo">
+          <Step p={first ?? r.point} side={side} tag="Undo first" />
+        </div>
+        <div className="rewindSummary">
+          {summary || <strong>Undo this decision and everything after it</strong>}
+          {context && <p>Board then · {context}</p>}
+        </div>
+        {at >= 0 && back > 1 && (
+          <details>
+            <summary>Show {amount(back - 1)} after this one</summary>
+            <ol className="rewindList" tabIndex={0} aria-label="Later decisions to undo">
+              {points.slice(at + 1).map((p) => (
+                <li key={p.rev} data-status="undo">
+                  <Step p={p} side={side} tag="Undo" />
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+        {error && <p role="status">Detailed history unavailable.</p>}
+        {note}
+        {own ? (
+          <button disabled={disabled} onClick={() => answer(false)}>
+            Cancel request
+          </button>
+        ) : (
+          <div className="rewindButtons">
+            <button disabled={disabled} onClick={() => answer(false)}>
+              Decline
+            </button>
+            <button disabled={disabled} className="primary" onClick={() => answer(true)}>
+              Accept rewind
+            </button>
+          </div>
+        )}
+      </section>
+    )
+  }
+  if (error) return <p role="alert">{error}</p>
+  if (!history) return <p role="status">Loading decisions…</p>
+  if (!history.length) return <p>No earlier decisions.</p>
+
+  const mine = points.findLastIndex((p) => p.side === side)
+  function jump(i: number) {
+    pick(i)
+    const el = list.current?.children[i]
+    el?.querySelector('input')?.focus({ preventScroll: true })
+    el?.scrollIntoView({ block: 'center' })
+  }
+  return (
+    <>
+      <p role="status">
+        {updated && !first && 'The board changed. '}
+        Pick the first decision to undo. Newest at the bottom.
+      </p>
+      <div className="historyNav">
+        <select
+          value=""
+          aria-label="Jump to the first decision of a turn"
+          onChange={(e) => jump(+e.target.value)}
+        >
+          <option value="" disabled>
+            Jump to turn
+          </option>
+          {points.map(
+            (p, i) =>
+              p.turn !== points[i - 1]?.turn && (
+                <option key={p.rev} value={i}>
+                  {turnName(p.turn)}
+                </option>
+              ),
+          )}
+        </select>
+        {mine >= 0 && <button onClick={() => jump(mine)}>My last decision</button>}
+      </div>
+      <ol className="rewindList" ref={list} role="radiogroup" aria-label="First decision to undo">
+        {points.map((p, i) => (
+          <li role="presentation" key={p.rev}>
+            <label className="rewindStep" data-status={first && i >= at ? 'undo' : 'keep'}>
+              <input
+                type="radio"
+                name="rewind"
+                checked={i === at}
+                tabIndex={i === (first ? at : points.length - 1) ? 0 : -1}
+                onChange={() => pick(i)}
+              />
+              <Step
+                p={p}
+                side={side}
+                tag={
+                  !first ? points.length - i + ' back' : i < at ? 'Keep' : i === at ? 'Undo first' : 'Undo'
+                }
+              />
+            </label>
+          </li>
+        ))}
+      </ol>
+      <div className="rewindSummary" aria-live="polite" aria-atomic="true">
+        {summary || <strong>{amount(points.length)}</strong>}
+        {first && (
+          <p>
+            {turnName(first.turn)} · Resume before{' '}
+            {first.side === side ? '“' + text(first.label) + '”' : 'your opponent’s decision'}
+          </p>
+        )}
+      </div>
+      {note}
+      <div className="rewindButtons">
+        <button className="primary" disabled={!first || disabled} onClick={() => rewind(first.rev)}>
+          {b.room ? 'Request rewind' : 'Rewind now'}
+        </button>
+      </div>
+    </>
+  )
+}

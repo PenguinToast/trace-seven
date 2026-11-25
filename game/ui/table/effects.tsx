@@ -41,13 +41,22 @@ export function Circuit({ view }: { view: View }) {
     const line = route.current
     if (!line) return
     function layout() {
-      const a = document.querySelector('.invasion')?.getBoundingClientRect()
+      const site = document.querySelector('.site.invasion')
+      const a = site?.getBoundingClientRect()
+      const visible = site?.closest('.serverrow')?.getBoundingClientRect()
       const b = document.querySelector('.runphase')?.getBoundingClientRect()
-      if (!a || !b || !line) return
-      const y = a.top > b.top ? b.bottom : b.top
+      if (!line) return
+      if (!a || !b || !visible) {
+        line.hidden = true
+        return
+      }
+      // A tall ice stack can extend past the divider when scrolled.
+      const fromTop = view.side === 'corp'
+      const y = fromTop ? b.bottom : b.top
       const x = a.x + a.width / 2,
         origin = b.x + b.width / 2
-      const dy = (a.top > b.top ? a.top : a.bottom) - y
+      line.hidden = x < visible.left || x > visible.right
+      const dy = (fromTop ? Math.max(a.top, visible.top) : Math.min(a.bottom, visible.bottom)) - y
       line.style.left = origin + 'px'
       line.style.top = y + 'px'
       line.style.width = Math.abs(x - origin) + 'px'

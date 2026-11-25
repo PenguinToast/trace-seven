@@ -16,9 +16,13 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
       )}
       <h3>Race to {goal} agenda points</h3>
       <p>
-        The Corp installs agendas facedown in remote servers. Spend a click ◆ and a credit ₡ to advance one.
-        Score it for free when its counters reach the printed requirement. The Runner steals agendas by
+        The Corp usually installs agendas facedown in remote servers. Spend a click ◆ and a credit ₡ to advance one.
+        Score it for free when it meets its advancement requirement. The Runner steals agendas by
         accessing them during runs.
+      </p>
+      <p>
+        Some agendas stay active in the score area. Click either points bar to see all the cards there.
+        Ready means a card you can use or select is tucked away. When there’s room, cards appear below the bar.
       </p>
       <h3>Start your turn</h3>
       <p>
@@ -40,11 +44,13 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
           { kind: 'agenda', description: 'Agenda counters' },
           { kind: 'badPub', description: 'Bad publicity counters' },
           { kind: 'hosted', description: 'Hosted cards' },
+          { kind: 'facedown', description: 'Facedown' },
           { kind: 'unrezzed', description: 'Unrezzed' },
         ]} />
         <p>
           Hover or inspect a card to see its current values. Read the card to see how to use
-          its counters. Credits on a card can have spending restrictions.
+          its counters. Credits on a card can have spending restrictions. The striped edge means
+          the card is facedown even though you can see its art.
         </p>
       </details>
       <h3>Make a run</h3>
@@ -76,7 +82,8 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
         conceding.
       </p>
       <p>
-        Undo takes back a safe basic action. Rewind returns to an earlier decision in an unfinished match. In
+        Undo takes back a safe basic action. In Rewind, pick the first decision to undo. Play resumes
+        just before it. In
         multiplayer you can discuss the move in Chat and both players must agree. Set Timing before replaying
         to catch a skipped window.
       </p>

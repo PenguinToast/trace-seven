@@ -1,0 +1,120 @@
+.players {
+  --score-step: 40px;
+}
+.track.bare.scoreReady {
+  color: var(--c);
+}
+.track.bare b {
+  font: 0.9rem cond;
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: #97d6df21;
+}
+.track.bare.scoreReady b {
+  background: var(--c);
+  color: #071722;
+}
+.scoreTray {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 6px;
+  --thumb: 41px;
+}
+.scoreTray .face {
+  display: flex;
+  width: 100%;
+  height: calc(var(--score-step) - 6px);
+  aspect-ratio: auto;
+  min-height: 0;
+  gap: 7px;
+  padding: 0 4px 0 0;
+  justify-content: start;
+  text-align: left;
+  border-radius: 6px;
+  border: 1px solid #c9e4ff26;
+  background: #091522;
+  color: #e3edf7;
+  box-shadow: none;
+}
+.scoreTray :is(.cardart, .cardback) {
+  border-radius: 5px 0 0 5px;
+  width: var(--thumb);
+  flex: none;
+  object-fit: cover;
+  object-position: center 16%;
+  animation: none;
+}
+.scoreName {
+  font: 15px/1 cond;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.scoreTray .face .tokens {
+  --unit: 20px;
+  position: static;
+  margin-left: auto;
+  flex-wrap: nowrap;
+}
+.scoreTray .face.available {
+  color: var(--c);
+  border-color: var(--c);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--c) 30%, transparent);
+}
+.scoreTray .face:is(:hover, :focus-visible, .aimedCard, .lit) {
+  scale: 1;
+  background: #193348;
+  border-color: var(--c);
+}
+.scoreTray .face .cardChip {
+  font: 13px/15px cond;
+  width: var(--thumb);
+  text-align: center;
+  inset: auto auto 0 0;
+  clip-path: none;
+  padding: 0;
+  border-bottom-left-radius: 4px;
+}
+.hoverPreview .previewAction {
+  color: #edf7fb;
+  text-align: center;
+  padding: 2px 5px;
+  font: 16px/1.2 cond;
+  flex-basis: 100%;
+}
+@media (max-width: 850px) {
+  .scoreTray {
+    display: none;
+  }
+}
+/* Keep the same proportions as the short desktop rail as it grows.
+   A little more height should make room for more scored cards. */
+@media (min-width: 851px) and (min-height: 801px) {
+  .players .pilot {
+    padding: clamp(8px, calc(4vh - 25px), 22px) clamp(12px, 1vw, 20px);
+  }
+  .players .pilot h3 {
+    font-size: clamp(18px, 2.2vh, 1.34rem);
+    line-height: 1.08;
+  }
+  .players .avatar {
+    width: clamp(36px, 4.8vh, 60px);
+  }
+  .players .pilot .track,
+  .players .pilot .zones button {
+    min-height: clamp(30px, 3.9vh, 42px);
+  }
+  .players .pilot .zones {
+    margin: 4px 0;
+  }
+  .players .money {
+    font-size: clamp(30px, 3.8vh, 2.3rem);
+  }
+}
+.players .pilot > small .bare {
+  min-height: 28px;
+  padding: 3px 5px;
+}

@@ -7,15 +7,17 @@ import type { Action, Face } from '../../types.ts'
 import { Mark, title } from '../shared.tsx'
 import { faceArt, here, spec } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
+import './facedown.css'
 
 type Props = {
   controls: BoardControls
   face: Face
   handIndex?: number
   destination?: Action
+  scoreRow?: boolean
 }
 
-export function BoardCard({ controls, face: f, handIndex: i, destination: dest }: Props) {
+export function BoardCard({ controls, face: f, handIndex: i, destination: dest, scoreRow }: Props) {
   const {
     v, actions, menu, chosen, zone, quick, highlight, guide, taught, control,
     pressed, select, cancel, inspect, open, setTarget, setDrag,
@@ -32,9 +34,11 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
       : undefined
   const selectable = only && isCardPick(only) ? only : undefined
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
-  const actionable = !zone || fromPile || inHand || !!selectable
+  const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
+  const actionable = !zone || fromPile || inHand || !!selectable || scored
+  const scoreAbility = quick && scored && only?.kind === 'ability' ? only : undefined
   const activation =
-    quick && only?.kind === 'ability' && i === undefined && !zone && !dest && chosen?.uid !== f.uid
+    quick && only?.kind === 'ability' && !scored && i === undefined && !zone && !dest && chosen?.uid !== f.uid
       ? clickAbility(v, only, spec(f)?.text ?? '')
       : undefined
   const activationLabel =
@@ -51,7 +55,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
   const breakAll = breaks.length === 1 ? breaks[0] : undefined
   const direct =
     actionable && v.phase !== 'access' && chosen?.uid !== f.uid
-      ? dest || selectable || breakAll || (activation ? only : quick ? instant : undefined)
+      ? dest || selectable || scoreAbility || breakAll || (activation ? only : quick ? instant : undefined)
       : undefined
   const canDrag = i !== undefined && plays.some((a) => a.kind === 'play')
   const chip = selectable
@@ -75,29 +79,41 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
     ? 'Rez ↗'
     : plays.some((a) => a.kind === 'advance')
     ? 'Advance ↗'
+    : scored && plays.length
+    ? direct ? 'Use' : 'More'
     : plays.some((a) => menu.cards.has(a))
     ? 'Use ↗'
     : ''
   const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
   const stats = cardStats(f, {
     strength: i === undefined && (f.rezzed || cards[f.id ?? '']?.side === 'runner'),
-    unrezzed: !f.rezzed && !!art && cards[f.id!].type !== 'agenda' && !chip.startsWith('Rez') &&
+    unrezzed: !f.rezzed && !!art && cards[f.id!].type !== 'agenda' && (f.facedown || !chip.startsWith('Rez')) &&
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
     hosted: true,
   })
   const hint = direct
     ? (direct.clickCost ? direct.clickCost + ' clicks. ' : '') + 'Shift-click to inspect'
     : plays.length ? 'Show card actions' : undefined
+  const scoreHint = scored && direct ? (selectable ? 'Select' : direct.label) + ' · Shift-click to inspect' : undefined
   return (
-    <span className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')} data-preview={art ?? (stats.length ? '' : undefined)}>
+    <span
+      className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')}
+      data-preview={art ?? (stats.length ? '' : undefined)}
+      data-action-note={scoreHint}
+      style={
+        i !== undefined
+          ? ({ '--angle': angle + 'deg', '--rise': Math.abs(angle) ** 2 * 0.21 + 'px' } as CSSProperties)
+          : undefined
+      }
+    >
       <button
         data-uid={f.uid}
         {...control(dest ? undefined : direct)}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
-        title={activationLabel}
+        title={scoreHint || activationLabel}
         aria-label={
           activationLabel ||
-          (direct ? (dest || breakAll ? title(f) + ' · ' + direct.label : direct.label) : title(f))
+          (direct ? (dest || breakAll || scored ? title(f) + ' · ' + direct.label : direct.label) : title(f))
         }
         aria-description={[...stats.map(s => s.description), hint].filter(Boolean).join('. ') || undefined}
         aria-pressed={f.uid === chosen?.uid}
@@ -118,11 +134,6 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
           (f.uid === v.run?.ice ? 'encounter ' : '') +
           (f.uid === chosen?.uid ? 'lit' : '')
         }
-        style={
-          i !== undefined
-            ? ({ '--angle': angle + 'deg', '--rise': Math.abs(angle) ** 2 * 0.21 + 'px' } as CSSProperties)
-            : undefined
-        }
         onClick={(e) => {
           e.stopPropagation()
           if (e.detail > 1) return
@@ -139,13 +150,14 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
         }}
       >
         {art ? (
-          <img className="cardart" key={art} draggable={false} src={art} decoding="async" alt="" />
+          <img className="cardart" data-facedown={f.facedown || undefined} key={art} draggable={false} src={art} decoding="async" alt="" />
         ) : (
           <div className="cardback">
             <Mark />
           </div>
         )}
         {fromPile && <span className="pileTitle">{title(f)}</span>}
+        {scoreRow && <strong className="scoreName">{title(f)}</strong>}
         {chip && actionable && !dest && chosen?.uid !== f.uid && (
           <span className={activation || only?.clickCost || selectable?.installCost != null ? 'cardChip activation' : 'cardChip'}>
             {only?.clickCost && only.clickCost > 1 ? only.clickCost + '◆ ' : ''}{chip}
@@ -154,7 +166,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest }
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip">✓ Chosen</span>}
         <CardTokens stats={stats} />
       </button>
-      {(direct || fromPile || (zone && plays.length > 0)) && (art || stats.length > 0) && (
+      {!scoreRow && (direct || fromPile || (zone && plays.length > 0)) && (art || stats.length > 0) && (
         <button
           className="peek"
           aria-label={'Inspect ' + title(f)}

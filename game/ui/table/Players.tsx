@@ -6,10 +6,11 @@ import { CardTokens } from '../cards/CardTokens.tsx'
 import { Icon, title, two } from '../shared.tsx'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { discardName, faceArt, here } from './presentation.ts'
+import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
 import type { BoardControls, TableProps } from './useTableControls.ts'
 
 type Props = {
-  controls: Pick<BoardControls, 'v' | 'menu' | 'zone' | 'guidedPile' | 'select' | 'inspect' | 'open'>
+  controls: BoardControls
   match: Pick<TableProps, 'snap' | 'chapter' | 'opponent'>
   covered: boolean
 }
@@ -17,6 +18,7 @@ type Props = {
 export function Players({ controls, match, covered }: Props) {
   const { v, menu, zone, guidedPile, select, inspect, open } = controls
   const { snap: { brief: b }, chapter, opponent } = match
+  const scores = useScoreSpace(controls)
   const side = v.side
   const them = rival(side)
   function pilot(s: Side) {
@@ -62,14 +64,7 @@ export function Players({ controls, match, covered }: Props) {
             <CardTokens stats={stats} />
           </div>
         </button>
-        <button className="track bare" onClick={() => inspect({ title: 'Scored agendas', faces: p.scored })}>
-          <span>
-            {Array.from({ length: p.goal }, (_, i) => (
-              <i className={i < p.points ? 'point' : ''} key={i} />
-            ))}
-          </span>
-          {p.points} / {p.goal} AP
-        </button>
+        <ScoreArea controls={controls} side={s} scores={scores} />
         <div className="row">
           <strong className="money" title="Credits" key={p.credits}>
             <Icon name="credits" />
@@ -130,7 +125,7 @@ export function Players({ controls, match, covered }: Props) {
     )
   }
   return (
-    <aside className="players" inert={covered}>
+    <aside className="players" inert={covered} ref={scores.rail}>
       {pilot(them)}
       {v.mission ? (
         <Tracker mission={v.mission} turn={v.turn} details={() => open('mission')} />

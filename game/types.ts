@@ -23,6 +23,8 @@ export type Face = {
   uid: string
   id?: string
   rezzed?: boolean
+  // Disclosed Corp card still lying facedown on the table or in Archives.
+  facedown?: boolean
   counters?: Record<string, number>
   hosted?: Face[]
   strength?: number

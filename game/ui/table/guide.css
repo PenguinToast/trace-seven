@@ -17,7 +17,7 @@
 .guided .face:is(.lit, .encounter):not([data-guide]) {
   box-shadow: 0 0 0 2px var(--c), 0 0 12px color-mix(in srgb, var(--c) 48%, transparent);
 }
-.guided .hand .face[data-guide] {
+.guided .hand .cardWrap:has(> [data-guide]) {
   transform: translateY(-11px);
   scale: 1;
 }
@@ -61,7 +61,7 @@
   gap: 9px;
 }
 @media (max-width: 850px) {
-  .guided .hand .face[data-guide] {
+  .guided .hand .cardWrap:has(> [data-guide]) {
     transform: translateY(-7px);
   }
   .guided .task:has(.lessonText) .commands {

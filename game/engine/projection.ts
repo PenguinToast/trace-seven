@@ -43,6 +43,8 @@ export function boardView(g: Board, viewer: Side | 'omni') {
     }
     if (force || isVisible(viewer, p)) {
       f.id = p.id
+      if (p.owner === 'corp' && !p.faceup && !p.rezzed && (p.zone === 'installed' || p.zone === 'discard'))
+        f.facedown = true
       if (p.marks.face) {
         f.face = p.marks.face
         f.title = p.card.faces[p.marks.face - 1]?.title

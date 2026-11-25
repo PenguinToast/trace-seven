@@ -10,9 +10,21 @@ label.timingOption:has(select) {
   display: block;
   flex: none;
   position: relative;
+  transition: scale 0.19s, transform 0.24s;
 }
 .cardWrap:is(:hover, :focus-within, .picked) {
   z-index: 6;
+}
+/* Lift the card and its inspect button as one piece. Compact list rows
+   stay still, and ice rotates inside the piece so ⓘ stays upright. */
+.cardWrap:where(:not(.eligible *, .scoreTray *)):is(:hover, :focus-within) {
+  scale: 1.07;
+}
+.icebank .cardWrap {
+  pointer-events: none;
+}
+.icebank .cardWrap > button {
+  pointer-events: auto;
 }
 .face.aimedCard {
   box-shadow:
@@ -40,12 +52,20 @@ label.timingOption:has(select) {
   top: 47%;
   left: -24%;
 }
-.site .peek {
-  opacity: 0;
-  transition: opacity 0.14s;
+.hand .peek {
+  /* The title and printed cost stay visible above the control. */
+  top: 12%;
+  left: auto;
+  right: 5px;
 }
-.site .cardWrap:is(:hover, :focus-within) .peek {
-  opacity: 1;
+@media (hover: hover) and (not (any-pointer: coarse)) {
+  :is(.site, .hand) .peek {
+    transition: opacity 0.14s;
+  }
+  :is(.site, .hand) .cardWrap:not(:hover, :focus-within) .peek {
+    opacity: 0;
+    pointer-events: none;
+  }
 }
 .cardChip {
   position: absolute;
@@ -103,12 +123,10 @@ label.timingOption:has(select) {
   cursor: pointer;
 }
 .siteVerb {
-  position: absolute;
-  inset: auto auto 1px 50%;
-  translate: -50% 0;
-  z-index: 7;
+  align-self: center;
+  margin: 0 4px 6px;
   pointer-events: none;
-  padding: 2px 9px;
+  padding: 1px 9px;
   border: 1px solid var(--c);
   color: var(--c);
   background: #06161f;
@@ -121,8 +139,8 @@ label.timingOption:has(select) {
     background-color 0.15s,
     color 0.15s;
 }
-.reachable .icebank:has(> small) > small {
-  visibility: hidden;
+.table.corp .siteVerb {
+  margin: 6px 4px 0;
 }
 .site.aimed,
 .site.reachable:focus-within,
@@ -156,8 +174,9 @@ label.timingOption:has(select) {
   }
 }
 @media (any-pointer: coarse) {
-  .site .peek {
-    opacity: 1;
+  .hand .peek {
+    /* Leave room for the next card in the fan. */
+    right: 22%;
   }
 }
 @media (max-width: 850px) {
@@ -175,6 +194,9 @@ label.timingOption:has(select) {
   }
   .hand .cardWrap + .cardWrap {
     margin-left: -12px;
+  }
+  .hand .cardWrap:is(.picked, :hover, :focus-within) {
+    transform: translateY(-9px);
   }
   .cardChip {
     font-size: 0.85rem;
@@ -209,8 +231,7 @@ label.timingOption:has(select) {
   min-width: 0;
   padding: 6px 8px;
 }
-.tools .incoming,
-.historyList button[aria-pressed='true'] {
+.tools .incoming {
   color: var(--c);
   background: color-mix(in srgb, var(--c) 14%, #061424);
   border-color: var(--c);
@@ -221,54 +242,5 @@ label.timingOption:has(select) {
   overflow: hidden;
   text-overflow: ellipsis;
   text-transform: none;
-}
-.talk h2 {
-  margin: 6px 0 16px;
-}
-.talk p {
-  color: #d1dde5;
-  line-height: 1.4;
-}
-.talk form {
-  display: flex;
-  gap: 8px;
-  margin-top: 12px;
-}
-.talk form input {
-  flex: 1;
-  min-width: 0;
-  font-size: 16px;
-}
-.talk [role='alert'] {
-  color: var(--ember);
-}
-.talk .proposal {
-  padding: 12px;
-  border: 1px solid var(--c);
-  border-radius: 6px;
-}
-.historyList,
-.chatLines {
-  overflow: auto;
-  max-height: 35dvh;
-  margin: 12px 0;
-  overscroll-behavior: contain;
-  overflow-wrap: anywhere;
-}
-.historyList button {
-  width: 100%;
-  display: grid;
-  justify-content: start;
-  text-align: left;
-  margin: 4px 0;
-}
-.chatLines div {
-  border-left: 2px solid var(--c);
-  padding: 3px 12px;
-  margin: 8px 0;
-}
-.chatLines small {
-  color: var(--c);
-  margin-right: 4px;
 }
 

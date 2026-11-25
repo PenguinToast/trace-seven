@@ -55,7 +55,6 @@
 }
 .site[data-objective] .sitename.bare {
   color: #ffda8e;
-  background: #ffda8e19;
 }
 .site[data-objective] .sitename:before {
   content: '◆';
@@ -363,18 +362,4 @@ dialog .chapter-label + .mission-story {
 .overlay .milestone {
   font-size: clamp(2.35rem, 4vw, 3.75rem);
   text-wrap: balance;
-}
-@media (min-width: 851px) {
-  .serverrow {
-    container-type: inline-size;
-  }
-  .sites:has(> :nth-child(4)) {
-    gap: 9px;
-    --h: clamp(92px, calc((100cqw - 12px) / var(--count) - 26px), clamp(92px, 14.8vh, 177px));
-  }
-  .sites:has(> :nth-child(4)) .sitename.bare {
-    padding: 4px 8px;
-    letter-spacing: 0;
-    gap: 4px;
-  }
 }
