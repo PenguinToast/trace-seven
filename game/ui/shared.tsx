@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cards, type Card } from '../catalog.ts'
+import { cardStats } from './cards/cardStats.ts'
+import { TokenSummary } from './cards/CardTokens.tsx'
 import { fullArt } from './cards/cardArt.ts'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
@@ -158,12 +160,11 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
           {c &&
             Object.entries({
               cost: c.cost,
-              strength: face?.strength ?? c.strength,
+              strength: face?.strength === undefined ? c.strength : undefined,
               MU: c.memory,
-              advance: face?.advancement ?? c.advancement,
+              'to score': face?.advancement ?? c.advancement,
               points: c.points,
               trash: c.trash,
-              ...face?.counters,
             })
               .filter(([, n]) => n != null)
               .map(([s, n]) => (
@@ -172,6 +173,7 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
                 </b>
               ))}
         </div>
+        {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
         <p className="rulesText">{text(c?.text || '')}</p>
         {c?.faces.map((x, i) => (
           <details key={i}>

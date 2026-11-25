@@ -1,31 +1,71 @@
 import { useEffect } from 'react'
 import { fullArt } from './cardArt.ts'
 
+// Mirror only the values this seat can see. A face-down card may have
+// public counters even though it has no art URL.
+function updateSummary(preview: HTMLElement, source: HTMLElement) {
+  preview.querySelector('.tokenSummary')?.remove()
+  const summary = document.createElement('div')
+  summary.className = 'tokenSummary'
+  for (const token of source.querySelectorAll<HTMLElement>('.tokens .token[data-stat][data-description]')) {
+    if (token.closest('[data-preview]') !== source) continue
+    const item = document.createElement('span')
+    item.className = 'tokenSummaryItem'
+    item.dataset.stat = token.dataset.stat
+    const icon = token.querySelector('svg')
+    if (icon) item.append(icon.cloneNode(true))
+    item.append(token.dataset.description!)
+    summary.append(item)
+  }
+  if (summary.childElementCount) preview.append(summary)
+}
+
 // Prefer the left rail on the table. In dialogs take the roomier side,
 // or the space above/below a full-width row. Never cover the source.
 function place(preview: HTMLElement, source: HTMLElement) {
-  const { left, right, top, bottom } = source.getBoundingClientRect()
+  // Ice is rotated; its visible edges can extend past the wrapper.
+  const card = source.querySelector(':scope > .face') ?? source
+  const { left, right, top, bottom } = card.getBoundingClientRect()
   const w = document.documentElement.clientWidth, h = window.innerHeight
   const gap = 12, ratio = 5 / 7
-  const size = Math.min(375, w - gap * 2, (h - gap * 2) * ratio)
   const space = (n: number) => Math.max(0, n - gap * 2)
+  const position = (x: number, y: number) => {
+    preview.style.left = x + 'px'
+    preview.style.top = y + 'px'
+  }
+  const art = preview.querySelector('img')
+  if (!art) {
+    // Keep a counters-only tooltip adjacent to the face-down card.
+    preview.style.width = 'max-content'
+    const x = Math.max(gap, Math.min(w - gap - preview.offsetWidth, (left + right - preview.offsetWidth) / 2))
+    if (space(top) >= preview.offsetHeight) return position(x, top - gap - preview.offsetHeight)
+    if (space(h - bottom) >= preview.offsetHeight) return position(x, bottom + gap)
+    const west = left >= w - right
+    preview.style.width = Math.min(preview.offsetWidth, space(west ? left : w - right)) + 'px'
+    return position(west ? left - gap - preview.offsetWidth : right + gap, (h - preview.offsetHeight) / 2)
+  }
+  const size = Math.min(375, space(w), space(h) * ratio)
   const available = [space(left), space(w - right), space(top) * ratio, space(h - bottom) * ratio]
   const dialog = source.closest('dialog')?.getBoundingClientRect()
   const rail = !dialog && source.closest('.table')
-  if (dialog && space(w - dialog.right) >= size * .74) {
-    const width = Math.min(size, space(w - dialog.right))
-    preview.style.width = width + 'px'
-    preview.style.left = (dialog.right + gap) + 'px'
-    preview.style.top = (h - width / ratio) / 2 + 'px'
-    return
-  }
+  const outside = dialog && space(w - dialog.right) >= size * .74
   let edge = (rail && available[0] >= size) || available[0] >= available[1] ? 0 : 1
   if (available[edge] < size * 0.82) edge = available.indexOf(Math.max(...available))
-  const width = Math.min(size, available[edge])
-  const height = width / ratio
+  if (outside) edge = 1
+  const room = outside ? space(w - dialog.right) : edge < 2 ? available[edge] : space(w)
+  const width = Math.min(art.nextElementSibling ? 375 : size, room)
   preview.style.width = width + 'px'
-  preview.style.left = (edge === 0 ? gap : edge === 1 ? w - gap - width : (w - width) / 2) + 'px'
-  preview.style.top = (edge === 2 ? gap : edge === 3 ? h - gap - height : (h - height) / 2) + 'px'
+  // Measure the wrapped summary at its final width. Shrink only the art
+  // if needed so wrapping cannot repeatedly change the available height.
+  const extra = art.nextElementSibling ? preview.offsetHeight - art.offsetHeight : 0
+  const maxHeight = edge < 2 ? space(h) : available[edge] / ratio
+  const artWidth = Math.max(0, Math.min(width, (maxHeight - extra) * ratio))
+  art.style.width = artWidth + 'px'
+  const height = artWidth / ratio + extra
+  position(
+    outside ? dialog.right + gap : edge === 0 ? gap : edge === 1 ? w - gap - width : (w - width) / 2,
+    edge === 2 ? gap : edge === 3 ? h - gap - height : (h - height) / 2,
+  )
 }
 
 // Delegate across the application so moving along a row of cards never
@@ -34,19 +74,25 @@ export function CardPreview() {
   useEffect(() => {
     let source: HTMLElement | undefined
     let timer: number | undefined
-    const img = new Image()
-    img.alt = ''
-    img.className = 'hoverArt'
-    img.setAttribute('popover', 'manual')
+    const preview = document.createElement('div')
+    preview.className = 'hoverPreview'
+    preview.setAttribute('popover', 'manual')
+    preview.setAttribute('aria-hidden', 'true')
     const clear = () => {
       clearTimeout(timer)
       changes.disconnect()
-      img.remove()
-      img.removeAttribute('src')
+      preview.remove()
+      preview.replaceChildren()
       source = undefined
     }
-    const changes = new MutationObserver(() => {
-      if (!source?.isConnected || source.dataset.preview !== img.dataset.thumb) clear()
+    const changes = new MutationObserver((records) => {
+      const el = source
+      if (!el?.isConnected || el.dataset.preview !== preview.dataset.thumb) return clear()
+      if (records.some(record => el.contains(record.target))) {
+        updateSummary(preview, el)
+        if (!preview.childElementCount) return clear()
+        place(preview, el)
+      }
     })
     const enter = (e: PointerEvent) => {
       const el = e.target instanceof Element && e.target.closest<HTMLElement>('[data-preview]')
@@ -55,16 +101,24 @@ export function CardPreview() {
       source = el
       timer = window.setTimeout(() => {
         const thumb = el.dataset.preview
-        if (!thumb || !el.isConnected || !el.matches(':hover')) return clear()
-        img.dataset.thumb = thumb
-        img.src = fullArt(thumb)
-        place(img, el)
+        if (thumb === undefined || !el.isConnected || !el.matches(':hover')) return clear()
+        preview.dataset.thumb = thumb
+        if (thumb) {
+          const img = new Image()
+          img.alt = ''
+          img.className = 'hoverArt'
+          img.src = fullArt(thumb)
+          preview.append(img)
+        }
+        updateSummary(preview, el)
+        if (!preview.childElementCount) return clear()
         // The top layer escapes scrolling and animated dialog bounds.
         const parent = el.closest('dialog') ?? document.body
-        parent.append(img)
-        img.showPopover?.()
+        parent.append(preview)
+        preview.showPopover?.()
+        place(preview, el)
         changes.observe(document.body, { childList: true, subtree: true })
-        changes.observe(el, { attributeFilter: ['data-preview'] })
+        changes.observe(el, { attributeFilter: ['data-preview', 'data-description', 'data-stat'], subtree: true })
       }, 170)
     }
     const leave = (e: PointerEvent) => {
@@ -77,7 +131,7 @@ export function CardPreview() {
     document.addEventListener('pointerdown', clear, options)
     document.addEventListener('keydown', clear, options)
     document.addEventListener('scroll', e => {
-      if (source && e.target instanceof Node && e.target.contains(source)) place(img, source)
+      if (source && preview.isConnected && e.target instanceof Node && e.target.contains(source)) place(preview, source)
     }, options)
     window.addEventListener('blur', clear, { signal: events.signal })
     window.addEventListener('resize', clear, options)

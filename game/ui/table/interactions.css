@@ -40,14 +40,6 @@ label.timingOption:has(select) {
   top: 47%;
   left: -24%;
 }
-.icebank .face:has(.cardChip) .tokens {
-  inset: 0 0 auto auto;
-  transform-origin: top right;
-  transform: rotate(-90deg) translateY(-100%);
-}
-.icebank .face:has(.cardChip) .tokens b {
-  transform: none;
-}
 .site .peek {
   opacity: 0;
   transition: opacity 0.14s;
@@ -105,17 +97,6 @@ label.timingOption:has(select) {
 }
 .still .flyingCard {
   display: none;
-}
-.tokens b {
-  animation: pop 0.32s ease-out;
-  font-size: 0.88rem;
-  white-space: nowrap;
-}
-.tokens .str {
-  color: white;
-  border-radius: 4px;
-  border-color: #bfd9fa;
-  background: #173d5d;
 }
 .site.reachable,
 .site.reachable small {

@@ -4,6 +4,7 @@ import type { cardChoices } from '../table/board.ts'
 import { choiceLabels } from '../table/choiceLabels.ts'
 import { cards } from '../../catalog.ts'
 import { Details, Modal, text, title } from '../shared.tsx'
+import { cardStats } from './cardStats.ts'
 
 export function CardChooser({
   choices, view, close, choose, disabled,
@@ -49,7 +50,8 @@ export function CardChooser({
             const c = cards[face.id || '']
             const art = face.face ? c?.faces[face.face - 1]?.art : c?.art
             const location = zone === a.label ? '' : zone
-            const counters = Object.entries(face.counters || {}).filter(([,n]) => n).map(([k,n]) => n + ' ' + k)
+            const note = notes.get(a) ??
+              [location, ...cardStats(face).map((s) => s.description)].filter(Boolean).join(' · ')
             return (
               <div className="pickTile" key={a.key}>
                 <button className="pickCard" data-action={a.key} data-preview={art} disabled={disabled}
@@ -62,7 +64,7 @@ export function CardChooser({
                   {art ? <img src={art} alt="" loading="lazy" width="58" height="81" /> : <span aria-hidden="true">◇</span>}
                   <span>
                     <strong>{text(a.label)}</strong>
-                    <small>{[notes.get(a) || [location, ...counters].filter(Boolean).join(' · '), c?.type].filter(Boolean).join(' · ')}</small>
+                    <small>{[note, c?.type].filter(Boolean).join(' · ')}</small>
                     {a.installCost != null && <b>Install · {a.installCost}₡</b>}
                     {!!a.replaces?.length && <b>Replaces a card</b>}
                   </span>

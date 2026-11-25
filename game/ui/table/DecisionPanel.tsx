@@ -1,4 +1,6 @@
 import { board, isCardPick } from './board.ts'
+import { cardStats } from '../cards/cardStats.ts'
+import { TokenSummary } from '../cards/CardTokens.tsx'
 import { choiceLabels } from './choiceLabels.ts'
 import { cards } from '../../catalog.ts'
 import type { Action } from '../../types.ts'
@@ -189,6 +191,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 <small>View full card ↗</small>
               </div>
             </button>
+            {chosen && <TokenSummary stats={cardStats(focus, { strength: true })} />}
             {focus.hosted?.map((f) => (
               <button key={f.uid} data-preview={faceArt(f)} onClick={() => select(f)}>
                 {title(f)}
