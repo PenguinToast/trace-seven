@@ -105,13 +105,16 @@ export function Players({ controls, match, covered }: Props) {
           </button>
           <button
             className="bare"
-            title="Deck"
-            onClick={() =>
+            title={runner ? 'Inspect stack' : 'Inspect R&D'}
+            aria-label={(runner ? 'Stack' : 'R&D') + ', ' + p.deck + ' cards left'}
+            aria-haspopup="dialog"
+            onClick={() => {
+              if (!p.deckOrder) return open(runner ? 'stack' : 'rd')
               inspect({
-                title: (runner ? 'Stack' : 'R&D') + ' · ' + p.deck + ' cards',
-                faces: p.deckOrder?.map((id, i) => ({ id, uid: String(i) })) || [],
+                title: (runner ? 'Stack' : 'R&D') + ' · draw order',
+                faces: p.deckOrder.map((id, i) => ({ id, uid: String(i) })),
               })
-            }
+            }}
           >
             <Icon name="deck" />
             {p.deck}

@@ -1,0 +1,69 @@
+import { useState } from 'react'
+import { cards } from '../../catalog.ts'
+import type { Snapshot } from '../../protocol.ts'
+import type { Side } from '../../types.ts'
+import { Details, Modal } from '../shared.tsx'
+import { remainingCards } from './deckInventory.ts'
+import type { BoardControls } from './useTableControls.ts'
+import './deckInventory.css'
+
+const headings: Record<string, string> = {
+  agenda: 'Agendas', asset: 'Assets', ice: 'Ice', operation: 'Operations', upgrade: 'Upgrades',
+  event: 'Events', hardware: 'Hardware', program: 'Programs', resource: 'Resources',
+}
+
+function Inventory({ counts }: { counts: Record<string, number> }) {
+  const [detail, setDetail] = useState<string>()
+  // Even a scripted puzzle's starting list can be in draw order.
+  const ids = Object.keys(counts).sort((a, b) => cards[a].title.localeCompare(cards[b].title))
+  return <>
+    <div className="inventoryGroups">
+      {Object.entries(headings).map(([type, heading]) => {
+        const group = ids.filter(id => cards[id].type === type)
+        if (!group.length) return null
+        return <section key={type}>
+          <h3>{heading} <span>{group.reduce((sum, id) => sum + counts[id], 0)}</span></h3>
+          {group.map(id => <button key={id} className="bare" data-preview={cards[id].art}
+            aria-haspopup="dialog" onClick={() => setDetail(id)}>
+            <b>{counts[id]}×</b>{cards[id].title}
+          </button>)}
+        </section>
+      })}
+    </div>
+    {detail && <Modal label={cards[detail].title} wide close={() => setDetail(undefined)}>
+      <Details card={cards[detail]} />
+    </Modal>}
+  </>
+}
+
+export function DeckInspector({ side, snap, controls }: {
+  side: Side
+  snap: Snapshot
+  controls: BoardControls
+}) {
+  const { v, open, inspect } = controls
+  const name = side === 'corp' ? 'R&D' : 'Stack'
+  const size = v[side].deck
+  // A shared replay can change perspective. The snapshot list always
+  // belongs to the original seat, regardless of the displayed board.
+  const own = side === snap.brief.side && side === v.side
+  const counts = own ? remainingCards(v, side, snap.decklist) : undefined
+  const rd = side === 'corp' && v.servers.find(s => s.id === 'rd')
+  const installed = rd ? [...rd.root, ...rd.ice] : []
+  const close = () => open('')
+  return <Modal label={name} wide={!!counts && Object.keys(counts).length > 7} close={close}>
+    <h2 className="inventoryHeading">{name}
+      <span>{size} {size === 1 ? 'card' : 'cards'} left</span>
+    </h2>
+    <div className="inventorySummary">
+      {size > 0 && <p>{counts ? 'From your decklist · Draw order hidden'
+        : own ? 'The visible cards don’t account for the whole deck here.'
+        : 'Only the owner can see which cards remain.'}</p>}
+      {installed.length > 0 && <button className="bare" aria-haspopup="dialog" onClick={() => {
+        close()
+        inspect({ title: 'Installed at R&D', faces: installed })
+      }}>Inspect ice &amp; root · {installed.length} ↗</button>}
+    </div>
+    {size > 0 && counts && <Inventory counts={counts} />}
+  </Modal>
+}

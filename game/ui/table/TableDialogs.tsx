@@ -3,6 +3,7 @@ import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Modal, Details, title, text, two } from '../shared.tsx'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
+import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { stops, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
@@ -173,6 +174,9 @@ export function TableDialogs({ match, controls }: Props) {
         <CardChooser key={decisionId} choices={picks} view={v}
           editInstall={editInstall} setEditInstall={setEditInstall}
           choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
+      )}
+      {(popup === 'rd' || popup === 'stack') && (
+        <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} />
       )}
       {zone && (
         <Modal close={() => inspect(undefined)} wide={zone.faces.length > (eligible?.size ? 6 : 5)}>

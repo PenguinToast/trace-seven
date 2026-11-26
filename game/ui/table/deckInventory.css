@@ -1,0 +1,28 @@
+.inventoryHeading { display:flex; align-items:baseline; gap:.6rem; flex-wrap:wrap; margin: 0 36px .2rem 0; }
+.inventoryHeading span { font:1.1rem cond; color:var(--c); }
+.inventorySummary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.2rem; }
+.inventorySummary > button { font-size:.92rem; color:var(--c); }
+.inventorySummary p { color:var(--dim); font-size:.9rem; margin:0; }
+.inventoryGroups { columns: 2 260px; column-gap: 1.5rem; margin-top:1rem; }
+.inventoryGroups section { break-inside: avoid; padding-bottom: .95rem; }
+.inventoryGroups h3 { color: var(--dim); font:1rem cond; text-transform: uppercase; letter-spacing: .055em; padding:.2rem .5rem .4rem; border-bottom: 1px solid var(--line); }
+.inventoryGroups h3 span { float:right; }
+.inventoryGroups button {
+  display:grid;
+  grid-template-columns: 2em 1fr;
+  gap:.4em;
+  height:auto;
+  min-height:34px;
+  padding:.36em .45em;
+  text-align:left;
+  font:.96rem bar;
+  width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+  border-radius: 3px;
+}
+.inventoryGroups button b { font: 1.05rem cond; }
+.inventoryGroups button:is(:hover,:focus-visible) { background:#9de1ee16; }
+@media (pointer:coarse) {
+  .inventoryGroups button { min-height:42px; }
+}

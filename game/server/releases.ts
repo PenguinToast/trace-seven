@@ -6,12 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Build history, card fixes and phone controls',
+  title: 'See what’s left in your deck',
   changes: [
-    'Open the build badge on the home screen to see when an update went live. If your tab needs a refresh, you decide when to reload.',
-    'Leaving Bellona in Archives no longer triggers Audrey or Loup. Hush now stops Rime from rezzing early.',
-    'On a phone in landscape, jump straight to the servers, rig or hand. Rotating keeps your discard selections.',
-    'The bots and campaign have been reorganized. The difficulty levels and story are unchanged.',
+    'As Corp, select R&D on the board. On either side, select your deck count to see how many copies of each card remain.',
+    'Cards are grouped by type. Hover for a preview or tap for the full rules. Your list stays private and draw order stays hidden.',
   ],
 }
 

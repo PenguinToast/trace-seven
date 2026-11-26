@@ -35,7 +35,7 @@ export function DecisionPanel({ match, controls }: Props) {
     pressed, select, cancel, open, setTarget, setHighlight,
   } = controls.board
   const our = v[v.side]
-  const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && snap.decklist
+  const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && !b.room && snap.decklist
     ? Object.values(sparring).find(d => d.identity === our.identity.id && sameJson(d.cards, snap.decklist))
     : undefined
   const link = (a: Action) =>

@@ -48,12 +48,15 @@ function Servers({ controls }: { controls: BoardControls }) {
           // Ice is stored from the root out. At the Corp seat the Runner
           // enters from above, so the outermost ice is first on screen.
           const ice = side === 'corp' ? s.ice.slice().reverse() : s.ice
-          const inspectSite = () =>
+          const showDeck = s.id === 'rd' && side === 'corp' && !v.corp.deckOrder
+          const inspectSite = () => {
+            if (showDeck) return controls.open('rd')
             inspect({
               title: s.label,
               faces: [...s.root, ...s.ice, ...(publicZone || [])],
               discard: archives ? 'corp' : undefined,
             })
+          }
           const armed = dest && dest.kind !== 'run'
           const verb =
             dest?.kind === 'run'
@@ -125,7 +128,7 @@ function Servers({ controls }: { controls: BoardControls }) {
                   {s.marked && <b title="Runner mark">◎ </b>}
                   {s.label}
                 </span>
-                <small title={contents}>{count}</small>
+                <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
               </button>
               {available && <span className="discardCue">{v.phase === 'choice' ? 'Choose' : 'Plays'} ↗</span>}
               <div className="roots">
