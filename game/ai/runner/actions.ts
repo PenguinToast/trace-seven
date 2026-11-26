@@ -1,0 +1,92 @@
+import { cards } from '../../catalog.ts'
+import type { Action, Face } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { missionPreparation } from './mission.ts'
+import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
+import { duringRun } from './encounter.ts'
+import { run } from './runs.ts'
+import { responseRisk } from './targets.ts'
+import { counters, has, plan, type Plan, remote, skip } from '../shared.ts'
+
+function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
+  const r = x.v.runner, hand = r.hand.length, money = r.credits
+  const id = f?.id ?? ''
+  if (responseRisk(x, hand, money)) {
+    const why = 'After a successful run at threat 4, keep four cards or eight credits for Measured Response.'
+    if (a.kind === 'draw' && hand + r.deck >= 4 && r.handSize >= 4 && r.clicks <= 4 - hand)
+      return plan(8, why)
+    if (a.kind === 'credit' && money === 7 && r.clicks === 1) return plan(8.1, why)
+    if (a.kind === 'ability' && id === 'pennyshaver' && money + 1 + counters(f, 'credit') >= 8)
+      return plan(9, why)
+    return
+  }
+  if (
+    a.kind === 'play' && r.clicks === 1 && cards[id]?.type !== 'event' &&
+    responseRisk(x, hand - 1, money - (cards[id]?.cost ?? 0))
+  )
+    return plan(-1, 'Keep this card and the credits to survive Measured Response.')
+}
+
+export function runner(x: Context, a: Action, f?: Face): Plan {
+  const { v, hard, easy, m } = x
+  if (v.run) return duringRun(x, a, f)
+  const r = v.runner, hand = r.hand.length, money = r.credits
+  const id = f?.id ?? ''
+  if (v.mission) {
+    const preparation = missionPreparation(x, a, id)
+    if (preparation) return preparation
+  }
+  if (m.success && hard) {
+    const defense = defendResponse(x, a, f)
+    if (defense) return defense
+  }
+  switch (a.kind) {
+    case 'credit':
+      if (hard && money >= 2 && money < 5 && has(r.hand, 'sure_gamble'))
+        return plan(7.1, 'Reach five credits to unlock Sure Gamble.')
+      return plan(money < 2 ? 5 : money < 5 ? 3.5 : money < moneyGoal(x) ? (hard ? 3.5 : 2.4) : 0.8, moneyReason)
+    case 'draw': {
+      if (!r.deck) return skip
+      const danger =
+        hard &&
+        v.servers.some(
+          (s) =>
+            remote(s) &&
+            s.root.some(
+              (t) => !t.id && !m.checked?.includes(t.uid) && hand < 2 + counters(t) && hand < r.handSize + 1,
+            ),
+        )
+      const urgent = hand < 2 || danger || (!!r.tags && hand < 4)
+      return plan(
+        urgent ? 6.7 : hand < r.handSize ? (hard ? 4.2 : 3.2) : money >= moneyGoal(x) ? 1.5 : 0,
+        urgent
+          ? 'Each point of damage trashes a card. Draw before risking a facedown remote.'
+          : 'Look for income or a missing icebreaker.',
+      )
+    }
+    case 'remove-tag':
+      if (x.style.tags && r.clicks > 1 && hand >= 3 && !m.success)
+        return plan(2, 'Use your tagged access before clearing the tag.')
+      // Clearing the last tag shuts off most tag punishments.
+      // Reserve the last clearable clicks over ordinary setup and draw.
+      if (hard && !x.style.tags && r.tags && r.tags <= r.clicks)
+        return plan(
+          r.tags === r.clicks ? 11 : 8,
+          'Clear the tags while you still have enough clicks to protect your rig and resources.',
+        )
+      return plan(
+        easy ? 3 : hard && (r.clicks === 1 || hand < 4) ? 6.6 : 4.6,
+        'While tagged, your resources are vulnerable and some Corp cards can deal heavy damage.',
+      )
+    case 'run': {
+      const s = x.server(a.server)
+      return s ? run(x, s) : skip
+    }
+    case 'ability':
+      return abilityValue(x, a, f)
+    case 'play':
+      return playValue(x, a, id)
+    default:
+      return skip
+  }
+}

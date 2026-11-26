@@ -1,0 +1,230 @@
+import { cards } from '../../catalog.ts'
+import type { Action, Face } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { engineCards } from '../decks.ts'
+import { classes, price, supports } from '../encounters.ts'
+import { bestRun } from './runs.ts'
+import { bank, counters, has, plan, type Plan, skip, spec, subtypes } from '../shared.ts'
+
+export const moneyGoal = (x: Context) => x.hard ? 14 : 7
+export const moneyReason = 'Keep enough credits to install a breaker and use it on the same turn.'
+const economy = 'Fund the next install or run with fewer clicks.'
+export const setupReason = 'Build repeatable income, cards or accesses before spending clicks on runs.'
+
+const gains = /\bgain\b|\btake\b|\bload\b/
+export function installValue(x: Context, id: string): number {
+  const { v, style } = x,
+    q = cards[id],
+    rig = v.rig
+  if (!q) return 1
+  if (q.unique && has(rig, id)) return -8
+  if (q.subtypes.includes('console') && subtypes(v, 'console')) return -3
+  if (id === 'audrey_v2') return style.trash ? 7.8 : 3
+  if (id === 'boomerang' || id === 'botulus' || id === 'chisel') {
+    return v.servers.some((s) => s.ice.some((t) => t.rezzed && !Number.isFinite(price(x, t, s)))) ? 7.5 : 3.2
+  }
+  if (q.subtypes.includes('companion')) return style.stealth && id === 'trickster_taka' ? 8 : 6.7
+  if (engineCards.has(id)) return id === 'cezve' && has(rig, id) ? 2 : 7.1
+  if (
+    style.tags &&
+    [
+      'amanuensis',
+      'manuel_lattes_de_moura',
+      'hannah_wheels_pilintra',
+      'eru_ayase_pessoa',
+      'valentina_ferreira_carvalho',
+    ].includes(id)
+  )
+    return 7.2
+  if (
+    style.trash &&
+    [
+      'cookbook',
+      'solidarity_badge',
+      'gourmand',
+      'arruaceiras_crew',
+      'demolisher',
+      'lago_paranoa_shelter',
+      'devil_charm',
+      'buffer_drive',
+    ].includes(id)
+  )
+    return 6.4
+  if (style.stealth && id === 'baker') return 8.0
+  if (style.stealth && (q.subtypes.includes('stealth') || id === 'mu_safecracker')) return 7.6
+  if (['the_twinning', 'conduit', 'endurance', 'world_tree', 'stargate', 'pantograph'].includes(id)) return 7.5
+  if (['self_modifying_code', 'simulchip', 'gachapon'].includes(id)) return 6.0
+  if (id === 'debbie_downtown_moreira') return style.events ? 6.6 : 3.5
+  if (id === 'marrow' && style.sabotage) return 7.4
+  const text = q.text.toLowerCase()
+  let value = q.subtypes.includes('console') ? 6 : 2.85
+  if (/draw \d/.test(text)) value += 1.35
+  if (text.includes('[credit]') && gains.test(text)) value += 1.3
+  if (/additional card|additional access/.test(text)) value += 2.6
+  if (/trash.*ice|bypass/.test(text)) value += 0.85
+  return value - 0.14 * (q.cost || 0)
+}
+
+export function breakerValue(x: Context, id: string) {
+  if (!classes[id] || x.breakers.some((b) => classes[b.id!] === classes[id])) return -10
+  const missing = x.v.servers.some((s) =>
+    s.ice.some((ice) => ice.id && supports(id, ice) && !Number.isFinite(price(x, ice))),
+  )
+  if (id === 'audrey_v2') return installValue(x, id)
+  if (id === 'mayfly') return missing ? 4.3 : 1.2
+  if (id === 'carmen' && !missing && !x.m.success && !x.easy) return 2.4
+  return (missing ? 7.4 : x.hard ? 2.6 : 4.2) + (classes[id] === 'barrier' ? 0.6 : 0)
+}
+
+function installNow(x: Context, id: string) {
+  const { v } = x,
+    r = v.runner
+  let value = installValue(x, id)
+  if (
+    x.hard &&
+    !engineCards.has(id) &&
+    !['the_twinning', 'baker', 'manuel_lattes_de_moura', 'eru_ayase_pessoa'].includes(id)
+  ) {
+    if (r.credits - (cards[id]?.cost || 0) < 3 && !bank(v, 'paladin_poemu')) value -= 1.4
+    if (cards[id]?.type === 'program' && (r.maxMemory || 4) - (r.memory || 0) < (cards[id].memory || 0))
+      value -= 1.3
+    if (id === 'gourmand' && has(v.rig, id)) value -= 4
+  }
+  return plan(value, setupReason)
+}
+
+export function playValue(x: Context, a: Action, id: string): Plan {
+  const { v, m, easy, hard } = x
+  const { runner: r, rig } = v
+  const hand = r.hand.length, money = r.credits
+  if (classes[id]) return plan(breakerValue(x, id), 'Cover an ice type your rig is missing.')
+  if (a.replaces?.length) return skip
+  if (
+    has(rig, id) &&
+    !['daily_casts', 'fermenter', 'rezeki', 'gourmand', 'friend_of_a_friend', 'cezve'].includes(id)
+  )
+    return skip
+  switch (id) {
+    case 'sure_gamble':
+      return plan(10, 'Turn five credits into nine. Spending below five first could strand this card.')
+    case 'wildcat_strike':
+      return plan(
+        hand <= 4 || money >= 5 ? 6.5 : 3.6,
+        'Either outcome gives you resources for future runs.',
+      )
+    case 'vrcation':
+      return plan(
+        r.clicks === 1 && hand <= 4 ? 9 : hand < 2 ? 6.2 : 1.8,
+        'Use this on your last click to avoid its extra click cost.',
+      )
+    case 'creative_commission':
+      return plan(
+        r.clicks === 1 ? 10 : money < 3 ? 6.8 : 1.8,
+        'Use this on your last click to keep the entire four-credit profit.',
+      )
+    case 'strike_fund':
+    case 'carpe_diem':
+      return plan(8.6, moneyReason)
+    case 'deep_dive':
+    case 'chain_reaction':
+      return plan(20, 'Use the three successful central runs this turn.')
+    case 'running_hot':
+      return plan(x.style.sabotage && r.hand.length > 2 ? 9 : 2, 'Exchange damage for extra actions.')
+    case 'ashen_epilogue':
+      return plan(r.deck < 7 ? 9 : -2, 'Recycle the heap before running out of cards.')
+    case 'the_price':
+    case 'rigging_up':
+    case 'spark_of_inspiration':
+      return plan(7.4, 'Install a tool at a discount.')
+    case 'steelskin_scarring':
+      return plan(r.hand.length <= r.handSize ? 7 : 1.2, 'Draw into new options and buffer against damage.')
+    case 'in_the_groove':
+      return plan(r.hand.length >= 4 && r.credits >= 4 ? 6 : 2, setupReason)
+    case 'isolation':
+    case 'spec_work':
+    case 'sell_out':
+      return plan(4.5, economy)
+    case 'dreamnet':
+      return plan(8.5, 'Draw a card each turn you make a successful run.')
+    case 'swift':
+      return plan(7.8, 'Your first run event each turn refunds a click.')
+    case 'docklands_pass':
+    case 'conduit':
+      return plan(easy ? 3.9 : hard ? 7.9 : 6.3, 'Build repeatable access to several cards in one breach.')
+    case 'red_team':
+      return plan(
+        hard ? 7.5 : 5.3,
+        'Run through this card’s ability to earn credits on successful central runs.',
+      )
+    case 'pennyshaver':
+    case 'telework_contract':
+      return plan(7.6, moneyReason)
+    case 'mutual_favor':
+      return plan(
+        x.breakers.length >= 3 ? 0 : m.success ? 8 : 3.5,
+        'Search for a missing breaker. After a successful run this turn, you can install it right away.',
+      )
+    case 'verbal_plasticity':
+    case 'dzmz_optimizer':
+      return plan(
+        x.breakers.length < 2 ? 5.4 : 2.7,
+        'Invest early so this card can help you build out your rig.',
+      )
+    case 'smartware_distributor':
+      return plan(easy ? 4.4 : 3.1, moneyReason)
+    case 'leech':
+      return plan(3.8, 'Store counters from central runs to make expensive ice easier to break.')
+    case 't400_memory_diamond':
+      return plan(1.9, 'Additional memory leaves room for a larger rig.')
+    default:
+      if (cards[id]?.subtypes.includes('run')) return bestRun(x, id)
+      return installNow(x, id)
+  }
+}
+
+export function abilityValue(x: Context, a: Action, f?: Face): Plan {
+  if (!f) return skip
+  const { v } = x, r = v.runner
+  const money = r.credits
+  const label = a.label.toLowerCase()
+  const id = f.id ?? ''
+  if (
+    label.includes('run') &&
+    ['debbie_downtown_moreira', 'hannah_wheels_pilintra', 'eru_ayase_pessoa', 'baker', 'stargate'].includes(
+      id,
+    )
+  )
+    return bestRun(x, id)
+  switch (id) {
+    case 'telework_contract':
+      return plan(
+        money < moneyGoal(x) ? 7.6 : 2.2,
+        'Telework yields three credits in one click, once each turn.',
+      )
+    case 'smartware_distributor':
+      return plan(counters(f, 'credit') ? 0 : 3.9, 'Set up three turns of income with one click.')
+    case 'pennyshaver':
+      return plan(counters(f, 'credit') >= 2 && money < moneyGoal(x) ? 7.4 : 0, moneyReason)
+    case 'fermenter':
+      return plan(counters(f, 'virus') >= 3 && money < moneyGoal(x) ? 7.3 : 0, moneyReason)
+    case 'red_team':
+    case 'conduit':
+      return bestRun(x, id)
+  }
+  if (id === 'friend_of_a_friend')
+    return plan(label.includes('9 credits') ? (x.style.tags ? 9 : 7.4) : r.tags ? 10 : 6.8, economy)
+  if (id === 'hannah_wheels_pilintra' && label.includes('trash'))
+    return plan(r.tags ? 9 : 0.4, 'Recover a click and clear a tag.')
+  if (id === 'self_modifying_code') return skip
+  if (id === 'gachapon' && r.deck >= 4) return plan(6.5, setupReason)
+  if (id === 'simulchip' && r.discard.some((f) => spec(f)?.type === 'program' && !has(v.rig, f.id!)))
+    return plan(4.9, setupReason)
+  if (/draw [23]/.test(label))
+    return plan(
+      r.deck > 0 && r.hand.length < r.handSize ? 7 : -1,
+      'Replace cards efficiently and leave room to survive damage.',
+    )
+  if (/(?:gain|take) [2-9].*credit/.test(label)) return plan(r.credits < 12 ? 6 : 1, economy)
+  if (/host.*matryoshka/.test(label)) return plan(7, setupReason)
+  return skip
+}

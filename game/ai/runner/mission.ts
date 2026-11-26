@@ -1,8 +1,8 @@
-import { goal } from '../story/setup.ts'
-import type { Action, Face, Server } from '../types.ts'
-import type { Context } from './context.ts'
-import { classes, price, supports } from './encounters.ts'
-import { plan, type Plan, remote, spec } from './shared.ts'
+import { goal } from '../../story/setup.ts'
+import type { Action, Face, Server } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { classes, price, supports } from '../encounters.ts'
+import { plan, type Plan, spec } from '../shared.ts'
 
 // A mission changes the payoff for reaching a server. The normal run planner
 // still checks passage, funds, damage and ambush risk for each proposed route.
@@ -163,15 +163,4 @@ export function missionChoice(x: Context, a: Action, f?: Face): Plan | undefined
     )
       return plan(18, 'Trash this root card to count the remote toward the objective.')
   }
-}
-
-export function defendedCentral(x: Context, s: Server): boolean {
-  const mission = x.v.mission
-  if (!mission || remote(s)) return false
-  // HQ and R&D need defenses even if the Runner already visited this turn.
-  if (mission.id === 'terms') return s.id === 'rd'
-  if (mission.id === 'license') return s.id === 'hq'
-  if (mission.id === 'photo' || mission.id === 'seal') return s.id === 'archives'
-  if (mission.id === 'receipt') return s.id === 'archives' || (!mission.progress[0] && s.id === 'hq')
-  return ['vault', 'clinic', 'renew'].includes(mission.id) && mission.targets.includes(s.id)
 }
