@@ -24,7 +24,9 @@ If a rule needs a new timing point, implement that point in the appropriate phas
 
 For a “first time” condition, record each qualifying occurrence at its source even while the observing card is inactive. Use [turn history](../turnHistory.ts) for shared occurrence counts. Keep a voluntary “once per turn” use separate. Test installing or rezzing a card after an earlier occurrence.
 
-Use `gainFrom` for credits granted by an agenda or operation. Place counters through the shared effects when other abilities can observe the placement. Pass the actor to `trashMany` and select all simultaneous targets before moving any of them. A canceled effect must leave its target unchanged.
+Use `gainFrom` for credits granted by an agenda or operation. Use `gain` for other pool changes, `fund` for payments and `store(card, signedAmount)` for credits on a card. Use `tag` and `removeTags` for tags. The [resource ledger](../resources.ts) keeps the resolving source across prompts and nested reactions. Supply the source explicitly when a different card causes the change. Avoid direct edits to those balances. Check both seat views when an effect can reveal a private card or yield before a cost finishes. The [game sampler](../../fuzz.ts) reconciles the changes against all four balances after each decision.
+
+Place counters through the shared effects when other abilities can observe the placement. Pass the actor to `trashMany` and select all simultaneous targets before moving any of them. A canceled effect must leave its target unchanged.
 
 Distinguish a printed subroutine from one added by an effect. Keep the selected subroutine objects across changes to the ice. For a lasting effect, test both removal of the source and reinstallation of the target. See the [coverage report and commands](../../CARD_AUDIT.md).
 

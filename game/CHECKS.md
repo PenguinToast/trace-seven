@@ -1,5 +1,30 @@
 # Netrunner · Beta test results
 
+## Following a play
+
+Node 22.22.2 passed 989 tests with PostgreSQL, TypeScript, the 462 campaign clip checks and the production build. The rules fingerprint is `2-24184697fe659b2e`. The restarted local server passed its health check and served the built page, script, stylesheet and manifest byte for byte. Replay schema 2 and the database schema are unchanged. Saves still verify the balances and legal choices. Display-only changes are excluded from that comparison. A restart regression resumes a recording without resource metadata and checks that a rewind vote cannot present the same payment as a second move.
+
+| What changes | Feedback and source of information |
+| --- | --- |
+| Either credit pool, credits held on a card, bad publicity credits for a run, Runner tags | [Signed engine changes](engine/resources.ts) retain the cost, gain, refund or expiry and the seat-visible card or action. Names stay private during interrupted costs. Changes follow nested abilities across decisions. |
+| Damage and loss of cards from the grip | The damage cue shows resolved hits, the source when disclosed, losses and core damage. Recent changes retains a line per hit. |
+| Plays, draws, discards, reveals, trashes, removals, steals and scores | New events from this seat and changes in actual pile sizes and points. An event or operation flashes only on a confirmed play. Points gained later don't flash the last agenda in the score area. |
+| Installs, moves, ice order, hosting, rez, derez, flips, strength, counters and changed advancement requirements | Highlights on the visible card, host or server. Up to six departing installed cards briefly collapse in place. A secret destination stays secret. |
+| Run progress, redirects, encounters, subroutines and accesses | Run path, encounter cue, changed ice and server, plus visible break and resolution messages. |
+| Turn, clicks, memory, hand limit, bad publicity, score goal and mission progress | Changed indicators highlight in place. Routine clicks and priority passes need no extra message. |
+
+[Board changes](ui/table/boardChanges.ts) use only the current perspective. The resource list preserves the order of payments and gains, combining consecutive same-direction amounts from one account. Other outcomes are grouped with their decision. The summaries omit intermediate timing. Unlogged intermediate effects outside credits and tags can disappear between frames. Older tapes and missed updates can leave an unexplained balance change. The UI labels that difference without guessing the source. Reloading starts a fresh recent history, and replay shows a single step.
+
+Compared both seats, complete boards, menus and recorded inputs against `a363979` after excluding the new resource field. No differences in 117,912 decisions across 320 Smart games and 100 games with manual priority and funding. The [sampler](fuzz.ts) now reconciles all four balances after every input. In 6,400 seeded games, 1,327,587 decisions and 320 replays, all 388,915 resource changes reconciled and had a named source in the complete view. This does not prove every label is correct. [Targeted tests](tests/engine/resourceChanges.test.ts) check split payments, prevention, refunds, run taxes, expiry and interrupted access and rez costs. The prevention test uses a stand-in ability.
+
+```sh
+node --experimental-strip-types fuzz.ts 1000 1
+WINDOWS=1 MANUAL=1 node --experimental-strip-types fuzz.ts 400 57001
+node --experimental-strip-types fuzz.ts 5000 95000
+```
+
+In Chromium, played Wet Paint and Geometric Series using a second connection. Checked Sure Gamble, repeated Drago Ivanov uses, Charlotte Caçador, Unleash, inspecting a linked source, rewind, reload and reduced motion. Checked 320 × 568, 390 × 844, 568 × 320, 768 × 1024, 1090 × 660 and 1240 × 800. Also replayed the damage puzzles, a lesson, its result and perspective changes. No physical-device or Safari checks in this pass.
+
 ## Damage feedback
 
 Node 22.22.2 passed all 972 tests with PostgreSQL. TypeScript, 462 voice checks and the production build passed. The rules fingerprint and replay format are unchanged. Verified the restarted local server’s page, bundles and manifest against the build.

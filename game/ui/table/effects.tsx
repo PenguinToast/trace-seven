@@ -6,36 +6,27 @@ import type { View } from '../../types.ts'
 export function Circuit({ view }: { view: View }) {
   const pulse = useRef<HTMLDivElement>(null)
   const route = useRef<HTMLDivElement>(null)
-  const previous = useRef(view)
+  const previous = useRef(view.winner)
 
   useLayoutEffect(() => {
     const old = previous.current
-    previous.current = view
+    previous.current = view.winner
     const ring = pulse.current!
     if (document.documentElement.classList.contains('still')) return
-    const side =
-      view.winner ||
-      (['runner', 'corp'] as const).find(
-        (s) => old[s].points !== view[s].points || old[s].credits !== view[s].credits,
-      )
-    if (!side) return
-    const score = old[side].points !== view[side].points
-    const box = document
-      .querySelector('.pilot.' + side + (score ? ' .track' : ' .money'))
-      ?.getBoundingClientRect()
-    if (!box) return
-    ring.style.left = (view.winner ? innerWidth / 2 : box.x + box.width / 2) + 'px'
-    ring.style.top = (view.winner ? innerHeight / 2 : box.y + box.height / 2) + 'px'
+    const side = view.winner
+    if (!side || old || ring.closest('.replay')) return
+    ring.style.left = '50vw'
+    ring.style.top = '50dvh'
     ring.style.color = side === 'corp' ? '#ffb367' : '#66ffe3'
     ring.getAnimations().forEach((a) => a.cancel())
     ring.animate(
       [
         { opacity: 0.92, transform: 'scale(.12)' },
-        { opacity: 0, transform: 'scale(' + (view.winner ? 3 : score ? 1.5 : 1) + ')' },
+        { opacity: 0, transform: 'scale(3)' },
       ],
       { duration: 720, easing: 'cubic-bezier(.16,.7,.21,1)' },
     )
-  }, [view])
+  }, [view.winner])
 
   useLayoutEffect(() => {
     const line = route.current

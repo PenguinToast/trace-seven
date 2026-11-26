@@ -6,6 +6,7 @@ import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
 import { TableDialogs } from './TableDialogs.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
+import { useChangeFeedback } from './ChangeFeedback.tsx'
 import { TableFlash } from './motion.tsx'
 import { useTableControls, type TableProps } from './useTableControls.ts'
 import './guide.css'
@@ -21,6 +22,7 @@ export function Table(match: TableProps) {
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel, open } = board
   const side = v.side
+  const changes = useChangeFeedback(match.snap, match.logReplay)
   const impact = !review && motion.impact?.visible ? motion.impact : undefined
   useLayoutEffect(() => {
     reframeBoard()
@@ -43,10 +45,10 @@ export function Table(match: TableProps) {
       <Circuit view={v} />
       {!review && <TableFlash motion={motion} />}
       {!covered && <DamageFeedback impact={impact} />}
-      <Players controls={board} match={match} covered={covered} hitRevision={impact?.revision} />
+      <Players changes={changes} controls={board} match={match} covered={covered} hitRevision={impact?.revision} />
       <Arena controls={board} stage={decision.stage} covered={covered} />
       <DecisionPanel match={match} controls={controls} />
-      <TableDialogs match={match} controls={controls} />
+      <TableDialogs changes={changes} match={match} controls={controls} />
       {review ? (
         <div className="scrub" role="group" aria-label="Match review">
           {review}

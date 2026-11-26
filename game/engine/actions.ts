@@ -166,7 +166,7 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
   if (side === 'runner') {
     const encounter = phase === 'encounter-ice'
     if (encounter)
-      all.push(...breakers(g, (fee) => g.controlled('corp', () => g.fund('runner', fee))))
+      all.push(...breakers(g, (fee) => g.controlled('corp', () => g.fund('runner', fee), g.run?.ice)))
     rankPumps(g, all, encounter)
   }
   return all

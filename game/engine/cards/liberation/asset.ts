@@ -84,7 +84,7 @@ export const assetCards: Record<string, Definition> = {
     when: { rez: (g, p, t) => t?.card.type === 'ice' },
     on: {
       rez: function* (g, p) {
-        plus(p, 'credit', 2)
+        g.store(p, 2)
       },
     },
     abilities: ability('Trash · take all credits', 0, function* (g, p) {
@@ -212,7 +212,7 @@ export const assetCards: Record<string, Definition> = {
   }),
   janaina_jk_dumont_kindelan: {
     ...atStart(function* (g, p) {
-      plus(p, 'credit', 3)
+      g.store(p, 3)
     }),
     abilities: ability('Return to HQ · take all credits and install', 1, function* (g, p) {
       g.gain(C, p.counters.credit || 0)

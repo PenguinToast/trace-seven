@@ -5,7 +5,7 @@ import { supported } from './registry.ts'
 import { Match } from './engine.ts'
 import type { ReplayInput } from './engine/replay.ts'
 import { choose, recommend, type Memory } from './ai.ts'
-import type { View, Action, Side } from './types.ts'
+import type { View, Action, Side, ResourceChange } from './types.ts'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -125,6 +125,36 @@ function sample(v: View): Action {
   return one(actions)
 }
 
+// Audit against the canonical board so credits on a resolving event
+// aren't counted twice as both stored and available during a run.
+type Balance = Record<ResourceChange['kind'], number>
+const receipts: Balance = { credits: 0, tags: 0, runCredits: 0, storedCredits: 0 }
+const kinds = Object.keys(receipts) as (keyof Balance)[]
+function balance(g: Match, side: Side): Balance {
+  const pl = g[side]
+  let storedCredits = pl.identity.counters.credit || 0
+  for (const zone of [g.installed(side), pl.scored, pl.other])
+    for (const p of zone) storedCredits += p.counters.credit || 0
+  return {
+    credits: pl.credits, tags: pl.tags, storedCredits,
+    runCredits: side === 'runner' ? g.run?.credits ?? 0 : 0,
+  }
+}
+
+function checkResources(g: Match, totals: Record<Side, Balance>) {
+  for (const r of g.resources.project('omni') ?? []) {
+    assert.ok(r.source && r.source !== 'Card ability', 'Unattributed resource change')
+    assert.ok(Number.isSafeInteger(r.amount) && r.amount !== 0)
+    receipts[r.kind]++
+    totals[r.side][r.kind] += r.amount
+  }
+  for (const side of ['runner', 'corp'] as const) {
+    const actual = balance(g, side)
+    for (const k of kinds)
+      if (totals[side][k] !== actual[k]) assert.equal(totals[side][k], actual[k], side + ' ' + k)
+  }
+}
+
 const used = new Set<string>()
 let errors = 0,
   decisions = 0,
@@ -157,6 +187,7 @@ for (let i = first; i < first + count; i++) {
   }
   try {
     const m = restore()
+    const totals = { corp: balance(m, 'corp'), runner: balance(m, 'runner') }
     const before = reference && restore(reference)
     if (before) compare(m, before)
     used.add(corp.identity)
@@ -202,6 +233,7 @@ for (let i = first; i < first + count; i++) {
       if (v.focus?.id) used.add(v.focus.id)
       const input = m.record(v.side, a.key)
       history.push({ side: v.side, action: a, input })
+      checkResources(m, totals)
       if (before) {
         assert.deepEqual(input, before.record(v.side, a.key))
         compare(m, before)
@@ -241,6 +273,7 @@ console.log({
   runnerWins,
   errors,
   observed: used.size,
+  receipts,
   ms: Math.round(performance.now() - since),
 })
 if (errors) process.exitCode = 1

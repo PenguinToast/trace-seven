@@ -35,12 +35,13 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   const extra = d.additionalRezCost && discount !== Infinity ? yield* d.additionalRezCost(g, p) : undefined
   yield* g.fund('corp', cost, 'rez', p)
   if (extra) {
-    yield* g.controlled('corp', extra)
+    yield* g.controlled('corp', extra, p, 'Rez')
     if (p.zone !== 'installed' || p.rezzed) return
   }
   if (p.card.type === 'ice') g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
   p.rezzed = true
-  if (d.recurring) p.counters.credit = Math.max(d.recurring, p.counters.credit || 0)
+  g.resources.publish(p, 'Rez')
+  if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)))
   g.log('Corp rezzes ' + title(p) + ' for ' + cost + ' credits')
   g.disclosure++
   if (p.card.unique)

@@ -1,0 +1,97 @@
+import type { ResourceChange, Side } from '../types.ts'
+import type { Flow, Piece } from './api.ts'
+import { title } from './pieces.ts'
+
+type HiddenCost = 'Access' | 'Install' | 'Score' | 'Rez' | 'Expend'
+type Seat = Side | 'omni'
+type Name = string | { card: Piece; title: string; audience?: Seat; fallback: string }
+type Cause = Name | Name[]
+type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: Name }
+
+function label(name: Name, viewer: Seat) {
+  if (typeof name === 'string') return name
+  return viewer === 'omni' || !name.audience || name.audience === viewer ? name.title : name.fallback
+}
+
+// One input can pay a cost, yield to nested reactions, then resume the
+// original ability. The source follows the suspended program. Only the
+// changes since the last input are retained, independently of the log.
+export class Resources {
+  private entries: Entry[] = []
+  private current?: Name
+  private audience: (p: Piece) => Seat | undefined
+
+  constructor(audience: (p: Piece) => Seat | undefined) {
+    this.audience = audience
+  }
+
+  reset() {
+    this.entries.length = 0
+  }
+
+  card(p: Piece, fallback = 'Card ability'): Name {
+    const audience = this.audience(p)
+    return audience ? { card: p, title: title(p), audience, fallback } : title(p)
+  }
+
+  cause(p: Piece): Name {
+    return typeof this.current === 'object' && this.current.card === p ? this.current : this.card(p)
+  }
+
+  // Costs can resolve before the card becomes public. Disclose only
+  // that cost, in this input, when the corresponding action succeeds.
+  publish(p: Piece, cost: HiddenCost) {
+    const reveal = (name: Name) => {
+      if (typeof name !== 'string' && name.card === p && name.fallback === cost)
+        name.audience = undefined
+    }
+    if (this.current) reveal(this.current)
+    for (const entry of this.entries) {
+      if (Array.isArray(entry.source)) entry.source.forEach(reveal)
+      else reveal(entry.source)
+    }
+  }
+
+  *from(source: Piece | string | undefined, resolve: () => Flow, fallback?: string): Flow {
+    const previous = this.current
+    this.current = typeof source === 'object' ? this.card(source, fallback) : source
+    try {
+      yield* resolve()
+    } finally {
+      this.current = previous
+    }
+  }
+
+  record(side: Side, kind: ResourceChange['kind'], amount: number, source?: Cause, bank?: Piece) {
+    if (!amount) return
+    const account = bank && this.card(bank, 'Facedown card')
+    this.entries.push({ side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability', bank: account })
+  }
+
+  payment(purpose: string, target?: Piece, fees?: Piece[]): Cause | undefined {
+    if (fees?.length) return fees.map(p => this.card(p, 'Access'))
+    if (!target) return this.current
+    if (purpose === 'install') {
+      // A previously known card (e.g. in Archives) may be installed
+      // facedown. Never identify the new card from its old zone.
+      if (target.owner === 'corp')
+        return { card: target, title: title(target), audience: 'corp', fallback: 'Install' }
+      return this.card(target, 'Install')
+    }
+    if (purpose === 'rez') return this.card(target, 'Rez')
+    if (purpose === 'play') return this.card(target, 'Play')
+    if (purpose === 'trash') return this.card(target, 'Access')
+    return this.current ?? this.card(target)
+  }
+
+  project(viewer: Seat): ResourceChange[] | undefined {
+    if (!this.entries.length) return
+    return this.entries.map(({ side, kind, amount, source, bank }) => ({
+      side, kind, amount,
+      source: Array.isArray(source)
+        ? [...new Set(source.map(n => label(n, viewer)))].join(' + ')
+        : label(source, viewer),
+      ...(bank ? { bank: label(bank, viewer) } : {}),
+    }))
+  }
+}

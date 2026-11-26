@@ -115,7 +115,7 @@ export const eventCards: Record<string, Definition> = {
           'get-4-credits-for-trashing': {
             label: 'Get 4 credits for trashing',
             effect: function* (g, p) {
-              p.counters.credit = 4
+              g.store(p, 4)
             },
           },
         })
@@ -297,7 +297,7 @@ export const eventCards: Record<string, Definition> = {
   trick_shot: {
     creditFor: duringRun,
     play: function* (g, p) {
-      p.counters.credit = 4
+      g.store(p, 4)
       yield* g.makeRun('rd', p)
     },
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.servers.some(remote) },
@@ -310,7 +310,7 @@ export const eventCards: Record<string, Definition> = {
       },
       success: function* (g, p) {
         if (!p.marks.again && g.run!.server === 'rd') {
-          p.counters.credit += 2
+          g.store(p, 2)
           g.run!.extra++
         }
       },

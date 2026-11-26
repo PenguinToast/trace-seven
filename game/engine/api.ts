@@ -222,7 +222,7 @@ export interface Game {
   flags: Record<string, number>
   // Turn-limited restrictions persist even when their source leaves play.
   blockedIceSubtypes?: Set<string>
-  distinctAction?: { fallbackCredits: number }
+  distinctAction?: { fallbackCredits: number; source?: Piece }
   run?: Run
   servers: Site[]
   rig: Piece[]
@@ -265,6 +265,7 @@ export interface Game {
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number): void
+  store(card: Piece, amount: number): number
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, purpose?: string, target?: Piece): Flow

@@ -108,7 +108,16 @@ export type Action = {
   abilityIndex?: number
   id?: string
 }
+export type ResourceChange = {
+  side: Side
+  kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'
+  amount: number
+  source: string
+  bank?: string
+}
 export type View = {
+  // Signed changes from this decision, with seat-visible causes only.
+  resources?: ResourceChange[]
   side: Side
   mission?: MissionView
   // Initial composition for the viewing seat. Never shuffled order or the other deck.

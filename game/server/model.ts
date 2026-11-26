@@ -189,6 +189,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
   const r = m.rewind
   return {
     brief: brief(m, s),
+    step: prev.rev,
     view,
     instruction: lessonStep(m, view),
     independent:

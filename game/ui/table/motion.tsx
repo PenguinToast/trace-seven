@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { View, Action } from '../../types.ts'
 import { sides, type Snapshot } from '../../protocol.ts'
+import { parseLog } from './logText.ts'
 import { newEvents } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
 import { title } from '../shared.tsx'
@@ -9,6 +10,7 @@ import { capitalize, faceArt } from './presentation.ts'
 import { damageEvents } from './damageEvents.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal } from './focus.ts'
+import { animateDepartures } from './changeMotion.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -18,7 +20,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const flight = useRef<{ uid: string; id: string; box: DOMRect } | undefined>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
-  const branch = useRef(b.branch)
+  const timeline = b.id + '/' + b.branch + '/' + v.side + '/' + review
+  const branch = useRef(timeline)
   const damage = useDamageCue()
   const finished = useRef(!!b.winner)
   const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
@@ -30,12 +33,12 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
 
   useLayoutEffect(() => {
     const p = prev.current
-    const rewound = branch.current !== b.branch
+    const rewound = branch.current !== timeline
     if (review || rewound) damage.reset()
     if (rewound) {
       // Restoring an agenda or returning to an encounter is not a new
       // score or run. Leave the rewind notice and restored cards in view.
-      branch.current = b.branch
+      branch.current = timeline
       flight.current = undefined
       setFlash(undefined)
       prev.current = v
@@ -64,29 +67,29 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         )
       if (!review && !hits.length && !v.winner && !document.documentElement.classList.contains('still')) {
         const scored = sides.find((s) => v[s].points > p[s].points)
-        if (scored)
+        if (scored) {
+          const score = newEvents(p, v).findLast(line => /^(corp scores|runner steals) /i.test(line) &&
+            line.toLowerCase().startsWith(scored))
           setFlash({
             key: b.revision,
-            id: v[scored].scored.at(-1)?.id,
+            id: score ? parseLog(score).parts.find(part => part.id)?.id : undefined,
             caption: capitalize(scored) + ' · +' + (v[scored].points - p[scored].points) + ' AP',
           })
-        else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
+        } else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
           const ice = v.servers.flatMap((s) => s.ice).find((q) => q.uid === v.run?.ice)
           if (ice?.id) setFlash({ key: b.revision, id: ice.id, caption: 'Encounter · ' + title(ice) })
         } else {
-          const discarding = newEvents(p, v).some(line => /^(corp|runner) discards \d+$/i.test(line))
-          const played = discarding ? undefined : sides
-            .flatMap((s) => v[s].discard.filter((f) => f.id && !p[s].discard.some((a) => a.uid === f.uid)))
-            .at(-1)
+          const play = newEvents(p, v).findLast(line => /^(corp|runner) plays /i.test(line))
+          const played = play && parseLog(play).parts.find(part => part.id)
           const pending = flight.current
           if (
-            pending &&
+            pending && played && played.id === pending.id &&
             !our.hand.some((f) => f.uid === pending.uid) &&
             ['event', 'operation'].includes(cards[pending.id].type)
           ) {
             setFlash({ key: b.revision, id: pending.id, caption: cards[pending.id].title, from: pending.box })
             flight.current = undefined
-          } else if (played?.id) setFlash({ key: b.revision, id: played.id, caption: title(played) })
+          } else if (played && played.id) setFlash({ key: b.revision, id: played.id, caption: played.text })
           else if (!v.run && p.run) setFlash({ key: b.revision, caption: 'Run ends' })
           else if (v.active !== p.active)
             setFlash({ key: b.revision, caption: capitalize(v.active) + ' turn' })
@@ -109,6 +112,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     // Finish measuring the board before any new animation invalidates layout.
     const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
     const m = new Map(elements.map((el) => [el.dataset.uid!, el.getBoundingClientRect()] as const))
+    if (rewound || review) {
+      positions.current = m
+      return
+    }
     const pending = flight.current
     const installed =
       pending && !our.hand.some((f) => f.uid === pending.uid)
@@ -117,6 +124,13 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
           )
         : undefined
     const movements: Animation[] = []
+    if (v !== p && !v.winner) {
+      const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
+      const remaining = new Set(surfaces.map(f => f.uid))
+      const departed = [...p.rig, ...p.servers.flatMap(s => [...s.root, ...s.ice])]
+        .filter(f => !remaining.has(f.uid) && !m.has(f.uid))
+      if (departed.length) animateDepartures(departed, positions.current, movements)
+    }
     for (const el of elements) {
       const key = el.dataset.uid!,
         now = m.get(key)!,
@@ -146,7 +160,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
           { duration: 380, easing: 'cubic-bezier(.23,.67,.25,1)' },
         )
         fly.onfinish = fly.oncancel = () => tile.remove()
-        piece.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], 380)
+        movements.push(fly, piece.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], 380))
         continue
       }
       if (old && Math.hypot(old.x - now.x, old.y - now.y) > 65)
@@ -170,7 +184,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     // A new decision can arrive mid-flight. Remove old offsets before
     // measuring again or each rapid hit can push surviving cards farther away.
     return () => movements.forEach(move => move.cancel())
-  }, [v, b.branch, review])
+  }, [v, timeline])
 
   return { rememberPlay, flash, impact: damage.impact, clearFlash: () => setFlash(undefined) }
 }

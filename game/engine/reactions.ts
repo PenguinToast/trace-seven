@@ -176,7 +176,7 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
         yield* g.emit('beforeEncounter', card)
         if (g.run.flags.preventEncounter) continue
       }
-      yield* g.controlled(card.owner, () => effect(g, card, target))
+      yield* g.controlled(card.owner, () => effect(g, card, target), card)
       yield* g.resolveEndRun()
       g.check()
     }
