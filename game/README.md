@@ -26,6 +26,17 @@ Before a Kubernetes replica starts, its init container saves the shipped JavaScr
 
 The lockfile pins npm versions and integrity checksums. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. Gameplay needs no external services or model credentials.
 
+## What’s new
+
+Select **Build #** next to the logo on the home screen to see the connected server’s build number, commit, first live time in your time zone and player-facing changes. **New** stays visible until you open the notes in this browser. **Refresh** appears if the page or its scripts and styles differ from the connected server. Reload when you’re ready. A server-only update leaves your tab alone. Local development shows **Local**, the UI fingerprint and the time the server started.
+
+### Publishing a release
+
+- Update the highlights in [server/releases.ts](server/releases.ts) for player-visible changes. Builds sharing the same highlights still have separate timestamps and commits.
+- The [production workflow](../.github/workflows/production.yml) supplies `GAME_RELEASE_NUMBER` and `GAME_COMMIT_SHA` to the tested and shipped image. The existing rules fingerprint remains independent of the release number and browser fingerprint.
+- Online migration 3 prepares `game_releases`. In replicated mode the first numbered server to bind its listener records the build just before passing readiness. Its timestamp marks the start of serving, and does not certify that every pod has updated. Restarts keep the original timestamp and highlights. CI builds that never start here leave no entry.
+- On connect or reconnect the authenticated game socket reports its own build and up to seven preceding releases. During a rollout or rollback this can differ between replicas. History starts with the first deployment of this feature. There is no polling or automatic reload.
+
 ## Play
 
 - **Learn to play** has five scripted lessons using the real table. In the campaign, chapters 1, 2 and 4 offer step-by-step guidance by default. You can turn it off in the briefing or select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The two standalone starter games have ordinary win conditions.
@@ -130,11 +141,13 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 | Hidden information | [Board projection](engine/projection.ts) controls card visibility. [Server projections](server/model.ts) control access to seats and match history. |
 | AI and hints | [AI entry point](ai.ts) and [strategy guide](AI.md) |
 | Server requests | [Server](server.ts) authorizes sockets and manages receipts and broadcasts. [Commands](server/commands.ts) assigns request budgets, checks seats and validates move plans. [Rooms](server/rooms.ts) and [solo setup](server/solo.ts) handle their respective game modes. |
-| Recovery and accounts | [Match storage](server/matchStore.ts) owns transactions and live engines. [History](server/history.ts) reads seat-specific logs, rewinds and replays on the same connection. [Accounts](server/auth.ts) manages authentication. |
+| Recovery and accounts | [Match storage](server/matchStore.ts) owns transactions and live engines. [History](server/history.ts) reads seat-specific logs, rewinds and replays on the same connection. [Accounts](server/auth.ts) owns sessions and transactions. [Account helpers](server/accounts) validate inputs, verify credentials and serialize profiles. |
 | Recorded decisions | [Action identities](engine/choices.ts), [timing history](engine/replay.ts) and [save verification](server/recording.ts) |
 | App and player state | [App](main.tsx) composes [navigation](ui/navigation.ts), [profile sync](ui/profile.ts) and the [socket client](ui/client.ts). [Frame](ui/Frame.tsx) owns shared navigation and dialogs. |
 | Board interactions | [Match screen](ui/MatchScreen.tsx) owns one table and its [replay](ui/table/Review.tsx). See [controls](ui/table/useTableControls.ts) and [card routing](ui/table/board.ts) for board gestures. |
-| Campaign | [Story](story/index.ts), [lessons](story/lessons.ts) and [scene UI](ui/campaign) |
+| Campaign | The [chapter registry](story/index.ts) maps saved chapter numbers to [scripts](story/chapters) and [lessons](story/lessons.ts). The [scene UI](ui/campaign) separates dialogue playback, briefings and the journal. |
+| Decks | [Skirmish](ui/skirmish.tsx) and the [workshop](ui/decks.tsx) share the [deck picker](ui/deckPicker.tsx). [Draft handling](ui/deckDraft.ts) preserves conflicting edits. [Catalog](ui/deckCatalog.tsx) filters cards. |
+| Player controls | [Account UI](ui/account.tsx) manages session changes and guest transfer. [Forms and profile](ui/account) collect input and show recovery and sync status. |
 | Styles | [Stylesheet order](ui/style.css) and component styles alongside the UI |
 
 Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The server suite uses disposable PostgreSQL schemas. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.

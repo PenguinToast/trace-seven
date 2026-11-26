@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## AI, campaign, account flows and build history
+
+Node 22.22.2 passed all 965 tests with PostgreSQL and a numbered build. No skips. TypeScript, the 462 campaign clips and the production build passed. Rules fingerprint `2-94f99941cbe6f006` and replay schema 2 are unchanged. The restarted local server passed its health check and served the built page, script, stylesheet and manifest byte for byte.
+
+Compared both seats with `56b8aa5` on 400 legal random deck pairs at each difficulty, seeds 5251–5650. All 277,695 moves, updated bot memories, hints, scores and explanations matched. All 60 replays with reversed menus matched. The [AI guide](AI.md) has the comparison command. A separate check across 534 constructed and campaign games matched all 487,631 Corp action scores and explanations. These checks measure preservation of previous play. They do not estimate strategic strength.
+
+All 838 generated chapter variants matched the previous scripts. Compared 31 campaign and 39 workshop/skirmish interaction states in Chromium with scripted callbacks, plus 180 account form and profile renderings. Also tested a live local game in a disposable PostgreSQL schema, including guest transfer, synced progress, sign-out, sign-in, skirmish resumption, puzzle launch and lesson replay. A second connection played the lesson moves.
+
+Tested the changelog using two overlapping local replicas with separate build numbers and authenticated sockets. Restarts preserved the original timestamp. In Chromium a backend-only restart updated the open tab without a refresh prompt. Simulated a changed browser fingerprint to check manual refresh, and checked notes, history, read state and navigation at 15 viewport sizes from 320 × 568 to 1280 × 800, including landscape. This pass did not exercise a production rollout or physical devices.
+
 ## Engine and application refactor
 
 Node 22.22.2 passed all 964 tests with PostgreSQL and no skips. TypeScript, 462 voice checks and the production build passed. The build covered 859 gameplay rulings with five non-gameplay exceptions. Restarted the local server and compared its script, stylesheet and manifest with the build. Rules fingerprint `2-94f99941cbe6f006`. The database and replay formats are unchanged.

@@ -35,3 +35,13 @@ export const accountSchema = `
   CREATE INDEX IF NOT EXISTS sessions_owner ON sessions(owner);
   CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
 `
+
+// Append-only. The init container prepares the table but never publishes
+// a release. Old replicas can keep reading and writing games uninterrupted.
+export const releaseSchema = `
+CREATE TABLE game_releases (
+  number bigint PRIMARY KEY CHECK (number > 0),
+  commit_sha text NOT NULL,
+  notes jsonb NOT NULL,
+  first_live timestamptz NOT NULL DEFAULT now()
+)`

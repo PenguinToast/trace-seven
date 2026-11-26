@@ -25,6 +25,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.rooms, public.matches, public.steps, public.decisions,
      public.receipts, public.accounts, public.sessions, public.account_attempts TO netrunner;
 GRANT SELECT ON public.netrunner_migrations, public.release_bundles TO netrunner;
+GRANT SELECT, INSERT ON public.game_releases TO netrunner;
 ```
 
 Public mode refuses root on Unix and PostgreSQL roles with selected administrative or server file privileges. Review [role memberships](https://www.postgresql.org/docs/current/predefined-roles.html) and grants manually as well. The runtime needs no DDL after initialization. Do not give it ownership of the database, schema or tables. The local launcher is for development.
