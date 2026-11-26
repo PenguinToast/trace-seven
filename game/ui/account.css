@@ -105,14 +105,3 @@ nav .context {
 .accountConflict button {
   width: 100%;
 }
-@media (max-width: 850px) {
-  .accountButton span {
-    display: none;
-  }
-}
-@media (max-width: 440px) {
-  nav .brand.bare {
-    font-size: 0;
-    gap: 0;
-  }
-}

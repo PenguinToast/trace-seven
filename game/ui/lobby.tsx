@@ -131,7 +131,7 @@ export function Lobby({
                 caption={'Your deck · legal in ' + formats[r.format]}
                 select={(k) => call('deck', { deck: lists[k] })}
               />
-              <div className="row wrap">
+              <div className="row wrap lobbyActions">
                 <button
                   className="primary"
                   disabled={!r.deck || (issues.length > 0 && !r.seats[r.side]?.ready)}
@@ -158,11 +158,18 @@ export function Lobby({
         </>
       ) : (
         <>
-          <div className="row wrap">
+          <div className="row wrap lobbyJoin">
             <button className="primary" onClick={() => setCreate(true)}>
               Create room
             </button>
-            <input placeholder="Invite code or link" value={code} onChange={(e) => setCode(e.target.value)} />
+            <input
+              aria-label="Invite code or link"
+              placeholder="Invite code or link"
+              autoCapitalize="off"
+              spellCheck={false}
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            />
             <button disabled={!code.trim()} onClick={() => choose(code.split('invite=').at(-1)!.trim())}>
               Join
             </button>

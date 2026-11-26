@@ -1,0 +1,263 @@
+.boardJumps, .pilot .seatToggle, .pilot .seatPenalty, .pilot .seatHand { display: none; }
+
+/* Keep the mat and the current decision in separate scroll areas. This
+   also keeps dialogs, the hand and lesson targets clear of the action bar. */
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait),
+       (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .tablePage .table {
+    --h: clamp(82px, 12dvh, 145px);
+    --gutter: clamp(6px, 1vw, 12px);
+    --bottom: max(6px, env(safe-area-inset-bottom));
+    --mat-height: calc(100dvh - var(--nav) - var(--bottom));
+    height: calc(100dvh - var(--nav));
+    min-height: 0;
+    display: grid;
+    grid-template-areas: 'players' 'arena' 'desk';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    padding: 0 var(--gutter) var(--bottom);
+    gap: 4px var(--gutter);
+  }
+  .table .players {
+    grid-area: players;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: calc(var(--mat-height) * 0.34);
+    overflow: auto;
+    gap: 4px;
+    container-type: inline-size;
+  }
+  .players .clock { display: none; }
+  .table .players .pilot { padding: 6px 10px; }
+  .players .pilot .ident { max-width: 100%; }
+  .pilot .ident > div { min-width: 0; overflow-wrap: anywhere; }
+  .players .pilot .zones, .players .pilot > .row { flex-wrap: wrap; gap: 0; }
+  .players .objectiveTrack {
+    grid-column: 1 / -1;
+    order: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+  }
+  .players .objectiveHead { flex: none; width: auto; }
+  .players .objectiveHead > span:first-child { display: none; }
+  .players .objectiveBody { display: flex; align-items: center; gap: 8px; }
+  .players .objectiveBody strong { font-size: 1rem; margin: 0; }
+  .players .checks { justify-content: end; font-size: .95rem; }
+  .tablePage .table .arena {
+    grid-area: arena;
+    display: flex;
+    flex-direction: column;
+    overflow: auto;
+    min-width: 0;
+    justify-content: space-evenly;
+    padding-bottom: 0;
+  }
+  .table .arena > * { flex: none; }
+  .table .serverrow { container-type: inline-size; max-height: none; }
+  /* Size the centrals from the actual board width. Extra remotes can
+     scroll in the same row without squeezing the cards to icon size. */
+  .table .sites { gap: 6px; --card-size: max(78px, min(var(--h), 32cqw - 17px)); }
+  .tablePage .table .sites .site,
+  .table .sites:has(.icebank > div) .site {
+    --h: var(--card-size);
+    min-width: calc(var(--h) + 10px);
+  }
+  .sites .sitename.bare { padding: 4px 6px; letter-spacing: 0; gap: 4px; }
+  .table .icebank { padding: 4px; }
+  .table .arena .hand { margin: 0; }
+  .table .hand > div { padding: 18px 12px 10px; }
+  .table .hand .face { height: calc(var(--h) * 1.34); }
+  .table .divider { margin-block: 3px; }
+  .table .divider small { padding: 5px 12px; }
+  .table .rig { min-height: 32px; }
+  .table .discardScroll { container-type: normal; max-height: 40dvh; }
+  .table .discardSlot { width: clamp(72px, calc(100% / var(--hand-count) - 8px), 125px); }
+  .tablePage .table .desk {
+    grid-area: desk;
+    position: static;
+    min-width: 0;
+    margin: 0;
+    max-height: calc(var(--mat-height) * 0.45);
+    overflow: auto;
+  }
+  .tablePage .table .desk:has(:is(.breakPicker,.lessonText,.finished)) {
+    max-height: calc(var(--mat-height) * 0.58);
+  }
+  .desk .task { min-height: 76px; }
+  .table .tools { padding: 4px; gap: 3px; }
+  .table .tools button { min-height: 36px; flex: 1 0 auto; }
+  .task .commands button { overflow-wrap: anywhere; }
+  .table.replay .scrub {
+    position: static;
+    grid-column: 1 / -1;
+    padding: 3px;
+    min-width: 0;
+  }
+  .scrub .timeline, .scrub input { min-width: 0; }
+  .tablePage .table.replay .desk { max-height: 23dvh; }
+
+  @media (min-width: 680px), (orientation: landscape) and (min-width: 500px),
+         (horizontal-viewport-segments: 2) {
+    .tablePage .table {
+      --desk-width: clamp(229px, 32vw, 356px);
+      grid-template-columns: minmax(0, 1fr) var(--desk-width);
+      grid-template-rows: auto minmax(0, 1fr);
+      grid-template-areas: 'players desk' 'arena desk';
+    }
+    .tablePage .table .players { max-height: calc(var(--mat-height) * .48); }
+    .tablePage .table .desk,
+    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.lessonText,.finished)),
+    .tablePage .table.replay .desk { max-height: 100%; }
+    .tablePage .desk .task,
+    .tablePage .desk .task:has(.lessonText) { max-height: none; }
+    .table .task .commands { grid-template-columns: minmax(0, 1fr); }
+    .table .focusCard img { width: auto; height: 70px; }
+    .table .scrub .timeline { order: 0; flex-basis: 250px; }
+    @media (min-height: 940px) {
+      .table .players { --tablet-scores: 2; }
+      .table .scoreTray { display: flex; }
+      .table .desk .puzzleIntel { display: block; }
+      .table .desk .tape { display: flex; }
+      .table .desk:has(.tape) .compactLog { display: none; }
+      .table .desk .compactIntel { display: none; }
+    }
+  }
+}
+
+/* Tap a seat to expand identities and piles. Playable identities and
+   piles, scores, credits, clicks and penalties stay in sight. */
+@media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
+       (max-height: 650px), (vertical-viewport-segments: 2) {
+  .tablePage .table { --h: clamp(81px, min(12dvh, 22vw), 100px); }
+  .tablePage .players .pilot {
+    display: grid;
+    align-content: start;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 0 8px 4px;
+  }
+  .pilot .seatToggle {
+    display: flex;
+    justify-content: start;
+    min-width: 0;
+    min-height: 32px;
+    gap: 4px;
+    padding: 0;
+    font: 16px cond;
+    color: var(--c);
+    text-transform: capitalize;
+  }
+  .seatName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: white; text-transform: none; }
+  .seatYou { color: #c4d6e3; font: 12px cond; text-transform: uppercase; }
+  .pilot .seatHand { display: flex; min-height: 28px; padding: 0 4px; font: 14px cond; gap: 2px; }
+  .seatHand svg { width: 15px; height: 15px; }
+  .players[data-expanded] .seatHand,
+  .pilot:has(.zones :is(.pileReady, [data-guide])) .seatHand { display: none; }
+  @container (max-width: 448px) { .seatName { display: none; } }
+  @container (max-width: 360px) {
+    .seatYou, .pilot:has(.seatPenalty) .seatHand { display: none; }
+  }
+  .table .players .pilot .track { grid-column: 2; grid-row: 1; min-height: 32px; font-size: 15px; }
+  .pilot .track :is(span, b) { display: none; }
+  .pilot .scoreReady { text-decoration: underline; background: #54dbc724; }
+  .pilot > :is(.ident, .zones, .row, small) { grid-column: 1 / -1; }
+  .pilot .row { grid-row: 2; }
+  .table .players .pilot .money { font: 19px cond; line-height: 21px; }
+  .players .pilot .money svg { width: 16px; }
+  .pilot .seatPenalty { display: inline; color: #ffd597; font: 14px cond; }
+  .pilot .clicks { font-size: 12px; letter-spacing: 1px; overflow-wrap: anywhere; }
+  .players .pilot .ident { padding-block: 4px; }
+  .players .pilot .ident[data-ready] { color: var(--c); }
+  .players:not([data-expanded]) .ident:not([data-ready], [data-guide]),
+  .players:not([data-expanded]) .zones:not(:has(.pileReady, [data-guide])),
+  .players:not([data-expanded]) .pilot > small { display: none; }
+  .players:not([data-expanded]) .objectiveTrack { min-height: 32px; }
+  .players:not([data-expanded]) .ident :is(.avatar, small) { display: none; }
+  .players:not([data-expanded]) .pilot h3 { font-size: 15px; margin: 0; }
+  .players:not([data-expanded]) .pilot .ident { min-height: 32px; }
+  .table .players .zones button { min-height: 35px; }
+  @container (max-width: 270px) {
+    .table .players .pilot { padding-inline: 3px; }
+    .players .pilot .seatToggle { font-size: 13px; gap: 2px; }
+    .table .players .pilot .track { font-size: 12px; }
+    .pilot .seatHand { display: none; }
+  }
+}
+@media (max-height: 650px) {
+  .table .puzzleScope, .table .desk .tape { display: none; }
+  .table .desk .compactLog { display: inline-flex; }
+  .table .desk .puzzleDesk { gap: 4px; padding: 5px 8px; margin: 0; }
+  .table .desk .puzzleDesk strong { font-size: 1rem; }
+  .desk .puzzleActions button { min-height: 32px; padding: 3px; font-size: .94rem; }
+  .table .desk .task { padding: 5px 8px; }
+  .task .row:has(.inlineIce) { flex-wrap: nowrap; gap: 3px; }
+  .task .inlineIce { min-width: 0; }
+  .table .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 38px; }
+  .table .breakConfirm { min-height: 40px; }
+  .desk:has(.breakPicker) .puzzleDesk > strong,
+  .desk:has(.breakPicker) .puzzleDesk .compactIntel { display: none; }
+  .desk:has(.breakPicker) .puzzleDesk .puzzleActions button:first-child::before { content: "Goal & "; }
+  .table .task:has(.clickCount) .commands { margin-top: 4px; }
+  .players:not([data-expanded]) .objectiveTrack .checks { display: none; }
+  .table .scrub :is(select,button) { min-height: 34px; padding: 3px; }
+  .timeline button { flex-basis: 34px; }
+}
+@media (max-height: 650px) and (min-width: 500px) and (orientation: landscape),
+       (vertical-viewport-segments: 2) and (min-width: 500px) {
+  .tablePage nav .context { display: none; }
+  .tablePage:has(.arena:not([inert])) .boardJumps { display: flex; gap: 3px; margin-left: 8px; }
+  .boardJumps button { font: 16px cond; min-height: 34px; border-radius: 5px; padding: 4px 10px; }
+  @media (max-width: 660px) {
+    .tablePage nav .brand.bare { font-size: 0; gap: 0; }
+  }
+}
+/* A reported physical hinge separates the board and controls. */
+@media (horizontal-viewport-segments: 2) {
+  .tablePage:has(.arena:not([inert])) .boardJumps { display: none; }
+  .tablePage .table {
+    grid-template-columns: calc(env(viewport-segment-width 0 0) - env(safe-area-inset-left) - 2 * var(--gutter)) minmax(0, 1fr);
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 2 * var(--gutter));
+  }
+  .table.replay .scrub { grid-column: 2; flex-wrap: wrap; }
+  .table.replay .scrub .timeline { order: 1; flex-basis: 100%; }
+}
+@media (vertical-viewport-segments: 2) {
+  .tablePage .table {
+    --crease: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0));
+    grid-template-areas: 'players' 'arena' 'desk';
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) calc(env(viewport-segment-height 0 1) + var(--crease) - var(--bottom));
+  }
+  .tablePage .table .desk { margin-top: var(--crease); max-height: 100%; }
+  .tablePage .table .players { --tablet-scores: 0; max-height: calc(env(viewport-segment-height 0 0) * .43); }
+  .tablePage .table.replay .desk { padding-bottom: 110px; }
+  .tablePage .table.replay .scrub { position: fixed; padding-bottom: var(--bottom); }
+}
+/* At very short heights, give the decision the whole scrollport.
+   Secondary tools follow it instead of covering the confirmation. */
+@media (max-height: 365px) and (orientation: landscape) {
+  .tablePage .desk .task { flex: none; order: -1; }
+}
+/* On a tabletop fold the lower display is often wide but only a few
+   hundred pixels high. Put the log or puzzle beside the decision. */
+@media (vertical-viewport-segments: 2) and (min-width: 620px) {
+  .tablePage .table:not(.replay) .desk:has(.task:not([hidden])) {
+    display: grid;
+    grid-template-areas: 'decision context' 'decision tools';
+    grid-template-columns: minmax(0, 1fr) clamp(215px, 36%, 320px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    max-height: none;
+  }
+  .tablePage .table .desk .task { grid-area: decision; margin-top: 0; max-height: none; }
+  .tablePage .desk :is(.tape, .puzzleDesk:not(.finished)) {
+    grid-area: context;
+    align-self: start;
+    overflow: auto;
+    max-height: 100%;
+  }
+  .tablePage .desk .tools { grid-area: tools; }
+}

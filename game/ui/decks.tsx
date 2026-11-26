@@ -1,6 +1,6 @@
 import { library, skirmishOpponents, sparring } from '../lists.ts'
 import { parseList, exportList } from './deckText.ts'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { cards, formats, fixedList, deckStats, validate, cardLegality, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
@@ -164,7 +164,13 @@ export function Editor({
     [search, find] = useState(''),
     [catalog, show] = useState(false),
     [type, filter] = useState(''),
-    [saved, note] = useState('')
+    [saved, note] = useState(''),
+    [pane, setPane] = useState<'deck' | 'catalog'>('deck'),
+    [issues, showIssues] = useState(false)
+  const gallery = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (gallery.current) gallery.current.scrollTop = 0
+  }, [search, catalog, type, d.format, d.side])
   const alter = (k: string, n: number) => {
     const list = { ...d.cards, [k]: n }
     if (n < 1) delete list[k]
@@ -207,8 +213,15 @@ export function Editor({
     return id
   }
   return (
-    <section className="editor page">
-      <article className="panel">
+    <section className="editor page" data-pane={pane}>
+      <div className="workshop-nav segments" role="group" aria-label="Deck workshop">
+        <button aria-pressed={pane === 'deck'} onClick={() => setPane('deck')}>
+          My deck · {stats.size}
+          {!!errors.length && <span aria-label="Deck needs edits">!</span>}
+        </button>
+        <button aria-pressed={pane === 'catalog'} onClick={() => setPane('catalog')}>Catalog</button>
+      </div>
+      <article className="panel myDeck" aria-label="My deck" onFocusCapture={() => setPane('deck')}>
         <div className="row workshop-heading">
           <h2>Deck workshop</h2>
           <button
@@ -292,31 +305,9 @@ export function Editor({
             ),
           )}
         </select>
-        <p>
-          {stats.size} cards · {stats.influence} / {stats.limit ?? '∞'} influence{' '}
-          {d.side === 'corp' && ' · ' + stats.points + ' points'}
-        </p>
-        <div className="issues">
-          {errors.map((e, i) => (
-            <div key={i}>{e}</div>
-          ))}
-        </div>
         {changed && (
           <p role="status">This deck changed elsewhere. Save or Test will keep your draft as a new copy.</p>
         )}
-        <div className="row">
-          <button className="primary" disabled={!!errors.length} onClick={() => commit()}>
-            {changed || library[key] ? 'Save copy' : saved || 'Save'}
-          </button>
-          {!library[key] && !changed && (
-            <button disabled={!!errors.length} onClick={() => commit(true)}>
-              Copy
-            </button>
-          )}
-          <button disabled={!!errors.length} onClick={() => play(d === all[key] ? key : commit())}>
-            Test
-          </button>
-        </div>
         <div className="list">
           {Object.entries(d.cards)
             .sort(([a], [b]) => cards[a].type.localeCompare(cards[b].type))
@@ -347,29 +338,68 @@ export function Editor({
             ))}
         </div>
       </article>
-      <article className="panel collection">
-        <div className="row">
-          <input
-            placeholder="Search name, faction, subtype or text"
-            value={search}
-            onChange={(e) => find(e.target.value)}
-          />
-          <select aria-label="Type" value={type} onChange={(e) => filter(e.target.value)}>
-            <option value="">All types</option>
-            {[...new Set(pool.map((c) => c.type))].map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
+      <footer className="workshop-save" onFocusCapture={() => setPane('deck')}>
+        <p>
+          {stats.size} cards · {stats.influence} / {stats.limit ?? '∞'} influence{' '}
+          {d.side === 'corp' && ' · ' + stats.points + ' points'}
+        </p>
+        {errors.length ? (
+          <button className="workshop-issue" aria-haspopup="dialog" onClick={() => showIssues(true)}>
+            <span>{errors[0]}</span>
+            <b>{errors.length > 1 ? '+' + (errors.length - 1) : '↗'}</b>
+          </button>
+        ) : (
+          <div className="row">
+            <button className="primary" onClick={() => commit()}>
+              {changed || library[key] ? 'Save copy' : saved || 'Save'}
+            </button>
+            {!library[key] && !changed && (
+              <button onClick={() => commit(true)}>
+                Copy
+              </button>
+            )}
+            <button onClick={() => play(d === all[key] ? key : commit())}>
+              Test
+            </button>
+          </div>
+        )}
+      </footer>
+      {issues && (
+        <Modal close={() => showIssues(false)} label="Deck needs edits">
+          <h2>Deck needs edits</h2>
+          <p>Fix these issues to save or test your deck.</p>
+          <ul className="issues">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+        </Modal>
+      )}
+      <article className="panel collection" aria-label="Catalog" onFocusCapture={() => setPane('catalog')}>
+        <div className="collectionFilters">
+          <div className="row">
+            <input
+              placeholder="Find cards"
+              aria-label="Search name, faction, subtype or text"
+              type="search"
+              value={search}
+              onChange={(e) => find(e.target.value)}
+            />
+            <select aria-label="Type" value={type} onChange={(e) => filter(e.target.value)}>
+              <option value="">All types</option>
+              {[...new Set(pool.map((c) => c.type))].map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </div>
+          <label>
+            <input type="checkbox" checked={catalog} onChange={(e) => show(e.target.checked)} />
+            Show all sets and banned cards
+          </label>
         </div>
-        <label>
-          <input type="checkbox" checked={catalog} onChange={(e) => show(e.target.checked)} />
-          Show all sets and banned cards
-        </label>
-        <div className="gallery">
+        <div ref={gallery} className="gallery">
+          {!selected.length && <p>No matching cards.</p>}
           {selected.map((c) => (
             <div key={c.id}>
               <button className="bare" data-preview={c.art} onClick={() => pick(c.id)}>
                 <img loading="lazy" src={c.art} alt={c.title} />
+                <span aria-hidden="true">{c.title}</span>
               </button>
               <LegalityBadge card={c} format={d.format} />
               {!supported.has(c.id) ? (
@@ -378,7 +408,10 @@ export function Editor({
                 !isFixed &&
                 playable.includes(c) &&
                 c.type !== 'identity' && (
-                  <button onClick={() => alter(c.id, (d.cards[c.id] || 0) + 1)}>
+                  <button
+                    aria-label={'Add ' + c.title}
+                    onClick={() => alter(c.id, (d.cards[c.id] || 0) + 1)}
+                  >
                     + Add {d.cards[c.id] ? ' · ' + d.cards[c.id] : ''}
                   </button>
                 )

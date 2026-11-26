@@ -7,6 +7,16 @@ export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number 
     <>
       <small>Field guide</small>
       <h2>{chapter?.title || 'How to play'}</h2>
+      <section className="guidePages" tabIndex={0} aria-label="Guide topics">
+        <Topics chapter={chapter} goal={goal} />
+      </section>
+    </>
+  )
+}
+
+function Topics({ chapter, goal }: { chapter?: Chapter; goal: number }) {
+  return (
+    <>
       {chapter && (
         <>
           <b>{chapter.objective}</b>

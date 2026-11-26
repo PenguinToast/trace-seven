@@ -16,6 +16,7 @@ import { Lobby } from './ui/lobby.tsx'
 import { findPuzzle } from './puzzles/index.ts'
 import { PuzzleLibrary, nextPuzzle } from './ui/puzzles.tsx'
 import { Table, Guide } from './ui/table/Table.tsx'
+import { BoardJumps } from './ui/table/BoardJumps.tsx'
 import { Modal, Icon, Mark, Settings, two } from './ui/shared.tsx'
 import type { View } from './types.ts'
 import { campaignId, retiredChapter, rival, type Brief } from './protocol.ts'
@@ -185,6 +186,7 @@ function App({ account }: { account: SessionControl }) {
               (chapter?.title || (b ? matchTitle(b) : 'Restoring table'))
             : destinations[page as keyof typeof destinations]}
         </small>
+        {inTable && shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <small
           className={'signal ' + (!conn.online || (rivalSeat && !rivalSeat.online && inTable) ? 'off' : '')}

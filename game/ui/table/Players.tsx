@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { Side } from '../../types.ts'
 import { difficulty, rival } from '../../protocol.ts'
 import { cast } from '../../story/index.ts'
@@ -19,6 +20,7 @@ export function Players({ controls, match, covered }: Props) {
   const { v, menu, zone, guidedPile, select, inspect, open } = controls
   const { snap: { brief: b }, chapter, opponent } = match
   const scores = useScoreSpace(controls)
+  const [expanded, expand] = useState(false)
   const side = v.side
   const them = rival(side)
   function pilot(s: Side) {
@@ -28,6 +30,8 @@ export function Players({ controls, match, covered }: Props) {
     const discard = discardName(s)
     const available = menu.piles[s].size
     const stats = cardStats(p.identity, { hosted: true })
+    const penalty = runner ? p.tags : p.badPub
+    const ready = controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
     const pilotName = chapter
       ? player
         ? cast[runner ? 'Iara' : 'Celia'].name
@@ -35,8 +39,16 @@ export function Players({ controls, match, covered }: Props) {
       : title(p.identity).split(':')[0]
     return (
       <section className={'pilot ' + s + ' ' + (v.active === s ? 'active' : '')}>
+        <button className="seatToggle bare" aria-expanded={expanded}
+          aria-label={(expanded ? 'Hide' : 'Show') + ' player details and piles · ' + pilotName}
+          onClick={() => expand(!expanded)}>
+          {s}{player && <span className="seatYou">You</span>}
+          <span className="seatName">{pilotName}</span>
+          <span aria-hidden="true">{expanded ? '▴' : '▾'}</span>
+        </button>
         <button
           className="bare ident"
+          data-ready={ready || undefined}
           data-preview={faceArt(p.identity)}
           data-uid={p.identity.uid}
           onClick={() => select(p.identity)}
@@ -71,6 +83,12 @@ export function Players({ controls, match, covered }: Props) {
             {p.credits}
             {runner && !!v.run?.credits && <small> +{v.run.credits}</small>}
           </strong>
+          <button className="seatHand bare" aria-haspopup="dialog"
+            aria-label={(runner ? 'Grip' : 'HQ') + ', ' + p.hand.length + ' of ' + p.handSize + ' cards'}
+            onClick={() => inspect({ title: runner ? 'Grip' : 'HQ', faces: p.hand })}>
+            <Icon name="hand" />{p.hand.length}/{p.handSize}
+          </button>
+          {!!penalty && <span className="seatPenalty">{penalty} {runner ? (penalty === 1 ? 'tag' : 'tags') : 'BP'}</span>}
           <div className="clicks" aria-label={p.clicks + ' clicks'} title="Clicks remaining">
             {'◆'.repeat(Math.max(0, p.clicks))}
             {'◇'.repeat(Math.max(0, (runner ? 4 : 3) - p.clicks))}
@@ -125,7 +143,7 @@ export function Players({ controls, match, covered }: Props) {
     )
   }
   return (
-    <aside className="players" inert={covered} ref={scores.rail}>
+    <aside className="players" inert={covered} ref={scores.rail} data-expanded={expanded || undefined}>
       {pilot(them)}
       {b.puzzle ? (
         <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>

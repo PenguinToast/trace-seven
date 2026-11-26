@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Face } from '../../types.ts'
 import { Details, Modal, title } from '../shared.tsx'
 import { cards } from '../../catalog.ts'
@@ -26,13 +26,13 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
     const a = end ? choices[0] : choices.find(a => a.card === marked[0])
     if (a && !left) pressed(a.key, false, { discards: marked })
   }
+  const tray = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
-    if (window.matchMedia('(max-width: 850px)').matches)
-      window.scrollTo(0, document.documentElement.scrollHeight)
+    tray.current?.scrollIntoView({ block: 'nearest' })
   }, [])
 
   return (
-    <section className="discardHand" aria-label="End of turn discard" tabIndex={-1}
+    <section ref={tray} className="discardHand" aria-label="End of turn discard" tabIndex={-1}
       onKeyDown={e => {
         if (e.key === 'Escape' && !detail && keep) {
           mark([])
