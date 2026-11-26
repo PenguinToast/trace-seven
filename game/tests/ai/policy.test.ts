@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, put, rez, add, run } from '../rulings/rigCases.ts'
+import { fixture, put, rez, add, run, play } from '../rulings/rigCases.ts'
 import { choose, type Memory, type Difficulty } from '../../ai.ts'
 import type { Side, View } from '../../types.ts'
 import type { Match } from '../../engine.ts'
@@ -95,6 +95,7 @@ test('Do not spend the remote reserve on R&D when Tread Lightly raises the quote
     v.phase = 'approach-ice'
     v.actions = m['paid']('corp', 'approach-ice', true, false).map(({ exec, ...a }, i) => ({
       ...a,
+      label: 'Activate',
       key: String(i),
     }))
     v.actions.push({ kind: 'continue', key: 'pass', label: 'Leave unrezzed' })
@@ -106,4 +107,51 @@ test('Do not spend the remote reserve on R&D when Tread Lightly raises the quote
   m.move(attack.source, 'other')
   attack.source.marks.resolving = 1
   assert.equal(decision(), 'continue')
+})
+
+// Drive every activation and any nested subroutine picks through the actual
+// seat projection. The buttons deliberately reveal nothing about the option.
+function encounterWithoutLabels(m: Match) {
+  const played: View['actions'] = []
+  const memory: Memory = {}
+  play(m.encounterIce(m.run!.ice!), d => {
+    const prev = m['current']
+    m['current'] = d
+    const v = m.project(d.side)
+    m['current'] = prev
+    v.prompt = undefined
+    for (const a of v.actions) a.label = 'Use'
+    const key = choose(v, 'hard', memory)
+    const i = v.actions.findIndex(a => a.key === key)
+    played.push(v.actions[i])
+    return i
+  })
+  return played
+}
+
+test('An encounter uses the cheapest full break even when the menu omits prices', () => {
+  const m = fixture()
+  const wall = rez(m, 'palisade', 'new')
+  put(m, 'cleaver') // Would pay 2 to boost before breaking.
+  const gauss = put(m, 'gauss') // Its turn-of-install bonus matches this remote’s ice.
+  const r = run(m, wall)
+  const initial = m.runner.credits
+  const [action] = encounterWithoutLabels(m)
+  assert.equal(action.card, gauss.uid)
+  assert.equal(action.creditCost, 1)
+  assert.ok(r.subs[0].broken)
+  assert.equal(initial - m.runner.credits, 1)
+})
+
+test('A partial break stops the run-ending subroutines and leaves Envelopment to trash itself', () => {
+  const m = fixture()
+  const wall = rez(m, 'envelopment', 'hq')
+  put(m, 'cleaver')
+  const r = run(m, wall)
+  const initial = m.runner.credits
+  encounterWithoutLabels(m)
+  assert.deepEqual(r.subs.map(s => s.broken), [true, true, true, true, false])
+  assert.equal(wall.zone, 'discard')
+  assert.equal(r.ended, false)
+  assert.equal(initial - m.runner.credits, 6)
 })

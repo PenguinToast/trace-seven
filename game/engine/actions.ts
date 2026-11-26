@@ -4,7 +4,7 @@ import { choiceValue, sourcePiece, type Piece, type Option } from './api.ts'
 import { breakers, rankPumps } from './breakers.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
-import { action, def, title } from './pieces.ts'
+import { action, def, priced, title } from './pieces.ts'
 import { canRez, rezFee } from './rez.ts'
 import { runClicks } from './run.ts'
 
@@ -82,9 +82,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       const cost = g.playCost(p)
       if (g.canPlay(p))
         add(
-          action('play', 'Play ' + title(p) + ' · ' + (d.variableCost ? 'X' : cost) + ' cr', p, () =>
-            g.operation(p, cost),
-          ),
+          priced(action('play', 'Play ' + title(p), p, () => g.operation(p, cost)), d.variableCost ? null : cost),
           1 + g.extraClicks(p),
         )
     } else if (g.canInstall(p)) {
@@ -97,45 +95,51 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       const fee = g.runFee(s.id),
         clicks = runClicks(g, s.id)
       if (fee <= g.money('runner') && clicks < pl.clicks) {
-        const cost = (fee ? ' · ' + fee + ' cr' : '') + (clicks ? ' · ' + (1 + clicks) + ' clicks' : '')
-        add(action('run', 'Run ' + s.label + cost, undefined, () => g.makeRun(s.id), s.id))
+        const run = action('run', 'Run ' + s.label, undefined, () => g.makeRun(s.id), s.id)
+        if (fee) priced(run, fee)
+        if (clicks) {
+          // makeRun pays the extra clicks after the basic action's click.
+          run.clickCost = 1 + clicks
+          run.label += ' · ' + run.clickCost + ' clicks'
+        }
+        add(run)
       }
     }
     if (pl.tags > 0 && pl.credits >= 2)
       add(
-        action('remove-tag', 'Remove a tag · 2 cr', undefined, function* () {
+        priced(action('remove-tag', 'Remove a tag', undefined, function* () {
           yield* g.fund(side, 2)
           yield* g.removeTags(1, undefined, '· 1 click and 2 credits')
-        }),
+        }), 2),
       )
   } else {
     for (const p of g.installed(side))
       if (g.money(side, 'advance', p) >= 1)
         if (p.card.type === 'agenda' || def(p).advanceable)
           add(
-            action('advance', 'Advance ' + title(p) + ' · 1 cr', p, function* () {
+            priced(action('advance', 'Advance ' + title(p), p, function* () {
               yield* g.fund(side, 1, 'advance', p)
               p.marks.lastAdvance = g.serial
               p.counters.advancement = (p.counters.advancement || 0) + 1
               g.log('Corp advances ' + (p.rezzed ? title(p) : g.hiddenName(p)))
               yield* g.emit('advance', p)
-            }),
+            }), 1),
           )
     if (g.runner.tags > 0 && pl.credits >= 2)
       for (const p of g.rig.filter((t) => t.card.type === 'resource'))
         if (pl.hand.length >= g.mod('trashResource', p))
           add(
-            action('trash-resource', 'Trash ' + title(p) + ' · 2 cr', p, function* () {
+            priced(action('trash-resource', 'Trash ' + title(p), p, function* () {
               yield* g.fund(side, 2)
               for (let i = g.mod('trashResource', p); i > 0; i--)
                 yield* g.trash((yield* g.pick(side, 'Trash from HQ', pl.hand, false, p))!)
               yield* g.trash(p)
-            }),
+            }), 2),
           )
     add(
       action('purge', 'Purge virus counters · 3 clicks', undefined, function* () {
         for (const p of [...g.installed('corp'), ...g.rig]) delete p.counters.virus
-        g.log('Corp purges virus counters')
+        g.report({ kind: 'purge', side: 'corp' }, 'Corp purges virus counters')
         yield* g.emit('purge')
       }),
       3,
@@ -155,7 +159,7 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
           (phase === 'approach-ice' && g.run?.ice === p)) &&
         canRez(g, p)
       )
-        all.push(action('rez', 'Rez ' + title(p) + ' · ' + rezFee(g, p) + ' cr', p, () => g.rez(p)))
+        all.push(priced(action('rez', 'Rez ' + title(p), p, () => g.rez(p)), rezFee(g, p)))
       if (allowScore && g.canScore(p))
         all.push(action('score', 'Score ' + title(p), p, () => g.agenda(p, 'corp')))
     }

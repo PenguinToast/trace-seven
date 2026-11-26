@@ -177,7 +177,7 @@ export const hardwareCards: Record<string, Definition> = {
   boomerang: {
     canPlay: (g) => ice(g).length > 0,
     install: function* (g, p) {
-      const q = yield* g.pick('runner', 'Mark ice for Boomerang', ice(g), false, p)
+      const q = yield* g.pick('runner', 'Mark ice for Boomerang', ice(g), false, p, { purpose: 'markIce' })
       if (q) {
         p.marks.chosen = 1
         p.marks[q.uid] = 1

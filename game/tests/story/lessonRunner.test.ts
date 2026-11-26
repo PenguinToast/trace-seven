@@ -14,7 +14,9 @@ function learn(n: number, lesson: Lesson) {
   for (const [i, step] of lesson.steps.entries()) {
     assert.ok(!game.winner)
     const v = game.project(game.project('runner').decision)
-    const action = step.pick(v)
+    // Guided play must still work when menu text and ordering change.
+    const actions = v.actions.map(a => ({ ...a, label: '' })).reverse()
+    const action = step.pick({ ...v, prompt: undefined, actions })
     assert.ok(action, `Missing guided action on step ${i} in ${v.phase}`)
     if (v.side === 'corp') {
       assert.equal(step.title, undefined)
@@ -72,7 +74,7 @@ test('The R&D lesson hands over a playable second run and the coach budgets for 
       by('continue') ??
       (d.runner.credits < 2 ? by('credit') : run) ??
       by('end-turn') ??
-      d.actions.find((t) => t.label === 'Yes') ??
+      d.actions.find((t) => t.answer === true) ??
       d.actions[0]
     g.apply('runner', a.key)
   }

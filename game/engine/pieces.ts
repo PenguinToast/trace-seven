@@ -14,6 +14,14 @@ export function action(kind: string, label: string, p?: Piece, exec?: () => Flow
   return { kind, label, ...(p ? { id: p.id, card: p.uid } : {}), exec, ...(server ? { server } : {}) }
 }
 
+// Build the label and its machine-readable quote from a single price.
+// The actual payment belongs to the resolving effect.
+export function priced(option: Option, cost: number | null) {
+  option.creditCost = cost
+  option.label += ' · ' + (cost ?? 'X') + ' cr'
+  return option
+}
+
 // Only the named modifiers on a trashed snapshot remain in force.
 export function modifierSources(g: Game, key: string, side?: Side) {
   const list = g.activeCards(side)

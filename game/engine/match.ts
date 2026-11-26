@@ -10,7 +10,7 @@ import { Mission, prepare } from './mission.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
-import type { MovePlan, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   Piece,
@@ -27,6 +27,7 @@ import type {
 import { actionKey, basics, paidAbilities, sameAbility } from './actions.ts'
 import { makeRun, runFee } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
+import { Transcript } from './transcript.ts'
 import { Resources } from './resources.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { breachCards, accessDecision, payGrip } from './access.ts'
@@ -56,22 +57,6 @@ const basicSource: Partial<Record<string, string>> = {
 }
 const Halt = Symbol('result')
 export { InvalidInstall }
-// A snapshot needs the recent events and every event since the last input.
-// Count separately per viewer so even the number of private events stays private.
-class Transcript {
-  entries: string[] = []
-  count = 0
-  private previous = 0
-  push(text: string) {
-    this.entries.push(text)
-    this.count++
-  }
-  endStep() {
-    const keep = Math.max(18, this.count - this.previous)
-    if (this.entries.length > keep) this.entries.splice(0, this.entries.length - keep)
-    this.previous = this.count
-  }
-}
 export class Match implements Game {
   // Suspension and replay state stays private to the match. Rules modules
   // share the live board through Match. Cards receive the narrower Game API.
@@ -82,11 +67,9 @@ export class Match implements Game {
   private uidIndex = 0
   private generation = 0
   private effectSide?: Side
-  private flatline?: View['flatline']
-  private privateSource?: Side | 'omni'
   private transitions = 0
   disclosure = 0
-  private transcript = { corp: new Transcript(), runner: new Transcript(), omni: new Transcript() }
+  private transcript = new Transcript()
   readonly manualFunding = { corp: false, runner: false }
   readonly manualWindows = { corp: false, runner: false }
   private policies: Record<Side, Policies> = { corp: {}, runner: {} }
@@ -137,7 +120,7 @@ export class Match implements Game {
     if (mission) this.mission = new Mission(mission)
     this.program = this.match(mission ? selectSetup(mission, corp, runner, (n) => this.random(n)) : undefined)
     this.next()
-    for (const log of Object.values(this.transcript)) log.endStep()
+    this.transcript.endStep()
   }
   uid() {
     return createHmac('sha256', this.seed)
@@ -199,15 +182,16 @@ export class Match implements Game {
       extraPoints: 0,
     }
   }
-  log(text: string, side?: Side) {
-    if (side !== 'runner') this.transcript.corp.push(text)
-    if (side !== 'corp') this.transcript.runner.push(text)
-    this.transcript.omni.push(text)
-    if (side) this.disclosure++
+  log(text: string, audience?: Side, event?: PlayEvent) {
+    this.transcript.append(text, audience, event)
+    if (audience) this.disclosure++
+  }
+  report(event: PlayEvent, text: string, audience?: Side) {
+    this.log(text, audience, event)
   }
   revealCards(side: Side, pieces: Piece[]) {
     if (!pieces.length) return
-    this.log(side + ' reveals ' + pieces.map(title).join(', '))
+    this.report({ kind: 'reveal', side }, side + ' reveals ' + pieces.map(title).join(', '))
     for (const p of pieces) this.resources.publish(p, 'Expend')
     this.disclosure++
     if (side === 'corp' && !this.flags.revealed) {
@@ -424,13 +408,14 @@ export class Match implements Game {
         ? this.route.decide('repeat/' + side + '/' + focus.uid, () => !!declined?.has(key))
         : declined?.has(key)
     if (skip) return false
-    const accepted =
-      (yield* this.choose(
-        side,
-        declined ? msg + ' (No skips repeats during this break.)' : msg,
-        [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
-        focus,
-      )) === 0
+    const accepted = (yield {
+      side, phase: 'choice', focus,
+      prompt: declined ? msg + ' (No skips repeats during this break.)' : msg,
+      options: [
+        { kind: 'choice', label: 'Yes', answer: true, [choiceValue]: 'yes' },
+        { kind: 'choice', label: 'No', answer: false, [choiceValue]: 'no' },
+      ],
+    }) === 0
     if (!accepted) declined?.add(key)
     if (accepted) this.usedOptional(side, focus)
     return accepted
@@ -465,6 +450,7 @@ export class Match implements Game {
       }
       return a
     })
+    if (details?.purpose) for (const a of options) a.pickPurpose = details.purpose
     if (optional) options.push({ kind: 'choice', label: 'Decline', [choiceValue]: 'decline' })
     const i = yield { side, phase: 'choice', prompt: msg, focus, options, pickProgress: details?.progress }
     const selected = list[i]
@@ -627,7 +613,11 @@ export class Match implements Game {
         }
       }
       if (faceup && direct.has(p)) p.faceup = true
-      if (!before.marks.resolving) this.log('Trashed ' + (p.faceup ? title(p) : 'a facedown card'))
+      if (!before.marks.resolving) {
+        const line = 'Trashed ' + (p.faceup ? title(p) : 'a facedown card')
+        if (m.damage) this.log(line) // Already part of the damage receipt.
+        else this.report({ kind: 'trash', side: p.owner }, line)
+      }
       const extra = d.when?.selfTrash?.(this, p) === false ? undefined : d.trash
       receipts.push({ event: 'trash', target: p, extra })
       // CR 9.1.8g: a rezzed card that sees its own removal also
@@ -651,7 +641,7 @@ export class Match implements Game {
       const q = this[s].deck[0]
       if (!q) continue
       this.move(q, 'hand')
-      this.log(s + ' draws 1 card')
+      this.report({ kind: 'draw', side: s, count: 1 }, s + ' draws 1 card')
       drawn.push({ event: 'draw', target: this[s].identity })
     }
     yield* this.triggers({ event: 'draw', batch: drawn })
@@ -671,7 +661,7 @@ export class Match implements Game {
     const taken = Math.min(n, pl.deck.length)
     for (let i = 0; i < taken; ++i) this.move(pl.deck[0], 'hand')
     if (taken) {
-      this.log(side + ' draws ' + taken + (taken === 1 ? ' card' : ' cards'))
+      this.report({ kind: 'draw', side, count: taken }, side + ' draws ' + taken + (taken === 1 ? ' card' : ' cards'))
       if (this.serial > 0) yield* this.emit('draw', pl.identity)
     }
   }
@@ -718,29 +708,28 @@ export class Match implements Game {
     if (p.zone === 'deck') return 'omni'
     return isVisible(other(p.owner), p) ? undefined : p.owner
   }
-  *damage(n: number, type: 'net' | 'meat' | 'core' = 'net', source?: Piece, cost = false): Flow<Piece[]> {
+  *damage(n: number, type: DamageType = 'net', source?: Piece, cost = false): Flow<Piece[]> {
     const lost: Piece[] = []
     this.flags.damageBatch = (this.flags.damageBatch || 0) + 1
     if (n <= 0) return lost
     const audience = source && this.sourceAudience(source)
-    const attribution = source && !audience ? ' · ' + title(source) : ''
+    const origin = source && { id: source.id, title: title(source), audience }
     const key = 'damage:' + type
     const previous = this.flags[key] || 0
     this.flags[key] = n
     if (!cost) yield* this.preventDamage(key)
     n = this.flags[key]
     this.flags[key] = previous
-    this.log('Runner suffers ' + n + ' ' + type + ' damage' + attribution)
     const grip = this.runner.hand.length
-    if (n > grip) {
-      this.flatline = { kind: 'damage', source: source?.id, amount: n, type, grip, tags: this.runner.tags }
-      this.privateSource = audience
-      this.finish('corp', 'Flatline')
-    }
-    if (type === 'core') this.runner.core += n
+    const lethal = n > grip
     // Sample without replacement before any card moves or ability resolves.
-    const hand = this.runner.hand.slice()
-    while (lost.length < n) lost.push(hand.splice(this.random(hand.length), 1)[0])
+    if (!lethal && n) {
+      const hand = this.runner.hand.slice()
+      while (lost.length < n) lost.push(hand.splice(this.random(hand.length), 1)[0])
+    }
+    this.transcript.damage(n, type, lost, origin, lethal ? { grip, tags: this.runner.tags } : undefined)
+    if (lethal) this.finish('corp', 'Flatline')
+    if (type === 'core') this.runner.core += n
     if (n) {
       const actor = cost ? 'runner' : this.effectSide ?? this.active
       this.flags.coreDamage = +(type === 'core')
@@ -845,7 +834,7 @@ export class Match implements Game {
     if (!score) this.flags.stolenPoints = (this.flags.stolenPoints || 0) + (p.card.points || 0)
     if (score) this.flags.scoredPoints = (this.flags.scoredPoints || 0) + (p.card.points ?? 0)
     if (!score && this.run) this.run.stolen++
-    this.log((score ? 'Corp scores ' : 'Runner steals ') + title(p) + ' · ' + p.card.points + ' points')
+    this.report({ kind: score ? 'score' : 'steal', side, id: p.id }, (score ? 'Corp scores ' : 'Runner steals ') + title(p) + ' · ' + p.card.points + ' points')
     this.check({ side, id: p.id, from: source, previous })
     yield* this.triggers({ event, target: p, extra: def(p)[event] })
     this.mission?.resolve(this)
@@ -903,7 +892,7 @@ export class Match implements Game {
     if (d.blanksIdentities) this.flags.blank = 1
     if (replay) p.marks.replay = 1
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
-    this.log(p.owner + ' plays ' + title(p))
+    this.report({ kind: 'play', side: p.owner, id: p.id }, p.owner + ' plays ' + title(p))
     if (sub(p, 'double')) this.flags.double = 1
     this.flags['played:' + p.card.type] = (this.flags['played:' + p.card.type] || 0) + 1
     yield* this.emit('played', p)
@@ -1056,7 +1045,8 @@ export class Match implements Game {
         prompt: 'Keep these five cards or redraw once?',
         options: [action('keep', 'Keep hand'), action('mulligan', 'Mulligan')],
       }
-      this.log(side + (reset ? ' takes a mulligan' : ' keeps their hand'))
+      if (reset) this.report({ kind: 'mulligan', side }, side + ' takes a mulligan')
+      else this.log(side + ' keeps their hand')
       if (reset) {
         for (const p of [...this[side].hand]) this.move(p, 'deck')
         this.shuffle(side)
@@ -1165,7 +1155,7 @@ export class Match implements Game {
   private *endTurn(side: Side, pl: PlayerState): Flow {
     const size = this.handSize(side)
     if (!this.flags.skipDiscard && size < 0 && side === 'runner') {
-      this.flatline = { kind: 'handSize', limit: size }
+      this.transcript.handSizeFlatline(size)
       this.log('Runner’s maximum hand size is ' + size + ' at discard')
       this.finish('corp', 'Flatline')
     }
@@ -1184,7 +1174,7 @@ export class Match implements Game {
       p.marks.discarded = this.serial
     }
     if (discards.length) yield* this.emit('discard')
-    if (discards.length) this.log(side + ' discards ' + discards.length)
+    if (discards.length) this.report({ kind: 'discard', side, count: discards.length }, side + ' discards ' + discards.length)
     yield* this.window('end-window')
     pl.clicks = 0
     yield* this.emit('turnEnd')
@@ -1211,7 +1201,7 @@ export class Match implements Game {
     r.flags.stopJack = 0
     yield* this.emit('jackOut')
     if (!r.flags.stopJack) {
-      this.log('Runner jacks out')
+      this.report({ kind: 'run', side: 'runner' }, 'Runner jacks out')
       r.ended = true
     }
   }
@@ -1288,7 +1278,7 @@ export class Match implements Game {
     if (zone === 'hand' && r?.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
     if (r) r.accessed++
     this.reveal = p
-    this.log('Access ' + title(p), accessAudience(p))
+    this.report({ kind: 'run', side: 'runner' }, 'Access ' + title(p), accessAudience(p))
     this.disclosure++
     if (p.card.type === 'agenda' && r?.freeStealTitles?.delete(p.id)) {
       // The next matching access consumes the waiver even if stealing is prohibited.
@@ -1465,7 +1455,7 @@ export class Match implements Game {
       (key === 'hold' || key === 'windows' || key.startsWith('stop/response/'))
     )
       this.next(-1)
-    for (const log of Object.values(this.transcript)) log.endStep()
+    this.transcript.endStep()
     this.generation++
     this.order = undefined
   }
@@ -1477,14 +1467,7 @@ export class Match implements Game {
       side = viewer === 'omni' ? d.side : viewer,
       r = this.run
     const { face, pile, player } = boardView(this, viewer)
-    const flatline = this.flatline && { ...this.flatline }
-    if (
-      flatline?.kind === 'damage' &&
-      this.privateSource &&
-      this.privateSource !== viewer &&
-      viewer !== 'omni'
-    )
-      delete flatline.source
+    const { log, logCount, events, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
     return {
       side,
@@ -1513,8 +1496,7 @@ export class Match implements Game {
         ice: pile(ice),
         root: pile(root),
       })),
-      log: this.transcript[viewer].entries.slice(),
-      logCount: this.transcript[viewer].count,
+      log, logCount, events,
       ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),
       ...decisionView(d, side, face, this.reveal, this.generation, this.order),

@@ -13,7 +13,7 @@ import { Icon, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import { step } from '../../engine/timing.ts'
-import { capitalize, faceArt, here, spec } from './presentation.ts'
+import { capitalize, faceArt, fullBreakLabel, here, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
 
@@ -52,7 +52,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
       : undefined
   const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
   const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
-  const access = v.phase === 'access' && !!focus && v.prompt === 'Access · ' + title(focus)
+  const access = v.phase === 'access' && !!focus && focus.uid === v.focus?.uid
   const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = (!opponentMove || encountered?.id) && !basicTurn && (!recorded || v.winner || v.prompt || encountered)
@@ -89,12 +89,11 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
       const install = installIntent(v, a, controls.board.editInstall)
       if (install) return install.label
       if (a.installCost != null) return 'Install · ' + a.installCost + ' cr'
-      return v.prompt === 'Choose the next card to access' ? 'Access this card' : 'Choose this card'
+      return a.pickPurpose === 'access' ? 'Access this card' : 'Choose this card'
     }
     if (a.kind === 'credit' && a.label === 'Gain 1 credit') return '+1 credit'
     if (a.kind === 'draw' && /^Draw \d+ cards?$/.test(a.label)) return a.label.replace(/ cards?$/, '')
-    if (access && focus && a.label.startsWith('Steal ' + title(focus)))
-      return a.label.replace('Steal ' + title(focus), 'Steal agenda')
+    if (access && focus && a.access === 'steal') return a.label.replace(title(focus), 'agenda')
     if (
       chosen?.id &&
       chosen.id === a.id &&
@@ -109,7 +108,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
         (fires(a)
           ? 'warn '
           : a.kind === 'dynamic-ability' ||
-            a.label.startsWith('Steal ') ||
+            a.access === 'steal' ||
             ['keep', 'score', 'steal'].includes(a.kind) ||
             (!pointer && !choosingSite && list.length === 1) ||
             (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
@@ -139,8 +138,8 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
           : '') +
           (fires(a)
             ? 'Let ' + liveSubs + (liveSubs === 1 ? ' subroutine fire' : ' subroutines fire')
-            : a.kind === 'dynamic-ability'
-            ? a.label.replace('Fully break ' + (encountered ? title(encountered) : ''), 'Break all')
+            : a.dynamic === 'auto-pump-and-break'
+            ? fullBreakLabel(a)
             : shortLabel(a) ?? a.label) +
             (notes.has(a) ? ' · ' + notes.get(a) : '') +
             (a.kind === 'play' && a.clickCost && a.clickCost > 1 ? ' · ' + a.clickCost + ' clicks' : ''),

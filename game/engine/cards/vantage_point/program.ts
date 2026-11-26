@@ -35,6 +35,7 @@ export const programCards: Record<string, Definition> = {
         ? [
             {
               kind: 'choice',
+              creditCost: cost,
               label: 'Trash with Lampades · ' + cost + ' stealth credits',
               exec: function* () {
                 yield* pay(g, p, cost, true)

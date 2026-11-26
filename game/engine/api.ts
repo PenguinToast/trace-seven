@@ -1,5 +1,5 @@
 import type { Card } from '../catalog.ts'
-import type { Side, Action, View } from '../types.ts'
+import type { Side, Action, DamageType, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 export type Piece = {
   uid: string
@@ -86,6 +86,9 @@ export function abilityMode(mode: string, offer: NonNullable<Definition['abiliti
   return (...args) =>
     offer(...args).map((a) => ({
       ...a,
+      // Only the static mode is visible. A nested choice may contain
+      // private information and stays in the server-only identity.
+      abilityMode: mode,
       [choiceValue]: a[choiceValue] === undefined ? mode : mode + '/' + a[choiceValue],
     }))
 }
@@ -96,6 +99,7 @@ export type SmartContext = {
   window: Stop
 }
 export type PickDetails = {
+  purpose?: Action['pickPurpose']
   installDiscount?: number
   server?: string
   inwardFrom?: string
@@ -274,7 +278,8 @@ export interface Game {
   ): Flow<string>
   yes(side: Side, msg: string, focus?: Piece): Flow<boolean>
   revealCards(side: Side, pieces: Piece[]): void
-  log(text: string, side?: Side): void
+  log(text: string, audience?: Side): void
+  report(event: PlayEvent, text: string, audience?: Side): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
   gain(side: Side, n: number): void
@@ -282,7 +287,7 @@ export interface Game {
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, purpose?: string, target?: Piece): Flow
-  damage(n: number, type: 'net' | 'meat' | 'core', source: Piece, cost?: boolean): Flow<Piece[]>
+  damage(n: number, type: DamageType, source: Piece, cost?: boolean): Flow<Piece[]>
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): Flow
   trash(p: Piece, faceup?: boolean): Flow

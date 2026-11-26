@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Icon } from '../shared.tsx'
-import { capitalize, centrals, serverOrder, here } from './presentation.ts'
+import { capitalize, centrals, serverOrder, here, priceLabel } from './presentation.ts'
 import type { Tour } from './BoardTour.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -16,6 +16,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
   const side = v.side
   const sites = useMemo(() => serverOrder(v.servers, side), [v.servers, side])
   const newRemote = menu.targets.get('new')
+  const newPrice = newRemote && priceLabel(newRemote)
   const layout = {
     '--count': sites.length + Number(!!newRemote),
     '--layers': Math.max(...sites.map((s) => s.ice.length)),
@@ -26,6 +27,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
         {sites.map((s) => {
           const missionTarget = v.mission?.targets.includes(s.id)
           const dest = menu.targets.get(s.id)
+          const price = dest && priceLabel(dest)
           const install = installIntent(v, dest)
           const installHint = install?.hint
           const archives = s.id === 'archives'
@@ -183,9 +185,8 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
                 <span aria-hidden="true" className="siteVerb">
                   {verb === 'Run' && '↑ '}
                   {verb}
-                  {dest.installCost != null && !dest.label.includes(' · ') && ' · ' + dest.installCost + '₡'}
-                  {dest.label.includes(' · ') &&
-                    ' · ' + dest.label.split(' · ').slice(1).join(' · ').replace(' cr', '₡')}
+                  {price && ' · ' + price}
+                  {dest.kind === 'run' && dest.clickCost && ' · ' + dest.clickCost + ' clicks'}
                 </span>
               )}
             </section>
@@ -216,9 +217,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
             }}
           >
             <strong>＋</strong> New remote
-            {newRemote.label.includes(' · ') && (
-              <small>{newRemote.label.split(' · ').at(-1)!.replace(' cr', '₡')}</small>
-            )}
+            {newPrice && <small>{newPrice}</small>}
           </button>
         )}
       </div>

@@ -1,13 +1,12 @@
 import { cards } from '../../catalog.ts'
-import { newEvents } from '../../logEvents.ts'
+import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
 import type { Face, Server, Side, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
-import { parseLog } from './logText.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
 type Target = Pile | 'card' | 'server' | 'deck' | 'clicks' | 'stats' | 'turn' | 'run' | 'mission'
-export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string }
+export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string; played?: string }
 type Spot = {
   side: Side
   area: Pile | 'identity' | 'rig' | 'ice' | 'root'
@@ -136,51 +135,44 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
 // Some effects both add and remove cards before either player can act. Use
 // resolved events for these, even when the pile sizes end up unchanged.
 function resolvedChanges(previous: View, current: View, changes: BoardChange[]) {
-  let gripLoss = 0
   const draws = { corp: 0, runner: 0 }
-  for (const line of newEvents(previous, current)) {
-    if (gripLoss && line.startsWith('Trashed ')) {
-      gripLoss--
-      continue // DamageFeedback already lists each of these cards.
-    }
-    gripLoss = Number(/^Runner suffers (\d+) (net|meat|core) damage/.exec(line)?.[1] ?? 0)
-    if (gripLoss) {
-      changes.push({ side: 'runner', target: 'hand', label: line.slice('Runner suffers '.length) })
-      continue
-    }
-    const player = /^(corp|runner) (.+)$/i.exec(line)
-    if (player) {
-      const side = player[1].toLowerCase() as Side
-      const action = player[2]
-      const label = action[0].toUpperCase() + action.slice(1)
-      if (/^(draws |takes a mulligan)/.test(action)) {
-        draws[side] += Number(/^draws (\d+)/.exec(action)?.[1] ?? 0)
-        changes.push({ side, target: 'hand', label }, { side, target: 'deck' })
-      } else if (/^(scores|steals|forfeits) /.test(action)) {
-        // The printed points in the log can differ from the effective gain.
-        changes.push({ side, target: 'score', label: label.split(' · ')[0] })
-      } else if (/^(plays|reveals) /.test(action) || (side === 'runner' && action.startsWith('installs '))) {
-        changes.push({ side, target: 'other', label })
-      } else if (/^(discards |purges |shuffles )/.test(action)) {
-        const target = action.startsWith('discards') ? 'discard' : action.startsWith('shuffles') ? 'deck' : 'stats'
-        changes.push({ side, target, label })
-      } else if (/^(runs |jacks out|redirects the run )/.test(action)) {
-        changes.push({ side, target: 'run', label })
+  for (const event of boardEvents(previous, current)) {
+    const pulse = (target: Target, label?: string) =>
+      changes.push({ side: 'side' in event ? event.side : 'runner', target, label })
+    switch (event.kind) {
+      case 'damage': {
+        const source = event.source ? ' · ' + cards[event.source].title : ''
+        pulse('hand', event.amount + ' ' + event.type + ' damage' + source)
+        break
       }
-    } else if (/^(Trashed |Removed |Set aside )| leaves the game$/.test(line)) {
-      const id = parseLog(line).parts.find(p => p.id)?.id
-      const side = id ? cards[id].side : line === 'Trashed a facedown card' ? 'corp' : current.active
-      changes.push({ side, target: line.startsWith('Trashed ') ? 'discard' : 'other', label: line })
-    } else if (/^(Access |Successful run |Run redirected |Encounter )/.test(line)) {
-      changes.push({ side: 'runner', target: 'run', label: line })
-    } else if (/ breaks \d+ subroutines?$| reveals /.test(line)) {
-      changes.push({ side: parseLog(line).side ?? 'runner', target: 'run', label: line })
-    } else if (line.includes(' · ')) {
-      // An entire subroutine can fire and leave the encounter before
-      // the next frame. The printed instruction identifies the ice.
-      const first = parseLog(line).parts[0]
-      if (first?.id && cards[first.id].type === 'ice')
-        changes.push({ side: 'corp', target: 'run', label: line })
+      case 'draw':
+        draws[event.side] += event.count
+        pulse('hand', 'Draws ' + event.count + (event.count === 1 ? ' card' : ' cards'))
+        pulse('deck')
+        break
+      case 'mulligan':
+        pulse('hand', 'Takes a mulligan')
+        pulse('deck')
+        break
+      case 'score':
+      case 'steal':
+      case 'forfeit': {
+        const verb = { score: 'Scores', steal: 'Steals', forfeit: 'Forfeits' }[event.kind]
+        pulse('score', verb + ' ' + cards[event.id].title)
+        break
+      }
+      case 'play':
+        changes.push({ side: event.side, target: 'other', label: 'Plays ' + cards[event.id].title, played: event.id })
+        break
+      case 'install': pulse('other', 'Installs ' + cards[event.id].title); break
+      case 'discard': pulse('discard', 'Discards ' + event.count); break
+      case 'trash': pulse('discard', eventCaption(current, event)); break
+      case 'shuffle': pulse('deck', eventCaption(current, event)); break
+      case 'purge': pulse('stats', eventCaption(current, event)); break
+      case 'remove':
+      case 'reveal': pulse('other', eventCaption(current, event)); break
+      case 'successfulRun':
+      case 'run': pulse('run', eventCaption(current, event)); break
     }
   }
   return draws

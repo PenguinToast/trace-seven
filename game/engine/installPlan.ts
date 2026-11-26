@@ -1,7 +1,7 @@
 import type { Side } from '../types.ts'
 import type { Decision, Flow, Game, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
-import { action, def, sub, title } from './pieces.ts'
+import { action, def, priced, sub, title } from './pieces.ts'
 import { central } from './state.ts'
 
 export class InvalidInstall extends Error {}
@@ -186,7 +186,7 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 
 export function offerInstalls(g: Game, side: Side, p: Piece, add: (a: Option) => void) {
   if (side === 'runner') {
-    const a = action('play', 'Install ' + title(p) + ' · ' + installFee(g, p) + ' cr', p, () => g.install(p))
+    const a = priced(action('play', 'Install ' + title(p), p, () => g.install(p)), installFee(g, p))
     const replacing = conflicts(g, p)
     if (replacing.length) a.replaces = replacing.map(title)
     add(a)
@@ -194,13 +194,7 @@ export function offerInstalls(g: Game, side: Side, p: Piece, add: (a: Option) =>
   }
   for (const s of g.destinations(p)) {
     const fee = installFee(g, p, 0, s.id)
-    const a = action(
-      'play',
-      'Install ' + title(p) + ' → ' + s.label + ' · ' + fee + ' cr',
-      p,
-      () => g.install(p, s.id),
-      s.id,
-    )
+    const a = priced(action('play', 'Install ' + title(p) + ' → ' + s.label, p, () => g.install(p, s.id), s.id), fee)
     quoteServerInstall(g, a, p, s.id, fee)
     add(a)
   }

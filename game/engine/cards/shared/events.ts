@@ -25,7 +25,7 @@ export const counter = (p: Piece, n: number, key = 'advancement') => {
 
 export const remove = (g: Game, p: Piece) => {
   g.move(p, 'other')
-  g.log(p.card.title + ' leaves the game')
+  g.report({ kind: 'remove', side: p.owner }, p.card.title + ' leaves the game')
 }
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
@@ -289,7 +289,7 @@ export function* setAsideAccess(g: Game, n: number, twice = false) {
     g.move(q, 'other')
     q.marks.setAsideRD = 1
   }
-  if (set.length) g.log('Set aside faceup · ' + set.map((q) => q.card.title).join(', '))
+  if (set.length) g.report({ kind: 'remove', side: set[0].owner }, 'Set aside faceup · ' + set.map((q) => q.card.title).join(', '))
   const q = g.run?.flags.onlyAccess ? undefined : yield* g.pick(R, 'Access one of the set-aside cards', set)
   if (q) yield* g.access(q)
   if (twice && g.runner.clicks > 0) {

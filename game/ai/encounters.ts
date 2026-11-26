@@ -1,5 +1,5 @@
 import { cards } from '../catalog.ts'
-import type { Action, Face, Server, View } from '../types.ts'
+import type { Face, Server, View } from '../types.ts'
 import type { Context } from './context.ts'
 import { counters, has, remote, spec, strength, subtypes, threat } from './shared.ts'
 
@@ -173,8 +173,6 @@ export function price(x: Context, ice: Face, s?: Server, via = '') {
   for (const b of x.breakers) cheapest = Math.min(cheapest, breakCost(x, b, ice, s, via))
   return cheapest
 }
-
-export const quote = (a: Action) => Number(a.label.match(/(\d+) cr(?:edits?)?\b/i)?.[1] || 0)
 
 export function subDanger(text: string): number {
   if (/end the run|cannot steal/i.test(text)) return 14

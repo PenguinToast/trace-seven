@@ -1,4 +1,4 @@
-import type { View } from './types.ts'
+import type { BoardEvent, View } from './types.ts'
 
 type Window = Pick<View, 'log' | 'logCount'>
 
@@ -27,4 +27,16 @@ export function collectLog(views: Iterable<Window>): string[] {
     previous = view
   }
   return events
+}
+
+// Recover events across a missed frame while they are still in the window.
+// An older recording without structured events can still display the log.
+export function boardEvents(previous: View, current: View): BoardEvent[] {
+  const since = previous.logCount
+  if (previous.side !== current.side || since === undefined || !current.events) return []
+  return current.events.filter(e => e.at > since)
+}
+
+export function eventCaption(view: View, event: BoardEvent) {
+  if (view.logCount !== undefined) return view.log[event.at - view.logCount + view.log.length - 1]
 }

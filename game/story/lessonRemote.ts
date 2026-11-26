@@ -1,21 +1,7 @@
-import type { Side } from '../types.ts'
 import type { Lesson } from './lessons.ts'
+import { stepsFor, access } from './lessonSteps.ts'
 
-type Step = Lesson['steps'][number]
-const pick =
-  (side: Side, kind: string, id?: string, server?: string): Step['pick'] =>
-  (v) =>
-    v.side === side
-      ? v.actions.find((a) => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
-      : undefined
-const corp = (kind: string, id?: string, server?: string): Step => ({
-  pick: pick('corp', kind, id, server),
-})
-const runner = (title: string, text: string, kind: string, id?: string, server?: string): Step => ({
-  title,
-  text,
-  pick: pick('runner', kind, id, server),
-})
+const { teach: runner, opponent: corp } = stepsFor('runner')
 
 // Two runs on the same remote. The first reveals the ice. The second
 // denies three payouts. The player decides what to do about the next install.
@@ -76,14 +62,11 @@ export const runnerGame: Lesson = {
       'Choose Approach Server 1. You’ll access the card inside. Palisade stays on guard, so getting through it will cost you 3 again next time.',
       'continue',
     ),
-    {
-      title: 'Cut off the Corp’s income',
-      text: 'Assets don’t give you points. Pay the 2-credit trash cost to send Nico Campaign to Archives. The Corp loses all 9 credits left on it.',
-      pick: (v) =>
-        v.side === 'runner' && v.phase === 'access' && v.focus?.id === 'nico_campaign'
-          ? v.actions.find((a) => a.label.startsWith('Trash'))
-          : undefined,
-    },
+    runner(
+      'Cut off the Corp’s income',
+      'Assets don’t give you points. Pay the 2-credit trash cost to send Nico Campaign to Archives. The Corp loses all 9 credits left on it.',
+      access('nico_campaign', 'trash'),
+    ),
     runner(
       'Watch for a new card',
       'End your turn. The Corp can reuse the empty space behind Palisade. Watch for advancement counters. The Corp needs them to score an agenda.',

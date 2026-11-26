@@ -166,7 +166,7 @@ export function canConcealAgenda(x: Context) {
         has(c.hand, 'moon_pool')))
   )
     return false
-  const alert = v.log.filter((text) => /^Successful run on Server/.test(text)).length >= 2
+  const alert = (v.events?.filter(e => e.kind === 'successfulRun' && e.remote).length ?? 0) >= 2
   if (alert && r.hand.length >= 2 && !r.tags && !has(c.scored, 'false_lead')) return false
   const other = c.hand.filter(
     (f) => spec(f).type === 'asset' && (!spec(f).unique || !has(x.roots, f.id!)),

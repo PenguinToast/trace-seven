@@ -155,7 +155,7 @@ export const iceCards: Record<string, Definition> = {
         p,
       )
       if (!q) return cost
-      g.log('Corp forfeits ' + q.card.title)
+      g.report({ kind: 'forfeit', side: 'corp', id: q.id }, 'Corp forfeits ' + q.card.title)
       g.move(q, 'other')
       yield* g.emit('forfeit', q)
       return Math.max(0, cost - 10)

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { choose, type Memory } from '../../ai.ts'
+import { choose, recommend, type Memory } from '../../ai.ts'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { runnerGame } from '../../story/lessonRemote.ts'
@@ -19,6 +19,9 @@ test('The full Runner lesson leaves two clicks for a safe, affordable attack on 
       assert.equal(v.runner.clicks, 0)
       assert.equal(v.runner.credits, 3)
       assert.equal(v.focus?.id, 'nico_campaign')
+      const renamed = { ...v, prompt: '', actions: v.actions.map(a => ({ ...a, label: '' })) }
+      assert.equal(step.pick(renamed)?.key, action.key)
+      assert.equal(recommend(renamed)?.action.key, action.key)
     }
     game.apply(v.side, action.key)
   }

@@ -1,5 +1,5 @@
 import { gainRunClick } from '../../turnHistory.ts'
-import { choiceValue, orderAs, type Definition, type Piece } from '../../api.ts'
+import { abilityMode, orderAs, type Definition, type Piece } from '../../api.ts'
 import {
   alternatives,
   breaker,
@@ -143,7 +143,7 @@ export const programCards: Record<string, Definition> = {
       1,
       (g, p) =>
         g.run?.ice === p.host && !g.run?.boosts['used:' + p.uid] && g.money('runner', 'ability', p) >= 1,
-      '1 cr',
+      1,
       function* (g, p) {
         g.run!.boosts['used:' + p.uid] = 1
         yield* g.fund('runner', 1, 'ability', p)
@@ -209,6 +209,7 @@ export const programCards: Record<string, Definition> = {
         ? [
             {
               kind: 'choice',
+              creditCost: 1,
               label: 'Host on Cupellation · 1 cr',
               exec: function* () {
                 yield* pay(g, p, 1)
@@ -349,7 +350,7 @@ export const programCards: Record<string, Definition> = {
   },
   pressure_spike: {
     ...breaker('barrier', 1, 1, 2, 3),
-    abilities: (g, p, side, phase) =>
+    abilities: abilityMode('threat-pump', (g, p, side, phase) =>
       side === 'runner' &&
       (phase === 'encounter-ice' || phase === 'outside-pump') &&
       g.run &&
@@ -362,7 +363,7 @@ export const programCards: Record<string, Definition> = {
               card: p.uid,
               label: 'Pay 2 credits for +9 strength',
               dynamic: 'pump',
-              [choiceValue]: 'threat-pump',
+              creditCost: 2,
               exec: function* () {
                 const run = g.run!
                 run.flags[p.uid] = 1
@@ -372,5 +373,6 @@ export const programCards: Record<string, Definition> = {
             },
           ]
         : [],
+    ),
   },
 }

@@ -103,11 +103,39 @@ export type Action = {
     cost?: number
     inwardFrom?: string
   }
+  // Price and capacity of the offered activation. A selective break
+  // (possibly several activations) has its own breakQuote.
+  creditCost?: number | null // null means X, chosen when paid
+  breakCount?: number
+  abilityMode?: string
   clickCost?: number
   cardPick?: boolean
+  // Public intent for this seat. Private rule values are never projected.
+  pickPurpose?: 'access' | 'markIce' | 'hostOnIce'
+  access?: 'steal' | 'leave' | 'trash' | 'ability'
+  accessSource?: string
+  answer?: boolean
   abilityIndex?: number
   id?: string
 }
+export type DamageType = 'net' | 'meat' | 'core'
+export type DamageHit = {
+  kind: 'damage'
+  type: DamageType
+  amount: number
+  lethal: boolean
+  source?: string
+  // Public card IDs in loss order. Only the Runner and omniscient replay
+  // get the original grip handles, including for cards that move again.
+  lost: readonly { id: string; uid?: string }[]
+}
+export type PlayEvent =
+  | { kind: 'play' | 'score' | 'steal' | 'forfeit' | 'install'; side: Side; id: string }
+  | { kind: 'draw' | 'discard'; side: Side; count: number }
+  | { kind: 'mulligan' | 'trash' | 'reveal' | 'remove' | 'shuffle' | 'purge' | 'run'; side: Side }
+  | { kind: 'successfulRun'; remote: boolean }
+// Ordinals count only this viewer's log entries, starting at one.
+export type BoardEvent = Readonly<(PlayEvent | DamageHit) & { at: number }>
 export type ResourceChange = {
   side: Side
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'
@@ -134,6 +162,7 @@ export type View = {
   log: string[]
   // Total events visible to this viewer on this branch. Absent on older recordings.
   logCount?: number
+  events?: BoardEvent[]
   prompt?: string
   pickProgress?: { picked: string[]; limit: number }
   focus?: Face
@@ -148,7 +177,7 @@ export type View = {
   winner?: Side
   reason?: string
   flatline?:
-    | { kind: 'damage'; source?: string; amount: number; type: 'net' | 'meat' | 'core'; grip: number; tags: number }
+    | { kind: 'damage'; source?: string; amount: number; type: DamageType; grip: number; tags: number }
     | { kind: 'handSize'; limit: number }
 }
 export type Frame = { corp: View; runner: View; omni?: View; reversible: boolean }

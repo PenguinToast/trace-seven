@@ -69,6 +69,7 @@ export const eventCards: Record<string, Definition> = {
           R,
           'Access a card in the root of another server',
           g.servers.filter((s) => s.id !== r.server).flatMap((s) => s.root),
+          false, undefined, { purpose: 'access' },
         )
         if (q) {
           r.flags.blockAgenda = 1

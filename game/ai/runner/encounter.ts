@@ -1,15 +1,11 @@
 import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { breakCost, classes, price, quote, remaining, supports } from '../encounters.ts'
+import { breakCost, classes, price, remaining, supports } from '../encounters.ts'
 import { ambushBuffer, runFunding } from './targets.ts'
 import { counters, has, plan, type Plan, skip, strength } from '../shared.ts'
 
-function fullyBreak(a: Action) {
-  return a.dynamic === 'auto-pump-and-break' || /fully break/i.test(a.label)
-}
-
 function partialBreak(a: Action, breaker: Face, ice: Face) {
-  return /^Break/.test(a.label) || (strength(breaker) < strength(ice) && a.label.includes('strength'))
+  return a.breakCount !== undefined || (a.dynamic === 'pump' && strength(breaker) < strength(ice))
 }
 
 function endsRun(s: NonNullable<Face['subs']>[number]) {
@@ -27,14 +23,13 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   if (hard && blocker.id === 'envelopment' && supports(id, blocker) && classes[id]) {
     // Leave the final self-trash subroutine intact.
     if (!blocker.subs?.some(endsRun)) return skip
-    if (fullyBreak(a)) return skip
+    if (a.dynamic === 'auto-pump-and-break') return skip
     if (partialBreak(a, f, blocker) && r.credits + (v.run.credits ?? 0) >= breakCost(x, f, blocker))
       return plan(12, 'Break only the subroutines that end the run. Let this ice trash itself.')
   }
-  if (fullyBreak(a)) {
-    const cost = quote(a)
+  if (a.dynamic === 'auto-pump-and-break') {
     return plan(
-      14 - 0.3 * (Number.isFinite(cost) ? cost : 4) - (id === 'mayfly' ? 2 : 0),
+      14 - 0.3 * (a.creditCost ?? 4) - (id === 'mayfly' ? 2 : 0),
       'Break the remaining subroutines before they fire.',
     )
   }
@@ -81,11 +76,10 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   const unbroken = remaining(ice)
   if (!unbroken?.length) return
   const id = b.id || '',
-    s = x.server(v.run?.server),
-    l = a.label.toLowerCase()
+    s = x.server(v.run?.server)
   const protection = 'Stop the dangerous subroutines using the available counters or credits.'
   const lower = 'Lower the ice’s strength to remove it or activate a breaker.'
-  if (id === 'arruaceiras_crew' && /trash the ice/.test(l)) return plan(24, lower)
+  if (id === 'arruaceiras_crew' && a.abilityMode === 'trash') return plan(24, lower)
   if (
     id === 'arruaceiras_crew' &&
     (strength(ice) <=
@@ -101,24 +95,24 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   if (id === 'banner') return plan(8, protection)
   if (id === 'self_modifying_code' && !Number.isFinite(price(x, ice, s)))
     return plan(5, 'Fetch the missing breaker during the encounter.')
-  if (/\bbreak\b/.test(l) && !a.dynamic) {
+  if (a.breakCount !== undefined) {
     if (a.kind === 'runner-ability') return plan(5, protection)
-    const count = Number(l.match(/break (?:up to )?(\d+)/)?.[1] || 1)
-    const costly = /trash revolver/.test(l)
-    const free = /0 cr\b|spend a virus/.test(l)
-    return plan((free ? 17 : costly ? 1 : 8) + Math.min(count, 5) * 0.21 - 0.08 * quote(a), protection)
+    const costly = id === 'revolver' && a.abilityMode === 'trash'
+    const free = a.creditCost === 0 || id === 'botulus'
+    const count = Math.min(a.breakCount, unbroken.length, 5)
+    return plan((free ? 17 : costly ? 1 : 8) + count * 0.21 - 0.08 * (a.creditCost ?? 0), protection)
   }
   if (
     classes[id] &&
     supports(id, ice) &&
     strength(b) < strength(ice) &&
-    (/strength|power counter/.test(l) || a.dynamic === 'pump')
+    a.dynamic === 'pump'
   ) {
     const all = breakCost(x, b, ice, s)
     const limited = Number.isFinite(all) ? all : breakCost(x, b, { ...ice, subs: [unbroken[0]] }, s)
     if (limited <= optionsBudget(v))
       return plan(
-        id === 'pressure_spike' && l.includes('+9') ? 16 : 6 - 0.08 * limited,
+        a.abilityMode === 'threat-pump' ? 16 : 6 - 0.08 * limited,
         'Reach the strength required to use this breaker.',
       )
   }

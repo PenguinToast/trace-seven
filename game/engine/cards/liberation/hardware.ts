@@ -190,7 +190,7 @@ export const hardwareCards: Record<string, Definition> = {
       turnEnd: function* (g, p) {
         if (yield* g.yes('runner', 'Score Jeitinho as an assassination agenda?', p)) {
           g.move(p, 'scored')
-          g.log('Runner scores Jeitinho')
+          g.report({ kind: 'score', side: 'runner', id: p.id }, 'Runner scores Jeitinho')
           if (g.runner.scored.filter((t) => is(t, 'assassination') || t.id === 'jeitinho').length >= 3)
             g.finish('runner', 'Three assassination agendas')
         }

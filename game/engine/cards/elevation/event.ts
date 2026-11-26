@@ -90,7 +90,7 @@ export const eventCards: Record<string, Definition> = {
       beforeApproach: function* (g) {
         if (g.run?.server === 'archives') {
           g.run.server = 'hq'
-          g.log('Runner redirects the run to HQ')
+          g.report({ kind: 'run', side: 'runner' }, 'Runner redirects the run to HQ')
         }
       },
     },

@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { cashEvents } from '../decks.ts'
-import { classes, price, quote, subDanger, supports } from '../encounters.ts'
+import { classes, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
 import { ambushBuffer, responseRisk, valuable } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
@@ -45,17 +45,24 @@ function passSkunkworks(x: Context, label: string) {
   )
 }
 
-function accessChoice(x: Context, a: Action, label: string, source: string) {
+function accessChoice(x: Context, a: Action, source: string) {
   const { v } = x, r = v.runner
-  if (x.hard && label.startsWith('carnivore') && cards[source]?.type === 'upgrade' &&
-      r.hand.length - 2 < ambushBuffer(x, x.server(v.run?.server)))
-    return plan(-50, 'Save cards for damage from the remaining accesses.')
-  if (label.startsWith('steal')) return plan(25, 'Score this agenda.')
-  if (label.includes('gourmand'))
-    return plan(11, 'Trash a card without spending credits and replace the card in your grip.')
-  if (label.startsWith('trash')) {
+  if (a.access === 'steal') return plan(25, 'Score this agenda.')
+  if (a.access === 'leave') return plan(0.7, 'Save the credits for another run.')
+  if (a.access === 'ability') return plan(1, 'Use the access ability.')
+  if (a.access === 'trash') {
+    if (a.accessSource === 'carnivore') {
+      if (x.hard && cards[source]?.type === 'upgrade' &&
+          r.hand.length - 2 < ambushBuffer(x, x.server(v.run?.server)))
+        return plan(-50, 'Save cards for damage from the remaining accesses.')
+      const priority = ['manegarm_skunkworks', 'nico_campaign', 'regolith_mining_license'].includes(source)
+      const afford = x.m.runCard === 'overclock' || r.credits >= (priority ? 3 : 6)
+      return plan(afford ? 8 : -1, 'Spend two cards from grip to deny the Corp this card.')
+    }
+    if (a.accessSource === 'gourmand')
+      return plan(11, 'Trash a card without spending credits and replace the card in your grip.')
     const funds = trashFunds(x)
-    const fee = Math.max(0, quote(a) - funds)
+    const fee = Math.max(0, (a.creditCost ?? 0) - funds)
     if (!r.clicks && r.credits >= 8 && responseRisk(x, r.hand.length, r.credits - fee))
       return plan(-5, 'Keep eight credits to survive Measured Response after this run.')
     const benefit =
@@ -67,7 +74,7 @@ function accessChoice(x: Context, a: Action, label: string, source: string) {
   }
 }
 
-function abilityChoice(x: Context, prompt: string, label: string, source: string, id: string) {
+function abilityChoice(x: Context, a: Action, prompt: string, label: string, source: string, id: string) {
   const { v } = x, r = v.runner
   if (source === 'baker' && prompt.includes('redirect')) {
     const hq = label === 'hq'
@@ -95,7 +102,7 @@ function abilityChoice(x: Context, prompt: string, label: string, source: string
     )
   if (source === 'solidarity_badge' && r.tags)
     return plan(label.includes('tag') ? 10 : 0, 'Clear a tag without spending a click.')
-  if (source === 'devil_charm' && label === 'yes') {
+  if (source === 'devil_charm' && a.answer) {
     const t = x.faces.get(v.run?.ice || '')
     if (!t || strength(t) <= 0) return skip
     const helps =
@@ -133,7 +140,7 @@ function gripValue(x: Context, id: string, duplicate: boolean) {
 
 function cardChoice(x: Context, a: Action, prompt: string, label: string, id: string, f?: Face) {
   const { v } = x, r = v.runner
-  if (a.card && /choose ice to host|mark ice/.test(prompt)) {
+  if (a.pickPurpose === 'hostOnIce' || a.pickPurpose === 'markIce') {
     const s = v.servers.find((s) => s.ice.some((t) => t.uid === a.card))
     if (!s || !f) return
     const cost = f.id ? price(x, f, s) : 3
@@ -167,15 +174,19 @@ function cardChoice(x: Context, a: Action, prompt: string, label: string, id: st
 export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x,
     r = v.runner
+  if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
+  if (v.run?.ice && (a.subIndex !== undefined || (!a.card && v.actions.some(t => t.subIndex !== undefined)))) {
+    // The only option without an index in a subroutine menu is to stop early.
+    const sub = a.subIndex === undefined ? undefined : x.faces.get(v.run.ice)?.subs?.[a.subIndex]
+    return plan(
+      sub ? subDanger(sub.label) : 0,
+      'Prioritize effects that block access, damage you or remove a program.',
+    )
+  }
   const prompt = (v.prompt || '').toLowerCase(),
     source = v.focus?.id || '',
     id = f?.id || a.id || '',
     label = a.label.toLowerCase()
-  if (prompt.startsWith('break a subroutine'))
-    return plan(
-      label === 'done' ? 0 : subDanger(label),
-      'Prioritize effects that block access, damage you or remove a program.',
-    )
   if (x.hard && source === 'manegarm_skunkworks' && prompt.includes('pay to pass'))
     return passSkunkworks(x, label)
   const damage = /^suffer (\d+) (?:net|meat|core) damage/.exec(label)
@@ -184,14 +195,10 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     if (r.hand.length < Number(damage[1]) + reserve)
       return plan(-50, 'Avoid damage that could leave too few cards to survive this run.')
   }
-  if (x.hard && source === 'karuna' && prompt.includes('jack out') && label === 'yes') {
+  if (x.hard && source === 'karuna' && a.answer) {
     const next = x.faces.get(v.run?.ice || '')?.subs?.[1]
     if (!next?.broken && r.hand.length < 2 + remainingRisk(x))
       return plan(16, 'Jack out before the next subroutine leaves too few cards for access.')
   }
-  if (v.phase === 'access') {
-    const access = accessChoice(x, a, label, source)
-    if (access) return access
-  }
-  return abilityChoice(x, prompt, label, source, id) ?? cardChoice(x, a, prompt, label, id, f)
+  return abilityChoice(x, a, prompt, label, source, id) ?? cardChoice(x, a, prompt, label, id, f)
 }
