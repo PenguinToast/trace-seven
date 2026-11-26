@@ -1,7 +1,7 @@
 import type { Side } from '../types.ts'
 import { duringRun, type Flow, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
-import { def, sub, title } from './pieces.ts'
+import { def, modifierSources, sub, title } from './pieces.ts'
 import type { ReactionWindow } from './reactions.ts'
 import type { Occurrence } from './state.ts'
 
@@ -30,20 +30,34 @@ export function money(g: Game, side: Side, purpose: string, target?: Piece) {
   return n
 }
 
-function corpDemand(g: Game) {
-  if (duringRun(g)) g.corp.credits += g.mod('corpDemand')
+// These modifiers grant credits of their own, even while a different
+// card is causing a payment, loss or reveal.
+export function modifierCredits(g: Match, key: 'corpDemand' | 'revealCredit') {
+  let total = 0
+  for (const p of modifierSources(g, key)) {
+    const n = def(p).mod?.[key]?.(g, p) ?? 0
+    if (n) g.resources.record('corp', 'credits', n, g.resources.card(p))
+    total += n
+  }
+  g.corp.credits += total
 }
 
-export function gain(g: Game, side: Side, n: number, causedBy?: Side) {
+function corpDemand(g: Match) {
+  if (duringRun(g)) modifierCredits(g, 'corpDemand')
+}
+
+export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece) {
   if (n < 0 && side === 'runner') {
     if (g.flags.freezePool) return
     if (g.runner.credits && causedBy === 'corp') corpDemand(g)
   }
-  g[side].credits = Math.max(0, g[side].credits + n)
+  const previous = g[side].credits
+  g[side].credits = Math.max(0, previous + n)
+  g.resources.record(side, 'credits', g[side].credits - previous, source && g.resources.card(source))
 }
 
-export function* gainFrom(g: Game, source: Piece, n: number): Flow {
-  g.gain(source.owner, n)
+export function* gainFrom(g: Match, source: Piece, n: number): Flow {
+  g.gain(source.owner, n, source)
   if (n > 0 && (source.card.type === 'agenda' || source.card.type === 'operation'))
     yield* g.emit('agendaOpCredit', source)
 }
@@ -56,6 +70,7 @@ type Payment = {
   causedBy?: Side
   extraPlayCost?: boolean
   stealFee?: boolean
+  fees?: Piece[]
 }
 
 type Account = { source: 'run' | 'pool' | Piece; total: number; used: number }
@@ -123,16 +138,21 @@ export class Payments {
     return this.events.size > 0 || this.emptied.size > 0
   }
 
-  private spend(g: Match, side: Side, accounts: Account[]) {
+  private spend(g: Match, { side, purpose, target, fees }: Payment, accounts: Account[]) {
+    const cause = g.resources.payment(purpose, target, fees)
     let outside = false, installed = false, companion = false
     for (const { source, used } of accounts) {
       if (!used) continue
-      if (source === 'pool') g[side].credits -= used
-      else if (source === 'run') {
+      if (source === 'pool') {
+        g[side].credits -= used
+        g.resources.record(side, 'credits', -used, cause)
+      } else if (source === 'run') {
         g.run!.credits -= used
+        g.resources.record(side, 'runCredits', -used, cause)
         outside = true
       } else {
         source.counters.credit -= used
+        g.resources.record(side, 'storedCredits', -used, cause, source)
         if (side === 'runner') {
           if (duringRun(g)) {
             outside = true
@@ -188,7 +208,7 @@ export class Payments {
     const accounts = yield* allocate(g, payment)
     const corpEffect = payment.side === 'runner' && payment.causedBy === 'corp'
     if (corpEffect) corpDemand(g)
-    this.spend(g, payment.side, accounts)
+    this.spend(g, payment, accounts)
     if (this.pending) {
       if (payment.extraPlayCost) this.playCost = this.outcomes()
       else yield* this.settle(g)

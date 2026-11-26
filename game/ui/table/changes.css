@@ -1,0 +1,81 @@
+/* Keep the rail and the score trays still when the first change arrives. */
+.seatChanges {
+  grid-column: 1 / -1;
+  min-width: 0;
+  height: 52px;
+}
+.table .pilot .changes {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 2px 6px;
+  border: 0;
+  border-left: 2px solid var(--c);
+  border-radius: 2px 6px 6px 2px;
+  background: linear-gradient(95deg,#88deff17,#83bfff09);
+  color: #e6f3fc;
+  text-align: left;
+  font: 16px cond;
+}
+.table .pilot .changes:is(:hover,:focus-visible) { background-color: #85cfff1a; }
+.changeLine { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 23px; }
+.changeCause { flex: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.changeLine:only-child .changeCause {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.changeLine[data-prior] { color: #aac1d4; }
+.changeMore { color: #aac1d4; font-size: .9em; }
+.changeDelta { color: #76f0c5; font-weight: inherit; font-variant-numeric: tabular-nums; }
+.changeLine .changeDelta { white-space: nowrap; }
+.changeDelta[data-loss] { color: #ffc28f; }
+.changeDelta[data-kind=tags] { color: #ffa7ae; }
+.changeDelta[data-kind=tags][data-loss] { color: #76f0c5; }
+.changeLine[data-fresh] { animation: change-arrives .7s ease-out; }
+.changeLine[data-fresh] .changeDelta { animation: amount-arrives .65s ease-out; }
+.changeLine[data-fresh] .changeDelta[data-loss] { --offset: -5px; }
+@keyframes change-arrives {
+  from { background-color: #a2e5ff35; }
+}
+@keyframes amount-arrives {
+  from { translate: 0 var(--offset, 5px); color: white; }
+}
+.changeHistory { max-height: 65dvh; overflow: auto; }
+.changeStep { padding: 7px 3px; border-bottom: 1px solid #b9dfff26; }
+.fullChange {
+  display: grid;
+  grid-template-columns: max(54px, 3.4rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 3px 9px;
+  padding: 3px 0;
+  font: 17px/1.25 cond;
+  overflow-wrap: anywhere;
+}
+.fullChange > div { display: flex; flex-wrap: wrap; gap: 1px 9px; }
+.fullChange > small { white-space: nowrap; color: var(--c); }
+.choiceChanges { max-height: 12dvh; overflow: auto; }
+@media (max-width: 1080px), (max-height: 700px), (orientation: portrait),
+       (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .seatChanges { height: 40px; }
+  .table .pilot .changes { padding: 1px 4px; font-size: 14px; }
+  .changeLine { gap: 3px; line-height: 19px; }
+}
+.seatChanges .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
+       (max-height: 650px), (vertical-viewport-segments: 2) {
+  .seatChanges { grid-row: 3; }
+}
+@media (max-height: 360px) {
+  .seatChanges { height: 34px; }
+  .changeLine { line-height: 16px; }
+  .table .players:not([data-expanded]) .pilot .ident { min-height: 28px; }
+}
+.fullChange .card-mention { min-height: 0; font: inherit; text-align: left; color: inherit; }
+.fullChange .card-mention:is(:hover, :focus-visible) { color: var(--c); }
+.flyingCard.departingCard { translate: -50% -50%; background: #1d3041; }

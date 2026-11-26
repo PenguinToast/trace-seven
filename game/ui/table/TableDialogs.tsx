@@ -3,6 +3,7 @@ import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Modal, Details, title, text, two } from '../shared.tsx'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
+import { CurrentResources, RecentChanges, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
@@ -146,7 +147,7 @@ function SettingsDialog({ match, controls }: Props) {
   )
 }
 
-export function TableDialogs({ match, controls }: Props) {
+export function TableDialogs({ match, controls, changes }: Props & { changes: Feedback }) {
   const { snap, chapter, logReplay, waiting } = match
   const { brief: b } = snap
   const { popup, replace, setReplace, busy, covered } = controls
@@ -156,6 +157,7 @@ export function TableDialogs({ match, controls }: Props) {
   const card = (f: Face) => <BoardCard key={f.uid} face={f} controls={controls.board} />
   return (
     <>
+      {popup === 'changes' && <RecentChanges changes={changes} close={() => open('')} />}
       {popup === 'free' && (
         <Modal close={() => open('')}>
           <h2>Take over now?</h2>
@@ -173,8 +175,10 @@ export function TableDialogs({ match, controls }: Props) {
       )}
       {picking && picks && !covered && (
         <CardChooser key={decisionId} choices={picks} view={v}
-          feedback={controls.motion.impact?.revision === b.revision &&
-            <DamageFeedback picker impact={controls.motion.impact} />}
+          feedback={<>
+            {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
+            <CurrentResources view={v} />
+          </>}
           editInstall={editInstall} setEditInstall={setEditInstall}
           choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
       )}

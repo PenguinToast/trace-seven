@@ -24,6 +24,8 @@ for (const card of Object.values(cards)) {
   )
 }
 
+export const namedCard = (name: string) => names.get(name)
+
 const terms = {
   counter: /[+−-]?\b\d+ (?:(?:virus|advancement|power|agenda|bad publicity) )?counters?\b/,
   damage: /\b\d+ (?:net|meat|core) damage\b/,

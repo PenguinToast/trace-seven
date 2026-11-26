@@ -16,7 +16,7 @@ import {
 } from '../shared/resources.ts'
 
 const loadSide: Effect = function* (g, p) {
-  increase(p, 'credit')
+  g.store(p, 1)
   if (credit(p) >= 6) {
     g.gain(R, credit(p))
     yield* g.trash(p)
@@ -62,7 +62,7 @@ export const resourceCards: Record<string, Definition> = {
     creditFor: (g, p, k, t) =>
       k === 'install' && t?.card.type === 'resource' && (g.subtype(t, 'job') || g.subtype(t, 'connection')),
     ...onStart(function* (g, p) {
-      increase(p, 'credit', -1)
+      g.store(p, -1)
       g.gain(R, 1)
       if (!credit(p)) yield* g.trash(p)
     }),

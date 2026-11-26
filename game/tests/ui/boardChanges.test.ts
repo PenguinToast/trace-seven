@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { boardChanges } from '../../ui/table/boardChanges.ts'
+import { add, activate, exercise, fixture, install, live, pass, run } from '../rulings/corpRulingsHelpers.ts'
+
+test('Installing publicly known ice from Archives never identifies the new facedown card', () => {
+  const g = fixture()
+  const ice = add(g, 'karuna', 'discard')
+  ice.faceup = true
+  const before = g.frame()
+  exercise(g.install(ice, 'hq', Infinity))
+  const after = g.frame()
+  const changes = boardChanges(before.runner, after.runner)
+  assert.ok(changes.some(c => c.uid === ice.uid && c.label?.includes('HQ')))
+  assert.ok(changes.some(c => c.target === 'discard' && c.side === 'corp'))
+  assert.ok(!changes.some(c => c.label?.includes(ice.card.title)))
+  assert.ok(boardChanges(before.corp, after.corp).some(c => c.label?.includes(ice.card.title)))
+  assert.deepEqual(boardChanges(before.corp, after.runner), [])
+  activate(g, ice)
+  assert.ok(boardChanges(after.runner, g.project('runner')).some(c =>
+    c.label?.includes(ice.card.title) && c.label.includes('Rezzed'),
+  ))
+})
+
+test('Virus spending on Botulus pulses its host and belongs to the Runner', () => {
+  const g = fixture()
+  const ice = live(g, 'karuna', 'rd')
+  const botulus = install(g, 'botulus')
+  const r = run(g)
+  r.ice = ice
+  r.subs = g.subs(ice).map(s => ({ ...s, broken: false, fired: false }))
+  const before = g.frame()
+  botulus.counters.virus--
+  exercise(g.breakSubs(botulus, 1, true))
+  for (const side of ['corp', 'runner'] as const) {
+    const changes = boardChanges(before[side], g.project(side))
+    assert.ok(changes.some(c => c.side === 'runner' && c.uid === ice.uid && c.label === 'Botulus · −1 virus'))
+    assert.ok(changes.some(c => c.label === 'Botulus breaks 1 subroutine'))
+  }
+})
+
+test('One batch can deal damage, trash a different card, and refill the grip with no net count change', () => {
+  const g = fixture()
+  const before = g.frame()
+  exercise(g.damage(1, 'core'))
+  const extra = g.runner.hand[0]
+  exercise(g.trash(extra))
+  exercise(g.draw('runner', 2))
+  for (const side of ['corp', 'runner'] as const) {
+    const after = g.project(side)
+    assert.equal(before[side].runner.hand.length, after.runner.hand.length)
+    const changes = boardChanges(before[side], after)
+    assert.ok(changes.some(c => c.label === 'Draws 2 cards'))
+    assert.ok(changes.some(c => c.label === 'Hand limit 4'))
+    assert.deepEqual(changes.filter(c => c.label?.startsWith('Trashed')).map(c => c.label), ['Trashed ' + extra.card.title])
+    assert.deepEqual(boardChanges(after, g.project(side)), [])
+  }
+})
+
+test('Shifting every ice position when installing innermost is distinct from swapping ice', () => {
+  const g = fixture()
+  const first = install(g, 'karuna', 'rd')
+  const second = install(g, 'karuna', 'rd')
+  const before = g.project('runner')
+  const inner = add(g, 'karuna')
+  exercise(g.install(inner, 'rd', Infinity, 0), pass)
+  const added = g.project('runner')
+  assert.ok(!boardChanges(before, added).some(c => c.uid === first.uid || c.uid === second.uid))
+  const site = g.servers.find(s => s.id === 'rd')!
+  site.ice.splice(1, 2, second, first)
+  const changes = boardChanges(added, g.project('runner'))
+  assert.deepEqual(new Set(changes.filter(c => c.uid).map(c => c.uid)), new Set([first.uid, second.uid]))
+})
+
+test('Project Vacheron scores zero on theft and adds points only when its counters expire', () => {
+  const g = fixture()
+  const agenda = add(g, 'project_vacheron')
+  const before = g.project('runner')
+  exercise(g.agenda(agenda, 'runner'))
+  const stolen = g.project('runner')
+  assert.ok(boardChanges(before, stolen).some(c => c.label === 'Steals Project Vacheron · 0 AP'))
+  g.active = 'runner'
+  for (let i = 0; i < 4; i++) exercise(g.emit('turnStart'))
+  g.check()
+  const later = boardChanges(stolen, g.project('runner'))
+  assert.ok(later.some(c => c.label === 'Project Vacheron · −4 agenda counters'))
+  assert.ok(later.some(c => c.target === 'score' && c.label === '+' + agenda.card.points + ' AP'))
+})

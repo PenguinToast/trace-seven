@@ -3,7 +3,7 @@
 import { createHmac } from 'node:crypto'
 import { cards, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
-import { duringRun, choiceValue, type RuleChoice, type TrashActor } from './api.ts'
+import { duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
@@ -27,7 +27,8 @@ import type {
 import { actionKey, basics, paidAbilities, sameAbility } from './actions.ts'
 import { makeRun, runFee } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
-import { Payments, creditSources, gain, gainFrom, money } from './payments.ts'
+import { Resources } from './resources.ts'
+import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { breachCards, accessDecision, payGrip } from './access.ts'
 import { bag, offRun, central, centralIds, other, remove, sides, type Occurrence } from './state.ts'
 import { resolveReactions, type ReactionWindow } from './reactions.ts'
@@ -49,6 +50,10 @@ import { TimingRoute, wireOrder, type ReplayInput } from './replay.ts'
 const noop = function* () {}
 const control = (key: string) =>
   key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
+const basicSource: Partial<Record<string, string>> = {
+  credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance',
+  'trash-resource': 'Trash resource', run: 'Run',
+}
 const Halt = Symbol('result')
 export { InvalidInstall }
 // A snapshot needs the recent events and every event since the last input.
@@ -203,12 +208,14 @@ export class Match implements Game {
   revealCards(side: Side, pieces: Piece[]) {
     if (!pieces.length) return
     this.log(side + ' reveals ' + pieces.map(title).join(', '))
+    for (const p of pieces) this.resources.publish(p, 'Expend')
     this.disclosure++
     if (side === 'corp' && !this.flags.revealed) {
       this.flags.revealed = 1
-      this.corp.credits += this.mod('revealCredit')
+      modifierCredits(this, 'revealCredit')
     }
   }
+  readonly resources = new Resources(p => this.sourceAudience(p))
   readonly payments = new Payments()
   sources(side: Side, purpose: string, target?: Piece) {
     return creditSources(this, side, purpose, target)
@@ -216,8 +223,14 @@ export class Match implements Game {
   money(side: Side, purpose = '', target?: Piece): number {
     return money(this, side, purpose, target)
   }
-  gain(side: Side, n: number) {
-    gain(this, side, n, this.effectSide)
+  store(p: Piece, n: number) {
+    const previous = p.counters.credit || 0
+    p.counters.credit = Math.max(0, previous + n)
+    this.resources.record(p.owner, 'storedCredits', p.counters.credit - previous, this.resources.card(p), p)
+    return p.counters.credit
+  }
+  gain(side: Side, n: number, source?: Piece) {
+    gain(this, side, n, this.effectSide, source)
   }
   gainFrom(source: Piece, n: number): Flow {
     return gainFrom(this, source, n)
@@ -225,8 +238,8 @@ export class Match implements Game {
   fund(side: Side, amount: number, purpose = '', target?: Piece, extraPlayCost = false): Flow {
     return this.payments.fund(this, { side, amount, purpose, target, extraPlayCost, causedBy: this.effectSide })
   }
-  payStealFee(amount: number): Flow {
-    return this.payments.fund(this, { side: 'runner', amount, purpose: '', stealFee: true, causedBy: this.effectSide })
+  payFee(amount: number, fees: Piece[], kind: 'steal' | 'run'): Flow {
+    return this.payments.fund(this, { side: 'runner', amount, purpose: '', fees, stealFee: kind === 'steal', causedBy: this.effectSide })
   }
   installed(side: Side) {
     return side === 'runner' ? this.rig.slice() : this.servers.flatMap((s) => [...s.ice, ...s.root])
@@ -288,12 +301,17 @@ export class Match implements Game {
       (this.reveal === p || isVisible('runner', p))
     )
   }
-  mod(key: string, target?: Piece, side?: Side): number {
+  mod(key: string, target?: Piece, side?: Side, contributors?: Piece[]): number {
     if (key === 'cannotTrash' && target?.owner === 'corp') {
       if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedFromRunner(target)) return 1
     }
-    const list = modifierSources(this, key, side)
-    return list.reduce((n, p) => n + (def(p).mod?.[key]?.(this, p, target) ?? 0), 0)
+    let total = 0
+    for (const p of modifierSources(this, key, side)) {
+      const value = def(p).mod?.[key]?.(this, p, target) ?? 0
+      if (value) contributors?.push(p)
+      total += value
+    }
+    return total
   }
   boost(p: Piece, n: number) {
     const r = this.run
@@ -462,11 +480,11 @@ export class Match implements Game {
   emit(event: string, target?: Piece): Flow {
     return this.triggers({ event, target })
   }
-  *controlled(side: Side, resolve: () => Flow): Flow {
+  *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string): Flow {
     const previous = this.effectSide
     this.effectSide = side
     try {
-      yield* resolve()
+      yield* this.resources.from(source, resolve, fallback)
     } finally {
       this.effectSide = previous
     }
@@ -496,6 +514,10 @@ export class Match implements Game {
     if (this.run && p.host && def(p).mod?.retainBoost && this.mod('retainBoost', p.host) === 1)
       delete this.run.flags['retained:' + p.host.uid]
     const origin = p.zone
+    if (p.counters.credit && (origin !== 'scored' || zone !== 'scored')) {
+      const expiry = p.card.type === 'event' && p.marks.resolving ? this.resources.card(p) : undefined
+      this.resources.record(p.owner, 'storedCredits', -p.counters.credit, expiry, p)
+    }
     // "Would be added" interrupts apply before the zone changes.
     const addedToScore = zone === 'scored' ? this.abilitiesOf(p).addedToScore : undefined
     if (p.zone === 'installed' && def(p).suppressHost && p.host?.marks.suppressHost)
@@ -671,7 +693,7 @@ export class Match implements Game {
             : (yield* this.pick(side, 'Which damage prevention first?', sources))!
         asked.add(p)
         const before = this.flags[key]
-        yield* this.controlled(side, () => def(p).on!.beforeDamage(this, p))
+        yield* this.controlled(side, () => def(p).on!.beforeDamage(this, p), p)
         if (before !== this.flags[key]) {
           pending.delete(p)
           passes = 0
@@ -728,6 +750,7 @@ export class Match implements Game {
     if (n <= 0) return
     this.flags.beforeTags = this.runner.tags + this.mod('additionalTags')
     this.runner.tags += n
+    this.resources.record('runner', 'tags', n, source && this.resources.cause(source))
     this.mission?.begin()
     this.mission?.tagged(n)
     this.log('Runner takes ' + n + ' tag' + (n > 1 ? 's' : '') + attribution)
@@ -741,6 +764,7 @@ export class Match implements Game {
     const corp = (this.effectSide ?? source?.owner) === 'corp'
     this.flags.corpRemovedTag = +corp
     this.runner.tags -= n
+    this.resources.record('runner', 'tags', -n, source && this.resources.cause(source))
     const actor = corp ? 'Corp' : 'Runner'
     const via = source && !this.sourceAudience(source) ? ' uses ' + title(source) + ' ·' : ''
     this.log(actor + via + ' removes ' + n + ' tag' + (n > 1 ? 's' : '') + (purpose ? ' ' + purpose : ''))
@@ -785,7 +809,7 @@ export class Match implements Game {
     const lastAdvance = p.marks.lastAdvance
     const excess = counters - this.advancement(p)
     const cost = ignoreCosts ? undefined : this.abilitiesOf(p)[score ? 'beforeScore' : 'beforeSteal']
-    if (cost) yield* cost(this, p)
+    if (cost) yield* this.resources.from(p, () => cost(this, p), score ? 'Score' : 'Access')
     // Paying an additional cost can trash the agenda or its discount.
     if (score && cost && (p.zone !== 'installed' || (p.counters.advancement ?? 0) < this.advancement(p)))
       return
@@ -804,6 +828,7 @@ export class Match implements Game {
     else if (this.reveal === p) this.mission?.collected(this.accessedRoot)
     const previous = this.pointTotal(this[side])
     yield* this.uninstall(p, 'scored', side)
+    this.resources.publish(p, score ? 'Score' : 'Access')
     if (source) p.marks['from:' + source] = 1
     p.marks.excess = Math.max(0, excess)
     p.marks.lastAdvance = lastAdvance
@@ -865,7 +890,7 @@ export class Match implements Game {
     this.move(p, 'other')
     yield* this.fund(p.owner, cost, 'play', p, !!d.payExtra)
     if (d.variableCost) p.marks.x = x
-    if (d.payExtra) yield* d.payExtra(this, p)
+    if (d.payExtra) yield* this.resources.from(p, () => d.payExtra!(this, p))
     yield* this.payments.finishPlayCost(this)
     p.marks.resolving = 1
     if (d.blanksIdentities) this.flags.blank = 1
@@ -875,7 +900,7 @@ export class Match implements Game {
     if (sub(p, 'double')) this.flags.double = 1
     this.flags['played:' + p.card.type] = (this.flags['played:' + p.card.type] || 0) + 1
     yield* this.emit('played', p)
-    yield* (def(p).play ?? noop)(this, p)
+    yield* this.resources.from(p, () => (def(p).play ?? noop)(this, p))
     if (p.marks.untilEndOfTurn) this.delayed.push({ ...p })
     if (p.zone === 'other' && p.marks.resolving && !sub(p, 'lockdown')) {
       if (removeAfter) this.move(p, 'other')
@@ -996,7 +1021,7 @@ export class Match implements Game {
           this.selectedBreak = undefined
           if (quick) this.declinedDuringBreak = new Set()
           try {
-            yield* this.controlled(side, exec)
+            yield* this.controlled(side, exec, o[sourcePiece] ?? this.rig.find(p => p.uid === o.card))
           } finally {
             if (quick) this.declinedDuringBreak = undefined
           }
@@ -1058,7 +1083,7 @@ export class Match implements Game {
     yield* this.window('start-window')
     for (const p of this.activeCards(side)) {
       const refill = def(p).recurring
-      if (refill) p.counters.credit = Math.max(refill, p.counters.credit || 0)
+      if (refill) this.store(p, Math.max(0, refill - (p.counters.credit || 0)))
     }
     yield* this.emit('turnStart')
     if (side === 'corp') yield* this.draw(side, 1)
@@ -1095,7 +1120,7 @@ export class Match implements Game {
       if (!explicit && !this.distinctAction) options.push(...paid)
       if (!options.length && this.distinctAction) {
         pl.clicks--
-        this.gain(side, this.distinctAction.fallbackCredits)
+        this.gain(side, this.distinctAction.fallbackCredits, this.distinctAction.source)
         this.distinctAction = undefined
         continue
       }
@@ -1107,7 +1132,9 @@ export class Match implements Game {
       const target = o.card
         ? [...this.activeCards(), ...this.installed('corp'), ...pl.hand].find((t) => t.uid === o.card)
         : undefined
-      yield* this.controlled(side, o.exec!)
+      const source = o[sourcePiece] ?? basicSource[o.kind] ?? target ??
+        pl.discard.find(p => p.uid === o.card) ?? pl.other.find(p => p.uid === o.card)
+      yield* this.controlled(side, o.exec!, source, o.kind === 'expend' ? 'Expend' : undefined)
       if (!paid.includes(o)) {
         this.flags.acted = 1
         this.distinctAction = undefined
@@ -1369,6 +1396,7 @@ export class Match implements Game {
     if (breakPlan !== undefined && (trashInstalled !== undefined || control(key)))
       throw new InvalidBreak('Invalid subroutine selection')
     if (trashInstalled !== undefined && control(key)) throw new InvalidInstall('Invalid install plan')
+    if (control(key)) this.resources.reset()
     if (key === 'concede') {
       this.winner = other(side)
       this.reason = 'Concession'
@@ -1396,8 +1424,10 @@ export class Match implements Game {
       const option = d.options[i]
       const barrier = this.disclosure
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
+      if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
+      if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
+      this.resources.reset()
       if (discards !== undefined) {
-        validateDiscards(d, option, this[side].hand, discards)
         if (option.kind === 'end-turn') this.next(i)
         // Feed the ordinary discard choices in order. A lone forced card
         // may already have been picked. Never consume an unrelated prompt.
@@ -1410,7 +1440,6 @@ export class Match implements Game {
         }
       } else if (trashInstalled === undefined) this.next(i)
       else {
-        this.installs.plan = planServerInstall(this, d, option, trashInstalled)
         try {
           this.next(i)
         } finally {
@@ -1449,8 +1478,10 @@ export class Match implements Game {
       viewer !== 'omni'
     )
       delete flatline.source
+    const resources = this.resources.project(viewer)
     return {
       side,
+      ...(resources ? { resources } : {}),
       ...(flatline ? { flatline } : {}),
       ...(this.mission ? { mission: this.mission.view(this) } : {}),
       ...(this.agendaWin ? { agendaWin: { ...this.agendaWin } } : {}),

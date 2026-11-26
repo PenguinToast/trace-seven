@@ -9,6 +9,7 @@ import { nextLesson } from '../campaign/learning.tsx'
 import { milestone } from '../campaign/mission.tsx'
 import { rpc } from '../client.ts'
 import { tab } from '../storage.ts'
+import { CurrentResources } from './ChangeFeedback.tsx'
 import { Ending } from './ending.tsx'
 import type { Review } from './Review.tsx'
 
@@ -56,6 +57,7 @@ export function MatchResult({
           <h1>{win ? 'Victory' : 'Defeat'}</h1>
         )}
         <Ending view={snap.view} />
+        <CurrentResources view={snap.view} />
         {outcome && (
           <div className="resolution" data-voice={outcome.speaker}>
             {reviewed ? (

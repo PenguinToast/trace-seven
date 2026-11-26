@@ -1,0 +1,192 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  add, exercise, fixture, identity, idx, install, live, pass, run, standIn, start, step,
+} from '../rulings/corpRulingsHelpers.ts'
+
+test('Hedge Fund reports both the cost and payout to both seats, once', () => {
+  const g = fixture()
+  const hedge = add(g, 'hedge_fund')
+  start(g)
+  step(g, 'play', hedge)
+  const payout = g.project('runner')
+  assert.deepEqual(payout.resources, [
+    { side: 'corp', kind: 'credits', amount: -5, source: 'Hedge Fund' },
+    { side: 'corp', kind: 'credits', amount: 9, source: 'Hedge Fund' },
+  ])
+  assert.deepEqual(g.project('corp').resources, payout.resources)
+  step(g, 'credit')
+  assert.deepEqual(g.project('runner').resources, [
+    { side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit' },
+  ])
+  assert.equal(payout.resources.length, 2)
+})
+
+test('Paying Funhouse from three accounts identifies the ice, the bank and GameNET separately', () => {
+  const g = fixture()
+  const id = identity(g, 'gamenet_where_dreams_are_real')
+  live(g, 'funhouse', 'rd')
+  const bank = install(g, 'cezve')
+  g.active = 'runner'
+  g.corp.badPub = 1
+  start(g)
+  const choose = (label: string) =>
+    g.apply('runner', g.project('runner').actions.find(a => a.label === label)!.key)
+  choose('Run R&D')
+  assert.deepEqual(g.project('runner').resources, [
+    { side: 'runner', kind: 'runCredits', amount: 1, source: 'Bad publicity' },
+  ])
+  choose('Take 1 tag')
+  assert.deepEqual(g.project('runner').resources, [
+    { side: 'runner', kind: 'tags', amount: 1, source: 'Funhouse' },
+  ])
+  step(g, 'continue')
+  choose('Pay 4 credits')
+  const changes = g.project('corp').resources!
+  assert.deepEqual(changes.filter(e => e.side === 'runner'), [
+    { side: 'runner', kind: 'runCredits', amount: -1, source: 'Funhouse' },
+    { side: 'runner', kind: 'storedCredits', amount: -2, source: 'Funhouse', bank: bank.card.title },
+    { side: 'runner', kind: 'credits', amount: -1, source: 'Funhouse' },
+  ])
+  assert.deepEqual(changes.filter(e => e.side === 'corp'), [
+    { side: 'corp', kind: 'credits', amount: 1, source: id.card.title },
+  ])
+  assert.equal(g.runner.tags, 1)
+})
+
+test('Whitespace only reports credits actually lost, separately from unused run credits expiring', () => {
+  const g = fixture()
+  live(g, 'whitespace', 'rd')
+  g.corp.badPub = 2
+  g.runner.credits = 1
+  exercise(g.makeRun('rd'), pass)
+  assert.deepEqual(g.project('runner').resources, [
+    { side: 'runner', kind: 'runCredits', amount: 2, source: 'Bad publicity' },
+    { side: 'runner', kind: 'credits', amount: -1, source: 'Whitespace' },
+    { side: 'runner', kind: 'runCredits', amount: -2, source: 'Run ends' },
+  ])
+})
+
+test('The cost to run HQ names both cards imposing it and excludes taxes on other servers', () => {
+  const g = fixture()
+  const id = identity(g, 'earth_station_sea_headquarters')
+  const tax = live(g, 'reduced_service', 'hq')
+  tax.counters.power = 1
+  live(g, 'cold_site_server', 'rd').counters.power = 1
+  g.active = 'runner'
+  start(g)
+  const hq = g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!
+  g.apply('runner', hq.key)
+  assert.deepEqual(g.project('runner').resources, [
+    { side: 'runner', kind: 'credits', amount: -3, source: id.card.title + ' + ' + tax.card.title },
+  ])
+})
+
+test('Removing a tag separates the basic action from Valentina’s triggered refund', () => {
+  const g = fixture()
+  const valentina = install(g, 'valentina_ferreira_carvalho')
+  g.runner.tags = 1
+  g.active = 'runner'
+  start(g)
+  step(g, 'remove-tag')
+  assert.deepEqual(g.project('corp').resources, [
+    { side: 'runner', kind: 'credits', amount: -2, source: 'Remove tag' },
+    { side: 'runner', kind: 'tags', amount: -1, source: 'Remove tag' },
+    { side: 'runner', kind: 'credits', amount: 1, source: valentina.card.title },
+  ])
+})
+
+test('A tag prevention payment keeps its source and only surviving tags count', t => {
+  const g = fixture()
+  const op = add(g, 'oppo_research')
+  const id = g.runner.identity
+  standIn(t, id, {
+    on: { beforeTag: function* (game) {
+      yield* game.fund('runner', 1)
+      game.flags.incomingTags--
+    } },
+  })
+  exercise(g.operation(op, 0), pass)
+  exercise(g.tag(1), pass)
+  assert.deepEqual(g.project('runner').resources, [
+    { side: 'runner', kind: 'credits', amount: -1, source: id.card.title },
+    { side: 'runner', kind: 'tags', amount: 1, source: op.card.title },
+    { side: 'runner', kind: 'credits', amount: -1, source: id.card.title },
+  ])
+})
+
+test('The last Telework Contract withdrawal survives the card leaving the rig', () => {
+  const g = fixture()
+  const p = install(g, 'telework_contract')
+  p.counters.credit = 3
+  g.active = 'runner'
+  start(g)
+  step(g, 'ability', p)
+  assert.equal(p.zone, 'discard')
+  assert.deepEqual(g.project('corp').resources, [
+    { side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, bank: p.card.title },
+    { side: 'runner', kind: 'credits', amount: 3, source: p.card.title },
+  ])
+})
+
+test('The install fee for a second ice does not identify it, even when it came from faceup Archives', () => {
+  const g = fixture()
+  install(g, 'whitespace', 'rd')
+  const ice = add(g, 'ping', 'discard')
+  ice.faceup = true
+  exercise(g.install(ice, 'rd'), pass)
+  assert.equal(ice.faceup, false)
+  assert.deepEqual(g.project('runner').resources, [
+    { side: 'corp', kind: 'credits', amount: -1, source: 'Install' },
+  ])
+  assert.deepEqual(g.project('corp').resources, [
+    { side: 'corp', kind: 'credits', amount: -1, source: ice.card.title },
+  ])
+})
+
+test('A Synapse interrupt before rez hides the ice paying the tag and credit costs from the Runner', () => {
+  const g = fixture()
+  const id = identity(g, 'synapse_global_faster_than_thought')
+  const ice = install(g, 'piranhas', 'rd')
+  add(g, 'offworld_office')
+  g.runner.tags = 1
+  let interrupted = false
+  exercise(g.rez(ice), d => {
+    if (d.focus === ice) return idx(d, 'Remove 1 tag')
+    assert.equal(d.focus, id)
+    assert.equal(ice.rezzed, false)
+    const own = g.project('corp').resources!
+    assert.deepEqual(own, [
+      { side: 'corp', kind: 'credits', amount: -5, source: ice.card.title },
+      { side: 'runner', kind: 'tags', amount: -1, source: ice.card.title },
+    ])
+    assert.deepEqual(g.project('runner').resources, own.map(e => ({ ...e, source: 'Rez' })))
+    interrupted = true
+    return pass(d)
+  })
+  assert.ok(interrupted && ice.rezzed)
+})
+
+test('Paying a steal cost before a Shackleton interrupt keeps the R&D access private from the Corp', () => {
+  const g = fixture()
+  const grid = live(g, 'shackleton_grid', 'rd')
+  const agenda = add(g, 'bellona', 'deck')
+  g.active = 'runner'
+  run(g).credits = 1
+  let interrupted = false
+  exercise(g.access(agenda), d => {
+    if (d.side === 'runner') return idx(d, /^Steal/)
+    assert.equal(d.focus, grid)
+    assert.equal(agenda.zone, 'deck')
+    const own = g.project('runner').resources!
+    assert.deepEqual(own, [
+      { side: 'runner', kind: 'runCredits', amount: -1, source: agenda.card.title },
+      { side: 'runner', kind: 'credits', amount: -4, source: agenda.card.title },
+    ])
+    assert.deepEqual(g.project('corp').resources, own.map(e => ({ ...e, source: 'Access' })))
+    interrupted = true
+    return pass(d)
+  })
+  assert.ok(interrupted)
+  assert.equal(agenda.zone, 'scored')
+})

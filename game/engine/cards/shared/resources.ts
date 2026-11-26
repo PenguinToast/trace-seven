@@ -46,7 +46,8 @@ export const earned: Effect = function* (g, p) {
 
 export const loaded = (n: number, key = 'credit'): Effect =>
   function* (g, p) {
-    p.counters[key] = n
+    if (key === 'credit') g.store(p, n - credit(p))
+    else p.counters[key] = n
   }
 
 export const trash: Effect = function* (g, p) {
@@ -102,7 +103,7 @@ export const addPowerOnce: Effect = function* (g, p) {
 export const fromHere = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:' + p.server]
 
 export const startCredit: Effect = function* (g, p) {
-  increase(p, 'credit')
+  g.store(p, 1)
 }
 
 export const gainNine: Effect = function* (g, p) {

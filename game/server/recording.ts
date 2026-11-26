@@ -41,8 +41,9 @@ export function deal(m: Match) {
 // doesn't change these. Normalize optional fields as in the stored JSON.
 // The facedown badge describes visibility already captured in the seat
 // views. Older recordings lack it, including those with positional menus.
-const display = new Set(['actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason', 'facedown'])
-const hints = new Set(['facedown', 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex', 'discardCount'])
+// Resource changes describe how the balances changed; verify the balances themselves.
+const display = new Set(['resources', 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason', 'facedown'])
+const hints = new Set(['resources', 'facedown', 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex', 'discardCount'])
 function positionalFrame(frame: Frame) {
   return JSON.stringify(frame, (key, value) => hints.has(key) ? undefined : value)
 }

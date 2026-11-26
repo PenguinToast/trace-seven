@@ -97,7 +97,7 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: r
   const prior = g.flags.noSpend
   if (ice.rezzed && def(ice).blocksSubSpending?.(g)) g.flags.noSpend = 1
   try {
-    yield* g.controlled('corp', () => instruction.effect(g, ice))
+    yield* g.controlled('corp', () => instruction.effect(g, ice), ice)
   } finally {
     g.flags.noSpend = prior
     if (r) r.boosts.addedSub = added || 0

@@ -77,6 +77,7 @@ function* installCorp(
   p.marks.notHQ = +(p.zone !== 'hand')
   p.zone = 'installed'
   p.faceup = !!d.faceup
+  if (p.faceup) g.resources.publish(p, 'Install')
   p.rezzed = false
   p.uid = g.uid()
   row.splice(position ?? row.length, 0, p)
@@ -176,7 +177,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
   p.zone = 'installed'
   p.faceup = true
   g.rig.push(p)
-  if (d.recurring) p.counters.credit = d.recurring
+  if (d.recurring) g.store(p, d.recurring - (p.counters.credit || 0))
   g.log('Runner installs ' + title(p))
   yield* finishInstall(g, p, replacing)
 }

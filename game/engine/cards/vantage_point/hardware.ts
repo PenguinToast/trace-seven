@@ -2,7 +2,7 @@ import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { earn, is, mu, runCredit } from '../shared/rig.ts'
 
 const credit: Effect = function* (g, p) {
-  p.counters.credit = (p.counters.credit || 0) + 1
+  g.store(p, 1)
 }
 
 const firstEvent = (g: Game, p: Piece, t?: Piece) => is(t, 'event') && g.flags['played:event'] === 1
@@ -59,7 +59,7 @@ export const hardwareCards: Record<string, Definition> = {
         )
         if (t) {
           yield* g.trash(t)
-          p.counters.credit = (p.counters.credit || 0) + 2
+          g.store(p, 2)
         }
       },
     },

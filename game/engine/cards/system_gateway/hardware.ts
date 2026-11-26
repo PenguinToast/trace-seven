@@ -1,5 +1,5 @@
 import type { Definition, Effect } from '../../api.ts'
-import { add, click, gain, load, once, take, trashPair } from '../shared/gateway.ts'
+import { click, gain, load, once, take, trashPair } from '../shared/gateway.ts'
 
 const mu = () => 1
 
@@ -41,7 +41,7 @@ export const hardwareCards: Record<string, Definition> = {
     mod: { mu },
     on: { success: load(1) },
     abilities: click('Load 1 and take all credits', function* (g, p) {
-      add(p, 'credit')
+      g.store(p, 1)
       yield* take(Infinity)(g, p)
     }),
   },

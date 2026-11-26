@@ -286,7 +286,7 @@ export const resourceCards: Record<string, Definition> = {
     ...onStart(function* (g, p) {
       const n = Math.min(credit(p), 2)
       g.gain(R, n)
-      increase(p, 'credit', -n)
+      g.store(p, -n)
       if (!credit(p)) yield* g.trash(p)
     }),
   },

@@ -46,11 +46,11 @@ export const assetCards: Record<string, Definition> = {
   },
   otto_campaign: {
     rez: function* (g, p) {
-      plus(p, 'credit', 6)
+      g.store(p, 6)
     },
     ...atStart(function* (g, p) {
       g.gain(C, Math.min(2, p.counters.credit))
-      if (plus(p, 'credit', -2) <= 0) {
+      if (g.store(p, -2) <= 0) {
         yield* g.trash(p)
         g.corp.clicks += 2
       }
@@ -88,11 +88,11 @@ export const assetCards: Record<string, Definition> = {
   },
   anthill_excavation_contract: {
     rez: function* (g, p) {
-      plus(p, 'credit', 8)
+      g.store(p, 8)
     },
     ...atStart(function* (g, p) {
       g.gain(C, Math.min(p.counters.credit, 4))
-      if (plus(p, 'credit', -4) <= 0) yield* g.trash(p)
+      if (g.store(p, -4) <= 0) yield* g.trash(p)
       yield* g.draw(C, 1)
     }),
   },

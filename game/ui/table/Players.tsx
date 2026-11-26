@@ -7,6 +7,7 @@ import { CardTokens } from '../cards/CardTokens.tsx'
 import { Icon, title, two } from '../shared.tsx'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { discardName, faceArt, here } from './presentation.ts'
+import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
 import type { BoardControls, TableProps } from './useTableControls.ts'
 
@@ -15,9 +16,10 @@ type Props = {
   match: Pick<TableProps, 'snap' | 'chapter' | 'opponent'>
   covered: boolean
   hitRevision?: number
+  changes: Feedback
 }
 
-export function Players({ controls, match, covered, hitRevision }: Props) {
+export function Players({ controls, match, covered, changes, hitRevision }: Props) {
   const { v, menu, zone, guidedPile, select, inspect, open } = controls
   const { snap: { brief: b }, chapter, opponent } = match
   const scores = useScoreSpace(controls)
@@ -144,6 +146,7 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
             </button>
           )}
         </small>
+        <SeatChanges side={s} changes={changes} open={() => open('changes')} />
       </section>
     )
   }

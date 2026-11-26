@@ -4,12 +4,14 @@ import { action, def, title } from './pieces.ts'
 import { isVisible } from './projection.ts'
 import { bag, central, createRun, other } from './state.ts'
 
-export function runFee(g: Game, server: string) {
-  const base = g.mod(central(server) ? 'runCost:' + server : 'runCost:remote')
-  return Math.max(
-    0,
-    g.activeCards('corp').reduce((n, p) => n + (def(p).runCost?.(g, p, server) ?? 0), base),
-  )
+export function runFee(g: Match, server: string, fees?: Piece[]) {
+  let total = g.mod(central(server) ? 'runCost:' + server : 'runCost:remote', undefined, undefined, fees)
+  for (const p of g.activeCards('corp')) {
+    const cost = def(p).runCost?.(g, p, server) ?? 0
+    if (cost) fees?.push(p)
+    total += cost
+  }
+  return Math.max(0, total)
 }
 export function runClicks(g: Game, server: string) {
   return g.activeCards('corp').reduce((n, p) => n + (def(p).runClicks?.(g, p, server) ?? 0), 0)
@@ -18,7 +20,8 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   const site = g.servers.find((s) => s.id === server)
   if (!site) return
   if (!props?.flags?.freeRun) {
-    const cost = g.runFee(server),
+    const fees: Piece[] = []
+    const cost = runFee(g, server, fees),
       clicks = runClicks(g, server)
     if (g.money('runner') < cost || g.runner.clicks < clicks) return
     if (
@@ -27,13 +30,14 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
       !(yield* g.yes('runner', 'Pay ' + cost + ' credits and ' + clicks + ' clicks to run?', source))
     )
       return
-    yield* g.fund('runner', cost)
+    if (cost) yield* g.payFee(cost, fees, 'run')
     g.runner.clicks -= clicks
   }
   const r = createRun(server, { source, position: site.ice.length, ...props })
   const previousRun = g.run
   g.run = r
   r.credits += g.corp.badPub
+  g.resources.record('runner', 'runCredits', g.corp.badPub, 'Bad publicity')
   const via =
     source && source.zone !== 'deck' && source.zone !== 'hand' && isVisible(other(source.owner), source)
       ? ' · ' + title(source)
@@ -48,6 +52,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   if (!r.ended) yield* reachServer(g, r, destination, source)
   r.phase = 'run-end'
   r.flags.remainingCredits = r.credits
+  g.resources.record('runner', 'runCredits', -r.credits, 'Run ends')
   r.credits = 0
   g.log(r.successful ? 'Run ends · successful' : 'Run ends')
   yield* g.emit('runEnd', source)

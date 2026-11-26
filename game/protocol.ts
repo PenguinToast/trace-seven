@@ -66,6 +66,9 @@ export type HistoryPoint = {
 export type ChatLine = { side: Side; text: string; n: number }
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
 export type Snapshot = {
+  // The decision that produced this board. A rewind vote can advance
+  // the match revision without changing the board.
+  step?: number
   instruction?: { key: string; title: string; text: string; number: number; total: number }
   independent?: boolean
   decklist?: Record<string, number>

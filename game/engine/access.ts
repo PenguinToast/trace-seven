@@ -1,4 +1,4 @@
-import { choiceValue, type Flow, type Game, type Piece, type Option } from './api.ts'
+import { choiceValue, sourcePiece, type Flow, type Game, type Piece, type Option } from './api.ts'
 import type { Match } from './match.ts'
 import { def, modifierSources, title } from './pieces.ts'
 import { isVisible } from './projection.ts'
@@ -112,7 +112,9 @@ function stealOptions(g: Match, p: Piece): Option[] {
   if (p.card.type !== 'agenda' || g.protectedFromRunner(p) || g.run?.flags.noSteal) return [leave]
   const d = g.abilitiesOf(p)
   const grip = g.mod('stealGrip', p)
-  const fee = g.mod('stealCost', p) + (d.stealFee?.(g, p) ?? 0)
+  const printed = d.stealFee?.(g, p) ?? 0
+  const fees = printed ? [p] : []
+  const fee = printed + g.mod('stealCost', p, undefined, fees)
   if (grip > g.runner.hand.length || g.money('runner') < fee || d.canSteal?.(g, p) === false)
     return [leave]
   const steal: Option = {
@@ -121,7 +123,7 @@ function stealOptions(g: Match, p: Piece): Option[] {
     label: 'Steal ' + title(p) + describeGrip(grip) + (d.stealLabel ?? '') + (fee ? ' · ' + fee + ' cr' : ''),
     exec: function* () {
       payGrip(g, grip)
-      yield* g.payStealFee(fee)
+      yield* g.payFee(fee, fees, 'steal')
       yield* g.agenda(p, 'runner')
     },
   }
@@ -145,6 +147,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[]) {
           if (bonus && r) r.flags.trashCredits -= bonus
           yield* g.fund('runner', cost - bonus, 'trash', p)
           yield* g.trash(p, true)
+          if (p.faceup) g.resources.publish(p, 'Access')
         },
       })
   }
@@ -157,6 +160,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[]) {
       if (!use) continue
       options.push({
         ...option,
+        [sourcePiece]: tool,
         [choiceValue]: JSON.stringify(['use', tool.uid, option[choiceValue]]),
         label: option.label + describeGrip(cost),
         exec: () => {
@@ -181,7 +185,7 @@ export function* accessDecision(g: Match, p: Piece): Flow {
   // Other access abilities and the ordinary trash are Runner instructions.
   if (chosen[choiceValue] === 'steal') return yield* chosen.exec()
   const from = p.zone
-  yield* g.controlled('runner', chosen.exec)
+  yield* g.controlled('runner', chosen.exec, chosen[sourcePiece] ?? p)
   if (from !== 'discard' && p.zone === 'discard') {
     g.flags.accessTrash = (g.flags.accessTrash || 0) + 1
     yield* g.emit('accessTrash', p)

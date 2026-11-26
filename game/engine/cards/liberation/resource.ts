@@ -119,7 +119,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   debbie_downtown_moreira: {
     install: function* (g, p) {
-      if (threat(g) >= 4) increase(p, 'credit', 2)
+      if (threat(g) >= 4) g.store(p, 2)
     },
     when: { played: (g, p, t) => t?.card.type === 'event' && g.subtype(t, 'run') },
     on: { played: startCredit },
@@ -164,7 +164,7 @@ export const resourceCards: Record<string, Definition> = {
       )
       if (q) {
         yield* g.uninstall(q, 'hand')
-        increase(p, 'credit', 2)
+        g.store(p, 2)
       }
     }),
   },

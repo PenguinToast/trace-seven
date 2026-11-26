@@ -46,14 +46,14 @@ export const click =
 export const take = (n: number, empty = false): Effect =>
   function* (g, p) {
     const amount = Math.min(n, p.counters.credit || 0)
-    add(p, 'credit', -amount)
+    g.store(p, -amount)
     yield* gain(amount)(g, p)
     if (empty && !p.counters.credit) yield* g.trash(p)
   }
 
 export const load = (n: number): Effect =>
   function* (g, p) {
-    add(p, 'credit', n)
+    g.store(p, n)
   }
 
 export const trashPair: Effect = function* (g, p) {
@@ -80,7 +80,7 @@ export const runEvent = (ids?: string[], bonus = 0): Effect =>
       sites.map((s) => ({ value: s.id, label: s.label })),
       p,
     )
-    if (bonus) p.counters.credit = bonus
+    if (bonus) g.store(p, bonus)
     const flags = Object.fromEntries(sites.map((s) => ['eligible:' + s.id, 1]))
     yield* g.makeRun(sites[i].id, p, { flags })
   }

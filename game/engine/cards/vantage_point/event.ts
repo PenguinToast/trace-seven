@@ -76,7 +76,7 @@ export const eventCards: Record<string, Definition> = {
     creditFor: () => true,
     play: function* (g, p) {
       g.flags.freezePool = 1
-      p.counters.credit = 4
+      g.store(p, 4)
       yield* run(g, p, main)
       g.flags.freezePool = 0
     },

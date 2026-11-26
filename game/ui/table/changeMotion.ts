@@ -1,0 +1,85 @@
+import type { Face } from '../../types.ts'
+import { faceArt } from './presentation.ts'
+import type { BoardChange } from './boardChanges.ts'
+import type { ChangeRow } from './changeSummary.ts'
+
+const local = {
+  hand: '.seatHand, [title="Hand"]',
+  deck: '.zones > :nth-child(2)',
+  discard: '[data-discard]',
+  other: 'small button',
+  score: '.track',
+  clicks: '.clicks',
+  stats: ':scope > small, .seatPenalty',
+}
+const central = { hand: 'hq', deck: 'rd', discard: 'archives' }
+
+// A single resolution can change a card, its host, a pile and both
+// balances. Pulse each visible surface once, without moving hit targets.
+export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: Map<Element, Animation>) {
+  if (document.documentElement.classList.contains('still')) return
+  const mat = document.querySelector('.table')
+  if (!mat) return
+  const elements = new Map<Element, string>()
+  const add = (root: Element | null, selector: string, color = '#91e2ff') => {
+    for (const el of root?.querySelectorAll(selector) ?? []) elements.set(el, color)
+  }
+  const seat = { runner: mat.querySelector('.pilot.runner'), corp: mat.querySelector('.pilot.corp') }
+  for (const { side, target, server, uid } of targets) {
+    if (target === 'card' && uid) add(mat, '[data-uid="' + CSS.escape(uid) + '"]')
+    else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
+    else if (target === 'turn' || target === 'run') add(mat, '.divider > small')
+    else if (target === 'mission') add(mat, '.objectiveTrack')
+    else if (target !== 'card' && target !== 'server') {
+      add(seat[side], local[target])
+      if (side === 'corp' && (target === 'hand' || target === 'deck' || target === 'discard'))
+        add(mat, '[data-central="' + central[target] + '"] .sitename small')
+    }
+  }
+  for (const { side, deltas } of rows) {
+    for (const d of deltas) {
+      if (d.kind === 'tags') add(seat[side], local.stats, d.amount > 0 ? '#ff9991' : '#72f3cc')
+      else if (d.kind !== 'storedCredits') add(seat[side], '.money', d.amount > 0 ? '#72f3cc' : '#ffc081')
+    }
+  }
+  for (const [el, color] of elements) {
+    if (el.matches(':focus-visible')) continue
+    active.get(el)?.cancel()
+    const frames: Keyframe[] = el.matches('[data-uid], .objectiveTrack')
+      ? [{ outline: '2px solid ' + color, outlineOffset: '-2px' }, { outline: '2px solid transparent', outlineOffset: '-2px' }]
+      : [{ color: 'white', textShadow: '0 0 7px ' + color, backgroundColor: color + '40' }, {}]
+    const pulse = el.animate(frames, { duration: 840, easing: 'ease-out' })
+    active.set(el, pulse)
+    pulse.onfinish = pulse.oncancel = () => {
+      if (active.get(el) === pulse) active.delete(el)
+    }
+  }
+}
+
+// An installed card can leave play for a hidden zone. Collapse it where
+// it was, using only its previous face and no assumed destination.
+export function animateDepartures(faces: Face[], positions: Map<string, DOMRect>, moves: Animation[]) {
+  const arena = document.querySelector('.arena')!
+  const bounds = arena.getBoundingClientRect()
+  for (const face of faces.slice(0, 6)) {
+    const box = positions.get(face.uid)
+    if (!box?.width) continue
+    const x = box.left + box.width / 2, y = box.top + box.height / 2
+    if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) continue
+    const art = faceArt(face)
+    const tile = art ? document.createElement('img') : document.createElement('span')
+    if (art) tile.setAttribute('src', art)
+    tile.className = 'flyingCard departingCard'
+    tile.setAttribute('aria-hidden', 'true')
+    tile.style.width = Math.min(box.width, box.height) + 'px'
+    tile.style.height = Math.max(box.width, box.height) + 'px'
+    tile.style.left = x + 'px'
+    tile.style.top = y + 'px'
+    tile.style.rotate = box.width > box.height ? '90deg' : '0deg'
+    arena.parentElement!.append(tile)
+    const fade = tile.animate([{ opacity: .88, scale: 1 }, { opacity: 0, scale: .45 }],
+      { duration: 340, easing: 'ease-in', fill: 'forwards' })
+    fade.onfinish = fade.oncancel = () => tile.remove()
+    moves.push(fade)
+  }
+}
