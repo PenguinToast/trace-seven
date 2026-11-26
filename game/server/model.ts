@@ -36,6 +36,9 @@ export type Match = Omit<Brief, 'side' | 'rematch' | 'share' | 'shared'> & {
 }
 export type Head = { rev: number; parent: number; side?: Side; frame: Frame }
 
+export function seatOwners(rooms: Room[]) {
+  return rooms.flatMap(room => Object.values(room.seats).map(s => s.owner))
+}
 export function seat(m: Match | Room, o: string) {
   return sides.find((s) => m.seats[s]?.owner === o)
 }
@@ -93,7 +96,7 @@ export function seatView(frame: Frame, s: Side): View {
 }
 // Journal practice can send choices from the whole campaign. Only earlier
 // decisions belong to this match, and only declared choices may be stored.
-export function priorChoices(chapter: number, submitted?: Flags): Flags {
+export function priorChoices(chapter: number, submitted?: Record<string, unknown>): Flags {
   const flags: Flags = {}
   for (let n = 1; n < chapter; n++) {
     const choice = getChapter(n, flags).choice

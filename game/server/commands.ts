@@ -1,0 +1,187 @@
+import { movePrefix } from '../protocol.ts'
+import type { MovePlan, Side } from '../types.ts'
+import type { Limits } from './limits.ts'
+import type { MatchStore } from './matchStore.ts'
+import { roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
+import { changeRoom, openRoom, voteRematch } from './rooms.ts'
+import { soloRematch, startSolo } from './solo.ts'
+import { check, identifier, isRecord, plain, type Fields } from './validation.ts'
+
+// Resolve the transaction type and per-owner budgets before touching storage.
+// The dispatch below must handle every operation in this allowlist.
+const read = { access: 'read', cost: 1, lobby: false } as const
+const write = { access: 'write', cost: 1, lobby: false } as const
+const lobby = { ...write, lobby: true }
+const operations = {
+  solo: { ...write, cost: 20 },
+  room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
+  watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
+  chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
+  rematch: { ...lobby, cost: 20 },
+}
+type Operation = keyof typeof operations
+
+export function commandPolicy(value: unknown) {
+  check(typeof value === 'string' && Object.hasOwn(operations, value), 'Unknown request')
+  const op = value as Operation
+  return { op, ...operations[op] }
+}
+
+// Prefixes prevent an older peer ignoring a selection and executing an
+// ordinary move. Only the engine can check the plan against the live board.
+function parseMove(side: Side, p: Fields) {
+  check(plain(p.key, 128))
+  check(p.trashIce === undefined, 'Refresh the game to use the updated install controls.')
+  const { trashInstalled, breakPlan, discards } = p
+  const plan: MovePlan = {}
+  if (trashInstalled !== undefined) {
+    check(
+      side === 'corp' && p.key !== 'undo' && p.key !== 'free-play' &&
+        Array.isArray(trashInstalled) && trashInstalled.every(uid => typeof uid === 'string'),
+      'Invalid selection of installed cards',
+    )
+    plan.trashInstalled = trashInstalled
+  }
+  const selective = p.key.startsWith(movePrefix.break)
+  const discard = p.key.startsWith(movePrefix.discard)
+  const prefix = selective ? movePrefix.break : discard ? movePrefix.discard : ''
+  const key = p.key.slice(prefix.length)
+  if (discard || discards !== undefined) {
+    check(
+      discard && /^\d+\.\d+$/.test(key) && trashInstalled === undefined &&
+        Array.isArray(discards) && discards.every(identifier),
+      'Invalid discard selection',
+    )
+    plan.discards = discards
+  }
+  if (selective || breakPlan !== undefined) {
+    check(
+      selective && side === 'runner' && key !== 'undo' && key !== 'free-play' &&
+        isRecord(breakPlan) && identifier(breakPlan.ice) &&
+        Array.isArray(breakPlan.subs) && breakPlan.subs.every(Number.isSafeInteger),
+      'Invalid selection of subroutines',
+    )
+    plan.breakPlan = { ice: breakPlan.ice, subs: breakPlan.subs }
+  }
+  return { key, plan }
+}
+
+async function decide(
+  { store, quota }: CommandContext, m: Match, side: Side, op: 'move' | 'rewind' | 'answer', p: Fields,
+) {
+  const retry = m.puzzle && (op === 'rewind' || (op === 'move' && p.key === 'undo'))
+  check(
+    (!m.winner || retry) && p.revision === m.revision && p.branch === m.branch,
+    'The board changed. Select the action again.',
+  )
+  if (m.winner) await quota.reopen(m.seats[side].owner)
+  if (op === 'rewind' || (op === 'move' && p.key !== 'concede')) quota.revision(m.revision)
+  switch (op) {
+    case 'move': {
+      const { key, plan } = parseMove(side, p)
+      if (key === 'free-play' && m.lesson && !m.room) {
+        m.unguided = true
+        await store.save(m)
+      } else await store.move(m, side, key, plan)
+      break
+    }
+    case 'rewind':
+      check(typeof p.to === 'number')
+      await store.requestRewind(m, side, p.to)
+      break
+    case 'answer':
+      check(typeof p.proposal === 'string', 'That request is no longer pending')
+      check(typeof p.agree === 'boolean')
+      await store.answerRewind(m, side, p.proposal, p.agree)
+  }
+  return { match: m, value: m.revision }
+}
+
+type Reply = { value?: unknown; rooms?: boolean; match?: Match }
+type CommandContext = {
+  store: MatchStore
+  quota: Limits
+  schedule: (m: Match, head: Head) => void
+  present: (owners: string[]) => Promise<Set<string>>
+}
+
+// Called inside the authorized socket's transaction. Only a seated player
+// may see a started room or issue a command against a match.
+export async function handleCommand(
+  context: CommandContext, op: Operation, p: Fields, owner: string, user?: string | null,
+): Promise<Reply> {
+  const { store, quota } = context
+  check(p.name === undefined || plain(p.name, 24))
+  const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
+
+  switch (op) {
+    case 'solo':
+      return startSolo(store, quota, player, p)
+    case 'room':
+      return openRoom(store, quota, player, p)
+    case 'inspect':
+    case 'join':
+    case 'leave':
+    case 'deck':
+    case 'ready':
+    case 'switch': {
+      check(identifier(p.room))
+      const room = await store.get('rooms', p.room)
+      check(!room.match || seat(room, owner), 'Table unavailable')
+      if (op === 'inspect') {
+        const online = await context.present(seatOwners([room]))
+        return { value: roomInfo(room, owner, who => online.has(who)) }
+      }
+      return changeRoom(store, quota, room, player, op, p)
+    }
+  }
+
+  check(identifier(p.match))
+  const m = await store.get('matches', p.match)
+  const side = seat(m, owner)
+  check(side, 'Table unavailable')
+  switch (op) {
+    case 'watch': {
+      store.botErrors.delete(m.id)
+      const head = await store.displayHead(m)
+      context.schedule(m, head)
+      return { value: snapshot(m, side, head, store.botErrors.get(m.id)) }
+    }
+    case 'log': {
+      const { revision } = p
+      check(p.branch === m.branch, 'The match was rewound. Reopen the log.')
+      check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 && revision <= m.revision)
+      return { value: await store.matchLog(m, side, revision) }
+    }
+    case 'history':
+      return { value: await store.history(m, side) }
+    case 'chat': {
+      check(m.room && !m.winner, 'Table chat is available during multiplayer games')
+      check(typeof p.text === 'string')
+      const text = p.text.trim()
+      check(text.length && plain(text, 500, true), 'Enter a message of 1 to 500 characters')
+      const chat = (m.chat ??= [])
+      const n = 1 + (chat.at(-1)?.n ?? 0)
+      chat.push({ side, text, n })
+      if (chat.length > 64) chat.shift()
+      await store.save(m)
+      return { match: m, value: n }
+    }
+    case 'move':
+    case 'rewind':
+    case 'answer':
+      return decide(context, m, side, op, p)
+    case 'replay':
+      check(p.perspective === 'omni' || p.perspective === 'corp' || p.perspective === 'runner')
+      return { value: await store.replay(m, side, p.perspective) }
+    case 'share':
+      check(m.winner, 'Complete the match first')
+      if (!m.shares.includes(side)) m.shares.push(side)
+      await store.save(m)
+      return { match: m }
+    case 'rematch':
+      check(m.winner, 'Complete the match first')
+      check(!m.puzzle, 'Restart this puzzle on its current board.')
+      return m.room ? voteRematch(store, quota, m, side) : soloRematch(store, quota, owner, m)
+  }
+}

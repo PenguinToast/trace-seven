@@ -1,76 +1,28 @@
 import type { Client } from 'pg'
 import { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
-import { cards } from '../catalog.ts'
-import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
-import { newEvents } from '../logEvents.ts'
-import { sides, type Brief, type HistoryPoint } from '../protocol.ts'
+import type { Brief } from '../protocol.ts'
 import { lessons } from '../story/lessons.ts'
-import type { MovePlan, Side, Frame, View } from '../types.ts'
+import type { MovePlan, Side } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  id, seat, brief, lessonStep, scopedPoint, seatView, sharedReplay,
+  id, seat, brief, lessonStep,
   type Match, type Room, type Seat, type Head,
 } from './model.ts'
-import { deal, decode, encode, moveFrom, restoreGame, type Move, type Step } from './recording.ts'
+import { deal, decode, encode, restoreGame, type Move, type Step } from './recording.ts'
+import { actionLabel, historyPoint, matchHistory } from './history.ts'
 import { check, Invalid } from './validation.ts'
 
-type Decision = Omit<Step, 'frame'> & { turn: number; phase: string; label: string | null }
-type EventLog = {
-  branch: number
-  head: number
-  last?: Pick<View, 'log' | 'logCount'>
-  entries: string[]
-  firstEvent: Map<number, string>
-}
-
-function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards }: MovePlan = {}) {
-  const a = v.actions.find((a) => a.key === key)
-  if (discards) {
-    const hand = v[v.side].hand
-    const names = discards.map(uid => cards[hand.find(f => f.uid === uid)!.id!].title)
-    return (a?.kind === 'end-turn' ? 'End turn · ' : '') + 'Discard ' + names.join(', ')
-  }
-  if (a?.breakQuote && breakPlan) {
-    const ice = v.servers.flatMap((s) => s.ice).find((f) => f.uid === breakPlan.ice)
-    const target = ice?.title ?? cards[ice?.id ?? '']?.title ?? 'ice'
-    const source = a.card !== breakPlan.ice && a.id ? cards[a.id].title + ' → ' : ''
-    const numbers = breakPlan.subs.map((i) => '#' + (i + 1)).join(', ')
-    const { credits, clicks } = breakCost(a.breakQuote, breakPlan.subs.length)
-    const cost = a.breakQuote.otherCost ?? (clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + ' cr')
-    return `${source}${target} · Break ${numbers} · ${cost}`
-  }
-  if (a?.subIndex !== undefined) return `${v.prompt} · #${a.subIndex + 1} ${a.label}`
-  if (a?.serverInstall && trashInstalled) {
-    const { server, zone } = a.serverInstall
-    const site = v.servers.find((s) => s.id === server)!
-    const incoming = cards[a.id ?? v.focus?.id ?? '']?.title ?? 'card'
-    const removed = site[zone].flatMap((f, i) =>
-      trashInstalled.includes(f.uid) ? [`#${i + 1} ${f.title ?? cards[f.id ?? '']?.title ?? 'card'}`] : [],
-    )
-    const plan = removed.length ? 'Trash ' + removed.join(', ') : zone === 'ice' ? 'Keep all ice' : 'Keep all root cards'
-    return `Install ${incoming} → ${site.label} · ${plan}`
-  }
-  if (a) return v.prompt ? v.prompt + ' · ' + a.label : a.label
-  if (key === 'windows') return 'Change priority stops'
-  if (key === 'funding') return 'Change credit sources'
-  if (key === 'hold') return 'Change next priority stop'
-  if (parseStop(key)) return 'Change window preference'
-  return 'Decision'
-}
-// Each history row describes the decision we would undo. The target is
-// its parent, never its own revision. Older saves have no decision index.
-function historyPoint(d: Decision, before?: Frame): HistoryPoint {
-  const { parent: rev, side, turn, phase, label } = d
-  if (label !== null) return { rev, side, turn, phase, label }
-  const v = seatView(before!, side)
-  return { rev, side, turn: v.turn, phase: v.phase, label: actionLabel(v, moveFrom(d.key).key) }
-}
+export type MatchStore = ReturnType<typeof matchStore>
+export type MatchOptions = Partial<Pick<Match,
+  'room' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle'
+>>
 
 // Each process serializes work on its own connection. Row locks serialize
 // other processes only when they operate on the same match or waiting room.
 export function matchStore(db: Client, rulesRelease = releaseNumber) {
+  const { frames, timeline, matchLog, history, replay } = matchHistory(db)
   const live = new Map<string, { head: number; branch: number; game: Game }>()
   const botErrors = new Map<string, string>()
   let writing = false
@@ -176,69 +128,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       throw error
     }
   }
-  async function frames(m: Match, revisions: number[]) {
-    if (!revisions.length) return new Map<number, Step>()
-    const { rows } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=ANY($2::int[])', [
-      m.id,
-      revisions,
-    ])
-    return new Map(rows.map((step) => [step.rev, step]))
-  }
-  async function timeline(m: Match) {
-    const { rows: all } = await db.query<Decision>(
-      `SELECT rev,parent,side,key,turn,phase,label FROM steps
-       LEFT JOIN decisions USING(id,rev) WHERE id=$1 AND rev<=$2 ORDER BY rev DESC`,
-      [m.id, m.head],
-    )
-    let n = m.head
-    return all
-      .filter((s) => {
-        if (s.rev !== n) return false
-        n = s.parent
-        return true
-      })
-      .reverse()
-  }
-  // Read only the requested seat's events along the live branch. The view may
-  // be a few revisions behind the server while the AI is taking a turn.
-  const logs = new Map<string, EventLog>()
-  async function eventLog(m: Match, side: Side, revision: number, path?: Decision[]) {
-    const key = m.id + '/' + side
-    let cached = logs.get(key)
-    if (cached?.branch !== m.branch || cached.head > revision)
-      cached = { branch: m.branch, head: -1, entries: [], firstEvent: new Map() }
-    logs.delete(key)
-    const through = Math.min(revision, m.head)
-    if (cached.head < through) {
-      const after = cached.head
-      const revisions = (path ?? (await timeline(m)))
-        .filter((d) => after < d.rev && d.rev <= through)
-        .map((d) => d.rev)
-      // Bound decompression memory independently of match length. Subsequent
-      // reads extend the log without inflating any frames already visited.
-      for (let i = 0; i < revisions.length; i += 128) {
-        const batch = revisions.slice(i, i + 128)
-        const rows = await frames(m, batch)
-        for (const rev of batch) {
-          const { log, logCount } = seatView(decode(rows.get(rev)!).frame, side)
-          const current = { log, logCount }
-          const added = newEvents(cached.last, current)
-          for (const entry of added) cached.entries.push(entry)
-          // Don't attribute the next turn's mandatory draw to the preceding decision.
-          if (added.length && !/^Turn \d+ · /i.test(added[0])) cached.firstEvent.set(rev, added[0])
-          cached.last = current
-          cached.head = rev
-        }
-      }
-    }
-    logs.set(key, cached)
-    if (logs.size > 64) logs.delete(logs.keys().next().value!)
-    return cached
-  }
-  async function matchLog(m: Match, side: Side, revision: number) {
-    return (await eventLog(m, side, revision)).entries
-  }
-
   function release(key: string) {
     live.delete(key)
   }
@@ -316,16 +205,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     return game
   }
 
-  async function create(
-    seats: Record<Side, Seat>,
-    title: string,
-    extras: Partial<
-      Pick<
-        Match,
-        'room' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle'
-      >
-    >,
-  ) {
+  async function create(seats: Record<Side, Seat>, title: string, extras: MatchOptions) {
     const m: Match = {
       id: id(),
       title,
@@ -413,25 +293,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     }
   }
 
-  async function history(m: Match, s: Side) {
-    check(!m.winner || m.puzzle, 'The match is over')
-    const fullPath = await timeline(m)
-    const { firstEvent } = await eventLog(m, s, m.head, fullPath)
-    const path = fullPath.slice(1)
-    const history: HistoryPoint[] = []
-    for (let i = 0; i < path.length; i += 128) {
-      const batch = path.slice(i, i + 128)
-      const legacy = await frames(m, batch.filter((d) => d.label === null).map((d) => d.parent))
-      for (const d of batch) {
-        const prev = legacy.get(d.parent)
-        const point = scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
-        // Mask the opponent's decision first, then attach only what *this* seat saw.
-        if (d.side !== s) point.event = firstEvent.get(d.rev)
-        history.push(point)
-      }
-    }
-    return { history }
-  }
   async function requestRewind(m: Match, s: Side, to: number) {
     check(!m.rewind, 'Resolve the pending rewind first')
     check(Number.isSafeInteger(to) && to >= 0)
@@ -469,49 +330,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       await save(m)
     }
   }
-  async function replay(m: Match, s: Side, perspective: Side | 'omni') {
-    check(m.winner, 'Complete the match first')
-    check(
-      perspective === s || (sharedReplay(m) && ['omni', ...sides].includes(perspective)),
-      'Both seats must share first',
-    )
-    const path = await timeline(m)
-    const views: View[] = []
-    const decisions: string[] = []
-    const result = { version: m.version, perspective, branch: m.branch, views, decisions }
-    function describe({ side, key, label }: Decision) {
-      const previous = views.at(-1)
-      if (!previous) return 'Opening deal'
-      // Only the acting seat may see its private menu. Never reconstruct
-      // the opponent's input from a privileged frame for a limited tape.
-      if (side !== perspective && perspective !== 'omni') return side + ' decision'
-      const { key: original, input } = moveFrom(key)
-      const action = previous.actions.find((a) => a.key === original)
-      if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards || action?.subIndex !== undefined))
-        return side + ' · ' + label
-      return side + ' · ' + (action?.label ?? original)
-    }
-    // Limit the requested perspective only. Private menu size must not
-    // affect the other player's export. Reserve room for the RPC envelope.
-    let bytes = 1024 + Buffer.byteLength(JSON.stringify(result))
-    for (let i = 0; i < path.length; i += 64) {
-      const batch = path.slice(i, i + 64)
-      const tape = await frames(m, batch.map((d) => d.rev))
-      for (const d of batch) {
-        const { frame } = decode(tape.get(d.rev)!)
-        const v = perspective === 'omni' ? frame.omni : seatView(frame, perspective)
-        check(v, 'This recording lacks that perspective')
-        if (perspective === 'omni') v.side = s
-        const decision = describe(d)
-        bytes += Buffer.byteLength(JSON.stringify(v)) + Buffer.byteLength(JSON.stringify(decision)) + 2
-        check(bytes <= 32 * 1024 * 1024, 'Replay exceeds 32 MiB. Open the final board or match log instead.')
-        views.push(v)
-        decisions.push(decision)
-      }
-    }
-    return result
-  }
-
   return {
     get, save, saveRoom, deleteRoom, lobbyGames, puzzleAttempt, listRooms,
     head, displayHead, read, write, create, move, release,
