@@ -9,8 +9,8 @@ const notes: ReleaseNotes = {
   title: 'Follow each play on the board',
   changes: [
     'Both players can see which card or action changed their credits or tags. Costs, payouts and refunds appear separately, even when the balance stays the same.',
-    'Select the changes below either player to see recent effects and inspect named cards. Costs paid from a card show which card supplied the credits.',
-    'Cards, piles and stats light up as they change. Reduce motion keeps the explanations on screen with no added waits.',
+    'Each player’s readout shows one decision at a time, then clears. Select Recent changes to review earlier plays, see which card supplied credits or inspect a named card.',
+    'Cards, piles and stats light up as they change. Reduce motion shows the same effects without animation.',
   ],
 }
 

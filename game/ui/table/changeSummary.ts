@@ -3,7 +3,12 @@ import { sides } from '../../protocol.ts'
 import { boardChanges } from './boardChanges.ts'
 
 export type ChangeRow = { side: Side; label: string; deltas: ResourceChange[] }
-export type ChangeStep = { step: number; turn: number; rows: ChangeRow[] }
+export type ChangeStep = {
+  step: number
+  turn: number
+  rows: ChangeRow[]
+  mode: 'live' | 'replay' | 'history'
+}
 
 // Consecutive payments can share a line, but never net gains against
 // losses, or card balances against the pool. Keep the engine's order.
@@ -68,18 +73,14 @@ export function describeChange(row: ChangeRow) {
   return [row.label, ...row.deltas.map(d => signedResource(d))].join(' · ')
 }
 
-// A draw or a run step shouldn't immediately bury the most recent
-// payment. Prefer tags in a burst, then payments, then visible outcomes.
+// Both lines must describe one decision. An earlier payment beside a
+// later draw looks like the cost of drawing the card.
 export function seatSummary(history: ChangeStep[], side: Side) {
-  const recent = history.flatMap(({ step, rows }) =>
-    rows.flatMap((row, index) => row.side === side ? [{ step, index, row }] : []))
-  if (!recent.length) return { visible: [], extra: 0 }
-  const latest = recent.filter(r => r.step === recent[0].step)
-  const named = latest.filter(r => r.row.label !== 'Balance change')
-  const primary = named.find(r => r.row.deltas.some(d => d.kind === 'tags')) ?? named[0] ?? latest[0]
-  const rest = recent.filter(r => r !== primary)
-  const second = rest.find(r => r.row.label !== 'Balance change' && r.row.deltas.length && (!primary.row.deltas.length || r.step === primary.step))
-    ?? rest[0]
-  const visible = second ? [primary, second] : [primary]
-  return { visible, extra: latest.filter(r => !visible.includes(r)).length }
+  const batch = history.find(b => b.rows.some(r => r.side === side))
+  const rows = batch?.rows.filter(r => r.side === side) ?? []
+  const named = rows.filter(r => r.label !== 'Balance change')
+  const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named[0] ?? rows[0]
+  const second = named.find(r => r !== primary && r.deltas.length) ?? rows.find(r => r !== primary)
+  const visible = second ? [primary, second] : primary ? [primary] : []
+  return { batch, rows, visible, extra: rows.length - visible.length }
 }
