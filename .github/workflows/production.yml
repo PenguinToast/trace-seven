@@ -71,20 +71,30 @@ jobs:
           docker exec game-db createuser -U postgres game
           docker exec game-db createdb -U postgres -O game game
           docker run --rm --network game-tests \
-            -e TEST_DATABASE_URL=postgresql://game@game-db/game netrunner-integration:ci
+            -e TEST_DATABASE_URL=postgresql://game@game-db/game -e TEST_BUN=/usr/local/bin/bun \
+            netrunner-integration:ci node --experimental-strip-types --test 'tests/server/*.test.ts'
+          # Also exercise modules that the Node test client imports in-process.
+          docker run --rm --network game-tests \
+            -e TEST_DATABASE_URL=postgresql://game@game-db/game \
+            netrunner-integration:ci bun test --no-env-file --no-install --isolate \
+            ./tests/server/{accessIdentity,files,concurrentMatches,clusterEvents,initialize}.test.ts
           docker exec game-db createuser -U postgres player
           docker run --rm --network game-tests \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci node --experimental-strip-types server/initDatabase.ts
           trap 'docker rm -fv game-smoke-a game-smoke-b game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
           for name in game-smoke-a game-smoke-b; do
-            docker run -d --name "$name" --network game-tests \
+            docker run -d --name "$name" --network game-tests --read-only --cap-drop=ALL \
               -e DATABASE_URL=postgresql://player@game-db/game \
               -e PUBLIC_ORIGIN=https://netrunner.home.penguintoast.net \
               -e GAME_MULTI_ACTIVE=1 \
-              netrunner-integration:ci node --experimental-strip-types server.ts >/dev/null
+              netrunner-integration:ci >/dev/null
           done
           for name in game-smoke-a game-smoke-b; do
+            test "$(docker inspect --format '{{index .Config.Cmd 0}}' "$name")" = bun
+            docker exec "$name" bun --no-env-file --no-install -e '
+              if (import.meta.resolve("ws") !== "ws") throw Error("Expected native Bun WebSockets");
+            '
             docker exec "$name" node -e '
             (async () => {
               const headers = {host: "netrunner.home.penguintoast.net", "x-real-ip": "127.0.0.1", "x-forwarded-proto": "https"};

@@ -23,6 +23,44 @@ async function starterTable(corp: Peer, runner: Peer) {
   return match
 }
 
+test('A pending private discard survives a Node to Bun rollout and rollback to Node', {
+  skip: !process.env.TEST_BUN,
+}, async t => {
+  const runtimes = { node: '', bun: process.env.TEST_BUN! }
+  const { peer, restart } = await localServer(t, { TEST_BUN: runtimes.node })
+  let corp = await peer('a'), runner = await peer('b')
+  const { watch, move, stamp } = session(await starterTable(corp, runner))
+  async function handoff(runtime: keyof typeof runtimes) {
+    const before = [await watch(corp), await watch(runner)]
+    await restart(runtimes[runtime])
+    corp = await peer('a')
+    runner = await peer('b')
+    assert.deepEqual([await watch(corp), await watch(runner)], before)
+  }
+
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  for (const kind of ['draw', 'credit', 'credit']) await move(corp, kind)
+  const pending = await watch(corp)
+  const discard = pending.view.actions.find(a => a.discardCount === 2)!
+  const picks = pending.view.corp.hand.slice(0, 2)
+
+  await handoff('bun')
+  // Submit the key and private choices from the still-open Node board.
+  await corp.send('move', {
+    ...stamp(pending), key: 'discard/' + discard.key, discards: picks.map(p => p.uid),
+  })
+  const next = await watch(runner)
+  assert.equal(next.view.corp.discard.length, 2)
+  assert.ok(next.view.corp.discard.every(p => !p.id))
+
+  await handoff('node')
+  // A fresh move forces Node to reconstruct the Bun decision from storage.
+  await move(runner, 'draw')
+  assert.equal((await watch(runner)).view.runner.hand.length, next.view.runner.hand.length + 1)
+  assert.deepEqual((await watch(corp)).view.corp.discard.map(p => p.id).sort(), picks.map(p => p.id).sort())
+})
+
 test('central access reveals a title without a trackable handle or its draw position', () => {
   for (const server of ['hq', 'rd']) {
     const g = new Game('central access', decks['starter-corp'], decks['starter-runner'])

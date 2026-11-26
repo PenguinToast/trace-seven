@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Bun game server
+
+On macOS arm64, all 990 tests passed with Node 22.23.0 driving Bun 1.4.4 servers against PostgreSQL. All 56 server tests also passed with release numbering enabled. Bun ran 852 AI, engine and ruling tests and 16 in-process server tests with file isolation. TypeScript, 462 voice checks and the production build passed. The rules fingerprint remains `2-24184697fe659b2e`.
+
+The [restart test](tests/server/recording.test.ts) compares both seats across Node → Bun → Node. Bun accepts the pending two-card discard from the Node board. The Runner cannot see the discarded titles. Node then resumes play from the stored decision. Browser checks covered guest play, account claim and sign-in, campaign, puzzles, skirmish and replay. The local launcher served the built assets and kept an idle WebSocket open through two heartbeats.
+
+The [release workflow](../.github/workflows/production.yml) checks the packaged Linux runtime, native WebSockets and two read-only replicas using a restricted database login before publishing. No local Linux Docker daemon was available. These checks and the live k3s rollout remain unverified. See the [WebSocket limits](SECURITY.md#server-runtime) and [rollback procedure](README.md#switching-runtimes).
+
 ## Following a play
 
 Node 22.22.2 passed 989 tests with PostgreSQL, TypeScript, the 462 campaign clip checks and the production build. The rules fingerprint is `2-24184697fe659b2e`. The restarted local server passed its health check and served the built page, script, stylesheet and manifest byte for byte. Replay schema 2 and the database schema are unchanged. Saves still verify the balances and legal choices. Display-only changes are excluded from that comparison. A restart regression resumes a recording without resource metadata and checks that a rewind vote cannot present the same payment as a second move.

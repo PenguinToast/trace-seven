@@ -7,4 +7,4 @@ fi
 if [ ! -s public/index.html ] || [ ! -s public/game.js ] || [ ! -s public/game.css ]; then
   npm run build
 fi
-exec ./postgres run node --experimental-strip-types server.ts
+exec ./with-bun ./postgres run bun --no-env-file --no-install server.ts
