@@ -1,3 +1,5 @@
+import { difficulty } from '../protocol.ts'
+import type { Side } from '../types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { useState } from 'react'
 import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
@@ -178,3 +180,29 @@ export function SparringSeat({
     </article>
   )
 }
+
+export function Level({
+  value,
+  change,
+  caption = 'Opponent skill',
+}: {
+  value: number
+  change: (n: number) => void
+  caption?: string
+}) {
+  return (
+    <label>
+      {caption}
+      <select value={value} onChange={(e) => change(+e.target.value)}>
+        {difficulty.map((t, i) => (
+          <option key={i} value={i}>
+            {t} · {['Easy', 'Medium', 'Hard'][i]}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+export const filterDecks = (lists: Library, side: Side, test: (d: Deck) => boolean = () => true) =>
+  Object.fromEntries(Object.entries(lists).filter(([, d]) => d.side === side && test(d)))

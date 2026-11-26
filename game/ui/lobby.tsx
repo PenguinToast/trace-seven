@@ -5,7 +5,7 @@ import { sides, rival, type RoomInfo } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { formats, validate, fixedList } from '../catalog.ts'
 import { Icon, Modal } from './shared.tsx'
-import { Selector, type Library } from './decks.tsx'
+import { Selector, type Library } from './deckPicker.tsx'
 import { sparring } from '../lists.ts'
 import { FormatRules } from './formatRules.tsx'
 

@@ -1,0 +1,75 @@
+import { cards, formats } from '../../catalog.ts'
+import { chapterCount } from '../../story/index.ts'
+import { isRecord, plain, type Fields } from '../validation.ts'
+import { AccountError, maxSaveBytes, saveTooLarge, tokenOK } from './input.ts'
+
+const only = (x: Fields, fields: string[]) => Object.keys(x).every((k) => fields.includes(k))
+
+// A draft can be incomplete. The match server separately validates playable decks.
+function validDraft(deck: unknown) {
+  return (
+    isRecord(deck) &&
+    only(deck, ['name', 'plan', 'identity', 'side', 'format', 'cards']) &&
+    plain(deck.name, 256) &&
+    (deck.plan === undefined || plain(deck.plan, 8192, true)) &&
+    typeof deck.format === 'string' &&
+    Object.hasOwn(formats, deck.format) &&
+    (deck.side === 'corp' || deck.side === 'runner') &&
+    typeof deck.identity === 'string' &&
+    cards[deck.identity]?.type === 'identity' &&
+    cards[deck.identity].side === deck.side &&
+    isRecord(deck.cards) &&
+    Object.entries(deck.cards).every(([id, n]) =>
+      Object.hasOwn(cards, id) && typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 99,
+    )
+  )
+}
+
+function validFlags(flags: unknown) {
+  return (
+    isRecord(flags) &&
+    Object.keys(flags).length <= 128 &&
+    Object.entries(flags).every(([key, value]) =>
+      /^[\w-]{1,64}$/.test(key) && !Object.hasOwn(Object.prototype, key) && plain(value, 1024),
+    )
+  )
+}
+
+function validCampaign(c: unknown) {
+  return (
+    isRecord(c) &&
+    only(c, ['edition', 'id', 'number', 'line', 'phase', 'flags', 'outcomes']) &&
+    plain(c.id, 128) &&
+    (c.edition === undefined || plain(c.edition, 128)) &&
+    typeof c.number === 'number' &&
+    Number.isInteger(c.number) &&
+    c.number >= 1 &&
+    c.number <= chapterCount &&
+    typeof c.line === 'number' &&
+    Number.isSafeInteger(c.line) &&
+    c.line >= 0 &&
+    typeof c.phase === 'string' &&
+    ['opening', 'brief', 'closing', 'choice', 'response', 'end'].includes(c.phase) &&
+    validFlags(c.flags) &&
+    (c.outcomes === undefined || validFlags(c.outcomes))
+  )
+}
+
+// Serialize only client-owned fields safe to render on a second device.
+export function serializeProfile(data: unknown) {
+  if (!isRecord(data)) throw new AccountError(400, 'Missing save data.')
+  const { custom, campaign } = data
+  if (custom !== undefined) {
+    if (!isRecord(custom) || Object.keys(custom).length > 500)
+      throw new AccountError(400, 'Invalid deck library.')
+    for (const [id, deck] of Object.entries(custom)) {
+      if (!tokenOK(id) || !validDraft(deck))
+        throw new AccountError(400, 'A saved deck has invalid cards or format.')
+    }
+  }
+  if (campaign !== undefined && !validCampaign(campaign))
+    throw new AccountError(400, 'Invalid campaign progress.')
+  const json = JSON.stringify({ custom, campaign })
+  if (Buffer.byteLength(json) > maxSaveBytes) throw new AccountError(413, saveTooLarge)
+  return json
+}

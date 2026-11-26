@@ -5,8 +5,8 @@
 import { Match } from '../engine.ts'
 import { library } from '../lists.ts'
 import { choose, type Memory } from '../ai.ts'
-import { chapterCount, openingDeals, getChapter, scenarioFor, type Flags } from './index.ts'
-import { training, lessons } from './lessons.ts'
+import { chapterCount, openingDeals, getChapter, scenarioFor, training, type Flags } from './index.ts'
+import { lessons } from './lessons.ts'
 import { levels } from '../protocol.ts'
 
 const seed = process.argv[2] || 'campaign'
