@@ -19,6 +19,19 @@ export type MissionSetup = {
   runner?: SeatSetup
   servers?: { id: string; ice?: string[]; root?: string[] }[]
 }
+// Potential outcomes a player can anticipate. Conditions, replacement
+// effects and prevention are still evaluated only when the subroutine fires.
+export type SubEffect = Readonly<{
+  end?: 'run' | 'unless' | 'conditional'
+  noSteal?: true
+  damage?: number
+  damagePerTag?: true
+  core?: true
+  tag?: true
+  trash?: true
+  selfTrash?: true
+  credit?: true
+}>
 export type Face = {
   uid: string
   id?: string
@@ -30,7 +43,7 @@ export type Face = {
   strength?: number
   iceTypes?: string[]
   advancement?: number
-  subs?: { label: string; broken: boolean; fired: boolean }[]
+  subs?: { label: string; broken: boolean; fired: boolean; subEffect?: SubEffect }[]
   selected?: boolean
   face?: number
   title?: string
@@ -75,6 +88,12 @@ export type BreakQuote = {
   otherCost?: string
   exact?: number
 }
+type ChoicePurpose =
+  | 'access' | 'markIce' | 'hostOnIce' | 'install' | 'replace' | 'trash' | 'discard'
+  | 'recover' | 'order' | 'run' | 'targetServer' | 'mode' | 'jackOut'
+  | 'playOperation' | 'moveUpgrade' | 'advance' | 'removeAdvancement' | 'derez'
+  | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'removeTags' | 'recoverAgenda'
+
 export type Action = {
   key: string
   kind: string
@@ -86,6 +105,7 @@ export type Action = {
   secondary?: boolean
   breakQuote?: BreakQuote
   subIndex?: number
+  subEffect?: SubEffect
   // Remaining selections, on a discard choice or a safe end-turn shortcut.
   discardCount?: number
   replaces?: string[]
@@ -111,7 +131,8 @@ export type Action = {
   clickCost?: number
   cardPick?: boolean
   // Public intent for this seat. Private rule values are never projected.
-  pickPurpose?: 'access' | 'markIce' | 'hostOnIce'
+  pickPurpose?: ChoicePurpose
+  mode?: string | number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
   accessSource?: string
   answer?: boolean

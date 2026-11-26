@@ -44,6 +44,8 @@ export const eventCards: Record<string, Definition> = {
         'Put a program on the bottom of the stack?',
         g.runner.discard.filter(prog),
         true,
+        undefined,
+        { purpose: 'discard' },
       )
       if (q) bottom(g, q)
     },

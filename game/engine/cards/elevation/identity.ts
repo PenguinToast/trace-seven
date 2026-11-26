@@ -38,7 +38,7 @@ export const identityCards: Record<string, Definition> = {
     'success',
     function* (g, p) {
       g.gain(R, 1)
-      const t = yield* g.pick(C, 'Trash from HQ', g.corp.hand, false, p)
+      const t = yield* g.pick(C, 'Trash from HQ', g.corp.hand, false, p, { purpose: 'trash' })
       if (t) yield* g.trashMany([t], C)
     },
     (g) => !!g.run!.flags.resolved,
@@ -118,7 +118,7 @@ export const identityCards: Record<string, Definition> = {
       'Trash a bioroid · end the run',
       0,
       function* (g, p) {
-        const t = yield* g.pick(C, 'Choose a bioroid to trash', bioroids(g), false, p)
+        const t = yield* g.pick(C, 'Choose a bioroid to trash', bioroids(g), false, p, { purpose: 'trash' })
         if (t) {
           yield* g.trash(t)
           g.endRun()
@@ -146,12 +146,12 @@ export const identityCards: Record<string, Definition> = {
       turnStart: orderAs((_g, p) => p.counters.power >= 2 ? undefined : 'noTargets', function* (g, p) {
         if (
           p.counters.power >= 2 &&
-          (yield* g.yes(C, 'Spend 2 power to look at the top 3 cards of R&D?', p))
+          (yield* g.yes(C, 'Spend 2 power to look at the top 3 cards of R&D?', p, 'draw'))
         ) {
           increase(p, 'power', -2)
           const top = g.corp.deck.slice(0, 3)
           look(g, p, top)
-          const t = yield* g.pick(C, 'Trash 1 and add the rest to HQ', top, false, p)
+          const t = yield* g.pick(C, 'Trash 1 and add the rest to HQ', top, false, p, { purpose: 'trash' })
           if (t) {
             g.log('Corp trashes card ' + (top.indexOf(t) + 1) + ' from the top of R&D')
             yield* g.trash(t)
@@ -169,6 +169,7 @@ export const identityCards: Record<string, Definition> = {
       g.installed(C).filter((c) => !c.rezzed && canAdvance(c)),
       true,
       p,
+      { purpose: 'advance' },
     )
     if (t) {
       yield* g.fund(C, 1)
@@ -244,7 +245,7 @@ export const identityCards: Record<string, Definition> = {
   the_zwicky_group_invisible_hands: first(
     'agendaOpCredit',
     function* (g, p) {
-      if (yield* g.yes(C, 'Draw 1 card?', p)) yield* g.draw(C, 1)
+      if (yield* g.yes(C, 'Draw 1 card?', p, 'draw')) yield* g.draw(C, 1)
     },
     g => g.flags.agendaOpCredit === 1,
   ),

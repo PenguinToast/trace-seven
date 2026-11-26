@@ -25,7 +25,7 @@ export const agendaCards: Record<string, Definition> = {
   longevity_serum: {
     score: function* (g, p) {
       while (g.corp.hand.length) {
-        const t = yield* g.pick('corp', 'Trash a card from HQ?', g.corp.hand, true, p)
+        const t = yield* g.pick('corp', 'Trash a card from HQ?', g.corp.hand, true, p, { purpose: 'trash' })
         if (!t) break
         yield* g.trash(t)
       }
@@ -44,7 +44,7 @@ export const agendaCards: Record<string, Definition> = {
   send_a_message: both(rezzing),
   superconducting_hub: {
     score: function* (g, p) {
-      if (yield* g.yes('corp', 'Draw 2 cards?', p)) yield* g.draw('corp', 2)
+      if (yield* g.yes('corp', 'Draw 2 cards?', p, 'draw')) yield* g.draw('corp', 2)
     },
     mod: { handSize: () => 2 },
   },

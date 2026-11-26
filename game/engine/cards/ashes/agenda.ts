@@ -25,7 +25,7 @@ export const agendaCards: Record<string, Definition> = {
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
       g.log('Top of R&D · ' + top.map((t) => t.card.title).join(' / '), 'corp')
-      const t = yield* g.pick('corp', 'Install and rez for free', installRez(g, top), true, p)
+      const t = yield* g.pick('corp', 'Install and rez for free', installRez(g, top), true, p, { purpose: 'install' })
       if (t) yield* free(g, t)
     },
   },
@@ -41,7 +41,7 @@ export const agendaCards: Record<string, Definition> = {
         const a = (yield* g.pick('corp', 'Swap out', swappable(g), false, p))!
         const b = (yield* g.pick('corp', 'Swap in', replacements(g, a), false, p))!
         yield* g.swapCorpCard(a, b)
-        if (yield* g.yes('runner', 'Jack out after the swap?', p)) yield* g.jackOut()
+        if (yield* g.yes('runner', 'Jack out after the swap?', p, 'jackOut')) yield* g.jackOut()
       },
       (g) => !!g.run && swappable(g).length > 0,
     ),
@@ -73,7 +73,7 @@ export const agendaCards: Record<string, Definition> = {
           t &&
           isCorp(g, p) &&
           g.runner.scored.includes(t) &&
-          (yield* g.yes('corp', 'Forfeit Divested Trust to recover ' + t.card.title + '?', p))
+          (yield* g.yes('corp', 'Forfeit Divested Trust to recover ' + t.card.title + '?', p, 'forfeit'))
         ) {
           yield* forfeit(g, p)
           g.move(t, 'hand')
@@ -86,10 +86,10 @@ export const agendaCards: Record<string, Definition> = {
     canSteal: (g) => programs(g).length > 0,
     stealLabel: ' · trash 1 program',
     beforeSteal: function* (g, p) {
-      yield* g.trash((yield* g.pick('runner', 'Trash a program', programs(g), false, p))!)
+      yield* g.trash((yield* g.pick('runner', 'Trash a program', programs(g), false, p, { purpose: 'trash' }))!)
     },
     score: orderAs(g => g.rig.some(t => !t.faceup) || programs(g).length ? undefined : 'noTargets', function* (g, p) {
-      const t = yield* g.pick('corp', 'Trash a program', programs(g), false, p)
+      const t = yield* g.pick('corp', 'Trash a program', programs(g), false, p, { purpose: 'trash' })
       if (t) yield* g.trash(t)
     }),
   },
@@ -122,7 +122,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g, p) {
         if (g.corp.deck.length) g.revealCards('corp', [g.corp.deck[0]])
         yield* g.draw('corp', 2)
-        const t = yield* g.pick('corp', 'Put on top of R&D', g.corp.hand, false, p)
+        const t = yield* g.pick('corp', 'Put on top of R&D', g.corp.hand, false, p, { purpose: 'returnToDeck' })
         if (t) g.move(t, 'deck')
       },
       once,

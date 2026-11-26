@@ -1,7 +1,7 @@
+import { engineCards, runnerTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { engineCards } from '../decks.ts'
 import { classes, price, supports } from '../encounters.ts'
 import { bestRun } from './runs.ts'
 import { bank, counters, has, plan, type Plan, skip, spec, subtypes } from '../shared.ts'
@@ -11,7 +11,6 @@ export const moneyReason = 'Keep enough credits to install a breaker and use it 
 const economy = 'Fund the next install or run with fewer clicks.'
 export const setupReason = 'Build repeatable income, cards or accesses before spending clicks on runs.'
 
-const gains = /\bgain\b|\btake\b|\bload\b/
 export function installValue(x: Context, id: string): number {
   const { v, style } = x,
     q = cards[id],
@@ -56,12 +55,11 @@ export function installValue(x: Context, id: string): number {
   if (['self_modifying_code', 'simulchip', 'gachapon'].includes(id)) return 6.0
   if (id === 'debbie_downtown_moreira') return style.events ? 6.6 : 3.5
   if (id === 'marrow' && style.sabotage) return 7.4
-  const text = q.text.toLowerCase()
   let value = q.subtypes.includes('console') ? 6 : 2.85
-  if (/draw \d/.test(text)) value += 1.35
-  if (text.includes('[credit]') && gains.test(text)) value += 1.3
-  if (/additional card|additional access/.test(text)) value += 2.6
-  if (/trash.*ice|bypass/.test(text)) value += 0.85
+  if (runnerTraits.draw.has(id)) value += 1.35
+  if (runnerTraits.income.has(id)) value += 1.3
+  if (runnerTraits.multiaccess.has(id)) value += 2.6
+  if (runnerTraits.disruption.has(id)) value += 0.85
   return value - 0.14 * (q.cost || 0)
 }
 
@@ -186,15 +184,7 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
   if (!f) return skip
   const { v } = x, r = v.runner
   const money = r.credits
-  const label = a.label.toLowerCase()
   const id = f.id ?? ''
-  if (
-    label.includes('run') &&
-    ['debbie_downtown_moreira', 'hannah_wheels_pilintra', 'eru_ayase_pessoa', 'baker', 'stargate'].includes(
-      id,
-    )
-  )
-    return bestRun(x, id)
   switch (id) {
     case 'telework_contract':
       return plan(
@@ -207,24 +197,29 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
       return plan(counters(f, 'credit') >= 2 && money < moneyGoal(x) ? 7.4 : 0, moneyReason)
     case 'fermenter':
       return plan(counters(f, 'virus') >= 3 && money < moneyGoal(x) ? 7.3 : 0, moneyReason)
+    case 'hannah_wheels_pilintra':
+      return a.abilityMode === 'run' ? bestRun(x, id) : plan(r.tags ? 9 : 0.4, 'Recover a click and clear a tag.')
+    case 'debbie_downtown_moreira':
+    case 'eru_ayase_pessoa':
+    case 'baker':
+    case 'stargate':
     case 'red_team':
     case 'conduit':
       return bestRun(x, id)
   }
   if (id === 'friend_of_a_friend')
-    return plan(label.includes('9 credits') ? (x.style.tags ? 9 : 7.4) : r.tags ? 10 : 6.8, economy)
-  if (id === 'hannah_wheels_pilintra' && label.includes('trash'))
-    return plan(r.tags ? 9 : 0.4, 'Recover a click and clear a tag.')
+    return plan(a.abilityMode === 'take-tag' ? (x.style.tags ? 9 : 7.4) : r.tags ? 10 : 6.8, economy)
   if (id === 'self_modifying_code') return skip
   if (id === 'gachapon' && r.deck >= 4) return plan(6.5, setupReason)
   if (id === 'simulchip' && r.discard.some((f) => spec(f)?.type === 'program' && !has(v.rig, f.id!)))
     return plan(4.9, setupReason)
-  if (/draw [23]/.test(label))
+  if (a.abilityMode === 'draw' || id === 'dr_nuka_vrolyck')
     return plan(
       r.deck > 0 && r.hand.length < r.handSize ? 7 : -1,
       'Replace cards efficiently and leave room to survive damage.',
     )
-  if (/(?:gain|take) [2-9].*credit/.test(label)) return plan(r.credits < 12 ? 6 : 1, economy)
-  if (/host.*matryoshka/.test(label)) return plan(7, setupReason)
+  if (a.abilityMode === 'gain' || id === 'coalescence' || id === 'rent_rioters')
+    return plan(r.credits < 12 ? 6 : 1, economy)
+  if (id === 'matryoshka' && v.phase === 'action') return plan(7, setupReason)
   return skip
 }

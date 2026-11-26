@@ -1,3 +1,4 @@
+import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Game } from '../../api.ts'
 import {
   adv,
@@ -29,6 +30,7 @@ const harmonic = (g: Game) => defenses(g).filter((q) => q.rezzed && g.subtype(q,
 
 export const iceCards: Record<string, Definition> = {
   echo: {
+    previewSubs: [end],
     printedSubs: [],
 
     on: {
@@ -74,9 +76,9 @@ export const iceCards: Record<string, Definition> = {
       g.shuffle('corp')
     }),
     subs: [
-      function* (g) {
+      risk({ credit: true }, function* (g) {
         g.gain('corp', harmonic(g).length)
-      },
+      }),
     ],
   },
   anemone: {
@@ -107,6 +109,7 @@ export const iceCards: Record<string, Definition> = {
         g.installed('corp').filter(advanceable),
         true,
         p,
+        { purpose: 'advance' },
       )
       if (q) {
         yield* g.fund('corp', 1)
@@ -116,6 +119,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [tag()],
   },
   envelopment: {
+    previewSubs: [end, end, end, end, selfTrash],
     printedSubs: () => [{ label: 'Trash this ice.', effect: selfTrash }],
 
     rez: orderAs('fixed', function* (g, p) {
@@ -137,6 +141,7 @@ export const iceCards: Record<string, Definition> = {
         g.installed('corp').filter((t) => t !== p),
         true,
         p,
+        { purpose: 'trash' },
       )
       if (q) {
         yield* g.trash(q)
@@ -161,9 +166,9 @@ export const iceCards: Record<string, Definition> = {
   pulse: {
     rez: when(attacked, click),
     subs: [
-      function* (g, p) {
+      risk({ credit: true }, function* (g, p) {
         yield* loss(harmonic(g).length)(g, p)
-      },
+      }),
       spendOr('End the run', end),
     ],
   },
@@ -237,6 +242,7 @@ export const iceCards: Record<string, Definition> = {
         g.installed('corp').filter((t) => t !== p),
         true,
         p,
+        { purpose: 'trash' },
       )
       if (q) {
         yield* g.trash(q)
@@ -245,10 +251,10 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       chain(gain(1), loss(1)),
-      function* (g, p) {
-        const q = yield* g.pick('runner', 'Trash one installed card', g.installed('runner'), false, p)
+      risk({ trash: true }, function* (g, p) {
+        const q = yield* g.pick('runner', 'Trash one installed card', g.installed('runner'), false, p, { purpose: 'trash' })
         if (q) yield* g.trashMany([q], 'runner')
-      },
+      }),
     ],
   },
 }

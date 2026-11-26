@@ -2,7 +2,7 @@ import { rulingChecks } from './rulingChecks.mjs'
 import { build } from 'esbuild-wasm'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile, readdir, access } from 'node:fs/promises'
-import { supported } from './registry.ts'
+import { assetTriggers, breakerRates, icePreview, supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
 import { fullArt } from './ui/cards/cardArt.ts'
 import { library } from './lists.ts'
@@ -24,7 +24,7 @@ for (const d of Object.values(library)) {
   if (failures.length) throw Error(d.name + ' · ' + failures.join(', '))
 }
 
-// Keep the large card programs on the server. The client gets an ID index.
+// Keep the large card programs on the server. The client gets the ID index and public asset and encounter data.
 const index = Object.fromEntries([...supported].map((id) => [id, []]))
 const source = JSON.parse(await readFile('../library/raw/netrunnerdb-rulings.json', 'utf8')).data
 const rows = JSON.parse(await readFile('../reference/rulings-index.json', 'utf8')).rows
@@ -91,7 +91,12 @@ await build({
       name: 'catalog',
       setup(b) {
         b.onLoad({ filter: /\/registry\.ts$/ }, () => ({
-          contents: 'export const supported=new Set(' + JSON.stringify([...supported]) + ')',
+          contents: [
+            'export const supported=new Set(' + JSON.stringify([...supported]) + ')',
+            'export const assetTriggers=' + JSON.stringify(assetTriggers),
+            'export const icePreview=' + JSON.stringify(icePreview),
+            'export const breakerRates=' + JSON.stringify(breakerRates),
+          ].join('\n'),
         }))
       },
     },

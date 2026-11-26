@@ -57,6 +57,7 @@ export const hardwareCards: Record<string, Definition> = {
           g.runner.hand.filter((q) => is(q, 'hardware')),
           true,
           p,
+          { purpose: 'trash' },
         )
         if (t) {
           yield* g.trash(t)

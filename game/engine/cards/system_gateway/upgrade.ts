@@ -6,11 +6,14 @@ export const upgradeCards: Record<string, Definition> = {
     when: { approachServer: attacked },
     on: {
       approachServer: function* (g, p) {
-        const labels = [{ value: 'end', label: 'End the run' }]
-        if (g.runner.clicks >= 2) labels.push({ value: 'click', label: 'Spend 2 clicks' })
-        if (g.money('runner') >= 5) labels.push({ value: 'pay', label: 'Pay 5 credits' })
-        const chosen = labels[yield* g.choose('runner', 'Pay to pass Manegarm Skunkworks?', labels, p)]
-        if (chosen.value === 'pay') yield* g.fund('runner', 5)
+        const toll = 5
+        const labels = [
+          { value: 'end', label: 'End the run' },
+          ...(g.runner.clicks >= 2 ? [{ value: 'click', label: 'Spend 2 clicks', clickCost: 2 }] : []),
+          ...(g.money('runner') >= toll ? [{ value: 'pay', label: 'Pay ' + toll + ' credits', creditCost: toll }] : []),
+        ]
+        const chosen = labels[yield* g.choose('runner', 'Pay to pass Manegarm Skunkworks?', labels, p, 'mode')]
+        if (chosen.value === 'pay') yield* g.fund('runner', toll)
         else if (chosen.value === 'click') g.runner.clicks -= 2
         else g.endRun()
       },

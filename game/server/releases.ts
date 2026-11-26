@@ -6,10 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'More reliable feedback for each play',
+  title: 'Smarter choices during runs and scoring',
   changes: [
-    'Damage highlights the exact cards lost, even if you hold two copies or recover one during the same play.',
-    'The board and AI now use the same credit prices and icebreaker options. Guided lessons keep highlighting the intended play when button wording changes.',
+    'The Runner checks the subroutines currently on each piece of ice, including added or reordered effects and damage that scales with tags.',
+    'The Corp can move a spare advancement counter onto an agenda with Hearts and Minds and preserve extra tags when playing Bigger Picture.',
+    'Changing the wording of a prompt or button now leaves bot decisions and play hints intact.',
   ],
 }
 

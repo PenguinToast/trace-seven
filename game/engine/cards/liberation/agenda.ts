@@ -3,7 +3,7 @@ import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
 const take: Effect = function* (g, p) {
-  const t = yield* g.pick('corp', 'Add a card to HQ', g.corp.discard, false, p)
+  const t = yield* g.pick('corp', 'Add a card to HQ', g.corp.discard, false, p, { purpose: 'recover' })
   if (t) g.move(t, 'hand')
 }
 
@@ -40,6 +40,7 @@ const bruise: Effect = function* (g, p) {
       'Psi game · secret bid',
       Array.from({ length: 1 + Math.min(2, g.money(s)) }, (_, i) => ({ value: i, label: i + ' credits' })),
       p,
+      'psiBid',
     )
   const c = yield* bid('corp'),
     r = yield* bid('runner')
@@ -154,9 +155,16 @@ export const agendaCards: Record<string, Definition> = {
           ...(g.money('corp') ? [{ value: 'pay', label: 'Pay 1 credit' }] : []),
           ...(g.corp.hand.length ? [{ value: 'trash', label: 'Trash from HQ' }] : []),
         ]
-        const choice = opts[yield* g.choose('corp', 'Encounter ' + t!.card.title + ' again?', opts, p)]
+        const choice = opts[yield* g.choose('corp', 'Encounter ' + t!.card.title + ' again?', opts, p, 'mode')]
         if (choice.value === 'decline') return
-        if (choice.value === 'trash') yield* g.trash((yield* g.pick('corp', choice.label, g.corp.hand))!)
+        if (choice.value === 'trash') yield* g.trash((yield* g.pick(
+          'corp',
+          choice.label,
+          g.corp.hand,
+          false,
+          undefined,
+          { purpose: 'trash' },
+        ))!)
         else yield* g.fund('corp', 1)
         if (t?.rezzed) yield* g.encounterIce(t)
       },
@@ -196,12 +204,20 @@ export const agendaCards: Record<string, Definition> = {
         installRez(g, g.corp.hand),
         false,
         p,
+        { purpose: 'install' },
       )
       if (t) yield* g.installAndRez(t, 5)
     }),
     score: function* (g, p) {
       if (yield* g.yes('corp', 'Search R&D to install and rez a card?', p)) {
-        const t = yield* g.pick('corp', 'Install and rez for free', installRez(g, g.corp.deck), true, p)
+        const t = yield* g.pick(
+          'corp',
+          'Install and rez for free',
+          installRez(g, g.corp.deck),
+          true,
+          p,
+          { purpose: 'install' },
+        )
         g.shuffle('corp')
         if (t) yield* free(g, t)
       }

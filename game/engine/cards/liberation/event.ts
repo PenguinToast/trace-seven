@@ -139,7 +139,7 @@ export const eventCards: Record<string, Definition> = {
               kind: 'choice',
               label: 'Trash a card from your grip to trash this card',
               exec: function* () {
-                const q = yield* g.pick(R, 'Trash from the grip', g.runner.hand)
+                const q = yield* g.pick(R, 'Trash from the grip', g.runner.hand, false, undefined, { purpose: 'trash' })
                 if (q) {
                   yield* g.trash(q)
                   yield* g.trash(t, true)

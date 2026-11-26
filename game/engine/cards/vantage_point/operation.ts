@@ -50,7 +50,7 @@ export const operationCards: Record<string, Definition> = {
       const list = g.corp.deck.slice(0, 5)
       if (!list.length) return
       g.log('Top of R&D · ' + list.map((q) => q.card.title).join(', '), C)
-      const discarded = yield* g.pick(C, 'Trash a card from R&D', list)
+      const discarded = yield* g.pick(C, 'Trash a card from R&D', list, false, undefined, { purpose: 'trash' })
       if (discarded) yield* g.trash(discarded)
       const q = yield* g.pick(
         C,
@@ -87,7 +87,10 @@ export const operationCards: Record<string, Definition> = {
         const i = yield* g.choose(
           C,
           'Resolve one subroutine?',
-          [...subs.map((s, i) => ({ value: i, label: s.label })), { value: 'decline', label: 'Decline' }],
+          [
+            ...subs.map((s, i) => ({ value: i, label: s.label, subEffect: s.effect.subEffect })),
+            { value: 'decline', label: 'Decline', mode: 'decline' },
+          ],
           q,
         )
         if (subs[i]) yield* g.fireSub(q, subs[i])
@@ -131,7 +134,14 @@ export const operationCards: Record<string, Definition> = {
   },
   reanimation_protocol: {
     play: function* (g) {
-      const q = yield* g.pick(C, 'Install and rez ice from Archives', g.corp.discard.filter(ice))
+      const q = yield* g.pick(
+        C,
+        'Install and rez ice from Archives',
+        g.corp.discard.filter(ice),
+        false,
+        undefined,
+        { purpose: 'install' },
+      )
       if (!q) return
       yield* g.installAndRez(q, 10)
       if (q.rezzed && !q.card.subtypes.includes('liability')) yield* g.badPublicity(1)

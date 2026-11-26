@@ -1,6 +1,6 @@
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { price } from '../encounters.ts'
+import { iceEffects, price } from '../encounters.ts'
 import { counters, isAgenda, spec } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
@@ -8,7 +8,7 @@ export function rezPrice(a: Action, f?: Face) {
   return a.creditCost ?? spec(f).cost ?? 0
 }
 
-export const trap = (p: Face) => /when the Runner accesses|when the Runner steals/i.test(spec(p).text)
+export const trap = (p: Face) => !!spec(p)?.subtypes.includes('ambush')
 
 // Judge the *passage*, not the printed rez cost. In particular, a tax
 // that can be taken as damage is not a wall against a full grip.
@@ -42,19 +42,14 @@ export function iceThreat(x: Context, f: Face, s: Server, cost = price(x, f, s))
     case 'envelopment':
       return f.rezzed && !counters(f, 'power') ? 0 : threat
     default: {
-      const { text, subtypes } = spec(f)
-      if (subtypes.includes('bioroid')) return Math.min(threat, 3.5)
-      if (/end the run unless/i.test(text)) return Math.min(threat, 3.3)
-      if (/end the run/i.test(text)) return threat
-      const stakes =
-        /tag/i.test(text) && x.m.corpStyle?.punish
-          ? 4.3
-          : /damage/i.test(text)
-            ? 3.1
-            : /trash .*program/i.test(text)
-              ? 2.7
-              : 0.9
-      return Math.min(threat, stakes)
+      const effects = iceEffects(f, s)
+      if (spec(f).subtypes.includes('bioroid')) return Math.min(threat, 3.5)
+      if (effects.some(fx => fx?.end && fx.end !== 'unless')) return threat
+      if (effects.some(fx => fx?.end === 'unless')) return Math.min(threat, 3.3)
+      if (x.m.corpStyle?.punish && effects.some(fx => fx?.tag)) return Math.min(threat, 4.3)
+      if (effects.some(fx => fx?.damage || fx?.damagePerTag)) return Math.min(threat, 3.1)
+      if (effects.some(fx => fx?.trash)) return Math.min(threat, 2.7)
+      return Math.min(threat, 0.9)
     }
   }
 }

@@ -15,6 +15,9 @@ function policy(g: Match, deck: string, memory: Memory = {}) {
     g['current'] = d
     const view = g.project('runner')
     g['current'] = previous
+    // These outcome checks exercise the same decisions after UI copy changes.
+    view.prompt = undefined
+    for (const a of view.actions) a.label = 'Choose'
     view.decklist = library[deck].cards
     const key = choose(view, 'hard', memory)
     return view.actions.findIndex((o) => o.key === key)
@@ -295,4 +298,21 @@ test('Red Team funds the next attack on open Archives when HQ and R&D are locked
   play(a.exec!(), decide)
   assert.equal(g.runner.credits, 3)
   assert.equal(team.counters.credit, 6)
+})
+
+test('Challenging a server is not a run. Overclock remembers the server it actually attacked', () => {
+  const g = fixture()
+  put(g, 'climactic_showdown')
+  put(g, 'palisade', 'hq')
+  put(g, 'whitespace', 'rd')
+  const agenda = put(g, 'offworld_office', 'new')
+  agenda.counters.advancement = 2
+  for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  const memory: Memory = {}
+  const decide = policy(g, 'spar-criminal', memory)
+  play(g.emit('turnStart'), decide)
+  assert.deepEqual(memory.runs, {})
+  play(g.play(add(g, 'overclock')), decide)
+  assert.deepEqual(memory.runs, { remote1: 1 })
+  assert.ok(g.runner.scored.includes(agenda))
 })

@@ -1,5 +1,5 @@
 import { centralIds as central } from '../../state.ts'
-import type { Side } from '../../../types.ts'
+import type { Action, Side } from '../../../types.ts'
 import type { Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
 
@@ -73,6 +73,7 @@ export function* select(
   n: number,
   optional = true,
   distinct = false,
+  purpose?: Action['pickPurpose'],
 ): Flow<Piece[]> {
   const out: Piece[] = []
   const limit = Math.min(n, distinct ? new Set(pieces.map((t) => t.id)).size : pieces.length)
@@ -83,7 +84,7 @@ export function* select(
       pieces.filter((c) => !out.some((o) => (distinct ? o.id === c.id : o === c))),
       optional,
       undefined,
-      { progress: { picked: out.map((t) => t.uid), limit } },
+      { purpose, progress: { picked: out.map((t) => t.uid), limit } },
     )
     if (!q) break
     out.push(q)
@@ -91,13 +92,14 @@ export function* select(
   return out
 }
 
-export function* number(g: Game, side: Side, msg: string, max: number): Flow<number> {
+// The decimal string is the original replay identity. Keep the numeric
+// amount available in the deciding player's menu even if the label changes.
+export const amounts = (max: number) =>
+  Array.from({ length: max + 1 }, (_, n) => ({ value: String(n), label: String(n), mode: n }))
+
+export function* number(g: Game, side: Side, msg: string, max: number, purpose?: Action['pickPurpose']): Flow<number> {
   if (max <= 0) return 0
-  return yield* g.choose(
-    side,
-    msg,
-    Array.from({ length: max + 1 }, (_, i) => String(i)),
-  )
+  return yield* g.choose(side, msg, amounts(max), undefined, purpose)
 }
 
 export function* run(g: Game, p: Piece, filter?: (s: Site) => boolean): Flow {
@@ -110,6 +112,7 @@ export function* run(g: Game, p: Piece, filter?: (s: Site) => boolean): Flow {
         'Choose a server',
         targets.map((t) => ({ value: t.id, label: t.label })),
         p,
+        'run',
       )
     ]
   yield* g.makeRun(s.id, p)
@@ -170,7 +173,7 @@ export function* modes(
 ): Flow {
   const options = Object.entries(choices).map(([value, mode]) => ({ value, label: mode.label }))
   for (let i = 0; i < count && options.length; i++) {
-    const { value } = options.splice(yield* g.choose(p.owner, p.card.title, options, p), 1)[0]
+    const { value } = options.splice(yield* g.choose(p.owner, p.card.title, options, p, 'mode'), 1)[0]
     yield* choices[value].effect(g, p)
   }
 }
@@ -204,6 +207,7 @@ export const additionalCost = (type: string, payout: number, draws: number): Def
       g.rig.filter((t) => t.card.type === type),
       false,
       p,
+      { purpose: 'trash' },
     )
     if (q) yield* g.trash(q)
   },
@@ -221,6 +225,7 @@ export const advance = (n: number): Effect =>
       g.installed(C).filter(advanceable),
       false,
       p,
+      { purpose: 'advance' },
     )
     if (q) counter(q, n)
   }
@@ -239,6 +244,8 @@ export function* sabotage(g: Game, n: number, detonating?: Piece): Flow {
       'Sabotage · trash from HQ or decline to trash the rest from R&D',
       rest,
       g.corp.deck.length >= n - i,
+      undefined,
+      { purpose: 'trash' },
     )
     if (!q) break
     hand.push(q)
@@ -250,7 +257,7 @@ export function* sabotage(g: Game, n: number, detonating?: Piece): Flow {
 }
 
 export function* search(g: Game, side: Side, matches: (p: Piece) => boolean) {
-  const card = yield* g.pick(side, 'Search for a card to reveal', g[side].deck.filter(matches), true)
+  const card = yield* g.pick(side, 'Search for a card to reveal', g[side].deck.filter(matches), true, undefined, { purpose: 'recover' })
   if (card) g.move(card, 'other')
   g.shuffle(side)
   if (card) {

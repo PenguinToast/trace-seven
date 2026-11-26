@@ -68,6 +68,7 @@ export const programCards: Record<string, Definition> = {
             { value: 'rd', label: 'R&D' },
           ],
           p,
+          'mode',
         )
         if (i) {
           yield* pay(g, p, 1, true)

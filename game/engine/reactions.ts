@@ -168,7 +168,7 @@ function reactionMenu(g: Match, side: Side, list: Pending[], grouped: boolean): 
       label += ' · ' + (card.owner === 'corp' ? g.hiddenName(card) : 'Rig ' + (g.rig.indexOf(card) + 1))
     if (grouped && target && list.some((o) => o !== reaction && o.card === card) && isVisible(side, target))
       label += ' · ' + title(target)
-    return { ...action('choice', label, card), [choiceValue]: JSON.stringify([rule, target?.uid]) }
+    return { ...action('choice', label, card), pickPurpose: 'order' as const, [choiceValue]: JSON.stringify([rule, target?.uid]) }
   })
   return { side, phase: 'choice', prompt: 'Resolve which ability first?', options }
 }

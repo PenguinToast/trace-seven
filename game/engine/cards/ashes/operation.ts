@@ -89,7 +89,14 @@ export const operationCards: Record<string, Definition> = {
         Math.min(g.corp.credits, g.runner.hand.filter((q) => q.card.type === type).length),
       )
       if (!n) return
-      const q = yield* g.pick(C, 'Place ' + n + ' advancement counters', [...g.installed(C), ...g.rig])
+      const q = yield* g.pick(
+        C,
+        'Place ' + n + ' advancement counters',
+        [...g.installed(C), ...g.rig],
+        false,
+        undefined,
+        { purpose: 'advance' },
+      )
       if (q) {
         yield* g.fund(C, n)
         counter(q, n)
@@ -178,8 +185,8 @@ export const operationCards: Record<string, Definition> = {
     on: {
       success: function* (g) {
         // No visible deduction until both votes are in.
-        const corp = yield* number(g, C, 'Secret Psi bid', Math.min(g.money(C), 2))
-        const runner = yield* number(g, R, 'Secret Psi bid', Math.min(g.money(R), 2))
+        const corp = yield* number(g, C, 'Secret Psi bid', Math.min(g.money(C), 2), 'psiBid')
+        const runner = yield* number(g, R, 'Secret Psi bid', Math.min(g.money(R), 2), 'psiBid')
         yield* g.fund(C, corp)
         yield* g.fund(R, runner)
         g.log('Psi bids · Corp ' + corp + ' / Runner ' + runner)
@@ -189,7 +196,7 @@ export const operationCards: Record<string, Definition> = {
   },
   kakurenbo: {
     play: function* (g, p) {
-      const list = yield* select(g, C, 'Trash cards from HQ?', g.corp.hand, g.corp.hand.length)
+      const list = yield* select(g, C, 'Trash cards from HQ?', g.corp.hand, g.corp.hand.length, true, false, 'trash')
       yield* g.trashMany(list, C)
       for (const t of g.corp.discard.slice()) {
         t.faceup = false

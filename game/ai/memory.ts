@@ -3,7 +3,7 @@ import type { Action, View } from '../types.ts'
 import { context, type Context } from './context.ts'
 import { corpStyle, type CorpStyle } from './decks.ts'
 import { observe } from './remoteBelief.ts'
-import { isAgenda } from './shared.ts'
+import { isAgenda, runServer } from './shared.ts'
 import { runTarget } from './runner/targets.ts'
 
 // Persisted with the match and restored on rewind. Tactical estimates
@@ -28,7 +28,6 @@ export interface Memory {
   usedTools?: string[]
   cannotScore?: boolean
   disguised?: boolean
-  install?: string
   disableBluff?: boolean
   bluffSlot?: number
   bluffFailed?: boolean
@@ -63,7 +62,7 @@ function beginTurn(view: View, m: Memory) {
 
 function observeRun(x: Context, m: Memory) {
   const view = x.v
-  if (view.run && /success|access|breach/.test(view.run.phase)) {
+  if (view.run && ['success', 'access', 'breach'].includes(view.run.phase)) {
     m.success = true
     m.reached ??= {}
     m.reached[view.run.server] = true
@@ -100,7 +99,7 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
     if (['run', 'play', 'ability'].includes(a.kind)) m.runCard = id
     const fixed =
       (a.kind === 'ability' || (a.kind === 'play' && id && cards[id]?.type === 'event')) && runTarget(id || '')
-    const target = a.server ?? (fixed || a.label)
+    const target = runServer(a) ?? (fixed || undefined)
     const server = x.server(target)
     if (server && ['run', 'choice', 'ability', 'play'].includes(a.kind)) {
       m.runs ??= {}
@@ -110,13 +109,10 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
 }
 
 function rememberCorp(view: View, a: Action, m: Memory) {
-  if (a.kind === 'play' && a.server) {
-    m.install = a.server
-    m.installedHQ = true
-  }
+  if (a.kind === 'play' && a.server) m.installedHQ = true
   if (
     a.kind === 'choice' &&
-    /^Where should .*installed/.test(view.prompt ?? '') &&
+    a.server && a.pickPurpose === 'install' &&
     view.corp.hand.some((f) => f.uid === view.focus?.uid)
   )
     m.installedHQ = true

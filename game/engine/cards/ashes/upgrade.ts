@@ -1,3 +1,4 @@
+import { amounts } from '../shared/events.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import {
   C,
@@ -34,7 +35,7 @@ export const upgradeCards: Record<string, Definition> = {
         const n = server(g, p)!.ice.length
         yield* g.trash(p)
         g.run!.position = n
-        if (yield* g.yes(R, 'Jack out?')) yield* g.jackOut()
+        if (yield* g.yes(R, 'Jack out?', undefined, 'jackOut')) yield* g.jackOut()
       },
     },
   },
@@ -52,7 +53,7 @@ export const upgradeCards: Record<string, Definition> = {
       const n = yield* g.choose(
         C,
         'Pay for power counters',
-        ['0', '1', '2', '3', '4'].slice(0, g.money(C) + 1),
+        amounts(Math.min(4, g.money(C))),
         p,
       )
       yield* g.fund(C, n)
@@ -119,7 +120,14 @@ export const upgradeCards: Record<string, Definition> = {
   la_costa_grid: {
     location: remote,
     ...onStart(function* (g, p) {
-      const q = yield* g.pick(C, 'Advance a card in this root', server(g, p)?.root || [])
+      const q = yield* g.pick(
+        C,
+        'Advance a card in this root',
+        server(g, p)?.root || [],
+        false,
+        undefined,
+        { purpose: 'advance' },
+      )
       if (q) increase(q, 'advancement')
     }),
   },
@@ -127,7 +135,14 @@ export const upgradeCards: Record<string, Definition> = {
     when: { turnStart: own, approachServer: attacks },
     on: {
       turnStart: orderAs((g, p) => server(g, p)?.ice.length ? undefined : 'noTargets', function* (g, p) {
-        const q = yield* g.pick(C, 'Advance protecting ice', server(g, p)?.ice || [])
+        const q = yield* g.pick(
+          C,
+          'Advance protecting ice',
+          server(g, p)?.ice || [],
+          false,
+          undefined,
+          { purpose: 'advance' },
+        )
         if (q) increase(q, 'advancement')
       }),
       approachServer: function* (g, p) {

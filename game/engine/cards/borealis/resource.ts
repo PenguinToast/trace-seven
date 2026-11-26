@@ -1,6 +1,6 @@
 import type { Definition, Game, Piece } from '../../api.ts'
 import { abilityMode, orderAs } from '../../api.ts'
-import { charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
+import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import {
   R,
   ability,
@@ -40,6 +40,8 @@ export const resourceCards: Record<string, Definition> = {
               R,
               'Run a remote',
               sites.map((s) => ({ value: s.id, label: s.label })),
+              undefined,
+              'run',
             )
           ]
         yield* g.makeRun(s.id, p, { flags: { blankRoot: 1, useSource: 1 } })
@@ -66,7 +68,7 @@ export const resourceCards: Record<string, Definition> = {
         const n = yield* g.choose(
           R,
           'Spend power for extra accesses',
-          ['0', '1', '2'].slice(0, power(p) + 1),
+          amounts(Math.min(2, power(p))),
           p,
         )
         increase(p, 'power', -n)
@@ -180,6 +182,7 @@ export const resourceCards: Record<string, Definition> = {
                 { value: 'decline', label: 'Decline' },
               ],
               p,
+              'targetServer',
             )
           ]
         if (s) {

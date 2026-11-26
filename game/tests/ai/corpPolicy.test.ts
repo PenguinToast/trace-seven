@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture, add, rez, play, put, run } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
-import type { Option } from '../../engine/api.ts'
+import type { Decision, Option } from '../../engine/api.ts'
 import type { View } from '../../types.ts'
 import { choose, type Memory } from '../../ai.ts'
 
@@ -368,4 +368,58 @@ test('Use spare ice to guard Archives if it holds an agenda or pays the Runner t
   play(m.trash(team))
   add(m, 'send_a_message', 'discard')
   assert.equal(step(false).server, 'archives')
+})
+
+// Resolve the projected menu with deliberately misleading prose. Neither
+// copy selection nor the amount of a payment should depend on the wording.
+function relabeled(m: Match) {
+  const memory: Memory = {}
+  return (d: Decision) => {
+    const previous = m['current']
+    m['current'] = d
+    const v = m.project(d.side)
+    m['current'] = previous
+    const actions = v.actions.map(a => ({ ...a, label: 'Decline' })).reverse()
+    const key = choose({ ...v, prompt: 'Trash a card from HQ?', actions }, 'hard', memory)
+    return v.actions.findIndex(a => a.key === key)
+  }
+}
+
+test('Hearts and Minds takes a spare counter from ice to complete an agenda', () => {
+  const m = fixture()
+  m.active = 'corp'
+  const hearts = rez(m, 'hearts_and_minds', 'new')
+  const ice = put(m, 'pharos', hearts.server)
+  const agenda = put(m, 'offworld_office', 'new')
+  ice.counters.advancement = 1
+  agenda.counters.advancement = 3
+  play(m.emit('turnStart'), relabeled(m))
+  assert.equal(ice.counters.advancement, 0)
+  assert.equal(agenda.counters.advancement, 4)
+  assert.ok(m.canScore(agenda))
+})
+
+test('Bigger Picture removes only enough tags to take the remaining credits', () => {
+  const m = fixture()
+  m.active = 'corp'
+  const op = add(m, 'bigger_picture')
+  m.runner.credits = 8
+  m.runner.tags = 3
+  const expected = m.corp.credits - m.playCost(op) + 8
+  play(m.operation(op, m.playCost(op)), relabeled(m))
+  assert.equal(m.runner.tags, 1)
+  assert.equal(m.runner.credits, 0)
+  assert.equal(m.corp.credits, expected)
+})
+
+test('Brân installs affordable ice inside the current encounter even on a defended server', () => {
+  const m = fixture()
+  const bran = rez(m, 'bran_1_0', 'rd')
+  const wall = add(m, 'palisade', 'discard')
+  add(m, 'pharos')
+  m.corp.credits = 3
+  const attack = run(m, bran)
+  play(m.fireSub(bran, attack.subs[0]), relabeled(m))
+  assert.equal(m.servers.find(s => s.id === 'rd')!.ice[0], wall)
+  assert.equal(m.corp.credits, 3)
 })

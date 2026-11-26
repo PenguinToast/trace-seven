@@ -132,7 +132,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
             priced(action('trash-resource', 'Trash ' + title(p), p, function* () {
               yield* g.fund(side, 2)
               for (let i = g.mod('trashResource', p); i > 0; i--)
-                yield* g.trash((yield* g.pick(side, 'Trash from HQ', pl.hand, false, p))!)
+                yield* g.trash((yield* g.pick(side, 'Trash from HQ', pl.hand, false, p, { purpose: 'trash' }))!)
               yield* g.trash(p)
             }), 2),
           )

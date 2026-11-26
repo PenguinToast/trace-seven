@@ -54,7 +54,7 @@ export const hardwareCards: Record<string, Definition> = {
           { value: 'draw', label: 'Draw 1' },
           ...(g.runner.tags ? [{ value: 'untag', label: 'Remove 1 tag' }] : []),
         ]
-        const i = yield* g.choose('runner', 'Spend 1 power counter?', labels, p)
+        const i = yield* g.choose('runner', 'Spend 1 power counter?', labels, p, 'mode')
         if (i === 0) return
         p.counters.power--
         if (i === 1) yield* g.draw('runner', 1)

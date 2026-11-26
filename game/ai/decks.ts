@@ -1,36 +1,10 @@
+import { canEndRun } from './encounters.ts'
+import { cashEvents, corpTraits, engineCards } from './traits.ts'
 import { cards } from '../catalog.ts'
 import type { View } from '../types.ts'
 
 // A deck can pursue several plans. Never infer its contents from the
 // opponent's list or the ordering of an unseen stack.
-export const engineCards = new Set([
-  'daily_casts',
-  'rezeki',
-  'fermenter',
-  'pennyshaver',
-  'telework_contract',
-  'red_team',
-  'environmental_testing',
-  'friend_of_a_friend',
-  'mystic_maemi',
-  'paladin_poemu',
-  'penumbral_toolkit',
-  'open_market',
-  'cezve',
-  'the_class_act',
-  'dr_nuka_vrolyck',
-  'dreamnet',
-])
-export const cashEvents = new Set([
-  'sure_gamble',
-  'strike_fund',
-  'creative_commission',
-  'clean_getaway',
-  'carpe_diem',
-  'bravado',
-  'transfer_of_wealth',
-  'raindrops_cut_stone',
-])
 export function runnerStyle(v: View) {
   const deck = v.side === 'runner' ? v.decklist : undefined
   const pool = deck || Object.fromEntries(v.rig.concat(v.runner.hand).map((f) => [f.id || '', 1]))
@@ -83,24 +57,14 @@ export function corpStyle(v: View): CorpStyle {
     if (c.type === 'ice') {
       ice += n
       if ((c.strength ?? 0) >= 5) strong += n
-      if (c.subtypes.includes('barrier') && /end the run/i.test(c.text)) barriers += n
+      if (c.subtypes.includes('barrier') && canEndRun(id)) barriers += n
     }
     if (c.type === 'asset') assets += n
-    if (/each remote server that/i.test(c.text)) horizontal += n
-    if (
-      c.type === 'operation' &&
-      /gain \[click\]\[click\]|place [2-9] advancement/i.test(c.text) &&
-      !/did not install this turn/i.test(c.text)
-    )
-      fast += n
-    if (c.type === 'upgrade' && /place [2-9] advancement/i.test(c.text)) fast += n
-    if (
-      c.type === 'operation' &&
-      /if the runner is tagged|remove .*tag|runner has at least .*tag/i.test(c.text)
-    )
-      punish += n
-    if (['operation', 'asset'].includes(c.type) && /do .*?(?:net|meat|core) damage/i.test(c.text)) lethal += n
-    if (c.type === 'asset' && /when your turn begins|load .*credit/i.test(c.text)) engines += n
+    if (corpTraits.remotePayoff.has(id)) horizontal += n
+    if (corpTraits.fastAdvance.has(id)) fast += n
+    if (corpTraits.tagPayoff.has(id)) punish += n
+    if ((c.type === 'operation' || c.type === 'asset') && corpTraits.damage.has(id)) lethal += n
+    if (corpTraits.sustainedAssets.has(id)) engines += n
   }
   if (!size) size = 1
   const fortress = ice / size >= 0.32 && strong / ice >= 0.4 && barriers / ice >= 0.25

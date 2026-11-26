@@ -114,7 +114,9 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
     case 'neurospike':
       return plan(x.m.success ? 18 : -20, 'Use the agenda you just scored to deal net damage.')
     default:
-      if (spec(f).type === 'operation' && /gain [3-9]\[credit\]/i.test(spec(f).text))
+      // It costs two credits and leaves HQ before counting the hand.
+      if (id === 'your_digital_life' && c.hand.length < 5) return skip
+      if (spec(f).subtypes.includes('transaction'))
         return plan(c.credits < 13 ? 7.8 : 3, economy)
       return skip
   }

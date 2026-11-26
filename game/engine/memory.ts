@@ -33,7 +33,7 @@ export function* enforceMemory(g: Game): Flow {
   while (excess > 0) {
     const remaining = programs.filter((p) => !selected.has(p))
     const valid = remaining.filter((p) => canCompleteSelection(remaining, p, excess, smallest))
-    const program = yield* g.pick('runner', 'Free memory · Trash a program', valid)
+    const program = yield* g.pick('runner', 'Free memory · Trash a program', valid, false, undefined, { purpose: 'trash' })
     if (!program) throw Error('No legal selection to free memory')
     selected.add(program)
     excess -= program.card.memory!

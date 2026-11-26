@@ -1,3 +1,4 @@
+import { combined, conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
 import { orderAs, choiceValue, duringRun, registry } from '../../api.ts'
 import { singleBreak } from '../../breakers.ts'
@@ -18,99 +19,101 @@ export function counter(p: Piece, type: string, n: number) {
   p.counters[type] = Math.max(0, (p.counters[type] ?? 0) + n)
 }
 
-export const end: Effect = function* (g) {
+export const end: Effect = risk({ end: 'run' }, function* (g) {
   g.endRun()
-}
+})
 
 export const click: Effect = function* (g) {
   g.runner.clicks = Math.max(0, g.runner.clicks - 1)
 }
 
 export const tag = (n = 1): Effect =>
-  function* (g) {
+  risk({ tag: true }, function* (g) {
     yield* g.tag(n)
-  }
+  })
 
 export const net = (n: number): Effect =>
-  function* (g, p) {
+  risk({ damage: n }, function* (g, p) {
     yield* g.damage(n, 'net', p)
-  }
+  })
 
 export const core = (n = 1): Effect =>
-  function* (g, p) {
+  risk({ core: true, damage: n }, function* (g, p) {
     yield* g.damage(n, 'core', p)
-  }
+  })
 
 export const gain = (n: number): Effect =>
-  function* (g) {
+  risk({ credit: true }, function* (g) {
     g.gain('corp', n)
-  }
+  })
 
 export const loss = (n: number): Effect =>
-  function* (g) {
+  risk({ credit: true }, function* (g) {
     g.gain('runner', -Math.min(g.runner.credits, n))
-  }
+  })
 
-export const selfTrash: Effect = function* (g, p) {
+export const selfTrash: Effect = risk({ selfTrash: true }, function* (g, p) {
   yield* g.trash(p)
-}
+})
 
 export const chain = (...list: Effect[]): Effect =>
-  function* (g, p) {
+  risk(combined(list), function* (g, p) {
     for (const fx of list) yield* fx(g, p)
-  }
+  })
 
 export const when = (test: (g: Game, p: Piece) => boolean, fx: Effect): Effect =>
   orderAs((g, p) => {
     if (test(g, p)) return
     // Gaining credits or counters cannot change the attacked server.
     return test === attacked ? 'noTargets' : 'dormant'
-  }, function* (g, p) {
+  }, risk(conditional(fx, 'conditional'), function* (g, p) {
     if (test(g, p)) yield* fx(g, p)
-  })
+  }))
 
 export const mayDraw = (n = 1): Effect =>
   function* (g, p) {
-    if (yield* g.yes('corp', `Draw ${n} card${n === 1 ? '' : 's'}?`, p)) yield* g.draw('corp', n)
+    if (yield* g.yes('corp', `Draw ${n} card${n === 1 ? '' : 's'}?`, p, 'draw')) yield* g.draw('corp', n)
   }
 
 export const payOr = (n: number, label: string, fx: Effect): Effect =>
-  function* (g, p) {
+  risk(conditional(fx, 'unless'), function* (g, p) {
     if (
       g.money('runner') >= n &&
       (yield* g.choose(
         'runner',
         p.card.title,
         [
-          { value: 'pay', label: `Pay ${n} credits` },
-          { value: 'resolve', label: label },
+          { value: 'pay', label: `Pay ${n} credits`, creditCost: n },
+          { value: 'resolve', label, subEffect: fx.subEffect },
         ],
         p,
+        'mode',
       )) === 0
     )
       yield* g.fund('runner', n)
     else yield* fx(g, p)
-  }
+  })
 
 export const payEnd = (n: number) => payOr(n, 'End the run', end)
 
 export const spendOr = (label: string, fx: Effect): Effect =>
-  function* (g, p) {
+  risk(conditional(fx, 'unless'), function* (g, p) {
     if (
       g.runner.clicks &&
       (yield* g.choose(
         'runner',
         p.card.title,
         [
-          { value: 'spend', label: 'Spend 1 click' },
-          { value: 'resolve', label: label },
+          { value: 'spend', label: 'Spend 1 click', clickCost: 1 },
+          { value: 'resolve', label, subEffect: fx.subEffect },
         ],
         p,
+        'mode',
       )) === 0
     )
       yield* click(g, p)
     else yield* fx(g, p)
-  }
+  })
 
 export const advanceable = (p: Piece) => is(p, 'agenda') || registry[p.id].advanceable
 
@@ -137,16 +140,17 @@ export const installFrom = (archives = false, free = false): Effect =>
 export const eligible = (g: Game, type: string) => g.installed('runner').filter((q) => !type || is(q, type))
 
 export const trash = (type = '', optional = false, filter = (_q: Piece) => true): Effect =>
-  function* (g, p) {
+  risk({ trash: true }, function* (g, p) {
     const q = yield* g.pick(
       'corp',
       'Trash an installed Runner card',
       eligible(g, type).filter(filter),
       optional,
       p,
+      { purpose: 'trash' },
     )
     if (q) yield* g.trash(q)
-  }
+  })
 
 const specialist = (q: Piece) => ['fracter', 'killer', 'decoder'].some((t) => is(q, t))
 
@@ -167,13 +171,13 @@ export const eSub = { label: 'End the run.', effect: end }
 export const eSubs = (n: number) => Array.from({ length: n }, () => ({ ...eSub, native: false }))
 
 export const trashHandFor = (label: string, fx: Effect): Effect =>
-  function* (g, p) {
-    const q = yield* g.pick('corp', label, g.corp.hand, true, p)
+  risk(conditional(fx, 'conditional'), function* (g, p) {
+    const q = yield* g.pick('corp', label, g.corp.hand, true, p, { purpose: 'trash' })
     if (q) {
       yield* g.trash(q, false)
       yield* fx(g, p)
     }
-  }
+  })
 
 export function breaker(
   type: string,

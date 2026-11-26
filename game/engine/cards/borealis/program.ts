@@ -93,7 +93,7 @@ export const programCards: Record<string, Definition> = {
   abaasy: {
     ...breaker('code gate', 1, 1, 2, 2),
     ...full(function* (g, p) {
-      const q = yield* g.pick('runner', 'Trash a card to draw 1', g.runner.hand, true, p)
+      const q = yield* g.pick('runner', 'Trash a card to draw 1', g.runner.hand, true, p, { purpose: 'trash' })
       if (q) {
         yield* g.trash(q)
         yield* g.draw('runner', 1)
@@ -167,6 +167,7 @@ export const programCards: Record<string, Definition> = {
           g.rig.filter((t) => p !== t),
           true,
           p,
+          { purpose: 'trash' },
         )
         if (!old) return
         const type = old.faceup ? old.card.type : undefined
@@ -178,6 +179,7 @@ export const programCards: Record<string, Definition> = {
             g.rig.filter(program),
             false,
             p,
+            { purpose: 'trash' },
           )
           if (!over) break
           yield* g.trash(over)

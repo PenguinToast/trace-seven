@@ -108,6 +108,7 @@ function* chooseReplacements(g: Match, p: Piece, site: Site, row: Piece[], disco
       row.filter((t) => !replacing.includes(t)),
       !required,
       p,
+      { purpose: 'replace' },
     )
     if (!discard) break
     replacing.push(discard)
@@ -201,6 +202,7 @@ function* makeRoomForProgram(g: Match, p: Piece, discount: number): Flow {
       ),
       !required,
       p,
+      { purpose: 'replace' },
     )
     if (!old) break
     replacing.push(old)

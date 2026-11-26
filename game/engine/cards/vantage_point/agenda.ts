@@ -42,6 +42,7 @@ export const agendaCards: Record<string, Definition> = {
               'Move to which root?',
               list.map((s) => ({ value: s.id, label: s.label })),
               t,
+              'moveUpgrade',
             )
           ]
         yield* moveGrid(g, t, to.id)

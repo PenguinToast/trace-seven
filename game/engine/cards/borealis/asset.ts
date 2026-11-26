@@ -40,7 +40,7 @@ export const assetCards: Record<string, Definition> = {
     abilities: ability('Remove · recycle cards and advance', 0, function* (g, p) {
       g.move(p, 'other')
       for (let i = 0; i < 2; ++i) {
-        const c = yield* g.pick(C, 'Trash a card from HQ?', g.corp.hand, true, p)
+        const c = yield* g.pick(C, 'Trash a card from HQ?', g.corp.hand, true, p, { purpose: 'trash' })
         if (!c) break
         yield* g.trash(c)
       }
@@ -52,6 +52,7 @@ export const assetCards: Record<string, Definition> = {
           g.corp.discard.filter((t) => !t.faceup),
           true,
           p,
+          { purpose: 'recycle' },
         )
         if (!c) break
         g.revealCards(C, [c])
@@ -60,7 +61,14 @@ export const assetCards: Record<string, Definition> = {
       }
       g.shuffle(C)
       for (let i = 0; i < agendas; i++) {
-        const t = yield* g.pick(C, 'Place an advancement?', [...g.installed(C), ...g.rig], true, p)
+        const t = yield* g.pick(
+          C,
+          'Place an advancement?',
+          [...g.installed(C), ...g.rig],
+          true,
+          p,
+          { purpose: 'advance' },
+        )
         if (t) plus(t, 'advancement')
       }
     }),
@@ -100,6 +108,7 @@ export const assetCards: Record<string, Definition> = {
       g.installed(C).filter((q) => q !== p),
       true,
       p,
+      { purpose: 'trash' },
     )
     if (t) {
       yield* g.trash(t)
@@ -115,9 +124,10 @@ export const assetCards: Record<string, Definition> = {
           'Nightmare Archive',
           [
             { value: 'score', label: 'Add to score area · −1 point' },
-            { value: 'damage', label: 'Suffer 1 core damage' },
+            { value: 'damage', label: 'Suffer 1 core damage', subEffect: { core: true, damage: 1 } },
           ],
           p,
+          'mode',
         )
       ) {
         g.move(p, 'other')

@@ -70,6 +70,9 @@ export const upgradeCards: Record<string, Definition> = {
           C,
           'Move counters to another card',
           server(g, p)!.root.filter((t) => t !== p && advanceable(t)),
+          false,
+          undefined,
+          { purpose: 'advance' },
         )
         if (q) {
           used(g, p)
@@ -129,7 +132,7 @@ export const upgradeCards: Record<string, Definition> = {
               yield* g.choose(
                 C,
                 'Resolve a subroutine',
-                list.map((s, i) => ({ value: 'sub/' + q.uid + '/' + i, label: s.label })),
+                list.map((s, i) => ({ value: 'sub/' + q.uid + '/' + i, label: s.label, subEffect: s.effect.subEffect })),
                 q,
               )
             ],
@@ -151,7 +154,7 @@ export const upgradeCards: Record<string, Definition> = {
             yield* g.choose(
               C,
               'Choose a subroutine for Zato City Grid',
-              list.map((s, i) => ({ value: 'sub/' + t.uid + '/' + i, label: s.label })),
+              list.map((s, i) => ({ value: 'sub/' + t.uid + '/' + i, label: s.label, subEffect: s.effect.subEffect })),
               p,
             )
           ]

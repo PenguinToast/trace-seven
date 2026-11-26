@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## AI choices and card estimates
+
+Compared 280 games with `24e8469` using the [legal deck sampler](fuzz.ts). Played 160 randomly sampled games with Smart timing, 20 with manual timing and payments, and 100 with Architect on both sides. Across 68,668 decisions, the engines produced identical saved inputs, legal menu identities and board frames after excluding the added choice and effect details. Replaying 14 games with reversed menus reproduced their final boards.
+
+For every decision, repeated the policy call and hint with rewritten card, server, subroutine and button labels, inverted prompt presence and an empty log. The selected keys and updated memory matched. All three difficulty levels were sampled. The catalog’s printed card rules remained unchanged for [general value estimates](ai/traits.ts). On the 26,114 Architect decisions, the earlier policy chose a different action in 195 positions given the same starting observations. This comparison does not measure playing strength.
+
+Across all 12 sparring pairings, restored the previous engine’s recordings at midpoint and completion with both semantic inputs and positional keys. Compressed frames including menus grew from 9,243,392 to 9,458,655 bytes for 2,803 frames (+2.33%, about 77 bytes each). No changes to database or replay schema.
+
+In Chromium, completed the five guided openings with an isolated PostgreSQL schema. Browser hints in free play suggested a Conduit run, drawing before a possible ambush and advancing Offworld Office. All 1,016 application tests passed. Bun also passed 877 isolated AI, engine and ruling tests. TypeScript, 462 voice checks and the production build passed. Rules fingerprint `2-b824bd699c826dd6`.
+
 ## Engine events and menu choices
 
 Compared 205 games against `768d364`. After 57,840 inputs, all pre-existing fields in 58,045 frames and legal menus matched across both seats and the omniscient perspective. All 109 scripted decisions and 10,052 hard AI choices matched. Restored pending menus at the midpoint and each complete game from the previous recordings. Repeated the check with simulated older saves using only positional keys and raw frames. The replay and database schemas are unchanged.

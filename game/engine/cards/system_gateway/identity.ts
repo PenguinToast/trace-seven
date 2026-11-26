@@ -83,7 +83,14 @@ export const identityCards: Record<string, Definition> = {
     mod: { handSize: () => 1 },
     on: {
       score: orderAs(g => g.corp.discard.length ? 'recover' : 'noTargets', function* (g, p) {
-        const t = yield* g.pick('corp', 'Return a card from Archives to HQ?', g.corp.discard, true, p)
+        const t = yield* g.pick(
+          'corp',
+          'Return a card from Archives to HQ?',
+          g.corp.discard,
+          true,
+          p,
+          { purpose: 'recover' },
+        )
         if (t) g.move(t, 'hand')
       }),
     },
@@ -105,6 +112,7 @@ export const identityCards: Record<string, Definition> = {
               { value: 'draw', label: 'Draw 2 cards' },
             ],
             p,
+            'mode',
           )
         )
           yield* g.draw('corp', 2)

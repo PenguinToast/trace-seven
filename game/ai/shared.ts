@@ -1,11 +1,15 @@
 import { cards } from '../catalog.ts'
-import type { Face, Server, View } from '../types.ts'
+import type { Action, Face, Server, View } from '../types.ts'
 
 export type Plan = { score: number; reason: string }
 export const plan = (score: number, reason: string): Plan => ({ score, reason })
 export const skip = plan(-100, 'Keep your resources for the next window.')
 export const spec = (c?: Face) => cards[c?.id ?? '']
 export const counters = (c?: Face, type = 'advancement') => c?.counters?.[type] ?? 0
+export function runServer(a: Action) {
+  return a.server ?? (a.pickPurpose === 'run' && typeof a.mode === 'string' ? a.mode : undefined)
+}
+
 export const remote = (s: Server) => !['hq', 'rd', 'archives'].includes(s.id)
 export const isAgenda = (c: Face) => spec(c)?.type === 'agenda'
 export const left = (c: Face) => (c.advancement ?? spec(c)?.advancement ?? 0) - counters(c)

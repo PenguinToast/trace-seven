@@ -1,3 +1,4 @@
+import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { central } from '../../state.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -29,7 +30,14 @@ import {
 } from '../shared/ice.ts'
 
 const shuffleCard: Effect = function* (g, p) {
-  const q = yield* g.pick('corp', 'Shuffle a card into R&D', [...g.corp.hand, ...g.corp.discard], true, p)
+  const q = yield* g.pick(
+    'corp',
+    'Shuffle a card into R&D',
+    [...g.corp.hand, ...g.corp.discard],
+    true,
+    p,
+    { purpose: 'recycle' },
+  )
   if (q) {
     g.move(q, 'deck')
     g.shuffle('corp')
@@ -175,21 +183,21 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       net(2),
       payOr(3, 'Suffer 2 net damage', net(2)),
-      function* (g, p) {
-        if (yield* g.yes('runner', 'Jack out to avoid 2 net damage?', p)) yield* g.jackOut()
+      risk({ damage: 2 }, function* (g, p) {
+        if (yield* g.yes('runner', 'Jack out to avoid 2 net damage?', p, 'jackOut')) yield* g.jackOut()
         else yield* g.damage(2, 'net', p)
-      },
+      }),
     ],
   },
   vicsek: {
     subs: [
-      function* (g, p) {
+      risk({ damagePerTag: true, tag: true }, function* (g, p) {
         const x = g.runner.tags
         if (x) {
           yield* g.damage(x, 'net', p)
           yield* g.tag(x)
         }
-      },
+      }),
       chain(tag(), selfTrash),
     ],
   },

@@ -42,16 +42,16 @@ export function deal(m: Match) {
 // The facedown badge describes visibility already captured in the seat
 // views. Older recordings lack it, including those with positional menus.
 // Resource changes describe how the balances changed; verify the balances themselves.
-const feedback = ['events', 'resources', 'facedown']
+const feedback = ['subEffect', 'events', 'resources', 'facedown']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
   ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex',
-  'discardCount', 'pickPurpose', 'access', 'accessSource', 'answer', 'creditCost', 'breakCount', 'abilityMode',
+  'discardCount', 'pickPurpose', 'mode', 'access', 'accessSource', 'answer', 'creditCost', 'breakCount', 'abilityMode',
 ])
 function positionalFrame(frame: Frame) {
   return JSON.stringify(frame, function (key, value) {
-    // Only basic runs gained a new click quote. Preserve the cost check on other actions.
-    if (key === 'clickCost' && this.kind === 'run') return undefined
+    // Basic runs and modal costs gained quotes. Keep checking other click costs.
+    if (key === 'clickCost' && (this.kind === 'run' || this.kind === 'choice')) return undefined
     return hints.has(key) ? undefined : value
   })
 }
