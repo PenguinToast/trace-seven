@@ -100,3 +100,55 @@ BOT=1 node --experimental-strip-types fuzz.ts 1600 23310
 The variants give the Corp first. Use `guard` for the previous defensive opponent, `safe` to disable deliberate bluffs, and `0` to disable the learned remote adjustment. The same deal repeats for every policy pair, though later draws can diverge. Optional `SHARD` and `SHARDS` divide repetitions between processes. The summarizer rejects incomplete pairs. Its intervals use variation in paired win differences across deals. They describe these lists and opponents only.
 
 To collect new examples, run `node --experimental-strip-types league.ts collect local-fit 108 mix,mix` and use `SPLIT=test` with a different seed prefix for evaluation. A new collection reflects the current policies and will differ from the archived training records.
+
+## Optional Bun runtime for offline games
+
+Bun can run the simulation commands directly from this directory. Keep the npm lockfile and the normal Node setup for the app. These commands require a local Bun binary and do not run a package install, start a server or access the match database. The fitting step still uses Python.
+
+```sh
+SPARRING=hard bun --no-env-file selfplay.ts 40 local
+SPARRING=1 OUTCOMES=1 BASELINE=bench/previous.ts bun --no-env-file policyEval.ts 40 local
+bun --no-env-file league.ts evaluate local 40 new,new > /tmp/evaluation.jsonl
+bun --no-env-file league.ts collect local-fit 108 mix,mix > /tmp/examples.jsonl
+```
+
+For larger runs, split a league job across cores. Each worker gets a distinct zero-based `SHARD` and the same `SHARDS`, prefix, repetition count and policy variants. Merge the JSON lines only after all workers succeed. The merge order can change the training data order. For reproducible fits keep the same order as the single-worker run.
+
+### Comparing runtimes
+
+Run the [comparison](bench/runtimes.py) on macOS or Linux with Python 3.9+ and both binaries on the path. Use `--node` and `--bun` for explicit binary paths. The scripts use fixed decks and seeds. The comparison fails if the runtimes produce different results.
+
+```sh
+python3 bench/runtimes.py
+python3 bench/runtimes.py --only selfplay --scale 5 --rounds 2
+python3 bench/runtimes.py --only league --scale 4 --jobs 4 --rounds 2
+python3 bench/runtimes.py --only collect --scale 3 --jobs 3 --rounds 2
+```
+
+The first run checks every difficulty pairing across all 12 sparring matchups and Architect across all 168 constructed pairings. In these untimed games, `AI_DIGEST=1` hashes each seat's recorded choices, automatic timing decisions and the final board. Different moves can produce the same winner, so a win-rate comparison alone is insufficient. Timed runs use ordinary play and compare outcomes and other deterministic output. League collection also compares the actual training rows. Use `--only verify` to run just the move comparison, or change `--prefix` to try new deals.
+
+### Local results
+
+On an Apple M3 Max running macOS arm64, Bun 1.4.4 processed more games per second than Node 22.23.0. Use Bun for large offline batches on this machine. The browser, production server, npm dependencies and Python fit are unchanged.
+
+Median whole-job throughput includes runtime startup, imports and output. Processes ran in alternating order and wrote to temporary files. The default comparisons used four rounds per runtime. The longer and parallel comparisons used two. See [individual trials](bench/runtimes.txt) for memory, elapsed time and variation.
+
+| Job | Games per round | Workers | Node games/s | Bun games/s | Throughput gain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Architect sparring | 288 | 1 | 48.1 | 60.3 | 25% |
+| Architect sparring, longer run | 1,440 | 1 | 53.1 | 66.3 | 25% |
+| Constructed league | 336 | 1 | 42.7 | 53.9 | 26% |
+| Constructed league | 1,344 | 4 | 139.8 | 182.3 | 30% |
+| Training examples, three policy pairs | 270 | 1 | 49.8 | 65.8 | 32% |
+| Training examples, all nine policy pairs | 810 | 3 | 110.0 | 146.2 | 33% |
+| Paired policy evaluation, all difficulties | 288 | 1 | 64.8 | 82.8 | 28% |
+
+For the 1,440-game batch, elapsed time fell from 27.13 to 21.73 seconds with similar peak resident memory (224 and 226 MiB). Time inside `choose` fell from 12.27 to 11.23 microseconds per decision. Most of the time saved was in the rest of the simulation. The [live server](server.ts) deliberately waits 230–590 milliseconds between public steps, so these measurements give little reason to change its runtime.
+
+On the same 336-game league, a two-round comparison with Node 25.6.1 reduced Bun's advantage to 15% (47.3 versus 54.2 games/s). One trial on each runtime ran about five seconds longer than usual in the Node 22 league comparison. All trials are included. Results can vary with hardware, load, deck and runtime version. Linux performance is unmeasured.
+
+All 62,616 recorded decisions and final boards matched across 276 games. Timed trials also matched their deterministic results, including paired outcomes and training examples. The held-out model report from `bench/measure.ts` was identical. For targeted rules and AI checks use `bun test --no-env-file --isolate tests/ai tests/engine tests/rulings`. All 852 tests passed with file isolation. Three failed when temporary card definitions carried over between files. Keep using `npm test` for the application.
+
+Node 22.23.0 passed all 989 application tests, the TypeScript check and the campaign audio check. In a disposable local PostgreSQL schema, a two-player match resumed across Node → Bun → Node. Private views matched, each runtime committed a new move and both restarts returned WebSocket close code 1012. The existing replica and shutdown tests passed with a Node test client and Bun servers. A production migration would still need Linux image, deployment and authentication checks.
+
+On the Mac used for these trials, the verified Bun executable is in the ignored toolchain directory. To use it only for the current shell, run `export PATH="$PWD/../toolchain/packages/bun-1.4.4-darwin-arm64/bin:$PATH"` from `game/`. Other checkouts need their own binary.

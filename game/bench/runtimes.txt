@@ -1,0 +1,99 @@
+Node v22.23.0
+Bun 1.4.4
+prefix=runtime-v1 scale=1 rounds=4
+All difficulties, sparring
+Matched 108 games, 20841 decisions, longest 412
+Architect, constructed
+Matched 168 games, 41775 decisions, longest 628
+Architect, sparring
+1 Node 288 {'wall_s': 5.886, 'peak_MiB': 223.547, 'decisions_per_s': 11714.337, 'choose_us': 14.372, 'games_per_s': 48.934}
+1 Bun 288 {'wall_s': 4.788, 'peak_MiB': 182.672, 'decisions_per_s': 14169.874, 'choose_us': 13.034, 'games_per_s': 60.156}
+2 Bun 288 {'wall_s': 4.764, 'peak_MiB': 181.547, 'decisions_per_s': 14229.205, 'choose_us': 13.042, 'games_per_s': 60.459}
+2 Node 288 {'wall_s': 5.878, 'peak_MiB': 225.203, 'decisions_per_s': 11701.32, 'choose_us': 14.439, 'games_per_s': 48.999}
+3 Node 288 {'wall_s': 6.091, 'peak_MiB': 223.766, 'decisions_per_s': 11316.256, 'choose_us': 15.184, 'games_per_s': 47.283}
+3 Bun 288 {'wall_s': 4.83, 'peak_MiB': 179.812, 'decisions_per_s': 14014.075, 'choose_us': 13.263, 'games_per_s': 59.628}
+4 Bun 288 {'wall_s': 4.641, 'peak_MiB': 189.594, 'decisions_per_s': 14590.565, 'choose_us': 12.669, 'games_per_s': 62.06}
+4 Node 288 {'wall_s': 6.232, 'peak_MiB': 225.875, 'decisions_per_s': 11070.437, 'choose_us': 15.425, 'games_per_s': 46.216}
+Median Node {'wall_s': 5.988, 'peak_MiB': 224.484, 'decisions_per_s': 11508.788, 'choose_us': 14.811, 'games_per_s': 48.108}
+Median Bun {'wall_s': 4.776, 'peak_MiB': 182.109, 'decisions_per_s': 14199.539, 'choose_us': 13.038, 'games_per_s': 60.307}
+Architect, league
+1 Node 336 {'wall_s': 7.861, 'peak_MiB': 246.766, 'games_per_s': 42.744}
+1 Bun 336 {'wall_s': 6.238, 'peak_MiB': 213.344, 'games_per_s': 53.864}
+2 Bun 336 {'wall_s': 6.156, 'peak_MiB': 219.0, 'games_per_s': 54.581}
+2 Node 336 {'wall_s': 7.873, 'peak_MiB': 260.641, 'games_per_s': 42.678}
+3 Node 336 {'wall_s': 7.838, 'peak_MiB': 242.281, 'games_per_s': 42.866}
+3 Bun 336 {'wall_s': 11.509, 'peak_MiB': 217.938, 'games_per_s': 29.195}
+4 Bun 336 {'wall_s': 6.237, 'peak_MiB': 218.531, 'games_per_s': 53.869}
+4 Node 336 {'wall_s': 12.933, 'peak_MiB': 246.359, 'games_per_s': 25.98}
+Median Node {'wall_s': 7.867, 'peak_MiB': 246.562, 'games_per_s': 42.711}
+Median Bun {'wall_s': 6.238, 'peak_MiB': 218.234, 'games_per_s': 53.866}
+Training examples
+1 Node 270 {'wall_s': 5.554, 'peak_MiB': 237.5, 'games_per_s': 48.614}
+1 Bun 270 {'wall_s': 4.021, 'peak_MiB': 194.953, 'games_per_s': 67.153}
+2 Bun 270 {'wall_s': 4.064, 'peak_MiB': 184.031, 'games_per_s': 66.435}
+2 Node 270 {'wall_s': 5.447, 'peak_MiB': 230.5, 'games_per_s': 49.571}
+3 Node 270 {'wall_s': 5.392, 'peak_MiB': 237.453, 'games_per_s': 50.077}
+3 Bun 270 {'wall_s': 4.139, 'peak_MiB': 189.125, 'games_per_s': 65.233}
+4 Bun 270 {'wall_s': 4.159, 'peak_MiB': 194.672, 'games_per_s': 64.915}
+4 Node 270 {'wall_s': 5.396, 'peak_MiB': 234.312, 'games_per_s': 50.033}
+Median Node {'wall_s': 5.422, 'peak_MiB': 235.883, 'games_per_s': 49.802}
+Median Bun {'wall_s': 4.102, 'peak_MiB': 191.898, 'games_per_s': 65.834}
+
+Node v22.23.0
+Bun 1.4.4
+prefix=runtime-v1 scale=5 rounds=2 jobs=1
+Architect, sparring
+1 Node 1440 {'wall_s': 27.038, 'peak_MiB': 222.484, 'decisions_per_s': 12527.119, 'choose_us': 12.206, 'games_per_s': 53.258}
+1 Bun 1440 {'wall_s': 21.489, 'peak_MiB': 214.562, 'decisions_per_s': 15705.5, 'choose_us': 11.093, 'games_per_s': 67.012}
+2 Bun 1440 {'wall_s': 21.971, 'peak_MiB': 236.875, 'decisions_per_s': 15365.888, 'choose_us': 11.358, 'games_per_s': 65.541}
+2 Node 1440 {'wall_s': 27.212, 'peak_MiB': 225.344, 'decisions_per_s': 12446.969, 'choose_us': 12.336, 'games_per_s': 52.917}
+Median Node {'wall_s': 27.125, 'peak_MiB': 223.914, 'decisions_per_s': 12487.044, 'choose_us': 12.271, 'games_per_s': 53.088}
+Median Bun {'wall_s': 21.73, 'peak_MiB': 225.719, 'decisions_per_s': 15535.694, 'choose_us': 11.225, 'games_per_s': 66.276}
+
+Node v22.23.0
+Bun 1.4.4
+prefix=runtime-v1 scale=4 rounds=2 jobs=4
+Architect, league
+1 Node 1344 {'wall_s': 9.458, 'games_per_s': 142.104, 'largest_shard_MiB': 245.656}
+1 Bun 1344 {'wall_s': 7.381, 'games_per_s': 182.078, 'largest_shard_MiB': 217.188}
+2 Bun 1344 {'wall_s': 7.365, 'games_per_s': 182.488, 'largest_shard_MiB': 218.969}
+2 Node 1344 {'wall_s': 9.774, 'games_per_s': 137.502, 'largest_shard_MiB': 247.266}
+Median Node {'wall_s': 9.616, 'games_per_s': 139.803, 'largest_shard_MiB': 246.461}
+Median Bun {'wall_s': 7.373, 'games_per_s': 182.283, 'largest_shard_MiB': 218.078}
+
+Node v22.23.0
+Bun 1.4.4
+prefix=runtime-v1 scale=3 rounds=2 jobs=3
+Training examples
+1 Node 810 {'wall_s': 7.383, 'games_per_s': 109.709, 'largest_shard_MiB': 236.0}
+1 Bun 810 {'wall_s': 5.541, 'games_per_s': 146.187, 'largest_shard_MiB': 213.016}
+2 Bun 810 {'wall_s': 5.543, 'games_per_s': 146.141, 'largest_shard_MiB': 201.406}
+2 Node 810 {'wall_s': 7.34, 'games_per_s': 110.348, 'largest_shard_MiB': 244.719}
+Median Node {'wall_s': 7.362, 'games_per_s': 110.029, 'largest_shard_MiB': 240.359}
+Median Bun {'wall_s': 5.542, 'games_per_s': 146.164, 'largest_shard_MiB': 207.211}
+
+Node v22.23.0
+Bun 1.4.4
+prefix=runtime-v1 scale=1 rounds=4 jobs=1
+Paired policy evaluation
+1 Node 288 {'wall_s': 4.466, 'peak_MiB': 225.328, 'choose_us': 13.417, 'games_per_s': 64.484}
+1 Bun 288 {'wall_s': 3.402, 'peak_MiB': 166.484, 'choose_us': 11.065, 'games_per_s': 84.657}
+2 Bun 288 {'wall_s': 3.558, 'peak_MiB': 169.797, 'choose_us': 11.619, 'games_per_s': 80.941}
+2 Node 288 {'wall_s': 4.43, 'peak_MiB': 226.312, 'choose_us': 13.327, 'games_per_s': 65.017}
+3 Node 288 {'wall_s': 4.477, 'peak_MiB': 223.953, 'choose_us': 13.415, 'games_per_s': 64.323}
+3 Bun 288 {'wall_s': 3.358, 'peak_MiB': 166.234, 'choose_us': 10.88, 'games_per_s': 85.762}
+4 Bun 288 {'wall_s': 3.605, 'peak_MiB': 160.844, 'choose_us': 11.654, 'games_per_s': 79.896}
+4 Node 288 {'wall_s': 4.388, 'peak_MiB': 229.609, 'choose_us': 13.001, 'games_per_s': 65.64}
+Median Node {'wall_s': 4.448, 'peak_MiB': 225.82, 'choose_us': 13.371, 'games_per_s': 64.751}
+Median Bun {'wall_s': 3.48, 'peak_MiB': 166.359, 'choose_us': 11.342, 'games_per_s': 82.799}
+
+Node v25.6.1
+Bun 1.4.4
+prefix=runtime-v1 scale=1 rounds=2 jobs=1
+Architect, league
+1 Node 336 {'wall_s': 7.002, 'peak_MiB': 403.594, 'games_per_s': 47.985}
+1 Bun 336 {'wall_s': 6.243, 'peak_MiB': 207.391, 'games_per_s': 53.823}
+2 Bun 336 {'wall_s': 6.146, 'peak_MiB': 210.797, 'games_per_s': 54.671}
+2 Node 336 {'wall_s': 7.195, 'peak_MiB': 392.344, 'games_per_s': 46.702}
+Median Node {'wall_s': 7.098, 'peak_MiB': 397.969, 'games_per_s': 47.344}
+Median Bun {'wall_s': 6.194, 'peak_MiB': 209.094, 'games_per_s': 54.247}

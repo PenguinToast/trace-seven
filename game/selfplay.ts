@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { Match } from './engine.ts'
 import { constructedPairs, library, sparring } from './lists.ts'
 import { levels as difficulties } from './protocol.ts'
@@ -6,6 +7,8 @@ import type { Side } from './types.ts'
 
 // Every difficulty pairing sees the same decks and opening shuffles. Later
 // randomness can diverge when policies cause different sequences of effects.
+// Keep hashing and replay bookkeeping out of timed throughput runs.
+const verify = process.env.AI_DIGEST === '1'
 const advanced = !!process.env.CHALLENGE
 const practice = difficulties.find((level) => level === process.env.SPARRING)
 if (process.env.SPARRING && !practice && process.env.SPARRING !== 'all')
@@ -57,6 +60,7 @@ for (const c of levels)
         const id = seed + '-' + c + '-' + r
         const memories: Record<Side, Memory> = { corp: {}, runner: {} }
         const game = new Match(seed, library[cd], library[rd])
+        const digest = verify ? createHash('sha256') : undefined
         let decisions = 0
         try {
           while (!game.winner) {
@@ -72,12 +76,17 @@ for (const c of levels)
                 view.phase,
                 view.actions.find((a) => a.key === key),
               )
-            game.apply(side, key)
+            if (digest) digest.update(JSON.stringify([side, game.record(side, key)]) + '\n')
+            else game.apply(side, key)
           }
         } catch (e) {
           const view = game.project(game.actingSeat)
           console.error(id, view.side, view.phase, view.log.slice(-10))
           throw e
+        }
+        if (digest) {
+          digest.update(JSON.stringify(game.frame()))
+          console.log(id + ' | ' + digest.digest('hex'))
         }
         if (game.winner === 'corp') corp++
         else runner++
@@ -99,11 +108,12 @@ for (const c of levels)
     if (!advanced && !practice) console.log([c, r, corp, runner, corp + runner].join(' | '))
   }
 const elapsed = performance.now() - since
-console.log({
+const stats = {
   games,
   steps,
   longest,
   seconds: elapsed / 1000,
   meanAiMs: latency / steps,
   decisionsPerSecond: (1000 * steps) / elapsed,
-})
+}
+console.log(process.env.AI_STATS === 'json' ? JSON.stringify(stats) : stats)
