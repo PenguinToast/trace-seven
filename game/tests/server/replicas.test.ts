@@ -2,25 +2,9 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import test from 'node:test'
-import type { WebSocket, RawData } from 'ws'
 import { decks } from '../../catalog.ts'
-import type { Snapshot } from '../../protocol.ts'
-import { session } from './testServer.ts'
+import { nextRevision, session } from './testServer.ts'
 import { accountNodes } from './publicServer.ts'
-
-// Wait for unsolicited delivery to the other pod, without issuing a watch
-// that could fetch the state directly from PostgreSQL and mask a lost notice.
-function nextRevision(ws: WebSocket, match: string, revision: number) {
-  return new Promise<Snapshot>(resolve => {
-    function receive(data: RawData) {
-      const snapshot: Snapshot | undefined = JSON.parse(data.toString()).snapshot
-      if (snapshot?.brief.id !== match || snapshot.brief.revision !== revision) return
-      ws.off('message', receive)
-      resolve(snapshot)
-    }
-    ws.on('message', receive)
-  })
-}
 
 test('private seats on active replicas receive moves and resume the same command receipt after reconnect', { timeout: 45000 }, async t => {
   const { left, right, a, b } = await accountNodes(t)

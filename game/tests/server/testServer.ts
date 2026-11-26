@@ -2,7 +2,7 @@ import type { TestContext } from 'node:test'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
-import { WebSocket } from 'ws'
+import { WebSocket, type RawData } from 'ws'
 import pg from 'pg'
 import type { Snapshot, HistoryPoint } from '../../protocol.ts'
 
@@ -31,7 +31,9 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     if (server?.proc.exitCode === null && !server.proc.killed) await stop()
   })
   const boot = async () => {
-    const proc = spawn(process.execPath, ['--experimental-strip-types', 'server.ts'], {
+    // Keep the client and its assertions on Node when trying a Bun server.
+    const bun = process.env.TEST_BUN
+    const proc = spawn(bun || process.execPath, [bun ? '--no-env-file' : '--experimental-strip-types', 'server.ts'], {
       env: {
         ...process.env,
         PORT: '0',
@@ -115,6 +117,20 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
 }
 
 export type Peer = Awaited<ReturnType<Awaited<ReturnType<typeof localServer>>['peer']>>
+// Wait for unsolicited delivery to the other pod, without issuing a watch
+// that could fetch the state directly from PostgreSQL and mask a lost notice.
+export function nextRevision(ws: WebSocket, match: string, revision: number) {
+  return new Promise<Snapshot>(resolve => {
+    function receive(data: RawData) {
+      const snapshot: Snapshot | undefined = JSON.parse(data.toString()).snapshot
+      if (snapshot?.brief.id !== match || snapshot.brief.revision !== revision) return
+      ws.off('message', receive)
+      resolve(snapshot)
+    }
+    ws.on('message', receive)
+  })
+}
+
 export function session(match: string) {
   const watch = (p: Peer): Promise<Snapshot> => p.send('watch', { match })
   const history = async (p: Peer): Promise<HistoryPoint[]> => (await p.send('history', { match })).history
