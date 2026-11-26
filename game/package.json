@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "build": "node --experimental-strip-types build.mjs",
-    "start": "./postgres run node --experimental-strip-types server.ts",
+    "start": "../play",
     "import-sqlite": "./postgres run node --experimental-strip-types importSqlite.ts",
     "check": "node node_modules/typescript/bin/tsc --noEmit && node --experimental-strip-types story/voiceScript.ts --check",
-    "test": "./postgres run node --experimental-strip-types --test 'tests/**/*.test.ts'"
+    "test": "TEST_BUN=${TEST_BUN:-bun} ./with-bun ./postgres run node --experimental-strip-types --test 'tests/**/*.test.ts'"
   },
   "version": "0.1.0",
   "dependencies": {

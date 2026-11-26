@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+FROM oven/bun:1.4.4-slim@sha256:1846adf22496bd711036aae8be147e57bdebbaea2e5264e3e0b5af1db187d9a4 AS bun
+
 FROM node:22-bookworm-slim AS base
 WORKDIR /srv/netrunner/game
 
@@ -38,9 +40,16 @@ COPY --link --from=art /art/ ../library/art/
 COPY --link library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/
 RUN npm run build
+# The build records ruling coverage via node:test. Exercise the same game
+# logic with the serving runtime, isolating temporary card definitions.
+RUN --mount=type=bind,from=bun,source=/usr/local/bin/bun,target=/usr/local/bin/bun \
+    bun test --no-env-file --no-install --isolate tests/ai tests/engine tests/rulings
 
 FROM base AS release
-ENV NODE_ENV=production
+# Keep Node for the schema job and integration clients. Only the game
+# process uses Bun. It runs from a read-only tree with locked dependencies.
+COPY --link --from=bun /usr/local/bin/bun /usr/local/bin/bun
+ENV NODE_ENV=production BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 COPY --link --from=production-dependencies /srv/netrunner/game/node_modules ./node_modules/
 COPY --link --from=art /art/ ../library/art/
 COPY --link library/rules/offline.html ../library/rules/
@@ -61,12 +70,11 @@ ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
 USER node
 EXPOSE 4310
-CMD ["node", "--experimental-strip-types", "server.ts"]
+CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
-# The DB-backed suites run against exactly the packaged runtime and static assets.
+# Inherit the real launch command for the public-mode smoke test.
 FROM release AS integration
 COPY --link game/importSqlite.ts ./
 COPY --link game/tests/server/ ./tests/server/
-CMD ["node", "--experimental-strip-types", "--test", "tests/server/*.test.ts"]
 
 FROM release AS runtime

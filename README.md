@@ -2,7 +2,7 @@
 
 An unofficial offline implementation of Null Signal Games’ Netrunner with an original rules engine, a campaign, AI opponents and local multiplayer.
 
-Run `./play` here and open [the game](http://127.0.0.1:4310). You need Node 22.13+, npm 10+ and PostgreSQL. On first launch, npm downloads the locked dependencies from your configured registry. Artwork and voice clips are included, and the game runs offline after setup. Local saves and generated builds are ignored by Git.
+Run `./play` here and open [the game](http://127.0.0.1:4310). You need Bun 1.4.4, Node 22.13+, npm 10+ and PostgreSQL. On first launch, npm downloads the locked dependencies from your configured registry. Artwork and voice clips are included, and the game runs offline after setup. Local saves and generated builds are ignored by Git.
 
 Read the [game guide](game/README.md) for controls, development commands and save behavior. See [checks](game/CHECKS.md) for verified behavior and [AI results](game/AI.md) for match data.
 
