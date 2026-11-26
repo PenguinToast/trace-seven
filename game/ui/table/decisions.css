@@ -97,7 +97,7 @@
 .focusCard img {
   width: 40%;
   border-radius: 6px;
-  animation: flip 0.4s;
+  animation: flip calc(0.4s * var(--play-duration, 1));
 }
 .task .rulesText,
 .sub,

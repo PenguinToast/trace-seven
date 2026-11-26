@@ -5,6 +5,8 @@ import { TokenSummary } from './cards/CardTokens.tsx'
 import { fullArt } from './cards/cardArt.ts'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
+import { playSpeeds } from '../playSpeed.ts'
+import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useStored } from './storage.ts'
 import { volume } from './audio.ts'
 const symbols: Record<string, string> = {
@@ -200,7 +202,11 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
     </div>
   )
 }
-export function Settings({ voices, setVoices }: { voices: number; setVoices: (value: number) => void }) {
+export function Settings({ voices, setVoices, animation }: {
+  voices: number
+  setVoices: (value: number) => void
+  animation: ReturnType<typeof useAnimationSpeed>
+}) {
   const [music, setM] = useStored('music', 0.27),
     [fx, setF] = useStored('effects', 0.55)
   const [reduce, setR] = useStored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -211,6 +217,19 @@ export function Settings({ voices, setVoices }: { voices: number; setVoices: (va
   return (
     <>
       <h2>Settings</h2>
+      <fieldset className="playSpeed" aria-describedby="speed-note">
+        <legend>Animation speed</legend>
+        <p id="speed-note">Also sets the pace of your solo opponent.</p>
+        <div>
+          {playSpeeds.map(speed => (
+            <label key={speed}>
+              <input type="radio" name="speed" value={speed} checked={animation.speed === speed}
+                onChange={() => animation.setSpeed(speed)} />
+              {speed[0].toUpperCase() + speed.slice(1)}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       <label>
         Music
         <input

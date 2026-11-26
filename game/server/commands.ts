@@ -1,4 +1,5 @@
 import { movePrefix } from '../protocol.ts'
+import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { MovePlan, Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
@@ -13,6 +14,7 @@ const read = { access: 'read', cost: 1, lobby: false } as const
 const write = { access: 'write', cost: 1, lobby: false } as const
 const lobby = { ...write, lobby: true }
 const operations = {
+  playSpeed: read,
   solo: { ...write, cost: 20 },
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
@@ -98,6 +100,7 @@ async function decide(
 }
 
 type Reply = { value?: unknown; rooms?: boolean; match?: Match }
+export type PlayerConnection = { owner: string; speed: PlaySpeed; speedSetAt: number }
 type CommandContext = {
   store: MatchStore
   quota: Limits
@@ -108,8 +111,16 @@ type CommandContext = {
 // Called inside the authorized socket's transaction. Only a seated player
 // may see a started room or issue a command against a match.
 export async function handleCommand(
-  context: CommandContext, op: Operation, p: Fields, owner: string, user?: string | null,
+  context: CommandContext, op: Operation, p: Fields, connection: PlayerConnection, user?: string | null,
 ): Promise<Reply> {
+  // Like watch, this affects only the connected client. No match revision,
+  // database receipt or notification is needed.
+  if (op === 'playSpeed') {
+    connection.speed = playSpeed(p.playSpeed)
+    connection.speedSetAt = performance.now()
+    return {}
+  }
+  const { owner } = connection
   const { store, quota } = context
   check(p.name === undefined || plain(p.name, 24))
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }

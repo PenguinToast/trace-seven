@@ -37,6 +37,7 @@ export function Table(match: TableProps) {
       data-revision={b.revision}
       data-phase={v.phase}
       data-damage={impact?.hits.at(-1)?.type}
+      onClickCapture={motion.flash ? motion.clearFlash : undefined}
       onPointerDownCapture={() => {
         keyboardMove.current = false
       }}

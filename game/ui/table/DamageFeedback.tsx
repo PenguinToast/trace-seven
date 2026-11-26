@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import type { View } from '../../types.ts'
+import { duration } from '../animationSpeed.ts'
 import { title } from '../shared.tsx'
 import { faceArt } from './presentation.ts'
 import type { DamageHit } from './damageEvents.ts'
@@ -11,6 +12,8 @@ type Impact = {
   hits: DamageHit[]
   flights: Flight[]
   visible: boolean
+  factor: number
+  lifetime: number
 }
 
 // A grip card keeps its handle when it enters the heap. Animate only
@@ -32,7 +35,9 @@ function lostCards(previous: View, view: View, hits: DamageHit[], boxes: Map<str
     if (x < arena.left || x > arena.right || y < arena.top || y > arena.bottom) continue
     // On compact boards the heap may be folded away. Collapse in place.
     flights.push({ uid: f.uid, art, style: {
-      left: x, top: y, width: pos.width, animationDelay: flights.length * 55 + 'ms',
+      left: x, top: y, width: pos.width,
+      '--play-duration': duration(1),
+      animationDelay: duration(flights.length * 55) + 'ms',
       '--heapX': (heap?.width ? heap.x + heap.width / 2 - x : 0) + 'px',
       '--heapY': (heap?.width ? heap.y + heap.height / 2 - y : -40) + 'px',
     } as CSSProperties })
@@ -47,8 +52,12 @@ export function useDamageCue() {
   const [impact, set] = useState<Impact>()
   function show(revision: number, hits: DamageHit[], previous: View, view: View, boxes: Map<string, DOMRect>) {
     const flights = lostCards(previous, view, hits, boxes)
+    // Keep a fixed reading interval after the motion. Freeze the fade and
+    // removal together, even if the player changes speed during a hit.
+    const factor = duration(1)
+    const lifetime = 2000 + duration(1200)
     set(prev => ({
-      revision, visible: true,
+      revision, visible: true, factor, lifetime,
       flights: prev?.visible ? [...prev.flights, ...flights].slice(-5) : flights,
       hits: prev?.visible ? [...prev.hits, ...hits] : hits,
     }))
@@ -56,7 +65,7 @@ export function useDamageCue() {
   useEffect(() => {
     if (!impact?.visible) return
     const timer = setTimeout(() => set(current =>
-      current === impact ? { ...impact, visible: false, flights: [] } : current), 3200)
+      current === impact ? { ...impact, visible: false, flights: [] } : current), impact.lifetime)
     return () => clearTimeout(timer)
   }, [impact])
   return { impact, show, reset: () => set(undefined) }
@@ -107,7 +116,8 @@ function Hit({ hits }: { hits: DamageHit[] }) {
 export function DamageFeedback({ impact, picker = false }: { impact?: Impact; picker?: boolean }) {
   if (!impact || (!picker && !impact.visible)) return null
   return <>
-    <div className={picker ? 'pickImpact' : 'hitRegion'} role="status" aria-atomic="true">
+    <div className={picker ? 'pickImpact' : 'hitRegion'} role="status" aria-atomic="true"
+      style={{ '--play-duration': impact.factor, '--hit-time': impact.lifetime + 'ms' } as CSSProperties}>
       <Hit key={impact.revision} hits={impact.hits} />
     </div>
     {!picker && impact.flights.map(f => (

@@ -84,7 +84,7 @@
   display: grid;
   justify-items: center;
   z-index: 4;
-  animation: resolve 1.08s both;
+  animation: resolve calc(1.08s * var(--play-duration, 1)) both;
 }
 .flash img {
   height: clamp(150px, 26vh, 280px);

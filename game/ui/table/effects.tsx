@@ -1,3 +1,4 @@
+import { duration } from '../animationSpeed.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { View } from '../../types.ts'
 
@@ -24,7 +25,7 @@ export function Circuit({ view }: { view: View }) {
         { opacity: 0.92, transform: 'scale(.12)' },
         { opacity: 0, transform: 'scale(3)' },
       ],
-      { duration: 720, easing: 'cubic-bezier(.16,.7,.21,1)' },
+      { duration: duration(720), easing: 'cubic-bezier(.16,.7,.21,1)' },
     )
   }, [view.winner])
 

@@ -199,7 +199,11 @@ function Topics() {
         </p>
       </details>
       <details>
-        <summary>Inspect, pause or take back a move</summary>
+        <summary>Slow down, inspect or take back a move</summary>
+        <p>
+          Open <b>Settings → Animation speed</b> and choose <b>Relaxed</b> for more time to
+          follow each play. <b>Reduce motion</b> keeps the readouts still.
+        </p>
         <p>
           Use ⓘ, right-click or Shift-click to inspect a card safely. Open <b>Match</b> to turn off
           one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.

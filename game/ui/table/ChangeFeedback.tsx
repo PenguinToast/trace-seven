@@ -3,6 +3,7 @@ import type { Side, View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { LogReplay } from './matchLog.tsx'
 import { cards } from '../../catalog.ts'
+import { duration } from '../animationSpeed.ts'
 import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
 import { Details, Modal, text } from '../shared.tsx'
@@ -63,7 +64,8 @@ export function SeatChanges({ side, changes, open }: { side: Side; changes: Feed
   // Opponent-only decisions and automatic passes leave this timer alone.
   useEffect(() => {
     if (batch?.mode !== 'live') return
-    const timer = setTimeout(() => setExpired(batch), 4500)
+    // Scale the arrival, then allow a fixed reading interval at every speed.
+    const timer = setTimeout(() => setExpired(batch), duration(1000) + 3500)
     return () => clearTimeout(timer)
   }, [batch])
   const fresh = batch?.mode === 'live' && expired !== batch

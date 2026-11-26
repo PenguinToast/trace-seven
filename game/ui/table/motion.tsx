@@ -1,3 +1,4 @@
+import { duration } from '../animationSpeed.ts'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { View, Action } from '../../types.ts'
 import { sides, type Snapshot } from '../../protocol.ts'
@@ -157,10 +158,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             { transform: at(pending.box) + 'scale(' + pending.box.width / width + ') rotate(-4deg)' },
             { transform: at(now) + 'rotate(' + (ice ? 90 : 0) + 'deg)' },
           ],
-          { duration: 380, easing: 'cubic-bezier(.23,.67,.25,1)' },
+          { duration: duration(380), easing: 'cubic-bezier(.23,.67,.25,1)' },
         )
         fly.onfinish = fly.oncancel = () => tile.remove()
-        movements.push(fly, piece.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], 380))
+        movements.push(fly, piece.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], duration(380)))
         continue
       }
       if (old && Math.hypot(old.x - now.x, old.y - now.y) > 65)
@@ -169,7 +170,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             { translate: old.x - now.x + 'px ' + (old.y - now.y) + 'px', scale: 1.1 },
             { translate: '0 0' },
           ],
-          { duration: 410, easing: 'cubic-bezier(.16,.7,.21,1)' },
+          { duration: duration(410), easing: 'cubic-bezier(.16,.7,.21,1)' },
         ))
       if (!old)
         movements.push(piece.animate(
@@ -177,7 +178,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             { opacity: 0, translate: el.closest('.hand') ? '60px 45px' : '0 -24px' },
             { opacity: 1, translate: '0' },
           ],
-          { duration: 325, easing: 'ease-out' },
+          { duration: duration(325), easing: 'ease-out' },
         ))
     }
     positions.current = m
@@ -191,10 +192,19 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
 
 export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotion> }) {
   const { flash, clearFlash } = motion
+  const tile = useRef<HTMLDivElement>(null)
+  // Reduce motion can cancel the CSS animation without firing animationend.
+  // Drop the cue so enabling motion later cannot replay an old card.
+  useLayoutEffect(() => {
+    const el = tile.current
+    el?.addEventListener('animationcancel', clearFlash)
+    return () => el?.removeEventListener('animationcancel', clearFlash)
+  }, [flash])
   if (!flash) return null
   return (
     <div
       className="flash"
+      ref={tile}
       key={flash.key}
       aria-hidden="true"
       style={

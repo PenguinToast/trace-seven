@@ -1,4 +1,5 @@
-import { useState, useEffect, useContext } from 'react'
+import { useState, useEffect, useContext, useRef } from 'react'
+import { useAnimationSpeed } from './animationSpeed.ts'
 import { guestToken, User, local, uid } from './storage.ts'
 import type { Brief, Lobby, ReleaseInfo, Snapshot } from '../protocol.ts'
 
@@ -21,12 +22,25 @@ export function boardCommand(b: Brief, op: 'move' | 'rewind' | 'answer', body: o
 
 export function useConnection(changed: () => void) {
   const user = useContext(User)
+  const animation = useAnimationSpeed()
+  const speed = useRef(animation.speed)
+  const sentSpeed = useRef(animation.speed)
   const [error, report] = useState('')
   const [online, setOnline] = useState(false)
   const [version, setVersion] = useState(0)
   const [release, setRelease] = useState<ReleaseInfo>()
   const [lobby, setLobby] = useState<Lobby>({ games: [], rooms: [] })
   const [snaps, set] = useState<Record<string, Snapshot>>({})
+  useEffect(() => {
+    speed.current = animation.speed
+    if (online && ready && socket.readyState === WebSocket.OPEN && speed.current !== sentSpeed.current) {
+      // A new socket gets the current preference in hello. Never replay an
+      // older speed update from the queue of unacknowledged game commands.
+      socket.send(JSON.stringify({ op: 'playSpeed', playSpeed: speed.current, id: uid() }))
+      sentSpeed.current = speed.current
+    }
+  }, [animation.speed, online])
+
   function update(snapshot: Snapshot) {
     const g = snapshot.brief
     set((x) => {
@@ -48,7 +62,9 @@ export function useConnection(changed: () => void) {
       if (stopped) return
       const ws = (socket = new WebSocket(location.origin.replace(/^http/, 'ws')))
       ws.onopen = () => {
-        if (!stopped) ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token }))
+        if (stopped) return
+        sentSpeed.current = speed.current
+        ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token, playSpeed: speed.current }))
       }
       ws.onclose = (e) => {
         if (stopped) return
@@ -114,6 +130,7 @@ export function useConnection(changed: () => void) {
   }, [error])
   return {
     user,
+    animation,
     version,
     online,
     release,

@@ -94,7 +94,7 @@
   align-items: center;
   font-size: 2.3rem;
   color: #ffda8e;
-  animation: pop 0.38s;
+  animation: pop calc(0.38s * var(--play-duration, 1));
 }
 .clicks {
   color: var(--c);
@@ -307,7 +307,7 @@
   border-radius: inherit;
   display: grid;
   place-items: center;
-  animation: flip 0.38s;
+  animation: flip calc(0.38s * var(--play-duration, 1));
 }
 .cardback {
   box-shadow:

@@ -188,7 +188,7 @@ details .tokenSummary {
 }
 @media (prefers-reduced-motion: no-preference) {
   .token > span {
-    animation: counterChange 260ms ease-out;
+    animation: counterChange calc(260ms * var(--play-duration, 1)) ease-out;
   }
   @keyframes counterChange {
     from {
