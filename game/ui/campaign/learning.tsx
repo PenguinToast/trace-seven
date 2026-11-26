@@ -7,28 +7,28 @@ const syllabus: Record<Side, Exercise[]> = {
   runner: [
     {
       name: 'Your first run',
-      learns: 'Tour the board. Earn money, steal your first points and get past a defense.',
+      learns: 'Tour the board. Earn credits, steal an agenda and break through ice.',
       chapter: 1,
     },
     {
       name: 'Build your toolkit',
-      learns: 'Install programs and break into the Corp’s deck on three different turns.',
+      learns: 'Learn which tools break which ice. Then plan two runs on your own.',
       chapter: 2,
     },
     {
       name: 'First Runner game',
-      learns: 'Scout a hidden card, then choose your own targets. Play to 6 points.',
+      learns: 'Scout a server and weigh the risk of a trap. Then play to 6 points.',
     },
   ],
   corp: [
     {
       name: 'Protect an agenda',
-      learns: 'Tour the board. Hide a project, stop an attack and score your first points.',
+      learns: 'Tour the board. Hide an agenda, activate your ice and score your first points.',
       chapter: 4,
     },
     {
       name: 'First Corp game',
-      learns: 'Build your defenses, then decide when it’s safe to score. Play to 6 points.',
+      learns: 'Decide which servers to defend with your money. Then play to 6 points.',
     },
   ],
 }
@@ -66,8 +66,8 @@ export function Learn({
         The Corporation (Corp) has secret projects called <b>agendas</b>. Each is a card worth points.
         The Corp gets those points by finishing the project. The Runner, a hacker, gets them by stealing it first.
       </p>
-      <p>New to the game? Start with <b>Your first run</b>. Follow the gold highlights to play a turn.
-        Then try the Corp to see the same board from the other side.</p>
+      <p>New to the game? Start with <b>Your first run</b>. Follow the gold highlights on the board.
+        Try <b>Protect an agenda</b> to learn how the Corp defends its secrets.</p>
       <div className="courses">
         {(['runner', 'corp'] as const).map((s) => (
           <section className={s} key={s}>

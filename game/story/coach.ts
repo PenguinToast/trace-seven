@@ -1,5 +1,29 @@
 import { cards } from '../catalog.ts'
-import type { View } from '../types.ts'
+import type { Server, View } from '../types.ts'
+
+// In a starter remote, a hidden card could be Urtica Cipher.
+// The Runner sees the counters, never the agenda's scoring requirement.
+function ambushDamage(server: Server) {
+  if (!server.id.startsWith('remote')) return 0
+  if (server.root.some(f => f.id && cards[f.id].type !== 'upgrade')) return 0
+  const hidden = server.root.filter(f => !f.id)
+  return hidden.length ? 2 + Math.max(...hidden.map(f => f.counters?.advancement ?? 0)) : 0
+}
+
+function starterCorp(v: View) {
+  const advance = v.actions.find(a => a.kind === 'advance' && a.id && cards[a.id].type === 'agenda')
+  if (advance) {
+    const card = v.servers.flatMap(s => s.root).find(f => f.uid === advance.card)
+    if (card?.id && card.advancement) {
+      const left = card.advancement - (card.counters?.advancement ?? 0)
+      if (left > 0)
+        return cards[card.id].title + ' needs ' + left + (left === 1 ? ' more counter.' : ' more counters.') +
+          ' Select it to advance for 1 click and 1 credit. It stays facedown until you score it.'
+    }
+  }
+  if (v.actions.some(a => a.kind === 'advance' && a.id === 'urtica_cipher'))
+    return 'Urtica Cipher works even while facedown. When the Runner accesses this trap here, it deals 2 damage plus 1 per advancement counter. You can’t score it.'
+}
 
 // Only consult the viewing seat's snapshot. The advice follows mission
 // progress after a rewind and also works with a substituted deck.
@@ -18,6 +42,8 @@ export function coach(v: View, n: number): string | undefined {
     return 'Zahya pays 1 credit per card accessed on an HQ or R&D run, once per turn. Choose Yes unless you expect a bigger run this turn.'
   const [count, second] = v.mission?.progress ?? []
   const targets = v.servers.filter((s) => v.mission?.targets.includes(s.id))
+  const site = v.servers.find(s => s.id === v.run?.server)
+  const ice = v.run?.ice ? v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice) : undefined
   if (v.phase === 'mulligan') {
     if (player.hand.some((c) => c.id === economy))
       return 'Keep this hand for ' + cards[economy].title + '. Pay 5 credits to gain 9.'
@@ -38,72 +64,91 @@ export function coach(v: View, n: number): string | undefined {
       )
         return 'Try a direct run on this remote. Pinhole Threading can’t take an agenda.'
     }
-    if (steal) return 'Steal the agenda. Reach ' + player.goal + ' points to win.'
-    if (trash) return 'Check the trash cost. Keep enough credits for your next run.'
-    if (v.run?.server === 'rd') return 'Run R&D again this turn and you’ll probably see the same top card.'
+    if (steal) return 'Steal this agenda to put it in your score area. You get its points even if the Corp never advanced it.'
+    if (trash) return 'Trashing sends this card to Archives, the Corp’s discard pile. Check the cost before deciding whether to leave it.'
+    if (site?.id === 'rd' && !v.servers.some(s => s.root.some(f => f.uid === v.focus?.uid)))
+      return 'Leave card keeps it in R&D. If you run again before the Corp draws, you may see the same card.'
+    if (v.actions.some(a => a.access === 'leave'))
+      return 'Access lets you see the card. Choose Leave card to keep it where it is.'
   }
-  if (v.phase === 'movement' && can('jack-out'))
+  if (v.phase === 'movement' && can('jack-out')) {
+    if (!mission && site && player.hand.length < ambushDamage(site))
+      return 'Jack out to retreat. If the hidden card is Urtica Cipher, it can deal more damage than you have cards in your grip. That ends the game.'
+    if (ice && !ice.rezzed)
+      return 'You passed the facedown ice. It stays installed, so the Corp can rez it on a later run.'
     return (v.run?.position ?? 0) > 1
-      ? 'Approach the next ice, or jack out to end the run.'
-      : 'No ice left. Approach the server to keep going.'
+      ? 'Approach the next piece of ice, or jack out to end the run.'
+      : 'You’re past all the ice. Approach the server to try to get inside, or jack out to retreat.'
+  }
   if (v.phase === 'approach-ice' && !runner) {
-    const ice = v.servers.flatMap((s) => s.ice).find((f) => f.uid === v.run?.ice)
-    if (ice?.rezzed) return
-    if (ice?.id === 'ping' && can('rez', 'ping'))
+    if (!ice || ice.rezzed) return
+    const rez = v.actions.find(a => a.kind === 'rez' && a.card === ice.uid)
+    if (!rez) return 'You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.'
+    if (ice.id === 'ping')
       return 'Rez Ping now. The Runner gets a tag even if they break its subroutine.'
-    if (ice?.id && !can('rez', ice.id))
-      return 'Facedown ice won’t stop the Runner. Save enough to rez it next time.'
-    return 'Rez the ice now to turn it on. It stays on for future runs.'
+    const cost = rez.creditCost == null ? '' : ' for ' + rez.creditCost + '₡'
+    return 'Select the ice to rez it' + cost + '. It turns faceup and stays active. Leave unrezzed keeps it hidden and lets the Runner past this time.'
   }
   if (v.phase === 'encounter-ice' && runner) {
-    const ice = v.servers.flatMap((s) => s.ice).find((c) => c.uid === v.run?.ice)
-    if (ice?.subs?.every((s) => s.broken)) return 'No subroutines left to fire. Continue past this ice.'
+    if (ice?.subs?.every((s) => s.broken || s.fired)) return 'No subroutines left to fire. Continue past this ice.'
     if (can('dynamic-ability'))
-      return 'Break all boosts strength and breaks every subroutine. Inspect the breaker (ⓘ) to choose which ones to break.'
+      return ice?.subs && ice.subs.length > 1
+        ? 'Break all pays for any strength boost and every break. To break just some, select those lines and confirm. The rest fire from top to bottom.'
+        : 'Use Break all on your breaker to cancel this subroutine for this encounter. The price includes any strength boost.'
     if (can('runner-ability') && ice?.id === 'bran_1_0')
-      return 'Brân lets you lose 1 click per subroutine. Break both copies of End the run.'
+      return 'Brân lets you break a subroutine for 1 click. Both copies of “End the run” need to be broken to get past it.'
+    if (ice?.subs && ice.subs.length > 1 && v.actions.some(a => a.breakQuote))
+      return 'Select the lines you want to break. Check the price and confirm. Unbroken lines take effect from top to bottom.'
     if (ice?.id === 'palisade' && n === 1)
-      return 'Palisade will end this run. Install Cleaver and keep a credit to break the barrier next time.'
+      return 'Palisade’s subroutine ends the run. For your next run here, have Cleaver installed and a credit ready to break it.'
     if (ice?.id === 'whitespace' && n === 2)
-      return 'Whitespace can take 3 credits and end the run. Install Unity and keep 2 credits for Break all.'
+      return 'Whitespace can take 3 credits and end the run. Have Unity installed and 2 credits ready for Break all.'
     return 'Unbroken subroutines fire from top to bottom. Match your breaker to the ice type.'
   }
-  if (v.phase === 'start-window' && n <= 4) return 'Pass when you’re ready for the turn to begin.'
-  if (v.phase === 'choice' && v.actions.some(a => a.discardCount))
-    return runner
-      ? 'Keep a breaker for each ice type you’ve seen. Extra copies can go.'
-      : 'Normal discards go facedown. Keep agendas if you can. The Runner can steal them from Archives.'
   if (mission === 'terms' && optional('conduit'))
     return 'Choose Yes for an extra card on your next Conduit run.'
-  if (v.phase !== 'action' || v.active !== v.side) return
   if (can('score')) {
     if (mission === 'line') return 'Check that ice protects the agenda, then score it for free.'
     if (mission === 'ballots' && count === 1)
       return 'Score the second agenda in a different remote to complete the shift change.'
-    return 'Score your agenda before ending the turn. It costs no click.'
+    return 'Select the ready agenda to score it. Scoring reveals it and claims its points. You don’t rez agendas or spend a click to score.'
   }
+  if (v.actions.some(a => a.discardCount))
+    return runner
+      ? 'Discards go faceup to your heap. Keep one breaker for each ice type you’ve seen.'
+      : 'Discards go facedown to Archives. Keep agendas if you can. The Runner can still steal them there.'
+  if (!mission && !runner && can('rez', 'nico_campaign'))
+    return 'Rez Nico Campaign to turn it faceup. It starts paying 3 credits at the beginning of your turns.'
+  if (!mission && !runner && can('rez', 'regolith_mining_license'))
+    return 'Rez Regolith Mining License to turn it faceup. On your turn, select it to spend 1 click and take 3 credits.'
+  if (v.phase === 'start-window' && n <= 4)
+    return 'Pass priority skips your chance to use an ability right now. It costs no click.'
+  if (v.phase !== 'action' || v.active !== v.side) return
   if (mission === 'license' && second && player.points >= 2 && !player.tags)
     return 'End your turn with no tags to reach Dr. Vale without exposing the voice.'
   if (!player.clicks)
-    return 'Out of clicks. End your turn and discard down to ' + player.handSize + ' cards if needed.'
+    return 'Out of clicks. End your turn when ready. Your credits carry over and you’ll get fresh clicks next turn.'
   if (v.turn === 1 && can('play', economy))
     return 'Select ' + cards[economy].title + ' in your hand while you have 5 credits. It pays 9.'
   if (runner && can('remove-tag'))
     return 'Tags let the Corp trash your resources. You can spend a click and 2 credits to remove one.'
   if (mission === 'license' && player.hand.length < 4 && can('draw'))
     return 'This Corp can tag you and deal 4 damage. End your turn with at least 4 cards in hand to survive it.'
+  if (!mission && runner && can('draw')) {
+    const risk = v.servers.find(s => player.hand.length < ambushDamage(s))
+    if (risk)
+      return risk.label + ' could hide Urtica Cipher. Draw first. You’ll need ' + ambushDamage(risk) +
+        ' cards in your grip at access to survive its damage.'
+  }
   if (runner && player.hand.length <= 1 && can('draw'))
-    return 'Draw before running. You lose if damage exceeds the cards in your hand.'
+    return 'Draw before running. Damage trashes cards at random. If it exceeds the cards in your grip, you flatline and lose.'
+  if (!mission) {
+    if (!runner) return starterCorp(v)
+    const target = v.servers.find(s => ambushDamage(s) > 2 && v.actions.some(a => a.kind === 'run' && a.server === s.id))
+    if (target)
+      return target.label + ' could hold an agenda. Check the ice and your credits. To survive a possible trap, reach it with at least ' + ambushDamage(target) + ' cards in hand.'
+  }
   const open = targets.find((s) => !s.ice.length)
-  if (!mission && !runner && can('advance'))
-    return 'Select your agenda to advance it for 1 click and 1 credit per counter. Score it for free when ready.'
-  if (
-    !mission &&
-    runner &&
-    player.hand.length <= 2 &&
-    v.servers.some((s) => s.root.some((f) => f.advancement))
-  )
-    return 'An advanced card could be an ambush. Draw before checking it. A Cipher deals 2 net damage plus 1 per counter.'
   switch (mission) {
     case 'receipt':
       if (count === 0) {
@@ -142,10 +187,13 @@ export function coach(v: View, n: number): string | undefined {
       if (canInstall('docklands_pass'))
         return 'Docklands Pass gives you a second card on your first HQ breach each turn.'
       return 'Steal 2 points from any server. You can collect them on different turns.'
-    case 'line':
-      if (can('advance'))
-        return 'Select the agenda behind ice to advance it. Save 3 credits if Palisade is still facedown.'
-      return 'Select an agenda in hand, then the remote protected by ice. Score there to win.'
+    case 'line': {
+      const remote = v.servers.find(s => s.root.some(f => f.id && cards[f.id].type === 'agenda'))
+      if (!remote) return 'Install an agenda from HQ in a remote protected by ice. Score there to win.'
+      if (!remote.ice.length) return 'Install ice in front of ' + remote.label + ' before you score. This mission only counts a protected agenda.'
+      if (!player.credits) return 'Gain credits. Each advancement costs 1 click and 1 credit.'
+      return 'Select the agenda in ' + remote.label + ' to advance it. Keep enough credits to rez your ice.'
+    }
     case 'clinic':
     case 'vault': {
       const site = mission === 'clinic' ? 'R&D' : 'HQ'

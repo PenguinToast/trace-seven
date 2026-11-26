@@ -56,7 +56,7 @@ export function Frame({
           {!conn.online ? 'Reconnecting' : opponentOffline ? 'Opponent offline' : 'Connected'}
         </small>
         <AccountButton account={account} profile={profile} online={conn.online} />
-        <button className="bare" aria-label="Field guide" onClick={() => open('help')}>
+        <button className="bare" aria-label="Field guide" title="Field guide" aria-haspopup="dialog" onClick={() => open('help')}>
           ?
         </button>
         <button className="bare" aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => mute(!muted)}>

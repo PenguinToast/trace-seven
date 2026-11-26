@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import { IceExample } from './IceExample.tsx'
 import type { MissionId } from '../../types.ts'
 import type { Chapter } from '../../story/index.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
@@ -45,8 +47,31 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
 }
 
 function Topics() {
+  const [rezzed, rez] = useState(false)
   return (
     <>
+      <details>
+        <summary>What do facedown and rez mean?</summary>
+        <p>
+          <b>Facedown</b> means hidden from the other player. The Corp can read its own installed cards.
+          A striped edge and crossed-out eye show which ones the Runner sees only from the back.
+        </p>
+        <IceExample rezzed={rezzed} />
+        <button className="exampleSwitch" onClick={() => rez(!rezzed)}>
+          {rezzed ? 'Show facedown' : 'Show rez'}
+        </button>
+        <p aria-live="polite">{rezzed
+          ? 'The Corp paid 2 credits and no clicks to rez Whitespace. Now it’s faceup and active. It guards this server on future runs too.'
+          : 'This ice is unrezzed (switched off). As the Runner approaches it, the Corp can pay to rez it. Otherwise the Runner passes it.'}</p>
+        <p>
+          The Corp can also rez <b>assets and upgrades</b> inside servers, even outside a run.
+          Some traps work on access while still unrezzed.
+        </p>
+        <p>
+          <b>Agendas</b> never rez. The Corp advances them facedown, then scores them faceup.
+          The Runner can see the counters. Some traps can be advanced too.
+        </p>
+      </details>
       <details>
         <summary>Where are my cards?</summary>
         <p>Each side has its own names for the same three piles.</p>
@@ -84,9 +109,13 @@ function Topics() {
           Spend one click to <b>Draw 1</b> or gain <b>+1 credit</b>. You can repeat an action.
         </p>
         <p>
-          Select a priced card in your hand to play it. This usually costs one click
-          plus the credits shown. Events and operations have a one-time effect.
+          Select a card in your hand to play or install it. This usually costs one click
+          plus the price on the button. Events and operations have a one-time effect.
           Other cards can be installed. Select an installed card marked ◆ to use its click ability.
+        </p>
+        <p>
+          <b>Priority</b> is a chance to act, even on your opponent’s turn.
+          <b> Pass priority</b> skips that chance. You keep your clicks.
         </p>
         <p>
           At the end of your turn, discard down to your hand limit, usually 5 cards.
@@ -112,7 +141,7 @@ function Topics() {
         </p>
         <p>
           Installed ice starts facedown and switched off. When the Runner approaches it, pay its
-          <b> rez</b> cost to turn it on. It stays on for future runs. Agendas don’t need to be rezzed.
+          <b> rez</b> cost to turn it on. It stays on for future runs. Agendas never rez.
         </p>
       </details>
       <details>

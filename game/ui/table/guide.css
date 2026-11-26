@@ -99,3 +99,9 @@
   .guided .desk .task .row { flex-wrap: nowrap; }
   .guided .desk .task .sub { font-size: 14px; margin-block: 2px; }
 }
+/* The guided steps already name the objective. Give the highlighted card
+   that row on short portrait phones and restore it for independent play. */
+@media (max-height: 650px) and (orientation: portrait) {
+  .table.guided .players .objectiveTrack { display: none; }
+  .guided .desk .task .lessonText { font-size: 15px; line-height: 1.25; }
+}
