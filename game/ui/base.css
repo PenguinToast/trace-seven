@@ -18,7 +18,6 @@
   --bg: #0a1922ed;
   --line: #91c5da38;
   --dim: #b2c9d2;
-  --nav: 66px;
   --clip: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   color: #f0f6f3;
   background: #071520;

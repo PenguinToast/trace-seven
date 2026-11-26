@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Outcome tests and responsive play
+
+All 960 tests passed with PostgreSQL. TypeScript, 462 voice checks and the production build passed. The local server returned the updated script, stylesheet and manifest byte for byte. Rules fingerprint `2-638031e38550b055`. See the [card audit](CARD_AUDIT.md) for the 247 individual omission checks and randomized replay results.
+
+Inspected the original layouts, prototyped changes and exercised the revised screens using touch in Chromium. The core matrix covered 16 windows from 320 × 568 and 568 × 320 to 1440 × 900, including 390 × 844, 540 × 720, 844 × 390, 932 × 430, 768 × 1024, 820 × 1180, 853 × 1280 and 1024 × 768. Additional table checks included 744 × 1133, 834 × 1194, 1366 × 1024 and 1920 × 1080. Emulated cutouts and two display segments in both orientations, including 740 × 760 with a 20-pixel hinge. Physical devices, Safari and on-screen keyboards remain unverified.
+
+- Played the first Runner and Corp lessons through victory. Rotated from tablet to short landscape before selecting and scoring Offworld Office. Checked opening hands, server targeting, adding ice, the optional trash picker, hand selection across rotation, rewind, the match log and replay. Solved Pressure Test by breaking only the two end-the-run subroutines. Repeated the payment in tabletop posture and checked that the remaining subroutine gave one tag.
+- Checked home, account and settings dialogs, the field guide, puzzle browser, both skirmish modes, multiplayer and populated history. In the deck workshop checked search, adding and removing cards, validation, separate deck and catalog scroll positions and the import dialog.
+- Checked 372 opening and closing campaign lines on the default story path at seven sizes. Continue stayed visible in all 2,604 checks. Inspected the ten briefings, five choices, journal and ending. Long lines can scroll above the controls. Tight layouts keep the previous line in the journal.
+
 ## Campaign home page
 
 Checked the title, story teaser and navigation in Chromium at 1440 × 900 and 390 × 844 after removing the chapter and voice label. Settings still identifies the generated voices. TypeScript, voice checks and the production build passed.

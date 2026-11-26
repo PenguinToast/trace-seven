@@ -9,6 +9,7 @@ import { Details, Icon, Modal, two } from './shared.tsx'
 import './puzzles.css'
 
 const levels = ['Introductory', 'Intermediate', 'Advanced', 'Expert']
+const sides = ['runner', 'corp'] as const
 const solved = (games: Brief[]) => new Set(games.filter((g) => g.solved).map((g) => g.puzzle))
 
 export function nextPuzzle(current: string, games: Brief[]) {
@@ -26,6 +27,13 @@ export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
   offline: boolean
 }) {
   const done = solved(games)
+  const [selected, select] = useState(games.find((g) => g.puzzle)?.side ?? 'runner')
+  const groups = sides.map((side) => {
+    const series = puzzles.filter(p => p.side === side)
+    const entries = expert ? series.filter(p => p.difficulty === 4) : series
+    const count = entries.filter(p => done.has(p.id)).length
+    return { side, series, entries, progress: count + ' / ' + entries.length + ' solved' }
+  })
   useLayoutEffect(() => {
     // Some browsers return a promise. React expects only a cleanup function or nothing.
     window.scrollTo(0, 0)
@@ -42,15 +50,20 @@ export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
         </div>
         <p>Meet the goal in one turn. Step back to try a different move.</p>
       </header>
-      <div className="puzzleSides">
-        {(['runner', 'corp'] as const).map((side) => {
-          const series = puzzles.filter(p => p.side === side)
-          const entries = expert ? series.filter(p => p.difficulty === 4) : series
+      <div className="segments puzzleSwitch" role="group" aria-label="Puzzle side">
+        {groups.map(({ side, progress }) => (
+          <button key={side} className={side} aria-pressed={side === selected} onClick={() => select(side)}>
+            <Icon name={side} /><span>{side}<span>{progress}</span></span>
+          </button>
+        ))}
+      </div>
+      <div className="puzzleSides" data-side={selected}>
+        {groups.map(({ side, series, entries, progress }) => {
           return (
             <section className={side} key={side} aria-label={side + ' puzzles'}>
               <header>
                 <h2><Icon name={side} /> {side === 'runner' ? 'Runner' : 'Corp'}</h2>
-                <span>{entries.filter(p => done.has(p.id)).length} / {entries.length} solved</span>
+                <span>{progress}</span>
               </header>
               {entries.map((p) => {
                 const attempt = games.find(g => g.puzzle === p.id)

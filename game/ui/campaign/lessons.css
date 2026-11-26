@@ -276,12 +276,6 @@ dialog .chapter-label + .mission-story {
 .courses small {
   margin-top: 4px;
 }
-.learnLink {
-  margin-left: 12px;
-  vertical-align: middle;
-  padding: 13px 20px;
-  background: #101d2cdf;
-}
 .guidedChoice {
   gap: 12px;
   color: white;
@@ -350,11 +344,6 @@ dialog .chapter-label + .mission-story {
   }
 }
 @media (max-width: 600px) {
-  .learnLink {
-    display: flex;
-    margin: 7px 0;
-    padding: 8px 20px;
-  }
   .courses {
     grid-template-columns: 1fr;
   }

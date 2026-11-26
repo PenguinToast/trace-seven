@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import {
   getChapter,
   chapterCount,
@@ -70,6 +70,22 @@ export function Voice({
   next?: () => void
 }) {
   const speaker = line.speaker && cast[line.speaker]
+  const text = useRef<HTMLDivElement>(null)
+  // Long lines can scroll separately from the controls on a small screen.
+  useLayoutEffect(() => {
+    if (index === undefined) return
+    const el = text.current!
+    el.scrollTop = 0
+    const check = () => el.toggleAttribute('data-more', el.scrollHeight - el.clientHeight - el.scrollTop > 2)
+    const resize = new ResizeObserver(check)
+    resize.observe(el)
+    resize.observe(el.querySelector('p')!)
+    el.addEventListener('scroll', check)
+    return () => {
+      resize.disconnect()
+      el.removeEventListener('scroll', check)
+    }
+  }, [index])
   return (
     <>
       <div className="byline">
@@ -96,10 +112,25 @@ export function Voice({
           <Listen line={line} name={byline(line)} />
         )}
       </div>
-      <div aria-live={level === undefined ? undefined : 'polite'} aria-atomic="true">
-        {level !== undefined && <span className="spokenName">{byline(line)}</span>}
-        <p key={index}>{line.text}</p>
-        {line.readout && <Readout {...line.readout} />}
+      <div className="spokenLine">
+        <div ref={text} aria-live={level === undefined ? undefined : 'polite'} aria-atomic="true">
+          {level !== undefined && <span className="spokenName">{byline(line)}</span>}
+          <p key={index}>{line.text}</p>
+          {line.readout && <Readout {...line.readout} />}
+        </div>
+        {index !== undefined && (
+          <button
+            className="readMore"
+            aria-label="Show more of this line"
+            onClick={() => {
+              const el = text.current!
+              const next = el.scrollTop + Math.max(24, el.clientHeight - 42)
+              el.scrollTop = next + el.clientHeight >= el.scrollHeight - 12 ? el.scrollHeight : next
+            }}
+          >
+            ↓
+          </button>
+        )}
       </div>
     </>
   )
@@ -239,12 +270,6 @@ export function Campaign({
           </button>
         </div>
       </header>
-      <Context chapter={c} save={save} line={line} />
-      {phase === 'response' && selected && (
-        <aside className="scene-context">
-          <b>Your choice</b> {selected.label}
-        </aside>
-      )}
       {phase === 'end' ? (
         <article className="narrow panel">
           <small>End of campaign</small>
@@ -378,44 +403,52 @@ export function Campaign({
           ))}
         </article>
       ) : (
-        <article className="dialogue" data-voice={bit.speaker} data-body={body}>
-          <Voice
-            key={save.id + number + phase}
-            line={bit}
-            level={voiceLevel}
-            index={line}
-            next={scene && line < lines.length - 1 ? () => write({ line: line + 1 }) : undefined}
-          />
-          <div className="row">
-            {scene && (
-              <>
-                <button className="bare" onClick={closeScene}>
-                  Skip scene
-                </button>
-                <button
-                  className="bare"
-                  aria-label="Previous line"
-                  disabled={!line}
-                  onClick={() => write({ line: line - 1 })}
-                >
-                  ‹
-                </button>
-                <small>
-                  {two(line + 1)} / {two(lines.length)}
-                </small>
-              </>
-            )}
-            <button
-              autoFocus
-              className="primary"
-              onClick={() =>
-                !scene ? next() : line === lines.length - 1 ? closeScene() : write({ line: line + 1 })
-              }
-            >
-              Continue <Icon name="arrow" />
-            </button>
-          </div>
-        </article>
+        <div className="scene-reader">
+          <Context key={line} chapter={c} save={save} line={line} />
+          {phase === 'response' && selected && (
+            <aside className="scene-context">
+              <b>Your choice</b> {selected.label}
+            </aside>
+          )}
+          <article className="dialogue" data-voice={bit.speaker} data-body={body}>
+            <Voice
+              key={save.id + number + phase}
+              line={bit}
+              level={voiceLevel}
+              index={line}
+              next={scene && line < lines.length - 1 ? () => write({ line: line + 1 }) : undefined}
+            />
+            <div className="row">
+              {scene && (
+                <>
+                  <button className="bare" onClick={closeScene}>
+                    Skip scene
+                  </button>
+                  <button
+                    className="bare"
+                    aria-label="Previous line"
+                    disabled={!line}
+                    onClick={() => write({ line: line - 1 })}
+                  >
+                    ‹
+                  </button>
+                  <small>
+                    {two(line + 1)} / {two(lines.length)}
+                  </small>
+                </>
+              )}
+              <button
+                autoFocus
+                className="primary"
+                onClick={() =>
+                  !scene ? next() : line === lines.length - 1 ? closeScene() : write({ line: line + 1 })
+                }
+              >
+                Continue <Icon name="arrow" />
+              </button>
+            </div>
+          </article>
+        </div>
       )}
       {!!journal && (
         <Modal close={() => read(0)}>

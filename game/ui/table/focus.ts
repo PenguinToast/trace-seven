@@ -28,19 +28,43 @@ export function reveal(button: HTMLElement) {
         row.scrollTop += r.top - top - Math.max(6, (bottom - top - r.height) / 2)
     }
   }
-  const panel = button.closest('.table')!.querySelector<HTMLElement>('.desk')!
-  const floor = innerHeight - (getComputedStyle(panel).position === 'sticky' ? panel.offsetHeight : 0)
+  const arena = row.closest<HTMLElement>('.arena')!
+  const scroller = getComputedStyle(arena).overflowY === 'auto'
+  const { top: ceiling, bottom: floor } = scroller
+    ? arena.getBoundingClientRect()
+    : { top: 0, bottom: innerHeight }
   const r = row.matches('.serverrow')
-    ? bounds.height <= floor ? bounds : button.getBoundingClientRect()
+    ? bounds.height <= floor - ceiling ? bounds : button.getBoundingClientRect()
     : tile.getBoundingClientRect()
   const top = Math.max(bounds.top, r.top - 12)
   const bottom = Math.min(bounds.bottom, r.bottom + 8)
-  if (top < 0 || bottom > floor) window.scrollBy(0, Math.min(top, bottom > floor ? bottom - floor : 0))
+  if (top < ceiling || bottom > floor) {
+    const delta = Math.min(top - ceiling, bottom > floor ? bottom - floor : 0)
+    if (scroller) arena.scrollTop += delta
+    else window.scrollBy(0, delta)
+  }
 }
 
 export const focusServer = (button?: HTMLElement | null) => {
   if (button) {
     reveal(button)
     button.focus({ preventScroll: true })
+  }
+}
+
+// Rotation can move the only legal lesson target outside either scroll
+// area. Recover the relevant part of the mat without changing focus or
+// any pending selection.
+export function reframeBoard() {
+  const table = document.querySelector<HTMLElement>('.table')
+  if (!table || document.querySelector('dialog[open]') || table.querySelector('.arena[inert]')) return
+  const tray = table.querySelector('.discardHand') ??
+    (table.dataset.phase === 'mulligan' ? table.querySelector('.hand') : null)
+  tray?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  const mark = table.querySelector<HTMLElement>('button[data-guide], button[data-hint]')
+  if (mark) reveal(mark)
+  else if (!tray) {
+    const target = table.querySelector<HTMLElement>('.arena .face.encounter, .site.target button.sitename, .addSite')
+    if (target) reveal(target)
   }
 }

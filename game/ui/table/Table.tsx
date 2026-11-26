@@ -1,4 +1,6 @@
+import { useLayoutEffect } from 'react'
 import { Circuit } from './effects.tsx'
+import { reframeBoard } from './focus.ts'
 import { Arena } from './Arena.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
@@ -20,9 +22,15 @@ export function Table(match: TableProps) {
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel, open } = board
   const side = v.side
+  useLayoutEffect(() => {
+    reframeBoard()
+    window.addEventListener('resize', reframeBoard)
+    return () => window.removeEventListener('resize', reframeBoard)
+  }, [b.id])
   return (
     <div
       data-revision={b.revision}
+      data-phase={v.phase}
       onPointerDownCapture={() => {
         keyboardMove.current = false
       }}

@@ -42,6 +42,8 @@ The lockfile pins npm versions and integrity checksums. Keep the sibling `librar
 
 ### Controls and timing
 
+On a phone, tap **Corp ▾** or **Runner ▾** to show both identities and their piles. Tap a hand count or score to inspect those cards directly. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** move the board without making a play. On narrow screens the deck workshop keeps your place when you switch between **My deck** and **Catalog**. Split displays use separate panes when the browser reports a hinge.
+
 An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. Running with Conduit gives its additional accesses. Selecting R&D directly makes a basic run.
 
 While your opponent plays, the decision panel shows the side and remaining clicks. During a run it shows the attacked server and step, with the current ice and its subroutines when visible. You can still inspect cards, open the log or hold priority.

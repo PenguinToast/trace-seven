@@ -1,0 +1,341 @@
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --bar-height: 66px;
+  --nav: calc(var(--bar-height) + var(--safe-top));
+  --modal-right: var(--safe-right);
+  --modal-bottom: var(--safe-bottom);
+  --dialog-height: calc(100dvh - var(--safe-top) - var(--modal-bottom) - 16px);
+}
+.screen { padding-inline: var(--safe-left) var(--safe-right); }
+.screen > nav { padding-top: var(--safe-top); }
+.screen > nav > button.bare { min-width: 42px; }
+.screen > nav .signal { flex-shrink: 0; }
+@media (max-height: 730px) and (min-width: 851px) {
+  :root { --bar-height: 52px; }
+}
+@media (max-width: 850px) {
+  :root { --bar-height: 56px; }
+  nav { gap: 3px; }
+  .context, .accountButton span { display: none; }
+  .brand.bare { font-size: 1.3rem; }
+  .brand svg { width: 27px; }
+  .signal { font-size: 0; margin: 0; }
+  .signal.off { font-size: .6rem; letter-spacing: 0; }
+}
+@media (max-height: 540px) {
+  :root { --bar-height: 44px; }
+}
+@media (max-height: 650px) and (orientation: landscape) {
+  .screen > nav { gap: 2px; padding-inline: 8px; }
+  .screen > nav .context, .screen > nav .accountButton span { display: none; }
+  .screen > nav .brand { font-size: 1.2rem; }
+  .screen > nav .brand svg { width: 25px; }
+}
+@media (max-width: 440px), (max-height: 650px) and (max-width: 740px) and (orientation: landscape) {
+  .screen > nav { gap: 1px; padding-inline: 5px; }
+  .screen:not(.homePage) > nav .brand,
+  .screen > nav .signal { font-size: 0; gap: 0; margin-right: 4px; }
+  .screen:not(.homePage) > nav .brand { padding: 0; }
+  .homePage > nav .brand { font-size: 1.14rem; gap: 5px; padding-inline: 4px; }
+}
+@media (max-width: 360px) {
+  .homePage > nav .brand { font-size: 0; gap: 0; }
+}
+@media (max-width: 550px) and (orientation: landscape) {
+  .screen nav .boardJumps { margin-left: 0; }
+  .screen nav .boardJumps button { padding-inline: 5px; }
+}
+
+/* Keep both faces above the title in portrait. Use the full horizontal
+   illustration with controls on the left when the screen is wide. */
+.homePage {
+  background:
+    linear-gradient(0deg, #050f1a 2%, transparent 38%),
+    linear-gradient(90deg, #04101bc7 25%, transparent 57%),
+    url(/cel-cover.webp) center top / cover;
+  background-color: #050f1a;
+}
+@media (max-aspect-ratio: 16/9) and (orientation: landscape) {
+  .homePage {
+    background-size: 100% 56.25vw;
+    background-position: top;
+    background-repeat: no-repeat;
+  }
+}
+.home { padding-bottom: max(5dvh, calc(var(--safe-bottom) + 8px)); }
+.lead h1 { font-size: clamp(3.6rem, min(8.55vw, 14.7vh), 10rem); }
+.lead p { text-wrap: balance; }
+.lead .learnLink {
+  margin-left: 10px;
+  vertical-align: middle;
+  padding: 13px 20px;
+  background: #101d2cdf;
+}
+.home footer button { padding-inline: 1.2vw; font-size: clamp(1.06rem, 1.65vw, 1.4rem); }
+.home footer svg { width: min(2.1vw, 27px); }
+@media (max-width: 1100px), (max-height: 540px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .lead {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+  }
+  .lead :is(h1, p, .resume) { grid-column: 1 / -1; }
+  .lead .primary { min-width: 0; }
+  .lead .resume { justify-self: start; text-align: left; }
+}
+@media (max-width: 850px) and (orientation: landscape) {
+  .lead p { max-width: 42vw; }
+}
+@media (max-width: 1200px) {
+  .home footer span { display: none; }
+}
+@media (orientation: portrait) {
+  .homePage {
+    background:
+      linear-gradient(180deg, transparent 24vw, #061521 min(calc(24px + 85vw), 60dvh)),
+      url(/cel-cover.webp) right 18px / 152% auto no-repeat,
+      #061521;
+  }
+  .home {
+    padding-top: min(33dvh, 34vw);
+    padding-bottom: max(4dvh, calc(var(--safe-bottom) + 8px));
+  }
+  .lead h1 { font-size: clamp(3.5rem, min(14vw, 10dvh), 9rem); margin: 0 0 2dvh; }
+  .lead p { margin-bottom: 2.5dvh; }
+  .home footer { margin-top: 3dvh; }
+}
+@media (orientation: portrait) and (max-width: 695px) {
+  .home { padding-inline: 6%; }
+  .home footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .home footer button { padding: 0 10px; font-size: 1.12rem; height: 54px; gap: 9px; }
+  .home footer button:last-child { grid-column: 1 / -1; }
+  .home footer svg { width: 20px; }
+}
+@media (orientation: portrait) and (min-width: 696px), (orientation: landscape) and (max-width: 1100px) {
+  .home footer {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: clamp(5px, 1.2vw, 14px);
+  }
+  .home footer button {
+    grid-column: auto;
+    justify-content: center;
+    padding: 6px 2px;
+    height: auto;
+    min-height: 64px;
+    gap: 6px;
+    font-size: clamp(1rem, 1.9vw, 1.32rem);
+  }
+  .home footer svg { height: 22px; width: 22px; }
+}
+@media (orientation: portrait) and (min-width: 696px) {
+  .home footer button {
+    min-height: min(9dvh, 104px);
+    flex-direction: column;
+    gap: 9px;
+  }
+}
+@media (max-width: 600px), (max-height: 540px) {
+  .lead .primary { font-size: 1.05rem; padding: 10px 12px; min-height: 44px; }
+  .lead .learnLink { padding: 8px 10px; margin-left: 6px; }
+  .lead .resume { font-size: 0.94rem; padding-inline: 0; }
+  .lead p { line-height: 1.3; }
+}
+@media (max-width: 380px) {
+  .lead .primary svg { display: none; }
+  .lead .primary { justify-content: center; }
+  .home footer button { font-size: 1rem; }
+}
+@media (orientation: portrait) and (max-height: 720px) {
+  .home { padding-inline: 4%; padding-top: max(24px, min(20dvh, 30vw) - var(--safe-top)); }
+  .lead h1 { font-size: min(15vw, 9dvh); }
+  .home footer { margin-top: 10px; }
+  .home footer button { height: 44px; }
+}
+@media (orientation: portrait) and (min-aspect-ratio: 4/5) and (max-height: 720px) {
+  .homePage {
+    background:
+      linear-gradient(180deg, transparent 12vw, #061521 58vw),
+      url(/cel-cover.webp) right top / 118% auto no-repeat,
+      #061521;
+  }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .home {
+    padding: 0 3% max(10px, var(--safe-bottom));
+  }
+  .lead h1 { font-size: min(7.25vw, 13.5dvh); margin: 0 0 2dvh; }
+  .lead p { margin: 0 0 2.4dvh; max-width: 42vw; font-size: 0.94rem; }
+  .home footer { margin-top: 5px; }
+  .home footer button { line-height: 1.1; min-height: 48px; }
+}
+@media (orientation: landscape) and (max-width: 768px) {
+  .home footer { grid-template-columns: .91fr .85fr 1fr 1.16fr 1.08fr; }
+  .home footer button { font-size: 0.94rem; flex-direction: column; gap: 4px; }
+  .home footer svg { width: 18px; height: 18px; }
+}
+@media (orientation: landscape) and (max-width: 460px) {
+  .home footer { grid-template-columns: repeat(3, 1fr); }
+}
+@media (orientation: landscape) and (max-height: 400px), (orientation: portrait) and (max-height: 720px) {
+  .lead h1 br { display: none; }
+  .lead h1 em { margin-left: 0.14em; }
+}
+
+/* Keep native modal centering inside one visible rectangle. Inner lists
+   use the same height limit so their final controls stay reachable. */
+dialog[open] {
+  inset: var(--safe-top) var(--modal-right) var(--modal-bottom) var(--safe-left);
+  max-width: calc(100vw - var(--safe-left) - var(--modal-right) - 16px);
+  max-height: min(94dvh, var(--dialog-height));
+  overscroll-behavior: contain;
+}
+dialog[open] .matchEvents { max-height: calc(var(--dialog-height) - 2px); }
+dialog[open] .installPicker {
+  max-height: calc(min(94dvh, var(--dialog-height)) - 2 * clamp(14px, 3vw, 26px) - 2px);
+}
+dialog .exit + :is(small, h2), dialog .exit + small + h2 { padding-right: 36px; }
+dialog .exit + small { display: block; }
+dialog label:has(> input[type='range']) {
+  display: grid;
+  grid-template-columns: min(184px, 47%) minmax(0, 1fr);
+  margin: 6px 0;
+}
+dialog input[type='range'] { height: 42px; padding: 0; margin: 0; }
+.overlay, .signInPage {
+  padding: 8px var(--modal-right) calc(8px + var(--modal-bottom)) var(--safe-left);
+}
+.overlay > .panel {
+  max-height: calc(var(--dialog-height) - var(--bar-height));
+  overflow: auto;
+}
+.signInPage { padding-top: calc(var(--safe-top) + 8px); }
+.signInPage > .accountPanel { max-height: var(--dialog-height); overflow: auto; }
+.screen .error {
+  bottom: max(18px, var(--safe-bottom));
+  left: max(5%, var(--safe-left));
+  max-width: calc(90% - var(--safe-left) - var(--safe-right));
+}
+@media (max-height: 540px), (vertical-viewport-segments: 2) {
+  dialog[open]:not(:has(.matchEvents, .installPicker)) { padding: 14px 18px; }
+  dialog h2 { font-size: 1.5rem; margin-top: 2px; }
+  dialog .matchEvents > h2 { padding-top: 8px; }
+  dialog .eventFilters { padding-bottom: 6px; }
+  dialog .eventPreview { display: none; }
+  dialog:has(.installPicker) { padding: 10px; }
+  dialog[open] .installPicker { max-height: calc(min(94dvh, var(--dialog-height)) - 22px); }
+  dialog label:has(> input[type='range']) { margin: 2px 0; }
+  dialog[open]:has(.talk > .rewindList) { width: min(96%, 740px); padding: 10px 14px; container: rewind / inline-size; }
+}
+@container rewind (min-width: 485px) {
+  dialog .talk:has(> .rewindList) {
+    display: grid;
+    grid-template-columns: 54% minmax(0, 1fr);
+    column-gap: 14px;
+    height: min(440px, calc(min(94dvh, var(--dialog-height)) - 22px));
+    grid-template-areas: 'title title' 'navigate intro' 'history summary' 'history note' 'history confirm';
+    grid-template-rows: 40px auto 1fr auto auto;
+  }
+  .talk h2 { grid-area: title; }
+  .talk .historyNav { grid-area: navigate; margin: 0 0 6px; }
+  .talk .historyNav :is(button, select) { padding: 2px 6px; flex: 1; }
+  .talk > .rewindList { grid-area: history; min-height: 0; max-height: none; }
+  .talk > p[role='status'] { grid-area: intro; font-size: .94rem; color: var(--dim); }
+  .talk > .rewindSummary { grid-area: summary; margin-top: 6px; }
+  .talk > .rewindNote { grid-area: note; margin: 6px 0; }
+  .talk > .rewindButtons { grid-area: confirm; }
+}
+dialog[open]:has(.guidePages),
+dialog[open] > div:has(> .guidePages) {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+}
+.guidePages {
+  padding-top: 12px;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+  scrollbar-gutter: stable;
+}
+.guidePages h3:not(:first-child) { margin-top: 1.3em; }
+dialog .matchEvents > h2 { min-height: 55px; }
+@media (max-height: 540px) and (min-width: 500px), (vertical-viewport-segments: 2) {
+  .accountPanel:has(form) { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .accountPanel:has(form) > :not(button),
+  .accountPanel:has(form) > button:only-of-type { grid-column: 1 / -1; }
+  .accountPanel:has(form) > p { line-height: 1.25; }
+  .accountPanel form:has(> label + label) {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+    gap: 6px 12px;
+  }
+  .accountPanel form > button { grid-column: 1 / -1; min-height: 42px; padding-block: 8px; }
+}
+
+/* Keep modal content on one pane and divide home actions at the hinge. */
+@media (horizontal-viewport-segments: 2) {
+  :root { --modal-right: calc(100vw - env(viewport-segment-right 0 0)); }
+  .screen nav :is(.context, .boardJumps, .accountButton span) { display: none; }
+  .screen > nav .signal { font-size: 0; gap: 0; }
+  .homePage {
+    background:
+      linear-gradient(180deg, transparent 10vw, #061521 40vw),
+      url(/cel-cover.webp) right var(--modal-right) top 18px / 72vw auto no-repeat,
+      #061521;
+  }
+  .home {
+    display: grid;
+    grid-template-columns: calc(env(viewport-segment-width 0 0) - var(--safe-left)) minmax(0, 1fr);
+    gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+    padding: 0 0 max(12px, var(--safe-bottom));
+  }
+  .lead { padding: min(20vw, 26dvh) 14px 0; }
+  .lead h1 { font-size: min(8vw, 10dvh); }
+  .lead .primary, .lead .learnLink { padding-inline: 8px; font-size: 1rem; }
+  .lead .primary svg { display: none; }
+  .lead .primary { justify-content: center; }
+  .home footer { display: flex; flex-direction: column; margin: auto 5%; }
+  .home footer button {
+    flex-direction: row;
+    justify-content: start;
+    min-height: clamp(46px, 10dvh, 84px);
+    padding-inline: 18px;
+    gap: 12px;
+    font-size: 1.16rem;
+  }
+  dialog .eventFilters { grid-template-columns: 1fr 1fr; }
+  dialog .eventFilters input { grid-column: 1/-1; }
+  dialog .eventPreview { display: none; }
+  dialog .details { display: block; }
+  dialog .details > img { width: min(100%, 320px); }
+  dialog .courses, .accountConflict .duel { grid-template-columns: 1fr; }
+}
+@media (vertical-viewport-segments: 2) {
+  :root { --modal-bottom: calc(100dvh - env(viewport-segment-bottom 0 0)); --bar-height: 44px; }
+  .homePage {
+    background:
+      linear-gradient(180deg, transparent, #061521 56vw),
+      url(/cel-cover.webp) center top / 100% auto no-repeat,
+      #061521;
+  }
+  .home { padding-top: 0; }
+  .lead {
+    height: calc(env(viewport-segment-height 0 0) - var(--nav));
+    margin: 0;
+    overflow: auto;
+    align-content: safe center;
+  }
+  .lead h1 { font-size: min(7vw, 8dvh); }
+  .lead h1 br { display: none; }
+  .lead h1 em { margin-left: 0.14em; }
+  .lead p { max-width: 44vw; margin-bottom: 12px; }
+  .home footer {
+    margin: auto 0;
+    padding-top: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0));
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .home footer button { flex-direction: row; min-height: 44px; height: min(8dvh, 66px); }
+  .home footer button:last-child { grid-column: 1 / -1; }
+}

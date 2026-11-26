@@ -16,7 +16,7 @@ export function useScoreSpace({ v, actions, chosen }: BoardControls) {
     if (!el || !hasCards) return
     const measure = () => {
       const css = getComputedStyle(el)
-      if (css.display !== 'flex') return fit(0)
+      if (css.display !== 'flex') return fit(Number(css.getPropertyValue('--tablet-scores')))
       let spare = el.clientHeight - parseFloat(css.rowGap) * 2
       for (const part of el.children) {
         spare -= part.getBoundingClientRect().height

@@ -1,20 +1,13 @@
 .puzzlesPage {
   background: linear-gradient(#04131fde, #061420f2), url(/cel-ice.webp) center / cover fixed;
 }
-@media (min-width: 851px) {
-  .homePage .home footer { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  .homePage .home footer button { padding-inline: 1.2vw; font-size: clamp(1.06rem, 1.65vw, 1.4rem); }
-  .homePage .home footer svg { width: min(2.1vw, 27px); }
-}
-@media (max-width: 850px) {
-  .home footer button:last-child { grid-column: 1 / -1; }
-}
 .puzzleLibrary {
   max-width: 1310px;
   margin: auto;
   padding: clamp(20px, 4vh, 45px) 4vw 60px;
 }
-.puzzleFilter { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.puzzleSwitch.segments { display: none; }
+.puzzleFilter { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .puzzleFilter button { min-width: 66px; font: 1.08rem cond; }
 .puzzleLibrary h1 { font-size: clamp(2.6rem, 5vw, 4rem); }
 .puzzleLibrary > header p { margin: 8px 0 22px; color: var(--dim); }
@@ -66,6 +59,7 @@
 .puzzleCopy { display: grid; padding: 10px 0; gap: 3px; color: var(--dim); font: .95rem/1.18 bar; }
 .puzzleCopy strong { color: #fff; font: 1.4rem/1.1 cond; }
 .puzzleMeta, .puzzleScope { font: .9rem cond; letter-spacing: .045em; text-transform: uppercase; }
+.puzzleMeta { flex-wrap: wrap; }
 .puzzleMeta b { margin-left: auto; }
 .puzzleScope svg { width: 18px; }
 .puzzleDesk {
@@ -106,21 +100,34 @@
   .puzzleActions button { gap: 0; display: block; }
 }
 @media (max-width: 850px) {
-  .puzzleSides { grid-template-columns: 1fr; gap: 22px; }
+  .puzzleLibrary { padding: 12px 2.5vw 28px; }
+  .puzzleLibrary > header p { margin: 6px 0 12px; }
+  .puzzleSides { gap: 12px; }
   .puzzleSides section { grid-auto-rows: auto; }
-  .puzzleSides .puzzleEntry { grid-template-columns: 84px 1fr; gap: 8px; min-height: 92px; }
+  .puzzleSides .puzzleEntry { grid-template-columns: clamp(58px, 25%, 100px) minmax(0, 1fr); gap: 8px; min-height: 92px; }
   .puzzleEntry svg, .puzzleScope { display: none; }
   .puzzleArt { background-size: 270%; }
   .puzzleMeta { font-size: .82rem; gap: 5px; }
   .desk .puzzleDesk { gap: 6px; padding: 8px 12px; margin: 0; }
   .desk .puzzleDesk > strong { font-size: 1.03rem; }
   .puzzleDesk .puzzleActions button { min-height: 32px; }
-  .table .desk:has(.puzzleDesk) { max-height: 49dvh; }
-  .table .desk:has(.puzzleDesk.finished) { max-height: 63dvh; }
   .desk:has(.puzzleDesk) .tools button { flex-basis: auto; }
 }
-@media (max-height: 450px) and (max-width: 850px) {
-  .table .desk:has(.puzzleDesk) { position: static; max-height: none; }
+@media (max-width: 589px) {
+  .puzzleSwitch.segments { display: flex; margin-bottom: 12px; }
+  .puzzleSwitch.segments button { padding: 6px; font: 1.24rem cond; }
+  .puzzleSwitch.segments button span span { display: block; text-transform: none; font: .85rem bar; }
+  .puzzleSides { grid-template-columns: minmax(0, 1fr); }
+  .puzzleSides[data-side='corp'] .runner,
+  .puzzleSides[data-side='runner'] .corp,
+  .puzzleSides section header { display: none; }
+  .puzzleLibrary h1 { font-size: 2.2rem; }
+}
+@media (max-height: 590px) {
+  .puzzleLibrary { padding-top: 8px; }
+  .puzzleLibrary h1 { margin: 0; font-size: 1.85rem; }
+  .puzzleLibrary > header p { margin: 4px 0 10px; }
+  .puzzleSides h2 { margin: 0; }
 }
 :is(.puzzleDesk, .puzzleNotes) .card-mention {
   font: inherit;
@@ -141,3 +148,19 @@
 .puzzleNotes ol { padding-left: 1.5em; margin: 6px 0 0; color: #dbebef; font: 1.05rem/1.46 bar; }
 .puzzleNotes li::marker { color: var(--c); font-family: cond; }
 .puzzleNotes li + li { padding-top: 9px; }
+
+@media (horizontal-viewport-segments: 2) {
+  .puzzleLibrary {
+    max-width: none;
+    padding-inline: 8px;
+    --left-pane: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px);
+  }
+  .puzzleLibrary > header p { max-width: var(--left-pane); }
+  .puzzleSwitch.segments { display: none; }
+  .puzzleSides {
+    grid-template-columns: var(--left-pane) minmax(0, 1fr);
+    gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 16px);
+  }
+  .puzzleLibrary .puzzleSides[data-side] section { display: grid; }
+  .puzzleSides section header { display: flex; }
+}

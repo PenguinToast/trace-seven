@@ -98,7 +98,7 @@ nav {
 }
 .home footer {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 14px;
   margin-top: 4vh;
 }
@@ -273,45 +273,8 @@ dialog::backdrop,
 .list .row button:first-child {
   flex: 1;
 }
-.editor {
-  display: grid;
-  grid-template-columns: minmax(320px, 26%) 1fr;
-  height: calc(98vh - var(--nav));
-  padding: 0 3%;
-  gap: 15px;
-}
-.editor article {
-  padding: 22px;
-  overflow: auto;
-}
-.editor select {
-  margin: 3px 0;
-}
 .issues {
   color: #ffc38e;
   line-height: 1.5;
   margin-bottom: 15px;
-}
-.collection select {
-  width: auto;
-}
-.gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
-  gap: 18px;
-}
-.gallery > div {
-  display: grid;
-  text-align: center;
-}
-.gallery button.bare {
-  padding: 0;
-}
-.gallery img {
-  width: 100%;
-  border-radius: 8px;
-  transition: scale 0.23s;
-}
-.gallery img:hover {
-  scale: 1.05;
 }
