@@ -114,7 +114,7 @@ Restore to an empty database with `pg_restore --single-transaction --no-owner --
 
 The game only binds to loopback. `PORT` changes the HTTP port. For access from another computer, follow the [hosting and security guide](SECURITY.md). Configure a local HTTPS proxy and `PUBLIC_ORIGIN`. Public sign-up is closed by default. Direct HTTP on the LAN is disabled.
 
-Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt). Recovery keys and random 14-day session tokens are stored as hashes. Session cookies are HttpOnly, SameSite Strict and Secure on HTTPS. Sign-in and recovery attempt limits are shared across game processes in PostgreSQL. The host can access the database. Operators manage backups, monitoring, moderation and account recovery.
+Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt). Recovery keys and random 30-day session tokens are stored as hashes. Session cookies are HttpOnly, SameSite Strict and Secure on HTTPS. Sign-in and recovery attempt limits are shared across game processes in PostgreSQL. The host can access the database. Operators manage backups, monitoring, moderation and account recovery.
 
 ## Where to make changes
 

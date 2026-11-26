@@ -25,7 +25,7 @@ const secret = () => randomBytes(32).toString('base64url')
 const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 const tokenOK = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
 const object = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x)
-const sessionSecs = 14 * 86400
+const sessionSecs = 30 * 86400
 const sessionLimit = 8
 const registration = !publicOrigin || process.env.PUBLIC_REGISTRATION === '1'
 const emailSignupOrigin = process.env.CLOUDFLARE_ACCESS_ORIGIN || undefined

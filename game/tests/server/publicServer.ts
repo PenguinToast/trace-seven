@@ -43,6 +43,7 @@ export function proxy(url: () => string, assertion?: string) {
     return {
       status: response.statusCode,
       value: JSON.parse(Buffer.concat(chunks).toString()),
+      setCookie: session,
       cookie: session.split(';')[0],
     }
   }
