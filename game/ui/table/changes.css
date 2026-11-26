@@ -21,7 +21,16 @@
   text-align: left;
   font: 16px cond;
 }
-.table .pilot .changes:is(:hover,:focus-visible) { background-color: #85cfff1a; }
+.table .pilot .changes[data-idle] {
+  border: 0;
+  border-top: 1px solid #b9dfff26;
+  border-radius: 0 0 6px 6px;
+  background: none;
+  color: #aac1d4;
+}
+.table .pilot .changes:is(:hover,:focus-visible) { background-color: #85cfff1a; color: #e6f3fc; }
+.changeIdle { display: flex; justify-content: space-between; width: 100%; animation: change-settles .22s ease-out; }
+@keyframes change-settles { from { opacity: .3; } }
 .changeLine { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 23px; }
 .changeCause { flex: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .changeLine:only-child .changeCause {
@@ -30,7 +39,6 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.changeLine[data-prior] { color: #aac1d4; }
 .changeMore { color: #aac1d4; font-size: .9em; }
 .changeDelta { color: #76f0c5; font-weight: inherit; font-variant-numeric: tabular-nums; }
 .changeLine .changeDelta { white-space: nowrap; }

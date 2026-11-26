@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Side, View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { LogReplay } from './matchLog.tsx'
@@ -10,7 +10,7 @@ import { compactDeltas, describeChange, signedResource, seatSummary, summarizeCh
 import { pulseChanges } from './changeMotion.ts'
 import './changes.css'
 
-export type Feedback = { history: ChangeStep[]; live?: number }
+export type Feedback = { history: ChangeStep[] }
 
 export function useChangeFeedback(snap: Snapshot, replay?: LogReplay) {
   const { brief: b, view } = snap
@@ -36,8 +36,11 @@ export function useChangeFeedback(snap: Snapshot, replay?: LogReplay) {
     const { rows, targets } = summarizeChanges(previous, view)
     if (live) pulseChanges(targets, rows, pulses.current)
     if (live && !rows.length) return
-    const batch = rows.length ? [{ step: replay?.index ?? step, turn: view.turn, rows }] : []
-    setFeedback(old => live ? { history: batch.concat(old.history.slice(0, 19)), live: step } : { history: batch })
+    const batch: ChangeStep[] = rows.length ? [{
+      step: replay?.index ?? step, turn: view.turn, rows,
+      mode: live ? 'live' : replay ? 'replay' : 'history',
+    }] : []
+    setFeedback(old => ({ history: live ? batch.concat(old.history.slice(0, 19)) : batch }))
   }, [scope, step, tape, replay?.index, view])
   return feedback
 }
@@ -55,25 +58,34 @@ function Deltas({ row, compact }: { row: ChangeRow; compact?: boolean }) {
 }
 
 export function SeatChanges({ side, changes, open }: { side: Side; changes: Feedback; open: () => void }) {
-  const { visible, extra } = seatSummary(changes.history, side)
+  const { batch, rows, visible, extra } = seatSummary(changes.history, side)
+  const [expired, setExpired] = useState<ChangeStep>()
+  // Opponent-only decisions and automatic passes leave this timer alone.
+  useEffect(() => {
+    if (batch?.mode !== 'live') return
+    const timer = setTimeout(() => setExpired(batch), 4500)
+    return () => clearTimeout(timer)
+  }, [batch])
+  const fresh = batch?.mode === 'live' && expired !== batch
+  const show = fresh || batch?.mode === 'replay'
+  const description = show ? rows.map(describeChange).join('\n') : undefined
   return (
     <div className="seatChanges">
       <span className="sr-only" role="status">
-        {changes.live !== undefined && changes.live === visible[0]?.step &&
-          <span key={changes.live}>{side} · {changes.history[0].rows.filter(r => r.side === side).map(describeChange).join('. ')}</span>}
+        {batch?.mode === 'live' &&
+          <span key={batch.step}>{side} · {rows.map(describeChange).join('. ')}</span>}
       </span>
-      {!!visible.length && (
+      {batch && (
         <button className="changes" aria-haspopup="dialog" aria-label={side + ' recent changes'}
-          title={visible.map(r => describeChange(r.row)).join('\n') + '\nShow recent changes'}
-          aria-description={visible.map(r => describeChange(r.row)).join('. ')} onClick={open}>
-          {visible.map(({ step, index, row }, i) => (
-            <span className="changeLine" key={step + '-' + index}
-              data-fresh={changes.live === step || undefined} data-prior={step !== visible[0].step || undefined}>
+          data-idle={!show || undefined} title={description && description + '\nShow recent changes'}
+          aria-description={description} onClick={open}>
+          {show ? visible.map((row, i) => (
+            <span className="changeLine" key={batch.step + '-' + i} data-fresh={fresh || undefined}>
               <span className="changeCause">{text(row.label)}</span>
               <Deltas row={row} compact />
               {i === visible.length - 1 && <span className="changeMore">{extra ? '+' + extra : '›'}</span>}
             </span>
-          ))}
+          )) : <span className="changeIdle">Recent changes <span aria-hidden="true">›</span></span>}
         </button>
       )}
     </div>

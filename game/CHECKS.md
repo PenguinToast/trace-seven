@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Live changes and history
+
+All 991 tests, TypeScript, the 462 voice checks and the production build passed. The [readout tests](tests/ui/changeSummary.test.ts) check that a draw cannot inherit an earlier credit gain and that a tag payment and its refund stay together. The rules fingerprint is unchanged.
+
+In Chromium, Sure Gamble returned to **Recent changes** without moving the button or losing keyboard focus. Both amounts and the card remained available there. Checked expiry with reduced motion, reload, rewind, repeated Drago Ivanov activations, tag removal and Hedge Fund in paused replay. Checked layouts from 320 × 568 to 1240 × 800, including 568 × 320 landscape and 768 × 1024 portrait.
+
 ## Bun game server
 
 On macOS arm64, all 990 tests passed with Node 22.23.0 driving Bun 1.4.4 servers against PostgreSQL. All 56 server tests also passed with release numbering enabled. Bun ran 852 AI, engine and ruling tests and 16 in-process server tests with file isolation. TypeScript, 462 voice checks and the production build passed. The rules fingerprint remains `2-24184697fe659b2e`.

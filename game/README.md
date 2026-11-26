@@ -59,7 +59,9 @@ Select **R&D** on the Corp board or the deck count in your player details to see
 
 Watch the lines below each player for the source and amount of credit and tag changes. For example, Sure Gamble shows **−5₡ +9₡**. **Held** means credits on a card. **Run** means temporary bad publicity credits. A tag removal can appear under the Runner even when a Corp card paid for an ability with the tag. Tap either readout for **Recent changes** from both sides, including the card that supplied a payment. Hover over or select a linked source for its rules.
 
-Cards, piles, stats and objectives highlight as they change. You can act immediately or use **Reduce motion** to read the same changes without animation. The readout keeps up to 20 decisions with visible changes since you opened the table or rewound. Replay shows the selected decision. Older recordings may show only the balance change. See [the feedback audit](CHECKS.md#following-a-play) for coverage and limits.
+Each player's readout shows effects from one decision at a time. After 4.5 seconds it returns to **Recent changes**. A new effect for that player replaces the cue immediately. The history keeps up to 20 decisions with visible changes since you opened the table or rewound. In replay the selected decision stays visible. Older recordings may show only the balance change.
+
+Cards, piles, stats and objectives highlight as they change. You can act immediately or use **Reduce motion** to read the same changes without animation. See [the feedback audit](CHECKS.md#following-a-play) for coverage and limits.
 
 When the Runner takes damage, both players see the amount after prevention, the damage type, the source when disclosed, and cards trashed from the grip. Core damage also shows the reduction to the hand limit. Rapid hits appear together. Play can continue immediately. **Settings → Reduce motion** keeps the summary still, and **Match log** keeps the individual hits after it fades. The Runner can try it in **Puzzles → Scar Tissue** by playing Finality.
 
