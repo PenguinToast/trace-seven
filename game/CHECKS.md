@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Private R&D and stack counts
+
+Node 22.22.2 passed all 969 tests with PostgreSQL. TypeScript, voice checks and the production build passed. The rules fingerprint is unchanged. Checked the restarted local server and compared the page, bundles and manifest with the build.
+
+Compared the inferred counts for both seats with the actual piles at 75,256 decisions in 400 sampled games, seeds 701–1100. All counts matched. Targeted tests cover stolen agendas, hosted programs, set-aside cards, returns, revealed access cards, incomplete information and multiplayer privacy. In Chromium checked inspection on both sides, hover previews, opening a card, updates during play and the separate ice and root view. Checked five viewport sizes from 320 × 568 to 1280 × 800, including short landscape.
+
 ## AI, campaign, account flows and build history
 
 Node 22.22.2 passed all 965 tests with PostgreSQL and a numbered build. No skips. TypeScript, the 462 campaign clips and the production build passed. Rules fingerprint `2-94f99941cbe6f006` and replay schema 2 are unchanged. The restarted local server passed its health check and served the built page, script, stylesheet and manifest byte for byte.

@@ -48,6 +48,12 @@ test('private seats on active replicas receive moves and resume the same command
   const advance = nextRevision(runner.ws, match, state.brief.revision + 1)
   const receipt = await corp.send('move', move, id)
   const delivered = await advance
+  assert.deepEqual(state.decklist, decks['starter-corp'].cards)
+  assert.deepEqual(delivered.decklist, decks['starter-runner'].cards)
+  for (const { view } of [state, delivered]) {
+    assert.equal(view.corp.deckOrder, undefined)
+    assert.equal(view.runner.deckOrder, undefined)
+  }
   assert.equal(delivered.brief.side, 'runner')
   assert.equal(delivered.brief.revision, receipt)
   assert.ok(delivered.view.corp.hand.length && delivered.view.corp.hand.every(card => !card.id))

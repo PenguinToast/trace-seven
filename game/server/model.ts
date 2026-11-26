@@ -193,7 +193,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     instruction: lessonStep(m, view),
     independent:
       m.lesson && (m.unguided || retiredChapter(m) || (m.lessonPos ?? 0) >= lessons[m.lesson].steps.length),
-    decklist: m.room ? undefined : m.seats[s].deck?.cards,
+    decklist: m.seats[s].deck?.cards,
     undo: m.puzzle ? m.head > 0 : !m.winner && !r && prev.side === s && prev.frame.reversible,
     chat: m.chat,
     rewind: r && { by: r.by, to: r.to, proposal: r.proposal, context: r.context, point: scopedPoint(r.point, s) },

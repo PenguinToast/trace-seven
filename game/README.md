@@ -55,6 +55,10 @@ Select **Build #** next to the logo on the home screen to see the connected serv
 
 On a phone, tap **Corp ▾** or **Runner ▾** to show both identities and their piles. Tap a hand count or score to inspect those cards directly. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** move the board without making a play. On narrow screens the deck workshop keeps your place when you switch between **My deck** and **Catalog**. Split displays use separate panes when the browser reports a hinge.
 
+Select **R&D** on the Corp board or the deck count in your player details to see what’s left in R&D or the Runner’s stack. Hover over a title to preview it, or tap to read its rules. While choosing a server, Shift-click R&D or use the deck count to inspect without making a play. **Inspect ice & root** shows the cards installed at R&D separately.
+
+The [inspector](ui/table/DeckInspector.tsx) counts copies from your starting list and the current seat view. It follows returns, both score areas and hosted cards. Your opponent sees only the pile size. If your visible cards cannot account for the total, the breakdown is withheld. Only the complete-board replay shows draw order.
+
 An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. Running with Conduit gives its additional accesses. Selecting R&D directly makes a basic run.
 
 While your opponent plays, the decision panel shows the side and remaining clicks. During a run it shows the attacked server and step, with the current ice and its subroutines when visible. You can still inspect cards, open the log or hold priority.
