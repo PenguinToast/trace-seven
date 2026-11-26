@@ -14,9 +14,10 @@ type Props = {
   controls: BoardControls
   match: Pick<TableProps, 'snap' | 'chapter' | 'opponent'>
   covered: boolean
+  hitRevision?: number
 }
 
-export function Players({ controls, match, covered }: Props) {
+export function Players({ controls, match, covered, hitRevision }: Props) {
   const { v, menu, zone, guidedPile, select, inspect, open } = controls
   const { snap: { brief: b }, chapter, opponent } = match
   const scores = useScoreSpace(controls)
@@ -39,6 +40,7 @@ export function Players({ controls, match, covered }: Props) {
       : title(p.identity).split(':')[0]
     return (
       <section className={'pilot ' + s + ' ' + (v.active === s ? 'active' : '')}>
+        {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}
         <button className="seatToggle bare" aria-expanded={expanded}
           aria-label={(expanded ? 'Hide' : 'Show') + ' player details and piles · ' + pilotName}
           onClick={() => expand(!expanded)}>

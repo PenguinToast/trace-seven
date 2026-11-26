@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { cardChoices } from '../table/board.ts'
 import { choiceLabels } from '../table/choiceLabels.ts'
@@ -8,8 +8,9 @@ import { cardStats } from './cardStats.ts'
 import { InstallPreference, installIntent } from '../table/InstallPreference.tsx'
 
 export function CardChooser({
-  choices, view, close, choose, disabled, editInstall, setEditInstall,
+  feedback, choices, view, close, choose, disabled, editInstall, setEditInstall,
 }: {
+  feedback?: ReactNode
   choices: NonNullable<ReturnType<typeof cardChoices>>
   view: View
   close: () => void
@@ -44,6 +45,7 @@ export function CardChooser({
           {results.length} {results.length === 1 ? 'card' : 'cards'}
           {items.some(({ a }) => a.installCost != null) && ' · ' + view[view.side].credits + '₡ in pool'}
         </small>
+        {feedback}
         <InstallPreference view={view} actions={items.map(({ a }) => a)}
           editInstall={editInstall} setEditInstall={setEditInstall} />
         {items.length > 10 && (

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { Details, Modal, text } from '../shared.tsx'
 import type { MissionView, View } from '../../types.ts'
@@ -6,7 +6,7 @@ import { goal } from '../../story/setup.ts'
 import './ending.css'
 
 const quantity = (n: number, unit: string) => n + ' ' + unit + (n === 1 ? '' : 's')
-type Cause = { source?: string; message: string }
+type Cause = { source?: string; message: ReactNode }
 
 function completed({ id, progress: [a, b] }: MissionView): string {
   switch (id) {
@@ -65,19 +65,17 @@ function recordedFlatline(v: View): View['flatline'] {
 function cause(v: View): Cause {
   const runner = v.side === 'runner'
   const who = runner ? 'You' : 'The Runner'
-  const whose = runner ? 'your' : 'the Runner’s'
+  const whose = runner ? 'your' : 'their'
   if (v.reason === 'Flatline') {
     const hit = v.flatline ?? recordedFlatline(v)
     if (hit?.kind === 'damage') {
       const tags = quantity(hit.tags, 'tag')
-      const damage = hit.amount + ' ' + hit.type + ' damage'
+      const damage = <b className="fatalAmount" data-damage={hit.type}>{hit.amount} {hit.type} damage</b>
       if (hit.source === 'orbital_superiority' && hit.tags) {
         const grip = hit.grip ? 'held only ' + quantity(hit.grip, 'card') : 'was empty'
         return {
           source: hit.source,
-          message: `${who} had ${tags} when the Corp scored this agenda, triggering ${damage}. ${
-            runner ? 'Your' : 'The Runner’s'
-          } grip ${grip}.`,
+          message: <>{who} had {tags} when the Corp scored this agenda, triggering {damage}. {runner ? 'Your' : 'The Runner’s'} grip {grip}.</>,
         }
       }
       const hand = hit.grip
@@ -88,7 +86,7 @@ function cause(v: View): Cause {
         : ' This recording doesn’t name the damage source.'
       return {
         source: hit.source,
-        message: who + ' took ' + damage + ' with ' + hand + '.' + (hit.source ? '' : unknown),
+        message: <>{who} took {damage} with {hand}.{!hit.source && unknown}</>,
       }
     }
     if (hit?.kind === 'handSize')

@@ -106,8 +106,9 @@ export function CardPreview() {
       }
     })
     const enter = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || e.buttons) return
       const el = e.target instanceof Element && e.target.closest<HTMLElement>('[data-preview]')
-      if (!el || el === source || e.pointerType !== 'mouse' || e.buttons) return
+      if (!el || el === source) return
       clear()
       source = el
       timer = window.setTimeout(() => {
@@ -137,7 +138,9 @@ export function CardPreview() {
     }
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
-    document.addEventListener('pointerover', enter, options)
+    // A moving hand or a new result can put a card under a stationary
+    // cursor. Wait for real pointer motion before covering the board.
+    document.addEventListener('pointermove', enter, options)
     document.addEventListener('pointerout', leave, options)
     document.addEventListener('pointerdown', clear, options)
     document.addEventListener('keydown', clear, options)

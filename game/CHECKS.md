@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Damage feedback
+
+Node 22.22.2 passed all 972 tests with PostgreSQL. TypeScript, 462 voice checks and the production build passed. The rules fingerprint and replay format are unchanged. Verified the restarted local server’s page, bundles and manifest against the build.
+
+Played Scar Tissue and Impulse Control in Chromium using a second connection to send moves. Checked prevention, core damage, three rapid steals, flatline, rewind, reloading and reduced motion. After correcting how the board measures moving cards, all three losses animated from the grip and the remaining cards stayed on screen. Tested the full result overlay using the puzzle’s lethal frame and simulated a damage event that opens a card picker. Checked the picker at five sizes including 320 × 568 and 568 × 320. Verified that intentional hover still works in the deck inspector and on the result.
+
+[Damage events](ui/table/damageEvents.ts) read only the new log lines and the flatline details visible to that seat. An undisclosed source stays unnamed. Large groups may be abbreviated in the transient summary. The match log retains individual entries. A lethal hit ends the game before trashing the remaining grip.
+
 ## Private R&D and stack counts
 
 Node 22.22.2 passed all 969 tests with PostgreSQL. TypeScript, voice checks and the production build passed. The rules fingerprint is unchanged. Checked the restarted local server and compared the page, bundles and manifest with the build.
