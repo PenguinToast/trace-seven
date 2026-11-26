@@ -15,19 +15,19 @@ export const destinations = {
   archive: 'Match history',
 }
 type Menu = keyof typeof destinations | 'home' | 'camp'
-type Route = { page: Menu } | { page: 'table'; match: string }
+type Route = { page: Menu } | { page: 'table'; match: string; fromBriefing: boolean }
 type Popup = 'learn' | 'help' | 'settings'
 type Solo =
   | { puzzle: string }
   | { deck: Deck; enemy: Deck | string; side: Side; level: number }
-  | { runId: string; chapter?: number; side: Side; level: number; guided?: boolean; flags?: Flags; deck?: Deck }
+  | { runId: string; chapter?: number; side: Side; level: number; flags?: Flags; deck?: Deck }
 export type StartSolo = (setup: Solo) => void
 
 function initialRoute(): Route {
   if (location.search || location.hash.startsWith('#invite=')) return { page: 'lobby' }
   const page = tab.get('page')
   const match = tab.get('match')
-  if (page === 'table' && match) return { page, match }
+  if (page === 'table' && match) return { page, match, fromBriefing: tab.get('lessonFromBriefing') === match }
   if (page === 'camp' || (page && Object.hasOwn(destinations, page))) return { page: page as Menu }
   return { page: 'home' }
 }
@@ -47,30 +47,32 @@ export function useNavigation(conn: Connection) {
   function go(page: Menu) {
     navigate({ page })
   }
-  function watch(match: string) {
+  function watch(match: string, fromBriefing = false) {
     open(undefined)
     window.scrollTo(0, 0)
-    navigate({ page: 'table', match })
+    navigate({ page: 'table', match, fromBriefing })
   }
-  async function solo(setup: Solo) {
+  async function solo(setup: Solo, fromBriefing = false) {
     if (starting.current) return
     starting.current = true
     try {
-      watch(await rpc<string>('solo', setup))
+      watch(await rpc<string>('solo', setup), fromBriefing)
     } finally {
       starting.current = false
     }
   }
   function startLesson(side: Side, chapter?: number) {
     const active = pendingLesson(games, side, chapter)
-    if (active) watch(active.id)
-    else solo({ runId: 'lessons', side, chapter, guided: true, level: 0 })
+    const fromBriefing = route.page === 'camp' || (route.page === 'table' && route.fromBriefing)
+    if (active) watch(active.id, fromBriefing)
+    else solo({ runId: 'lessons', side, chapter, level: 0 }, fromBriefing)
   }
 
   useEffect(() => {
     tab.set('page', route.page)
     if (route.page !== 'table') return
     tab.set('match', route.match)
+    tab.set('lessonFromBriefing', route.fromBriefing ? route.match : null)
     if (!conn.online) return
     let current = true
     conn.watch(route.match).catch((e) => {

@@ -74,6 +74,15 @@
   padding: 13px 20px;
   background: #101d2cdf;
 }
+.lead .learnLink:has(small) {
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  line-height: 1.1;
+  padding-block: 7px;
+}
+.learnLink small { color: var(--mint); letter-spacing: 0; text-transform: none; font: 14px bar; }
 .home footer button { padding-inline: 1.2vw; font-size: clamp(1.06rem, 1.65vw, 1.4rem); }
 .home footer svg { width: min(2.1vw, 27px); }
 @media (max-width: 1100px), (max-height: 540px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {

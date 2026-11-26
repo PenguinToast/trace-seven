@@ -1,1 +1,3 @@
-Work on the game in `game/`. Keep the project documentation current, run the relevant checks, and commit completed changes locally. Only add tests for meaningful business logic. Leave saves, secrets and generated builds out of Git. Do not push, force-push or amend commits unless asked.
+Work on the game in `game/`. Keep the project documentation current, run the relevant checks, and commit completed changes. Only add tests for meaningful business logic. Leave saves, secrets and generated builds out of Git.
+
+After committing on `main`, publish to `origin/main` using the local `./push` helper from the repository root. Check the destination and outgoing commits first. Keep Git security hooks enabled. If the helper is unavailable or disables a hook, use `git push origin main` with the hooks enabled. Verify the remote commit and report any blocked push. Never force-push or amend unless explicitly asked.

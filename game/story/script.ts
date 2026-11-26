@@ -77,7 +77,7 @@ export type Chapter = {
   stakes: string
   winLine: Line
   lossLine: Line
-  lesson: string
+  strategy: string
   debrief: string
   opening: Line[]
   closing: Line[]

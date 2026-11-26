@@ -45,6 +45,7 @@ export function boardView(g: Board, viewer: Side | 'omni') {
     if (p.rezzed) f.rezzed = true
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
     if (p.zone === 'installed') {
+      if (viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
       const h = g.hosted(p)
       if (h.length) f.hosted = h.map((q) => face(q))
     }

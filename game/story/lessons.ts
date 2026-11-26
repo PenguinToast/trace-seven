@@ -12,3 +12,10 @@ export type Lesson = {
 // the human seat are sent to the client. All inputs use the ordinary engine.
 export const lessons = { runnerIntro, runnerTerms, runnerGame, corpIntro, corpGame }
 export type LessonKey = keyof typeof lessons
+
+// These exercises borrow a chapter's decks, opening position and objective.
+export const chapterLessons: Partial<Record<number, LessonKey>> = {
+  1: 'runnerIntro',
+  2: 'runnerTerms',
+  4: 'corpIntro',
+}

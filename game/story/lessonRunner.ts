@@ -1,11 +1,10 @@
-import { openingDeals } from './index.ts'
 import type { Lesson } from './lessons.ts'
 import { stepsFor, access, approach, accept } from './lessonSteps.ts'
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
 
 export const runnerIntro: Lesson = {
-  seed: openingDeals[1],
+  seed: 'receipt-1211',
   steps: [
     corp('keep'),
     runner(
@@ -69,7 +68,7 @@ export const runnerIntro: Lesson = {
 }
 
 export const runnerTerms: Lesson = {
-  seed: openingDeals[2],
+  seed: 'terms-22',
   steps: [
     corp('keep'),
     runner(

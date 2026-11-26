@@ -2,7 +2,8 @@ import { bots, canPair, library } from '../lists.ts'
 import { campaignId, difficulty, rival, sides } from '../protocol.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
-import { chapterCount, getChapter, openingDeals, training } from '../story/index.ts'
+import { chapterCount, getChapter } from '../story/index.ts'
+import { chapterLessons } from '../story/lessons.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
@@ -41,7 +42,7 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   let title = 'Practice • ' + difficulty[level]
   const options: MatchOptions = {}
 
-  if (chapter) {
+  if (chapter !== undefined) {
     check(typeof chapter === 'number' && Number.isInteger(chapter) && chapter >= 1 && chapter <= chapterCount)
     options.storyFlags = priorChoices(chapter, isRecord(p.flags) ? p.flags : undefined)
     const c = getChapter(chapter, options.storyFlags)
@@ -51,13 +52,13 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
     options.fullGame = c.fullGame
     check(p.runId === undefined || identifier(p.runId))
     options.runId = p.runId
-    if (openingDeals[chapter]) options.seed = openingDeals[chapter]
     side = c.side
     deck = deck || library[c.deck]
     enemy = library[c.enemyDeck]
     title = c.title
-    if (p.guided === true && training[chapter]) {
-      options.lesson = training[chapter]
+    if (p.runId === 'lessons') {
+      options.lesson = chapterLessons[chapter]
+      check(options.lesson, 'No lesson for this chapter')
       deck = library[c.deck]
     }
   } else if (p.runId === 'lessons') {
@@ -80,7 +81,7 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
 
 export async function soloRematch(store: MatchStore, quota: Limits, owner: string, m: Match) {
   // Replays keep the original lists. A retry of an old six-point chapter
-  // needs the current lists to match its guided opening and win condition.
+  // needs the current lists to match its opening position and win condition.
   const seats = { ...m.seats }
   const storyFlags = matchChoices(m)
   const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined
@@ -98,8 +99,7 @@ export async function soloRematch(store: MatchStore, quota: Limits, owner: strin
     storyFlags,
     mission: m.mission,
     fullGame: c?.fullGame ?? m.fullGame,
-    lesson: m.lesson,
-    ...(m.mission && m.chapter && openingDeals[m.chapter] ? { seed: openingDeals[m.chapter] } : {}),
+    lesson: m.runId === 'lessons' ? m.lesson : undefined,
   })
   return { match, value: match.id }
 }

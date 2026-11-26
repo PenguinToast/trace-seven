@@ -14,12 +14,13 @@ import { Ending } from './ending.tsx'
 import type { Review } from './Review.tsx'
 
 export function MatchResult({
-  snap, chapter, room, continueStory, nav, voiceLevel, reviewed, review, online,
+  snap, chapter, room, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online,
 }: {
   snap: Snapshot
   chapter?: Chapter
   room?: RoomInfo
   continueStory?: () => void
+  fromBriefing: boolean
   nav: Navigation
   voiceLevel: number
   reviewed: boolean
@@ -57,9 +58,11 @@ export function MatchResult({
           <h1>{win ? b.runId === 'lessons' ? 'Lesson complete' : 'Victory' : 'Defeat'}</h1>
         )}
         <Ending view={snap.view} />
-        {win && b.runId === 'lessons' && <p>{next
+        {win && b.runId === 'lessons' && <p>{fromBriefing
+          ? 'Your briefing is saved. In the story, you and your opponent choose every move.'
+          : next
           ? 'Up next · ' + next.learns
-          : 'Ready to try a standard game? Choose a deck in Skirmish and play to 7 points. Or try the lessons on the other side.'}</p>}
+          : 'Play both sides in Second Shift, try the other side’s lessons or choose a deck in Skirmish.'}</p>}
         <CurrentResources view={snap.view} />
         {outcome && (
           <div className="resolution" data-voice={outcome.speaker}>
@@ -80,12 +83,17 @@ export function MatchResult({
         <div className="resultActions">
           {b.runId === 'lessons' ? (
             <>
+              {(fromBriefing || !next) && (
+                <button className={win ? 'primary' : ''} onClick={() => go('camp')}>
+                  {fromBriefing ? 'Return to briefing' : 'Second Shift campaign'}
+                </button>
+              )}
               {next && (
-                <button className="primary" onClick={() => startLesson(b.side, next.chapter)}>
+                <button className={fromBriefing && win ? '' : 'primary'} onClick={() => startLesson(b.side, next.chapter)}>
                   {win ? 'Next · ' + next.name : 'Retry lesson'}
                 </button>
               )}
-              <button className={next ? '' : 'primary'} onClick={() => open('learn')}>
+              <button onClick={() => open('learn')}>
                 Back to lessons
               </button>
             </>

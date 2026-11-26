@@ -4,7 +4,8 @@ import { library as decks } from '../../lists.ts'
 import type { Brief } from '../../protocol.ts'
 import { two, Modal } from '../shared.tsx'
 import { DeckList, type Library } from '../deckPicker.tsx'
-import type { StartSolo } from '../navigation.ts'
+import type { Navigation, StartSolo } from '../navigation.ts'
+import { introduction, pendingLesson } from './learning.tsx'
 import { Briefing } from './briefing.tsx'
 import { sceneAt, SceneReader } from './dialogue.tsx'
 import { Journal } from './journal.tsx'
@@ -18,6 +19,7 @@ export function Campaign({
   all,
   games,
   solo,
+  startLesson,
   watch,
   go,
   voiceLevel,
@@ -27,6 +29,7 @@ export function Campaign({
   all: Library
   games: Brief[]
   solo: StartSolo
+  startLesson: Navigation['startLesson']
   watch: (m: string) => void
   go: (s: 'deck') => void
   voiceLevel: number
@@ -38,7 +41,9 @@ export function Campaign({
   const attempt = phase === 'brief' ? games.find(g => isCurrentChapter(save, g)) : undefined
   const reason = phase === 'brief' ? attempt?.reason : save.outcomes?.[number]
   const chapter = useMemo(() => getChapter(number, flags, reason), [number, flags, reason])
-  const { choice } = chapter
+  const { choice, side } = chapter
+  const intro = introduction(side)
+  const offerLesson = number === intro.chapter && !games.some(g => g.side === side && g.winner === side)
   const scene = sceneAt(chapter, save)
   const write = (change: Partial<Save>) => update({ ...save, edition: storyVersion, line: 0, ...change })
 
@@ -77,7 +82,12 @@ export function Campaign({
           <button onClick={() => setRestart(true)}>Start a new story</button>
         </article>
       ) : phase === 'brief' ? (
-        <Briefing {...{ chapter, save, attempt, all, solo, go, watch, update, voiceLevel }} />
+        <Briefing {...{ chapter, save, attempt, all, solo, go, watch, update, voiceLevel }}
+          lesson={offerLesson ? {
+            play: () => startLesson(side, intro.chapter),
+            resume: !!pendingLesson(games, side, intro.chapter),
+          } : undefined}
+        />
       ) : phase === 'choice' && choice ? (
         <article className="narrow panel">
           <h2>{choice.prompt}</h2>

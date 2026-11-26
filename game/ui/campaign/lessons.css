@@ -128,13 +128,35 @@ dialog .chapter-label + .mission-story {
   padding: 9px 0;
 }
 .loadout {
-  margin-bottom: 18px;
+  margin-bottom: 10px;
 }
 .loadout > summary {
   font-size: 0.95rem;
   cursor: pointer;
-  color: var(--dim);
+  color: #daeaf2;
   padding: 8px 0;
+}
+.loadout > summary span {
+  display: block;
+  margin: 4px 0 0 17px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.briefingActions .lessonOffer {
+  flex-direction: column;
+  gap: 0;
+  padding-block: 6px;
+  line-height: 1.1;
+}
+.lessonOffer small { text-transform: none; letter-spacing: 0; font: 14px bar; }
+@media (max-width: 380px), (orientation: landscape) and (max-width: 640px) {
+  .briefingActions:has(.lessonOffer) .primary svg { display: none; }
+  .story .briefingActions:has(.lessonOffer) button { padding-inline: 6px; font-size: 16px; }
+  .briefing .mission-story small { letter-spacing: 0; font-size: 12px; }
+  .story .panel.briefing .mission-story h2 { font-size: 19px; text-wrap: pretty; }
+  .briefing .mission-story p { font-size: 15px; line-height: 1.26; }
+  .briefing .orders { margin: 8px 0; padding: 6px 10px; }
+  .briefing .orders p { font-size: 16px; }
 }
 .loadout > .duel {
   margin-top: 0;
@@ -279,19 +301,6 @@ dialog .chapter-label + .mission-story {
 }
 .courses small {
   margin-top: 4px;
-}
-.guidedChoice {
-  gap: 12px;
-  color: white;
-  cursor: pointer;
-  margin: 12px 0 16px;
-}
-.guidedChoice small {
-  display: block;
-  font: 0.9rem bar;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--dim);
 }
 .lessonText {
   font-size: 1rem;

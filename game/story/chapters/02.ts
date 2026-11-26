@@ -6,10 +6,10 @@ export const aCityInTheDark: ChapterWriter = ({ betoAnswered }) => ({
   enemyDeck: 'boosted-corp',
   level: 0,
   mission: 'terms',
-  lesson:
-    'R&D holds the Corp’s deck. Breach it on separate turns. Install Conduit and add a virus counter after each successful R&D run. Use Conduit’s own run ability to access an extra card per counter.',
+  strategy:
+    'Conduit rewards Iara for following the calls through R&D. Use its run ability to see an extra card for each virus counter on it.',
   debrief:
-    'Match the ice. Unity breaks code gates, Cleaver breaks barriers and Carmen breaks sentries. After a breach, spend spare clicks on money or cards for the next turn.',
+    'You can wait between breaches. If Haas adds another layer of ice, take time to find a breaker and build up credits.',
   title: 'A city in the dark',
   time: 'Monday · 06:04',
   location: 'Luz · exchange roof',

@@ -77,6 +77,7 @@ function App({ account }: { account: SessionControl }) {
               <Icon name="arrow" />
             </button>
             <button className="learnLink" onClick={() => open('learn')}>
+              {!games.some(g => g.winner === g.side) && <small>New? Start here</small>}
               Learn to play
             </button>
             {ongoing && (
@@ -96,7 +97,7 @@ function App({ account }: { account: SessionControl }) {
           </footer>
         </main>
       )}
-      {page === 'camp' && <Campaign {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
+      {page === 'camp' && <Campaign startLesson={nav.startLesson} {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
       {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
       {page === 'lobby' && <Lobby {...{ conn, all, watch, go }} />}

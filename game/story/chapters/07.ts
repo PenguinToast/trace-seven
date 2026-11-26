@@ -6,10 +6,10 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
   enemyDeck: runnerDeck,
   level: 1,
   mission: 'fraud',
-  lesson:
-    'Turn the network’s tag deck against Iara’s rig. Tag the Runner with Ping or Public Trail. Each tag counts even if they remove it. Tags still on the Runner make Freedom of Information easier to score.',
+  strategy:
+    'Célia now controls the defenses Iara faced. Ping can tag her even if she breaks it. Freedom of Information needs one fewer advancement counter for each tag she still has.',
   debrief:
-    'If the Runner stole or trashed a Corp card on their last turn, Oppo Research can land two tags. Play it last. It ends your action phase.',
+    'Iara can clear her tags, but you keep your progress. If she avoids your servers, use the time to score.',
   title: 'A price per pair',
   time: 'Thursday · 11:30',
   location: 'Haas-Bioroid · factory boardroom',

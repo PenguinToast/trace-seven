@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fixture, add, put, rez } from '../rulings/rigCases.ts'
-import { choose, type Memory } from '../../ai.ts'
+import { choose, recommend, type Memory } from '../../ai.ts'
+import { Match } from '../../engine.ts'
+import { library } from '../../lists.ts'
+import { corpIntro } from '../../story/lessonCorp.ts'
 import { goal } from '../../story/setup.ts'
 import type { View, Side, MissionView } from '../../types.ts'
 
@@ -23,6 +26,40 @@ function pick(v: View, m: Memory = {}) {
   const key = choose(v, 'hard', m)
   return v.actions.find((a) => a.key === key)!
 }
+
+test('The Corp hint saves Seamless Launch for the turn after installing Offworld Office', () => {
+  const g = new Match(corpIntro.seed, library['boosted-corp'], library['boosted-runner'], 'line')
+  function decide() {
+    return g.project(g.project('corp').decision)
+  }
+  for (let i = 0; i < 2; i++) {
+    const v = decide()
+    g.apply(v.side, v.actions.find(a => a.kind === 'keep')!.key)
+  }
+  const install = decide().actions.find(a => a.id === 'offworld_office' && a.server === 'remote1')!
+  g.apply('corp', install.key)
+  const root = (side: Side) => g.project(side).servers.find(s => s.id === 'remote1')!.root[0]
+  assert.equal(root('runner').id, undefined)
+  assert.equal(root('runner').installedThisTurn, undefined)
+  assert.equal(root('corp').installedThisTurn, true)
+  // Launch is already playable on the preinstalled ice.
+  assert.ok(decide().actions.some(a => a.id === 'seamless_launch'))
+  assert.notEqual(recommend(decide())!.action.id, 'seamless_launch')
+
+  for (let i = 0; i < 20; i++) {
+    const v = decide()
+    if (v.turn === 2 && v.side === 'corp' && v.phase === 'action') break
+    const a = v.actions.find(a => ['credit', 'end-turn', 'continue'].includes(a.kind))!
+    g.apply(v.side, a.key)
+  }
+  assert.equal(g.turn, 2)
+  assert.equal(root('corp').installedThisTurn, undefined)
+  const launch = recommend(decide())!.action
+  assert.equal(launch.id, 'seamless_launch')
+  g.apply('corp', launch.key)
+  g.apply('corp', recommend(decide())!.action.key)
+  assert.equal(root('corp').counters?.advancement, 2)
+})
 
 test('Attacking an empty Archives again can finish the seal mission but has no ordinary payoff', () => {
   const g = fixture()

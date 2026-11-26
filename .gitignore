@@ -1,4 +1,5 @@
 .DS_Store
+/push
 node_modules/
 .env*
 *.pem

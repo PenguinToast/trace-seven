@@ -6,10 +6,10 @@ export const wrongMedic: ChapterWriter = () => ({
   enemyDeck: 'boosted-corp',
   level: 0,
   mission: 'receipt',
-  lesson:
-    'The Corp goes first. On your turn, play Sure Gamble for money. Spend one of your four actions (clicks) to run HQ, the Corp’s hand. Get past its defenses and you breach it. Then visit Archives, the Corp’s discard pile.',
+  strategy:
+    'Dispatch already has ice on Archives. If HQ is open, Iara can get the call number and save her credits for the recording.',
   debrief:
-    'Install Cleaver before you run Archives. If the Corp turns Palisade faceup, Cleaver can break its “End the run” subroutine for 1 credit at Archives.',
+    'You only need the call number once. If ice stops you at Archives, you can come back on a later turn with a matching breaker.',
   title: 'Wrong medic',
   time: 'Monday · 05:12',
   location: 'São Paulo · ambulance 19',
@@ -17,7 +17,7 @@ export const wrongMedic: ChapterWriter = () => ({
     'São Paulo. Iara and Beto work nights on ambulance 19. Iara is a bioroid, a person built in a factory. This morning her partner’s fresh out of the hospital and looking for her.',
   objective: 'Find out who stayed on the line with Beto.',
   stakes:
-    'Beto swears it was Iara. She had the night off. Dispatch has thrown the recording away, but the call number in HQ will let her find it in Archives.',
+    'Beto swears it was Iara. She was off duty. The call number in HQ can lead her to the discarded recording in Archives.',
   opponent: 'Dispatch',
   winLine: iara('Got it. Beto, tell me when to press play.'),
   lossLine: iara('Dispatch locked me out.'),

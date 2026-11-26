@@ -1,6 +1,6 @@
 # Netrunner · Second Shift
 
-An unofficial, local-first two-player and single-player game. Start with **Begin campaign** or choose **Learn to play** to practice either side separately. A card with a price on it can be played in one click. Use ⓘ to read it first.
+An unofficial, local-first two-player and single-player game. Choose **Learn to play** for guided practice or **Begin campaign** to play Second Shift. A card with a price on it can be played in one click. Use ⓘ to read it first.
 
 New to Netrunner? Choose **Learn to play → Your first run**. A short board tour shows you how to read both scores, count your credits and clicks, and find your hand. Select a server to see what it holds. Try **Show rez** to compare what each player sees before and after the Corp activates its ice. The example uses Whitespace without revealing any hidden cards on your table. You can skip the tour or reopen it before keeping your hand. Try **Protect an agenda** for the Corp’s view of the board. Replay the example anytime under **? → What do facedown and rez mean?**
 
@@ -36,6 +36,8 @@ Select **Build #** next to the logo on the home screen to see the connected serv
 
 ### Publishing a release
 
+Follow the [repository workflow](../AGENTS.md) to publish tested commits on main. The local `./push` helper is ignored by Git. Pushes that change the game trigger the production workflow.
+
 - Update the highlights in [server/releases.ts](server/releases.ts) for player-visible changes. Builds sharing the same highlights still have separate timestamps and commits.
 - The [production workflow](../.github/workflows/production.yml) supplies `GAME_RELEASE_NUMBER` and `GAME_COMMIT_SHA` to the tested and shipped image. The existing rules fingerprint remains independent of the release number and browser fingerprint.
 - Online migration 3 prepares `game_releases`. In replicated mode the first numbered server to bind its listener records the build just before passing readiness. Its timestamp marks the start of serving, and does not certify that every pod has updated. Restarts keep the original timestamp and highlights. CI builds that never start here leave no entry.
@@ -43,7 +45,8 @@ Select **Build #** next to the logo on the home screen to see the connected serv
 
 ## Play
 
-- **Learn to play** has five scripted lessons using the real table. In the campaign, chapters 1, 2 and 4 offer step-by-step guidance by default. You can turn it off in the briefing or select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The first exercises have short objectives. Each side’s last lesson uses the smaller starter decks and a 6-point target. Standard games go to 7. The board tour is local to the browser tab and makes no game decisions.
+- **Learn to play** has five scripted lessons using the real table. Select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The first exercises have short objectives. Each side’s last lesson uses the smaller starter decks and a 6-point target. Standard games go to 7. The board tour is local to the browser tab and makes no game decisions.
+- In **Second Shift**, you choose every move from the opening hand onward. New attempts keep the mission setup and shuffle the remaining cards. Chapters 1 and 4 offer a separate practice lesson if you haven’t won on that side. Use Back or **Return to briefing** to pick up where you left off. Open **Deck, strategy & difficulty** before a match or **Hint** at the table. For objective matches, **Match → Show campaign tips** is off by default and independent of lesson tips. Existing guided matches keep their scripts.
 - **Story objectives** add ways to win and sometimes ways to lose. Click the gold panel to review them and look for diamonds on the relevant servers. Chapters 8 and 9 are full games as Runner and Corp respectively on every route. They have ordinary opening hands and no story cutoff. Normal Netrunner wins always advance the story. The [chapter guide](story/RULES.md) contains spoilers and simulated match results.
 
 - **Campaign** follows an ambulance crew and the doctor who designed São Paulo’s new rescue ice. Play ten chapters as Iara, a bioroid paramedic and Runner, and Dr. Célia Vale of Haas-Bioroid. You choose a side for the finale. Five decisions change later scenes, decks, opponents and endings. Open **Recap & journal** to catch up, check **Who’s who**, reread scenes, replay a completed mission in practice, or restart the story. During a match, open **Objective** and expand **Story so far**. Lowering difficulty leaves all endings available.
@@ -164,7 +167,7 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 | Recorded decisions | [Action identities](engine/choices.ts), [timing history](engine/replay.ts) and [save verification](server/recording.ts) |
 | App and player state | [App](main.tsx) composes [navigation](ui/navigation.ts), [profile sync](ui/profile.ts) and the [socket client](ui/client.ts). [Frame](ui/Frame.tsx) owns shared navigation and dialogs. |
 | Board interactions | [Match screen](ui/MatchScreen.tsx) owns one table and its [replay](ui/table/Review.tsx). See [controls](ui/table/useTableControls.ts) and [card routing](ui/table/board.ts) for board gestures. |
-| Campaign | The [chapter registry](story/index.ts) maps saved chapter numbers to [scripts](story/chapters) and [lessons](story/lessons.ts). The [scene UI](ui/campaign) separates dialogue playback, briefings and the journal. |
+| Campaign | The [chapter registry](story/index.ts) maps saved chapter numbers to [story scripts](story/chapters). The [lesson registry](story/lessons.ts) supplies the separate guided openings. The [scene UI](ui/campaign) separates dialogue playback, briefings and the journal. |
 | Decks | [Skirmish](ui/skirmish.tsx) and the [workshop](ui/decks.tsx) share the [deck picker](ui/deckPicker.tsx). [Draft handling](ui/deckDraft.ts) preserves conflicting edits. [Catalog](ui/deckCatalog.tsx) filters cards. |
 | Player controls | [Account UI](ui/account.tsx) manages session changes and guest transfer. [Forms and profile](ui/account) collect input and show recovery and sync status. |
 | Styles | [Stylesheet order](ui/style.css) and component styles alongside the UI |

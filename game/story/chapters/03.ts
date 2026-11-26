@@ -6,12 +6,12 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
   enemyDeck: 'blackout',
   level: 1,
   mission: 'license',
-  lesson:
+  strategy:
     runnerDeck === 'conduit'
-      ? 'Start with Conduit on R&D if HQ is guarded. You can steal points anywhere. Leave a click and 2 credits after your HQ run to remove a tag.'
-      : 'Docklands Pass lets you see an extra card on your first HQ breach each turn. Leave a click and 2 credits after your run to remove a tag.',
+      ? 'Conduit can find the points you need in R&D. When you go to HQ for the number, budget a click and 2 credits per tag to shake NBN off your trail.'
+      : 'Docklands Pass gives you another chance to find an agenda on your first HQ breach each turn. Budget a click and 2 credits per tag to shake NBN off your trail.',
   debrief:
-    'Ping tags you when rezzed. The Corp can spend that tag with B-1001 to end a run on another server. Trash B-1001 first, and keep four cards in hand to survive End of the Line.',
+    'Breaking Ping won’t prevent the tag it gives when rezzed. While you’re tagged, B-1001 can stop runs on other servers and End of the Line can deal 4 damage.',
   title: 'A private number',
   time: 'Monday · 07:10',
   location: 'Luz · exchange roof',

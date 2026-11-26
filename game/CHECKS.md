@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Independent campaign openings
+
+In Chromium with isolated PostgreSQL games, opened both introductory lessons from their story briefings. Reloaded, left, resumed and won each lesson. Returning preserved the story and selected difficulty. Checked independent play, Hint, the campaign tip switch, retries and resuming a match. Completed both opening Runner chapters using a second connection for the moves and continued the story through the browser. Also checked all five standalone lesson openings. Reviewed the home screen and first briefing at 320 × 568, 568 × 320, 390 × 844, 768 × 1024 and 1240 × 800.
+
+With default opponents and decks, simulated following Hint on every decision for seeds `fresh-campaign-0` through `fresh-campaign-119`. Chapters 1, 2 and 4 yielded 119, 117 and 117 wins respectively, including 111, 107 and 115 mission wins. Median rounds were 2, 4 and 2. The [campaign benchmark](story/benchmark.ts) with `campaign-independent 1` completed 640 matches across 32 routes and two player policies. These are automated playability checks. No first-time players took part.
+
+The [Corp hint regression](tests/ai/missionPolicy.test.ts) checks both the first and second turn of Offworld Office. A [save recovery test](tests/server/recording.test.ts) rebuilds private install timing from earlier inputs. [Network checks](tests/server/network.test.ts) resume a scripted campaign save and start a fresh independent rematch.
+
+All 1,020 application tests, 92 isolated Bun AI and story tests, TypeScript, 462 voice checks and the build passed. Rules fingerprint `2-cf46c7322ecc4722`. The database and replay schemas are unchanged.
+
 ## Teaching hidden cards and rezzing
 
 In Chromium with isolated PostgreSQL games, completed both introductory objectives and reached independent play in the other three lessons. At 320 × 568 all 66 highlighted controls were clickable at their centers before Playwright scrolled or clicked. Checked the Corp discard tray through confirmation and the Runner coach before and after drawing to survive a possible ambush. The [starter game test](tests/story/lessonRemote.test.ts) exchanges a concealed agenda and trap and checks that only the Corp’s advice changes.

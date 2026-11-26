@@ -41,12 +41,12 @@ export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?:
 }
 
 const instructions: Record<MissionId, string> = {
-  receipt: 'Get inside (breach) HQ, then Archives. Even an empty server counts. You can do both in one turn.',
-  terms: `Get inside R&D, the Corp’s deck, in ${g.terms} different rounds. Each round is a Corp turn and a Runner turn.`,
+  receipt: 'Breach HQ, then Archives. Empty servers count.',
+  terms: `Breach R&D in ${g.terms} different rounds.`,
   license: `Breach HQ and end that Runner turn with no tags and at least ${g.license} agenda points. Earlier points count.`,
   vault: `Defend HQ for ${g.defense} Runner turns. Three breaches of HQ, even in a single turn, cost you the match.`,
   clinic: `Defend R&D for ${g.defense} Runner turns. Three breaches of R&D, even in a single turn, cost you the match.`,
-  line: 'Score an agenda in a numbered server guarded by ice. Facedown ice counts.',
+  line: 'Score an agenda in a remote guarded by ice. Facedown ice counts.',
   photo: `Breach Archives. The Corp’s discard pile must have at least ${g.photo} cards when the breach starts. Facedown cards count.`,
   fraud: `Give the Runner ${g.fraud} tags and score an agenda, in either order. Removed tags still count.`,
   envelopes: `Access a card in the root of each of ${g.envelopes} different remotes. Steal or trash it during access for that remote to count.`,
@@ -74,7 +74,7 @@ export function Orders({
   return (
     <div className="orders">
       <p>{instructions[chapter.mission]}</p>
-      <span>Either side can still win by the usual rules, including reaching {points} agenda points.</span>
+      <span>Usual win conditions apply, including {points} agenda points.</span>
     </div>
   )
 }

@@ -33,6 +33,10 @@ const syllabus: Record<Side, Exercise[]> = {
   ],
 }
 
+export function introduction(side: Side) {
+  return syllabus[side][0]
+}
+
 export function exercise(b: Brief) {
   if (b.runId === 'lessons' && !retiredChapter(b))
     return syllabus[b.side].find(e => e.chapter === b.chapter)
@@ -76,7 +80,7 @@ export function Learn({
             </h3>
             {syllabus[s].map((e, i) => {
               const previous = games.filter(
-                (b) => b.side === s && b.chapter === e.chapter && (b.runId === 'lessons' || b.lesson) && !retiredChapter(b),
+                (b) => b.side === s && b.chapter === e.chapter && b.runId === 'lessons' && !retiredChapter(b),
               )
               const pending = pendingLesson(previous, s, e.chapter)
               const first = s === 'runner' && i === 0 && !previous.length

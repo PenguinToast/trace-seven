@@ -21,10 +21,8 @@ export interface Memory {
   reached?: Record<string, boolean>
   runCard?: string
   marks?: Record<string, string>
-  installedAgenda?: boolean
   installedHQ?: boolean
   corpStyle?: CorpStyle
-  initialRoots?: string[]
   usedTools?: string[]
   cannotScore?: boolean
   disguised?: boolean
@@ -36,7 +34,6 @@ export interface Memory {
 function beginTurn(view: View, m: Memory) {
   m.turn = view.turn
   if (view.side === 'corp') {
-    m.initialRoots = view.servers.flatMap((s) => s.root.map((t) => t.uid))
     m.cannotScore = false
     m.installedHQ = false
     if (m.disguised && !view.servers.some((s) => s.root.some(isAgenda))) m.bluffFailed = true
@@ -51,7 +48,6 @@ function beginTurn(view: View, m: Memory) {
   m.runs = {}
   m.reached = {}
   m.success = false
-  m.installedAgenda = false
   m.runCard = undefined
   const visible = new Set(view.servers.flatMap((s) => s.root.map((f) => f.uid)))
   m.checked = (m.checked ?? []).filter((uid) => visible.has(uid))
@@ -83,8 +79,6 @@ export function observeDecision(view: View, difficulty: Difficulty, m: Memory): 
   if (view.side === 'corp') m.corpStyle ??= corpStyle(view)
   const x = context(view, difficulty, m)
   if (view.side === 'runner') observeRun(x, m)
-  else if (m.initialRoots && x.roots.some(f => isAgenda(f) && !m.initialRoots!.includes(f.uid)))
-    m.installedAgenda = true
   return x
 }
 
@@ -131,7 +125,6 @@ function rememberCorp(view: View, a: Action, m: Memory) {
 // separate. Scoring another candidate never spends a once-per-turn tool.
 export function rememberAction(x: Context, a: Action, m: Memory) {
   if (x.v.side === 'runner') rememberRunner(x, a, m)
-  if (a.kind === 'play' && cards[a.id ?? '']?.type === 'agenda') m.installedAgenda = true
   if (x.v.side === 'corp') rememberCorp(x.v, a, m)
   if (a.kind === 'score') m.success = true
 }

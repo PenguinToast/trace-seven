@@ -6,6 +6,7 @@ import { missionAction } from './mission.ts'
 import {
   bonusAdvance,
   canConcealAgenda,
+  canScoreByAdvancing,
   fortress,
   plausibleDecoy,
   incomeOnAdvance,
@@ -47,7 +48,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
     case 'score':
       return plan(40, 'This agenda is ready. Scoring it costs no click.')
     case 'advance':
-      return f ? advance(x, position, f) : skip
+      return f ? advance(x, f) : skip
     case 'rez':
       return f?.id ? rez(x, position, f) : skip
     case 'ability':
@@ -98,9 +99,8 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
   return plan(score, 'Look for the next agenda or another way to protect it.')
 }
 
-function advance(x: Context, position: ScoringPosition, f: Face): Plan {
+function advance(x: Context, f: Face): Plan {
   const { v, easy, hard } = x
-  const { location, scoreNow } = position
   const money = v.corp.credits
   const id = f.id
   if (id === 'vladisibirsk_city_grid' && counters(f) < 2) return plan(8.7, acceleration)
@@ -108,11 +108,13 @@ function advance(x: Context, position: ScoringPosition, f: Face): Plan {
   if (id === 'ubiquitous_vig' && counters(f) < 3) return plan(6.7, economy)
   if (id === 'cerebral_overwriter' && counters(f) < 2 && money >= 4) return plan(6.8, damage)
   if (isAgenda(f)) {
+    const scoreNow = canScoreByAdvancing(x, f)
+    const location = v.servers.find(s => s.root.includes(f))
     // Avoid identifying a facedown agenda when the following turn already
     // has enough clicks to score, including a possible Seamless Launch.
     const nextTurn = 3 + (easy ? 0 : bonusAdvance(x))
-    if (left(f) <= 0 || (x.m.installedAgenda && left(f) <= nextTurn && !scoreNow)) return skip
-    if (scoreNow && x.m.installedAgenda) return plan(27, 'Finish scoring before the Runner gets a turn.')
+    if (left(f) <= 0 || (f.installedThisTurn && left(f) <= nextTurn && !scoreNow)) return skip
+    if (scoreNow && f.installedThisTurn) return plan(27, 'Finish scoring before the Runner gets a turn.')
     if (
       !scoreNow &&
       location &&
@@ -145,7 +147,7 @@ function rez(x: Context, position: ScoringPosition, f: Face): Plan {
   const style = x.m.corpStyle
   const id = f.id!
   if (canConcealAgenda(x)) {
-    if (v.servers.some((s) => plausibleDecoy(x, s) && s.root.includes(f))) return skip
+    if (v.servers.some((s) => plausibleDecoy(s) && s.root.includes(f))) return skip
   } else {
     if (id === 'working_prototype') return plan(19, economy)
     if (

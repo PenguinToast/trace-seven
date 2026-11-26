@@ -79,7 +79,7 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
     case 'shipment_from_vladisibirsk':
       return skip
     case 'seamless_launch':
-      return installed && !x.m.installedAgenda && left(installed) >= 2
+      return x.roots.some(t => isAgenda(t) && !t.installedThisTurn && left(t) >= 2)
         ? plan(22, 'Two advancements in one click can let you score before another run.')
         : skip
     case 'hedge_fund':

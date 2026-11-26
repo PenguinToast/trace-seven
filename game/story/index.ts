@@ -1,4 +1,3 @@
-import type { LessonKey } from './lessons.ts'
 import type { MissionId } from '../types.ts'
 import { storyContext, type Chapter, type Flags } from './script.ts'
 import { wrongMedic } from './chapters/01.ts'
@@ -15,16 +14,6 @@ import { secondShift } from './chapters/10.ts'
 export { cast, illustrations, type Chapter, type Flags, type Line } from './script.ts'
 
 export const storyVersion = 'second-shift.3'
-export const openingDeals: Partial<Record<number, string>> & Record<1 | 2, string> = {
-  1: 'receipt-1211',
-  2: 'terms-22',
-}
-
-export const training: Partial<Record<number, LessonKey>> = {
-  1: 'runnerIntro',
-  2: 'runnerTerms',
-  4: 'corpIntro',
-}
 
 // Chapter numbers and mission IDs are persisted. Keep this order stable.
 const chapters = [

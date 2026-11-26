@@ -7,11 +7,12 @@ export const threeThingsOfMyOwn: ChapterWriter = ({ clinicTests }) => ({
   level: 2,
   mission: 'envelopes',
   fullGame: true,
-  lesson: clinicTests
-    ? 'An advanced card in a remote could be a trap. Draw before you run. If a remote looks too dangerous, look for agendas in HQ or R&D. Afterimage can bypass a sentry for 2 stealth credits once per turn.'
-    : 'The studio opens lots of remotes. Start with the ones without ice and save credits to trash assets. Bravado pays you after a run on an iced server. Watch for Oppo Research the turn after a steal or trash.',
-  debrief:
-    'Pinhole Threading lets you run an easy server and access a card in a different root. Use it to trash a costly defense. To steal an agenda there, run that server directly.',
+  strategy: clinicTests
+    ? 'Thule’s remotes can hide traps. Try HQ or R&D. Once a turn, Mercury can see an extra card if you get in without breaking a subroutine. Afterimage can bypass a sentry without breaking it.'
+    : 'The studio’s remotes can be costly to clear. Look for an opening at HQ or R&D. Mercury gives you an extra access once a turn if you breach either without breaking a subroutine.',
+  debrief: clinicTests
+    ? 'Plan for the steal itself. Thule deals 1 core damage for each agenda you steal unless you spend a click and 2 credits.'
+    : 'Trashing a cheap asset can cost more than it looks. After you steal or trash a Corp card, the studio can tag you with Oppo Research on its next turn.',
   title: 'Three things of my own',
   time: 'Week two · Tuesday',
   location: 'Luz · exchange workshop',

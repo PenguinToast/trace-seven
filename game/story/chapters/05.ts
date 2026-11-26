@@ -6,12 +6,12 @@ export const aRoomWithASwitch: ChapterWriter = ({ corpDeck, clinicCrew, flatline
   enemyDeck: clinicCrew ? 'depthsounder' : 'nightshift',
   level: 1,
   mission: clinicCrew ? 'clinic' : 'vault',
-  lesson: clinicCrew
-    ? 'Guard R&D. Depth Sounder can see several cards in a breach, but that still counts as one breach. Layer ice of different types and save credits to rez it. The third breach of R&D interrupts the transfer.'
-    : 'Guard HQ. Night Shift uses Tailgate to see extra cards in a breach, but that still counts as one breach. The third HQ breach interrupts the transfer, even if your hand is empty.',
+  strategy: clinicCrew
+    ? 'Brân 1.0 costs 6 credits to rez at R&D. Even if the broker spends clicks to get through, that leaves less time for another run.'
+    : 'The broker’s Tailgate gets cheaper with each layer of ice on HQ. A single Pharos with three advancement counters can be harder to pass than several cheap defenses.',
   debrief: clinicCrew
-    ? 'Spend the first turn on ice and income. Purging virus counters can slow Conduit, but it costs three clicks and won’t stop the next breach.'
-    : 'Install affordable ice first. Each new piece costs 1 extra credit to install per layer already there. Keep enough to rez it too.',
+    ? 'Each breach counts once, however many cards Conduit reveals. A turn spent purging its counters might be better spent fortifying R&D.'
+    : 'An empty HQ still counts. If the broker can break your ice cheaply, try a different type before they can run twice in a turn.',
   title: 'A room with a switch',
   time: 'Monday · 14:40',
   location: 'Luz · exchange workshop',

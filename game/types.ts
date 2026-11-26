@@ -38,6 +38,8 @@ export type Face = {
   rezzed?: boolean
   // Disclosed Corp card still lying facedown on the table or in Archives.
   facedown?: boolean
+  // Only the owner sees this flag, only during the turn of installation.
+  installedThisTurn?: boolean
   counters?: Record<string, number>
   hosted?: Face[]
   strength?: number

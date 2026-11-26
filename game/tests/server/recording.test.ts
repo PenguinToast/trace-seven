@@ -99,10 +99,11 @@ test('a resumed Corp can layer ice, rewind and replace it without exposing eithe
     const first = (await store.head(m)).frame.corp.actions.find((a) => a.server === 'hq')!
     await store.move(m, 'corp', first.key)
     const to = m.head
-    // The pending decision was saved before install plans existed.
+    // The pending decision predates install plans and install timing hints.
     const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, to])
     const { frame, menu } = decode(rows[0])
     for (const v of [frame.corp, frame.omni!]) for (const a of v.actions) delete a.serverInstall
+    delete frame.corp.servers.find(s => s.id === 'hq')!.ice[0].installedThisTurn
     await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, to, encode(frame, menu!)])
     m.version = 'earlier-engine'
     await store.save(m)
@@ -110,6 +111,7 @@ test('a resumed Corp can layer ice, rewind and replace it without exposing eithe
     const offer = async () => (await store.displayHead(m)).frame.corp.actions.find((a) => a.serverInstall)!
     const ice = async () => (await store.head(m)).frame.corp.servers.find((s) => s.id === 'hq')!.ice
     const second = await offer()
+    assert.equal((await store.displayHead(m)).frame.corp.servers.find(s => s.id === 'hq')!.ice[0].installedThisTurn, true)
     assert.equal(m.version, 'earlier-engine')
     assert.equal(second.serverInstall!.cost, 1)
     await store.move(m, 'corp', second.key, { trashInstalled: [] })

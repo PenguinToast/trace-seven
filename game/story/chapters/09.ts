@@ -7,10 +7,10 @@ export const iveGotHim: ChapterWriter = ({ betoAnswered, flatline }) => ({
   level: 2,
   mission: 'ballots',
   fullGame: true,
-  lesson:
-    'Build two remotes. The first time each turn you install in or protecting one, A Teia lets you install a card from HQ at the other for free. You can keep scoring from the better defended server.',
+  strategy:
+    'Your first remote install each turn lets A Teia install for free at the other remote. An agenda in one and Urtica Cipher in the other leave Luz guessing. Both can be advanced.',
   debrief:
-    'Put an agenda in one remote and strengthen the other with your free install. Keep an eye on Archives. Sabotage can put agendas there for the Runner to steal.',
+    'Luz has Beto’s sabotage rig. If you send agendas to Archives, she can steal them all in one run. Protect the discard pile or give up cards from HQ you can spare.',
   title: 'I’ve got him',
   time: 'Week three · Friday · 02:17',
   location: 'São Paulo · Luz exchange',

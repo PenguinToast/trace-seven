@@ -215,7 +215,7 @@ test(
   async (t) => {
     const { peer, restart, db } = await localServer(t)
     let a = await peer('a')
-    const setup = { side: 'corp', chapter: 4, runId: 'lessons', guided: true, level: 0 }
+    const setup = { side: 'corp', chapter: 4, runId: 'lessons', level: 0 }
     const match = await a.send('solo', setup)
     const { watch, move } = session(match)
     const first = await watch(a)
@@ -310,8 +310,8 @@ test(
   async (t) => {
     const { peer, restart } = await localServer(t)
     let a = await peer('a')
-    const setup = { side: 'runner', chapter: 1, runId: 'practice', level: 0 }
-    const match = await a.send('solo', { ...setup, guided: true })
+    const setup = { side: 'runner', chapter: 1, level: 0 }
+    const match = await a.send('solo', { ...setup, runId: 'lessons' })
     const { watch, stamp, move } = session(match)
     async function runnerDecision(id: string) {
       for (let i = 0; i < 160; i++) {
@@ -360,7 +360,8 @@ test(
     await move(a, 'jack-out')
     assert.deepEqual((await watch(a)).view.mission?.progress, [0])
 
-    const normal = await a.send('solo', setup)
+    // Older clients requested guidance by default when starting a campaign.
+    const normal = await a.send('solo', { ...setup, runId: 'second-shift-test', guided: true })
     const opening = await runnerDecision(normal)
     assert.equal(opening.brief.lesson, undefined)
     assert.equal(opening.instruction, undefined)
@@ -370,6 +371,40 @@ test(
     assert.equal(next.instruction, undefined)
   },
 )
+
+test('An existing guided campaign resumes its script, but a practice rematch gets a fresh deal', async t => {
+  const { peer, db, restart } = await localServer(t)
+  let a = await peer('a')
+  const setup = { side: 'corp', runId: 'lessons', level: 0 }
+  await assert.rejects(a.send('solo', { ...setup, chapter: 5 }), /No lesson/)
+  const match = await a.send('solo', { ...setup, chapter: 4 })
+  const { watch, move } = session(match)
+  await move(a, 'keep')
+  const ready = await afterMulligan(() => watch(a))
+  assert.ok(ready.instruction)
+
+  // Before the mode split, a story save could carry the same lesson and seed.
+  const record = async (id: string) =>
+    JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [id])).rows[0].data)
+  const saved = await record(match)
+  saved.runId = 'second-shift-test'
+  await db.query('UPDATE matches SET data=$2 WHERE id=$1', [match, JSON.stringify(saved)])
+  await restart()
+  a = await peer('a')
+  const resumed = await watch(a)
+  assert.equal(resumed.brief.runId, saved.runId)
+  assert.deepEqual(resumed.view, ready.view)
+  assert.deepEqual(resumed.instruction, ready.instruction)
+
+  await move(a, 'concede')
+  const id = await a.send('rematch', { match })
+  const again = await session(id).watch(a)
+  assert.equal(again.brief.runId, 'practice')
+  assert.equal(again.view.mission?.id, ready.view.mission?.id)
+  assert.equal(again.brief.lesson, undefined)
+  assert.equal(again.instruction, undefined)
+  assert.notEqual((await record(id)).seed, saved.seed)
+})
 
 test(
   'table chat and rewind survive reconnect, mask private decisions, and require both seats',

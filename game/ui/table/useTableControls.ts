@@ -32,10 +32,11 @@ export type TableProps = {
 export function useTableControls({ snap, waiting, command, review, result }: TableProps) {
   const { view: v, brief: b } = snap
   const side = v.side
-  const [tutorial, setTutorial] = useStored('coaching', true)
+  const learning = b.runId === 'lessons'
+  const [tutorial, setTutorial] = useStored(learning ? 'coaching' : 'campaign-tips', learning)
   const instruction = command && snap.instruction
   const scripted = command && b.lesson && !snap.independent
-  const coaching = !retiredChapter(b) && (v.mission || b.runId === 'lessons')
+  const coaching = !retiredChapter(b) && (v.mission || learning)
   const tip = tutorial && command && !instruction && coaching ? coach(v, b.chapter ?? 0) : undefined
   const [chosen, setChosen] = useState<Face>(),
     [zone, inspect] = useState<{ title: string; faces: Face[]; discard?: Side; detail?: Face }>()
