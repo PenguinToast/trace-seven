@@ -5,6 +5,7 @@ import { Arena } from './Arena.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
 import { TableDialogs } from './TableDialogs.tsx'
+import { DamageFeedback } from './DamageFeedback.tsx'
 import { TableFlash } from './motion.tsx'
 import { useTableControls, type TableProps } from './useTableControls.ts'
 import './guide.css'
@@ -20,6 +21,7 @@ export function Table(match: TableProps) {
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel, open } = board
   const side = v.side
+  const impact = !review && motion.impact?.visible ? motion.impact : undefined
   useLayoutEffect(() => {
     reframeBoard()
     window.addEventListener('resize', reframeBoard)
@@ -29,6 +31,7 @@ export function Table(match: TableProps) {
     <div
       data-revision={b.revision}
       data-phase={v.phase}
+      data-damage={impact?.hits.at(-1)?.type}
       onPointerDownCapture={() => {
         keyboardMove.current = false
       }}
@@ -39,7 +42,8 @@ export function Table(match: TableProps) {
     >
       <Circuit view={v} />
       {!review && <TableFlash motion={motion} />}
-      <Players controls={board} match={match} covered={covered} />
+      {!covered && <DamageFeedback impact={impact} />}
+      <Players controls={board} match={match} covered={covered} hitRevision={impact?.revision} />
       <Arena controls={board} stage={decision.stage} covered={covered} />
       <DecisionPanel match={match} controls={controls} />
       <TableDialogs match={match} controls={controls} />

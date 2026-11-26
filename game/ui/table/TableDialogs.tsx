@@ -3,6 +3,7 @@ import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Modal, Details, title, text, two } from '../shared.tsx'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
+import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { stops, type Stop } from '../../engine/timing.ts'
@@ -13,7 +14,7 @@ import type { TableControls, TableProps } from './useTableControls.ts'
 
 type Props = {
   match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'logReplay' | 'waiting'>
-  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered'>
+  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
 }
 
 function TimingDialog({ match, controls }: Props) {
@@ -172,6 +173,8 @@ export function TableDialogs({ match, controls }: Props) {
       )}
       {picking && picks && !covered && (
         <CardChooser key={decisionId} choices={picks} view={v}
+          feedback={controls.motion.impact?.revision === b.revision &&
+            <DamageFeedback picker impact={controls.motion.impact} />}
           editInstall={editInstall} setEditInstall={setEditInstall}
           choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
       )}

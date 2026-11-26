@@ -57,6 +57,8 @@ On a phone, tap **Corp ▾** or **Runner ▾** to show both identities and their
 
 Select **R&D** on the Corp board or the deck count in your player details to see what’s left in R&D or the Runner’s stack. Hover over a title to preview it, or tap to read its rules. While choosing a server, Shift-click R&D or use the deck count to inspect without making a play. **Inspect ice & root** shows the cards installed at R&D separately.
 
+When the Runner takes damage, both players see the amount after prevention, the damage type, the source when disclosed, and cards trashed from the grip. Core damage also shows the reduction to the hand limit. Rapid hits appear together. Play can continue immediately. **Settings → Reduce motion** keeps the summary still, and **Match log** keeps the individual hits after it fades. The Runner can try it in **Puzzles → Scar Tissue** by playing Finality.
+
 The [inspector](ui/table/DeckInspector.tsx) counts copies from your starting list and the current seat view. It follows returns, both score areas and hosted cards. Your opponent sees only the pile size. If your visible cards cannot account for the total, the breakdown is withheld. Only the complete-board replay shows draw order.
 
 An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. Running with Conduit gives its additional accesses. Selecting R&D directly makes a basic run.

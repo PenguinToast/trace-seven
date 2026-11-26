@@ -6,8 +6,9 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'See what’s left in your deck',
+  title: 'Follow damage and see what’s left in your deck',
   changes: [
+    'When the Runner takes damage, see how much got through, which cards were trashed and what caused it when the source is visible. Core damage also shows the grip limit change.',
     'As Corp, select R&D on the board. On either side, select your deck count to see how many copies of each card remain.',
     'Cards are grouped by type. Hover for a preview or tap for the full rules. Your list stays private and draw order stays hidden.',
   ],

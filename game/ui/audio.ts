@@ -71,11 +71,12 @@ function init() {
   void ctx.resume().then(score)
   setInterval(score, 8900)
 }
-export function cue(key: 'select' | 'play' | 'reveal' | 'run' | 'score' | 'win') {
+export function cue(key: 'select' | 'play' | 'reveal' | 'run' | 'score' | 'damage' | 'win') {
   if (!ctx) return
   const notes = {
     select: [720],
     play: [98, 262],
+    damage: [196, 138, 82],
     reveal: [440, 554, 880],
     run: [165, 330, 494, 660],
     score: [220, 440, 554, 830],

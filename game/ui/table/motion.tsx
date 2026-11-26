@@ -6,6 +6,8 @@ import { cards } from '../../catalog.ts'
 import { title } from '../shared.tsx'
 import { cue } from '../audio.ts'
 import { capitalize, faceArt } from './presentation.ts'
+import { damageEvents } from './damageEvents.ts'
+import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal } from './focus.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
@@ -17,6 +19,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
   const branch = useRef(b.branch)
+  const damage = useDamageCue()
   const finished = useRef(!!b.winner)
   const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
   function rememberPlay(a?: Action) {
@@ -28,6 +31,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   useLayoutEffect(() => {
     const p = prev.current
     const rewound = branch.current !== b.branch
+    if (review || rewound) damage.reset()
     if (rewound) {
       // Restoring an agenda or returning to an encounter is not a new
       // score or run. Leave the rewind notice and restored cards in view.
@@ -37,9 +41,18 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       prev.current = v
       finished.current = !!b.winner
     } else if (p !== v) {
+      const hits = review || finished.current ? [] : damageEvents(p, v)
+      if (hits.length) {
+        damage.show(b.revision, hits, p, v, positions.current)
+        // The last card lost to damage wasn't a play. Don't flash it.
+        setFlash(undefined)
+        flight.current = undefined
+      } else if (v.winner && !p.winner) damage.reset()
       if (!review && !finished.current)
         cue(
-          v.winner
+          hits.length
+            ? 'damage'
+            : v.winner
             ? 'win'
             : sides.some((s) => p[s].points !== v[s].points)
             ? 'score'
@@ -49,7 +62,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             ? 'reveal'
             : 'play',
         )
-      if (!review && !v.winner && !document.documentElement.classList.contains('still')) {
+      if (!review && !hits.length && !v.winner && !document.documentElement.classList.contains('still')) {
         const scored = sides.find((s) => v[s].points > p[s].points)
         if (scored)
           setFlash({
@@ -103,6 +116,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             (f) => f.id === pending.id && (!positions.current.has(f.uid) || f.uid === pending.uid),
           )
         : undefined
+    const movements: Animation[] = []
     for (const el of elements) {
       const key = el.dataset.uid!,
         now = m.get(key)!,
@@ -136,26 +150,29 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         continue
       }
       if (old && Math.hypot(old.x - now.x, old.y - now.y) > 65)
-        piece.animate(
+        movements.push(piece.animate(
           [
             { translate: old.x - now.x + 'px ' + (old.y - now.y) + 'px', scale: 1.1 },
             { translate: '0 0' },
           ],
           { duration: 410, easing: 'cubic-bezier(.16,.7,.21,1)' },
-        )
+        ))
       if (!old)
-        piece.animate(
+        movements.push(piece.animate(
           [
             { opacity: 0, translate: el.closest('.hand') ? '60px 45px' : '0 -24px' },
             { opacity: 1, translate: '0' },
           ],
           { duration: 325, easing: 'ease-out' },
-        )
+        ))
     }
     positions.current = m
-  }, [v, b.branch])
+    // A new decision can arrive mid-flight. Remove old offsets before
+    // measuring again or each rapid hit can push surviving cards farther away.
+    return () => movements.forEach(move => move.cancel())
+  }, [v, b.branch, review])
 
-  return { rememberPlay, flash, clearFlash: () => setFlash(undefined) }
+  return { rememberPlay, flash, impact: damage.impact, clearFlash: () => setFlash(undefined) }
 }
 
 export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotion> }) {
