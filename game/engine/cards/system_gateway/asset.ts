@@ -1,4 +1,4 @@
-import type { Definition } from '../../api.ts'
+import { orderAs, type Definition } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { click, load, ownerTurn, take, toDeck } from '../shared/gateway.ts'
 
@@ -7,10 +7,10 @@ export const assetCards: Record<string, Definition> = {
     rez: load(9),
     when: { turnStart: ownerTurn },
     on: {
-      turnStart: function* (g, p) {
+      turnStart: orderAs((_g, p) => p.counters.credit > 3 ? 'fixed' : undefined, function* (g, p) {
         yield* take(3, true)(g, p)
         if (p.zone === 'discard') yield* g.draw('corp', 1)
-      },
+      }),
     },
   },
   urtica_cipher: {

@@ -1,3 +1,4 @@
+import { orderAs } from '../../api.ts'
 import type { Definition, Effect, Game, Value } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { add, central, click, gain, ownerTurn, source } from '../shared/gateway.ts'
@@ -15,9 +16,9 @@ const breaker = (
   onBreak?: Effect,
 ): Definition => ({ breaker: { type, pumpCost, pump, breakCost, breaks, onBreak } })
 
-const virus: Effect = function* (g, p) {
+const virus: Effect = orderAs('fixed', function* (g, p) {
   add(p, 'virus')
-}
+})
 
 const virusCard = (fx = virus): Definition => ({
   install: fx,
@@ -71,9 +72,12 @@ export const programCards: Record<string, Definition> = {
   marjanah: breaker('barrier', 1, 1, (g) => (g.flags.success ? 1 : 2)),
   tranquilizer: {
     hostIce: true,
-    ...virusCard(function* (g, p) {
-      if (add(p, 'virus') >= 3 && p.host?.rezzed) yield* derez(g, p.host)
-    }),
+    ...virusCard(orderAs(
+      (_g, p) => (p.counters.virus || 0) < 2 || !p.host?.rezzed ? 'fixed' : undefined,
+      function* (g, p) {
+        if (add(p, 'virus') >= 3 && p.host?.rezzed) yield* derez(g, p.host)
+      },
+    )),
   },
   conduit: {
     abilities: click('Run R&D · extra access per virus', function* (g, p) {

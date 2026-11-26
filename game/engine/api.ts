@@ -118,7 +118,20 @@ export function* choosePrints(
   if (alternative) options.push({ kind: 'choice', label: alternative, [choiceValue]: 'decline' })
   return yield { side, phase: 'choice', prompt, focus, options }
 }
-export type Effect = (g: Game, p: Piece, target?: Piece) => Flow
+// Hints affect ordering only. The matched effect always resolves normally.
+// See cards/README.md for the guarantees required by each classification.
+export type OrderClass = 'inert' | 'dormant' | 'noTargets' | 'fixed' | 'recover' | 'soloChoice' | 'mark' | 'runnerDraw'
+export type OrderHint = OrderClass | ((g: Game, p: Piece, target?: Piece) => OrderClass | undefined)
+export type Effect = {
+  (g: Game, p: Piece, target?: Piece): Flow
+  order?: OrderHint
+}
+export function orderAs(order: OrderHint, effect: Effect): Effect {
+  // Another card may reuse the same effect under different conditions.
+  const annotated: Effect = (g, p, target) => effect(g, p, target)
+  annotated.order = order
+  return annotated
+}
 export type Value = (g: Game, p: Piece, target?: Piece) => number
 export type Definition = {
   // Only consulted for legal plays. A false result never removes the play.
@@ -298,6 +311,7 @@ export interface Game {
   endRun(): void
   breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow
   emit(event: string, target?: Piece): Flow
+  observes(event: string): boolean
 }
 
 // Populated by registry.ts before any effects run. Keep pack imports acyclic.

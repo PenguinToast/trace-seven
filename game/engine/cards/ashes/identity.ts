@@ -1,3 +1,4 @@
+import { orderAs } from '../../api.ts'
 import type { Definition, Piece } from '../../api.ts'
 import {
   C,
@@ -20,16 +21,19 @@ export const identityCards: Record<string, Definition> = {
     mod: { installCost: (g, p, t) => (once(g, p) && az(t) ? -1 : 0) },
     ...trigger(
       'install',
-      function* (g, p) {
+      orderAs('fixed', function* (g, p) {
         stamp(g, p)
-      },
+      }),
       (g, p, t) => az(t),
     ),
   },
-  lat_ethical_freelancer: trigger('turnEnd', function* (g, p) {
-    if (g.runner.hand.length === g.corp.hand.length && (yield* g.yes(R, 'Draw a card?', p)))
-      yield* g.draw(R, 1)
-  }),
+  lat_ethical_freelancer: trigger('turnEnd', orderAs(
+    (g) => g.runner.hand.length === g.corp.hand.length ? undefined : 'noTargets',
+    function* (g, p) {
+      if (g.runner.hand.length === g.corp.hand.length && (yield* g.yes(R, 'Draw a card?', p)))
+        yield* g.draw(R, 1)
+    },
+  )),
   mirrormorph_endless_iteration: trigger(
     'action',
     function* (g, p) {
@@ -79,12 +83,12 @@ export const identityCards: Record<string, Definition> = {
         yield* g.draw(R, 1)
         g.gain(R, -1)
       },
-      turnEnd: function* (g, p) {
+      turnEnd: orderAs((g, p) => !!g.flags.accessed === !!p.marks.face ? 'noTargets' : 'fixed', function* (g, p) {
         if (!!g.flags.accessed !== !!p.marks.face) {
           if (!p.marks.face) g.gain(R, 2)
           flip(g, p)
         }
-      },
+      }),
     },
   },
   gamenet_where_dreams_are_real: { mod: { corpDemand: () => 1 } },

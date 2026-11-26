@@ -1,4 +1,4 @@
-import type { Definition, Effect } from '../../api.ts'
+import { orderAs, type Definition, type Effect } from '../../api.ts'
 import {
   adv,
   attacked,
@@ -200,9 +200,9 @@ export const iceCards: Record<string, Definition> = {
   cloud_eater: {
     when: { encounterEnd: (g, p, t) => p === t },
 
-    rez: function* (g, p) {
+    rez: orderAs('fixed', function* (g, p) {
       p.marks.rez = g.serial
-    },
+    }),
     on: {
       encounterEnd: oncePass(function* (g, p) {
         if (p.marks.rez !== g.serial) return
@@ -310,10 +310,10 @@ export const iceCards: Record<string, Definition> = {
       if (moved) g.shuffle('corp')
     }),
     on: {
-      turnStart: function* (g, p) {
+      turnStart: orderAs(g => g.active === 'corp' ? undefined : 'inert', function* (g, p) {
         if (g.active === 'corp' && (yield* g.yes('corp', 'Add Descent to HQ?', p)))
           yield* g.uninstall(p, 'hand')
-      },
+      }),
     },
     subs: [end],
   },
@@ -327,13 +327,13 @@ export const iceCards: Record<string, Definition> = {
   logjam: {
     advanceable: true,
     strength: (g, p) => adv(p),
-    rez: function* (g, p) {
+    rez: orderAs('fixed', function* (g, p) {
       counter(
         p,
         'advancement',
         1 + new Set(g.corp.discard.filter((q) => q.faceup).map((q) => q.card.type)).size,
       )
-    },
+    }),
     subs: [chain(gain(2), end), end, end],
   },
 }

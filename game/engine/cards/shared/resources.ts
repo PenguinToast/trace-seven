@@ -1,6 +1,6 @@
 import { central } from '../../state.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
-import { duringRun, registry } from '../../api.ts'
+import { duringRun, orderAs, registry } from '../../api.ts'
 
 export const R = 'runner'
 
@@ -40,9 +40,9 @@ export const ice = (p: Piece) => p.card.type === 'ice'
 
 export const equipment = (p: Piece) => ['program', 'hardware'].includes(p.card.type)
 
-export const earned: Effect = function* (g, p) {
+export const earned: Effect = orderAs('fixed', function* (g, p) {
   increase(p)
-}
+})
 
 export const loaded = (n: number, key = 'credit'): Effect =>
   function* (g, p) {
@@ -93,18 +93,18 @@ export const both =
 
 export const onStart = (fx: Effect): Definition => ({ when: { turnStart: own }, on: { turnStart: fx } })
 
-export const addPowerOnce: Effect = function* (g, p) {
+export const addPowerOnce: Effect = orderAs((g, p) => once(g, p) ? 'fixed' : 'inert', function* (g, p) {
   if (once(g, p)) {
     used(g, p)
     increase(p)
   }
-}
+})
 
 export const fromHere = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:' + p.server]
 
-export const startCredit: Effect = function* (g, p) {
+export const startCredit: Effect = orderAs('fixed', function* (g, p) {
   g.store(p, 1)
-}
+})
 
 export const gainNine: Effect = function* (g, p) {
   yield* g.trash(p)

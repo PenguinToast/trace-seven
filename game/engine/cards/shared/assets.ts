@@ -1,4 +1,4 @@
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import { orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 
 export const C = 'corp'
 
@@ -15,14 +15,14 @@ export const plus = (p: Piece, key = 'power', n = 1) => (p.counters[key] = (p.co
 export const adv = (p: Piece) => p.counters.advancement || 0
 
 export const gain = (n: number): Effect =>
-  function* (g, p) {
+  orderAs('fixed', function* (g, p) {
     g.gain(C, n)
     g.log(p.card.title + ' · gain ' + n + ' credits')
-  }
+  })
 
-export const power: Effect = function* (g, p) {
+export const power: Effect = orderAs('fixed', function* (g, p) {
   plus(p)
-}
+})
 
 export const once = (g: Game, p: Piece) => p.marks.used !== g.serial
 
@@ -37,9 +37,9 @@ export const mayDraw: Effect = function* (g, p) {
 }
 
 export const runnerTrash = (fx: Effect): Effect =>
-  function* (g, p) {
+  orderAs((_g, p) => p.marks.runnerTrash && p.marks.wasRezzed ? undefined : 'inert', function* (g, p) {
     if (p.marks.runnerTrash && p.marks.wasRezzed) yield* fx(g, p)
-  }
+  })
 
 export const ability =
   (

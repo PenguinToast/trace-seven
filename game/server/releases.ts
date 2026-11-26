@@ -11,6 +11,7 @@ const notes: ReleaseNotes = {
     'Both players can see which card or action changed their credits or tags. Costs, payouts and refunds appear separately, even when the balance stays the same.',
     'Each player’s readout shows one decision at a time, then clears. Select Recent changes to review earlier plays, see which card supplied credits or inspect a named card.',
     'Cards, piles and stats light up as they change. Reduce motion shows the same effects without animation.',
+    'Fewer interruptions when abilities trigger together. Smart handles independent effects and keeps choices that could change the outcome. Stop at all windows lets you choose every order.',
   ],
 }
 

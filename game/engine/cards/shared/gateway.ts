@@ -1,12 +1,16 @@
 export { central } from '../../state.ts'
-import { duringRun, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
+import { duringRun, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
+import { agendaGainOrder } from './extras.ts'
+
+const gainOrder = (g: Game, p: Piece) =>
+  p.card.type === 'agenda' || p.card.type === 'operation' ? agendaGainOrder(g) : 'fixed'
 
 export const gain = (n: number): Effect =>
-  function* (g, p) {
+  orderAs(gainOrder, function* (g, p) {
     g.log(p.card.title + ' · gain ' + n + ' credits')
     if (p.owner === 'corp') yield* g.gainFrom(p, n)
     else g.gain(p.owner, n)
-  }
+  })
 
 export const tag: Effect = function* (g) {
   yield* g.tag(1)
@@ -44,17 +48,17 @@ export const click =
       : []
 
 export const take = (n: number, empty = false): Effect =>
-  function* (g, p) {
+  orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p), function* (g, p) {
     const amount = Math.min(n, p.counters.credit || 0)
     g.store(p, -amount)
     yield* gain(amount)(g, p)
     if (empty && !p.counters.credit) yield* g.trash(p)
-  }
+  })
 
 export const load = (n: number): Effect =>
-  function* (g, p) {
+  orderAs('fixed', function* (g, p) {
     g.store(p, n)
-  }
+  })
 
 export const trashPair: Effect = function* (g, p) {
   const side = p.owner,
@@ -88,7 +92,7 @@ export const runEvent = (ids?: string[], bonus = 0): Effect =>
 export const opMoney = (n: number): Definition => ({ play: gain(n) })
 
 export const trashRunner = (types: string[], optional = false): Effect =>
-  function* (g, p) {
+  orderAs(g => g.rig.some(q => !q.faceup || types.includes(q.card.type)) ? undefined : 'noTargets', function* (g, p) {
     const t = yield* g.pick(
       'corp',
       'Trash an installed Runner card',
@@ -97,7 +101,7 @@ export const trashRunner = (types: string[], optional = false): Effect =>
       p,
     )
     if (t) yield* g.trash(t)
-  }
+  })
 
 export const toDeck = (zone: 'hand' | 'discard', max: number, optional = true): Effect =>
   function* (g, p) {

@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game } from '../../api.ts'
-import { abilityMode, duringRun } from '../../api.ts'
+import { abilityMode, duringRun, orderAs } from '../../api.ts'
 import {
   C,
   R,
@@ -66,9 +66,9 @@ export const resourceCards: Record<string, Definition> = {
     },
     on: {
       replaceBreach: alternateRAndD(() => 0),
-      breach: function* (g) {
+      breach: orderAs('fixed', function* (g) {
         g.run!.extra++
-      },
+      }),
     },
   },
   hannah_wheels_pilintra: {
@@ -101,9 +101,9 @@ export const resourceCards: Record<string, Definition> = {
     ),
     when: { runEnd: ownRun },
     on: {
-      runEnd: function* (g) {
+      runEnd: orderAs(g => g.run?.successful ? 'inert' : undefined, function* (g) {
         if (!g.run!.successful && !g.run!.flags.noSuccess && !g.run!.flags.vanished) yield* g.tag(1)
-      },
+      }),
     },
   },
   lago_paranoa_shelter: {
@@ -118,9 +118,9 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   debbie_downtown_moreira: {
-    install: function* (g, p) {
+    install: orderAs(g => threat(g) >= 4 ? 'fixed' : 'noTargets', function* (g, p) {
       if (threat(g) >= 4) g.store(p, 2)
-    },
+    }),
     when: { played: (g, p, t) => t?.card.type === 'event' && g.subtype(t, 'run') },
     on: { played: startCredit },
     creditFor: (g, p) => duringRun(g) && ownRun(g, p),
@@ -237,9 +237,9 @@ export const resourceCards: Record<string, Definition> = {
   manuel_lattes_de_moura: {
     when: { breach: (g) => g.runner.tags > 0 && breachMain(g) },
     on: {
-      breach: function* (g) {
+      breach: orderAs('fixed', function* (g) {
         g.run!.extra++
-      },
+      }),
     },
     mod: {
       trashResource: (g, p, t) => (p === t && threat(g) >= 3 ? 1 : 0),
@@ -284,11 +284,11 @@ export const resourceCards: Record<string, Definition> = {
   valentina_ferreira_carvalho: {
     when: { removeTag: (g) => !g.flags.corpRemovedTag },
     on: {
-      removeTag: function* (g) {
+      removeTag: orderAs('fixed', function* (g) {
         g.gain(R, 1)
-      },
+      }),
     },
-    install: function* (g, p) {
+    install: orderAs((g, p) => threat(g) >= 3 && own(g, p) ? undefined : 'noTargets', function* (g, p) {
       if (threat(g) >= 3 && own(g, p)) {
         const n = yield* g.choose(
           R,
@@ -303,6 +303,6 @@ export const resourceCards: Record<string, Definition> = {
         if (n === 0) g.gain(R, 2)
         if (n === 1) yield* g.removeTags(1, p)
       }
-    },
+    }),
   },
 }

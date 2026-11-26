@@ -1,3 +1,4 @@
+import { orderAs } from '../../api.ts'
 import type { Definition } from '../../api.ts'
 import {
   C,
@@ -129,9 +130,9 @@ export const eventCards: Record<string, Definition> = {
       yield* run(g, p, iced)
     },
     on: {
-      runEnd: function* (g) {
+      runEnd: orderAs('fixed', function* (g) {
         g.gain(R, 6 + Object.keys(g.run!.flags).filter((key) => key.startsWith('passed:')).length)
-      },
+      }),
     },
   },
   harmony_ar_therapy: {

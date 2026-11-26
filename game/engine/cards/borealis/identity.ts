@@ -1,11 +1,10 @@
 import { gainRunClick } from '../../turnHistory.ts'
 import { def } from '../../pieces.ts'
-import type { Definition } from '../../api.ts'
+import { orderAs, type Definition } from '../../api.ts'
 import {
   C,
   R,
   canAdvance,
-  central,
   first,
   increase,
   once,
@@ -13,7 +12,7 @@ import {
   stamp,
   trigger,
 } from '../shared/characters.ts'
-import { charge, sabotage } from '../shared/events.ts'
+import { charge, identifyMark, sabotage } from '../shared/events.ts'
 
 export const identityCards: Record<string, Definition> = {
   esa_afontov_eco_insurrectionist: first(
@@ -29,17 +28,11 @@ export const identityCards: Record<string, Definition> = {
   nyusha_sable_sintashta_symphonic_prodigy: {
     when: { turnStart: own, success: (g, p) => !!g.flags['mark:' + g.run!.server] && once(g, p) },
     on: {
-      turnStart: function* (g) {
-        if (!central.some((s) => g.flags['mark:' + s])) {
-          const s = central[g.random(3)]
-          g.flags['mark:' + s] = 1
-          g.log('Mark · ' + g.servers.find((t) => t.id === s)!.label)
-        }
-      },
-      success: function* (g, p) {
+      turnStart: identifyMark,
+      success: orderAs('fixed', function* (g, p) {
         stamp(g, p)
         gainRunClick(g)
-      },
+      }),
     },
   },
   captain_padma_isbister_intrepid_explorer: trigger(
@@ -49,15 +42,15 @@ export const identityCards: Record<string, Definition> = {
   ),
   pravdivost_consulting_political_solutions: trigger(
     'success',
-    function* (g, p) {
+    orderAs(g => g.installed(C).some(t => !t.rezzed || canAdvance(t)) ? undefined : 'noTargets', function* (g, p) {
       const t = yield* g.pick(C, 'Place 1 advancement?', g.installed(C).filter(canAdvance), true, p)
       if (t) increase(t, 'advancement')
-    },
+    }),
     (g) => g.flags.success === 1,
   ),
   ob_superheavy_logistics_extract_export_excel: trigger(
     'trash',
-    function* (g, p, t) {
+    orderAs((g, p) => once(g, p) ? undefined : 'inert', function* (g, p, t) {
       if (!once(g, p) || !(yield* g.yes(C, 'Search, install and rez a cheaper card?', p))) return
       stamp(g, p)
       const cost = (t!.card.cost ?? 0) - 1
@@ -80,7 +73,7 @@ export const identityCards: Record<string, Definition> = {
           yield* g.rez(c, nonCredit ? 999 : Infinity)
         if (c.zone === 'installed' && !c.rezzed) g.revealCards(C, [c])
       }
-    },
+    }),
     (g, p, t) => once(g, p) && !!t?.marks.wasRezzed && !!t.marks.byCorp && !g.flags.installTrash,
   ),
   nova_initiumia_catalyst_impetus: {},

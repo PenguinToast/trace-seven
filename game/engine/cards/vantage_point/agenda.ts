@@ -1,6 +1,6 @@
-import type { Definition, Game, Piece } from '../../api.ts'
+import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { both, count, isCorp, once, paid } from '../shared/extras.ts'
+import { agendaGainOrder, both, count, isCorp, once, paid } from '../shared/extras.ts'
 import { moveGrid } from '../shared/resources.ts'
 
 const gridTargets = (g: Game, p: Piece) =>
@@ -21,9 +21,9 @@ export const agendaCards: Record<string, Definition> = {
     beforeSteal: function* (g) {
       g.runner.clicks--
     },
-    score: function* (g) {
+    score: orderAs('fixed', function* (g) {
       g.corp.clicks++
-    },
+    }),
   },
   lotus_haze: {
     smartStop: corpTiming.beforeIceOrAccess,
@@ -70,10 +70,10 @@ export const agendaCards: Record<string, Definition> = {
         p.zone === 'installed' && g.run?.server !== p.server && once(g, p) && p.counters.advancement > 0,
     },
     on: {
-      advance: function* (g, p) {
+      advance: orderAs(agendaGainOrder, function* (g, p) {
         p.marks.first = g.serial
         yield* g.gainFrom(p, 3)
-      },
+      }),
       success: function* (g, p) {
         if (yield* g.yes('corp', 'Remove an advancement to do 1 meat damage?', p)) {
           p.marks.used = g.serial

@@ -1,4 +1,4 @@
-import type { Definition, Effect, Piece } from '../../api.ts'
+import { orderAs, type Definition, type Effect, type Piece } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
 import {
   C,
@@ -45,16 +45,16 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   otto_campaign: {
-    rez: function* (g, p) {
+    rez: orderAs('fixed', function* (g, p) {
       g.store(p, 6)
-    },
-    ...atStart(function* (g, p) {
+    }),
+    ...atStart(orderAs((_g, p) => p.counters.credit > 2 ? 'fixed' : undefined, function* (g, p) {
       g.gain(C, Math.min(2, p.counters.credit))
       if (g.store(p, -2) <= 0) {
         yield* g.trash(p)
         g.corp.clicks += 2
       }
-    }),
+    })),
   },
   byte: {
     revealFromRD: true,
@@ -87,9 +87,9 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   anthill_excavation_contract: {
-    rez: function* (g, p) {
+    rez: orderAs('fixed', function* (g, p) {
       g.store(p, 8)
-    },
+    }),
     ...atStart(function* (g, p) {
       g.gain(C, Math.min(p.counters.credit, 4))
       if (g.store(p, -4) <= 0) yield* g.trash(p)

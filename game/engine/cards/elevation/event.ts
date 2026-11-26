@@ -1,3 +1,4 @@
+import { orderAs } from '../../api.ts'
 import type { Definition } from '../../api.ts'
 import {
   C,
@@ -65,7 +66,7 @@ export const eventCards: Record<string, Definition> = {
       },
     },
   },
-  clean_getaway: { play: freeRun, on: { success: gain(R, 6) } },
+  clean_getaway: { play: freeRun, on: { success: orderAs('fixed', gain(R, 6)) } },
   lie_low: {
     play: function* (g, p) {
       if (

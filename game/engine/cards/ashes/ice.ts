@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { choosePrints } from '../../api.ts'
+import { orderAs, choosePrints } from '../../api.ts'
 import { link } from '../shared/events.ts'
 import {
   adv,
@@ -168,10 +168,10 @@ export const iceCards: Record<string, Definition> = {
   tyr: {
     iceBreakCost: -1,
     on: {
-      iceBreakClick: function* (g, p, t) {
+      iceBreakClick: orderAs((_g, p, t) => t !== p ? 'inert' : 'fixed', function* (g, p, t) {
         if (t !== p) return
         g.flags.nextClicks = (g.flags.nextClicks ?? 0) + 1
-      },
+      }),
     },
     subs: [core(2), chain(trash(), gain(3)), end],
   },

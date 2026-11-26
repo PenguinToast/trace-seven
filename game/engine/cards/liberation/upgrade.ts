@@ -1,4 +1,4 @@
-import type { Definition, Effect, Piece } from '../../api.ts'
+import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import {
   C,
   ability,
@@ -17,9 +17,12 @@ import {
   used,
 } from '../shared/resources.ts'
 
-const move: Effect = function* (g, p) {
+const move: Effect = orderAs(g => g.observes('moveGrid') ? undefined : 'soloChoice', function* (g, p) {
   yield* moveGrid(g, p)
-}
+})
+
+const otherRezzedIce = (g: Game, target?: Piece) =>
+  g.installed(C).filter(i => ice(i) && i.rezzed && i !== target)
 
 const movedCard: Effect = function* (g, p) {
   const q = yield* g.pick(
@@ -112,11 +115,11 @@ export const upgradeCards: Record<string, Definition> = {
   brasilia_government_grid: {
     when: { rez: (g, p, t) => !!t && ice(t) && attacks(g, p) && once(g, p) },
     on: {
-      rez: function* (g, p, t) {
+      rez: orderAs((g, _p, t) => otherRezzedIce(g, t).length ? undefined : 'noTargets', function* (g, p, t) {
         const q = yield* g.pick(
           C,
           'Derez another piece of ice for +3 strength?',
-          g.installed(C).filter((i) => ice(i) && i.rezzed && i !== t),
+          otherRezzedIce(g, t),
           true,
           p,
         )
@@ -127,7 +130,7 @@ export const upgradeCards: Record<string, Definition> = {
           const key = 'strength:' + t.uid
           g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
         }
-      },
+      }),
     },
   },
   the_holo_man: {

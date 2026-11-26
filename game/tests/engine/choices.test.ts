@@ -102,21 +102,24 @@ test('Pressure Spike keeps its normal boost when its Threat 4 boost is used', ()
   assert.ok(outside && checked)
 })
 
-test('Yakov’s simultaneous triggers name each trashed copy independently', () => {
-  const g = fixture()
-  const yakov = live(g, 'yakov_erikovich_avdakov')
-  const ice = [install(g, 'palisade', yakov.server), install(g, 'palisade', yakov.server)]
-  const balance = g.corp.credits
-  let ordered = false
-  exercise(g.trashMany(ice), (d) => {
-    assert.equal(d.options.length, 2)
-    assert.equal(d.options[0].label, d.options[1].label)
-    identities(d)
-    ordered = true
-    return 1
-  })
-  assert.ok(ordered)
-  assert.equal(g.corp.credits, balance + 4)
+test('Yakov pays for each trashed copy and manual timing distinguishes the two triggers', () => {
+  for (const manual of [false, true]) {
+    const g = fixture()
+    const yakov = live(g, 'yakov_erikovich_avdakov')
+    const ice = [install(g, 'palisade', yakov.server), install(g, 'palisade', yakov.server)]
+    const balance = g.corp.credits
+    g.manualWindows.corp = manual
+    let ordered = false
+    exercise(g.trashMany(ice), (d) => {
+      assert.equal(d.options.length, 2)
+      assert.equal(d.options[0].label, d.options[1].label)
+      identities(d)
+      ordered = true
+      return 1
+    })
+    assert.equal(ordered, manual)
+    assert.equal(g.corp.credits, balance + 4)
+  }
 })
 
 test('Vera selects the exact revealed copy even with a restored menu, without exposing grip UIDs', () => {

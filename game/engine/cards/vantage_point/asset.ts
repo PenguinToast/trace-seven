@@ -1,4 +1,4 @@
-import type { Definition } from '../../api.ts'
+import { orderAs, type Definition } from '../../api.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
 
 export const assetCards: Record<string, Definition> = {
@@ -24,15 +24,15 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   nihilo_agent: {
-    rez: function* (g, p) {
+    rez: orderAs('fixed', function* (g, p) {
       plus(p, 'power', 3)
-    },
+    }),
     when: { turnStart: own, turnEnd: own },
     on: {
-      turnStart: function* (g, p) {
+      turnStart: orderAs(g => g.runner.tags || g.corp.badPub ? undefined : 'noTargets', function* (g, p) {
         yield* g.removeTags(1, p)
         yield* g.badPublicity(-1)
-      },
+      }),
       turnEnd: function* (g, p) {
         yield* g.tag(1)
         yield* g.badPublicity(1)
@@ -40,12 +40,12 @@ export const assetCards: Record<string, Definition> = {
       },
     },
   },
-  luana_campos: atStart(function* (g, p) {
+  luana_campos: atStart(orderAs(g => g.corp.badPub ? undefined : 'noTargets', function* (g, p) {
     if (g.corp.badPub && (yield* g.yes(C, 'Host 1 bad publicity, gain 3 and draw 1?', p))) {
       g.corp.badPub--
       plus(p, 'hostedBadPub')
       g.gain(C, 3)
       yield* g.draw(C, 1)
     }
-  }),
+  })),
 }

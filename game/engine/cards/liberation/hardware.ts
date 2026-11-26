@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { choosePrints } from '../../api.ts'
+import { choosePrints, orderAs } from '../../api.ts'
 import {
   at,
   click,
@@ -22,19 +22,24 @@ const mayDraw: Effect = function* (g, p) {
   if (yield* g.yes('runner', 'Draw 1 card?', p)) yield* g.draw('runner', 1)
 }
 
-const hermes: Effect = function* (g, p) {
-  const q = yield* g.pick(
-    'runner',
-    'Add an unrezzed card to HQ',
-    g.installed('corp').filter((t) => !t.rezzed && !t.faceup),
-    false,
-    p,
-  )
-  if (q) {
-    for (const h of g.hosted(q)) yield* g.trash(h)
-    g.move(q, 'hand')
-  }
-}
+const facedownCorpCard = (t: Piece) => !t.rezzed && !t.faceup
+
+const hermes: Effect = orderAs(
+  g => g.installed('corp').some(facedownCorpCard) ? undefined : 'noTargets',
+  function* (g, p) {
+    const q = yield* g.pick(
+      'runner',
+      'Add an unrezzed card to HQ',
+      g.installed('corp').filter(facedownCorpCard),
+      false,
+      p,
+    )
+    if (q) {
+      for (const h of g.hosted(q)) yield* g.trash(h)
+      g.move(q, 'hand')
+    }
+  },
+)
 
 const all = (g: Game) => ['hq', 'rd', 'archives'].every((s) => !!g.flags['success:' + s])
 
@@ -91,7 +96,7 @@ export const hardwareCards: Record<string, Definition> = {
         if (i) yield* g.emit('usedHardware', p)
         if (!p.counters.power) yield* g.trash(p)
       },
-      beforeEncounter: function* (g, p, t) {
+      beforeEncounter: orderAs(g => g.run?.flags.preventEncounter ? 'inert' : undefined, function* (g, p, t) {
         if (
           !g.run?.flags.preventEncounter &&
           (yield* g.yes('runner', 'Prevent the encounter ability on ' + t!.card.title + '?', p))
@@ -99,7 +104,7 @@ export const hardwareCards: Record<string, Definition> = {
           yield* expend(g, p)
           g.run!.flags.preventEncounter = 1
         }
-      },
+      }),
     },
   },
   lilypad: {

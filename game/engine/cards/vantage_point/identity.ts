@@ -1,4 +1,4 @@
-import type { Definition, Effect } from '../../api.ts'
+import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { C, R, central, clicks, first, look, once, type } from '../shared/characters.ts'
 
 const inspectTop: Effect = function* (g, p) {
@@ -31,7 +31,7 @@ export const identityCards: Record<string, Definition> = {
       actionEnd: (g, p) => g.active === R && !p.marks.face,
     },
     on: {
-      turnEnd: function* (g, p) {
+      turnEnd: orderAs(g => g.active === C ? 'soloChoice' : undefined, function* (g, p) {
         if (g.active === R) p.marks.face = 0
         else
           p.marks.secret =
@@ -45,7 +45,7 @@ export const identityCards: Record<string, Definition> = {
               })),
               p,
             ))
-      },
+      }),
       success: function* (g, p) {
         p.marks.face = p.marks.secret || 1
         g.log('Méliès flips to ' + p.card.faces[p.marks.face - 1].title)
@@ -57,9 +57,9 @@ export const identityCards: Record<string, Definition> = {
           if (t) g.move(t, 'hand')
         }
       },
-      actionEnd: function* (g) {
+      actionEnd: orderAs('fixed', function* (g) {
         g.gain(C, 1)
-      },
+      }),
     },
   },
   editorial_division_ad_nihilum: first('badPub', function* (g, p) {

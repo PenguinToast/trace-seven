@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
-import { choiceValue, duringRun, registry } from '../../api.ts'
+import { orderAs, choiceValue, duringRun, registry } from '../../api.ts'
 import { singleBreak } from '../../breakers.ts'
 
 export const is = (p: Piece | undefined, type: string) =>
@@ -61,9 +61,13 @@ export const chain = (...list: Effect[]): Effect =>
   }
 
 export const when = (test: (g: Game, p: Piece) => boolean, fx: Effect): Effect =>
-  function* (g, p) {
+  orderAs((g, p) => {
+    if (test(g, p)) return
+    // Gaining credits or counters cannot change the attacked server.
+    return test === attacked ? 'noTargets' : 'dormant'
+  }, function* (g, p) {
     if (test(g, p)) yield* fx(g, p)
-  }
+  })
 
 export const mayDraw = (n = 1): Effect =>
   function* (g, p) {
@@ -192,9 +196,9 @@ export const full = (fx: Effect, once = false): Definition => ({
 })
 
 export const tokenPump = (type: 'virus' | 'power', n: number): Definition => ({
-  install: function* (g, p) {
+  install: orderAs('fixed', function* (g, p) {
     counter(p, type, n)
-  },
+  }),
   abilities: (g, p, side, phase) =>
     side === 'runner' && (phase === 'encounter-ice' || phase === 'outside-pump') && p.counters[type] > 0
       ? [

@@ -1,5 +1,5 @@
 import type { Definition } from '../../api.ts'
-import { duringRun } from '../../api.ts'
+import { duringRun, orderAs } from '../../api.ts'
 import { gain, opMoney, runEvent, source } from '../shared/gateway.ts'
 
 export const eventCards: Record<string, Definition> = {
@@ -63,10 +63,10 @@ export const eventCards: Record<string, Definition> = {
     play: runEvent(['hq', 'rd']),
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
     on: {
-      success: function* (g) {
+      success: orderAs('runnerDraw', function* (g) {
         yield* g.draw('runner', 1)
         g.run!.extra++
-      },
+      }),
     },
   },
   overclock: { creditFor: (g, p) => duringRun(g) && source(g, p), play: runEvent(undefined, 5) },

@@ -1,6 +1,6 @@
 import { cards } from '../../../catalog.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
-import { choosePrints } from '../../api.ts'
+import { orderAs, choosePrints } from '../../api.ts'
 import {
   C,
   R,
@@ -212,9 +212,9 @@ export const operationCards: Record<string, Definition> = {
   argus_crackdown: {
     canPlay: lockdown,
     on: {
-      success: function* (g, p) {
+      success: orderAs(g => site(g)?.ice.length ? undefined : 'noTargets', function* (g, p) {
         if (site(g)?.ice.length) yield* g.damage(2, 'meat', p)
-      },
+      }),
     },
   },
   napd_cordon: {

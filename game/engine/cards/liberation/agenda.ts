@@ -1,4 +1,4 @@
-import type { Definition, Effect, Piece } from '../../api.ts'
+import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
@@ -6,6 +6,11 @@ const take: Effect = function* (g, p) {
   const t = yield* g.pick('corp', 'Add a card to HQ', g.corp.discard, false, p)
   if (t) g.move(t, 'hand')
 }
+
+const rezzedElsewhere = (g: Game) =>
+  g.installed('corp').filter(t => t.rezzed && t.server !== g.run!.server && t.card.type === 'ice')
+
+const laboratorySite = (g: Game, p: Piece) => g.servers.find(s => p.marks['ice:' + s.id] === g.serial)
 
 const handAbility =
   (effect: Effect): Definition['handAbilities'] =>
@@ -58,17 +63,14 @@ export const agendaCards: Record<string, Definition> = {
     },
     when: { runStart: (g, p) => once(g, p) },
     on: {
-      runStart: function* (g, p) {
-        const ice = g
-          .installed('corp')
-          .filter((t) => t.rezzed && t.server !== g.run!.server && t.card.type === 'ice')
-        const q = yield* g.pick('corp', 'Derez to gain 1 credit', ice, true, p)
+      runStart: orderAs(g => rezzedElsewhere(g).length ? undefined : 'noTargets', function* (g, p) {
+        const q = yield* g.pick('corp', 'Derez to gain 1 credit', rezzedElsewhere(g), true, p)
         if (q) {
           p.marks.used = g.serial
           yield* derez(g, q)
           yield* g.gainFrom(p, 1)
         }
-      },
+      }),
     },
   },
   fujii_asset_retrieval: both(function* (g, p) {
@@ -120,8 +122,8 @@ export const agendaCards: Record<string, Definition> = {
         }
         yield* g.rezFreeGroup(picked)
       },
-      turnEnd: function* (g, p) {
-        const site = g.servers.find((s) => p.marks['ice:' + s.id] === g.serial)
+      turnEnd: orderAs((g, p) => laboratorySite(g, p)?.ice.some(t => t.rezzed) ? undefined : 'noTargets', function* (g, p) {
+        const site = laboratorySite(g, p)
         for (let i = 0; site && i < 2; i++) {
           const t = yield* g.pick(
             'corp',
@@ -132,7 +134,7 @@ export const agendaCards: Record<string, Definition> = {
           )
           if (t) yield* derez(g, t)
         }
-      },
+      }),
     },
   },
   see_how_they_run: { score: bruise },
@@ -178,13 +180,13 @@ export const agendaCards: Record<string, Definition> = {
       yield* advance(1)(g, p)
       yield* g.gainFrom(p, 3)
     },
-    install: function* (g, p) {
+    install: orderAs((_g, p) => p.marks.notHQ ? undefined : 'inert', function* (g, p) {
       if (p.marks.notHQ && (yield* g.yes('corp', 'Reveal Stoke the Embers?', p))) {
         g.revealCards('corp', [p])
         yield* advance(1)(g, p)
         yield* g.gainFrom(p, 2)
       }
-    },
+    }),
   },
   eminent_domain: {
     handAbilities: handAbility(function* (g, p) {
@@ -209,9 +211,9 @@ export const agendaCards: Record<string, Definition> = {
     smartStop: (ctx) => ctx.window === 'end-window' || corpTiming.approachingCentral(ctx),
 
     score: count(2),
-    steal: function* (g, p) {
+    steal: orderAs(g => g.corp.discard.length ? 'recover' : 'noTargets', function* (g, p) {
       if (g.corp.discard.length && (yield* g.yes('corp', 'Recover a card?', p))) yield* take(g, p)
-    },
+    }),
     abilities: paid(
       'Trash top of R&D and recover a card',
       function* (g, p) {

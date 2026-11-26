@@ -1,5 +1,5 @@
 import type { Definition, Game, Piece } from '../../api.ts'
-import { abilityMode, registry } from '../../api.ts'
+import { orderAs, abilityMode, registry } from '../../api.ts'
 import { C, ability, adv, atStart, install, mayDraw, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
@@ -12,9 +12,9 @@ export const assetCards: Record<string, Definition> = {
   wage_workers: {
     when: { action: (g) => own(g) && g.flags.actionRepeat === 3 },
     on: {
-      action: function* (g) {
+      action: orderAs('fixed', function* (g) {
         g.corp.clicks++
-      },
+      }),
     },
   },
   front_company: {
@@ -22,9 +22,9 @@ export const assetCards: Record<string, Definition> = {
     mod: { 'runCost:remote': (g) => (g.flags.runs ? 0 : Infinity) },
     when: { runStart: (g, p) => g.run?.server === 'archives' && g.flags['ran:archives'] === 1 },
     on: {
-      runStart: function* (g, p) {
+      runStart: orderAs((g, p) => bare(g, p) ? undefined : 'noTargets', function* (g, p) {
         if (bare(g, p)) yield* g.damage(2, 'net', p)
-      },
+      }),
     },
   },
   balanced_coverage: atStart(function* (g, p) {
@@ -83,9 +83,9 @@ export const assetCards: Record<string, Definition> = {
     creditFor: (g, p, use) => use === 'install',
     when: { rez: (g, p, t) => t?.card.type === 'ice' },
     on: {
-      rez: function* (g, p) {
+      rez: orderAs('fixed', function* (g, p) {
         g.store(p, 2)
-      },
+      }),
     },
     abilities: ability('Trash · take all credits', 0, function* (g, p) {
       const n = p.counters.credit || 0
@@ -174,13 +174,13 @@ export const assetCards: Record<string, Definition> = {
     smartStop: corpTiming.threatened,
 
     advanceable: true,
-    ...atStart(function* (g, p) {
+    ...atStart(orderAs((_g, p) => adv(p) ? undefined : 'noTargets', function* (g, p) {
       if (adv(p) && (yield* g.yes(C, 'Remove an advancement to gain 4 and draw 1?', p))) {
         plus(p, 'advancement', -1)
         g.gain(C, 4)
         yield* g.draw(C, 1)
       }
-    }),
+    })),
     abilities: ability(
       'Trash · gain 3',
       0,
@@ -211,9 +211,9 @@ export const assetCards: Record<string, Definition> = {
     }
   }),
   janaina_jk_dumont_kindelan: {
-    ...atStart(function* (g, p) {
+    ...atStart(orderAs('fixed', function* (g, p) {
       g.store(p, 3)
-    }),
+    })),
     abilities: ability('Return to HQ · take all credits and install', 1, function* (g, p) {
       g.gain(C, p.counters.credit || 0)
       g.move(p, 'hand')

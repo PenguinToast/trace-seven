@@ -1,9 +1,11 @@
 import type { Definition, Game, Piece } from '../../api.ts'
-import { registry } from '../../api.ts'
+import { orderAs, registry } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { advance, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
+import { advance, agendaGainOrder, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
 const programs = (g: Game) => g.rig.filter((t) => t.card.type === 'program')
+const otherQualifier = (g: Game, p: Piece) =>
+  [...g.corp.scored, ...g.runner.scored].some(t => t !== p && t.id === 'megaprix_qualifier')
 
 const replacements = (g: Game, p: Piece) =>
   g.corp.hand.filter((t) => {
@@ -30,9 +32,9 @@ export const agendaCards: Record<string, Definition> = {
   project_yagi_uda: {
     smartStop: ({ window }) => window === 'approach-ice' || window === 'approach-server',
 
-    score: function* (g, p) {
+    score: orderAs((_g, p) => p.marks.advanced > 3 ? 'fixed' : 'inert', function* (g, p) {
       p.counters.agenda = Math.max(0, p.marks.advanced - 3)
-    },
+    }),
     abilities: paid(
       'Swap with a card from HQ',
       function* (g, p) {
@@ -66,7 +68,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   divested_trust: {
     on: {
-      steal: function* (g, p, t) {
+      steal: orderAs((g, _p, t) => t && g.runner.scored.includes(t) ? undefined : 'noTargets', function* (g, p, t) {
         if (
           t &&
           isCorp(g, p) &&
@@ -77,7 +79,7 @@ export const agendaCards: Record<string, Definition> = {
           g.move(t, 'hand')
           yield* g.gainFrom(p, 5)
         }
-      },
+      }),
     },
   },
   sds_drone_deployment: {
@@ -86,10 +88,10 @@ export const agendaCards: Record<string, Definition> = {
     beforeSteal: function* (g, p) {
       yield* g.trash((yield* g.pick('runner', 'Trash a program', programs(g), false, p))!)
     },
-    score: function* (g, p) {
+    score: orderAs(g => g.rig.some(t => !t.faceup) || programs(g).length ? undefined : 'noTargets', function* (g, p) {
       const t = yield* g.pick('corp', 'Trash a program', programs(g), false, p)
       if (t) yield* g.trash(t)
-    },
+    }),
   },
   vulnerability_audit: { canScore: (g, p) => p.installed !== g.serial },
   project_vacheron: {
@@ -102,9 +104,10 @@ export const agendaCards: Record<string, Definition> = {
     },
     when: { turnStart: (g, p) => g.active === 'runner' && !isCorp(g, p) && p.counters.agenda > 0 },
     on: {
-      turnStart: function* (g, p) {
+      // The last counter can award points and end the game before another ability resolves.
+      turnStart: orderAs((_g, p) => p.counters.agenda > 1 ? 'fixed' : undefined, function* (g, p) {
         p.counters.agenda--
-      },
+      }),
     },
   },
   flower_sermon: {
@@ -142,10 +145,10 @@ export const agendaCards: Record<string, Definition> = {
   cyberdex_sandbox: {
     when: { purge: (g, p) => (g.flags.purges ?? 0) <= 1 && once(g, p) },
     on: {
-      purge: function* (g, p) {
+      purge: orderAs(agendaGainOrder, function* (g, p) {
         p.marks.used = g.serial
         yield* g.gainFrom(p, 4)
-      },
+      }),
     },
     score: function* (g, p) {
       if (yield* g.yes('corp', 'Purge virus counters?', p)) {
@@ -177,10 +180,9 @@ export const agendaCards: Record<string, Definition> = {
         : [],
   },
   megaprix_qualifier: {
-    score: function* (g, p) {
-      if ([...g.corp.scored, ...g.runner.scored].some((t) => t !== p && t.id === 'megaprix_qualifier'))
-        p.counters.agenda = (p.counters.agenda || 0) + 1
-    },
+    score: orderAs((g, p) => otherQualifier(g, p) ? undefined : 'noTargets', function* (g, p) {
+      if (otherQualifier(g, p)) p.counters.agenda = (p.counters.agenda || 0) + 1
+    }),
     mod: { points: (g, p, t) => +(t === p && p.counters.agenda > 0) },
   },
 }

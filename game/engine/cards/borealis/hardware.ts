@@ -1,6 +1,7 @@
+import { orderAs } from '../../api.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
-import { mark, sabotage as doSabotage } from '../shared/events.ts'
+import { identifyMark, sabotage as doSabotage } from '../shared/events.ts'
 import {
   at,
   central,
@@ -35,12 +36,12 @@ export const hardwareCards: Record<string, Definition> = {
     install: hurt('meat'),
     when: { success: firstHQ },
     on: {
-      success: function* (g) {
+      success: orderAs(g => g.corp.credits ? undefined : 'dormant', function* (g) {
         if (g.corp.credits > 0) {
           g.gain('corp', -1)
           g.gain('runner', 1)
         }
-      },
+      }),
     },
   },
   virtuoso: {
@@ -51,14 +52,12 @@ export const hardwareCards: Record<string, Definition> = {
       runEnd: (g, p) => !!g.run?.flags[p.uid],
     },
     on: {
-      turnStart: function* (g) {
-        mark(g)
-      },
-      success: function* (g, p) {
+      turnStart: identifyMark,
+      success: orderAs('fixed', function* (g, p) {
         p.marks.used = g.serial
         if (at('hq')(g)) g.run!.flags['bonus:hq'] = (g.run!.flags['bonus:hq'] || 0) + 1
         else g.run!.flags[p.uid] = 1
-      },
+      }),
       runEnd: function* (g) {
         const r = g.run
         g.run = undefined
@@ -83,11 +82,11 @@ export const hardwareCards: Record<string, Definition> = {
   time_bomb: {
     install: place(1),
     canPlay: (g) => successes(g) > 0,
-    ...turn(function* (g, p) {
+    ...turn(orderAs((_g, p) => p.counters.power < 3 ? 'fixed' : undefined, function* (g, p) {
       if (p.counters.power >= 3) {
         yield* doSabotage(g, 3, p)
       } else yield* increment(g, p)
-    }),
+    })),
   },
   poison_vial: {
     install: place(3),

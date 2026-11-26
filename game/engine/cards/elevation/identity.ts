@@ -1,4 +1,4 @@
-import type { Definition, Game } from '../../api.ts'
+import { orderAs, type Definition, type Game } from '../../api.ts'
 import {
   C,
   R,
@@ -19,6 +19,19 @@ import * as corpTiming from '../shared/corpTiming.ts'
 
 const bioroids = (g: Game) =>
   g.installed(C).filter((t) => t.rezzed && type(t, 'bioroid') && t.server === g.run?.server)
+
+const gainPower = orderAs('fixed', function* (g, p) {
+  increase(p)
+})
+
+function untaianOrder(g: Game) {
+  if (g.corp.hand.length > 3 || !g.installed(C).some(t => !t.rezzed)) return 'noTargets'
+  // Income from another turn-end ability might pay for advancement.
+  if (!g.corp.credits) return 'dormant'
+}
+
+const canFlipDewi = (g: Game, back: number) =>
+  back ? g.memory() < g.maxMemory() : g.memory() === g.maxMemory()
 
 export const identityCards: Record<string, Definition> = {
   ryo_phoenix_ono_out_of_the_ashes: first(
@@ -63,7 +76,7 @@ export const identityCards: Record<string, Definition> = {
   ),
   muslihat_multifarious_marketeer: {
     readsStackAtTurnStart: () => true,
-    ...trigger('turnStart', function* (g, p) {
+    ...trigger('turnStart', orderAs(g => g.runner.deck.length ? 'soloChoice' : 'noTargets', function* (g, p) {
       const q = g.runner.deck[0]
       if (!q) return
       look(g, p, [q])
@@ -74,19 +87,22 @@ export const identityCards: Record<string, Definition> = {
         g.log('Runner reveals ' + q.card.title)
         g.move(q, 'hand')
       }
-    }),
+    })),
   },
-  dewi_subrotoputri_pedagogical_dhalang: trigger('success', function* (g, p) {
-    const back = p.marks.face
-    if (
-      (back ? g.memory() < g.maxMemory() : g.memory() === g.maxMemory()) &&
-      (yield* g.yes(R, 'Flip Dewi and ' + (back ? 'draw a card?' : 'gain a credit?'), p))
-    ) {
-      flip(g, p)
-      if (back) yield* g.draw(R, 1)
-      else g.gain(R, 1)
-    }
-  }),
+  dewi_subrotoputri_pedagogical_dhalang: trigger('success', orderAs(
+    (g, p) => canFlipDewi(g, p.marks.face) ? undefined : 'noTargets',
+    function* (g, p) {
+      const back = p.marks.face
+      if (
+        canFlipDewi(g, back) &&
+        (yield* g.yes(R, 'Flip Dewi and ' + (back ? 'draw a card?' : 'gain a credit?'), p))
+      ) {
+        flip(g, p)
+        if (back) yield* g.draw(R, 1)
+        else g.gain(R, 1)
+      }
+    },
+  )),
   magdalene_keino_chemutai_cryptarchitect: trigger('discard', function* (g, p) {
     const list = g.runner.discard.filter(
       (c) =>
@@ -112,7 +128,10 @@ export const identityCards: Record<string, Definition> = {
     ),
   },
   poetri_luxury_brands_all_the_rage: {
-    on: { score: topInstall(false), steal: install((g, t) => !type(t, 'agenda')) },
+    on: {
+      score: orderAs(g => g.corp.deck.length ? undefined : 'noTargets', topInstall(false)),
+      steal: orderAs(g => g.corp.hand.length ? undefined : 'dormant', install((g, t) => !type(t, 'agenda'))),
+    },
   },
   au_co_the_gold_standard_in_clones: {
     oncePerTrash: true,
@@ -122,13 +141,9 @@ export const identityCards: Record<string, Definition> = {
       turnStart: own,
     },
     on: {
-      damage: function* (g, p) {
-        increase(p)
-      },
-      trash: function* (g, p) {
-        increase(p)
-      },
-      turnStart: function* (g, p) {
+      damage: gainPower,
+      trash: gainPower,
+      turnStart: orderAs((_g, p) => p.counters.power >= 2 ? undefined : 'noTargets', function* (g, p) {
         if (
           p.counters.power >= 2 &&
           (yield* g.yes(C, 'Spend 2 power to look at the top 3 cards of R&D?', p))
@@ -143,10 +158,10 @@ export const identityCards: Record<string, Definition> = {
           }
           for (const c of top) if (c !== t) g.move(c, 'hand')
         }
-      },
+      }),
     },
   },
-  pt_untaian_lifes_building_blocks: trigger('turnEnd', function* (g, p) {
+  pt_untaian_lifes_building_blocks: trigger('turnEnd', orderAs(untaianOrder, function* (g, p) {
     if (g.corp.hand.length > 3 || !g.corp.credits) return
     const t = yield* g.pick(
       C,
@@ -159,7 +174,7 @@ export const identityCards: Record<string, Definition> = {
       yield* g.fund(C, 1)
       increase(t, 'advancement')
     }
-  }),
+  })),
   nebula_talent_management_making_stars: {
     when: {
       actionEnd: (g, p) => own(g, p) && !p.marks.face && !!g.flags['played:operation'],
@@ -171,9 +186,9 @@ export const identityCards: Record<string, Definition> = {
         g.gain(C, 1)
         flip(g, p)
       },
-      played: function* (g) {
+      played: orderAs('fixed', function* (g) {
         g.corp.clicks++
-      },
+      }),
       success: function* (g, p) {
         flip(g, p)
       },
@@ -182,7 +197,7 @@ export const identityCards: Record<string, Definition> = {
   synapse_global_faster_than_thought: {
     ...trigger(
       'removeTag',
-      function* (g, p) {
+      orderAs(g => g.corp.hand.length ? undefined : 'dormant', function* (g, p) {
         const c = yield* g.pick(
           C,
           'Reveal and install from HQ for free?',
@@ -195,7 +210,7 @@ export const identityCards: Record<string, Definition> = {
           g.revealCards('corp', [c])
           yield* g.install(c, undefined, Infinity)
         }
-      },
+      }),
       (g) => g.flags.removedTags === 1,
     ),
     abilities: clicks(

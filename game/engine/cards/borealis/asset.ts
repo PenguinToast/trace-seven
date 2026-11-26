@@ -1,14 +1,14 @@
 import type { Definition, Effect } from '../../api.ts'
-import { choosePrints } from '../../api.ts'
+import { orderAs, choosePrints } from '../../api.ts'
 import { C, R, ability, adv, atStart, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
-const vera: Effect = function* (g, p) {
+const vera: Effect = orderAs(g => g.runner.hand.length ? undefined : 'noTargets', function* (g, p) {
   if (!g.runner.hand.length || !(yield* g.yes(C, 'Reveal the grip and trash 1 card?', p))) return
   g.revealCards(C, g.runner.hand)
   const i = yield* choosePrints(C, 'Trash 1 card', g.runner.hand, p)
   yield* g.trash(g.runner.hand[i])
-}
+})
 
 export const assetCards: Record<string, Definition> = {
   refuge_campaign: atStart(gain(2)),
@@ -26,10 +26,11 @@ export const assetCards: Record<string, Definition> = {
     },
     mod: { preventBreak: (g, p, t) => p.marks['trieste:' + t?.uid] || 0 },
   },
-  bladderwort: atStart(function* (g, p) {
+  // Other mandatory payouts cannot bring the pool back under the damage threshold.
+  bladderwort: atStart(orderAs(g => g.corp.credits >= 4 ? 'fixed' : undefined, function* (g, p) {
     yield* gain(1)(g, p)
     if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
-  }),
+  })),
   moon_pool: {
     smartStop: (ctx) => {
       if (corpTiming.beforeDraw(ctx)) return !ctx.game.corp.deck.length || corpTiming.earlyAdvance(ctx.game)
@@ -88,9 +89,9 @@ export const assetCards: Record<string, Definition> = {
     usesAdvancementsAtTurnStart: true,
 
     advanceable: true,
-    ...atStart(function* (g, p) {
+    ...atStart(orderAs('fixed', function* (g, p) {
       g.gain(C, adv(p))
-    }),
+    })),
   },
   svyatogor_excavator: atStart(function* (g, p) {
     const t = yield* g.pick(
@@ -165,9 +166,9 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   superdeep_borehole: {
-    rez: function* (g, p) {
+    rez: orderAs('fixed', function* (g, p) {
       plus(p, 'badPub', 6)
-    },
+    }),
     ...atStart(function* (g, p) {
       yield* g.badPublicity(1)
       if (plus(p, 'badPub', -1) === 0) g.finish(C, p.card.title)

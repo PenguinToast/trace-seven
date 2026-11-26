@@ -1,4 +1,5 @@
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
+import { central } from '../../state.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
   attacked,
@@ -193,9 +194,9 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   grubber: {
-    rez: function* (g, p) {
-      if (['hq', 'rd', 'archives'].includes(p.server!)) yield* g.badPublicity(1)
-    },
+    rez: orderAs((_g, p) => central(p.server) ? undefined : 'noTargets', function* (g, p) {
+      if (central(p.server)) yield* g.badPublicity(1)
+    }),
     subs: [payEnd(3), payEnd(3)],
   },
   lethe: {

@@ -1,12 +1,14 @@
-import type { Definition, Effect, Piece } from '../../api.ts'
-import { registry } from '../../api.ts'
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { orderAs, registry } from '../../api.ts'
 import { gain, ice, once, ownerTurn } from '../shared/gateway.ts'
 
-const swap: Effect = function* (g, p) {
-  const pool = [
-    ...ice(g),
-    ...g.corp.other.filter((t) => t.zone === 'installed' && t.card.type === 'ice' && t.host),
-  ]
+const swapPool = (g: Game) => [
+  ...ice(g),
+  ...g.corp.other.filter((t) => t.zone === 'installed' && t.card.type === 'ice' && t.host),
+]
+
+const swap: Effect = orderAs(g => swapPool(g).length < 2 ? 'noTargets' : undefined, function* (g, p) {
+  const pool = swapPool(g)
   const fits = (t: Piece, dest: Piece) =>
     !dest.host || (t.rezzed && registry[dest.host.id].mod?.canHostIce?.(g, dest.host, t))
   const choices = (t: Piece) => pool.filter((q) => t !== q && fits(t, q) && fits(q, t))
@@ -52,16 +54,16 @@ const swap: Effect = function* (g, p) {
     r.flags.followsIce = 1
   }
   g.log('Runner swaps ice · ' + sa.label + ' / ' + sb.label)
-}
+})
 
 export const identityCards: Record<string, Definition> = {
   rene_loup_arcemont_party_animal: {
     when: { accessTrash: (g) => g.flags.accessTrash === 1 },
     on: {
-      accessTrash: function* (g, p) {
+      accessTrash: orderAs('runnerDraw', function* (g, p) {
         yield* gain(1)(g, p)
         yield* g.draw('runner', 1)
-      },
+      }),
     },
   },
   zahya_sadeghi_versatile_smuggler: {
@@ -80,10 +82,10 @@ export const identityCards: Record<string, Definition> = {
   haas_bioroid_precision_design: {
     mod: { handSize: () => 1 },
     on: {
-      score: function* (g, p) {
+      score: orderAs(g => g.corp.discard.length ? 'recover' : 'noTargets', function* (g, p) {
         const t = yield* g.pick('corp', 'Return a card from Archives to HQ?', g.corp.discard, true, p)
         if (t) g.move(t, 'hand')
-      },
+      }),
     },
   },
   jinteki_restoring_humanity: {

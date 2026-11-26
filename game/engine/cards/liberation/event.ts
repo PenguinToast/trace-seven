@@ -1,5 +1,5 @@
 import type { Definition } from '../../api.ts'
-import { choosePrints, duringRun } from '../../api.ts'
+import { choosePrints, duringRun, orderAs } from '../../api.ts'
 import {
   C,
   R,
@@ -91,7 +91,7 @@ export const eventCards: Record<string, Definition> = {
   joy_ride: {
     when: { success: (g) => g.run?.server === 'rd' },
     play: runAt('rd'),
-    on: { success: draw(R, 5) },
+    on: { success: orderAs('runnerDraw', draw(R, 5)) },
   },
   bahia_bands: {
     creditFor: (_g, _p, k) => k === 'trash',
@@ -308,12 +308,12 @@ export const eventCards: Record<string, Definition> = {
           yield* run(g, p, remote)
         }
       },
-      success: function* (g, p) {
+      success: orderAs((g, p) => !p.marks.again && g.run!.server === 'rd' ? 'fixed' : 'noTargets', function* (g, p) {
         if (!p.marks.again && g.run!.server === 'rd') {
           g.store(p, 2)
           g.run!.extra++
         }
-      },
+      }),
     },
   },
   ashen_epilogue: {

@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { registry } from '../../api.ts'
+import { orderAs, registry } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
   C,
@@ -29,9 +29,9 @@ const hitTurn = (g: Game, p: Piece, t?: Piece) =>
   !g.flags.installTrash &&
   !t.marks.byGame
 
-const payout: Effect = function* (g) {
+const payout: Effect = orderAs('fixed', function* (g) {
   g.gain(C, 2)
-}
+})
 
 export const upgradeCards: Record<string, Definition> = {
   mavirus: {
