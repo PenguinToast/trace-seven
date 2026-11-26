@@ -31,6 +31,7 @@ const movedCard: Effect = function* (g, p) {
     server(g, p)?.ice.filter((t) => !t.counters.advancement) || [],
     true,
     p,
+    { purpose: 'advance' },
   )
   if (q) increase(q, 'advancement')
 }
@@ -139,7 +140,14 @@ export const upgradeCards: Record<string, Definition> = {
       'Spend 1 click and 4 credits for advancement counters',
       function* (g, p) {
         const s = server(g, p)!
-        const q = yield* g.pick(C, 'Place advancement counters', [...s.ice, ...s.root])
+        const q = yield* g.pick(
+          C,
+          'Place advancement counters',
+          [...s.ice, ...s.root],
+          false,
+          undefined,
+          { purpose: 'advance' },
+        )
         if (q) {
           used(g, p)
           yield* g.fund(C, 4)

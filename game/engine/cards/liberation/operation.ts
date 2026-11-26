@@ -50,7 +50,7 @@ export const operationCards: Record<string, Definition> = {
             g.gain(C, 4)
             yield* g.draw(C, 2)
             yield* g.emit('agendaOpCredit', p)
-            const q = yield* g.pick(C, 'Put on top of R&D', g.corp.hand)
+            const q = yield* g.pick(C, 'Put on top of R&D', g.corp.hand, false, undefined, { purpose: 'returnToDeck' })
             if (q) g.move(q, 'deck')
           },
         },
@@ -90,6 +90,8 @@ export const operationCards: Record<string, Definition> = {
         'Play or install from HQ?',
         g.corp.hand.filter((t) => g.canPlay(t) || g.canInstall(t)),
         true,
+        undefined,
+        { purpose: 'install' },
       )
       if (q) {
         if (q.card.type === 'operation') yield* g.play(q)
@@ -110,7 +112,7 @@ export const operationCards: Record<string, Definition> = {
       g.gain(C, 6)
       yield* g.draw(C, 2)
       yield* g.emit('agendaOpCredit', p)
-      const q = yield* g.pick(C, 'Return a card to HQ', g.corp.discard)
+      const q = yield* g.pick(C, 'Return a card to HQ', g.corp.discard, false, undefined, { purpose: 'recover' })
       if (q) g.move(q, 'hand')
     },
   },
@@ -138,6 +140,8 @@ export const operationCards: Record<string, Definition> = {
         'Play a non-terminal operation?',
         g.corp.hand.filter((t) => g.canPlay(t) && !g.subtype(t, 'terminal')),
         true,
+        undefined,
+        { purpose: 'playOperation' },
       )
       if (q) yield* g.play(q)
       if (first && (yield* payAtThreat(g, p, 3, 'gain a click'))) g.corp.clicks++
@@ -153,6 +157,9 @@ export const operationCards: Record<string, Definition> = {
             'Add an advancement counter',
             g.installed(C).filter(advanceable),
             2,
+            true,
+            false,
+            'advance',
           ))
             counter(t, 1)
         },

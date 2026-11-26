@@ -7,7 +7,7 @@ import { missionChoice } from './runner/mission.ts'
 import { runnerChoice } from './runner/choices.ts'
 import { breakerValue } from './runner/cards.ts'
 import { run } from './runner/runs.ts'
-import { counters, has, isAgenda, plan, type Plan, skip } from './shared.ts'
+import { counters, has, isAgenda, plan, type Plan, runServer, skip } from './shared.ts'
 
 function retain(x: Context, id: string) {
   if (cards[id]?.type === 'agenda') return 18
@@ -34,42 +34,22 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
     if (result) return result
   }
   const { v, m } = x
-  const r = v.runner
   const source = v.focus?.id
-  const label = a.label.toLowerCase(),
-    prompt = (v.prompt ?? '').toLowerCase()
   const id = f?.id ?? a.id ?? ''
-  const s = x.server(a.server ?? a.label)
-  if (s && v.side === 'runner' && !v.run) return run(x, s, source ?? m.runCard)
-  if (/trash an existing/.test(prompt) && label === 'decline')
-    return plan(15, 'Keep your existing defenses in place.')
+  if (v.side === 'runner' && !v.run) {
+    const target = a.pickPurpose === 'targetServer' && typeof a.mode === 'string' ? a.mode : runServer(a)
+    const s = x.server(target)
+    if (s) return run(x, s, source ?? m.runCard)
+  }
+  if (a.pickPurpose === 'replace' && a.mode === 'decline')
+    return plan(30, 'Keep the cards already installed.')
   if (f?.selected) return skip
   if (v.side === 'runner') {
     const value = (v.mission && missionChoice(x, a, f)) ?? runnerChoice(x, a, f)
     if (value) return value
   }
-  if (/jack out/i.test(prompt) || source === 'karuna') {
-    const jack = a.answer ?? /jack out/.test(label)
-    return plan(
-      jack === (r.hand.length < (x.hard ? 2 : 3)) ? 12 : 1,
-      jack ? 'Leave before suffering more damage.' : 'You have cards to spare for another subroutine.',
-    )
-  }
-  if (/no action|leave|decline/.test(label)) return plan(0.7, 'Save the credits for another run.')
-  if (/end the run/.test(label)) {
-    const breakIt = /break/.test(prompt) || source === 'bran_1_0'
-    return plan(breakIt ? 12 : -2, 'Prioritize end-the-run subroutines when you cannot break them all.')
-  }
-  if (v.side === 'runner' && /spend .*click|pay 5/.test(label))
-    return plan(
-      /click/.test(label) && r.credits <= 8 ? 9 : 7,
-      'Pay this upgrade’s cost to reach the cards behind it.',
-    )
-  if (v.side === 'runner' && /take.*tag|pay 8|pay 4/.test(label)) {
-    const accept = r.clicks > 0 || (r.credits < 10 && !has(v.rig, 'telework_contract'))
-    return plan(/tag/.test(label) === accept ? 8 : 4, 'A tag costs one click and two credits to remove later.')
-  }
-  const starter = starterChoice(x, label, id, f)
+  if (a.mode === 'decline') return plan(0.7, 'Decline this optional effect.')
+  const starter = starterChoice(x, a, id, f)
   if (starter) return starter
   if (v.side === 'corp' && cards[id]?.side === 'runner')
     return plan(
@@ -79,7 +59,7 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   if (
     id &&
     (a.kind === 'discard' ||
-      /discard|trash.*(grip|hq|hand|program)|memory/.test(prompt) ||
+      a.pickPurpose === 'discard' || a.pickPurpose === 'trash' ||
       source === 'hansei_review')
   ) {
     const duplicates = v[v.side].hand.filter((g) => g.id === id).length > 1
@@ -88,20 +68,20 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
       'Keep agendas, income and tools you have no other copy of.',
     )
   }
-  if (id === 'overclock' || /overclock/.test(label))
+  if (id === 'overclock')
     return plan(8, 'Use temporary hosted credits before your own pool.')
-  if (a.answer === false || /^cancel|^skip|^done/.test(label)) return plan(-0.5, 'Finish the selection.')
+  if (a.answer === false || a.mode === 'done') return plan(-0.5, 'Finish the selection.')
   if (a.answer) return plan(5, 'Use the optional effect this card offers.')
   return plan(1, 'Resolve this effect to continue play.')
 }
 
 // Fallbacks shared by starter decks. Keep these below access and
 // subroutine priorities but ahead of general discard and yes/no choices.
-function starterChoice(x: Context, label: string, id: string, f?: Face): Plan | undefined {
+function starterChoice(x: Context, a: Action, id: string, f?: Face): Plan | undefined {
   const { v } = x
-  const { runner: r, corp: c } = v
+  const r = v.runner
   const source = v.focus?.id
-  if (source === 'wildcat_strike') return plan(/draw/.test(label) ? 3 : 1, 'Deny the Runner immediate income.')
+  if (source === 'wildcat_strike') return plan(a.mode === 'draw' ? 3 : 1, 'Deny the Runner immediate income.')
   if (source === 'seamless_launch' && f)
     return isAgenda(f) ? plan(16, 'Advance the agenda you want to score this turn.') : skip
   if (source === 'mutual_favor' && classes[id])
@@ -113,9 +93,4 @@ function starterChoice(x: Context, label: string, id: string, f?: Face): Plan | 
     return plan(18, 'Pharos gains five strength at three advancement counters.')
   if (source === 'send_a_message' && cards[id]?.type === 'ice')
     return plan(5 + (cards[id].cost ?? 0), 'Take the most expensive rez for free.')
-  if (source === 'bran_1_0' && v.side === 'corp' && cards[id]?.type === 'ice')
-    return plan(
-      8 + Math.min(0, c.credits - (cards[id].cost ?? 0)),
-      'Install another layer of defense without a click.',
-    )
 }

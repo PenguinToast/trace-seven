@@ -27,7 +27,7 @@ export function context(v: View, difficulty: Difficulty, m: Readonly<Memory>) {
     breakers: activeBreakers(v),
     style: runnerStyle(v),
     roots: v.servers.flatMap((s) => s.root),
-    server: (key?: string) => v.servers.find((s) => s.id === key || s.label === key),
+    server: (key?: string) => v.servers.find((s) => s.id === key),
   }
 }
 export type Context = ReturnType<typeof context>

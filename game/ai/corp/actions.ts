@@ -210,11 +210,12 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face, rese
     return plan(17, 'Shuffle accessible cards back into R&D.')
   if (id === 'earth_station_sea_headquarters' && v.servers.some((s) => remote(s) && s.ice.length))
     return plan(installed ? 11 : 5.5, 'Make runs against your remote six credits more expensive.')
-  if (v.run && /end (the|this) run/i.test(a.label) && (!location || location === x.server(v.run.server)))
+  const canEndRun = id === 'b_1001' || id === 'the_red_room' || id === 'leo_construction_labor_solutions'
+  if (canEndRun && v.run && (!location || location === x.server(v.run.server)))
     return plan(15, 'End the run before access.')
   if (own) {
     if (id === 'working_prototype')
-      return plan(c.credits < 12 ? (/gain 6/.test(a.label) ? 14 : 13) : 1, economy)
+      return plan(c.credits < 12 ? (a.abilityMode === 'return-resource' ? 14 : 13) : 1, economy)
     if (
       id === 'epiphany_analytica_nations_undivided' &&
       has(x.roots, 'the_holo_man') &&
@@ -222,7 +223,8 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face, rese
       c.credits >= 5
     )
       return plan(23, 'Install an agenda from R&D so the upgrade can place three counters.')
-    if (/gain [2-9] credits/i.test(a.label)) return plan(c.credits < 15 ? 8 : 1, economy)
+    if (id === 'nanoetching_matrix' || id === 'synapse_global_faster_than_thought')
+      return plan(c.credits < 15 ? 8 : 1, economy)
     if (id === 'humanoid_resources' || id === 'epiphany_analytica_nations_undivided') return plan(8.2, economy)
     if (id === 'calvin_b4l3y' && c.deck > 4) return plan(c.hand.length < 4 ? 6 : 0, economy)
   }

@@ -48,7 +48,7 @@ export const eventCards: Record<string, Definition> = {
     play: function* (g) {
       const list = g.runner.deck.slice(0, 2)
       if (list.length) g.log('Top of stack · ' + list.map((c) => c.card.title).join(', '), R)
-      const q = yield* g.pick(R, 'Put one on the bottom?', list, true)
+      const q = yield* g.pick(R, 'Put one on the bottom?', list, true, undefined, { purpose: 'discard' })
       if (q) bottom(g, q)
       yield* g.draw(R, 2)
     },

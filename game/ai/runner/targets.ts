@@ -1,3 +1,4 @@
+import { corpTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
 import type { Server, View } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -136,13 +137,13 @@ export function runBonus(x: Context, s: Server, id: string) {
 export function valuable(id: string) {
   const q = cards[id]
   if (!q) return 0
-  const text = q.text.toLowerCase()
   if (q.type === 'asset') {
-    if (/damage|cannot|may install|advance|click/.test(text)) return 8
-    if (/credit|draw|shuffle/.test(text)) return 5.7
+    if (corpTraits.priorityAssets.has(id)) return 8
+    if (corpTraits.swarmAssets.has(id) || corpTraits.utilityAssets.has(id)) return 5.7
+    return 3
   }
-  if (q.type === 'upgrade' && /end the run|additional cost|cannot|damage|advanc/.test(text)) return 7
-  return q.type === 'asset' || q.type === 'upgrade' ? 3 : 0
+  if (q.type === 'upgrade') return corpTraits.priorityUpgrades.has(id) ? 7 : 3
+  return 0
 }
 
 // An installed Cipher can flatline even if the Corp has no credits.

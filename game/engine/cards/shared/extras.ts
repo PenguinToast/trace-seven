@@ -29,7 +29,7 @@ export const advance = (n: number, restrict = false): Effect =>
     const pool = restrict
       ? all(g).filter((t) => t.card.type === 'agenda' || registry[t.id].advanceable)
       : all(g)
-    const q = yield* g.pick('corp', 'Place ' + n + ' advancement counters', pool, false, p)
+    const q = yield* g.pick('corp', 'Place ' + n + ' advancement counters', pool, false, p, { purpose: 'advance' })
     if (q) {
       q.counters.advancement = (q.counters.advancement || 0) + n
       g.log(

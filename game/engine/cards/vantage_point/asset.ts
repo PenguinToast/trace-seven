@@ -41,7 +41,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   luana_campos: atStart(orderAs(g => g.corp.badPub ? undefined : 'noTargets', function* (g, p) {
-    if (g.corp.badPub && (yield* g.yes(C, 'Host 1 bad publicity, gain 3 and draw 1?', p))) {
+    if (g.corp.badPub && (yield* g.yes(C, 'Host 1 bad publicity, gain 3 and draw 1?', p, 'draw'))) {
       g.corp.badPub--
       plus(p, 'hostedBadPub')
       g.gain(C, 3)

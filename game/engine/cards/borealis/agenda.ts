@@ -53,6 +53,7 @@ export const agendaCards: Record<string, Definition> = {
           g.installed('corp').filter((t) => t !== p),
           false,
           p,
+          { purpose: 'trash' },
         ))!,
       )
     },
@@ -77,7 +78,7 @@ export const agendaCards: Record<string, Definition> = {
   freedom_of_information: { requirement: (g) => -g.runner.tags },
   post_truth_dividend: {
     score: function* (g, p) {
-      if (yield* g.yes('corp', 'Draw a card?', p)) yield* g.draw('corp', 1)
+      if (yield* g.yes('corp', 'Draw a card?', p, 'draw')) yield* g.draw('corp', 1)
     },
   },
   regulatory_capture: { requirement: (g) => -Math.min(g.corp.badPub, 4) },
@@ -89,6 +90,7 @@ export const agendaCards: Record<string, Definition> = {
         g.installed('corp').filter((t) => t.rezzed),
         true,
         p,
+        { purpose: 'trash' },
       )
       if (!q) return
       yield* g.trash(q)
@@ -98,6 +100,7 @@ export const agendaCards: Record<string, Definition> = {
         g.rig.filter((t) => (t.card.cost ?? Infinity) <= (q.card.cost ?? 0)),
         false,
         p,
+        { purpose: 'trash' },
       )
       if (t) yield* g.trash(t)
     }),

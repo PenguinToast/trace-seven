@@ -278,7 +278,7 @@ export const hardwareCards: Record<string, Definition> = {
       'Trash to install a program from the heap',
       function* (g, p) {
         if (!g.flags.trashedProgram) {
-          const q = yield* g.pick('runner', 'Trash an installed program', g.rig.filter(program), false, p)
+          const q = yield* g.pick('runner', 'Trash an installed program', g.rig.filter(program), false, p, { purpose: 'trash' })
           if (q) yield* g.trash(q)
         }
         yield* g.trash(p)
@@ -309,6 +309,7 @@ export const hardwareCards: Record<string, Definition> = {
           g.runner.discard,
           false,
           p,
+          { purpose: 'recover' },
         )
         if (q) g.move(q, 'deck')
       },
@@ -328,6 +329,7 @@ export const hardwareCards: Record<string, Definition> = {
           g.runner.discard.filter((c) => c.marks.trashedFromHandOrDeck && c.marks.trashBatch === batch),
           true,
           p,
+          { purpose: 'recover' },
         )
         if (q) {
           g.move(q, 'deck')

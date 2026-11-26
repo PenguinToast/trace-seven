@@ -47,6 +47,7 @@ export const assetCards: Record<string, Definition> = {
       'Predict the type of the top card of R&D',
       [...choices, { value: 'decline', label: 'Decline' }],
       p,
+      'mode',
     )
     if (i === choices.length) return
     g.log('Top card · ' + t.card.title, C)
@@ -69,7 +70,7 @@ export const assetCards: Record<string, Definition> = {
         const q =
           list.length === 1
             ? list[0]
-            : (yield* g.pick(C, 'Position ' + (i + 1) + ' from top', list, false, p))!
+            : (yield* g.pick(C, 'Position ' + (i + 1) + ' from top', list, false, p, { purpose: 'order' }))!
         list.splice(list.indexOf(q), 1)
         g.corp.deck.splice(g.corp.deck.indexOf(q), 1)
         g.corp.deck.splice(i, 0, q)
@@ -123,6 +124,7 @@ export const assetCards: Record<string, Definition> = {
         g.installed(C).filter((t) => t.rezzed && t !== p),
         true,
         p,
+        { purpose: 'derez' },
       )
       if (q) {
         p.rezzed = false
@@ -175,7 +177,7 @@ export const assetCards: Record<string, Definition> = {
 
     advanceable: true,
     ...atStart(orderAs((_g, p) => adv(p) ? undefined : 'noTargets', function* (g, p) {
-      if (adv(p) && (yield* g.yes(C, 'Remove an advancement to gain 4 and draw 1?', p))) {
+      if (adv(p) && (yield* g.yes(C, 'Remove an advancement to gain 4 and draw 1?', p, 'draw'))) {
         plus(p, 'advancement', -1)
         g.gain(C, 4)
         yield* g.draw(C, 1)
@@ -199,6 +201,7 @@ export const assetCards: Record<string, Definition> = {
       cards,
       true,
       p,
+      { purpose: 'trash' },
     )
     if (t?.zone === 'hand') {
       yield* g.trash(t)
@@ -206,7 +209,14 @@ export const assetCards: Record<string, Definition> = {
       yield* g.draw(C, 1)
     } else if (t) {
       t.faceup = true
-      const q = yield* g.pick(C, 'Place 1 advancement', [...g.installed(C), ...g.rig], false, p)
+      const q = yield* g.pick(
+        C,
+        'Place 1 advancement',
+        [...g.installed(C), ...g.rig],
+        false,
+        p,
+        { purpose: 'advance' },
+      )
       if (q) plus(q, 'advancement')
     }
   }),
@@ -227,6 +237,7 @@ export const assetCards: Record<string, Definition> = {
       [...g.installed(C), ...g.rig].filter(adv),
       true,
       p,
+      { purpose: 'removeAdvancement' },
     )
     if (t) {
       const q = yield* g.pick(
@@ -235,6 +246,7 @@ export const assetCards: Record<string, Definition> = {
         eligible(g).filter((c) => c !== t),
         false,
         p,
+        { purpose: 'advance' },
       )
       if (q) {
         plus(t, 'advancement', -1)
@@ -242,7 +254,7 @@ export const assetCards: Record<string, Definition> = {
       }
     }
     if (bare(g, p)) {
-      const q = yield* g.pick(C, 'Place 1 advancement?', eligible(g), true, p)
+      const q = yield* g.pick(C, 'Place 1 advancement?', eligible(g), true, p, { purpose: 'advance' })
       if (q) plus(q, 'advancement')
     }
   }),

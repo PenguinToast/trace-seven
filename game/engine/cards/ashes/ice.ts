@@ -1,6 +1,7 @@
+import { conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
-import { link } from '../shared/events.ts'
+import { amounts, link } from '../shared/events.ts'
 import {
   adv,
   bounce,
@@ -47,13 +48,13 @@ const reveal: Effect = function* (g, p) {
   if (q) yield* g.trash(q)
 }
 
-const chosenDamage: Effect = function* (g, p) {
+const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
   const hit = yield* g.damage(1, 'net', p)
   if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
-}
+})
 
 const trace = (base: number, fx: Effect): Effect =>
-  function* (g, p) {
+  risk(conditional(fx, 'conditional'), function* (g, p) {
     g.flags.trace = base
     yield* g.emit('beforeTrace', p)
     const range = (n: number) => Array.from({ length: n + 1 }, (_, i) => String(i))
@@ -75,13 +76,14 @@ const trace = (base: number, fx: Effect): Effect =>
     const success = runner + link(g) < value
     g.log('Trace ' + (success ? 'successful' : 'unsuccessful'))
     if (success) yield* fx(g, p)
-  }
+  })
 
-const winchesterSubs = (g: Game, p: Piece) => [
+const winchester = [
   { label: 'Trace 4. If successful, trash 1 program.', effect: trace(4, trash('program')) },
   { label: 'Trace 3. If successful, trash 1 hardware.', effect: trace(3, trash('hardware')) },
-  ...(p.server === 'hq' ? [{ native: false, label: 'Trace 3. If successful, end the run.', effect: trace(3, end) }] : []),
+  { native: false, label: 'Trace 3. If successful, end the run.', effect: trace(3, end) },
 ]
+const winchesterPrinted = winchester.slice(0, 2)
 
 export const iceCards: Record<string, Definition> = {
   hagen: { strength: (g) => -eligible(g, 'icebreaker').length, subs: [trashNonSpecialist, end] },
@@ -106,16 +108,16 @@ export const iceCards: Record<string, Definition> = {
 
     on: { passIce: oncePass(gain(1)) },
     subs: [
-      function* (g) {
+      risk({ credit: true }, function* (g) {
         g.gain('corp', 2)
         g.gain('runner', 1)
-      },
+      }),
     ],
   },
   loot_box: {
     subs: [
       payEnd(2),
-      function* (g, p) {
+      risk({ selfTrash: true }, function* (g, p) {
         const cards = g.runner.deck.slice(0, 3)
         if (cards.length) {
           g.revealCards('corp', cards)
@@ -126,7 +128,7 @@ export const iceCards: Record<string, Definition> = {
         }
         g.shuffle('runner')
         yield* g.trash(p)
-      },
+      }),
     ],
   },
   afshar: { maxPrintedBreak: (g, p) => (p.server === 'hq' ? 1 : Infinity), subs: [loss(2), end] },
@@ -143,12 +145,12 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       trash(),
-      trace(6, function* (g) {
+      trace(6, risk({ noSteal: true }, function* (g) {
         if (g.run) {
           g.run.flags.noSteal = 1
           g.run.flags.noTrash = 1
         }
-      }),
+      })),
     ],
   },
   rime: {
@@ -159,7 +161,14 @@ export const iceCards: Record<string, Definition> = {
   drafter: {
     subs: [
       function* (g, p) {
-        const q = yield* g.pick('corp', 'Return an Archives card to HQ', g.corp.discard, true, p)
+        const q = yield* g.pick(
+          'corp',
+          'Return an Archives card to HQ',
+          g.corp.discard,
+          true,
+          p,
+          { purpose: 'recover' },
+        )
         if (q) g.move(q, 'hand')
       },
       installFrom(true, true),
@@ -182,8 +191,9 @@ export const iceCards: Record<string, Definition> = {
         g.choose(
           s,
           'Psi game · secretly bid credits',
-          Array.from({ length: 1 + Math.min(2, g.money(s)) }, (_, i) => String(i)),
+          amounts(Math.min(2, g.money(s))),
           p,
+          'psiBid',
         )
       // Neither pool, log nor projection changes until both bids are locked.
       const corp = yield* choice('corp')
@@ -226,7 +236,7 @@ export const iceCards: Record<string, Definition> = {
     strength: (g, p) => (adv(p) >= 3 ? 3 : 0),
     maxPrintedBreak: (g, p) => (adv(p) >= 3 ? 1 : Infinity),
     subs: [
-      function* (g, p) {
+      risk({ credit: true }, function* (g, p) {
         g.gain('corp', 1)
         const q = yield* g.pick(
           'corp',
@@ -234,9 +244,10 @@ export const iceCards: Record<string, Definition> = {
           [...g.installed('corp'), ...g.installed('runner')],
           false,
           p,
+          { purpose: 'advance' },
         )
         if (q) counter(q, 'advancement', 1)
-      },
+      }),
       end,
     ],
   },
@@ -244,19 +255,30 @@ export const iceCards: Record<string, Definition> = {
     advanceable: true,
     strength: (g, p) => adv(p),
     subs: [
-      function* (g, p) {
+      risk({ tag: true }, function* (g, p) {
         yield* g.tag(adv(p) >= 3 ? 2 : 1)
-      },
-      function* (g, p) {
+      }),
+      risk({ trash: true }, function* (g, p) {
         const types = adv(p) >= 3 ? ['program', 'resource'] : ['program']
         const targets: Piece[] = []
         for (const type of types) {
-          const q = yield* g.pick('corp', 'Trash an installed ' + type, eligible(g, type), false, p)
+          const q = yield* g.pick(
+            'corp',
+            'Trash an installed ' + type,
+            eligible(g, type),
+            false,
+            p,
+            { purpose: 'trash' },
+          )
           if (q) targets.push(q)
         }
         yield* g.trashMany(targets, 'corp')
-      },
+      }),
     ],
   },
-  winchester: { subs: winchesterSubs, printedSubs: (g, p) => winchesterSubs(g, p).slice(0, 2) },
+  winchester: {
+    previewSubs: winchester.map(s => s.effect),
+    subs: (g, p) => p.server === 'hq' ? winchester : winchesterPrinted,
+    printedSubs: () => winchesterPrinted,
+  },
 }

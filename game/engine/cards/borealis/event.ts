@@ -124,7 +124,7 @@ export const eventCards: Record<string, Definition> = {
     play: freeRun,
     on: {
       success: orderAs(g => g.runner.discard.length ? undefined : 'noTargets', function* (g) {
-        const q = yield* g.pick(R, 'Return a card to the grip', g.runner.discard)
+        const q = yield* g.pick(R, 'Return a card to the grip', g.runner.discard, false, undefined, { purpose: 'recover' })
         if (q) g.move(q, 'hand')
       }),
     },

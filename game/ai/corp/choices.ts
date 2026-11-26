@@ -1,3 +1,4 @@
+import { corpTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -5,8 +6,6 @@ import { iceThreat, protection, trap } from './defense.ts'
 import { corpInstall, defaultServer } from './install.ts'
 import { acceleration, canFlatlineWithMindscaping } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
-
-type Choice = { prompt: string; label: string; source?: string; face?: Face }
 
 const damage = 'Take the damage line when it can exhaust the Runner’s grip.'
 const funds = 'Preserve the credits that let you score or defend the next run.'
@@ -16,22 +15,16 @@ const protect = 'Keep agendas out of exposed servers and Archives.'
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
-  const choice = {
-    prompt: (x.v.prompt ?? '').toLowerCase(),
-    label: a.label.toLowerCase(),
-    source: x.v.focus?.id,
-    face: f,
-  }
-  if (x.hard && choice.source === 'retribution' && f?.id && spec(f).side === 'runner')
+  if (x.hard && x.v.focus?.id === 'retribution' && f?.id && spec(f).side === 'runner')
     return retributionTarget(x, f)
   if (a.kind === 'discard' && f?.id && x.m.corpStyle?.fast)
     return plan(20 - keep(x, f), 'Keep scoring tools and agendas.')
   return (
-    boardChoice(x, a, choice) ??
-    handChoice(x, choice) ??
-    effectMode(x, choice) ??
-    paymentOrBid(x, choice) ??
-    trashOrDecline(x, a, choice)
+    boardChoice(x, a, f) ??
+    handChoice(x, a, f) ??
+    effectMode(x, a) ??
+    paymentOrBid(x, a) ??
+    trashOrDecline(x, a, f)
   )
 }
 
@@ -41,7 +34,7 @@ function keep(x: Context, t: Face) {
   if (id === 'flood_the_market') return 10
   if (spec(t).unique && has(x.roots, id)) return 0
   if (['end_of_the_line', 'oppo_research', 'nanomanagement', 'the_holo_man'].includes(id)) return 8
-  if (/gain \d+\[credit\]/i.test(spec(t).text)) return 6
+  if (spec(t).subtypes.includes('transaction') || corpTraits.income.has(id)) return 6
   if (id === 'spin_doctor') return 7
   return spec(t).type === 'ice' ? 4 : 2
 }
@@ -63,14 +56,16 @@ function retributionTarget(x: Context, f: Face): Plan {
   return plan(value, 'Close a route through your ice or deny repeated extra accesses.')
 }
 
-function boardChoice(x: Context, a: Action, { prompt, label, source, face: f }: Choice) {
-  const { v, m } = x
-  if (f?.id && /play (an?|1) operation/i.test(prompt)) {
+function boardChoice(x: Context, a: Action, f?: Face) {
+  const { v } = x
+  const source = v.focus?.id
+  if (f?.id && spec(f).type === 'operation' && (a.pickPurpose === 'playOperation' || a.pickPurpose === 'install')) {
     if (f.id === 'flood_the_market') return x.roots.some(isAgenda) ? plan(20, acceleration) : skip
     return plan(keep(x, f), 'Use the free operation while it is available.')
   }
-  const s = x.server(a.server ?? a.label) ?? (label === 'new remote' ? defaultServer : undefined)
-  if (s && (/where should .*installed/.test(prompt) || prompt === 'choose a server') && v.focus?.id) {
+  if (a.pickPurpose === 'install' && a.server && v.focus?.id) {
+    const s = a.server === 'new' ? defaultServer : x.server(a.server)
+    if (!s) return
     const pick = corpInstall(x, s, v.focus)
     // If the effect forced an otherwise undesirable agenda install, pick
     // the safest offered destination. Don't overwrite another agenda.
@@ -81,23 +76,23 @@ function boardChoice(x: Context, a: Action, { prompt, label, source, face: f }: 
       )
     return pick
   }
-  if (s && prompt.startsWith('move ')) {
+  if (a.pickPurpose === 'moveUpgrade' && typeof a.mode === 'string') {
+    const s = x.server(a.mode)
+    if (!s) return
     if (source === 'the_holo_man' && (s.root.some(isAgenda) || (remote(s) && s.ice.length && !s.root.length)))
       return plan(10, 'Move the upgrade to your scoring server.')
     return skip
   }
   if (
     f?.id &&
-    /install/.test(prompt) &&
-    !/trash|uninstall/.test(prompt) &&
+    a.pickPurpose === 'install' &&
     spec(f).side === 'corp' &&
     !x.roots.includes(f) &&
     ['ice', 'asset', 'agenda', 'upgrade'].includes(spec(f).type)
   ) {
-    if (/other remote/.test(prompt)) {
+    if (source === 'a_teia_ip_recovery' && a.fixedServer) {
       if (isAgenda(f)) return skip
-      const recent = m.install === 'new' ? v.servers.at(-1)?.id : m.install
-      const other = v.servers.find((t) => remote(t) && t.id !== recent) ?? defaultServer
+      const other = x.server(a.fixedServer) ?? defaultServer
       if (spec(f).type === 'ice')
         return plan(7 + iceThreat(x, f, other) * 0.2, 'Use this free install to protect a second remote.')
       if (spec(f).type === 'asset' && other.root.some((t) => spec(t).type !== 'upgrade')) return skip
@@ -105,6 +100,16 @@ function boardChoice(x: Context, a: Action, { prompt, label, source, face: f }: 
       return skip
     }
     if (isAgenda(f) && source === 'warm_reception') return skip
+    if (a.fixedServer) {
+      const s = x.server(a.fixedServer) ?? defaultServer
+      // An inward install can stop the current run. Ordinary placement
+      // would penalize this server for already having a layer of ice.
+      if (a.serverInstall?.inwardFrom) {
+        const canRez = (spec(f).cost ?? 0) <= v.corp.credits
+        return plan(2 + (canRez ? 10 : 0) + iceThreat(x, f, s), 'Put another defense in the path of this run.')
+      }
+      return corpInstall(x, s, f)
+    }
     const locations = [...v.servers, defaultServer].filter(
       (t) => remote(t) || !['asset', 'agenda'].includes(spec(f).type),
     )
@@ -113,7 +118,9 @@ function boardChoice(x: Context, a: Action, { prompt, label, source, face: f }: 
       return play.score > best.score ? play : best
     }, skip)
   }
-  if (f?.id && (/(place|move).*advance|move counters/.test(prompt) || source === 'seamless_launch')) {
+  if (f?.id && a.pickPurpose === 'removeAdvancement')
+    return isAgenda(f) ? skip : plan(2, 'Move a spare counter without delaying an agenda.')
+  if (f?.id && a.pickPurpose === 'advance') {
     return isAgenda(f) && left(f) > 0
       ? plan(22, 'Complete your scoring requirement first.')
       : plan(
@@ -123,10 +130,11 @@ function boardChoice(x: Context, a: Action, { prompt, label, source, face: f }: 
   }
 }
 
-function handChoice(x: Context, { prompt, label, source, face: f }: Choice) {
+function handChoice(x: Context, a: Action, f?: Face) {
+  const source = x.v.focus?.id
   const { v } = x
   const c = v.corp
-  if (source === 'federal_fundraising' && /^position/.test(prompt) && f?.id) {
+  if (source === 'federal_fundraising' && a.pickPurpose === 'order' && f?.id) {
     const weight =
       f.id === 'the_holo_man' && !has(x.roots, f.id)
         ? 28
@@ -139,8 +147,8 @@ function handChoice(x: Context, { prompt, label, source, face: f }: Choice) {
         : keep(x, f)
     return plan(weight, 'Order the top of R&D for a fast score.')
   }
-  if (source === 'warm_reception' && /derez/.test(prompt) && f) return skip
-  if (source === 'balanced_coverage' && /predict/.test(prompt)) {
+  if (source === 'warm_reception' && a.pickPurpose === 'derez' && f) return skip
+  if (source === 'balanced_coverage' && a.pickPurpose === 'mode') {
     const known = [
       ...x.roots,
       ...v.servers.flatMap((t) => t.ice),
@@ -150,73 +158,83 @@ function handChoice(x: Context, { prompt, label, source, face: f }: Choice) {
       ...v.runner.scored,
     ]
     const count = Object.entries(v.decklist ?? {}).reduce(
-      (total, [id, n]) => total + (cards[id]?.type === label ? n : 0),
+      (total, [id, n]) => total + (cards[id]?.type === a.mode ? n : 0),
       0,
     )
     return plan(
-      count - known.filter((t) => spec(t)?.type === label).length,
+      count - known.filter((t) => spec(t)?.type === a.mode).length,
       'Predict the most common type still in R&D.',
     )
   }
-  if (source === 'moon_pool' && f && /hq|shuffle/.test(prompt))
+  if (source === 'moon_pool' && f && (a.pickPurpose === 'trash' || a.pickPurpose === 'recycle'))
     return plan(isAgenda(f) ? 16 : -2, 'Recycling agendas gives immediate advancement counters.')
-  if (f?.id && prompt === 'shuffle a card into r&d' && c.hand.includes(f)) return skip
-  if (f?.id && prompt.includes('archives to hq')) {
+  if (f?.id && a.pickPurpose === 'recover') {
     const priority = f.id === 'flood_the_market' && !has(c.hand, 'flood_the_market') ? 27 : keep(x, f)
     return plan(priority, 'Retrieve the card most useful for your next score.')
   }
-  if (/shuffle.*archives|shuffle.*hq/.test(prompt) && f?.id) {
+  if (a.pickPurpose === 'recycle' && f?.id) {
+    if (source === 'sleipnir' && c.hand.includes(f)) return skip
     if (isAgenda(f)) return plan(20, protect)
-    if (/archives/.test(prompt)) return plan(keep(x, f), funds)
+    if (c.discard.includes(f)) return plan(keep(x, f), funds)
     return plan(12 - keep(x, f), funds)
   }
-  if (source === 'cohort_guidance_program' && /trash from hq/.test(prompt) && f?.id) {
+  if (source === 'cohort_guidance_program' && a.pickPurpose === 'trash' && f?.id) {
     if (c.discard.includes(f))
       return plan(x.roots.some(isAgenda) ? 22 : 0, 'Use a card in Archives for a free advancement.')
     return plan(isAgenda(f) ? -1 : 16 - keep(x, f), funds)
   }
-  if (f?.id && /trash 1 and add|put on top of r&d/.test(prompt)) return plan(19 - keep(x, f), protect)
+  if (f?.id && a.pickPurpose === 'returnToDeck') return plan(19 - keep(x, f), protect)
 }
 
-function effectMode(x: Context, { source, label }: Choice) {
+function effectMode(x: Context, a: Action) {
   const { v } = x
   const c = v.corp
-  if (source === 'mindscaping' && /net damage|gain 4/.test(label))
-    return plan(canFlatlineWithMindscaping(x, true) === label.includes('damage') ? 12 : 0, damage)
-  if (/end (this|the) run/.test(label) && v.run && v.focus?.id !== 'bran_1_0')
+  const { mode } = a
+  const source = v.focus?.id
+  if (v.run && a.subEffect?.end)
     return plan(14, 'Stop the Runner before access.')
+  if (a.pickPurpose !== 'mode') return
+  if (source === 'mindscaping')
+    return plan(canFlatlineWithMindscaping(x, true) === (mode === 'deal-net-damage-per-tag-up-to-3') ? 12 : 0, damage)
   if (source === 'fully_operational' || source === 'red_level_clearance' || source === 'nbn_reality_plus') {
-    if (/gain .*click/.test(label)) return plan(13, 'Recover the click first.')
+    if (mode === 'gain-1-click') return plan(13, 'Recover the click first.')
     const draw = c.deck >= 5 && c.hand.length <= c.handSize - 2 && c.credits >= 6
-    return plan((draw ? /draw/ : /credit/).test(label) ? 10 : 1, funds)
+    const best = draw ? mode === 'draw' || mode === 'draw-2-cards' : mode === 'gain' || mode === 'gain-2-credits'
+    return plan(best ? 10 : 1, funds)
   }
   if (source === 'predictive_planogram') {
     // Leave enough cards for compulsory draws after taking three.
     if (x.hard && c.deck < 5)
-      return plan(label.startsWith('gain') ? 8 : 0, 'Take credits to keep R&D from running out.')
-    if (label.startsWith('both')) return plan(12, 'Take both benefits while the Runner is tagged.')
+      return plan(mode === 'gain' ? 8 : 0, 'Take credits to keep R&D from running out.')
+    if (mode === 'draw-gain' || mode === 'gain-draw')
+      return plan(12, 'Take both benefits while the Runner is tagged.')
     const draw = x.hard && c.credits >= 7 && c.hand.length <= c.handSize - 2
     return plan(
-      label.startsWith('draw') === draw ? 8 : 1,
+      (mode === 'draw') === draw ? 8 : 1,
       draw ? 'Refill HQ to find defenses and make agendas harder to steal.' : funds,
     )
   }
-  if (source === 'bigger_picture') return plan(/remove/.test(label) && v.runner.credits >= 4 ? 9 : 3, funds)
+  if (source === 'bigger_picture') return plan(mode === 'take' && v.runner.credits >= 4 ? 9 : 3, funds)
 }
 
-function paymentOrBid(x: Context, { label, source, prompt }: Choice) {
-  if (!/^\d+$/.test(label)) return
-  const numeric = Number(label)
+function paymentOrBid(x: Context, a: Action) {
+  const numeric = a.mode
+  if (typeof numeric !== 'number') return
   const { v } = x
+  const source = v.focus?.id
   const c = v.corp
-  if (/remove how many tags/.test(prompt)) return plan(Math.min(numeric, Math.ceil(v.runner.credits / 5)), funds)
-  if (/pay x credits and remove x tags/.test(prompt))
+  if (a.pickPurpose === 'removeTags') {
+    // Bigger Picture takes up to five credits per tag. Preserve surplus tags.
+    const needed = Math.ceil(v.runner.credits / 5)
+    return plan(-Math.abs(needed - numeric), funds)
+  }
+  if (a.pickPurpose === 'recoverAgenda')
     return plan(
       v.runner.scored.some((t) => spec(t)?.points === numeric) ? numeric + 3 : -1,
       'Recover a stolen agenda.',
     )
   if (source === 'phat_gioan_baotixita' || source === 'reduced_service') return plan(numeric + 2, damage)
-  if (/psi bid/.test(prompt)) {
+  if (a.pickPurpose === 'psiBid') {
     const n = x.v.actions.length
     // Vary the bid using observations, never the opposing secret choice.
     return plan(
@@ -226,7 +244,8 @@ function paymentOrBid(x: Context, { label, source, prompt }: Choice) {
   }
 }
 
-function trashOrDecline(x: Context, a: Action, { prompt, source, face: f }: Choice) {
+function trashOrDecline(x: Context, a: Action, f?: Face) {
+  const source = x.v.focus?.id
   const { v } = x
   const c = v.corp
   if (source === 'anoetic_void' && a.answer) {
@@ -253,23 +272,22 @@ function trashOrDecline(x: Context, a: Action, { prompt, source, face: f }: Choi
       return skip
     return plan(1, protect)
   }
-  if (x.hard && source === 'longevity_serum' && prompt.includes('trash') && f?.id) {
+  if (x.hard && source === 'longevity_serum' && a.pickPurpose === 'trash' && f?.id) {
     // Only three cards can return from Archives. Keep a scoring target,
     // bury surplus agendas and leave the defenses in hand.
     if (isAgenda(f) && c.hand.filter(isAgenda).length > 1 && c.discard.filter(isAgenda).length < 3)
       return plan(6 - (spec(f).points ?? 0), protect)
     return skip
   }
-  if (prompt.includes('forfeit') && a.answer) return skip
+  if (a.pickPurpose === 'forfeit' && a.answer) return skip
   if (
     f?.id &&
     spec(f).side === 'corp' &&
-    /trash/.test(prompt) &&
-    !/trash an existing/.test(prompt) &&
+    (a.pickPurpose === 'trash' || a.pickPurpose === 'replace') &&
     !['hansei_review', 'moon_pool'].includes(source ?? '')
   )
     return plan(16 - keep(x, f), protect)
-  if (c.deck <= 2 && a.answer && (source === 'superconducting_hub' || /draw|top 3/.test(prompt))) return skip
+  if (c.deck <= 2 && a.answer && a.pickPurpose === 'draw') return skip
   if (
     source === 'clearinghouse' &&
     a.answer &&

@@ -1,3 +1,4 @@
+import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import {
   adv,
@@ -51,14 +52,14 @@ const trashForEnd = trashHandFor('Trash a card from HQ to end the run', end)
 const attini = payOr(2, 'Suffer 1 net damage', net(1))
 
 const sorocaban = (type: string): Effect =>
-  function* (g, p) {
+  risk({ trash: true }, function* (g, p) {
     if (g.run?.boosts['spent:' + p.uid]) return
-    const q = yield* g.pick('corp', `Trash one installed ${type}`, eligible(g, type), false, p)
+    const q = yield* g.pick('corp', `Trash one installed ${type}`, eligible(g, type), false, p, { purpose: 'trash' })
     if (q) {
       if (g.run) g.run.boosts['spent:' + p.uid] = 1
       yield* g.trash(q)
     }
-  }
+  })
 
 const iceTypes = ['barrier', 'sentry', 'code gate']
 
@@ -157,7 +158,7 @@ export const iceCards: Record<string, Definition> = {
   },
   tree_line: {
     ...expend(function* (g, p) {
-      const q = yield* g.pick('corp', 'Place 3 advancements on ice', defenses(g), false, p)
+      const q = yield* g.pick('corp', 'Place 3 advancements on ice', defenses(g), false, p, { purpose: 'advance' })
       if (q) counter(q, 'advancement', 3)
     }),
     advanceable: true,
@@ -211,10 +212,11 @@ export const iceCards: Record<string, Definition> = {
           p.card.title,
           [
             { value: 'trash', label: 'Let the Corp trash a card' },
-            { value: 'tags', label: 'Take 2 tags' },
-            { value: 'net', label: 'Suffer 3 net damage' },
+            { value: 'tags', label: 'Take 2 tags', subEffect: { tag: true } },
+            { value: 'net', label: 'Suffer 3 net damage', subEffect: { damage: 3 } },
           ],
           p,
+          'mode',
         )
         if (n === 0) yield* trash()(g, p)
         else if (n === 1) yield* g.tag(2, true, p)
@@ -262,9 +264,9 @@ export const iceCards: Record<string, Definition> = {
   capacitor: {
     strength: (g) => (g.runner.tags ? 2 : 0),
     subs: [
-      function* (g) {
+      risk({ credit: true }, function* (g) {
         g.gain('corp', g.runner.tags)
-      },
+      }),
       end,
     ],
   },
@@ -279,10 +281,11 @@ export const iceCards: Record<string, Definition> = {
         p.card.title,
         [
           { value: 'credits', label: 'Lose 3 credits' },
-          { value: 'net', label: 'Suffer 2 net damage' },
-          { value: 'tag', label: 'Take 1 tag' },
+          { value: 'net', label: 'Suffer 2 net damage', subEffect: { damage: 2 } },
+          { value: 'tag', label: 'Take 1 tag', subEffect: { tag: true } },
         ],
         p,
+        'mode',
       )
       if (n === 0) yield* loss(3)(g, p)
       else if (n === 1) yield* g.damage(2, 'net', p, true)
@@ -301,6 +304,7 @@ export const iceCards: Record<string, Definition> = {
           [...g.corp.hand, ...g.corp.discard].filter((t) => is(t, 'agenda')),
           true,
           p,
+          { purpose: 'recycle' },
         )
         if (!q) break
         g.revealCards('corp', [q])

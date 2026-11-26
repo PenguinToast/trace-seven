@@ -1,3 +1,4 @@
+import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
 import { duringRun, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { agendaGainOrder } from './extras.ts'
@@ -6,15 +7,15 @@ const gainOrder = (g: Game, p: Piece) =>
   p.card.type === 'agenda' || p.card.type === 'operation' ? agendaGainOrder(g) : 'fixed'
 
 export const gain = (n: number): Effect =>
-  orderAs(gainOrder, function* (g, p) {
+  orderAs(gainOrder, risk({ credit: true }, function* (g, p) {
     g.log(p.card.title + ' · gain ' + n + ' credits')
     if (p.owner === 'corp') yield* g.gainFrom(p, n)
     else g.gain(p.owner, n)
-  })
+  }))
 
-export const tag: Effect = function* (g) {
+export const tag: Effect = risk({ tag: true }, function* (g) {
   yield* g.tag(1)
-}
+})
 
 export const ice = (g: Game) => g.servers.flatMap((s) => s.ice)
 
@@ -64,13 +65,14 @@ export const trashPair: Effect = function* (g, p) {
   const side = p.owner,
     label = side === 'corp' ? 'Trash from HQ' : 'Trash from grip'
   const hand = g[side].hand
-  const first = (yield* g.pick(side, label, hand, false, p))!
+  const first = (yield* g.pick(side, label, hand, false, p, { purpose: 'trash' }))!
   const second = (yield* g.pick(
     side,
     label,
     hand.filter((t) => t !== first),
     false,
     p,
+    { purpose: 'trash' },
   ))!
   yield* g.trashMany([first, second], side)
 }
@@ -83,6 +85,7 @@ export const runEvent = (ids?: string[], bonus = 0): Effect =>
       'Choose a server to run',
       sites.map((s) => ({ value: s.id, label: s.label })),
       p,
+      'run',
     )
     if (bonus) g.store(p, bonus)
     const flags = Object.fromEntries(sites.map((s) => ['eligible:' + s.id, 1]))
@@ -92,16 +95,17 @@ export const runEvent = (ids?: string[], bonus = 0): Effect =>
 export const opMoney = (n: number): Definition => ({ play: gain(n) })
 
 export const trashRunner = (types: string[], optional = false): Effect =>
-  orderAs(g => g.rig.some(q => !q.faceup || types.includes(q.card.type)) ? undefined : 'noTargets', function* (g, p) {
+  orderAs(g => g.rig.some(q => !q.faceup || types.includes(q.card.type)) ? undefined : 'noTargets', risk({ trash: true }, function* (g, p) {
     const t = yield* g.pick(
       'corp',
       'Trash an installed Runner card',
       g.rig.filter((q) => types.includes(q.card.type)),
       optional,
       p,
+      { purpose: 'trash' },
     )
     if (t) yield* g.trash(t)
-  })
+  }))
 
 export const toDeck = (zone: 'hand' | 'discard', max: number, optional = true): Effect =>
   function* (g, p) {
@@ -112,6 +116,7 @@ export const toDeck = (zone: 'hand' | 'discard', max: number, optional = true): 
         g.corp[zone],
         optional,
         p,
+        { purpose: 'recycle' },
       )
       if (!t) break
       g.move(t, 'deck')
@@ -121,19 +126,20 @@ export const toDeck = (zone: 'hand' | 'discard', max: number, optional = true): 
   }
 
 export const tagUnless = (cost: number): Effect =>
-  function* (g, p) {
+  risk({ tag: true }, function* (g, p) {
     if (
       g.money('runner') >= cost &&
       (yield* g.choose(
         'runner',
         'Avoid 1 tag?',
         [
-          { value: 'take-tag', label: 'Take 1 tag' },
-          { value: 'pay', label: 'Pay ' + cost + ' credits' },
+          { value: 'take-tag', label: 'Take 1 tag', subEffect: { tag: true } },
+          { value: 'pay', label: 'Pay ' + cost + ' credits', creditCost: cost },
         ],
         p,
+        'mode',
       ))
     )
       yield* g.fund('runner', cost)
     else yield* g.tag(1)
-  }
+  })

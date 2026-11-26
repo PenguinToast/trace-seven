@@ -97,8 +97,8 @@ function sample(v: View): Action {
   if (random() < 0.2) return one(actions)
   const choices = actions.filter((a) => a.kind === 'choice' || a.kind === 'select')
   if (choices.length) {
-    const decline = choices.find((a) => a.label === 'Decline')
-    if (decline && v.prompt?.includes('Trash an existing')) return decline
+    const keep = choices.find(a => a.pickPurpose === 'replace' && a.mode === 'decline')
+    if (keep) return keep
     return one(choices)
   }
   const weight: Record<string, number> = {

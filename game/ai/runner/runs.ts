@@ -19,7 +19,7 @@ function targetValue(x: Context, s: Server, via: string) {
   const { runner: r, corp: c } = v
   const mission = v.mission && missionRun(x, s, via)
   const event = cards[via]?.subtypes.includes('run')
-  const grip = r.hand.length - (event && !v.prompt ? 1 : 0)
+  const grip = r.hand.length - (event && v.phase === 'action' ? 1 : 0)
   const count = m.runs?.[s.id] ?? 0
   const repeat = count > 0 && (easy || m.reached?.[s.id])
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
@@ -111,10 +111,10 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   let { reward, risk } = target
   const funding = runFunding(v, s, via)
   const entry =
-    event && !v.prompt ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
+    event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
   const budget = r.credits + funding - entry
   let cost = 0,
-    clicks = r.clicks - (v.prompt ? 0 : 1),
+    clicks = r.clicks - (v.phase === 'action' ? 1 : 0),
     damage = 0
   for (let i = s.ice.length - 1; i >= 0; i--) {
     const ice = s.ice[i]

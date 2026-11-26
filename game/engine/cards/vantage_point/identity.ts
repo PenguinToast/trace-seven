@@ -53,7 +53,7 @@ export const identityCards: Record<string, Definition> = {
         const top = g.corp.deck[0]
         if (yield* g.yes(C, 'Trash ' + top.card.title + ' from R&D?', top)) {
           yield* g.trash(top)
-          const t = yield* g.pick(C, 'Return a card to HQ', g.corp.discard, false, p)
+          const t = yield* g.pick(C, 'Return a card to HQ', g.corp.discard, false, p, { purpose: 'recover' })
           if (t) g.move(t, 'hand')
         }
       },

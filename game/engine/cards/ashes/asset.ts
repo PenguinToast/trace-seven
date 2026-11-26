@@ -28,7 +28,7 @@ export const assetCards: Record<string, Definition> = {
       once,
     ),
     trash: runnerTrash(function* (g, p) {
-      if (yield* g.yes(C, 'Draw 2 cards?', p)) yield* g.draw(C, 2)
+      if (yield* g.yes(C, 'Draw 2 cards?', p, 'draw')) yield* g.draw(C, 2)
     }),
   },
   nanoetching_matrix: {
@@ -161,7 +161,7 @@ export const assetCards: Record<string, Definition> = {
       if (mode.value === 'draw') yield* g.draw(C, 1)
       if (mode.value === 'gain') g.gain(C, 1)
       if (mode.value === 'advance') {
-        const q = yield* g.pick(C, 'Place an advancement on ice', ice(g), false, p)
+        const q = yield* g.pick(C, 'Place an advancement on ice', ice(g), false, p, { purpose: 'advance' })
         if (q) plus(q, 'advancement')
       }
       if (mode.value === 'return') g.move(p, 'hand')

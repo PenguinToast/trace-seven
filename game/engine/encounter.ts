@@ -56,7 +56,7 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
         const subIndex = r.subs.indexOf(s)
         return { kind: 'choice', label: '↳ ' + s.label, subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
       })
-      if (count) options.push({ kind: 'choice', label: 'Done', [choiceValue]: 'done' })
+      if (count) options.push({ kind: 'choice', label: 'Done', mode: 'done', [choiceValue]: 'done' })
       i = yield { side: 'runner', phase: 'choice', prompt: 'Break a subroutine · ' + title(ice), focus: p, options }
       if (i === remaining.length) break
     }

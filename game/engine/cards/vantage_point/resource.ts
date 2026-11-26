@@ -1,3 +1,4 @@
+import { risk } from '../../encounterData.ts'
 import type { Definition, Game, Piece, Subroutine } from '../../api.ts'
 import { C, R, own } from '../shared/resources.ts'
 
@@ -30,10 +31,10 @@ export const resourceCards: Record<string, Definition> = {
           label: 'Do 1 net damage. The Runner draws 1 card.',
           native: false,
           origin: 'before',
-          effect: function* (g, p) {
+          effect: risk({ damage: 1 }, function* (g, p) {
             yield* g.damage(1, 'net', p)
             yield* g.draw(R, 1)
-          },
+          }),
         }
         const list = (g.run!.beforeSubs ??= [])
         list.unshift(sub)

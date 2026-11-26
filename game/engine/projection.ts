@@ -61,8 +61,8 @@ export function boardView(g: Board, viewer: Side | 'omni') {
       if (p.card.type === 'ice' && p.zone === 'installed') {
         if (r?.ice === p) f.iceTypes = ['barrier', 'code gate', 'sentry'].filter((type) => g.subtype(p, type))
         if (r?.ice === p && (r.subs.length || r.phase === 'encounter-ice'))
-          f.subs = r.subs.map(({ label, broken, fired }) => ({ label, broken, fired }))
-        else f.subs = g.subs(p).map((s) => ({ label: s.label, broken: false, fired: false }))
+          f.subs = r.subs.map(({ label, broken, fired, effect }) => ({ label, broken, fired, subEffect: effect.subEffect }))
+        else f.subs = g.subs(p).map(({ label, effect }) => ({ label, broken: false, fired: false, subEffect: effect.subEffect }))
       }
     }
     return f

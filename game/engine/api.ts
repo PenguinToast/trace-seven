@@ -1,5 +1,5 @@
 import type { Card } from '../catalog.ts'
-import type { Side, Action, DamageType, PlayEvent, View } from '../types.ts'
+import type { Side, Action, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 export type Piece = {
   uid: string
@@ -75,7 +75,10 @@ export const sourcePiece = Symbol('sourcePiece')
 export const choiceValue = Symbol('choiceValue')
 // Plain strings are domain values such as card types or ice subtypes.
 // Human-readable menu text travels separately from the stable rule value.
-export type RuleChoice = string | { value: string | number; label: string }
+export type RuleChoice = string | ({
+  value: string | number
+  label: string
+} & Pick<Action, 'mode' | 'creditCost' | 'clickCost' | 'subEffect'>)
 export type Option = Omit<Action, 'key'> & {
   exec?: () => Flow
   breakSelected?: (subs: number[]) => Flow
@@ -119,7 +122,7 @@ export function* choosePrints(
     const { id, title } = 'uid' in print ? print.card : print
     return { kind: 'choice', label: title, id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
   })
-  if (alternative) options.push({ kind: 'choice', label: alternative, [choiceValue]: 'decline' })
+  if (alternative) options.push({ kind: 'choice', label: alternative, mode: 'decline', [choiceValue]: 'decline' })
   return yield { side, phase: 'choice', prompt, focus, options }
 }
 // Hints affect ordering only. The matched effect always resolves normally.
@@ -129,11 +132,13 @@ export type OrderHint = OrderClass | ((g: Game, p: Piece, target?: Piece) => Ord
 export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
   order?: OrderHint
+  subEffect?: SubEffect
 }
 export function orderAs(order: OrderHint, effect: Effect): Effect {
   // Another card may reuse the same effect under different conditions.
   const annotated: Effect = (g, p, target) => effect(g, p, target)
   annotated.order = order
+  if (effect.subEffect) annotated.subEffect = effect.subEffect
   return annotated
 }
 export type Value = (g: Game, p: Piece, target?: Piece) => number
@@ -169,6 +174,8 @@ export type Definition = {
   noHost?: boolean
   iceSlot?: string
   printedSubs?: Definition['subs']
+  // Representative subroutines after rez for ice with a variable list.
+  previewSubs?: Effect[]
   discardTriggers?: string[]
   location?: (server: string) => boolean
   hostDiscount?: (g: Game, p: Piece, target: Piece) => number
@@ -260,7 +267,7 @@ export interface Game {
   activeCards(side?: Side): Piece[]
   strength(p: Piece): number
   boost(p: Piece, n: number): void
-  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece): Flow<number>
+  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose']): Flow<number>
   pick(
     side: Side,
     msg: string,
@@ -276,7 +283,7 @@ export interface Game {
     discount?: number,
     split?: boolean,
   ): Flow<string>
-  yes(side: Side, msg: string, focus?: Piece): Flow<boolean>
+  yes(side: Side, msg: string, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean>
   revealCards(side: Side, pieces: Piece[]): void
   log(text: string, audience?: Side): void
   report(event: PlayEvent, text: string, audience?: Side): void

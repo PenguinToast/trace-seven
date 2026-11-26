@@ -54,11 +54,12 @@ export const operationCards: Record<string, Definition> = {
             { value: 'take', label: 'Remove tags and take credits' },
           ],
           p,
+          'mode',
         ))
       )
         yield* g.tag(1)
       else {
-        const n = yield* number(g, C, 'Remove how many tags?', g.runner.tags)
+        const n = yield* number(g, C, 'Remove how many tags?', g.runner.tags, 'removeTags')
         yield* g.removeTags(n, p)
         const before = g.runner.credits
         g.gain(R, -5 * n)
@@ -68,7 +69,13 @@ export const operationCards: Record<string, Definition> = {
   },
   ip_enforcement: {
     variableCost: (g, p, mod) =>
-      number(g, C, 'Pay X credits and remove X tags', Math.min(g.runner.tags, g.money(C, 'play', p) - mod)),
+      number(
+        g,
+        C,
+        'Pay X credits and remove X tags',
+        Math.min(g.runner.tags, g.money(C, 'play', p) - mod),
+        'recoverAgenda',
+      ),
     payExtra: function* (g, p) {
       yield* g.removeTags(p.marks.x, p)
     },
@@ -78,6 +85,9 @@ export const operationCards: Record<string, Definition> = {
         C,
         'Install a stolen agenda',
         g.runner.scored.filter((t) => t.card.points === n),
+        false,
+        undefined,
+        { purpose: 'install' },
       )
       if (q) {
         yield* g.uninstall(q, 'other')
@@ -88,7 +98,14 @@ export const operationCards: Record<string, Definition> = {
   },
   touch_ups: {
     play: function* (g) {
-      const q = yield* g.pick(C, 'Place 2 advancement counters', g.installed(C).filter(advanceable))
+      const q = yield* g.pick(
+        C,
+        'Place 2 advancement counters',
+        g.installed(C).filter(advanceable),
+        false,
+        undefined,
+        { purpose: 'advance' },
+      )
       if (!q) return
       counter(q, 2)
       const type = types[yield* g.choose(C, 'Choose a Runner card type', types)]
@@ -112,7 +129,7 @@ export const operationCards: Record<string, Definition> = {
           label: 'Draw 1 card, then shuffle 1 from HQ into R&D',
           effect: function* (g) {
             yield* g.draw(C, 1)
-            const q = yield* g.pick(C, 'Shuffle into R&D', g.corp.hand)
+            const q = yield* g.pick(C, 'Shuffle into R&D', g.corp.hand, false, undefined, { purpose: 'recycle' })
             if (q) {
               g.move(q, 'deck')
               g.shuffle(C)

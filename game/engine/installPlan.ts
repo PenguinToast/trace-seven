@@ -166,6 +166,7 @@ export function* installDestination(
 ): Flow<string> {
   const options = sites.map((site) => {
     const a = action('choice', site.label, undefined, undefined, site.id)
+    a.pickPurpose = 'install'
     quoteInstall(g, a, p, discount, site.id, split)
     return a
   })

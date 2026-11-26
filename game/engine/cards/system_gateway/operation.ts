@@ -11,6 +11,7 @@ export const operationCards: Record<string, Definition> = {
         [...g.installed('corp'), ...g.rig].filter((t) => t.installed !== g.serial),
         false,
         p,
+        { purpose: 'advance' },
       )
       if (t) add(t, 'advancement', 2)
     },
@@ -24,7 +25,7 @@ export const operationCards: Record<string, Definition> = {
   hansei_review: {
     play: function* (g, p) {
       yield* gain(10)(g, p)
-      const t = yield* g.pick('corp', 'Trash from HQ', g.corp.hand, false, p)
+      const t = yield* g.pick('corp', 'Trash from HQ', g.corp.hand, false, p, { purpose: 'trash' })
       if (t) yield* g.trash(t)
     },
   },
@@ -45,7 +46,7 @@ export const operationCards: Record<string, Definition> = {
           { value: 'gain-draw', label: 'Both · gain then draw' },
           { value: 'draw-gain', label: 'Both · draw then gain' },
         )
-      const i = yield* g.choose('corp', 'Choose the effect', labels, p)
+      const i = yield* g.choose('corp', 'Choose the effect', labels, p, 'mode')
       if (i === 0 || i === 2) yield* gain(3)(g, p)
       if (i > 0) yield* g.draw('corp', 3)
       if (i === 3) yield* gain(3)(g, p)

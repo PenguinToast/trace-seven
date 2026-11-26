@@ -14,6 +14,7 @@ export const eventCards: Record<string, Definition> = {
             { value: 'draw', label: 'Draw 4 cards' },
           ],
           p,
+          'mode',
         )
       )
         yield* g.draw('runner', 4)

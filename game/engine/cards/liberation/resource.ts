@@ -35,6 +35,7 @@ const chooseSite: Effect = function* (g, p) {
           'Run a remote',
           options.map((s) => ({ value: s.id, label: s.label })),
           p,
+          'run',
         )
       ]
     yield* g.makeRun(s.id, p)
@@ -134,6 +135,7 @@ export const resourceCards: Record<string, Definition> = {
               'Run a server',
               g.servers.map((s) => ({ value: s.id, label: s.label })),
               p,
+              'run',
             )
           ]
         yield* g.makeRun(s.id, p)
@@ -161,6 +163,7 @@ export const resourceCards: Record<string, Definition> = {
         g.rig.filter((t) => g.subtype(t, 'trojan') && !g.subtype(t, 'virus')),
         true,
         p,
+        { purpose: 'recover' },
       )
       if (q) {
         yield* g.uninstall(q, 'hand')

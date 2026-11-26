@@ -69,7 +69,7 @@ function preparationSteps(x: Context) {
 // The next decision always re-plans from the actual observation.
 export function prepareRemote(x: Context, best: Plan & { action: Action }) {
   const { v } = x
-  if (v.runner.clicks < 2 || v.prompt || v.phase !== 'action') return best
+  if (v.runner.clicks < 2 || v.phase !== 'action') return best
   const targets = v.servers.filter(
     (s) =>
       (remote(s) && s.root.some((c) => isAgenda(c) || (!c.id && !x.m.checked?.includes(c.uid)))) ||

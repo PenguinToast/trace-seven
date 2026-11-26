@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { cashEvents } from '../decks.ts'
+import { cashEvents } from '../traits.ts'
 import { classes, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
 import { ambushBuffer, responseRisk, valuable } from './targets.ts'
@@ -25,13 +25,13 @@ function trashFunds({ v }: Context) {
   )
 }
 
-function passSkunkworks(x: Context, label: string) {
+function passSkunkworks(x: Context, a: Action) {
   const { v } = x, r = v.runner
   const s = x.server(v.run?.server)
   const hosted = v.run?.credits ?? 0
-  const cost = label.startsWith('pay') ? 5 : 0
+  const cost = a.creditCost ?? 0
   const fundsAfter = r.credits + trashFunds(x) - cost
-  if (label.includes('end the run')) return plan(0, 'Save the toll for a run that can reach an agenda.')
+  if (a.mode === 'end') return plan(0, 'Save the toll for a run that can reach an agenda.')
   const freeTrash = has(v.rig, 'gourmand') || (has(v.rig, 'carnivore') && r.hand.length >= 2)
   if (
     s && remote(s) && s.root.length === 1 && !v.mission && !freeTrash &&
@@ -74,11 +74,11 @@ function accessChoice(x: Context, a: Action, source: string) {
   }
 }
 
-function abilityChoice(x: Context, a: Action, prompt: string, label: string, source: string, id: string) {
+function abilityChoice(x: Context, a: Action, source: string, id: string) {
   const { v } = x, r = v.runner
-  if (source === 'baker' && prompt.includes('redirect')) {
-    const hq = label === 'hq'
-    if (label.includes('stay'))
+  if (source === 'baker' && a.pickPurpose === 'mode') {
+    const hq = a.mode === 'hq'
+    if (a.mode === 'archives')
       return plan(v.corp.discard.some((f) => spec(f)?.type === 'agenda') ? 15 : 0, 'Check Archives.')
     const repeated = x.m.reached?.[hq ? 'hq' : 'rd']
     return plan(
@@ -86,22 +86,22 @@ function abilityChoice(x: Context, a: Action, prompt: string, label: string, sou
       'Approach a central server through Archives without encountering its ice.',
     )
   }
-  if (source === 'stargate' && prompt.includes('trash')) {
+  if (source === 'stargate' && a.cardPick) {
     const top = cards[id]
     return plan(
       top?.type === 'agenda' ? 15 : valuable(top?.id || ''),
       'An agenda moved to Archives can be stolen on the next run.',
     )
   }
-  if (source === 'the_twinning' && /^\d+$/.test(label))
-    return plan(Number(label), 'Use counters for additional central accesses.')
-  if (source === 'bahia_bands')
-    return plan(
-      label.includes('tag') && r.tags ? 12 : label.includes('draw') ? 10 : label.includes('install') ? 7 : 0,
-      setupReason,
-    )
+  if (source === 'the_twinning' && typeof a.mode === 'number')
+    return plan(a.mode, 'Use counters for additional central accesses.')
+  if (source === 'bahia_bands' && a.pickPurpose === 'mode') {
+    if (a.mode === 'remove-1-tag' && r.tags) return plan(12, 'Clear the tag before the Corp can use it.')
+    if (a.mode === 'draw-2-cards') return plan(10, setupReason)
+    return plan(a.mode === 'install-at-a-1-credit-discount' ? 7 : 0, setupReason)
+  }
   if (source === 'solidarity_badge' && r.tags)
-    return plan(label.includes('tag') ? 10 : 0, 'Clear a tag without spending a click.')
+    return plan(a.mode === 'untag' ? 10 : 0, 'Clear a tag without spending a click.')
   if (source === 'devil_charm' && a.answer) {
     const t = x.faces.get(v.run?.ice || '')
     if (!t || strength(t) <= 0) return skip
@@ -112,7 +112,7 @@ function abilityChoice(x: Context, a: Action, prompt: string, label: string, sou
         price(x, t, x.server(v.run?.server)) !== 0)
     return helps ? plan(6, 'Expose ice to Chisel or reduce the cost of breaking it.') : skip
   }
-  if (prompt.includes('which ability first') && id === 'devil_charm')
+  if (a.pickPurpose === 'order' && id === 'devil_charm')
     return plan(12, 'Reduce strength before resolving other encounter abilities.')
 }
 
@@ -138,7 +138,7 @@ function gripValue(x: Context, id: string, duplicate: boolean) {
   return id === 'mayfly' ? 2 : 6
 }
 
-function cardChoice(x: Context, a: Action, prompt: string, label: string, id: string, f?: Face) {
+function cardChoice(x: Context, a: Action, id: string, f?: Face) {
   const { v } = x, r = v.runner
   if (a.pickPurpose === 'hostOnIce' || a.pickPurpose === 'markIce') {
     const s = v.servers.find((s) => s.ice.some((t) => t.uid === a.card))
@@ -150,21 +150,19 @@ function cardChoice(x: Context, a: Action, prompt: string, label: string, id: st
       'Put the tool on the ice that would otherwise stop this run.',
     )
   }
-  if (/trash a program before|trash an installed program/.test(prompt) && label === 'decline')
-    return plan(30, 'Keep your programs while there is enough memory.')
   if (!id || !cards[id] || cards[id].side !== 'runner') return
   const installed = v.rig.some((t) => t.uid === a.card) || x.breakers.some((t) => t.uid === a.card)
-  if (installed && /memory|trash.*(?:installed|program|hardware|resource)/.test(prompt)) {
+  if (a.pickPurpose === 'replace' || (a.pickPurpose === 'trash' && installed)) {
     const keep = installedValue(x, a, id)
     return plan(15 - keep, 'Keep the single copies that can get through known ice.')
   }
   const duplicate = has(v.rig, id) || (!!f && !r.hand.includes(f) && has(r.hand, id))
-  if (/bottom of (?:the |your )?stack|discard down|trash.*grip/.test(prompt))
+  if (a.pickPurpose === 'discard' || a.pickPurpose === 'trash')
     return plan(
-      20 - gripValue(x, id, duplicate) + (label.includes('steelskin') || id === 'strike_fund' ? 2 : 0),
+      20 - gripValue(x, id, duplicate) + (id === 'steelskin_scarring' || id === 'strike_fund' ? 2 : 0),
       'Keep scarce tools and income in your grip.',
     )
-  if (/install|search|select.*program|find.*breaker|recover|card from the stack/.test(prompt) && !installed)
+  if ((a.pickPurpose === 'install' || a.pickPurpose === 'recover') && !installed)
     return plan(
       gripValue(x, id, duplicate) + Number(!duplicate),
       'Prefer useful tools and breakers for the ice already on the table.',
@@ -175,30 +173,31 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   const { v } = x,
     r = v.runner
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
-  if (v.run?.ice && (a.subIndex !== undefined || (!a.card && v.actions.some(t => t.subIndex !== undefined)))) {
-    // The only option without an index in a subroutine menu is to stop early.
-    const sub = a.subIndex === undefined ? undefined : x.faces.get(v.run.ice)?.subs?.[a.subIndex]
+  if (v.run?.ice && a.subIndex !== undefined) {
+    const sub = x.faces.get(v.run.ice)?.subs?.[a.subIndex]
     return plan(
-      sub ? subDanger(sub.label) : 0,
+      subDanger(sub?.subEffect),
       'Prioritize effects that block access, damage you or remove a program.',
     )
   }
-  const prompt = (v.prompt || '').toLowerCase(),
-    source = v.focus?.id || '',
-    id = f?.id || a.id || '',
-    label = a.label.toLowerCase()
-  if (x.hard && source === 'manegarm_skunkworks' && prompt.includes('pay to pass'))
-    return passSkunkworks(x, label)
-  const damage = /^suffer (\d+) (?:net|meat|core) damage/.exec(label)
-  if (damage) {
-    const reserve = x.hard ? remainingRisk(x) : 0
-    if (r.hand.length < Number(damage[1]) + reserve)
-      return plan(-50, 'Avoid damage that could leave too few cards to survive this run.')
+  const source = v.focus?.id ?? ''
+  const id = f?.id ?? a.id ?? ''
+  if (source === 'manegarm_skunkworks' && a.pickPurpose === 'mode')
+    return passSkunkworks(x, a)
+  const effect = a.subEffect
+  if (effect?.damage && r.hand.length < effect.damage + (x.hard ? remainingRisk(x) : 0))
+    return plan(-50, 'Avoid damage that could leave too few cards to survive this run.')
+  if (a.mode === 'end' || effect?.end) return plan(-2, 'Prefer to keep the run going.')
+  if (effect?.tag || ((a.creditCost || a.clickCost) && v.actions.some(t => t.subEffect?.tag))) {
+    const accept = r.clicks > 0 || (r.credits < 10 && !has(v.rig, 'telework_contract'))
+    return plan(!!effect?.tag === accept ? 8 : 4, 'A tag costs one click and two credits to remove later.')
   }
-  if (x.hard && source === 'karuna' && a.answer) {
-    const next = x.faces.get(v.run?.ice || '')?.subs?.[1]
-    if (!next?.broken && r.hand.length < 2 + remainingRisk(x))
-      return plan(16, 'Jack out before the next subroutine leaves too few cards for access.')
+  if (a.pickPurpose === 'jackOut') {
+    const next = x.faces.get(v.run?.ice ?? '')?.subs?.[1]
+    const leave = x.hard && source === 'karuna'
+      ? !next?.broken && r.hand.length < 2 + remainingRisk(x)
+      : r.hand.length < (x.hard ? 2 : 3)
+    return plan(a.answer === leave ? 12 : 1, leave ? 'Jack out to protect your grip.' : 'Stay in the run.')
   }
-  return abilityChoice(x, a, prompt, label, source, id) ?? cardChoice(x, a, prompt, label, id, f)
+  return abilityChoice(x, a, source, id) ?? cardChoice(x, a, id, f)
 }

@@ -70,7 +70,7 @@ export const agendaCards: Record<string, Definition> = {
     ),
   },
   sericulture_expansion: dividends(1, function* (g, p) {
-    const t = yield* g.pick('corp', 'Place 2 advancement counters', all(g), false, p)
+    const t = yield* g.pick('corp', 'Place 2 advancement counters', all(g), false, p, { purpose: 'advance' })
     if (t) {
       t.counters.advancement = (t.counters.advancement || 0) + 2
       t.marks.noScore = g.serial
@@ -98,7 +98,7 @@ export const agendaCards: Record<string, Definition> = {
       function* (g, p) {
         yield* g.draw('corp', 4)
         for (;;) {
-          const t = yield* g.pick('corp', 'Shuffle into R&D', g.corp.hand, true, p)
+          const t = yield* g.pick('corp', 'Shuffle into R&D', g.corp.hand, true, p, { purpose: 'recycle' })
           if (!t) break
           g.move(t, 'deck')
         }

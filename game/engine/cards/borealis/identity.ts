@@ -43,7 +43,14 @@ export const identityCards: Record<string, Definition> = {
   pravdivost_consulting_political_solutions: trigger(
     'success',
     orderAs(g => g.installed(C).some(t => !t.rezzed || canAdvance(t)) ? undefined : 'noTargets', function* (g, p) {
-      const t = yield* g.pick(C, 'Place 1 advancement?', g.installed(C).filter(canAdvance), true, p)
+      const t = yield* g.pick(
+        C,
+        'Place 1 advancement?',
+        g.installed(C).filter(canAdvance),
+        true,
+        p,
+        { purpose: 'advance' },
+      )
       if (t) increase(t, 'advancement')
     }),
     (g) => g.flags.success === 1,

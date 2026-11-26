@@ -1,3 +1,4 @@
+import { encounterData } from './engine/encounterData.ts'
 import { cards } from './catalog.ts'
 import { registry, type Definition } from './engine/api.ts'
 import { ashes } from './engine/cards/ashes/index.ts'
@@ -25,6 +26,11 @@ for (const { sets, byType } of cycles) {
   }
 }
 export { registry }
+export const { icePreview, breakerRates } = encounterData(cards, registry)
+// Public triggers help both bots and browser hints recognize asset engines.
+const assetsOn = (event: 'turnStart' | 'rez') =>
+  Object.keys(registry).filter(id => cards[id].type === 'asset' && registry[id].on?.[event])
+export const assetTriggers = { turnStart: assetsOn('turnStart'), rez: assetsOn('rez') }
 export const supported = new Set(Object.keys(registry))
 // Most checkpoints never need to search either discard pile.
 export const discardEvents = new Set(Object.values(registry).flatMap((d) => d.discardTriggers ?? []))

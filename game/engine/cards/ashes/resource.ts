@@ -61,9 +61,11 @@ export const resourceCards: Record<string, Definition> = {
             R,
             'Challenge a server',
             servers.map((t) => ({ value: t.id, label: t.label })),
+            undefined,
+            'targetServer',
           )
         ]
-      const q = yield* g.pick(C, 'Trash ice to deny two extra central accesses?', s.ice, true, p)
+      const q = yield* g.pick(C, 'Trash ice to deny two extra central accesses?', s.ice, true, p, { purpose: 'trash' })
       if (q) {
         yield* g.trash(q)
         return
@@ -144,7 +146,7 @@ export const resourceCards: Record<string, Definition> = {
         used(g, p)
         const options = g.runner.deck.slice(0, g.flags.drawing + 1)
         if (options.length) g.log('Top of stack · ' + options.map((q) => q.card.title).join(', '), R)
-        const q = yield* g.pick(R, 'Put one card on the bottom of the stack', options, false, p)
+        const q = yield* g.pick(R, 'Put one card on the bottom of the stack', options, false, p, { purpose: 'discard' })
         if (q) {
           g.move(q, 'deck')
           g.runner.deck.push(g.runner.deck.shift()!)
@@ -205,7 +207,7 @@ export const resourceCards: Record<string, Definition> = {
   paladin_poemu: companion(
     (g, p, k, t) => !!t && k === 'install' && !g.subtype(t, 'connection'),
     function* (g, p) {
-      const q = yield* g.pick(R, 'Trash one installed card', g.rig, false, p)
+      const q = yield* g.pick(R, 'Trash one installed card', g.rig, false, p, { purpose: 'trash' })
       if (q) yield* g.trash(q)
     },
   ),

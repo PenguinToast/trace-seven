@@ -33,7 +33,7 @@ export const firstInstalledCorpTrash = (g: Game, _p: Piece, t?: Piece) =>
   !!t?.marks.runnerTrash && !!t.marks.fromInstalled && t.marks.trashBatch === g.flags.firstInstalledCorpTrash
 
 export const mayDraw: Effect = function* (g, p) {
-  if (yield* g.yes(C, 'Draw a card?', p)) yield* g.draw(C, 1)
+  if (yield* g.yes(C, 'Draw a card?', p, 'draw')) yield* g.draw(C, 1)
 }
 
 export const runnerTrash = (fx: Effect): Effect =>

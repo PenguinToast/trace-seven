@@ -24,7 +24,7 @@ export const eventCards: Record<string, Definition> = {
     play: function* (g) {
       const targets = yield* select(g, R, 'Trash 2 installed Corp cards', g.installed(C), 2, false)
       yield* g.trashMany(targets, R)
-      const q = yield* g.pick(C, 'Trash an installed Runner card', g.rig)
+      const q = yield* g.pick(C, 'Trash an installed Runner card', g.rig, false, undefined, { purpose: 'trash' })
       if (q) yield* g.trashMany([q], C)
     },
   },

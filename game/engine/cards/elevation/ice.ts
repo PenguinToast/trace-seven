@@ -1,3 +1,4 @@
+import { risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import {
   adv,
@@ -29,6 +30,7 @@ const advance: Effect = function* (g, p) {
     g.installed('corp').filter(advanceable),
     true,
     p,
+    { purpose: 'advance' },
   )
   if (q) counter(q, 'advancement', 1)
 }
@@ -36,26 +38,27 @@ const advance: Effect = function* (g, p) {
 const fromProtectedServer = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:' + p.server]
 
 const trashOrEnd = (type: string): Effect =>
-  function* (g, p) {
+  risk({ trash: true, end: 'run' }, function* (g, p) {
     if (!eligible(g, type).length) {
       if (
         (yield* g.choose(
           'corp',
           p.card.title,
           [
-            { value: 'end', label: 'End the run' },
+            { value: 'end', label: 'End the run', subEffect: { end: 'run' } },
             { value: 'trash', label: 'Trash 1 installed ' + type },
           ],
           p,
+          'mode',
         )) === 0
       )
         g.endRun()
       return
     }
-    const q = yield* g.pick('corp', `Trash a ${type} or end the run`, eligible(g, type), true, p)
+    const q = yield* g.pick('corp', `Trash a ${type} or end the run`, eligible(g, type), true, p, { purpose: 'trash' })
     if (q) yield* g.trash(q)
     else g.endRun()
-  }
+  })
 
 const resolveOther = (kind: string): Effect =>
   function* (g, p) {
@@ -68,7 +71,7 @@ const resolveOther = (kind: string): Effect =>
     const i = yield* g.choose(
       'corp',
       'Choose a subroutine',
-      subs.map((s, i) => ({ value: i, label: s.label })),
+      subs.map((s, i) => ({ value: i, label: s.label, subEffect: s.effect.subEffect })),
       q,
     )
     yield* g.fireSub(q, subs[i])
@@ -88,7 +91,14 @@ export const iceCards: Record<string, Definition> = {
     subs: [
       function* (g, p) {
         yield* g.draw('corp', 1)
-        const q = yield* g.pick('corp', 'Return an HQ card to the top of R&D', g.corp.hand, true, p)
+        const q = yield* g.pick(
+          'corp',
+          'Return an HQ card to the top of R&D',
+          g.corp.hand,
+          true,
+          p,
+          { purpose: 'returnToDeck' },
+        )
         if (q) g.move(q, 'deck')
       },
       chain(net(1), tag()),
@@ -125,21 +135,22 @@ export const iceCards: Record<string, Definition> = {
   semak_samun: {
     maxPrintedBreak: (g, p, t) => (is(t, 'fracter') ? Infinity : 0),
     subs: [
-      function* (g, p) {
+      risk({ end: 'unless', damage: 3 }, function* (g, p) {
         if (
           (yield* g.choose(
             'runner',
             p.card.title,
             [
-              { value: 'end', label: 'End the run' },
-              { value: 'damage', label: 'Suffer 3 net damage' },
+              { value: 'end', label: 'End the run', subEffect: { end: 'run' } },
+              { value: 'damage', label: 'Suffer 3 net damage', subEffect: { damage: 3 } },
             ],
             p,
+            'mode',
           )) === 0
         )
           g.endRun()
         else yield* g.damage(3, 'net', p, true)
-      },
+      }),
     ],
   },
   doomscroll: { subs: [tag(), net(1), when((g) => g.runner.tags >= 2, net(2))] },

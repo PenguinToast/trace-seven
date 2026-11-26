@@ -1,3 +1,4 @@
+import { amounts } from '../shared/events.ts'
 import { orderAs, type Definition, type Effect, type Piece } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
 import {
@@ -20,7 +21,7 @@ const phat: Effect = function* (g, p) {
   const n = yield* g.choose(
     C,
     'Remove power to increase damage',
-    ['0', '1', '2'].slice(0, 1 + (p.counters.power || 0)),
+    amounts(Math.min(2, p.counters.power ?? 0)),
     p,
   )
   plus(p, 'power', -n)
@@ -40,6 +41,7 @@ export const assetCards: Record<string, Definition> = {
         g.corp.hand.filter((t) => g.canPlay(t)),
         true,
         p,
+        { purpose: 'playOperation' },
       )
       if (q) yield* g.play(q)
     }),
@@ -103,7 +105,7 @@ export const assetCards: Record<string, Definition> = {
       const agendas = g.corp.scored.filter((c) => !c.marks.noForfeit)
       if (
         agendas.length &&
-        (g.corp.hand.length < 3 || (yield* g.yes(C, 'Forfeit an agenda instead of 3 HQ cards?', p)))
+        (g.corp.hand.length < 3 || (yield* g.yes(C, 'Forfeit an agenda instead of 3 HQ cards?', p, 'forfeit')))
       ) {
         const q = (yield* g.pick(C, 'Forfeit an agenda', agendas, false, p))!
         return () => forfeit(g, q)
@@ -131,6 +133,7 @@ export const assetCards: Record<string, Definition> = {
         g.corp.discard.filter((c) => c.card.subtypes.includes('transaction') && g.canPlay(c)),
         true,
         p,
+        { purpose: 'playOperation' },
       )
       if (q) yield* g.play(q, true)
     }),

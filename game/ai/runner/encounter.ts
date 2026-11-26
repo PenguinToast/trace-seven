@@ -9,7 +9,7 @@ function partialBreak(a: Action, breaker: Face, ice: Face) {
 }
 
 function endsRun(s: NonNullable<Face['subs']>[number]) {
-  return !s.broken && !s.fired && /end the run/i.test(s.label)
+  return !s.broken && !s.fired && !!s.subEffect?.end
 }
 
 export function duringRun(x: Context, a: Action, f?: Face): Plan {

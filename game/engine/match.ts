@@ -10,7 +10,7 @@ import { Mission, prepare } from './mission.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
-import type { DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { Action, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   Piece,
@@ -380,7 +380,13 @@ export class Match implements Game {
     }
     this.mission?.check(this)
   }
-  *choose(side: Side, msg: string, choices: RuleChoice[], focus?: Piece): Flow<number> {
+  *choose(
+    side: Side,
+    msg: string,
+    choices: RuleChoice[],
+    focus?: Piece,
+    publicPurpose?: Action['pickPurpose'],
+  ): Flow<number> {
     if (!choices.length) throw Error('No options for ' + msg)
     return yield {
       side,
@@ -388,8 +394,17 @@ export class Match implements Game {
       prompt: msg,
       focus,
       options: choices.map((item) => {
-        const { label, value } = typeof item === 'string' ? { label: item, value: item } : item
-        return { kind: 'choice', label, [choiceValue]: value }
+        const choice = typeof item === 'string' ? { label: item, value: item } : item
+        const { label, value, mode, creditCost, clickCost, subEffect } = choice
+        // Only opt in for seat-visible domain values. Composite identities
+        // (payment accounts, hidden copies) always stay in [choiceValue].
+        const option: Option = { kind: 'choice', label, [choiceValue]: value }
+        if (publicPurpose) option.pickPurpose = publicPurpose
+        if (mode !== undefined || publicPurpose) option.mode = mode ?? value
+        if (creditCost !== undefined) option.creditCost = creditCost
+        if (clickCost !== undefined) option.clickCost = clickCost
+        if (subEffect) option.subEffect = subEffect
+        return option
       }),
     }
   }
@@ -397,7 +412,7 @@ export class Match implements Game {
     if (side === 'runner' && this.run && focus?.card.type === 'hardware' && focus.zone === 'installed')
       this.payments.note('usedHardware')
   }
-  *yes(side: Side, msg: string, focus?: Piece): Flow<boolean> {
+  *yes(side: Side, msg: string, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean> {
     // A declined optional response applies only to identical opportunities
     // inside this one shortcut. A fresh activation always asks again.
     const declined =
@@ -412,8 +427,8 @@ export class Match implements Game {
       side, phase: 'choice', focus,
       prompt: declined ? msg + ' (No skips repeats during this break.)' : msg,
       options: [
-        { kind: 'choice', label: 'Yes', answer: true, [choiceValue]: 'yes' },
-        { kind: 'choice', label: 'No', answer: false, [choiceValue]: 'no' },
+        { kind: 'choice', label: 'Yes', answer: true, pickPurpose, [choiceValue]: 'yes' },
+        { kind: 'choice', label: 'No', answer: false, pickPurpose, [choiceValue]: 'no' },
       ],
     }) === 0
     if (!accepted) declined?.add(key)
@@ -450,8 +465,9 @@ export class Match implements Game {
       }
       return a
     })
-    if (details?.purpose) for (const a of options) a.pickPurpose = details.purpose
-    if (optional) options.push({ kind: 'choice', label: 'Decline', [choiceValue]: 'decline' })
+    if (optional) options.push({ kind: 'choice', label: 'Decline', mode: 'decline', [choiceValue]: 'decline' })
+    const purpose = details?.purpose ?? (details?.installDiscount !== undefined ? 'install' : undefined)
+    if (purpose) for (const a of options) a.pickPurpose = purpose
     const i = yield { side, phase: 'choice', prompt: msg, focus, options, pickProgress: details?.progress }
     const selected = list[i]
     if (selected && optional) this.usedOptional(side, focus)
@@ -1165,7 +1181,7 @@ export class Match implements Game {
         side,
         'Discard down to ' + size + ' cards',
         pl.hand.filter((t) => !discards.includes(t)),
-        false, undefined, { discardCount: pl.hand.length - discards.length - Math.max(0, size) },
+        false, undefined, { purpose: 'discard', discardCount: pl.hand.length - discards.length - Math.max(0, size) },
       )
       if (p) discards.push(p)
     }

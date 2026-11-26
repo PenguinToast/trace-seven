@@ -4,6 +4,8 @@ import { fixture, put, rez, add, run, play } from '../rulings/rigCases.ts'
 import { choose, type Memory, type Difficulty } from '../../ai.ts'
 import type { Side, View } from '../../types.ts'
 import type { Match } from '../../engine.ts'
+import { context } from '../../ai/context.ts'
+import { openIce } from '../../ai/encounters.ts'
 
 // Restrict the policy to legal click actions and the deciding seat's projection.
 function think(m: Match, side: Side, memory: Memory = {}, level: Difficulty = 'hard') {
@@ -121,6 +123,9 @@ function encounterWithoutLabels(m: Match) {
     m['current'] = prev
     v.prompt = undefined
     for (const a of v.actions) a.label = 'Use'
+    for (const server of v.servers)
+      for (const ice of server.ice)
+        for (const sub of ice.subs ?? []) sub.label = 'Resolve'
     const key = choose(v, 'hard', memory)
     const i = v.actions.findIndex(a => a.key === key)
     played.push(v.actions[i])
@@ -154,4 +159,33 @@ test('A partial break stops the run-ending subroutines and leaves Envelopment to
   assert.equal(wall.zone, 'discard')
   assert.equal(r.ended, false)
   assert.equal(initial - m.runner.credits, 6)
+})
+
+test('Spend two clicks on the critical Ansel 2.0 subroutines even after Stick and Poke shifts their indices', () => {
+  const m = fixture()
+  const ice = rez(m, 'ansel_2_0', 'hq')
+  const resource = put(m, 'stick_and_poke')
+  add(m, 'sure_gamble')
+  m.runner.clicks = 2
+  const r = run(m, ice)
+  encounterWithoutLabels(m)
+  assert.deepEqual(r.subs.map(s => s.broken), [false, true, false, false, true])
+  assert.equal(m.runner.clicks, 0)
+  assert.equal(resource.zone, 'installed')
+  assert.equal(r.ended, false)
+})
+
+test('Vicsek threatens one damage per tag only once the Runner can see it', () => {
+  const m = fixture()
+  const ice = put(m, 'vicsek', 'rd')
+  const estimate = () => {
+    const x = context(m.project('runner'), 'hard', {})
+    const site = x.server('rd')!
+    return openIce(x, site.ice[0], site, 0, 0)
+  }
+  assert.equal(estimate(), undefined)
+  play(m.rez(ice, Infinity))
+  assert.equal(estimate()?.damage, 0)
+  m.runner.tags = 3
+  assert.equal(estimate()?.damage, 3)
 })

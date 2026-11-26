@@ -1,3 +1,4 @@
+import { corpTraits } from '../traits.ts'
 import { goal } from '../../story/setup.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -91,7 +92,7 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   if (id === 'spin_doctor') return plan(c.hand.length < 4 || agendasInArchives(x) ? 8 : 4, economy)
   if (id === 'working_prototype') return plan(12, economy)
   if (id === 'b_1001' && !has(x.roots, id)) return plan(8, damage)
-  if (x.m.corpStyle?.swarm && /when your turn begins|whenever you rez/i.test(spec(f).text))
+  if (x.m.corpStyle?.swarm && corpTraits.swarmAssets.has(id))
     return plan(8, economy)
   return plan(
     id === 'nico_campaign' ? 7.1 : c.credits <= 8 ? 6.7 : 4.3,

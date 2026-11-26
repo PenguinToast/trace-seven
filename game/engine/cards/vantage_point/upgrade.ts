@@ -65,6 +65,9 @@ export const upgradeCards: Record<string, Definition> = {
           C,
           'Place 1 advancement counter',
           server(g, p)?.root.filter(advanceable) || [],
+          false,
+          undefined,
+          { purpose: 'advance' },
         )
         if (q) {
           yield* g.trash(p)

@@ -78,6 +78,7 @@ export const resourceCards: Record<string, Definition> = {
           g.rig.filter((t) => t !== p),
           true,
           p,
+          { purpose: 'trash' },
         )
         if (q) {
           yield* g.trash(q)

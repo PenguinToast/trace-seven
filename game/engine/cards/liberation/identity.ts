@@ -1,3 +1,4 @@
+import { risk } from '../../encounterData.ts'
 import type { Definition, Effect } from '../../api.ts'
 import {
   C,
@@ -151,11 +152,11 @@ export const identityCards: Record<string, Definition> = {
       strengthen(g, t!, 1)
       grantSub(g, t!, {
         label: 'End the run unless the Runner trashes an installed card',
-        effect: function* (g, ice) {
+        effect: risk({ end: 'unless', trash: true }, function* (g, ice) {
           const q = yield* g.pick(R, 'Trash to continue the run?', g.rig, true, ice)
           if (q) yield* g.trashMany([q], R)
           else g.endRun()
-        },
+        }),
       })
     },
     (g, p, t) => duringRun(g) && type(t, 'ice') && (type(t, 'ap') || type(t, 'destroyer')),

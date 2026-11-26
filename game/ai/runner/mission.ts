@@ -1,7 +1,7 @@
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { classes, price, supports } from '../encounters.ts'
+import { classes, iceEffects, price, supports } from '../encounters.ts'
 import { plan, type Plan, spec } from '../shared.ts'
 
 // A mission changes the payoff for reaching a server. The normal run planner
@@ -105,7 +105,7 @@ export function missionPreparation(x: Context, a: Action, id: string): Plan | un
   const walls = v.servers
     .filter((s) => mission.targets.includes(s.id))
     .flatMap((s) =>
-      s.ice.filter((t) => t.id && !Number.isFinite(price(x, t, s)) && /end the run/i.test(spec(t).text)),
+      s.ice.filter((t) => t.id && !Number.isFinite(price(x, t, s)) && iceEffects(t, s).some(fx => fx?.end)),
     )
   if (!walls.length) return
   const tool = (f: Face) =>
@@ -126,7 +126,6 @@ export function missionPreparation(x: Context, a: Action, id: string): Plan | un
 export function missionChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x
   const { id, progress, targets } = v.mission!
-  const label = a.label.toLowerCase()
   if (
     v.focus?.id === 'mutual_favor' &&
     f?.id &&
@@ -140,9 +139,9 @@ export function missionChoice(x: Context, a: Action, f?: Face): Plan | undefined
   )
     return plan(classes[f.id] === 'ai' ? 15 : 20, 'Get a breaker specifically for the required server.')
   if (id === 'fraud' && progress[0] < goal.fraud && !x.easy) {
-    if (label.startsWith('pay') && v.actions.some((t) => /take.*tag/i.test(t.label)))
+    if (a.mode === 'pay' && v.actions.some(t => t.subEffect?.tag))
       return plan(14, 'Prevent the tag. Removing it later would still count toward the Corp’s objective.')
-    if (progress[0] >= goal.fraud - 1 && v.focus?.id === 'funhouse' && label === 'end the run')
+    if (progress[0] >= goal.fraud - 1 && v.focus?.id === 'funhouse' && a.mode === 'end')
       return plan(15, 'Leave before giving the Corp the last tag.')
   }
   if (

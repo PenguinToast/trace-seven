@@ -15,7 +15,14 @@ import {
 export const operationCards: Record<string, Definition> = {
   big_deal: {
     play: function* (g, p) {
-      const q = yield* g.pick(C, 'Place 4 advancement counters', [...g.installed(C), ...g.rig])
+      const q = yield* g.pick(
+        C,
+        'Place 4 advancement counters',
+        [...g.installed(C), ...g.rig],
+        false,
+        undefined,
+        { purpose: 'advance' },
+      )
       if (q) {
         counter(q, 4)
         if (g.canScore(q) && (yield* g.yes(C, 'Score ' + q.card.title + '?', p))) yield* g.score(q)
@@ -52,7 +59,14 @@ export const operationCards: Record<string, Definition> = {
   extract: {
     play: function* (g, p) {
       yield* g.gainFrom(p, 6)
-      const q = yield* g.pick(C, 'Trash a card for 3 more credits?', g.installed(C), true)
+      const q = yield* g.pick(
+        C,
+        'Trash a card for 3 more credits?',
+        g.installed(C),
+        true,
+        undefined,
+        { purpose: 'trash' },
+      )
       if (q) {
         yield* g.trash(q)
         yield* g.gainFrom(p, 3)
@@ -62,7 +76,7 @@ export const operationCards: Record<string, Definition> = {
   mutually_assured_destruction: {
     play: function* (g) {
       const list = g.installed(C).filter((t) => t.rezzed)
-      const targets = yield* select(g, C, 'Trash rezzed cards for tags', list, list.length)
+      const targets = yield* select(g, C, 'Trash rezzed cards for tags', list, list.length, true, false, 'trash')
       yield* g.trashMany(targets, C)
       if (targets.length) yield* g.tag(targets.length)
     },
@@ -74,6 +88,9 @@ export const operationCards: Record<string, Definition> = {
         C,
         'Trash a resource',
         g.rig.filter((t) => t.card.type === 'resource'),
+        false,
+        undefined,
+        { purpose: 'trash' },
       )
       if (q) yield* g.trash(q)
       const card = yield* g.pick(
@@ -103,7 +120,7 @@ export const operationCards: Record<string, Definition> = {
   },
   simulation_reset: {
     play: function* (g, p) {
-      const list = yield* select(g, C, 'Trash up to 5 cards in HQ', g.corp.hand, 5)
+      const list = yield* select(g, C, 'Trash up to 5 cards in HQ', g.corp.hand, 5, true, false, 'trash')
       yield* g.trashMany(list, C)
       const saved = yield* select(
         g,
@@ -112,6 +129,8 @@ export const operationCards: Record<string, Definition> = {
         g.corp.discard,
         list.length,
         false,
+        false,
+        'recycle',
       )
       for (const c of saved) g.move(c, 'deck')
       g.shuffle(C)

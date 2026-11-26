@@ -45,7 +45,7 @@ export const programCards: Record<string, Definition> = {
                   (phase === 'encounter-ice' ? '' : ' · expires immediately'),
                 dynamic: 'pump',
                 exec: function* () {
-                  const q = yield* g.pick('runner', 'Trash a card from the grip', g.runner.hand, false, p)
+                  const q = yield* g.pick('runner', 'Trash a card from the grip', g.runner.hand, false, p, { purpose: 'trash' })
                   if (q) {
                     yield* g.trash(q)
                     g.boost(p, 3)
@@ -160,8 +160,8 @@ export const programCards: Record<string, Definition> = {
       onBreak: function* (g, p) {
         const first = g.active,
           second = first === 'runner' ? 'corp' : 'runner'
-        const a = yield* g.yes(first, 'Draw 1 card?', p)
-        const b = yield* g.yes(second, 'Draw 1 card?', p)
+        const a = yield* g.yes(first, 'Draw 1 card?', p, 'draw')
+        const b = yield* g.yes(second, 'Draw 1 card?', p, 'draw')
         if (a && b) yield* g.drawTogether()
         else if (a || b) yield* g.draw(a ? first : second, 1)
       },
