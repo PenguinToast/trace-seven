@@ -152,3 +152,25 @@ All 62,616 recorded decisions and final boards matched across 276 games. Timed t
 Node 22.23.0 passed all 989 application tests, the TypeScript check and the campaign audio check. In a disposable local PostgreSQL schema, a two-player match resumed across Node → Bun → Node. Private views matched, each runtime committed a new move and both restarts returned WebSocket close code 1012. The existing replica and shutdown tests passed with a Node test client and Bun servers. A production migration would still need Linux image, deployment and authentication checks.
 
 On the Mac used for these trials, the verified Bun executable is in the ignored toolchain directory. To use it only for the current shell, run `export PATH="$PWD/../toolchain/packages/bun-1.4.4-darwin-arm64/bin:$PATH"` from `game/`. Other checkouts need their own binary.
+
+### Production server comparison
+
+The [replica benchmark](bench/serverRuntime.ts) uses two authenticated WebSocket clients, two public-mode server processes on loopback and a disposable PostgreSQL schema. It times a move from submission until its receipt and both private boards arrive. The client chooses the move before the timer starts. Both runtimes play the opening 100 decisions of each of the 12 sparring matchups in alternating order. The benchmark compares a digest of all choices and both players’ views at each revision.
+
+On the same Mac and runtime versions, both Bun configurations passed the 38 checks in the seven suites below. The clients and in-process assertions remained on Node. To repeat the trial with the default WebSocket implementation, use the local test database and run from `game/`.
+
+```sh
+TEST_BUN="$(command -v bun)" NODE_ENV=production ./postgres run node --experimental-strip-types bench/serverRuntime.ts
+TEST_BUN="$(command -v bun)" NODE_ENV=production ./postgres run node --experimental-strip-types --test tests/server/{auth,hosting,network,recording,puzzles,replicas,shutdown}.test.ts
+```
+
+Bun 1.4.4 resolves `ws` to its built-in implementation. Its server upgrade and socket setup forward the 64 KiB payload limit but omit the [configured limits](server/transport.ts) of 128 fragments and 1,024 buffered chunks. The native parser could bound memory differently. For a separate trial, a temporary copy of the server imported the npm package's ESM wrapper directly. That implementation forwards all three limits. The trial did not test memory limits under load.
+
+| Bun WebSocket implementation | Node median / p95 (ms) | Bun median / p95 (ms) |
+| --- | ---: | ---: |
+| Built-in, trial 1 | 2.46 / 7.19 | 2.24 / 19.91 |
+| Built-in, trial 2 | 2.37 / 5.36 | 1.89 / 5.44 |
+| npm package, trial 1 | 2.28 / 5.32 | 1.94 / 5.27 |
+| npm package, trial 2 | 2.53 / 5.81 | 2.09 / 5.67 |
+
+All four trials matched at every revision. The slow tail in the first built-in trial did not repeat. One active table on loopback gives no estimate of capacity under concurrent load, Linux performance or latency through Cloudflare. The production image and CI remain on Node. To evaluate a switch, use the locked WebSocket implementation and test the Linux image under the production CPU and memory limits, including a rolling restart and rollback with live sessions.
