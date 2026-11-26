@@ -33,15 +33,15 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const shown = playback ? playback.tape.views[playback.index] : view
 
   const chapter = useMemo(() => {
-    if (!b.chapter || retiredChapter(b)) return
+    if (b.runId === 'lessons' || !b.chapter || retiredChapter(b)) return
     return { ...getChapter(b.chapter, b.storyFlags, view.reason), fullGame: b.fullGame }
-  }, [b.chapter, b.campaign, b.fullGame, view.reason])
+  }, [b.runId, b.chapter, b.campaign, b.fullGame, view.reason])
   const isStory = isCurrentChapter(save, b) && save.phase === 'brief'
   const puzzle = b.puzzle ? findPuzzle(b.puzzle) : undefined
   const following = puzzle && nextPuzzle(puzzle.id, conn.lobby.games)
   const room = conn.lobby.rooms.find((r) => r.id === b.room)
   const opponent = room?.seats[rival(b.side)]
-  const title = (b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
+  const title = (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
 
   function back() {
     if (review.active) return review.closeReview()

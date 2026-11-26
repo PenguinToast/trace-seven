@@ -1,31 +1,20 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Icon } from '../shared.tsx'
-import { capitalize, here } from './presentation.ts'
+import { capitalize, centrals, serverOrder, here } from './presentation.ts'
+import type { Tour } from './BoardTour.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import { installIntent } from './InstallPreference.tsx'
 import { DiscardHand } from './DiscardHand.tsx'
 import './installActions.css'
 
-// The two-player mat, read from the Corp seat. Keep engine and replay order intact.
-const centrals: Record<string, { position: number; zone: string }> = {
-  archives: { position: 0, zone: 'Discard' },
-  rd: { position: 1, zone: 'Deck' },
-  hq: { position: 2, zone: 'Hand' },
-}
-
-function Servers({ controls }: { controls: BoardControls }) {
+function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
   const {
     v, menu, siteRow, target, drag, guide, guidedPile, zone,
     control, pressed, chooseInstall, inspect, setTarget, setDrag,
   } = controls
   const side = v.side
-  const sites = useMemo(() => {
-    const row = [...v.servers].sort(
-      (a, b) => (centrals[a.id]?.position ?? 3) - (centrals[b.id]?.position ?? 3),
-    )
-    return side === 'corp' ? row : row.reverse()
-  }, [v.servers, side])
+  const sites = useMemo(() => serverOrder(v.servers, side), [v.servers, side])
   const newRemote = menu.targets.get('new')
   const layout = {
     '--count': sites.length + Number(!!newRemote),
@@ -70,6 +59,7 @@ function Servers({ controls }: { controls: BoardControls }) {
             <section
               key={s.id}
               data-site={s.id}
+              data-exploring={tour?.server === s.id || undefined}
               data-central={central ? s.id : undefined}
               data-server-install={dest?.serverInstall?.zone}
               data-objective={missionTarget || undefined}
@@ -104,6 +94,7 @@ function Servers({ controls }: { controls: BoardControls }) {
               }}
               onClick={(e) => {
                 e.stopPropagation()
+                if (tour) return tour.explore(s.id)
                 if (e.detail > 1) return
                 if (dest && !e.shiftKey) pressed(dest.key)
                 else inspectSite()
@@ -113,14 +104,14 @@ function Servers({ controls }: { controls: BoardControls }) {
                 className="bare sitename"
                 {...control(dest)}
                 data-discard={archives && !dest ? 'corp' : undefined}
-                aria-haspopup={!dest || install?.dialog ? 'dialog' : undefined}
+                aria-haspopup={!tour && (!dest || install?.dialog) ? 'dialog' : undefined}
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
                   dest
                     ? (dest.kind === 'choice' ? 'Select ' : '') + dest.label
                     : available
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
-                    : 'Inspect ' + s.label
+                    : (tour ? 'Explore ' : 'Inspect ') + s.label
                 }
                 aria-description={[installHint, contents, s.ice.length + ' ice', missionTarget && 'Mission objective'].filter(Boolean).join(' · ')}
               >
@@ -131,7 +122,7 @@ function Servers({ controls }: { controls: BoardControls }) {
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
               </button>
               {available && <span className="discardCue">{v.phase === 'choice' ? 'Choose' : 'Plays'} ↗</span>}
-              <div className="roots">
+              <div className="roots" inert={!!tour}>
                 {s.root.length ? (
                   s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} destinationHint={installHint} />)
                 ) : (
@@ -143,7 +134,7 @@ function Servers({ controls }: { controls: BoardControls }) {
                   </div>
                 )}
               </div>
-              <div className="icebank">
+              <div className="icebank" inert={!!tour}>
                 {ice.length ? (
                   ice.map((f) => (
                     <div key={f.uid}>
@@ -235,15 +226,16 @@ function Servers({ controls }: { controls: BoardControls }) {
   )
 }
 
-type Props = { controls: BoardControls; covered: boolean; stage: string }
+type Props = { controls: BoardControls; covered: boolean; stage: string; tour?: Tour }
 
-export function Arena({ controls, covered, stage }: Props) {
+export function Arena({ controls, covered, stage, tour }: Props) {
   const { v, drag, actions, setDrag, pressed } = controls
   const side = v.side
   const our = v[side]
-  const corp = <Servers controls={controls} />
+  const corp = <Servers controls={controls} tour={tour?.stop === 'servers' ? tour : undefined} />
   const rig = (
     <div
+      inert={!!tour}
       className={drag && side === 'runner' ? 'rig drops' : 'rig'}
       onDragOver={(e) => {
         if (drag && side === 'runner') e.preventDefault()
@@ -263,7 +255,7 @@ export function Arena({ controls, covered, stage }: Props) {
     </div>
   )
   return (
-    <main className="arena" inert={covered}>
+    <main className="arena" inert={covered || (!!tour && tour.stop !== 'servers')}>
       {side === 'runner' ? corp : rig}
       <div className={'divider ' + v.active}>
         <small className={v.run ? 'runphase' : ''}>
@@ -272,7 +264,7 @@ export function Arena({ controls, covered, stage }: Props) {
         </small>
       </div>
       {side === 'runner' ? rig : corp}
-      {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand">
+      {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand" inert={!!tour}>
         <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} />)}</div>
       </div>}
     </main>

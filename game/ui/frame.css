@@ -259,7 +259,40 @@ dialog[open] > div:has(> .guidePages) {
   border-top: 1px solid var(--line);
   scrollbar-gutter: stable;
 }
-.guidePages h3:not(:first-child) { margin-top: 1.3em; }
+.guidePages h3:not(:first-child) { margin-top: .9em; }
+.guidePages p { margin: .6em 0; line-height: 1.38; }
+.guidePages dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .65em;
+  margin: .75em 0 1em;
+}
+.guidePages dt {
+  align-self: start;
+  padding: .2em .45em;
+  background: #142733;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  text-align: center;
+  font: 1rem cond;
+}
+.guidePages .guideCredits { color: #ffda8e; }
+.guidePages dd { margin: 0; color: #d2e1e6; line-height: 1.32; }
+.guidePages details { border-top: 1px solid var(--line); }
+.guidePages summary {
+  min-height: 44px;
+  padding: 12px 6px;
+  font: 1.1rem/1.2 cond;
+  cursor: pointer;
+  outline-offset: -3px;
+}
+.guidePages summary::marker { color: var(--c); }
+.guidePages summary:hover, .guidePages details[open] summary { color: var(--c); }
+.guidePages table { width: 100%; text-align: left; border-collapse: collapse; }
+.guidePages :is(th,td) { padding: .3em; border-bottom: 1px solid var(--line); }
+.guidePages th { font: 1rem cond; }
+.guidePages th:nth-child(2) { color: var(--ember); }
+.guidePages th:nth-child(3) { color: var(--mint); }
 dialog .matchEvents > h2 { min-height: 55px; }
 @media (max-height: 540px) and (min-width: 500px), (vertical-viewport-segments: 2) {
   .accountPanel:has(form) { grid-template-columns: 1fr 1fr; gap: 6px; }

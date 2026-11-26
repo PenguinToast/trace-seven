@@ -71,7 +71,7 @@ export function Frame({
       {popup && popup !== 'learn' && (
         <Modal close={() => open(undefined)}>
           {popup === 'help' ? (
-            <Guide chapter={guideChapter} goal={shown?.[shown.side].goal} />
+            <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} />
           ) : (
             <Settings voices={voices} setVoices={setVoices} />
           )}

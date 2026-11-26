@@ -266,6 +266,10 @@ dialog .chapter-label + .mission-story {
   border-left: 2px solid var(--c);
   padding: 13px 18px;
 }
+.courses button[data-first] {
+  border-color: var(--c);
+  background: linear-gradient(110deg, #144342, #10202c);
+}
 .courses strong {
   font-size: 1.28rem;
 }
