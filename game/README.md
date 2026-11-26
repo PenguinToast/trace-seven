@@ -4,6 +4,8 @@ An unofficial, local-first two-player and single-player game. Start with **Begin
 
 New to Netrunner? Choose **Learn to play → Your first run**. A short board tour shows you how to read both scores, count your credits and clicks, and find your hand. Select a server to see what it holds. You can skip the tour or reopen it before keeping your hand. Try **Protect an agenda** for the Corp’s view of the board. Open **?** at any time for the field guide.
 
+**Settings → Animation speed** controls board animations, damage and resource readouts, and the pause between solo opponent moves. Choose **Relaxed** for more reading time, **Steady** for the default or **Quick** for the original pace. The preference is saved in this browser and shared across its tabs. A solo move already scheduled keeps its original delay. You can act as soon as it’s your decision. In multiplayer each player controls their own visuals. Replay playback and campaign voices have separate controls.
+
 During a lesson, follow the gold outline from a card to its server or ability. You can select the highlighted control with a click, a tap or Enter. **Settings → Reduce motion** keeps the outline steady and shows the campaign illustrations as stills. Character animation uses WebGL 2. Environmental effects and all game controls work without it.
 
 Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offline. Set the volume in **Settings → Campaign voices** or turn it all the way down for text only. **Auto** leaves time to read documents and stops before a choice or match. **Recap & journal** includes the scene so far, the people you’ve met, and the outcome of each completed match. [Listen to the opening scene](design/second-shift-quiet-opening.mp3).
@@ -61,7 +63,7 @@ Select **R&D** on the Corp board or the deck count in your player details to see
 
 Watch the lines below each player for the source and amount of credit and tag changes. For example, Sure Gamble shows **−5₡ +9₡**. **Held** means credits on a card. **Run** means temporary bad publicity credits. A tag removal can appear under the Runner even when a Corp card paid for an ability with the tag. Tap either readout for **Recent changes** from both sides, including the card that supplied a payment. Hover over or select a linked source for its rules.
 
-Each player's readout shows effects from one decision at a time. After 4.5 seconds it returns to **Recent changes**. A new effect for that player replaces the cue immediately. The history keeps up to 20 decisions with visible changes since you opened the table or rewound. In replay the selected decision stays visible. Older recordings may show only the balance change.
+Each player's readout shows effects from one decision at a time. After 4.5 to 6.1 seconds, depending on animation speed, it returns to **Recent changes**. A new effect for that player replaces the cue immediately. The history keeps up to 20 decisions with visible changes since you opened the table or rewound. In replay the selected decision stays visible. Older recordings may show only the balance change.
 
 Cards, piles, stats and objectives highlight as they change. You can act immediately or use **Reduce motion** to read the same changes without animation. See [the feedback audit](CHECKS.md#following-a-play) for coverage and limits.
 

@@ -1,4 +1,5 @@
 import type { Face } from '../../types.ts'
+import { duration } from '../animationSpeed.ts'
 import { faceArt } from './presentation.ts'
 import type { BoardChange } from './boardChanges.ts'
 import type { ChangeRow } from './changeSummary.ts'
@@ -48,7 +49,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     const frames: Keyframe[] = el.matches('[data-uid], .objectiveTrack')
       ? [{ outline: '2px solid ' + color, outlineOffset: '-2px' }, { outline: '2px solid transparent', outlineOffset: '-2px' }]
       : [{ color: 'white', textShadow: '0 0 7px ' + color, backgroundColor: color + '40' }, {}]
-    const pulse = el.animate(frames, { duration: 840, easing: 'ease-out' })
+    const pulse = el.animate(frames, { duration: duration(840), easing: 'ease-out' })
     active.set(el, pulse)
     pulse.onfinish = pulse.oncancel = () => {
       if (active.get(el) === pulse) active.delete(el)
@@ -78,7 +79,7 @@ export function animateDepartures(faces: Face[], positions: Map<string, DOMRect>
     tile.style.rotate = box.width > box.height ? '90deg' : '0deg'
     arena.parentElement!.append(tile)
     const fade = tile.animate([{ opacity: .88, scale: 1 }, { opacity: 0, scale: .45 }],
-      { duration: 340, easing: 'ease-in', fill: 'forwards' })
+      { duration: duration(340), easing: 'ease-in', fill: 'forwards' })
     fade.onfinish = fade.oncancel = () => tile.remove()
     moves.push(fade)
   }

@@ -1,0 +1,34 @@
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
+import { local, stored } from './storage.ts'
+
+const factors: Record<PlaySpeed, number> = { relaxed: 2.6, steady: 1.75, quick: 1 }
+const key = 'animationSpeed'
+const read = () => playSpeed(stored(key, null))
+
+// The CSS and Web Animations APIs share the same scale. Keep interactive
+// transitions (hover, drag, focus) and game commands outside this clock.
+let factor = factors[playSpeed(null)]
+export function duration(ms: number) {
+  return ms * factor
+}
+
+export function useAnimationSpeed() {
+  const [speed, set] = useState(read)
+  useLayoutEffect(() => {
+    factor = factors[speed]
+    document.documentElement.style.setProperty('--play-duration', String(factor))
+  }, [speed])
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (!event.key || event.key === key) set(read())
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
+  function setSpeed(value: PlaySpeed) {
+    local.set(key, JSON.stringify(value))
+    set(value)
+  }
+  return { speed, setSpeed }
+}

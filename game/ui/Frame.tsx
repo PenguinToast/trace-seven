@@ -73,7 +73,7 @@ export function Frame({
           {popup === 'help' ? (
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} />
           ) : (
-            <Settings voices={voices} setVoices={setVoices} />
+            <Settings animation={conn.animation} voices={voices} setVoices={setVoices} />
           )}
         </Modal>
       )}

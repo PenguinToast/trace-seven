@@ -8,6 +8,7 @@ import { InvalidInstall } from './engine.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
 import { rival, levels, type ReleaseInfo } from './protocol.ts'
+import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
 import { openReplica, openStorage } from './server/storage.ts'
@@ -18,7 +19,8 @@ import { limits } from './server/limits.ts'
 import { matchStore } from './server/matchStore.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { archivedBundles } from './server/bundles.ts'
-import { commandPolicy, handleCommand } from './server/commands.ts'
+import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
+import { opponentDelay } from './server/opponentDelay.ts'
 import { seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
@@ -40,20 +42,23 @@ const auth = await accounts(db, multiActive)
 await db.query('DELETE FROM sessions WHERE expires <= now()')
 const store = matchStore(db)
 const quota = limits(db)
-const owners = new Map<WebSocket, string>()
+const connections = new Map<WebSocket, PlayerConnection>()
 const timers = new Set<string>()
 
 // An AI timer runs only where its human seat has a live socket. The match
 // transaction rechecks the revision when two tabs reach different pods.
-function online(o: string) {
-  if (o === 'AI') return true
-  for (const [ws, owner] of owners) if (owner === o && ws.readyState === WebSocket.OPEN) return true
-  return false
+function online(owner: string) {
+  let latest: PlayerConnection | undefined
+  for (const [ws, connection] of connections) {
+    if (connection.owner !== owner || ws.readyState !== WebSocket.OPEN) continue
+    if (!latest || connection.speedSetAt >= latest.speedSetAt) latest = connection
+  }
+  return latest
 }
 async function publish(matchId: string) {
   await store.read(async () => {
     const m = await store.get('matches', matchId)
-    const seats = new Map([...owners].flatMap(([ws, owner]) => {
+    const seats = new Map([...connections].flatMap(([ws, { owner }]) => {
       const s = seat(m, owner)
       return s ? [[ws, s] as const] : []
     }))
@@ -71,21 +76,21 @@ async function publish(matchId: string) {
 let trackedRoomOwners: string[] = []
 let trackedOnline = new Set<string>()
 async function roomsChanged(initial?: WebSocket, starting?: string) {
-  if (!owners.size) {
+  if (!connections.size) {
     trackedRoomOwners = []
     return
   }
   await store.read(async () => {
-    const recipients = await auth.authorizedSockets([...owners.keys()], db)
-    const connected = new Set([...recipients].map(ws => owners.get(ws)!))
-    const owner = initial && recipients.has(initial) && owners.get(initial)
+    const recipients = await auth.authorizedSockets([...connections.keys()], db)
+    const connected = new Set([...recipients].flatMap(ws => connections.get(ws)?.owner ?? []))
+    const owner = initial && recipients.has(initial) && connections.get(initial)?.owner
     const games = owner ? await store.lobbyGames(owner) : undefined
     const all = await store.listRooms([...connected], starting)
     trackedRoomOwners = [...new Set(seatOwners(all))]
     trackedOnline = await cluster.present(trackedRoomOwners, !!publicOrigin)
     const present = (owner: string) => trackedOnline.has(owner)
     for (const ws of recipients) {
-      const o = owners.get(ws)
+      const o = connections.get(ws)?.owner
       if (!o) continue
       const rooms = all.filter((r) => seat(r, o) || (!r.private && !r.match)).map((r) => roomInfo(r, o, present))
       send(ws, ws === initial ? { lobby: { games, rooms } } : { rooms })
@@ -99,15 +104,10 @@ function enqueue(fn: () => Promise<void>) {
 function schedule(m: Match, prev: Head) {
   if (m.room || m.winner || timers.has(m.id) || store.botErrors.has(m.id)) return
   const s = seat(m, 'AI')!
-  const view = prev.frame[s]
-  if (!online(m.seats[rival(s)].owner) || view.decision !== s) return
-  // Base delays on public steps, never on the private menu or chosen play.
-  const pace =
-    view.phase === 'action' || view.phase === 'mulligan'
-      ? 590
-      : view.phase === 'approach-ice' || view.phase === 'encounter-ice' || view.phase === 'access'
-      ? 425
-      : 230
+  const human = rival(s)
+  const player = online(m.seats[human].owner)
+  if (!player || prev.frame[s].decision !== s) return
+  const pace = opponentDelay(player.speed, m.revision, prev.frame[human])
   timers.add(m.id)
   setTimeout(() => enqueue(() => playBot(m, s)), Number(process.env.AI_DELAY ?? pace))
 }
@@ -151,7 +151,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
   try {
     const p: unknown = JSON.parse(raw)
     check(isRecord(p))
-    if (!owners.has(ws)) {
+    const connection = connections.get(ws)
+    if (!connection) {
       check(p.op === 'hello' && p.protocol === 1)
       const player = await auth.hello(ws, req, p)
       if (!player || ws.readyState !== WebSocket.OPEN) return
@@ -163,12 +164,12 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         await cluster.leave(ws)
         return
       }
-      owners.set(ws, player.owner)
+      connections.set(ws, { owner: player.owner, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
       send(ws, { hello: version, release })
       await roomsChanged(ws)
       return
     }
-    const o = owners.get(ws)!
+    const o = connection.owner
     check(identifier(p.id))
     requestId = p.id
     const command = commandPolicy(p.op)
@@ -176,7 +177,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     if (command.access === 'read') {
       const reply = await store.read(async () => {
         if (!(await auth.authorizedSockets([ws], db)).has(ws)) return
-        return handleCommand(commands, command.op, p, o, auth.user(ws))
+        return handleCommand(commands, command.op, p, connection, auth.user(ws))
       })
       if (reply) send(ws, { id: p.id, value: reply.value ?? null })
       return
@@ -195,7 +196,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       check(ws.readyState === WebSocket.OPEN, 'Seat disconnected')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.')
       await quota.write()
-      const reply = await handleCommand(commands, command.op, p, o, auth.user(ws))
+      const reply = await handleCommand(commands, command.op, p, connection, auth.user(ws))
       const response = { id: p.id, value: reply.value ?? null }
       await db.query('INSERT INTO receipts VALUES ($1,$2,$3,$4)', [o, p.id, hash, JSON.stringify(response)])
       await cluster.changed(db, reply.match, reply.rooms)
@@ -221,7 +222,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
 }
 
 const cluster = await clusterEvents(db, change => {
-  if (!owners.size) return
+  if (!connections.size) return
   const match = change.seats?.some(owner => owner !== 'AI' && online(owner)) && change.match
   if (!change.rooms && !match) return
   enqueue(async () => {
@@ -232,7 +233,7 @@ const cluster = await clusterEvents(db, change => {
 // PostgreSQL releases the presence locks of a crashed pod, even though the
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
 const presenceCheck = setInterval(() => {
-  if (owners.size && trackedRoomOwners.length) enqueue(async () => {
+  if (connections.size && trackedRoomOwners.length) enqueue(async () => {
     const current = await cluster.present(trackedRoomOwners, !!publicOrigin)
     if (trackedRoomOwners.some(owner => current.has(owner) !== trackedOnline.has(owner))) await roomsChanged()
   })
@@ -246,9 +247,9 @@ const stopListening = await listen(port, {
   async onBound() { release = await servingRelease(multiActive ? db : undefined) },
   findBundle: assetPool && archivedBundles(assetPool),
   http: auth.http, enqueue, message,
-  authenticated: ws => owners.has(ws),
+  authenticated: ws => connections.has(ws),
   close(ws) {
-    if (!owners.delete(ws)) return
+    if (!connections.delete(ws)) return
     enqueue(async () => {
       await cluster.leave(ws)
       await roomsChanged()

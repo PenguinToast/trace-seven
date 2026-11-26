@@ -29,7 +29,7 @@
   color: #aac1d4;
 }
 .table .pilot .changes:is(:hover,:focus-visible) { background-color: #85cfff1a; color: #e6f3fc; }
-.changeIdle { display: flex; justify-content: space-between; width: 100%; animation: change-settles .22s ease-out; }
+.changeIdle { display: flex; justify-content: space-between; width: 100%; animation: change-settles calc(.22s * var(--play-duration)) ease-out; }
 @keyframes change-settles { from { opacity: .3; } }
 .changeLine { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 23px; }
 .changeCause { flex: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -45,8 +45,8 @@
 .changeDelta[data-loss] { color: #ffc28f; }
 .changeDelta[data-kind=tags] { color: #ffa7ae; }
 .changeDelta[data-kind=tags][data-loss] { color: #76f0c5; }
-.changeLine[data-fresh] { animation: change-arrives .7s ease-out; }
-.changeLine[data-fresh] .changeDelta { animation: amount-arrives .65s ease-out; }
+.changeLine[data-fresh] { animation: change-arrives calc(.7s * var(--play-duration)) ease-out; }
+.changeLine[data-fresh] .changeDelta { animation: amount-arrives calc(.65s * var(--play-duration)) ease-out; }
 .changeLine[data-fresh] .changeDelta[data-loss] { --offset: -5px; }
 @keyframes change-arrives {
   from { background-color: #a2e5ff35; }

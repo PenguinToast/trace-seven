@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Animation speed
+
+In the first Runner lesson on Bun with PostgreSQL and no AI delay override, consecutive solo actions took about 3.0 s on Relaxed, 1.9 s on Steady and 0.6 s on Quick. Shorter pauses apply to intermediate steps. The first AI mulligan took about 0.6 s at each speed. Changing the preference left the opening decision and match revision unchanged.
+
+In Chromium, switched from Steady to Quick during the Corp’s turn, then to Relaxed on the Runner’s turn. The already scheduled move kept its delay. Started a run before Sure Gamble’s 2.81 s animation ended. Cleaver’s install took 988 ms. Checked keyboard selection, reload, a second tab, and the settings layout at 320 × 568, 390 × 844, 568 × 320 and 1240 × 800. Switching on Reduce motion during a score cleared the animation without replaying it later. In Scar Tissue, changing speed during Finality kept the 4.1 s damage cue synchronized with its removal. The loss was legible with motion disabled.
+
+All 1,004 tests, TypeScript, 462 voice checks and the production build passed. The rules fingerprint remains `2-c1de9105a0454689`.
+
 ## Beginner lessons
 
 In Chromium with an isolated PostgreSQL test schema, played all five guided openings through their highlighted board and panel controls. Both introductory lessons reached their win screens. The R&D lesson and both starter games reached free play. Checked both board tours at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1240 × 800 with reduced motion. Changing servers and moving between tour pages left the match revision unchanged. Finishing or skipping the tour, reloading and reopening it all preserved the opening decision.

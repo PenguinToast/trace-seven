@@ -165,7 +165,7 @@ label.timingOption:has(select) {
   opacity: 0.58;
 }
 .broken {
-  animation: disarm 0.39s ease-out;
+  animation: disarm calc(0.39s * var(--play-duration, 1)) ease-out;
 }
 @keyframes disarm {
   from {

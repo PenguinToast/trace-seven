@@ -65,7 +65,7 @@ COPY --link game/story/ ./story/
 COPY --link --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/package.json game/ai.ts game/catalog.ts game/engine.ts game/lists.ts \
-    game/logEvents.ts game/protocol.ts game/registry.ts game/server.ts game/types.ts game/version.ts ./
+    game/logEvents.ts game/playSpeed.ts game/protocol.ts game/registry.ts game/server.ts game/types.ts game/version.ts ./
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
     /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json ./public/
 ARG GAME_RELEASE_NUMBER=0

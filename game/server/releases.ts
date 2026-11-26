@@ -6,11 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Learn Netrunner from the first turn',
+  title: 'Set the pace of play',
   changes: [
-    'Explore the board as a Runner or the Corp. A short tour shows where to find your points, money, actions and cards. Select a server to learn what’s inside.',
-    'Five guided lessons explain what each move costs and why you’d play it. Start with Your first run, then try protecting an agenda as the Corp.',
-    'Open ? during play for a guide to the board, card symbols, turns and ways to win.',
+    'Board animations and solo turns now give you more time to follow each move. Open Settings → Animation speed to choose Relaxed, Steady (the default) or Quick for the previous pace.',
+    'The same setting adjusts how long damage and resource changes stay visible. You can make your next move right away.',
+    'Your browser remembers the speed. Reduce motion still works at every pace.',
   ],
 }
 
