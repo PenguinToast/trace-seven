@@ -142,9 +142,10 @@ export const programCards: Record<string, Definition> = {
       '',
       1,
       (g, p) =>
-        g.run?.ice === p.host && !g.run?.subs.some((s) => s.by === p) && g.money('runner', 'ability', p) >= 1,
+        g.run?.ice === p.host && !g.run?.boosts['used:' + p.uid] && g.money('runner', 'ability', p) >= 1,
       '1 cr',
       function* (g, p) {
+        g.run!.boosts['used:' + p.uid] = 1
         yield* g.fund('runner', 1, 'ability', p)
       },
     ),

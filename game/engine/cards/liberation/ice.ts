@@ -311,10 +311,8 @@ export const iceCards: Record<string, Definition> = {
     }),
     on: {
       turnStart: function* (g, p) {
-        if (g.active === 'corp' && (yield* g.yes('corp', 'Add Descent to HQ?', p))) {
-          for (const t of g.hosted(p)) yield* g.trash(t)
-          g.move(p, 'hand')
-        }
+        if (g.active === 'corp' && (yield* g.yes('corp', 'Add Descent to HQ?', p)))
+          yield* g.uninstall(p, 'hand')
       },
     },
     subs: [end],

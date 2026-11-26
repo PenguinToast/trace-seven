@@ -1,4 +1,4 @@
-import type { Definition, Effect } from '../../api.ts'
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import {
   adv,
   advanceable,
@@ -15,6 +15,7 @@ import {
   net,
   payOr,
   purge,
+  selfTrash,
   tag,
   threat,
   trash,
@@ -32,9 +33,7 @@ const advance: Effect = function* (g, p) {
   if (q) counter(q, 'advancement', 1)
 }
 
-const lightOut: Effect = function* (g, p, t) {
-  if ((g.run?.server ?? t?.server) === p.server) yield* g.trash(p)
-}
+const fromProtectedServer = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:' + p.server]
 
 const trashOrEnd = (type: string): Effect =>
   function* (g, p) {
@@ -171,7 +170,8 @@ export const iceCards: Record<string, Definition> = {
   },
   flyswatter: { rez: when(attacked, purge), subs: [end] },
   lamplighter: {
-    on: { score: lightOut, steal: lightOut },
+    when: { score: fromProtectedServer, steal: fromProtectedServer },
+    on: { score: selfTrash, steal: selfTrash },
     subs: [payOr(3, 'Take 1 tag', tag()), when((g) => g.runner.tags > 0, end)],
   },
 }

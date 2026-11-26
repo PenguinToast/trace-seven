@@ -24,11 +24,8 @@ const nuvem: Effect = function* (g, p) {
   if (q && (yield* g.yes(C, 'Trash ' + q.card.title + ' from R&D?', q))) yield* g.trash(q)
 }
 
-const epiphany: Effect = function* (g, p) {
-  if (p.marks.powerTurn !== g.serial) {
-    increase(p)
-    p.marks.powerTurn = g.serial
-  }
+const epiphany: Effect = function* (_g, p) {
+  increase(p)
 }
 
 export const identityCards: Record<string, Definition> = {
@@ -125,7 +122,10 @@ export const identityCards: Record<string, Definition> = {
   ),
   epiphany_analytica_nations_undivided: {
     oncePerTrash: true,
-    when: { trash: (g, p, t) => !!t?.marks.runnerTrash },
+    when: {
+      steal: (g) => g.flags.steal === 1 && !g.flags.runnerTrash,
+      trash: (g, _p, t) => t?.marks.runnerTrash === 1 && !g.flags.steal,
+    },
     on: { steal: epiphany, trash: epiphany },
     abilities: clicks(
       'Spend power · install from top 3 of R&D',

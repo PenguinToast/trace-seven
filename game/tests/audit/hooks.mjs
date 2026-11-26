@@ -2,14 +2,26 @@
 // a menu, construction of a generator or lookup of a card in the registry.
 import { registry } from '../../registry.ts'
 import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 export const hooks = new Set()
 const entered = new Set()
+const omitted = process.env.NR_AUDIT_OMIT
+// The outcome suites run serial cases inside an isolated process per file.
+// Keep their names so a reviewer can go from a handler to its assertions.
+let testName
+const cases = new Set()
+if (process.env.NR_OUTCOMES && process.env.NODE_TEST_CONTEXT) {
+  const { beforeEach, afterEach } = await import('node:test')
+  beforeEach(t => { testName = t.name })
+  afterEach(() => { testName = undefined })
+}
 const wrap = (key, effect) => {
   hooks.add(key)
   return function* (...args) {
+    if (key === omitted) return 0
     entered.add(key)
+    if (testName) cases.add(JSON.stringify([key, basename(process.argv[1]), testName]))
     return yield* effect(...args)
   }
 }
@@ -47,5 +59,6 @@ for (const [id, original] of Object.entries(registry)) {
 }
 
 if (process.env.NR_HOOK_DIR) process.on('exit', () => {
-  writeFileSync(join(process.env.NR_HOOK_DIR, String(process.pid)), JSON.stringify([...entered]))
+  const results = process.env.NR_OUTCOMES ? cases : entered
+  writeFileSync(join(process.env.NR_HOOK_DIR, String(process.pid)), JSON.stringify([...results]))
 })
