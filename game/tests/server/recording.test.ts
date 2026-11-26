@@ -23,44 +23,6 @@ async function starterTable(corp: Peer, runner: Peer) {
   return match
 }
 
-test('A pending private discard survives a Node to Bun rollout and rollback to Node', {
-  skip: !process.env.TEST_BUN,
-}, async t => {
-  const runtimes = { node: '', bun: process.env.TEST_BUN! }
-  const { peer, restart } = await localServer(t, { TEST_BUN: runtimes.node })
-  let corp = await peer('a'), runner = await peer('b')
-  const { watch, move, stamp } = session(await starterTable(corp, runner))
-  async function handoff(runtime: keyof typeof runtimes) {
-    const before = [await watch(corp), await watch(runner)]
-    await restart(runtimes[runtime])
-    corp = await peer('a')
-    runner = await peer('b')
-    assert.deepEqual([await watch(corp), await watch(runner)], before)
-  }
-
-  await move(corp, 'keep')
-  await move(runner, 'keep')
-  for (const kind of ['draw', 'credit', 'credit']) await move(corp, kind)
-  const pending = await watch(corp)
-  const discard = pending.view.actions.find(a => a.discardCount === 2)!
-  const picks = pending.view.corp.hand.slice(0, 2)
-
-  await handoff('bun')
-  // Submit the key and private choices from the still-open Node board.
-  await corp.send('move', {
-    ...stamp(pending), key: 'discard/' + discard.key, discards: picks.map(p => p.uid),
-  })
-  const next = await watch(runner)
-  assert.equal(next.view.corp.discard.length, 2)
-  assert.ok(next.view.corp.discard.every(p => !p.id))
-
-  await handoff('node')
-  // A fresh move forces Node to reconstruct the Bun decision from storage.
-  await move(runner, 'draw')
-  assert.equal((await watch(runner)).view.runner.hand.length, next.view.runner.hand.length + 1)
-  assert.deepEqual((await watch(corp)).view.corp.discard.map(p => p.id).sort(), picks.map(p => p.id).sort())
-})
-
 test('central access reveals a title without a trackable handle or its draw position', () => {
   for (const server of ['hq', 'rd']) {
     const g = new Game('central access', decks['starter-corp'], decks['starter-runner'])
@@ -319,23 +281,33 @@ test('A divergent intermediate decision cannot be hidden by a matching final boa
   await move(corp, 'keep')
 })
 
-test('one confirmed HQ discard is a single private decision across restart and replay', async (t) => {
+test('pending and confirmed HQ discards stay private across restart and replay', async (t) => {
   const { peer, restart } = await localServer(t)
   let corp = await peer('a'), runner = await peer('b')
   const match = await starterTable(corp, runner)
   const { move, watch, stamp, history } = session(match)
+  async function reconnect() {
+    const seats = [await watch(corp), await watch(runner)]
+    await restart()
+    corp = await peer('a')
+    runner = await peer('b')
+    assert.deepEqual([await watch(corp), await watch(runner)], seats)
+  }
   await move(corp, 'keep')
   await move(runner, 'keep')
   for (const kind of ['draw', 'credit', 'credit']) await move(corp, kind)
   const before = await watch(corp)
   const action = before.view.actions.find(a => a.discardCount === 2)!
-  const picks = before.view.corp.hand.slice(0, 2).map(p => p.uid)
+  const cards = before.view.corp.hand.slice(0, 2)
+  const picks = cards.map(p => p.uid)
   const submit = (key: string, discards?: string[]) => corp.send('move', { ...stamp(before), key, discards })
   const key = 'discard/' + action.key
   await assert.rejects(submit(action.key, picks), /discard/i)
   await assert.rejects(submit(key), /discard/i)
   await assert.rejects(submit(key, [picks[0], picks[0]]), /discard/i)
   assert.deepEqual(await watch(corp), before)
+  // The key and card handles on the still-open board must survive a restart.
+  await reconnect()
   await submit(key, picks)
   assert.equal((await watch(corp)).brief.revision, before.brief.revision + 1)
   const archives = (await watch(runner)).view.corp.discard
@@ -344,10 +316,9 @@ test('one confirmed HQ discard is a single private decision across restart and r
   const label = /End turn · Discard .+, .+/
   assert.match((await history(corp)).at(-1)!.label, label)
   assert.equal((await history(runner)).at(-1)!.label, 'Corp decision')
-  await restart()
-  corp = await peer('a')
-  runner = await peer('b')
+  await reconnect()
   await move(runner, 'credit')
+  assert.deepEqual((await watch(corp)).view.corp.discard.map(p => p.id).sort(), cards.map(p => p.id).sort())
   await move(runner, 'concede')
   const replay = (p: typeof corp, perspective: string) => p.send('replay', { match, perspective })
   assert.match((await replay(corp, 'corp')).decisions.at(-3), label)

@@ -110,10 +110,6 @@ export async function listen(port: number, handlers: Handlers) {
     noServer: true,
     perMessageDeflate: false,
     maxPayload: 65536,
-    // Node's npm ws receiver uses both counts. Bun's native receiver
-    // enforces maxPayload on reassembly and ignores these two options.
-    maxFragments: 128,
-    maxBufferedChunks: 1024,
   })
   server.on('upgrade', (req, socket, head) => {
     if (!accepting) {
