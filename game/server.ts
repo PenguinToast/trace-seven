@@ -119,7 +119,7 @@ async function playBot(scheduled: Match, side: Side) {
     moved = await store.write(async () => {
       const current = await store.get('matches', scheduled.id)
       if (!online(current.seats[rival(side)].owner) || current.winner) return
-      const state = await store.head(current)
+      const state = await store.displayHead(current)
       if (current.revision !== scheduled.revision || current.branch !== scheduled.branch) {
         schedule(current, state)
         return

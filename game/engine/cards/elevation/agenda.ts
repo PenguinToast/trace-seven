@@ -56,7 +56,7 @@ export const agendaCards: Record<string, Definition> = {
         r.flags[r.flags.forcedDepth ? 'redirectAfterEncounter' : 'redirected'] = 1
         r.server = 'archives'
         r.position = iceAt(g, 'archives').length
-        g.log('Run redirected to Archives')
+        g.report({ kind: 'run', side: 'runner' }, 'Run redirected to Archives')
       },
       (g) =>
         !!g.run &&

@@ -1,4 +1,5 @@
 import type { Definition, Piece } from '../../api.ts'
+import { priced } from '../../pieces.ts'
 import { choosePrints } from '../../api.ts'
 import {
   C,
@@ -146,17 +147,17 @@ export const operationCards: Record<string, Definition> = {
     discardAbilities: (g, p) =>
       g.canPlay(p) && g.corp.clicks > 0
         ? [
-            {
+            priced({
               kind: 'play',
               card: p.uid,
               id: p.id,
               dynamic: 'discard-action',
-              label: 'Play Petty Cash from Archives · ' + g.playCost(p) + ' cr',
+              label: 'Play Petty Cash from Archives',
               exec: function* () {
                 g.corp.clicks--
                 yield* g.play(p, true)
               },
-            },
+            }, g.playCost(p)),
           ]
         : [],
   },

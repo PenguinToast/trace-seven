@@ -1,23 +1,7 @@
 import type { Lesson } from './lessons.ts'
-import type { Side } from '../types.ts'
+import { stepsFor, access } from './lessonSteps.ts'
 
-type Step = Lesson['steps'][number]
-
-const pick =
-  (side: Side, kind: string, id?: string, server?: string): Step['pick'] =>
-  (v) =>
-    v.side === side
-      ? v.actions.find((a) => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
-      : undefined
-
-const corp = (title: string, text: string, kind: string, id?: string, server?: string): Step => ({
-  title,
-  text,
-  pick: pick('corp', kind, id, server),
-})
-const runner = (kind: string, id?: string, server?: string): Step => ({
-  pick: pick('runner', kind, id, server),
-})
+const { teach: corp, opponent: runner } = stepsFor('corp')
 
 const fund = corp(
   'Turn 5 credits into 9',
@@ -150,7 +134,7 @@ export const corpGame: Lesson = {
       'continue',
     ),
     runner('continue'),
-    runner('choice'),
+    runner(access('whitespace', 'leave')),
     runner('run', undefined, 'hq'),
     corp(
       'Stop the run on HQ',

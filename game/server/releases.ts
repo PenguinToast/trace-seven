@@ -6,11 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Set the pace of play',
+  title: 'More reliable feedback for each play',
   changes: [
-    'Board animations and solo turns now give you more time to follow each move. Open Settings → Animation speed to choose Relaxed, Steady (the default) or Quick for the previous pace.',
-    'The same setting adjusts how long damage and resource changes stay visible. You can make your next move right away.',
-    'Your browser remembers the speed. Reduce motion still works at every pace.',
+    'Damage highlights the exact cards lost, even if you hold two copies or recover one during the same play.',
+    'The board and AI now use the same credit prices and icebreaker options. Guided lessons keep highlighting the intended play when button wording changes.',
   ],
 }
 

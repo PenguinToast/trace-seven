@@ -80,6 +80,7 @@ export const programCards: Record<string, Definition> = {
               card: p.uid,
               label: 'Pay 2 credits to place 1 power counter',
               dynamic: 'pump',
+              creditCost: 2,
               exec: function* () {
                 yield* g.fund(side, 2, 'ability', p)
                 counter(p, 'power', 1)

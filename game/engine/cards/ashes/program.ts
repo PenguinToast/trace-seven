@@ -47,7 +47,7 @@ const virtualBreak = (type: string, cost: number) =>
     type,
     1,
     (g, p) => virtual(g) >= 3 && g.money('runner', 'ability', p) >= cost,
-    cost + ' cr',
+    cost,
     function* (g, p) {
       yield* g.fund('runner', cost, 'ability', p)
     },
@@ -112,7 +112,7 @@ export const programCards: Record<string, Definition> = {
         const top = g.corp.deck.slice(0, 3)
         if (!top.length) return
         const prints = top.map((t) => t.card)
-        g.log('Stargate reveals ' + prints.map((c) => c.title).join(', '))
+        g.report({ kind: 'run', side: 'runner' }, 'Stargate reveals ' + prints.map((c) => c.title).join(', '))
         const i = yield* choosePrints('runner', 'Trash one of these cards', top, p)
         yield* g.trash(top[i], true)
       },
@@ -209,7 +209,7 @@ export const programCards: Record<string, Definition> = {
   },
   euler: {
     ...breaker('code gate', 2, 2, 1, 1),
-    abilities: customBreak('code gate', 1, currentTurn, '0 cr', free),
+    abilities: customBreak('code gate', 1, currentTurn, 0, free),
   },
   mantle: {
     recurring: 1,
@@ -227,7 +227,7 @@ export const programCards: Record<string, Definition> = {
         'barrier',
         1,
         (g, p) => currentTurn(g, p) && extraBreak(g, p, 1, 'ability'),
-        '1 cr',
+        1,
         function* (g, p) {
           yield* g.fund('runner', 1, 'ability', p)
         },

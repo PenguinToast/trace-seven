@@ -153,8 +153,13 @@ test('private R&D prompt restores exactly, hidden hand and seed excluded; stale 
   act('end-turn')
   while (g.project('corp').decision === 'corp') act('select')
   act('run', 'rd')
+  const before = g.frame()
   act('continue')
   const v = g.frame()
+  const added = (side: Side) => v[side].events!.filter(e => e.at > before[side].logCount!)
+  // The private access adds one entry only to the Runner's history.
+  assert.equal(added('runner').length, added('corp').length + 1)
+  assert.equal(v.runner.logCount! - before.runner.logCount!, v.corp.logCount! - before.corp.logCount! + 1)
   assert.equal(v.runner.phase, 'access')
   assert.ok(v.runner.focus?.id)
   assert.equal(v.corp.focus, undefined)

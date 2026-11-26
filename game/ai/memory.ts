@@ -91,11 +91,7 @@ export function observeDecision(view: View, difficulty: Difficulty, m: Memory): 
 
 function rememberRunner(x: Context, a: Action, m: Memory) {
   const view = x.v
-  if (
-    a.card &&
-    view.focus?.id === 'boomerang' &&
-    view.prompt?.startsWith('Mark ice')
-  ) {
+  if (a.card && view.focus && a.pickPurpose === 'markIce') {
     m.marks ??= {}
     m.marks[view.focus.uid] = a.card
   }

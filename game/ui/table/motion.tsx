@@ -2,13 +2,11 @@ import { duration } from '../animationSpeed.ts'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { View, Action } from '../../types.ts'
 import { sides, type Snapshot } from '../../protocol.ts'
-import { parseLog } from './logText.ts'
-import { newEvents } from '../../logEvents.ts'
+import { boardEvents } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
 import { title } from '../shared.tsx'
 import { cue } from '../audio.ts'
 import { capitalize, faceArt } from './presentation.ts'
-import { damageEvents } from './damageEvents.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal } from './focus.ts'
 import { animateDepartures } from './changeMotion.ts'
@@ -45,7 +43,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       prev.current = v
       finished.current = !!b.winner
     } else if (p !== v) {
-      const hits = review || finished.current ? [] : damageEvents(p, v)
+      const events = review || finished.current ? [] : boardEvents(p, v)
+      const hits = events.filter(e => e.kind === 'damage')
       if (hits.length) {
         damage.show(b.revision, hits, p, v, positions.current)
         // The last card lost to damage wasn't a play. Don't flash it.
@@ -69,28 +68,27 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       if (!review && !hits.length && !v.winner && !document.documentElement.classList.contains('still')) {
         const scored = sides.find((s) => v[s].points > p[s].points)
         if (scored) {
-          const score = newEvents(p, v).findLast(line => /^(corp scores|runner steals) /i.test(line) &&
-            line.toLowerCase().startsWith(scored))
+          const score = events.findLast(e => (e.kind === 'score' || e.kind === 'steal') && e.side === scored)
           setFlash({
             key: b.revision,
-            id: score ? parseLog(score).parts.find(part => part.id)?.id : undefined,
+            id: score && 'id' in score ? score.id : undefined,
             caption: capitalize(scored) + ' · +' + (v[scored].points - p[scored].points) + ' AP',
           })
         } else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
           const ice = v.servers.flatMap((s) => s.ice).find((q) => q.uid === v.run?.ice)
           if (ice?.id) setFlash({ key: b.revision, id: ice.id, caption: 'Encounter · ' + title(ice) })
         } else {
-          const play = newEvents(p, v).findLast(line => /^(corp|runner) plays /i.test(line))
-          const played = play && parseLog(play).parts.find(part => part.id)
+          const play = events.findLast(e => e.kind === 'play')
+          const played = play?.kind === 'play' ? play.id : undefined
           const pending = flight.current
           if (
-            pending && played && played.id === pending.id &&
+            pending && played === pending.id &&
             !our.hand.some((f) => f.uid === pending.uid) &&
             ['event', 'operation'].includes(cards[pending.id].type)
           ) {
             setFlash({ key: b.revision, id: pending.id, caption: cards[pending.id].title, from: pending.box })
             flight.current = undefined
-          } else if (played && played.id) setFlash({ key: b.revision, id: played.id, caption: played.text })
+          } else if (played) setFlash({ key: b.revision, id: played, caption: cards[played].title })
           else if (!v.run && p.run) setFlash({ key: b.revision, caption: 'Run ends' })
           else if (v.active !== p.active)
             setFlash({ key: b.revision, caption: capitalize(v.active) + ' turn' })

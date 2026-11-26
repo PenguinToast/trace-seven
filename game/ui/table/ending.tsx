@@ -36,38 +36,13 @@ function completed({ id, progress: [a, b] }: MissionView): string {
   }
 }
 
-// Old frames stopped before trashing damage cards. Their last grip count
-// and final damage line are reliable. Never infer a source from the last
-// card played: reactions and delayed effects can come from another card.
-function recordedFlatline(v: View): View['flatline'] {
-  const hit = /^Runner suffers (\d+) (net|meat|core) damage$/.exec(v.log.at(-2) ?? '')
-  if (hit && +hit[1] > v.runner.hand.length) {
-    const tags = v.runner.tags ?? 0
-    // An immediately preceding score with the printed on-score effect,
-    // its tag condition and matching damage is identifiable in older games.
-    const orbital =
-      tags > 0 &&
-      hit[1] === '4' &&
-      hit[2] === 'meat' &&
-      v.log.at(-3) === 'Corp scores Orbital Superiority · 2 points'
-    return {
-      kind: 'damage',
-      amount: +hit[1],
-      type: hit[2] as 'net' | 'meat' | 'core',
-      grip: v.runner.hand.length,
-      tags,
-      source: orbital ? 'orbital_superiority' : undefined,
-    }
-  }
-  if (v.runner.handSize < 0) return { kind: 'handSize', limit: v.runner.handSize }
-}
-
 function cause(v: View): Cause {
   const runner = v.side === 'runner'
   const who = runner ? 'You' : 'The Runner'
   const whose = runner ? 'your' : 'their'
   if (v.reason === 'Flatline') {
-    const hit = v.flatline ?? recordedFlatline(v)
+    const hit = v.flatline
+    if (!hit) return { message: 'The Runner flatlined. This recording has no detailed outcome. Check the final moves in the match log.' }
     if (hit?.kind === 'damage') {
       const tags = quantity(hit.tags, 'tag')
       const damage = <b className="fatalAmount" data-damage={hit.type}>{hit.amount} {hit.type} damage</b>
@@ -81,12 +56,9 @@ function cause(v: View): Cause {
       const hand = hit.grip
         ? 'only ' + quantity(hit.grip, 'card') + ' in ' + whose + ' grip'
         : 'an empty grip'
-      const unknown = v.flatline
-        ? ' The source is hidden in this view.'
-        : ' This recording doesn’t name the damage source.'
       return {
         source: hit.source,
-        message: <>{who} took {damage} with {hand}.{!hit.source && unknown}</>,
+        message: <>{who} took {damage} with {hand}.{!hit.source && ' This view doesn’t identify the source.'}</>,
       }
     }
     if (hit?.kind === 'handSize')
@@ -142,7 +114,7 @@ function cause(v: View): Cause {
       source: 'superdeep_borehole',
       message: 'The Corp took the last bad publicity counter from this asset.',
     }
-  return { message: text(v.log.at(-2) ?? v.reason ?? 'Match ended') }
+  return { message: text(v.reason ?? 'Match ended') }
 }
 
 export function Ending({ view }: { view: View }) {

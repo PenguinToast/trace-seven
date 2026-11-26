@@ -48,19 +48,12 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
     const value = (v.mission && missionChoice(x, a, f)) ?? runnerChoice(x, a, f)
     if (value) return value
   }
-  if (/steal/i.test(label)) return plan(25, 'Stealing this agenda adds its points to your score.')
   if (/jack out/i.test(prompt) || source === 'karuna') {
-    const jack = /jack out|^yes/.test(label)
+    const jack = a.answer ?? /jack out/.test(label)
     return plan(
       jack === (r.hand.length < (x.hard ? 2 : 3)) ? 12 : 1,
       jack ? 'Leave before suffering more damage.' : 'You have cards to spare for another subroutine.',
     )
-  }
-  if (v.side === 'runner' && v.run && /trash/.test(label) && !/do not|don.t/.test(label)) {
-    const valuable =
-      source === 'manegarm_skunkworks' || source === 'nico_campaign' || source === 'regolith_mining_license'
-    const afford = m.runCard === 'overclock' || r.credits >= (valuable ? 3 : 6)
-    return plan(afford ? 8 : -1, 'Trashing an accessed asset or upgrade denies the Corp its future use.')
   }
   if (/no action|leave|decline/.test(label)) return plan(0.7, 'Save the credits for another run.')
   if (/end the run/.test(label)) {
@@ -97,8 +90,8 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   }
   if (id === 'overclock' || /overclock/.test(label))
     return plan(8, 'Use temporary hosted credits before your own pool.')
-  if (/^cancel|^no$|^skip|^done/.test(label)) return plan(-0.5, 'Finish the selection.')
-  if (/^yes/.test(label)) return plan(5, 'Use the optional effect this card offers.')
+  if (a.answer === false || /^cancel|^skip|^done/.test(label)) return plan(-0.5, 'Finish the selection.')
+  if (a.answer) return plan(5, 'Use the optional effect this card offers.')
   return plan(1, 'Resolve this effect to continue play.')
 }
 
@@ -109,7 +102,6 @@ function starterChoice(x: Context, label: string, id: string, f?: Face): Plan | 
   const { runner: r, corp: c } = v
   const source = v.focus?.id
   if (source === 'wildcat_strike') return plan(/draw/.test(label) ? 3 : 1, 'Deny the Runner immediate income.')
-  if (source === 'superconducting_hub' && c.deck < 3 && /^yes|draw/.test(label)) return skip
   if (source === 'seamless_launch' && f)
     return isAgenda(f) ? plan(16, 'Advance the agenda you want to score this turn.') : skip
   if (source === 'mutual_favor' && classes[id])

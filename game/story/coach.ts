@@ -13,7 +13,8 @@ export function coach(v: View, n: number): string | undefined {
   const inHand = (id: string) => player.hand.some((f) => f.id === id)
   const economy = runner ? 'sure_gamble' : 'hedge_fund'
   const mission = v.mission?.id
-  if (mission === 'license' && v.prompt?.includes('Use Zahya'))
+  const optional = (id: string) => v.focus?.id === id && v.actions.some(a => a.answer === true)
+  if (mission === 'license' && optional('zahya_sadeghi_versatile_smuggler'))
     return 'Zahya pays 1 credit per card accessed on an HQ or R&D run, once per turn. Choose Yes unless you expect a bigger run this turn.'
   const [count, second] = v.mission?.progress ?? []
   const targets = v.servers.filter((s) => v.mission?.targets.includes(s.id))
@@ -25,8 +26,8 @@ export function coach(v: View, n: number): string | undefined {
       : 'Look for cheap ice and income. You can redraw your whole hand once.'
   }
   if (v.phase === 'access' && runner) {
-    const steal = v.actions.some((a) => a.label.startsWith('Steal'))
-    const trash = v.actions.some((a) => a.label.startsWith('Trash'))
+    const steal = v.actions.some((a) => a.access === 'steal')
+    const trash = v.actions.some((a) => a.access === 'trash')
     if (mission === 'envelopes' && targets.some((s) => s.root.some((f) => f.uid === v.focus?.uid))) {
       if (steal) return 'Steal this agenda to cut one of the vendor’s connections to the chassis.'
       if (trash) return 'Trash this card to cut the vendor’s connection here. Leaving it won’t count.'
@@ -68,11 +69,11 @@ export function coach(v: View, n: number): string | undefined {
     return 'Unbroken subroutines fire from top to bottom. Match your breaker to the ice type.'
   }
   if (v.phase === 'start-window' && n <= 4) return 'Pass when you’re ready for the turn to begin.'
-  if (v.phase === 'choice' && v.prompt?.includes('Discard'))
+  if (v.phase === 'choice' && v.actions.some(a => a.discardCount))
     return runner
       ? 'Keep a breaker for each ice type you’ve seen. Extra copies can go.'
       : 'Normal discards go facedown. Keep agendas if you can. The Runner can steal them from Archives.'
-  if (mission === 'terms' && v.phase === 'choice' && v.prompt?.includes('Add a virus to Conduit'))
+  if (mission === 'terms' && optional('conduit'))
     return 'Choose Yes for an extra card on your next Conduit run.'
   if (v.phase !== 'action' || v.active !== v.side) return
   if (can('score')) {

@@ -1,4 +1,5 @@
 import type { ResourceChange, Side, View } from '../../types.ts'
+import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import { boardChanges } from './boardChanges.ts'
 
@@ -44,10 +45,10 @@ function resourceRows(previous: View | undefined, current: View) {
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current)
-  for (const { side, label } of targets) {
+  for (const { side, label, played } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
-    if (rows.some(r => r.side === side && r.deltas.length && label === 'Plays ' + r.label)) continue
+    if (played && rows.some(r => r.side === side && r.deltas.length && r.label === cards[played].title)) continue
     rows.push({ side, label, deltas: [] })
   }
   return { rows, targets }

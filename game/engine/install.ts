@@ -165,8 +165,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
       'runner',
       'Choose ice to host ' + title(p),
       g.servers.flatMap((s) => s.ice.filter(canHostOnIce)),
-      false,
-      p,
+      false, p, { purpose: 'hostOnIce' },
     )
   if (p.card.type === 'program') yield* makeRoomForProgram(g, p, discount)
   const fee = installFee(g, p, discount)
@@ -178,7 +177,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
   p.faceup = true
   g.rig.push(p)
   if (d.recurring) g.store(p, d.recurring - (p.counters.credit || 0))
-  g.log('Runner installs ' + title(p))
+  g.report({ kind: 'install', side: 'runner', id: p.id }, 'Runner installs ' + title(p))
   yield* finishInstall(g, p, replacing)
 }
 

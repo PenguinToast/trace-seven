@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Engine events and menu choices
+
+Compared 205 games against `768d364`. After 57,840 inputs, all pre-existing fields in 58,045 frames and legal menus matched across both seats and the omniscient perspective. All 109 scripted decisions and 10,052 hard AI choices matched. Restored pending menus at the midpoint and each complete game from the previous recordings. Repeated the check with simulated older saves using only positional keys and raw frames. The replay and database schemas are unchanged.
+
+Verified 379 hits, 406 ordered grip losses and 59 flatlines. Corp views omit private grip handles. Added [damage](tests/ui/damageEvents.test.ts), [access privacy](tests/engine/engine.test.ts) and [restart](tests/server/recording.test.ts) checks. Relabeled menus exercise lesson guidance, access, rez costs and full or partial icebreaking. The AI still uses some card wording and prompts for tactical estimates. The match log still formats prose for search and highlighting.
+
+Compressed frames with menus grew from 148,073,438 to 159,125,051 bytes in this sample, about 190 bytes per frame (+7.46%). Historical frames are left untouched. A resumed live game rebuilds events and menu details from verified inputs.
+
+In Chromium with isolated PostgreSQL schemas, completed all five guided openings and checked play, steal, install and damage animations. Finality showed Strike Fund leaving the grip. The cue survived a speed change and remained readable with reduced motion after rewinding. All 1,007 application tests passed. Bun also passed 868 isolated AI, engine and ruling tests. TypeScript, 462 voice checks and the production build passed. Rules fingerprint `2-6f4fbe63485241e3`.
+
 ## Animation speed
 
 In the first Runner lesson on Bun with PostgreSQL and no AI delay override, consecutive solo actions took about 3.0 s on Relaxed, 1.9 s on Steady and 0.6 s on Quick. Shorter pauses apply to intermediate steps. The first AI mulligan took about 0.6 s at each speed. Changing the preference left the opening decision and match revision unchanged.
@@ -77,7 +87,7 @@ Node 22.22.2 passed all 972 tests with PostgreSQL. TypeScript, 462 voice checks 
 
 Played Scar Tissue and Impulse Control in Chromium using a second connection to send moves. Checked prevention, core damage, three rapid steals, flatline, rewind, reloading and reduced motion. After correcting how the board measures moving cards, all three losses animated from the grip and the remaining cards stayed on screen. Tested the full result overlay using the puzzle’s lethal frame and simulated a damage event that opens a card picker. Checked the picker at five sizes including 320 × 568 and 568 × 320. Verified that intentional hover still works in the deck inspector and on the result.
 
-[Damage events](ui/table/damageEvents.ts) read only the new log lines and the flatline details visible to that seat. An undisclosed source stays unnamed. Large groups may be abbreviated in the transient summary. The match log retains individual entries. A lethal hit ends the game before trashing the remaining grip.
+This build used the visible log lines and flatline details to identify damage. The current build uses [engine events](#engine-events-and-menu-choices). An undisclosed source stays unnamed. Large groups may be abbreviated in the transient summary. The match log retains individual entries. A lethal hit ends the game before trashing the remaining grip.
 
 ## Private R&D and stack counts
 

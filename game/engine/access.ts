@@ -62,7 +62,8 @@ export function* breachCards(g: Match, server: string): Flow {
     ) {
       r.accessed += visible.length
       g.flags.accessed = 1
-      g.log(
+      g.report(
+        { kind: 'run', side: 'runner' },
         'Access ' + visible.length + ' remaining card' + (visible.length === 1 ? '' : 's') + ' in Archives',
       )
       break
@@ -74,12 +75,14 @@ export function* breachCards(g: Match, server: string): Flow {
       const options: Option[] = visible.map((p) => ({
         kind: 'choice',
         cardPick: true,
+        pickPurpose: 'access',
         card: p.uid,
         ...(isVisible('runner', p) ? { label: title(p), id: p.id } : { label: g.hiddenName(p) }),
       }))
       if (hidden.length)
         options.push({
           kind: 'choice',
+          pickPurpose: 'access',
           label: server === 'hq' ? 'Random card from HQ' : 'Next card from R&D',
           [choiceValue]: 'central/' + server,
         })
@@ -105,10 +108,14 @@ export function payGrip(g: Game, n: number) {
 
 const describeGrip = (n: number) => n ? ' · return ' + n + ' random grip cards' : ''
 
+function basicAccess(access: 'leave' | 'steal' | 'trash') {
+  return { kind: 'choice', access, [choiceValue]: access }
+}
+
 // A free steal is mandatory. Offer a decline only when there is an
 // additional cost. Card abilities can still replace the normal access.
 function stealOptions(g: Match, p: Piece): Option[] {
-  const leave: Option = { kind: 'choice', label: 'Leave card', [choiceValue]: 'leave' }
+  const leave: Option = { ...basicAccess('leave'), label: 'Leave card' }
   if (p.card.type !== 'agenda' || g.protectedFromRunner(p) || g.run?.flags.noSteal) return [leave]
   const d = g.abilitiesOf(p)
   const grip = g.mod('stealGrip', p)
@@ -118,8 +125,8 @@ function stealOptions(g: Match, p: Piece): Option[] {
   if (grip > g.runner.hand.length || g.money('runner') < fee || d.canSteal?.(g, p) === false)
     return [leave]
   const steal: Option = {
-    kind: 'choice',
-    [choiceValue]: 'steal',
+    ...basicAccess('steal'),
+    creditCost: fee,
     label: 'Steal ' + title(p) + describeGrip(grip) + (d.stealLabel ?? '') + (fee ? ' · ' + fee + ' cr' : ''),
     exec: function* () {
       payGrip(g, grip)
@@ -139,9 +146,9 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[]) {
     const bonus = Math.min(cost, r?.flags.trashCredits || 0)
     if (g.money('runner', 'trash', p) >= cost - bonus)
       options.push({
-        kind: 'choice',
+        ...basicAccess('trash'),
+        creditCost: cost - bonus,
         label: 'Trash · ' + cost + ' cr' + describeGrip(grip),
-        [choiceValue]: 'trash',
         exec: function* () {
           payGrip(g, grip)
           if (bonus && r) r.flags.trashCredits -= bonus
@@ -160,6 +167,8 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[]) {
       if (!use) continue
       options.push({
         ...option,
+        access: d.nonTrashAccess ? 'ability' : 'trash',
+        accessSource: tool.id,
         [sourcePiece]: tool,
         [choiceValue]: JSON.stringify(['use', tool.uid, option[choiceValue]]),
         label: option.label + describeGrip(cost),

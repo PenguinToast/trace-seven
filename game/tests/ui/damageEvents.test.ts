@@ -1,46 +1,58 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { damageEvents } from '../../ui/table/damageEvents.ts'
+import type { View } from '../../types.ts'
+import { boardEvents } from '../../logEvents.ts'
+import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { add, exercise, fixture, live } from '../rulings/corpRulingsHelpers.ts'
 
-test('A damage instruction waits for prevention and only reports the amount suffered', () => {
+const hits = (a: View, b: View) => boardEvents(a, b).filter(e => e.kind === 'damage')
+
+test('Report only damage that survived prevention, independently of the log wording', () => {
   const g = fixture()
   const ice = live(g, 'karuna', 'hq')
   live(g, 'prana_condenser')
   const before = g.project('runner')
-  g.log('Karunā · Do 2 net damage.')
+  g.log('Runner suffers 2 net damage · Karunā')
   const hit = g.damage(2, 'net', ice)
   assert.equal(hit.next().done, false)
   const interrupt = g.project('runner')
-  assert.deepEqual(damageEvents(before, interrupt), [])
+  assert.deepEqual(hits(before, interrupt), [])
   const resolved = hit.next(0)
   assert.ok(resolved.done)
-  const after = g.project('runner')
-  assert.deepEqual(damageEvents(interrupt, after), [{
-    type: 'net', amount: 1, source: ice.card.title, lethal: false, lost: [resolved.value[0].card.title],
-  }])
+  const after = { ...g.project('runner'), log: [] }
+  const [card] = resolved.value
+  const [receipt] = hits(interrupt, after)
+  assert.equal(receipt.amount, 1)
+  assert.equal(receipt.source, ice.id)
+  assert.deepEqual(receipt.lost, [{ id: card.id, uid: card.uid }])
+  assert.ok(boardChanges(interrupt, after).some(c => c.label === '1 net damage · Karunā'))
   exercise(g.damage(1, 'net', ice))
-  assert.deepEqual(damageEvents(after, g.project('runner')), [])
+  assert.deepEqual(hits(after, g.project('runner')), [])
 })
 
-test('Batched hits distinguish duplicate losses from other trashes and immediate redraws', () => {
+test('Keep duplicate losses in order even after a separate trash, a return to hand and a redraw', () => {
   const g = fixture()
   for (const card of g.runner.hand.slice()) g.move(card, 'deck')
   for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
   const before = g.frame()
-  exercise(g.damage(2, 'meat'))
+  const lost = exercise(g.damage(2, 'meat'))
+  const handles = lost.map(c => c.uid)
   exercise(g.trash(g.runner.hand[0]))
   add(g, 'conduit')
   exercise(g.damage(1, 'core'))
-  exercise(g.draw('runner', 3))
+  g.move(lost[0], 'hand')
+  exercise(g.draw('runner', 2))
+  assert.notEqual(lost[0].uid, handles[0])
   for (const side of ['runner', 'corp'] as const) {
     const after = g.project(side)
+    const damage = hits(before[side], after)
     assert.equal(after.runner.hand.length, before[side].runner.hand.length)
-    assert.deepEqual(damageEvents(before[side], after).map(h => [h.type, h.amount, h.lost]), [
-      ['meat', 2, ['Sure Gamble', 'Sure Gamble']],
-      ['core', 1, ['Conduit']],
+    assert.deepEqual(damage.map(h => [h.type, h.amount, h.lost.map(c => c.id)]), [
+      ['meat', 2, ['sure_gamble', 'sure_gamble']],
+      ['core', 1, ['conduit']],
     ])
-    assert.deepEqual(damageEvents(after, g.project(side)), [])
+    assert.deepEqual(damage[0].lost.map(c => c.uid), side === 'runner' ? handles : [undefined, undefined])
+    assert.deepEqual(hits(after, g.project(side)), [])
   }
 })
 
@@ -53,10 +65,15 @@ test('Only the last hit flatlines, and its concealed source is disclosed only to
   assert.throws(() => exercise(g.damage(1, 'net', hidden)))
   const after = g.frame()
   for (const side of ['runner', 'corp'] as const) {
-    assert.deepEqual(damageEvents(before[side], after[side]), [
-      { type: 'net', amount: 1, source: undefined, lethal: false, lost: [lost.card.title] },
-      { type: 'net', amount: 1, source: side === 'corp' ? hidden.card.title : undefined, lethal: true, lost: [] },
-    ])
+    const [first, fatal] = hits(before[side], after[side])
+    assert.equal(first.lethal, false)
+    assert.equal(first.lost[0].id, lost.id)
+    assert.equal(fatal.lethal, true)
+    assert.deepEqual(fatal.lost, [])
+    assert.equal(fatal.source, side === 'corp' ? hidden.id : undefined)
+    const result = after[side].flatline
+    assert.ok(result?.kind === 'damage')
+    assert.equal(result.source, fatal.source)
   }
-  assert.deepEqual(damageEvents(before.runner, after.corp), [])
+  assert.deepEqual(hits(before.runner, after.corp), [])
 })

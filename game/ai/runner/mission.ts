@@ -148,14 +148,14 @@ export function missionChoice(x: Context, a: Action, f?: Face): Plan | undefined
   if (
     id === 'envelopes' &&
     f &&
-    v.prompt?.startsWith('Access a card in the root of another server') &&
+    a.pickPurpose === 'access' &&
     v.servers.some((t) => targets.includes(t.id) && t.root.some((p) => p.uid === f.uid))
   ) {
     if (!f.id) return plan(5, 'Try a remote that hasn’t counted toward the objective yet.')
     if (spec(f)?.trash != null && v.runner.credits >= spec(f).trash!)
       return plan(20 - spec(f).trash!, 'Choose a root card you can afford to trash.')
   }
-  if (v.phase === 'access' && label.startsWith('trash')) {
+  if (a.access === 'trash') {
     if (id === 'photo' && progress[0] < goal.photo) return plan(9, 'Add another card to Archives.')
     if (
       id === 'envelopes' &&

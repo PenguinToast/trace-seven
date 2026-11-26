@@ -116,9 +116,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   // A resumed or rewound game can point to a frame written before new
   // action hints existed. Rebuild the live view with the verified menu
   // order. Leave the recording and the stored version untouched.
+  const needsProjection = (m: Match) => m.version !== version || m.head !== m.revision
   async function displayHead(m: Match) {
     const prev = await head(m)
-    if (m.winner || (m.version === version && m.head === m.revision)) return prev
+    if (m.winner || !needsProjection(m)) return prev
     try {
       const game = await restore({ ...m })
       return { ...prev, frame: game.frame() }
@@ -271,14 +272,14 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
           v.actions.some((a) => a.key === key),
         'That action is unavailable',
       )
+      const refresh = needsProjection(m) || plan.breakPlan || plan.discards ||
+        (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       const game = await restore(m)
+      const before = refresh ? game.project(s, false) : v
       if (m.lesson && !m.unguided && (m.lessonPos ?? 0) < lessons[m.lesson].steps.length) {
-        if (key !== lessonStep(m, v)?.key) m.unguided = true
+        if (key !== lessonStep(m, before)?.key) m.unguided = true
         else m.lessonPos = (m.lessonPos ?? 0) + 1
       }
-      const before = plan.breakPlan || plan.discards || (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
-        ? game.project(s, false)
-        : v
       const input = game.record(s, key, plan)
       m.revision++
       await db.query('INSERT INTO decisions VALUES ($1,$2,$3,$4,$5,$6)', [

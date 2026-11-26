@@ -16,6 +16,24 @@ export const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
 const clean = (v: string) => text(v).replace(/[-_]/g, ' ')
 export const discardName = (side: Side) => (side === 'corp' ? 'Archives' : 'Heap')
 
+export function priceLabel(action: Action) {
+  const cost = action.installCost ?? action.creditCost
+  return cost === undefined ? '' : (cost ?? 'X') + '₡'
+}
+
+export function fullBreakLabel(action: Action) {
+  const price = priceLabel(action)
+  return price ? 'Break all · ' + price : 'Break all'
+}
+
+export function cardActionLabel(action: Action) {
+  const type = action.id && cards[action.id]?.type
+  const install = action.kind === 'play' && type !== 'operation' && type !== 'event'
+  const verb = install ? 'Install' : capitalize(action.kind)
+  const cost = priceLabel(action)
+  return cost ? verb + ' ' + cost : verb
+}
+
 // The two-player mat, read from the Corp seat. Keep engine and replay order intact.
 export const centrals: Record<string, { position: number; zone: string }> = {
   archives: { position: 0, zone: 'Discard' },

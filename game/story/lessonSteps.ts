@@ -1,0 +1,42 @@
+import type { Action, Side } from '../types.ts'
+import type { Lesson } from './lessons.ts'
+
+type Step = Lesson['steps'][number]
+type Pick = Step['pick']
+
+// Match the legal menu for this seat without storing a handle, menu
+// position or a copy of the wording shown on the table.
+function action(kind: string | Pick, id?: string, server?: string): Pick {
+  if (typeof kind !== 'string') return kind
+  return v => v.actions.find(a => a.kind === kind && (!id || a.id === id) && (!server || a.server === server))
+}
+
+export function access(id: string, intent: NonNullable<Action['access']>): Pick {
+  return v => v.phase === 'access' && v.focus?.id === id
+    ? v.actions.find(a => a.access === intent && !a.accessSource)
+    : undefined
+}
+
+export function approach(server: string): Pick {
+  return v => v.phase === 'movement' && v.run?.server === server
+    ? v.actions.find(a => a.kind === 'continue')
+    : undefined
+}
+
+export function accept(id: string): Pick {
+  return v => v.focus?.id === id ? v.actions.find(a => a.answer === true) : undefined
+}
+
+export function stepsFor(side: Side) {
+  function teach(title: string, text: string, move: string | Pick, id?: string, server?: string): Step {
+    const find = action(move, id, server)
+    return { title, text, pick: v => v.side === side ? find(v) : undefined }
+  }
+
+  function opponent(move: string | Pick, id?: string, server?: string): Step {
+    const find = action(move, id, server)
+    return { pick: v => v.side !== side ? find(v) : undefined }
+  }
+
+  return { teach, opponent }
+}

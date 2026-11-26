@@ -66,7 +66,7 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
     count++
     r.flags.broken = (r.flags.broken || 0) + 1
   }
-  g.log(title(p) + ' breaks ' + count + ' subroutine' + (count === 1 ? '' : 's'))
+  g.report({ kind: 'run', side: 'runner' }, title(p) + ' breaks ' + count + ' subroutine' + (count === 1 ? '' : 's'))
   const full = !r.boosts.fullyBroken && r.subs.every((s) => s.broken)
   if (full) r.boosts.fullyBroken = 1
   if (def(p).breaker?.onBreak) yield* def(p).breaker!.onBreak!(g, p, ice)
@@ -91,7 +91,7 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: r
       break
     }
   }
-  g.log(title(ice) + ' · ' + instruction.label)
+  g.report({ kind: 'run', side: 'corp' }, title(ice) + ' · ' + instruction.label)
   const added = r?.boosts.addedSub
   if (r) r.boosts.addedSub = +(s.native === false || (!s.native && r.subs.some((q) => q === s)))
   const prior = g.flags.noSpend
@@ -132,7 +132,7 @@ export function* encounterIce(g: Match, ice: Piece, firstEncounters: Piece[]): F
   const first = !g.flags['encountered:' + ice.server]
   g.flags['encountered:' + ice.server] = 1
   if (first) firstEncounters.push(ice)
-  g.log('Encounter ' + title(ice))
+  g.report({ kind: 'run', side: 'runner' }, 'Encounter ' + title(ice))
   r.flags.preventEncounter = 0
   yield* g.triggers({ event: 'encounter', target: ice, extra: def(ice).encounter })
   yield* g.window('encounter-ice')

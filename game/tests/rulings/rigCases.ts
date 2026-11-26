@@ -91,7 +91,7 @@ export function run(g: Match, ice?: Piece, server = 'hq'): Run {
     ended: false,
     accessed: 0,
     stolen: 0,
-    subs: ice ? g.subs(ice).map((s) => ({ ...s, native: true, broken: false, fired: false })) : [],
+    subs: ice ? g.subs(ice).map((s) => ({ ...s, native: s.native ?? true, broken: false, fired: false })) : [],
   })
 }
 export const options = (g: Match, p: Piece, phase = 'action', side = p.owner) =>

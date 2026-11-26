@@ -117,7 +117,7 @@ export const toDeck = (zone: 'hand' | 'discard', max: number, optional = true): 
       g.move(t, 'deck')
     }
     g.shuffle('corp')
-    g.log('Corp shuffles R&D')
+    g.report({ kind: 'shuffle', side: 'corp' }, 'Corp shuffles R&D')
   }
 
 export const tagUnless = (cost: number): Effect =>

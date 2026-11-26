@@ -84,7 +84,7 @@ export const identityCards: Record<string, Definition> = {
         (type(q, 'icebreaker') || (type(q, 'run') && type(q, 'event'))) &&
         (yield* g.yes(R, 'Reveal ' + q.card.title + ' and add it to your grip?', q))
       ) {
-        g.log('Runner reveals ' + q.card.title)
+        g.report({ kind: 'reveal', side: 'runner' }, 'Runner reveals ' + q.card.title)
         g.move(q, 'hand')
       }
     })),

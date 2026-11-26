@@ -1,9 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react'
-import type { View } from '../../types.ts'
+import type { View, DamageHit } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { title } from '../shared.tsx'
+import { cards } from '../../catalog.ts'
 import { faceArt } from './presentation.ts'
-import type { DamageHit } from './damageEvents.ts'
 import './damage.css'
 
 type Flight = { uid: string; art: string; style: CSSProperties }
@@ -25,12 +24,12 @@ function lostCards(previous: View, view: View, hits: DamageHit[], boxes: Map<str
   if (!lost.length || !arena) return []
   const heap = document.querySelector('[data-discard="runner"]')?.getBoundingClientRect()
   const flights: Flight[] = []
-  for (const f of previous.runner.hand) {
+  for (const loss of lost) {
+    const f = previous.runner.hand.find(card => card.uid === loss.uid)
+    if (!f) continue
     const pos = boxes.get(f.uid)
-    const index = lost.indexOf(title(f))
     const art = faceArt(f)
-    if (!pos || !art || index < 0 || !view.runner.discard.some(card => card.uid === f.uid)) continue
-    lost.splice(index, 1)
+    if (!pos || !art) continue
     const x = pos.x + pos.width / 2, y = pos.y + pos.height / 2
     if (x < arena.left || x > arena.right || y < arena.top || y > arena.bottom) continue
     // On compact boards the heap may be folded away. Collapse in place.
@@ -88,7 +87,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
     hits[start - 1].type === last.type && hits[start - 1].source === last.source) start--
   const burst = hits.slice(start)
   const amount = burst.reduce((n, hit) => n + hit.amount, 0)
-  const lost = burst.flatMap(h => h.lost)
+  const lost = burst.flatMap(h => h.lost.map(loss => cards[loss.id].title))
   const penalty = last.type === 'core' && !last.lethal
   return <div className="hitCard" data-damage={last.type}>
     <div className="hitAmount">
@@ -97,7 +96,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
     </div>
     <div className="hitLabel">
       <strong>{last.type} damage{burst.length > 1 && ' · ' + burst.length + ' hits'}</strong>
-      <span>{last.source ?? 'Runner hit'}</span>
+      <span>{last.source ? cards[last.source].title : 'Runner hit'}</span>
     </div>
     {(penalty || lost.length > 0 || last.lethal) && <div className="hitFoot">
       {last.lethal && <b>Flatline</b>}
@@ -106,7 +105,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
     </div>}
     {start > 0 && <div className="hitEarlier">
       Earlier · {hits.slice(0, start).map(h =>
-        h.amount + ' ' + h.type + (h.source ? ' (' + h.source + ')' : '')).join(', ')}
+        h.amount + ' ' + h.type + (h.source ? ' (' + cards[h.source].title + ')' : '')).join(', ')}
     </div>}
   </div>
 }

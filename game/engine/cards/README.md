@@ -67,3 +67,11 @@ The engine records a private [action identity](../choices.ts) and [timing decisi
 - Never derive a rule value from the displayed text or the position in the current menu. Avoid reusing a mode for a different effect. Duplicate identities fail explicitly.
 
 See the [card choice tests](../../tests/engine/choices.test.ts) and [restart tests](../../tests/server/recording.test.ts). The [random deck sampler](../../fuzz.ts) records every play and replays every twentieth seed with reversed menus.
+
+## Board feedback and AI choices
+
+Use the engine's existing operations for changes such as draws, damage and trashing. Pass the source to `g.damage` so the hit and any flatline have the same attribution. The [transcript](../transcript.ts) captures the source's visibility and the original cards lost. A later reaction may move those cards again.
+
+For a new effect that needs a board cue, use `g.report(event, text, audience)`. The [event](../../types.ts) and its log entry share a position in each viewer's history. Specify the audience for a private entry. Use `g.log` for prose alone. Keep feedback separate from rule triggers and saved inputs.
+
+Use [priced](../pieces.ts) when offering a credit price, including `null` for X. Keep the actual payment in the effect. Supply a pick purpose, access intent or ability mode when the UI or AI needs to distinguish otherwise similar options. Static ability modes are visible in the deciding player's menu. Keep secret rule values in `[choiceValue]`. The [lesson selectors](../../story/lessonSteps.ts) use these menu fields to find the intended play.

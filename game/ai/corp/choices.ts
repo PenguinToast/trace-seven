@@ -31,7 +31,7 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
     handChoice(x, choice) ??
     effectMode(x, choice) ??
     paymentOrBid(x, choice) ??
-    trashOrDecline(x, choice)
+    trashOrDecline(x, a, choice)
   )
 }
 
@@ -226,10 +226,10 @@ function paymentOrBid(x: Context, { label, source, prompt }: Choice) {
   }
 }
 
-function trashOrDecline(x: Context, { prompt, label, source, face: f }: Choice) {
+function trashOrDecline(x: Context, a: Action, { prompt, source, face: f }: Choice) {
   const { v } = x
   const c = v.corp
-  if (source === 'anoetic_void' && /^yes/.test(label)) {
+  if (source === 'anoetic_void' && a.answer) {
     const attacked = x.server(v.run?.server)
     const agenda = attacked?.root.find(isAgenda)
     if (agenda) {
@@ -260,7 +260,7 @@ function trashOrDecline(x: Context, { prompt, label, source, face: f }: Choice) 
       return plan(6 - (spec(f).points ?? 0), protect)
     return skip
   }
-  if (prompt.includes('forfeit') && /^yes/.test(label)) return skip
+  if (prompt.includes('forfeit') && a.answer) return skip
   if (
     f?.id &&
     spec(f).side === 'corp' &&
@@ -269,10 +269,10 @@ function trashOrDecline(x: Context, { prompt, label, source, face: f }: Choice) 
     !['hansei_review', 'moon_pool'].includes(source ?? '')
   )
     return plan(16 - keep(x, f), protect)
-  if (c.deck <= 2 && /^yes/.test(label) && /draw|top 3/.test(prompt)) return skip
+  if (c.deck <= 2 && a.answer && (source === 'superconducting_hub' || /draw|top 3/.test(prompt))) return skip
   if (
     source === 'clearinghouse' &&
-    /^yes/.test(label) &&
+    a.answer &&
     counters(v.focus) <= v.runner.hand.length &&
     counters(v.focus) < 4
   )

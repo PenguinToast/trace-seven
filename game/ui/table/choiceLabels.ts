@@ -30,14 +30,6 @@ export function cardLocations(v: View) {
   return locations
 }
 
-function breakPositions(v: View, label: string) {
-  if (!v.run?.ice || !label.startsWith('↳ ') || !v.prompt?.startsWith('Break a subroutine')) return []
-  const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
-  return ice?.subs?.flatMap((s, i) =>
-    !s.broken && !s.fired && label === '↳ ' + s.label ? [i + 1] : [],
-  ) ?? []
-}
-
 // Return supplemental text only where the visible options would otherwise collide.
 export function choiceLabels(v: View, actions: Action[]) {
   const labels = new Map<Action, string>()
@@ -48,12 +40,10 @@ export function choiceLabels(v: View, actions: Action[]) {
     else groups.set(a.label, [a])
   }
   let locations: Map<string, Spot> | undefined
-  for (const [label, group] of groups) {
+  for (const group of groups.values()) {
     if (group.length < 2) continue
-    const positions = breakPositions(v, label)
-    // An effect can make only some matching subroutines breakable.
-    if (positions.length === group.length) {
-      group.forEach((a, i) => labels.set(a, 'Subroutine ' + positions[i]))
+    if (group.every(a => a.subIndex !== undefined)) {
+      for (const a of group) labels.set(a, 'Subroutine ' + (a.subIndex! + 1))
       continue
     }
     const details = group.map(a => {

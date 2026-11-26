@@ -1,0 +1,76 @@
+import type { BoardEvent, DamageHit, DamageType, PlayEvent, Side, View } from '../types.ts'
+import type { Piece } from './api.ts'
+
+const seats = ['corp', 'runner', 'omni'] as const
+type Seat = typeof seats[number]
+type Origin = { id: string; title: string; audience?: Seat }
+
+// Keep a rolling window and every entry from the latest decision. Events
+// and their prose share a seat-local ordinal so a private entry leaves
+// no gap in the other player's sequence.
+class History {
+  log: string[] = []
+  events: BoardEvent[] = []
+  count = 0
+  previous = 0
+  fatal?: View['flatline']
+
+  push(text: string, event?: PlayEvent | DamageHit) {
+    this.log.push(text)
+    const at = ++this.count
+    if (event) this.events.push(Object.freeze({ ...event, at }))
+  }
+
+  endStep() {
+    const keep = Math.max(18, this.count - this.previous)
+    if (this.log.length > keep) this.log.splice(0, this.log.length - keep)
+    let expired = 0
+    while (expired < this.events.length && this.events[expired].at <= this.count - keep) expired++
+    if (expired) this.events.splice(0, expired)
+    this.previous = this.count
+  }
+}
+
+export class Transcript {
+  private seats = { corp: new History(), runner: new History(), omni: new History() }
+
+  append(text: string, audience?: Side, event?: PlayEvent) {
+    if (audience !== 'runner') this.seats.corp.push(text, event)
+    if (audience !== 'corp') this.seats.runner.push(text, event)
+    this.seats.omni.push(text, event)
+  }
+
+  damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }) {
+    const suffix = origin && !origin.audience ? ' · ' + origin.title : ''
+    const text = 'Runner suffers ' + amount + ' ' + type + ' damage' + suffix
+    if (!amount) return this.append(text)
+    const losses = Object.freeze(cards.map(({ id, uid }) => Object.freeze({ id, uid })))
+    const publicLosses = Object.freeze(cards.map(({ id }) => Object.freeze({ id })))
+    for (const viewer of seats) {
+      const history = this.seats[viewer]
+      const attribution = origin && (!origin.audience || origin.audience === viewer || viewer === 'omni')
+        ? { source: origin.id }
+        : {}
+      history.push(text, {
+        kind: 'damage', type, amount, ...attribution, lethal: !!fatal, lost: viewer === 'corp' ? publicLosses : losses,
+      })
+      if (fatal) history.fatal = { kind: 'damage', ...attribution, amount, type, ...fatal }
+    }
+  }
+
+  handSizeFlatline(limit: number) {
+    for (const viewer of seats) this.seats[viewer].fatal = { kind: 'handSize', limit }
+  }
+
+  endStep() {
+    for (const viewer of seats) this.seats[viewer].endStep()
+  }
+
+  project(viewer: Seat) {
+    const { count, log, events, fatal } = this.seats[viewer]
+    return {
+      log: log.slice(), logCount: count, events: events.length ? events.slice() : undefined,
+      flatline: fatal && { ...fatal },
+    }
+  }
+}

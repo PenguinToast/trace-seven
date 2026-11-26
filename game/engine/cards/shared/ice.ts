@@ -219,7 +219,7 @@ export const tokenPump = (type: 'virus' | 'power', n: number): Definition => ({
 export const expel: Effect = function* (g, p) {
   for (const t of g.hosted(p)) yield* g.trash(t)
   g.move(p, 'other')
-  g.log('Removed ' + p.card.title + ' from the game')
+  g.report({ kind: 'remove', side: p.owner }, 'Removed ' + p.card.title + ' from the game')
 }
 
 export const expend = (fx: Effect): Definition => ({
@@ -276,7 +276,7 @@ export const customBreak =
     type: string,
     n: number,
     enabled: (g: Game, p: Piece) => boolean,
-    label: string,
+    cost: number | string,
     pay: Effect,
     perSub = false,
   ): NonNullable<Definition['abilities']> =>
@@ -303,6 +303,8 @@ export const customBreak =
     )
     if (!max) return []
     const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
+    const label = typeof cost === 'number' ? cost + ' cr' : cost
+    const otherCost = typeof cost === 'number' ? cost + '₡' : cost
     return options.map((count) => ({
       kind: 'ability',
       [choiceValue]: 'custom-break/' + count,
@@ -310,7 +312,8 @@ export const customBreak =
       label: `Break ${!perSub && count > 1 ? 'up to ' : ''}${count} · ${
         perSub ? count + ' cr + ' : ''
       }${label}`,
-      ...singleBreak(g, p, count, label.replace(/ cr$/, '₡'), pay, perSub),
+      creditCost: perSub ? count : typeof cost === 'number' ? cost : undefined,
+      ...singleBreak(g, p, count, otherCost, pay, perSub),
     }))
   }
 
@@ -337,6 +340,7 @@ export const stealthPump =
         kind: 'ability',
         label: 'Spend 1 stealth credit for ' + (drain ? '−' : '+') + n + ' strength',
         dynamic: 'pump',
+        creditCost: 1,
         [choiceValue]: 'stealth',
         exec: function* () {
           yield* g.fund('runner', 1, 'stealth', p)

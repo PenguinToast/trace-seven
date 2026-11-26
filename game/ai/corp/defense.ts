@@ -5,7 +5,7 @@ import { counters, isAgenda, spec } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
 export function rezPrice(a: Action, f?: Face) {
-  return Number(a.label.match(/· (\d+) cr/)?.[1] ?? spec(f).cost ?? 0)
+  return a.creditCost ?? spec(f).cost ?? 0
 }
 
 export const trap = (p: Face) => /when the Runner accesses|when the Runner steals/i.test(spec(p).text)

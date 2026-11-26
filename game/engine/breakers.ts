@@ -2,7 +2,7 @@ import type { BreakPlan, BreakQuote } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece, Run, Value } from './api.ts'
 import { canBreak as canUseTool, choiceValue } from './api.ts'
-import { action, def, title } from './pieces.ts'
+import { action, def, priced, title } from './pieces.ts'
 
 // Rank the private menu without deleting a legal activation.
 export function rankPumps(g: Game, all: Option[], encounter: boolean) {
@@ -51,6 +51,7 @@ export function outsidePumps(g: Game, all: boolean) {
     if (pump > 0 && fee <= g.money('runner', 'ability', p))
       options.push({
         dynamic: 'pump',
+        creditCost: fee,
         ...action('ability', '+' + pump + ' strength · ' + fee + ' cr' + suffix, p, function* () {
           yield* g.fund('runner', fee, 'ability', p)
           g.boost(p, pump)
@@ -115,7 +116,7 @@ function available(g: Game, p: Piece, ice: Piece, selected: Run['subs']) {
 // payment, including trash effects and delayed abilities, exactly once.
 export function singleBreak(
   g: Game, p: Piece, per: number, otherCost: string, pay: Effect, perSub = false,
-): Pick<Option, 'exec' | 'breakQuote' | 'breakSelected'> {
+): Pick<Option, 'exec' | 'breakCount' | 'breakQuote' | 'breakSelected'> {
   const r = g.run!, ice = r.ice!
   const use = function* (subs?: number[]) {
     const batch = subs?.map((i) => r.subs[i])
@@ -123,11 +124,11 @@ export function singleBreak(
     yield* pay(g, p)
     if (!batch || available(g, p, ice, batch)) yield* g.breakSubs(p, per, batch)
   }
-  if (r.subs.length < 2) return { exec: use }
+  if (r.subs.length < 2) return { exec: use, breakCount: per }
   const breakQuote = quote(g, p, 1, 0, perSub ? per : 0, per)
   if (perSub) breakQuote.exact = per
   breakQuote.otherCost = (perSub ? per + '₡ + ' : '') + otherCost
-  return { exec: use, breakSelected: use, breakQuote }
+  return { exec: use, breakCount: per, breakSelected: use, breakQuote }
 }
 
 export function toolBreak(
@@ -173,6 +174,8 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       ...action('runner-ability',
         'Break ' + (self === -2 ? 'up to 2' : '1') + ' · ' + (self < 0 ? -self + ' click' : self + ' cr'),
         ice, use),
+      breakCount: per,
+      creditCost: self >= 0 ? self : undefined,
       breakQuote: quote(g, ice, afford, 0, Math.max(0, self), per, Math.max(0, -self)),
       breakSelected: function* (subs) {
         const pending = subs.map((i) => r.subs[i])
@@ -255,25 +258,22 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
       const total = spend + Math.ceil(left / breaks) * breakCost
       if (left <= max && money >= total)
         opts.push({
-          ...action('dynamic-ability', 'Fully break ' + title(ice) + ' · ' + total + ' cr', p, quick),
+          ...priced(action('dynamic-ability', 'Fully break ' + title(ice), p, quick), total),
           dynamic: 'auto-pump-and-break',
         })
       if (diff <= 0)
         opts.push({
-          ...action(
+          ...priced(action(
             'ability',
-            'Break ' +
-              (breaks === 1 ? '1' : breaks >= 999 ? 'any number' : 'up to ' + breaks) +
-              ' · ' +
-              breakCost +
-              ' cr',
+            'Break ' + (breaks === 1 ? '1' : breaks >= 999 ? 'any number' : 'up to ' + breaks),
             p,
             function* () {
               yield* g.fund('runner', breakCost, 'ability', p)
               yield* g.breakSubs(p, breaks)
             },
-          ),
+          ), breakCost),
           ...selective,
+          breakCount: breaks,
           secondary: left === 1 && left <= max,
           [choiceValue]: 'break',
         })
@@ -281,7 +281,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     if (pump > 0 && money >= pumpCost)
       opts.push({
         dynamic: 'pump',
-        ...action('ability', '+' + pump + ' strength · ' + pumpCost + ' cr', p, boost),
+        ...priced(action('ability', '+' + pump + ' strength', p, boost), pumpCost),
         ...(diff > 0 && selective),
       })
   }

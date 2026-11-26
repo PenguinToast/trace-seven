@@ -19,18 +19,8 @@ test('Two hosted actions identify their hosts without naming unrezzed ice', () =
   assert.equal(choiceLabels(v, [actions[0]]).size, 0)
 })
 
-test('Break options preserve the original subroutine positions and skip broken copies', () => {
-  const g = fixture()
-  const p = live(g, 'kessleroid', 'rd')
-  const v = g.project('runner')
-  v.run = { server: 'rd', position: 1, phase: 'encounter-ice', ice: p.uid }
-  v.prompt = 'Break a subroutine · Kessleroid'
-  const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === p.uid)!
-  const end = { label: 'End the run.', broken: false, fired: false }
-  ice.subs = [end, { ...end, broken: true }, end]
-  const actions = ['a', 'b'].map(key => ({ kind: 'choice', label: '↳ End the run.', key }))
-  assert.deepEqual([...choiceLabels(v, actions).values()], ['Subroutine 1', 'Subroutine 3'])
-  // If a printed-break limit removes an option, the projection may not identify which one.
-  ice.subs[1].broken = false
-  assert.deepEqual([...choiceLabels(v, actions).values()], ['Option 1', 'Option 2'])
+test('Duplicate break options keep their original positions when some copies cannot be broken', () => {
+  const v = fixture().project('runner')
+  const actions = [2, 0].map(subIndex => ({ kind: 'choice', label: 'End the run', key: String(subIndex), subIndex }))
+  assert.deepEqual([...choiceLabels(v, actions).values()], ['Subroutine 3', 'Subroutine 1'])
 })

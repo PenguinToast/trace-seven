@@ -4,7 +4,7 @@ import { deflateSync, inflateSync } from 'node:zlib'
 import { decks } from '../../catalog.ts'
 import { Match as Game } from '../../engine.ts'
 import type { Frame } from '../../types.ts'
-import { brief, seatView, snapshot, type Match } from '../../server/model.ts'
+import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/model.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
 import { deal, decode, encode } from '../../server/recording.ts'
@@ -125,6 +125,45 @@ test('a resumed Corp can layer ice, rewind and replace it without exposing eithe
     await store.move(m, 'corp', 'concede') // Replays the replacement from storage.
     assert.match((await store.replay(m, 'corp', 'corp')).decisions.at(-2)!, /Trash #1 Whitespace/)
     assert.equal((await store.replay(m, 'runner', 'runner')).decisions.at(-2), 'corp decision')
+  } finally {
+    await db.end()
+  }
+})
+
+test('a lesson saved during access still teaches the next move after the original choice', async t => {
+  const { url } = await testDB(t)
+  const db = await openStorage(url)
+  try {
+    const store = matchStore(db)
+    let m = await store.create({
+      corp: { owner: 'AI', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+      runner: { owner: 'runner', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+    }, 'Lesson', { runId: 'lessons', lesson: 'runnerGame' })
+    let frame = (await store.head(m)).frame
+    while (frame.runner.phase !== 'access') {
+      const side = frame.runner.decision
+      await store.move(m, side, lessonStep(m, frame[side])!.key)
+      frame = (await store.head(m)).frame
+    }
+    const trash = frame.runner.actions.find(a => a.access === 'trash')!
+    const { rows } = await db.query('SELECT * FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
+    const saved = decode(rows[0])
+    for (const v of [saved.frame.runner, saved.frame.omni!]) {
+      for (const a of v.actions) {
+        delete a.access
+        delete a.creditCost
+      }
+    }
+    await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, m.head, encode(saved.frame, saved.menu!)])
+    m.version = 'earlier-engine'
+    await store.save(m)
+    m = await store.get('matches', m.id)
+    const resumed = snapshot(m, 'runner', await store.displayHead(m))
+    assert.equal(resumed.instruction?.key, trash.key)
+    await store.move(m, 'runner', trash.key)
+    const next = snapshot(m, 'runner', await store.head(m))
+    assert.ok(next.view.corp.discard.some(f => f.id === 'nico_campaign'))
+    assert.equal(next.instruction?.number, resumed.instruction!.number + 1)
   } finally {
     await db.end()
   }

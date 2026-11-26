@@ -42,7 +42,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
     source && source.zone !== 'deck' && source.zone !== 'hand' && isVisible(other(source.owner), source)
       ? ' · ' + title(source)
       : ''
-  g.log('Runner runs ' + site.label + via)
+  g.report({ kind: 'run', side: 'runner' }, 'Runner runs ' + site.label + via)
   g.flags.runs = (g.flags.runs || 0) + 1
   g.flags['ran:' + server] = (g.flags['ran:' + server] || 0) + 1
   yield* g.emit('runStart', source)
@@ -160,7 +160,7 @@ function* reachServer(g: Match, r: Run, site: Site, source?: Piece): Flow {
     r.successful = true
     g.flags.success = (g.flags.success || 0) + 1
     g.flags['success:' + r.server] = (g.flags['success:' + r.server] || 0) + 1
-    g.log('Successful run on ' + site.label)
+    g.report({ kind: 'successfulRun', remote: !central(site.id) }, 'Successful run on ' + site.label)
     yield* g.emit('success', source)
   }
   if (!r.ended && !r.flags.noBreach && r.successful) yield* g.emit('replaceBreach', source)

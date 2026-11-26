@@ -6,7 +6,7 @@ import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { Mark, title } from '../shared.tsx'
-import { faceArt, here, spec } from './presentation.ts'
+import { cardActionLabel, faceArt, fullBreakLabel, here, spec } from './presentation.ts'
 import { installIntent } from './InstallPreference.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './facedown.css'
@@ -64,28 +64,26 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
     actionable && v.phase !== 'access' && chosen?.uid !== f.uid
       ? dest || selectable || scoreAbility || partial || breakAll || (activation ? only : quick ? instant : undefined)
       : undefined
+  const canRez = plays.some(a => a.kind === 'rez')
   const canDrag = i !== undefined && plays.some((a) => a.kind === 'play')
   const chip = selectable
-    ? install?.label ?? (v.prompt === 'Choose the next card to access' ? 'Access' : selectable.installCost != null ? 'Install ' + selectable.installCost + '₡' : 'Select')
+    ? install?.label ?? (selectable.pickPurpose === 'access' ? 'Access' : selectable.installCost != null ? 'Install ' + selectable.installCost + '₡' : 'Select')
     : partial
     ? 'Break ' + count + ' · ' + breakPrice(partial.breakQuote, count)
     : matching.length ? 'Break ' + count + ' ↗'
     : breakAll
-    ? 'Break all · ' + breakAll.label.split(' · ').at(-1)!.replace(' cr', '₡')
+    ? fullBreakLabel(breakAll)
     : activation
     ? '◆ ' + activation
     : instant && quick
-    ? instant.kind === 'score'
-      ? 'Score'
-      : instant.label.split(' ')[0] +
-        (instant.label.includes(' · ') ? ' ' + instant.label.split(' · ').at(-1)!.replace(' cr', '₡') : '')
+    ? cardActionLabel(instant)
     : (inHand || fromPile) && plays.some((a) => a.kind === 'play')
     ? plays.some((a) => a.server)
       ? 'Place ↗'
       : 'Play ↗'
     : plays.some((a) => a.kind === 'score')
     ? 'Score ↗'
-    : plays.some((a) => a.kind === 'rez')
+    : canRez
     ? 'Rez ↗'
     : plays.some((a) => a.kind === 'advance')
     ? 'Advance ↗'
@@ -97,7 +95,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
   const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
   const stats = cardStats(f, {
     strength: i === undefined && (f.rezzed || cards[f.id ?? '']?.side === 'runner'),
-    unrezzed: !f.rezzed && !!art && cards[f.id!].type !== 'agenda' && (f.facedown || !chip.startsWith('Rez')) &&
+    unrezzed: !f.rezzed && !!art && cards[f.id!].type !== 'agenda' && (f.facedown || !canRez) &&
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
     hosted: true,
   })
