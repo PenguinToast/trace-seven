@@ -45,7 +45,7 @@ test('Do not reveal a fresh agenda unnecessarily, spend the rez reserve on Pharo
   add(m, 'seamless_launch')
   m.corp.credits = 7
   m.corp.clicks = 1
-  assert.notEqual(think(m, 'corp', { installedAgenda: true }).kind, 'advance')
+  assert.notEqual(think(m, 'corp').kind, 'advance')
   agenda.counters.advancement = 4
   assert.notEqual(think(m, 'corp').card, agenda.uid)
 })
@@ -57,7 +57,19 @@ test('Take an immediate two-advance score even without a scoring server', () => 
   assert.equal(think(m, 'corp').card, f.uid)
   const g = put(m, 'greenmail', 'new')
   m.corp.clicks = 2
-  assert.equal(think(m, 'corp', { installedAgenda: true }).card, g.uid)
+  assert.equal(think(m, 'corp').card, g.uid)
+})
+test('Vulnerability Audit only blocks scoring the copy installed this turn', () => {
+  const m = fixture()
+  m.active = 'corp'
+  m.corp.clicks = 2
+  const fresh = put(m, 'vulnerability_audit', 'new')
+  fresh.counters.advancement = 2
+  assert.notEqual(think(m, 'corp').card, fresh.uid)
+  const older = put(m, 'vulnerability_audit', 'new')
+  older.installed = m.serial - 2
+  older.counters.advancement = 2
+  assert.equal(think(m, 'corp').card, older.uid)
 })
 test('Expert Runner draws before risking lethal damage at an advanced remote', () => {
   const m = fixture()

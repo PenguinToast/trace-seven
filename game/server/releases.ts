@@ -6,11 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Learn to read the board from both sides',
+  title: 'Choose your own moves in Second Shift',
   changes: [
-    'Compare the Corp’s and Runner’s views of the same ice. Select Show rez to see it turn faceup. Open ? to try it again.',
-    'All five lessons explain what each move costs, what your opponent sees and how to play on your own.',
-    'In your first Runner game, the coach uses visible counters to tell you how many cards you need to survive a possible trap.',
+    'Play every chapter from the first move at the difficulty you choose. Retries keep the mission setup and shuffle the remaining cards.',
+    'New to Runner or Corp? Try a guided lesson from your first briefing on that side. Your place in the story is saved.',
+    'Briefings lead with the story and goal. Open the deck section for strategy or ask for a Hint at the table.',
   ],
 }
 

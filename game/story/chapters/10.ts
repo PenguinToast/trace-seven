@@ -9,12 +9,12 @@ export const secondShift: ChapterWriter = context => {
     enemyDeck: eraseTape ? corpDeck : runnerDeck,
     level: 2,
     mission: eraseTape ? 'renew' : 'seal',
-    lesson: eraseTape
-      ? 'Face the defenses you chose for Célia. Breach all three centrals in any order, even an empty Archives. Run while the Corp is too poor to rez its ice. Steal 3 points wherever you can find them. You have ten Runner turns.'
-      : 'Protect Archives even if it’s empty. The Runner wins on its third breach there. You have eight Corp turns to score 4 points. Start an agenda behind ice while you can still afford to rez it.',
+    strategy: eraseTape
+      ? 'You chose Célia’s defenses. Now you have to get past them. Jailbreak can help you find points at HQ or R&D while you erase those copies.'
+      : 'Archives and your scoring remote draw on the same credits. Scoring Offworld Office pays 7, enough to fund a defense while you work on the next agenda.',
     debrief: eraseTape
-      ? 'Use Docklands Pass or Jailbreak to see more cards. A remote with fresh advancement counters may hold the points you need. Draw first if you suspect a trap.'
-      : 'Try scoring Offworld Office first. Its 7 credits can pay for ice and your next score. Play Seamless Launch on an agenda you installed on an earlier turn.',
+      ? 'If the factory spends heavily to stop one run, try another central before it can recover. Even a breach of an empty Archives counts.'
+      : 'The broker can breach Archives several times in a single turn. Rezzing ice elsewhere may leave you too short of credits to protect the tape.',
     title: 'Second shift',
     time: 'Week three · Friday · 05:50',
     location: 'Luz · bus stop',

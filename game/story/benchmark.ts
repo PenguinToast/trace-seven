@@ -5,12 +5,14 @@
 import { Match } from '../engine.ts'
 import { library } from '../lists.ts'
 import { choose, type Memory } from '../ai.ts'
-import { chapterCount, openingDeals, getChapter, scenarioFor, training, type Flags } from './index.ts'
-import { lessons } from './lessons.ts'
+import { chapterCount, getChapter, scenarioFor, type Flags } from './index.ts'
+import { chapterLessons, lessons } from './lessons.ts'
 import { levels } from '../protocol.ts'
 
-const seed = process.argv[2] || 'campaign'
-const repetitions = Number(process.argv[3] ?? 1)
+const [seed = 'campaign', repeats = '1'] = process.argv.slice(2).filter(arg => !arg.startsWith('--'))
+const repetitions = Number(repeats)
+const guided = process.argv.includes('--guided')
+const legacy = process.argv.includes('--legacy')
 if (!Number.isSafeInteger(repetitions) || repetitions < 1) throw Error('Expected a positive route count')
 function median(list: number[]) {
   list.sort((a, b) => a - b)
@@ -54,10 +56,10 @@ for (const level of ['medium', 'hard'] as const) {
       results.set(key, sample)
       const pair = [library[c.deck], library[c.enemyDeck]]
       if (c.side === 'runner') pair.reverse()
-      const script = training[i]
-      const lesson = script && !process.argv.includes('--unguided') ? lessons[script] : undefined
-      const deal = lesson?.seed ?? openingDeals[i] ?? seed + '/' + route + '/' + i
-      const scenario = process.argv.includes('--legacy') ? c.mission : scenarioFor(c)
+      const script = chapterLessons[i]
+      const lesson = guided && script ? lessons[script] : undefined
+      const deal = lesson?.seed ?? seed + '/' + route + '/' + i
+      const scenario = legacy ? c.mission : scenarioFor(c)
       const g = new Match(deal, pair[0], pair[1], scenario)
       const memory: { corp: Memory; runner: Memory } = { corp: {}, runner: {} }
       let count = 0

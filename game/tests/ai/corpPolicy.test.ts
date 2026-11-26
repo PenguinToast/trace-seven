@@ -185,7 +185,7 @@ test('A previously caught bluff or a winning steal rules out another unprotected
     add(m, 'off_the_books')
     if (!caught) m.runner.extraPoints = m.runner.points = m.project('runner').runner.goal - 2
     const decklist = { off_the_books: 3, urtica_cipher: 3, byte: 3 }
-    const memory: Memory = { turn: m.turn, initialRoots: [], bluffSlot: 1, bluffFailed: caught }
+    const memory: Memory = { turn: m.turn, bluffSlot: 1, bluffFailed: caught }
     assert.notEqual(pilot(m, decklist, memory)(false).id, 'off_the_books')
   }
 })
@@ -318,7 +318,7 @@ test('Draw the second expendable card for Anoetic Void before ending a scoring t
   m.corp.credits = 6
   add(m, 'hedge_fund')
   add(m, 'send_a_message')
-  const step = pilot(m, { anoetic_void: 3 }, { turn: m.turn, installedAgenda: true })
+  const step = pilot(m, { anoetic_void: 3 })
   assert.equal(step().kind, 'draw')
   assert.equal(m.corp.hand.filter((t) => t.card.type !== 'agenda').length, 2)
 })

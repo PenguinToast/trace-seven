@@ -2,7 +2,9 @@
 
 ## The lessons
 
-Learn to play offers three Runner lessons and two Corp lessons outside the campaign. Chapters 1, 2 and 4 offer the same guided openings. The first lesson on each side takes you all the way to a story victory. The others leave you a live position to finish on your own. Every step is an ordinary legal action. Free play ends the script for the rest of that match. You keep the board. The opponent uses the selected difficulty from that point on.
+New players can try **Your first run** and **Protect an agenda** in **Learn to play** before starting Second Shift. The five lessons use fixed deals and guide you through legal moves on the board. The first lesson on each side takes you through a short objective. The others hand control to you partway through the match. Select **Free play** to take over early. Lessons save separately and never advance the story.
+
+Three lessons borrow the opening positions and objectives of chapters 1, 2 and 4. In the campaign, you choose your moves from the start and the opponent plays at the selected difficulty throughout. Each attempt shuffles the remaining cards afresh. Existing guided saves keep their original deal and script.
 
 ## In the Netrunner world
 
@@ -34,7 +36,7 @@ Every route includes a full Runner game in chapter 8 and a full Corp game in cha
 | 9 · I’ve got him | Take charge of the station against Luz herself. Build two remotes with A Teia and defend Archives against Esa’s sabotage. | Win a full game as Corp. |
 | 10 · Second shift | Erase the tape as Iara or commission the pairs as Célia. Both earlier deck choices return. | As Runner, breach all three centrals and reach three points by the end of turn 10. As Corp, reach four points by the end of turn 8 and prevent a third Archives breach. |
 
-Scripted openings move real cards from each deck. Mulligans still shuffle the initial hand back in. Substituted constructed decks only use the setup cards they contain, and may lack the tools for a particular objective. A multiaccess breach counts as a single breach. Ordinary game results during resolution take precedence over the objective. Earlier saves and recordings retain their original mission rules. New attempts and practice rematches use the current chapter rules.
+Chapter setups move real cards from each deck. Mulligans still shuffle the initial hand back in. Substituted constructed decks only use the setup cards they contain, and may lack the tools for a particular objective. A multiaccess breach counts as a single breach. Ordinary game results during resolution take precedence over the objective. Earlier saves and recordings retain their original mission rules. New attempts and practice rematches use the current chapter rules.
 
 ## Story continuity
 
@@ -46,11 +48,11 @@ When editing a chapter, read the spoken lines alone in play order. A listener sh
 
 ## Testing
 
-The campaign benchmark runs a medium and a hard AI in the player’s seat against each chapter’s default opponent. It makes one attempt per chapter on all 32 routes, advancing even after a loss. Guided chapters repeat the same opening steps. Both AIs use the same deals. Other seeds vary by route, repetition and chapter. Decision counts include confirmation prompts and exclude retries, reading time and interface actions. These are simulations. There has been no human playtime study.
+The campaign benchmark runs a medium and a hard AI in the player’s seat against each chapter’s default opponent. It makes one attempt per chapter on all 32 routes, advancing even after a loss. Both policies use the same deals. Seeds vary by route, repetition and chapter. Decision counts include confirmation prompts and exclude retries, reading time and interface actions. These are simulations. There has been no human playtime study.
 
 The [before](../bench/seven-before.csv) and [after](../bench/seven-after.csv) comparisons each cover 5,120 matches. “Seven” counts a victory by either side with at least seven agenda points. “Player seven” counts those won by the AI in the player’s seat. Across all chapters, seven-point results rose from 764 to 1,311 and player seven-point results rose from 222 to 430. Chapter 8 went from 96 to 441 of 512 and chapter 9 from 191 to 393 of 512. All other finishes in the two full games were flatlines (167) or an exhausted R&D (23).
 
-Reproduce the comparison with `node --experimental-strip-types story/benchmark.ts second-shift-7 8`. Add `--legacy` to use the old scenarios for chapters 8 and 9, or `--unguided` to disable the opening scripts.
+The historical comparison used scripted openings in chapters 1, 2 and 4. To simulate those conditions with the current AI, run `node --experimental-strip-types story/benchmark.ts second-shift-7 8 --guided`. Add `--legacy` to use the old scenarios for chapters 8 and 9.
 
 From the game directory, run `node --experimental-strip-types story/benchmark.ts` to measure decision counts and wins. Run `npm test` to check story branches, deck rules, local art and card interactions.
 

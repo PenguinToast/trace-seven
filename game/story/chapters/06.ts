@@ -6,10 +6,10 @@ export const theSeventhCall: ChapterWriter = () => ({
   enemyDeck: 'mirror',
   level: 1,
   mission: 'photo',
-  lesson:
-    'Sabotage forces the Corp to trash cards from HQ or R&D. The first time each turn you take core damage, Esa can draw a card and sabotage 2. Breach Archives once there are seven cards there. Facedown cards count.',
+  strategy:
+    'Beto’s rig can fill Archives fast. The core damage from installing Marrow can trigger Esâ’s sabotage. A successful Chastushka run on HQ sends four more cards there.',
   debrief:
-    'Install Marrow to trigger Esa. Then try Chastushka on HQ for sabotage 4. Draw up before taking damage. Each point of core damage reduces your hand limit by 1 for the rest of the game.',
+    'Jinteki can hurt you on the way in. Draw a few cards before you run Archives, even if you already have all seven recordings there.',
   title: 'The seventh call',
   time: 'Wednesday · 16:28',
   location: 'Jinteki · neurology clinic',

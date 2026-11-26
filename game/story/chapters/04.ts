@@ -6,10 +6,10 @@ export const theLastWindow: ChapterWriter = () => ({
   enemyDeck: 'boosted-runner',
   level: 0,
   mission: 'line',
-  lesson:
-    'As Corp, draw at turn start and take three clicks. Play Hedge Fund. Install Offworld Office facedown in the remote behind Palisade. Each basic advance costs a click and 1 credit. At four counters, score it for free.',
+  strategy:
+    'Célia already has Palisade guarding Server 1. Leave 3 credits to rez it while you work on the order. Seamless Launch adds 2 counters to an agenda installed on an earlier turn.',
   debrief:
-    'Save 3 credits to rez Palisade when the Runner approaches. It gets +2 strength at a remote. Seamless Launch can place two counters if you installed the agenda on an earlier turn.',
+    'One protected score stops the reset, however few points it’s worth. Look for an agenda you can finish before the technician finds a way through your ice.',
   title: 'The last window',
   time: 'Monday · 07:42',
   location: 'Haas-Bioroid · Rescue Systems',

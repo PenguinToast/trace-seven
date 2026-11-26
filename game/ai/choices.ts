@@ -7,7 +7,7 @@ import { missionChoice } from './runner/mission.ts'
 import { runnerChoice } from './runner/choices.ts'
 import { breakerValue } from './runner/cards.ts'
 import { run } from './runner/runs.ts'
-import { counters, has, isAgenda, plan, type Plan, runServer, skip } from './shared.ts'
+import { counters, has, isAgenda, left, plan, type Plan, runServer, skip } from './shared.ts'
 
 function retain(x: Context, id: string) {
   if (cards[id]?.type === 'agenda') return 18
@@ -83,7 +83,9 @@ function starterChoice(x: Context, a: Action, id: string, f?: Face): Plan | unde
   const source = v.focus?.id
   if (source === 'wildcat_strike') return plan(a.mode === 'draw' ? 3 : 1, 'Deny the Runner immediate income.')
   if (source === 'seamless_launch' && f)
-    return isAgenda(f) ? plan(16, 'Advance the agenda you want to score this turn.') : skip
+    return isAgenda(f) && left(f) > 0
+      ? plan(left(f) >= 2 ? 16 : 15, 'Advance the agenda you want to score this turn.')
+      : skip
   if (source === 'mutual_favor' && classes[id])
     return plan(
       14 + breakerValue(x, id) - (!x.easy && has(r.hand, id) ? 10 : 0),

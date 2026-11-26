@@ -1,8 +1,8 @@
 import { fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
-import { campaignId, type Brief } from '../../protocol.ts'
-import { training, type Chapter } from '../../story/index.ts'
-import { Selector, Level, filterDecks, type Library } from '../deckPicker.tsx'
+import { campaignId, difficulty, type Brief } from '../../protocol.ts'
+import type { Chapter } from '../../story/index.ts'
+import { InspectDeck, Selector, Level, filterDecks, type Library } from '../deckPicker.tsx'
 import type { StartSolo } from '../navigation.ts'
 import { Icon } from '../shared.tsx'
 import { useStored } from '../storage.ts'
@@ -21,6 +21,7 @@ type BriefingProps = {
   watch: (id: string) => void
   update: (save: Save) => void
   voiceLevel: number
+  lesson?: { play: () => void; resume: boolean }
 }
 
 export function Briefing(props: BriefingProps) {
@@ -58,12 +59,9 @@ export function Briefing(props: BriefingProps) {
   )
 }
 
-function Loadout({ chapter, save, attempt, all, solo, go }: BriefingProps) {
+function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProps) {
   const { number, flags } = save
   const result = attempt?.winner
-  const [guided, setGuided] = useStored('scripted-lessons', true)
-  const lesson = training[number]
-  const teaching = !!lesson && guided
   const [options, prefs] = useStored('chapter-loadout', { key: '', level: -1, deck: '' })
   // Keep the original loadout key across script revisions.
   const group = campaignId + '.1-' + save.id + '-' + number
@@ -76,17 +74,6 @@ function Loadout({ chapter, save, attempt, all, solo, go }: BriefingProps) {
   const skill = level < 0 ? chapter.level : level
   return (
     <>
-      {lesson && (
-        <label className="guidedChoice">
-          <input type="checkbox" checked={guided} onChange={() => setGuided(!guided)} />
-          <span>
-            Guide me step by step
-            <small>
-              Scripted {lesson === 'runnerTerms' ? 'opening' : 'lesson'} · switch to free play anytime
-            </small>
-          </span>
-        </label>
-      )}
       {result && <p>{chapter.debrief}</p>}
       {stale && <p>{all[deck].name} needs edits in the Deck workshop. The chapter deck is selected.</p>}
       {!chapter.fullGame && key !== chapter.deck && (
@@ -95,30 +82,27 @@ function Loadout({ chapter, save, attempt, all, solo, go }: BriefingProps) {
           contains. Some objectives may be harder or impossible with a different deck.
         </p>
       )}
-      <details
-        className="loadout"
-        key={String(teaching)}
-        open={!!result || (!teaching && matchMedia('(min-width: 681px)').matches)}
-      >
-        <summary>{teaching ? 'Lesson deck and free play difficulty' : 'Deck, strategy and difficulty'}</summary>
-        {!result && !teaching && <p>{key === chapter.deck ? chapter.lesson : all[key].plan}</p>}
+      <details className="loadout" open={!!result}>
+        <summary>
+          Deck, strategy &amp; difficulty
+          <span>{all[key].name} · {difficulty[skill]}</span>
+        </summary>
+        <p>{key === chapter.deck ? chapter.strategy : all[key].plan}</p>
         <div className="duel">
           <div>
-            <Selector
-              showIdentity={false}
-              lists={filterDecks(all, chapter.side, (d) =>
-                fixed ? d === decks[chapter.deck] : !fixedList(d.format),
-              )}
-              deck={key}
-              select={pick}
-            />
+            {fixed ? (
+              <InspectDeck id={key} deck={all[key]} />
+            ) : (
+              <Selector
+                showIdentity={false}
+                lists={filterDecks(all, chapter.side, d => !fixedList(d.format))}
+                deck={key}
+                select={pick}
+              />
+            )}
           </div>
           <div>
-            <Level
-              value={skill}
-              change={setLevel}
-              caption={teaching ? 'Free play difficulty' : 'Opponent skill'}
-            />
+            <Level value={skill} change={setLevel} caption="Opponent skill" />
             <details className="enemy-plan">
               <summary>Opponent strategy</summary>
               <small>{decks[chapter.enemyDeck].name}</small>
@@ -133,7 +117,6 @@ function Loadout({ chapter, save, attempt, all, solo, go }: BriefingProps) {
           onClick={() =>
             solo({
               chapter: number,
-              guided: teaching,
               flags,
               runId: save.id,
               deck: all[key],
@@ -145,6 +128,12 @@ function Loadout({ chapter, save, attempt, all, solo, go }: BriefingProps) {
           {result ? 'Retry match' : 'Play as ' + chapter.side}
           <Icon name="arrow" />
         </button>
+        {lesson && (
+          <button className="lessonOffer" title="Learn to play · Your briefing is saved" onClick={lesson.play}>
+            <small>New to {chapter.side === 'runner' ? 'Runner' : 'Corp'}?</small>
+            {lesson.resume ? 'Resume lesson' : 'Try a lesson'}
+          </button>
+        )}
         {!fixed && <button onClick={() => go('deck')}>Tune deck</button>}
       </div>
     </>

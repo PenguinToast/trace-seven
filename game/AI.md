@@ -12,7 +12,7 @@ The Runner estimates break costs and tries preparatory plays before attacking. I
 
 ## Where decisions are made
 
-The game calls [choose and recommend](ai.ts) with a single seat's view. The bot updates its [observations](ai/memory.ts), [ranks legal actions](ai/policy.ts), then remembers the selected action. Hints use fresh memory. Equal scores keep the original action order.
+The game calls [choose and recommend](ai.ts) with a single seat's view. The bot updates its [observations](ai/memory.ts), [ranks legal actions](ai/policy.ts), then remembers the selected action. Hints use fresh memory. The owner’s view records which cards were installed this turn, so the Corp can identify fresh decoys and check individual agenda timing for Seamless Launch and Vulnerability Audit. Equal scores keep the original action order.
 
 [Context](ai/context.ts) indexes the visible board, including hosted cards, and caches estimates for one decision. Candidate scoring reads memory. Only the selected action updates it. Corp scoring lines are computed once per menu when needed. [Choice handling](ai/choices.ts) orders side-specific and shared responses. The bot and browser hints read server IDs, choice purposes, modes, costs and public subroutine effects. Display labels can appear in explanations. Changing a menu label, prompt or log entry leaves the move and the bot’s observations unchanged.
 

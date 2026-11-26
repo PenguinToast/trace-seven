@@ -37,6 +37,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
     return { ...getChapter(b.chapter, b.storyFlags, view.reason), fullGame: b.fullGame }
   }, [b.runId, b.chapter, b.campaign, b.fullGame, view.reason])
   const isStory = isCurrentChapter(save, b) && save.phase === 'brief'
+  const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
   const puzzle = b.puzzle ? findPuzzle(b.puzzle) : undefined
   const following = puzzle && nextPuzzle(puzzle.id, conn.lobby.games)
   const room = conn.lobby.rooms.find((r) => r.id === b.room)
@@ -45,6 +46,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
 
   function back() {
     if (review.active) return review.closeReview()
+    if (fromBriefing) return nav.go('camp')
     nav.go(puzzle ? 'puzzles' : isStory ? 'camp' : 'home')
     if (b.runId === 'lessons') nav.open('learn')
   }
@@ -81,6 +83,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         result={b.winner && !puzzle && (
           <MatchResult
             {...{ snap, chapter, room, nav, review, reviewed }}
+            fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
             voiceLevel={audio.voiceLevel}
             online={conn.online}

@@ -133,8 +133,8 @@ function SettingsDialog({ match, controls }: Props) {
       )}
       {coaching && (
         <label>
-          <input type="checkbox" checked={tutorial} onChange={() => setTutorial(!tutorial)} /> Show free
-          play tips
+          <input type="checkbox" checked={tutorial} onChange={() => setTutorial(!tutorial)} />
+          {b.runId === 'lessons' ? 'Show free play tips' : 'Show campaign tips'}
         </label>
       )}
       {b.chapter && !v.mission && !b.fullGame && (
@@ -271,7 +271,8 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
             <h2>{lesson?.name ?? 'The Last Address'}</h2>
           )}
           <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} />
-          {!lesson && <p>{chapter?.lesson ?? 'This saved match from the previous campaign is available in free play.'}</p>}
+          {chapter && <p><b>Chapter deck</b> · {chapter.strategy}</p>}
+          {!chapter && !lesson && <p>This saved match from the previous campaign is available in free play.</p>}
           {v.mission && <p>A gold diamond marks a server that matters to this objective.</p>}
           {chapter && b.runId !== 'lessons' && (
             <details className="match-recap">

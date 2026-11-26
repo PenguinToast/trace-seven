@@ -27,7 +27,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           <details>
             <summary>{chapter.objective}</summary>
             <Orders chapter={chapter} points={goal} />
-            <p>{chapter.lesson}</p>
+            <p><b>Chapter deck</b> · {chapter.strategy}</p>
           </details>
         )}
         <h3>Example player panel</h3>

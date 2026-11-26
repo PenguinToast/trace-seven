@@ -15,6 +15,14 @@ type Tool = { uid: string; clicks: number; cost: number; amount: number }
 export const protectedRemotes = (x: Context) =>
   x.v.servers.filter((s) => remote(s) && s.root.length && s.ice.length).length
 const onBoard = (x: Context) => x.v.servers.reduce((sum, s) => sum + s.root.length + s.ice.length, 0)
+function scoringBlocked(x: Context, f: Face, install: boolean) {
+  return (
+    x.m.cannotScore ||
+    (f.id === 'vulnerability_audit' && (install || f.installedThisTurn)) ||
+    (f.id === 'azef_protocol' && onBoard(x) < (install ? 1 : 2))
+  )
+}
+
 export function findScoringLine(x: Context, s: Server, f: Face, install: boolean): Tool | undefined {
   const { v, m } = x,
     c = v.corp
@@ -23,13 +31,7 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
   const bank = c.credits + reward * 2
   const needed = Math.max(0, left(f) - reward)
   const clicks = c.clicks - Number(install && v.phase !== 'choice')
-  if (
-    clicks < 0 ||
-    m.cannotScore ||
-    (f.id === 'vulnerability_audit' && (install || m.installedAgenda)) ||
-    (f.id === 'azef_protocol' && onBoard(x) < (install ? 1 : 2))
-  )
-    return
+  if (clicks < 0 || scoringBlocked(x, f, install)) return
   const refund = counters(f) === 0 ? incomeOnAdvance(x) : 0
   const basic = { uid: '', clicks: 0, cost: 0, amount: 0 }
   if (clicks >= needed && bank >= Math.max(needed ? 1 : 0, needed - refund)) return basic
@@ -84,17 +86,23 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
   }
 }
 
+// Spare clicks can earn credits for basic advances.
+export function canScoreByAdvancing(x: Context, f: Face) {
+  const { clicks, credits } = x.v.corp
+  const needed = left(f)
+  const refund = !counters(f) ? incomeOnAdvance(x) : 0
+  return !scoringBlocked(x, f, false) && needed <= clicks && needed <= credits + clicks - needed + refund
+}
+
 // Shared by all the actions in one menu. Recomputed on the next decision.
 export function scoringPosition(x: Context) {
-  const { corp, servers, active } = x.v
+  const { servers, active } = x.v
   const installed = x.roots.find(isAgenda)
   const location = installed && servers.find((s) => s.root.includes(installed))
   const line = installed && location && active === 'corp'
     ? findScoringLine(x, location, installed, false)
     : undefined
-  const needed = installed ? left(installed) : Infinity
-  const refund = installed && !counters(installed) ? incomeOnAdvance(x) : 0
-  const scoreNow = needed <= corp.clicks && needed <= corp.credits + corp.clicks - needed + refund
+  const scoreNow = !!installed && canScoreByAdvancing(x, installed)
   const fullBudget = location ? serverDefense(x, location, Infinity).paid : 0
   return { installed, location, line, scoreNow, fullBudget }
 }
@@ -138,14 +146,13 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   if (cost > 0 && money - cost < fullBudget) return skip
 }
 
-export const plausibleDecoy = (x: Context, s: Server) =>
+export const plausibleDecoy = (s: Server) =>
   remote(s) &&
   !s.ice.length &&
   s.root.length === 1 &&
   !s.root[0].rezzed &&
   !counters(s.root[0]) &&
-  !!x.m.initialRoots &&
-  !x.m.initialRoots.includes(s.root[0].uid)
+  !!s.root[0].installedThisTurn
 // An old server might already have been checked. Only new, unadvanced
 // facedown root cards count as interchangeable decoys.
 export function canConcealAgenda(x: Context) {
@@ -172,7 +179,7 @@ export function canConcealAgenda(x: Context) {
     (f) => spec(f).type === 'asset' && (!spec(f).unique || !has(x.roots, f.id!)),
   ).length
   return (
-    v.servers.filter((s) => plausibleDecoy(x, s)).length + Math.min(c.clicks - 1, other) >= 2 &&
+    v.servers.filter(plausibleDecoy).length + Math.min(c.clicks - 1, other) >= 2 &&
     c.hand.some(
       (a) => isAgenda(a) && left(a) <= 3 + bonusAdvance(x) && (spec(a).points ?? 0) + r.points < r.goal,
     )
@@ -193,7 +200,7 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
       needed <= 3 + bonusAdvance(x) &&
       (spec(f).points ?? 0) + r.points < r.goal
     ) {
-      const n = x.v.servers.filter((s) => plausibleDecoy(x, s)).length
+      const n = x.v.servers.filter(plausibleDecoy).length
       if (n >= (x.m.bluffSlot ?? 2))
         return plan(
           11,
