@@ -18,11 +18,12 @@ import type { TableControls, TableProps } from './useTableControls.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
 
 type Props = {
+  restartTour?: () => void
   match: TableProps
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
 }
 
-export function DecisionPanel({ match, controls }: Props) {
+export function DecisionPanel({ match, controls, restartTour }: Props) {
   const { recorded, snap, waiting, command, retry, review } = match
   const { brief: b } = snap
   const { covered, busy, onMove, back } = controls
@@ -289,7 +290,7 @@ export function DecisionPanel({ match, controls }: Props) {
         )}
         {guide?.hint && (
           <div className="guideHint" aria-live="polite">
-            <span aria-hidden="true">◆</span> {guide.hint}
+            <span aria-hidden="true">→</span> {guide.hint}
           </div>
         )}
         {snap.botError && (
@@ -345,6 +346,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 ↶ Undo
               </button>
             )}
+            {restartTour && <button onClick={() => { cancel(); restartTour() }}>Board tour</button>}
             <TableTalk snap={snap} offline={waiting} />
             {scripted && (
               <button disabled={!!waiting || busy} onClick={() => open('free')}>

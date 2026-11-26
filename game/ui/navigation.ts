@@ -3,7 +3,7 @@ import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { retiredChapter, type Brief } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
-import { pendingLesson } from './campaign/learning.tsx'
+import { exercise, pendingLesson } from './campaign/learning.tsx'
 import { rpc, type Connection } from './client.ts'
 import { tab } from './storage.ts'
 
@@ -34,6 +34,7 @@ function initialRoute(): Route {
 
 export function matchTitle(b: Brief) {
   if (retiredChapter(b)) return 'The Last Address · ' + b.title
+  if (b.runId === 'lessons') return exercise(b)?.name ?? b.title
   return b.chapter ? getChapter(b.chapter, b.storyFlags).title : b.title
 }
 

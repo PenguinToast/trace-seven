@@ -2,6 +2,7 @@ import { CardChooser } from '../cards/CardChooser.tsx'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Modal, Details, title, text, two } from '../shared.tsx'
+import { exercise } from '../campaign/learning.tsx'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
 import { CurrentResources, RecentChanges, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
@@ -153,6 +154,7 @@ function SettingsDialog({ match, controls }: Props) {
 
 export function TableDialogs({ match, controls, changes }: Props & { changes: Feedback }) {
   const { snap, chapter, logReplay, waiting } = match
+  const lesson = exercise(snap.brief)
   const { brief: b } = snap
   const { popup, replace, setReplace, busy, covered } = controls
   const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
@@ -261,15 +263,15 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
       {popup === 'mission' && (v.mission || (b.fullGame && chapter)) && (
         <Modal close={() => open('')}>
           <small className="chapter-label">
-            Chapter {two(b.chapter!)} · {chapter?.title ?? b.title}
+            {lesson ? 'Lesson goal' : 'Chapter ' + two(b.chapter!) + ' · ' + (chapter?.title ?? b.title)}
           </small>
           {chapter && b.runId !== 'lessons' ? (
             <MissionStory chapter={chapter} />
           ) : (
-            <h2>{chapter?.objective ?? 'The Last Address'}</h2>
+            <h2>{lesson?.name ?? 'The Last Address'}</h2>
           )}
           <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} />
-          <p>{chapter?.lesson ?? 'This saved match from the previous campaign is available in free play.'}</p>
+          {!lesson && <p>{chapter?.lesson ?? 'This saved match from the previous campaign is available in free play.'}</p>}
           {v.mission && <p>A gold diamond marks a server that matters to this objective.</p>}
           {chapter && b.runId !== 'lessons' && (
             <details className="match-recap">

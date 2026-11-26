@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Beginner lessons
+
+In Chromium with an isolated PostgreSQL test schema, played all five guided openings through their highlighted board and panel controls. Both introductory lessons reached their win screens. The R&D lesson and both starter games reached free play. Checked both board tours at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1240 × 800 with reduced motion. Changing servers and moving between tour pages left the match revision unchanged. Finishing or skipping the tour, reloading and reopening it all preserved the opening decision.
+
+All 1,004 application tests, TypeScript, 462 voice checks and the production build passed. The lesson scripts keep the same deals and actions, with new coaching text shared by the campaign. The rules fingerprint remains `2-c1de9105a0454689`.
+
 ## Bun-only server
 
 On macOS arm64, all 1,004 tests passed with PostgreSQL. TypeScript, the 462 voice checks and the production build passed. Two overlapping [private discard tests](tests/server/recording.test.ts) now form one regression. It checks both seats before and after restarts, submits the original pending choice and checks replay privacy. The rules fingerprint remains `2-c1de9105a0454689`. Database and replay formats are unchanged.

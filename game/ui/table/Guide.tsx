@@ -1,121 +1,220 @@
+import type { MissionId } from '../../types.ts'
 import type { Chapter } from '../../story/index.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { Orders } from '../campaign/mission.tsx'
+import { Icon } from '../shared.tsx'
 
-export function Guide({ chapter, goal = 7 }: { chapter?: Chapter; goal?: number }) {
+export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; chapter?: Chapter; goal?: number }) {
   return (
     <>
       <small>Field guide</small>
       <h2>{chapter?.title || 'How to play'}</h2>
       <section className="guidePages" tabIndex={0} aria-label="Guide topics">
-        <Topics chapter={chapter} goal={goal} />
+        <h3>How to win</h3>
+        <p>
+          <b>Agenda cards</b> are secret projects worth points. One player, the Corp, tries to complete and score them.
+          The other, the Runner, tries to break in and steal them first. In a standard game, the first to 7 points wins.
+          {goal !== 7 && <> Your target here is {goal}.</>}
+          {chapter && !chapter.fullGame && <> You can also win by completing the chapter goal below.</>}
+        </p>
+        {mission && !chapter && <>
+          <h3>Your lesson goal</h3>
+          <Orders chapter={{ mission }} points={goal} />
+        </>}
+        {chapter && (
+          <details>
+            <summary>{chapter.objective}</summary>
+            <Orders chapter={chapter} points={goal} />
+            <p>{chapter.lesson}</p>
+          </details>
+        )}
+        <h3>Example player panel</h3>
+        <dl>
+          <dt>2 / {goal} AP</dt>
+          <dd><b>Agenda points</b> are your score. Here you have 2 of the {goal} you need.</dd>
+          <dt>◆◆◇</dt>
+          <dd><b>Clicks</b> are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</dd>
+          <dt className="guideCredits"><Icon name="credits" />5</dt>
+          <dd><b>Credits (₡)</b> are money. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</dd>
+        </dl>
+        <Topics />
+        <p><a href="/rules" target="_blank">Browse the complete rules ↗</a></p>
       </section>
     </>
   )
 }
 
-function Topics({ chapter, goal }: { chapter?: Chapter; goal: number }) {
+function Topics() {
   return (
     <>
-      {chapter && (
-        <>
-          <b>{chapter.objective}</b>
-          <Orders chapter={chapter} points={goal} />
-          <p>{chapter.lesson}</p>
-        </>
-      )}
-      <h3>Race to {goal} agenda points</h3>
-      <p>
-        The Corp usually installs agendas facedown in remote servers. Spend a click ◆ and a credit ₡ to advance one.
-        Score it for free when it meets its advancement requirement. The Runner steals agendas by
-        accessing them during runs.
-      </p>
-      <p>
-        Some agendas stay active in the score area. Click either points bar to see all the cards there.
-        Ready means a card you can use or select is tucked away. When there’s room, cards appear below the bar.
-      </p>
-      <h3>Start your turn</h3>
-      <p>
-        The Corp draws, then gets three clicks. The Runner gets four. Use clicks for credits, draws, runs and
-        cards. A labeled hand card plays on click. Click an installed card marked ◆ to spend one click on
-        its ability. Use ⓘ, right-click, or Shift-click to inspect. For Corp
-        installs, choose a card and click a highlighted server or drag it there. Rez to turn on a Corp card.
-        Inspect a breaker for strength boosts and individual breaks. Open Match to turn off one-click actions
-        or choose credit sources.
-      </p>
+      <details>
+        <summary>Where are my cards?</summary>
+        <p>Each side has its own names for the same three piles.</p>
+        <table aria-label="Card piles">
+          <thead><tr><th scope="col">Pile</th><th scope="col">Corp</th><th scope="col">Runner</th></tr></thead>
+          <tbody>
+            <tr><th scope="row"><Icon name="hand" /> Hand</th><td>HQ</td><td>Grip</td></tr>
+            <tr><th scope="row"><Icon name="deck" /> Deck</th><td>R&amp;D</td><td>Stack</td></tr>
+            <tr><th scope="row"><Icon name="archive" /> Discard</th><td>Archives</td><td>Heap</td></tr>
+          </tbody>
+        </table>
+        <p>
+          Draw from your <b>deck</b> into your <b>hand</b>, the cards along your edge of the table.
+          Played one-use cards and trashed cards usually go to your <b>discard pile</b>.
+          Open a pile from your player panel. On a small screen, tap your side’s name to see the icons.
+        </p>
+        <p>
+          Cards you <b>install</b> stay on the board. The Runner’s installed cards form the <b>rig</b>.
+          The Corp installs cards in and around <b>servers</b>. Each player also has an <b>identity</b> with
+          a special ability. Select the portrait to read it.
+        </p>
+        <p>
+          Select a points bar to open that player’s <b>score area</b>. Some agendas there have abilities.
+          <b> Ready</b> means there’s a card you can use or select out of view.
+        </p>
+      </details>
+      <details>
+        <summary>What can I do on my turn?</summary>
+        <p>
+          Both players usually start with 5 cards and 5 credits. Keep your hand or take a
+          <b> mulligan</b> to shuffle it back and draw a new one once. The Corp goes first.
+        </p>
+        <p>
+          As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks.
+          Spend one click to <b>Draw 1</b> or gain <b>+1 credit</b>. You can repeat an action.
+        </p>
+        <p>
+          Select a priced card in your hand to play it. This usually costs one click
+          plus the credits shown. Events and operations have a one-time effect.
+          Other cards can be installed. Select an installed card marked ◆ to use its click ability.
+        </p>
+        <p>
+          At the end of your turn, discard down to your hand limit, usually 5 cards.
+          A hand count of 6/5 means you must choose one card to discard.
+        </p>
+      </details>
+      <details>
+        <summary>How does the Corp score and defend?</summary>
+        <p>
+          All the agenda cards start in the Corp’s deck. To install one, select it in HQ,
+          then a numbered server or <b>New remote</b>. Numbered servers are
+          <b> remotes</b>. The agenda goes facedown inside the server, in its <b>root</b>.
+          The Runner can see a card there but doesn’t know if it’s an agenda or, say, an asset that earns money.
+        </p>
+        <p>
+          <b>Advance</b> the agenda for one click and one credit per counter. Once it has enough counters,
+          <b> Score</b> it for free on your turn. Offworld Office needs 4 counters and awards 2 points.
+        </p>
+        <p>
+          <b>Ice</b> guards a server. Drag ice onto a server or select it, then select the server.
+          The first layer costs no credits to install. Each layer already there adds 1 credit to the cost.
+          New ice goes on the outside.
+        </p>
+        <p>
+          Installed ice starts facedown and switched off. When the Runner approaches it, pay its
+          <b> rez</b> cost to turn it on. It stays on for future runs. Agendas don’t need to be rezzed.
+        </p>
+      </details>
+      <details>
+        <summary>How does the Runner steal an agenda?</summary>
+        <p>
+          Spend a click on a <b>run</b> by selecting a Corp server marked Run. Get past the ice
+          and continue to <b>breach</b> the server. Then you <b>access</b> cards, looking at one at a time.
+          Steal an agenda for its points. You can pay to trash some other cards.
+        </p>
+        <p>
+          At <b>HQ</b>, you normally see one random card from the Corp’s hand. At <b>R&amp;D</b>, you
+          see the top card of its deck. At <b>Archives</b>, you see the discards. You can also access
+          cards installed inside any server. Check a new remote before the Corp has time to score.
+        </p>
+      </details>
+      <details>
+        <summary>How do I get past ice?</summary>
+        <p>
+          You meet the outermost ice first. Each numbered instruction on active ice is a <b>subroutine</b>.
+          Unbroken ones take effect in order. Some end your run. You can <b>jack out</b> between
+          encounters to retreat.
+        </p>
+        <p>
+          Install an <b>icebreaker</b> program that matches the ice. Fracters break barriers, decoders
+          break code gates and killers break sentries. Programs take space in your rig, measured in
+          <b> memory units (MU)</b>.
+        </p>
+        <p>
+          Your breaker needs at least as much strength as the ice. <b>Break all</b> on the breaker
+          pays for any needed strength boost and breaks all remaining subroutines for this encounter.
+        </p>
+        <p>
+          To break only some, select the numbered instructions you want to stop. Choose a breaker
+          at the displayed price. <b>Clear</b> or Escape cancels the selection. Use ⓘ on a breaker
+          to boost strength or break subroutines individually.
+        </p>
+      </details>
+      <details>
+        <summary>Damage, tags and other ways to win</summary>
+        <p>
+          Each point of <b>damage</b> trashes a random card from the Runner’s grip. Core damage also
+          lowers the hand limit. With 2 cards, you survive 2 damage. Take 3 and you <b>flatline</b>.
+          The Corp wins immediately.
+        </p>
+        <p>
+          The Runner wins if the Corp has to draw from an empty deck. An empty Runner deck is safe.
+        </p>
+        <p>
+          <b>Tags</b> let the Corp trash the Runner’s installed resources and enable other attacks.
+          Removing a tag usually costs one click and 2 credits. Each point of Corp <b>bad publicity (BP)</b> gives
+          the Runner 1 extra credit to spend during each run.
+        </p>
+      </details>
       <details>
         <summary>What do the symbols on my cards mean?</summary>
         <TokenSummary stats={[
           { kind: 'strength', description: 'Current strength' },
           { kind: 'power', description: 'Power counters' },
           { kind: 'virus', description: 'Virus counters' },
-          { kind: 'credit', description: 'Hosted credits' },
+          { kind: 'credit', description: 'Credits on this card' },
           { kind: 'advancement', description: 'Advancement counters' },
           { kind: 'agenda', description: 'Agenda counters' },
           { kind: 'badPub', description: 'Bad publicity counters' },
-          { kind: 'hosted', description: 'Hosted cards' },
+          { kind: 'hosted', description: 'Cards on this card' },
           { kind: 'facedown', description: 'Facedown' },
-          { kind: 'unrezzed', description: 'Unrezzed' },
+          { kind: 'unrezzed', description: 'Switched off (unrezzed)' },
         ]} />
         <p>
-          Hover or inspect a card to see its current values. Read the card to see how to use
-          its counters. Credits on a card can have spending restrictions. The striped edge means
-          the card is facedown even though you can see its art.
+          Hover over a card or use ⓘ to see its values. The card explains how to use its counters
+          and any credits it holds. A striped edge means the card is facedown even if you see its art.
         </p>
       </details>
-      <h3>Make a run</h3>
-      <p>
-        HQ gives access to a random card from the Corp hand. R&D gives the top card of the deck. Archives
-        contains discards. Click anywhere on a server marked Run to attack it. Check new remotes for agendas.
-      </p>
-      <p>
-        As Corp, drop ice on a server or select the ice and click the server. It goes on the outside.
-        Each piece of ice already there adds 1 credit to the install cost. You can pay to rez the
-        new ice when the Runner approaches.
-      </p>
-      <p>
-        Add keeps existing cards. Trash installed ice… and Trash installed root cards… open a
-        list of cards already at that server. Nothing is trashed until you confirm.
-        When an effect picks the server, check Choose installed cards to trash before selecting the new
-        card. Required replacements always ask for confirmation.
-      </p>
-      <p>
-        When Archives shows Plays, open it to play an eligible discard. The player panels also open
-        Archives and the Runner’s heap without starting a run.
-      </p>
-      <p>
-        The Runner meets the outermost ice first. Match fracters to barriers, decoders to code gates, killers
-        to sentries. Raise the breaker's strength to match the ice before breaking its subroutines. Unbroken
-        subroutines fire in order. Jack out between encounters to retreat.
-      </p>
-      <p>
-        To leave some subroutines unbroken, select numbered rows in the encounter panel. Choose a breaker
-        at the displayed price, which includes any strength boosts. <b>Clear</b> or Escape cancels the
-        selection. With no selection, <b>Break all</b> on the breaker handles the whole ice. Use ⓘ to
-        activate abilities individually.
-      </p>
-      <h3>Protect yourself</h3>
-      <p>
-        Programs take memory (MU). Damage trashes random cards from the Runner’s hand. More damage than cards
-        means the Corp wins. Core damage also reduces maximum hand size. Tags leave resources vulnerable. The
-        Runner wins if the Corp has to draw from empty R&D.
-      </p>
-      <h3>Take your time</h3>
-      <p>
-        Hold (H) requests priority. Timing lets you choose when to pause, including on the other player's
-        turn. L opens the match log. R focuses a server. Arrow keys move between servers or commands. Escape cancels a selection. The
-        player panels open the hand, discard and scored cards. A back arrow leaves the table without
-        conceding.
-      </p>
-      <p>
-        Undo takes back a safe basic action. In Rewind, pick the first decision to undo. Play resumes
-        just before it. In
-        multiplayer you can discuss the move in Chat and both players must agree. Set Timing before replaying
-        to catch a skipped window.
-      </p>
-      <a href="/rules" target="_blank">
-        Browse the complete rules ↗
-      </a>
+      <details>
+        <summary>Replacing cards and playing from Archives</summary>
+        <p>
+          <b>Add</b> keeps cards already installed. <b>Trash installed ice…</b> and
+          <b> Trash installed root cards…</b> let you choose what to remove at that server.
+          If an effect picks the server, check <b>Choose installed cards to trash</b> before selecting
+          the new card. Nothing is trashed until you confirm. Required replacements always ask.
+        </p>
+        <p>
+          Open Archives when it shows <b>Plays</b> to play an eligible discard.
+          Use the discard icon on a player panel to look through Archives or the heap without starting a run.
+        </p>
+      </details>
+      <details>
+        <summary>Inspect, pause or take back a move</summary>
+        <p>
+          Use ⓘ, right-click or Shift-click to inspect a card safely. Open <b>Match</b> to turn off
+          one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.
+        </p>
+        <p>
+          <b>Hold (H)</b> asks for a chance to act. <b>Timing</b> lets you choose when to pause,
+          even on the other player’s turn. L opens the match log. R focuses a server. Arrow keys
+          move between servers or commands. Escape cancels a selection.
+        </p>
+        <p>
+          <b>Undo</b> takes back a safe basic action. In <b>Rewind</b>, choose the first decision to
+          undo. Both players must agree in multiplayer. You can discuss the move in Chat.
+          Set Timing before replaying to catch a skipped window.
+        </p>
+      </details>
     </>
   )
 }

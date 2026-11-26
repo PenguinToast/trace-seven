@@ -2,6 +2,8 @@
 
 An unofficial, local-first two-player and single-player game. Start with **Begin campaign** or choose **Learn to play** to practice either side separately. A card with a price on it can be played in one click. Use ⓘ to read it first.
 
+New to Netrunner? Choose **Learn to play → Your first run**. A short board tour shows you how to read both scores, count your credits and clicks, and find your hand. Select a server to see what it holds. You can skip the tour or reopen it before keeping your hand. Try **Protect an agenda** for the Corp’s view of the board. Open **?** at any time for the field guide.
+
 During a lesson, follow the gold outline from a card to its server or ability. You can select the highlighted control with a click, a tap or Enter. **Settings → Reduce motion** keeps the outline steady and shows the campaign illustrations as stills. Character animation uses WebGL 2. Environmental effects and all game controls work without it.
 
 Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offline. Set the volume in **Settings → Campaign voices** or turn it all the way down for text only. **Auto** leaves time to read documents and stops before a choice or match. **Recap & journal** includes the scene so far, the people you’ve met, and the outcome of each completed match. [Listen to the opening scene](design/second-shift-quiet-opening.mp3).
@@ -39,7 +41,7 @@ Select **Build #** next to the logo on the home screen to see the connected serv
 
 ## Play
 
-- **Learn to play** has five scripted lessons using the real table. In the campaign, chapters 1, 2 and 4 offer step-by-step guidance by default. You can turn it off in the briefing or select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The two standalone starter games have ordinary win conditions.
+- **Learn to play** has five scripted lessons using the real table. In the campaign, chapters 1, 2 and 4 offer step-by-step guidance by default. You can turn it off in the briefing or select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The first exercises have short objectives. Each side’s last lesson uses the smaller starter decks and a 6-point target. Standard games go to 7. The board tour is local to the browser tab and makes no game decisions.
 - **Story objectives** add ways to win and sometimes ways to lose. Click the gold panel to review them and look for diamonds on the relevant servers. Chapters 8 and 9 are full games as Runner and Corp respectively on every route. They have ordinary opening hands and no story cutoff. Normal Netrunner wins always advance the story. The [chapter guide](story/RULES.md) contains spoilers and simulated match results.
 
 - **Campaign** follows an ambulance crew and the doctor who designed São Paulo’s new rescue ice. Play ten chapters as Iara, a bioroid paramedic and Runner, and Dr. Célia Vale of Haas-Bioroid. You choose a side for the finale. Five decisions change later scenes, decks, opponents and endings. Open **Recap & journal** to catch up, check **Who’s who**, reread scenes, replay a completed mission in practice, or restart the story. During a match, open **Objective** and expand **Story so far**. Lowering difficulty leaves all endings available.

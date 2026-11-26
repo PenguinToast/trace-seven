@@ -6,12 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Follow each play on the board',
+  title: 'Learn Netrunner from the first turn',
   changes: [
-    'Both players can see which card or action changed their credits or tags. Costs, payouts and refunds appear separately, even when the balance stays the same.',
-    'Each player’s readout shows one decision at a time, then clears. Select Recent changes to review earlier plays, see which card supplied credits or inspect a named card.',
-    'Cards, piles and stats light up as they change. Reduce motion shows the same effects without animation.',
-    'Fewer interruptions when abilities trigger together. Smart handles independent effects and keeps choices that could change the outcome. Stop at all windows lets you choose every order.',
+    'Explore the board as a Runner or the Corp. A short tour shows where to find your points, money, actions and cards. Select a server to learn what’s inside.',
+    'Five guided lessons explain what each move costs and why you’d play it. Start with Your first run, then try protecting an agenda as the Corp.',
+    'Open ? during play for a guide to the board, card symbols, turns and ways to win.',
   ],
 }
 

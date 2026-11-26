@@ -108,7 +108,7 @@ export function coach(v: View, n: number): string | undefined {
       if (count === 0) {
         if (targets[0]?.ice.some((f) => f.id === 'bran_1_0'))
           return 'Select HQ with at least 3 clicks left. Use 2 to break both copies of End the run on Brân.'
-        return 'Select HQ on the board to run it. Breach HQ to get the ID for Beto’s call.'
+        return 'Select HQ on the board to run it. Get inside HQ first, then Archives.'
       }
       if (!open && !installed('cleaver')) {
         if (canInstall('cleaver')) return 'Install Cleaver to break barriers on your way into Archives.'
@@ -118,10 +118,10 @@ export function coach(v: View, n: number): string | undefined {
       }
       if (!open && player.credits < 1)
         return 'Gain 1 credit to pay for Cleaver’s Break all, then run Archives.'
-      return 'Select Archives to run it. A breach recovers the call even if the discard pile is empty.'
+      return 'Select Archives to run it. Getting inside counts even if the discard pile is empty.'
     case 'terms':
       if (second)
-        return 'You reached the voice this round. Draw or earn credits before you try again next turn.'
+        return 'You got into R&D this turn. Draw or earn credits before you try again next turn.'
       if (!open && !installed('unity')) {
         if (canInstall('unity')) return 'Install Unity. It can break code gates such as Whitespace.'
         if (inHand('unity')) return 'Gain credits to install Unity for 3. Save 2 more for Whitespace.'
@@ -144,7 +144,7 @@ export function coach(v: View, n: number): string | undefined {
     case 'line':
       if (can('advance'))
         return 'Select the agenda behind ice to advance it. Save 3 credits if Palisade is still facedown.'
-      return 'Select an agenda in hand, then the remote protected by ice. Scoring there stops the wipe.'
+      return 'Select an agenda in hand, then the remote protected by ice. Score there to win.'
     case 'clinic':
     case 'vault': {
       const site = mission === 'clinic' ? 'R&D' : 'HQ'

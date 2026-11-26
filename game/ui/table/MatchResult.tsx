@@ -54,9 +54,12 @@ export function MatchResult({
         {win && chapter && b.mission && b.runId !== 'lessons' ? (
           <h1 className="milestone">{milestone(b.mission, snap.view.reason)}</h1>
         ) : (
-          <h1>{win ? 'Victory' : 'Defeat'}</h1>
+          <h1>{win ? b.runId === 'lessons' ? 'Lesson complete' : 'Victory' : 'Defeat'}</h1>
         )}
         <Ending view={snap.view} />
+        {win && b.runId === 'lessons' && <p>{next
+          ? 'Up next · ' + next.learns
+          : 'Ready to try a standard game? Choose a deck in Skirmish and play to 7 points. Or try the lessons on the other side.'}</p>}
         <CurrentResources view={snap.view} />
         {outcome && (
           <div className="resolution" data-voice={outcome.speaker}>

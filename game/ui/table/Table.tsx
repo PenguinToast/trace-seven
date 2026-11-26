@@ -1,6 +1,7 @@
 import { useLayoutEffect } from 'react'
 import { Circuit } from './effects.tsx'
 import { reframeBoard } from './focus.ts'
+import { BoardTour, useBoardTour } from './BoardTour.tsx'
 import { Arena } from './Arena.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
@@ -22,6 +23,7 @@ export function Table(match: TableProps) {
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel, open } = board
   const side = v.side
+  const { tour, restart } = useBoardTour(match)
   const changes = useChangeFeedback(match.snap, match.logReplay)
   const impact = !review && motion.impact?.visible ? motion.impact : undefined
   useLayoutEffect(() => {
@@ -31,6 +33,7 @@ export function Table(match: TableProps) {
   }, [b.id])
   return (
     <div
+      data-tour={tour?.stop}
       data-revision={b.revision}
       data-phase={v.phase}
       data-damage={impact?.hits.at(-1)?.type}
@@ -45,9 +48,11 @@ export function Table(match: TableProps) {
       <Circuit view={v} />
       {!review && <TableFlash motion={motion} />}
       {!covered && <DamageFeedback impact={impact} />}
-      <Players changes={changes} controls={board} match={match} covered={covered} hitRevision={impact?.revision} />
-      <Arena controls={board} stage={decision.stage} covered={covered} />
-      <DecisionPanel match={match} controls={controls} />
+      <Players changes={changes} controls={board} match={match} covered={covered || !!tour} hitRevision={impact?.revision} />
+      <Arena controls={board} stage={decision.stage} covered={covered} tour={tour} />
+      {tour
+        ? <BoardTour view={v} tour={tour} />
+        : <DecisionPanel match={match} controls={controls} restartTour={restart} />}
       <TableDialogs changes={changes} match={match} controls={controls} />
       {review ? (
         <div className="scrub" role="group" aria-label="Match review">

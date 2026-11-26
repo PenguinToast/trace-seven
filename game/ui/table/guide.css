@@ -92,3 +92,10 @@
     display: none;
   }
 }
+/* Reserve room for both the live target and the explanation on short phones. */
+@media (max-height: 480px) and (orientation: landscape) and (min-width: 500px) {
+  .tablePage .table.guided { --desk-width: clamp(240px, 44vw, 356px); }
+  .guided .desk .task .lessonText { font-size: 15px; line-height: 1.23; }
+  .guided .desk .task .row { flex-wrap: nowrap; }
+  .guided .desk .task .sub { font-size: 14px; margin-block: 2px; }
+}

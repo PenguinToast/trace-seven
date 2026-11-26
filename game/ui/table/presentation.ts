@@ -16,6 +16,18 @@ export const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
 const clean = (v: string) => text(v).replace(/[-_]/g, ' ')
 export const discardName = (side: Side) => (side === 'corp' ? 'Archives' : 'Heap')
 
+// The two-player mat, read from the Corp seat. Keep engine and replay order intact.
+export const centrals: Record<string, { position: number; zone: string }> = {
+  archives: { position: 0, zone: 'Discard' },
+  rd: { position: 1, zone: 'Deck' },
+  hq: { position: 2, zone: 'Hand' },
+}
+
+export function serverOrder(servers: View['servers'], side: Side) {
+  const row = [...servers].sort((a, b) => (centrals[a.id]?.position ?? 3) - (centrals[b.id]?.position ?? 3))
+  return side === 'corp' ? row : row.reverse()
+}
+
 export type GuidePoint = { card?: string; server?: string; action?: string; back?: boolean; hint?: string }
 
 // Point to the next control in the ordinary play path. Some decisions (e.g.
