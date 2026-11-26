@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Teaching hidden cards and rezzing
+
+In Chromium with isolated PostgreSQL games, completed both introductory objectives and reached independent play in the other three lessons. At 320 × 568 all 66 highlighted controls were clickable at their centers before Playwright scrolled or clicked. Checked the Corp discard tray through confirmation and the Runner coach before and after drawing to survive a possible ambush. The [starter game test](tests/story/lessonRemote.test.ts) exchanges a concealed agenda and trap and checks that only the Corp’s advice changes.
+
+Checked both board tours at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1240 × 800, with and without reduced motion. The two views of Whitespace fit clear of the lesson panel. Replaying the example in the field guide, skipping, reloading and restarting the tour left the match revision unchanged. These were automated browser checks without physical devices or first-time players.
+
+All 1,017 application tests, 27 isolated Bun story tests, TypeScript, 462 voice checks and the production build passed. The scripted moves and rules fingerprint `2-b824bd699c826dd6` are unchanged.
+
 ## AI choices and card estimates
 
 Compared 280 games with `24e8469` using the [legal deck sampler](fuzz.ts). Played 160 randomly sampled games with Smart timing, 20 with manual timing and payments, and 100 with Architect on both sides. Across 68,668 decisions, the engines produced identical saved inputs, legal menu identities and board frames after excluding the added choice and effect details. Replaying 14 games with reversed menus reproduced their final boards.

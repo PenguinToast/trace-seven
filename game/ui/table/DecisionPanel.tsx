@@ -35,6 +35,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
     v, chosen, guide, taught, menu, target, control,
     pressed, select, cancel, open, setTarget, setHighlight,
   } = controls.board
+  const discardOnly = !!controls.board.discard && !controls.board.actions.length && !chosen
   const our = v[v.side]
   const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && !b.room && snap.decklist
     ? Object.values(sparring).find(d => d.identity === our.identity.id && sameJson(d.cards, snap.decklist))
@@ -158,7 +159,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         tabIndex={-1}
         role="region"
-        hidden={!!controls.board.discard && !controls.board.actions.length && !chosen}
+        hidden={discardOnly}
         aria-label="Decision panel"
         key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
@@ -258,9 +259,21 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
             </h3>
           )}
           {opening && <p className="boardCue">{opening.opening}</p>}
+          {instruction && !guide?.back && (
+            <p className="lessonText" id="lesson-instruction">
+              {instruction.text}
+            </p>
+          )}
+          {guide?.hint && (
+            <div className="guideHint">
+              <span aria-hidden="true">→</span> {guide.hint}
+            </div>
+          )}
           {!chosen && encountered?.id && (
             <small className="iceStats">
-              {encountered.iceTypes?.join(' · ') || 'Ice'} · Strength {encountered.strength}
+              {encountered.rezzed
+                ? <>{encountered.iceTypes?.join(' · ') || 'Ice'} · Strength {encountered.strength}</>
+                : 'Unrezzed · Subroutines off'}
             </small>
           )}
           {!picker && !chosen &&
@@ -270,11 +283,6 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
                 {text(sub.label)}
               </div>
             ))}
-          {instruction && !guide?.back && (
-            <p className="lessonText" id="lesson-instruction">
-              {instruction.text}
-            </p>
-          )}
         </div>
         {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
         {v.pickProgress && !chosen && (
@@ -286,11 +294,6 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
           <p className="boardCue" role="status">
             {pointer}
           </p>
-        )}
-        {guide?.hint && (
-          <div className="guideHint" aria-live="polite">
-            <span aria-hidden="true">→</span> {guide.hint}
-          </div>
         )}
         {snap.botError && (
           <p>
@@ -335,8 +338,9 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
           <p className="rulesText">{chosen.id ? text(spec(chosen)!.text) : 'Facedown'}</p>
         )}
       </div>
+      {discardOnly && tip && <div className="task" role="status"><p className="cue">{tip}</p></div>}
       <div className="tools" hidden={!!review}>
-        {controls.board.discard && !controls.board.actions.length && !chosen &&
+        {discardOnly &&
           <button className="bare compactLog" aria-label="Match log" onClick={() => open('log')}><Icon name="log" /></button>}
         {command && !v.winner && (
           <>

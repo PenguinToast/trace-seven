@@ -6,11 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Smarter choices during runs and scoring',
+  title: 'Learn to read the board from both sides',
   changes: [
-    'The Runner checks the subroutines currently on each piece of ice, including added or reordered effects and damage that scales with tags.',
-    'The Corp can move a spare advancement counter onto an agenda with Hearts and Minds and preserve extra tags when playing Bigger Picture.',
-    'Changing the wording of a prompt or button now leaves bot decisions and play hints intact.',
+    'Compare the Corp’s and Runner’s views of the same ice. Select Show rez to see it turn faceup. Open ? to try it again.',
+    'All five lessons explain what each move costs, what your opponent sees and how to play on your own.',
+    'In your first Runner game, the coach uses visible counters to tell you how many cards you need to survive a possible trap.',
   ],
 }
 

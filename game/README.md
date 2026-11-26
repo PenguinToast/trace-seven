@@ -2,7 +2,7 @@
 
 An unofficial, local-first two-player and single-player game. Start with **Begin campaign** or choose **Learn to play** to practice either side separately. A card with a price on it can be played in one click. Use ⓘ to read it first.
 
-New to Netrunner? Choose **Learn to play → Your first run**. A short board tour shows you how to read both scores, count your credits and clicks, and find your hand. Select a server to see what it holds. You can skip the tour or reopen it before keeping your hand. Try **Protect an agenda** for the Corp’s view of the board. Open **?** at any time for the field guide.
+New to Netrunner? Choose **Learn to play → Your first run**. A short board tour shows you how to read both scores, count your credits and clicks, and find your hand. Select a server to see what it holds. Try **Show rez** to compare what each player sees before and after the Corp activates its ice. The example uses Whitespace without revealing any hidden cards on your table. You can skip the tour or reopen it before keeping your hand. Try **Protect an agenda** for the Corp’s view of the board. Replay the example anytime under **? → What do facedown and rez mean?**
 
 **Settings → Animation speed** controls board animations, damage and resource readouts, and the pause between solo opponent moves. Choose **Relaxed** for more reading time, **Steady** for the default or **Quick** for the original pace. The preference is saved in this browser and shared across its tabs. A solo move already scheduled keeps its original delay. You can act as soon as it’s your decision. In multiplayer each player controls their own visuals. Replay playback and campaign voices have separate controls.
 
