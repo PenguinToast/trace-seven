@@ -319,9 +319,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   }
   async function active(session?: string, full = true) {
     if (!session) return
-    const result = await db.query<Account & { ttl: number }>(
+    const result = await db.query<Account & { expires: Date }>(
       `
-      SELECT ${full ? 'a.*' : 'a.owner, a.username'}, extract(epoch from (expires-now()))::float AS ttl
+      SELECT ${full ? 'a.*' : 'a.owner, a.username'}, expires
       FROM sessions JOIN accounts a USING(owner) WHERE token=$1 AND expires>now()`,
       [session],
     )
@@ -363,7 +363,17 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       }
       if (ws.readyState !== WebSocket.OPEN) return
       sockets.set(ws, player)
-      const expiry = signed && setTimeout(() => ws.close(4001, 'Session expired'), signed.ttl * 1000).unref()
+      let expiry: NodeJS.Timeout | undefined
+      if (signed) {
+        const expiresAt = signed.expires.getTime()
+        const checkExpiry = () => {
+          const remaining = expiresAt - Date.now()
+          // Node timeouts accept at most a signed 32-bit millisecond delay.
+          if (remaining > 0) expiry = setTimeout(checkExpiry, Math.min(remaining, 2 ** 31 - 1)).unref()
+          else ws.close(4001, 'Session expired')
+        }
+        checkExpiry()
+      }
       ws.once('close', () => {
         clearTimeout(expiry)
         sockets.delete(ws)
