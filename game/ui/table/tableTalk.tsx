@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { rpc } from '../client.ts'
+import { boardCommand, rpc } from '../client.ts'
 import type { Snapshot } from '../../protocol.ts'
 import { Modal } from '../shared.tsx'
 import { RewindControls } from './rewind.tsx'
@@ -31,8 +31,6 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
     report('')
     open('history')
   }
-  const vote = (op: string, body: object) =>
-    rpc(op, { match: b.id, revision: b.revision, branch: b.branch, ...body })
   async function submit(work: () => Promise<unknown>) {
     if (sending) return
     report('')
@@ -73,7 +71,7 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
     }
   }, [page, last])
   const disabled = offline || sending
-  const answer = (agree: boolean) => submit(() => vote('answer', { proposal, agree }))
+  const answer = (agree: boolean) => submit(() => boardCommand(b, 'answer', { proposal, agree }))
   const opponent = b.side === 'corp' ? 'Runner' : 'Corp'
   const title = r
     ? r.by === b.side
@@ -126,7 +124,7 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
                   updated={historyRevision.current !== b.revision}
                   disabled={disabled}
                   answer={answer}
-                  rewind={(to) => submit(() => vote('rewind', { to }))}
+                  rewind={(to) => submit(() => boardCommand(b, 'rewind', { to }))}
                 />
               )}
               {page === 'chat' && (

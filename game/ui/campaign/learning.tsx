@@ -39,16 +39,20 @@ export function nextLesson(b: Brief) {
   return lane[index + (b.side === b.winner ? 1 : 0)]
 }
 
+export function pendingLesson(games: Brief[], side: Side, chapter?: number) {
+  return games.find((b) =>
+    b.side === side && b.chapter === chapter && b.runId === 'lessons' && !b.winner && !retiredChapter(b)
+  )
+}
+
 export function Learn({
   games,
   play,
   close,
-  watch,
 }: {
   games: Brief[]
   play: (s: Side, c?: number) => void
   close: () => void
-  watch: (id: string) => void
 }) {
   return (
     <Modal wide close={close}>
@@ -67,9 +71,9 @@ export function Learn({
               const previous = games.filter(
                 (b) => b.side === s && b.chapter === e.chapter && (b.runId === 'lessons' || b.lesson),
               )
-              const pending = previous.find((b) => !b.winner && !retiredChapter(b) && b.runId === 'lessons')
+              const pending = pendingLesson(previous, s, e.chapter)
               return (
-                <button key={i} onClick={() => (pending ? watch(pending.id) : play(s, e.chapter))}>
+                <button key={i} onClick={() => play(s, e.chapter)}>
                   <strong>
                     {i + 1} · {e.name}
                   </strong>

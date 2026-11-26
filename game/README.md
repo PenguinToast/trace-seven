@@ -122,13 +122,18 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 
 | Area | Start here |
 | --- | --- |
-| Rules and card effects | [Match](engine/match.ts) runs the turn and run sequences. [Card definitions](engine/cards/README.md) are organized by cycle and type and use the [card API](engine/api.ts). |
+| Match and turns | [Match](engine/match.ts) owns the seeded board, suspended decision, turn order and priority. [Actions](engine/actions.ts) builds the legal menus. |
+| Card effects | [Card definitions](engine/cards/README.md) use the [Game API](engine/api.ts). [Reactions](engine/reactions.ts) matches simultaneous effects, rechecks sources and resolves them in player order. [Turn history](engine/turnHistory.ts) counts occurrences even when the observer is inactive. |
+| Installs and costs | [Install planning](engine/installPlan.ts) quotes and validates selections. [Installation](engine/install.ts), [memory](engine/memory.ts) and [rez](engine/rez.ts) resolve them. [Payments](engine/payments.ts) allocates credits and groups reactions to one cost. |
+| Runs | [Run phases](engine/run.ts) govern movement, success and run end. [Encounters](engine/encounter.ts) handle subroutines and nested encounters. [Access](engine/access.ts) handles breaches, steals and trash options. |
 | Smart pauses | [Priority](engine/priority.ts) applies private preferences and public board stops. Card definitions advise Smart when to pause. [Breaker logic](engine/breakers.ts) ranks legal plays. |
 | Hidden information | [Board projection](engine/projection.ts) controls card visibility. [Server projections](server/model.ts) control access to seats and match history. |
 | AI and hints | [AI entry point](ai.ts) and [strategy guide](AI.md) |
-| Multiplayer and recovery | [Server entry point](server.ts), [match storage](server/matchStore.ts) and [account handling](server/auth.ts) |
+| Server requests | [Server](server.ts) authorizes sockets and manages receipts and broadcasts. [Commands](server/commands.ts) assigns request budgets, checks seats and validates move plans. [Rooms](server/rooms.ts) and [solo setup](server/solo.ts) handle their respective game modes. |
+| Recovery and accounts | [Match storage](server/matchStore.ts) owns transactions and live engines. [History](server/history.ts) reads seat-specific logs, rewinds and replays on the same connection. [Accounts](server/auth.ts) manages authentication. |
 | Recorded decisions | [Action identities](engine/choices.ts), [timing history](engine/replay.ts) and [save verification](server/recording.ts) |
-| Board interactions | [Table](ui/table/Table.tsx), [controls](ui/table/useTableControls.ts) and [card routing](ui/table/board.ts) |
+| App and player state | [App](main.tsx) composes [navigation](ui/navigation.ts), [profile sync](ui/profile.ts) and the [socket client](ui/client.ts). [Frame](ui/Frame.tsx) owns shared navigation and dialogs. |
+| Board interactions | [Match screen](ui/MatchScreen.tsx) owns one table and its [replay](ui/table/Review.tsx). See [controls](ui/table/useTableControls.ts) and [card routing](ui/table/board.ts) for board gestures. |
 | Campaign | [Story](story/index.ts), [lessons](story/lessons.ts) and [scene UI](ui/campaign) |
 | Styles | [Stylesheet order](ui/style.css) and component styles alongside the UI |
 

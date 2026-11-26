@@ -5,7 +5,8 @@ import { TokenSummary } from './cards/CardTokens.tsx'
 import { fullArt } from './cards/cardArt.ts'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
-import { useStored, volume } from './client.ts'
+import { useStored } from './storage.ts'
+import { volume } from './audio.ts'
 const symbols: Record<string, string> = {
   credit: '₡',
   click: '◆',

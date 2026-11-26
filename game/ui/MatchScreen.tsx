@@ -1,0 +1,92 @@
+import { useMemo } from 'react'
+import { movePrefix, retiredChapter, rival, type Brief, type Snapshot } from '../protocol.ts'
+import { getChapter } from '../story/index.ts'
+import { findPuzzle } from '../puzzles/index.ts'
+import type { MovePlan } from '../types.ts'
+import { Frame, type SessionFrame } from './Frame.tsx'
+import { boardCommand } from './client.ts'
+import { matchTitle } from './navigation.ts'
+import { nextPuzzle } from './puzzles.tsx'
+import { two } from './shared.tsx'
+import { finishChapter, isCurrentChapter } from './campaign/save.ts'
+import { Table } from './table/Table.tsx'
+import { MatchResult } from './table/MatchResult.tsx'
+import { useReview, ReviewControls } from './table/Review.tsx'
+
+function sendMove(b: Brief, key: string, plan: MovePlan = {}) {
+  if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0 })
+  const prefix = plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break : ''
+  return boardCommand(b, 'move', { key: prefix + key, ...plan })
+}
+
+export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
+  frame: SessionFrame
+  snap: Snapshot
+  reviewed: boolean
+  markReviewed: () => void
+}) {
+  const { nav, conn, profile, audio } = frame
+  const { save, update } = profile
+  const { brief: b, view } = snap
+  const review = useReview(b, markReviewed)
+  const { playback, recorded } = review
+  const shown = playback ? playback.tape.views[playback.index] : view
+
+  const chapter = useMemo(() => {
+    if (!b.chapter || retiredChapter(b)) return
+    return { ...getChapter(b.chapter, b.storyFlags, view.reason), fullGame: b.fullGame }
+  }, [b.chapter, b.campaign, b.fullGame, view.reason])
+  const isStory = isCurrentChapter(save, b) && save.phase === 'brief'
+  const puzzle = b.puzzle ? findPuzzle(b.puzzle) : undefined
+  const following = puzzle && nextPuzzle(puzzle.id, conn.lobby.games)
+  const room = conn.lobby.rooms.find((r) => r.id === b.room)
+  const opponent = room?.seats[rival(b.side)]
+  const title = (b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
+
+  function back() {
+    if (review.active) return review.closeReview()
+    nav.go(puzzle ? 'puzzles' : isStory ? 'camp' : 'home')
+    if (b.runId === 'lessons') nav.open('learn')
+  }
+  function continueStory() {
+    if (b.winner === b.side) update(finishChapter(save, view.reason))
+    nav.go('camp')
+  }
+
+  return (
+    <Frame
+      {...frame}
+      title={title}
+      back={back}
+      shown={shown}
+      guideChapter={shown.mission || b.fullGame ? chapter : undefined}
+      opponentOffline={opponent && !opponent.online}
+    >
+      <Table
+        snap={playback ? { ...snap, view: shown } : snap}
+        chapter={chapter}
+        puzzle={puzzle && {
+          position: puzzle,
+          next: following && (() => nav.solo({ puzzle: following.id })),
+          library: () => nav.go('puzzles'),
+          review: () => review.replay(b.side),
+        }}
+        opponent={opponent && (opponent.account ? '@' + opponent.name : 'Guest · ' + opponent.name)}
+        waiting={!conn.online}
+        recorded={recorded}
+        logReplay={playback && { views: playback.tape.views, index: playback.index }}
+        command={review.active || (b.winner && !puzzle) ? undefined : (key, plan) => sendMove(b, key, plan)}
+        retry={() => conn.watch(b.id)}
+        review={review.active && <ReviewControls b={b} online={conn.online} review={review} />}
+        result={b.winner && !puzzle && (
+          <MatchResult
+            {...{ snap, chapter, room, nav, review, reviewed }}
+            continueStory={isStory ? continueStory : undefined}
+            voiceLevel={audio.voiceLevel}
+            online={conn.online}
+          />
+        )}
+      />
+    </Frame>
+  )
+}

@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Engine and application refactor
+
+Node 22.22.2 passed all 964 tests with PostgreSQL and no skips. TypeScript, 462 voice checks and the production build passed. The build covered 859 gameplay rulings with five non-gameplay exceptions. Restarted the local server and compared its script, stylesheet and manifest with the build. Rules fingerprint `2-94f99941cbe6f006`. The database and replay formats are unchanged.
+
+Compared the new engine with `f235f93` on the same decks, seeds and moves. All pending rule choices, recorded inputs and board views matched across 290,432 decisions in 1,000 games. These included 500 Smart games, 200 with manual priority and funding, and 300 with two hard bots. All 50 reversed-menu replays matched. A historical match that used a corrected interaction may still diverge. See the [card audit](CARD_AUDIT.md) for the targeted regressions and commands.
+
+In an isolated PostgreSQL schema and Chromium, checked menu navigation, campaign progress and settings across reloads, puzzle launch, skirmish resumption, guest transfer, account sync, logout and login. Played the lesson moves through a second connection to exercise the result screen. Checked the final board, replay navigation, switching perspectives and leaving the table during playback. No physical-device checks in this pass.
+
 ## Outcome tests and responsive play
 
 All 960 tests passed with PostgreSQL. TypeScript, 462 voice checks and the production build passed. The local server returned the updated script, stylesheet and manifest byte for byte. Rules fingerprint `2-638031e38550b055`. See the [card audit](CARD_AUDIT.md) for the 247 individual omission checks and randomized replay results.
