@@ -12,15 +12,29 @@ The Runner estimates break costs and tries preparatory plays before attacking. I
 
 ## Where decisions are made
 
-The game calls [choose and recommend](ai.ts) with a single seat's view. The bot updates its [observations](ai/context.ts), [ranks legal actions](ai/policy.ts), then remembers the selected action. Hints use fresh memory. Equal scores keep the original action order.
+The game calls [choose and recommend](ai.ts) with a single seat's view. The bot updates its [observations](ai/memory.ts), [ranks legal actions](ai/policy.ts), then remembers the selected action. Hints use fresh memory. Equal scores keep the original action order.
+
+[Context](ai/context.ts) indexes the visible board, including hosted cards, and caches estimates for one decision. Candidate scoring reads memory. Only the selected action updates it. Corp scoring lines are computed once per menu when needed. [Choice handling](ai/choices.ts) orders side-specific and shared responses. Prefer engine-supplied IDs and action properties when available. Some ability choices and credit quotes still depend on menu wording.
 
 | Decision | Implementation |
 | --- | --- |
 | Interpreting an unfamiliar deck | [Deck strategies](ai/decks.ts) |
-| Installing ice, scoring or pursuing a damage win | [Corp actions](ai/corp.ts), [plans](ai/corpPlans.ts) and [choices](ai/corpChoice.ts) |
-| Developing a rig or choosing a server | [Runner actions](ai/runner.ts), [run planning](ai/runs.ts) and [remote agenda estimates](ai/remoteBelief.ts) |
-| Estimating the cost of passing ice from either seat | [Encounters](ai/encounters.ts) |
-| Pursuing a campaign objective | [Mission decisions](ai/mission.ts) |
+| Installing ice, scoring or pursuing a damage win | [Corp actions](ai/corp/actions.ts), [scoring](ai/corp/scoring.ts), [defense](ai/corp/defense.ts), [ice placement](ai/corp/icePlacement.ts), [installs](ai/corp/install.ts), [tactics](ai/corp/tactics.ts) and [choices](ai/corp/choices.ts) |
+| Developing a rig or choosing a server | [Runner actions](ai/runner/actions.ts), [rig development](ai/runner/cards.ts), [preparation](ai/runner/plans.ts), [run planning](ai/runner/runs.ts), [targets](ai/runner/targets.ts), [choices](ai/runner/choices.ts) and [remote agenda estimates](ai/remoteBelief.ts) |
+| Estimating the cost of passing ice from either seat | [Shared pricing](ai/encounters.ts) and [Runner encounter tactics](ai/runner/encounter.ts) |
+| Pursuing a campaign objective | [Corp](ai/corp/mission.ts) and [Runner](ai/runner/mission.ts) mission decisions |
+
+## Checking a refactor
+
+Point `REFERENCE_AI` at a separate trusted checkout’s `game` directory. The sampler imports that code, compares each move and the updated memory against the previous policy, and compares the hint, score and explanation. Both versions see the same legal menu. The sampler also verifies a replay with reordered menus every twentieth game.
+
+```sh
+for level in easy medium hard; do
+  REFERENCE_AI=/path/to/reference/game BOT=$level node --experimental-strip-types fuzz.ts 400 5251
+done
+```
+
+These random decks exercise interactions. Use the constructed matchups below to assess playing strength.
 
 ## Performance against fixed opponents
 

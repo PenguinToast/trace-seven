@@ -1,0 +1,231 @@
+import { goal } from '../../story/setup.ts'
+import type { Action, Face, Server } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { serverDefense, rezPrice } from './defense.ts'
+
+export const fortress = (x: Context) => x.hard && x.m.corpStyle?.fortress
+export const incomeOnAdvance = (x: Context) =>
+  x.v.corp.identity.id === 'weyland_consortium_built_to_last' ? 2 : 0
+export const bonusAdvance = (x: Context) => x.v.corp.hand.filter((f) => f.id === 'seamless_launch').length
+// Search short scoring lines. A tool either places counters, gives extra
+// clicks, or does both. Only known cards and current credits enter the
+// calculation; an unknown draw never completes a line.
+type Tool = { uid: string; clicks: number; cost: number; amount: number }
+export const protectedRemotes = (x: Context) =>
+  x.v.servers.filter((s) => remote(s) && s.root.length && s.ice.length).length
+const onBoard = (x: Context) => x.v.servers.reduce((sum, s) => sum + s.root.length + s.ice.length, 0)
+export function findScoringLine(x: Context, s: Server, f: Face, install: boolean): Tool | undefined {
+  const { v, m } = x,
+    c = v.corp
+  const fromHQ = install && c.hand.some((t) => t.uid === f.uid)
+  const reward = install && !fromHQ && f.id === 'stoke_the_embers' ? 1 : 0
+  const bank = c.credits + reward * 2
+  const needed = Math.max(0, left(f) - reward)
+  const clicks = c.clicks - Number(install && v.phase !== 'choice')
+  if (
+    clicks < 0 ||
+    m.cannotScore ||
+    (f.id === 'vulnerability_audit' && (install || m.installedAgenda)) ||
+    (f.id === 'azef_protocol' && onBoard(x) < (install ? 1 : 2))
+  )
+    return
+  const refund = counters(f) === 0 ? incomeOnAdvance(x) : 0
+  const basic = { uid: '', clicks: 0, cost: 0, amount: 0 }
+  if (clicks >= needed && bank >= Math.max(needed ? 1 : 0, needed - refund)) return basic
+  if (x.easy) return
+  const target = { agenda: f, server: s, install, fromHQ, needed }
+  let best: Tool | undefined
+  for (const p of [...c.hand, ...x.roots]) {
+    if (m.usedTools?.includes(p.uid)) continue
+    const t = accelerator(x, p, target)
+    if (!t || (best && t.cost >= best.cost)) continue
+    // A click-granting operation still needs a click to start. Tools placing
+    // counters don't earn a refund for the first basic advance.
+    const steps = Math.max(0, needed - t.amount)
+    const fee = Math.max(steps ? 1 : 0, steps - (t.amount ? 0 : refund))
+    if (t.clicks + steps <= clicks && (t.clicks >= 0 || clicks >= 1) && bank >= t.cost + fee)
+      best = t
+  }
+  return best
+}
+
+type ScoringTarget = { agenda: Face; server: Server; install: boolean; fromHQ: boolean; needed: number }
+
+function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefined {
+  const { agenda, server: s, install, fromHQ, needed } = target
+  const tool = (clicks: number, amount: number, cost = 0): Tool => ({
+    uid: p.uid, clicks, amount, cost: cost + (p.rezzed ? 0 : (spec(p).cost ?? 0)),
+  })
+  const { corp, runner } = x.v
+  switch (p.id) {
+    case 'nanomanagement':
+      return tool(-1, 0)
+    case 'big_deal':
+      return needed <= 4 ? tool(1, 4) : undefined
+    case 'shipment_from_vladisibirsk':
+      return (runner.tags ?? 0) >= 2 ? tool(1, 4) : undefined
+    case 'flood_the_market':
+      return tool(
+        !corp.playedDouble && x.roots.some((t) => t.id === 'synchrocyclotron' && t.rezzed) ? 1 : 2,
+        protectedRemotes(x) + Number(install && s.ice.length > 0 && !s.root.length),
+      )
+    case 'the_holo_man':
+      return s.root.includes(p) ? tool(1, fromHQ || x.m.installedHQ ? 2 : 3, 4) : undefined
+    case 'vladisibirsk_city_grid':
+      return s.root.includes(p) && counters(p) >= 2 ? tool(0, 2) : undefined
+    case 'hype_machine':
+      return s.root.includes(p) ? tool(0, 1) : undefined
+    case 'bass_ch1r180g4':
+      return x.roots.includes(p) ? tool(-1, 0) : undefined
+    case 'moon_pool':
+      if (!x.roots.includes(p)) return
+      return tool(0, Math.min(2, corp.hand.filter((q) => q.uid !== agenda.uid && isAgenda(q)).length))
+  }
+}
+
+// Shared by all the actions in one menu. Recomputed on the next decision.
+export function scoringPosition(x: Context) {
+  const { corp, servers, active } = x.v
+  const installed = x.roots.find(isAgenda)
+  const location = installed && servers.find((s) => s.root.includes(installed))
+  const line = installed && location && active === 'corp'
+    ? findScoringLine(x, location, installed, false)
+    : undefined
+  const needed = installed ? left(installed) : Infinity
+  const refund = installed && !counters(installed) ? incomeOnAdvance(x) : 0
+  const scoreNow = needed <= corp.clicks && needed <= corp.credits + corp.clicks - needed + refund
+  const fullBudget = location ? serverDefense(x, location, Infinity).paid : 0
+  return { installed, location, line, scoreNow, fullBudget }
+}
+export type ScoringPosition = ReturnType<typeof scoringPosition>
+
+function optionalCost(a: Action, location: Server, agenda: Face, f?: Face) {
+  switch (a.kind) {
+    case 'rez':
+      return f && (location.root.includes(f) || location.ice.includes(f)) ? 0 : rezPrice(a, f)
+    case 'advance':
+      return f === agenda ? 0 : 1
+    case 'expend':
+      return spec(f).cost ?? 0
+    case 'trash-resource':
+      return 2
+    case 'play':
+      return f?.id === 'public_trail' || f?.id === 'retribution' ? spec(f).cost ?? 0 : 0
+    default:
+      return 0
+  }
+}
+
+export function prioritizeScore(x: Context, position: ScoringPosition, a: Action, f?: Face): Plan | undefined {
+  const { installed, location, line, fullBudget } = position
+  if (!installed || !location) return
+  const { corp: c, runner: r } = x.v
+  const money = c.credits
+  if (line?.uid && a.card === line.uid && ['play', 'ability', 'rez'].includes(a.kind))
+    return plan(29, 'Use this accelerator to finish the agenda before the Runner has another turn.')
+  // Public Trail is offered only after a successful run. If the agenda
+  // will score now, its ice no longer needs a reserve. Prefer the tag
+  // before the score, unless the points already win the game.
+  if (
+    x.hard && line && a.kind === 'play' && f?.id === 'public_trail' &&
+    installed.id === 'orbital_superiority' && !r.tags &&
+    c.points + (spec(installed).points ?? 0) < c.goal &&
+    left(installed) < c.clicks && money >= 4 + Math.max(0, left(installed))
+  )
+    return plan(42, 'Give a tag before scoring Orbital Superiority, or make the Runner pay eight credits.')
+  const cost = optionalCost(a, location, installed, f)
+  if (cost > 0 && money - cost < fullBudget) return skip
+}
+
+export const plausibleDecoy = (x: Context, s: Server) =>
+  remote(s) &&
+  !s.ice.length &&
+  s.root.length === 1 &&
+  !s.root[0].rezzed &&
+  !counters(s.root[0]) &&
+  !!x.m.initialRoots &&
+  !x.m.initialRoots.includes(s.root[0].uid)
+// An old server might already have been checked. Only new, unadvanced
+// facedown root cards count as interchangeable decoys.
+export function canConcealAgenda(x: Context) {
+  const { v, m } = x,
+    c = v.corp,
+    r = v.runner
+  if (!x.hard || !m.corpStyle?.swarm || m.bluffFailed) return false
+  if (m.disguised) return true
+  // Prefer an imminent fast score or flatline to a coin flip. Against a
+  // Runner checking multiple remotes, wait for pressure on their clicks.
+  if (
+    has(x.roots, 'the_holo_man') ||
+    has(c.hand, 'the_holo_man') ||
+    (m.corpStyle.lethal &&
+      (has(c.hand, 'end_of_the_line') ||
+        has(c.hand, 'oppo_research') ||
+        has(x.roots, 'moon_pool') ||
+        has(c.hand, 'moon_pool')))
+  )
+    return false
+  const alert = v.log.filter((text) => /^Successful run on Server/.test(text)).length >= 2
+  if (alert && r.hand.length >= 2 && !r.tags && !has(c.scored, 'false_lead')) return false
+  const other = c.hand.filter(
+    (f) => spec(f).type === 'asset' && (!spec(f).unique || !has(x.roots, f.id!)),
+  ).length
+  return (
+    v.servers.filter((s) => plausibleDecoy(x, s)).length + Math.min(c.clicks - 1, other) >= 2 &&
+    c.hand.some(
+      (a) => isAgenda(a) && left(a) <= 3 + bonusAdvance(x) && (spec(a).points ?? 0) + r.points < r.goal,
+    )
+  )
+}
+
+export function agendaRoom(x: Context, s: Server, f: Face) {
+  const { corp: c, runner: r } = x.v
+  const needed = left(f)
+  if (findScoringLine(x, s, f, true)) {
+    const points = spec(f).points ?? 0
+    return plan(27 + points + (points + c.points >= c.goal ? 12 : 0), 'Install, advance and score in one turn.')
+  }
+  if (!s.ice.length && !s.root.length) {
+    if (
+      !x.m.disableBluff &&
+      canConcealAgenda(x) &&
+      needed <= 3 + bonusAdvance(x) &&
+      (spec(f).points ?? 0) + r.points < r.goal
+    ) {
+      const n = x.v.servers.filter((s) => plausibleDecoy(x, s)).length
+      if (n >= (x.m.bluffSlot ?? 2))
+        return plan(
+          11,
+          'Conceal the unadvanced agenda among new facedown assets. Score before a second round of runs.',
+        )
+    }
+    return skip
+  }
+  const now = Math.max(0, needed - 3 - (x.easy ? 0 : bonusAdvance(x)))
+  // Leave no more work than can be finished next turn. If that
+  // requires an advance now, reserve the promised credits first.
+  if (now > c.clicks - Number(x.v.phase !== 'choice')) return skip
+  const income = now ? incomeOnAdvance(x) : 0
+  const reserve = Math.max(0, c.credits - now + income)
+  const guard = serverDefense(x, s, reserve)
+  if (!s.ice.length || guard.tax < 1.3) return skip
+  const mission = x.v.mission?.id
+  const late = mission === 'seal' && x.v.turn >= goal.sealTurns - 3
+  const minTax = late ? 2 : x.hard ? Math.min(r.credits + 4, fortress(x) ? 19 : 13) : x.easy ? 1.3 : 5
+  // R&D running out can justify taking a calculated risk, never
+  // offering a free steal. Wait to draw or finance another layer.
+  if (!guard.stop && guard.tax < minTax && c.deck >= 6) return skip
+  if (x.hard && !c.credits && now) return skip
+  let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
+  score += Math.min(12, guard.tax) * 0.13
+  if (x.hard) {
+    const later = needed - now
+    const nextActions = Math.max(Math.ceil(later / 2), later - bonusAdvance(x))
+    const after = reserve - guard.paid + c.clicks - 1 - now + (incomeOnAdvance(x) ? 1 : 0)
+    if (after + 3 - nextActions < nextActions) score -= 3.2
+    score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45
+    if (c.points + (spec(f)?.points ?? 0) >= c.goal) score += 1.4
+  }
+  return plan(score, 'Keep the remote funded and finish this agenda on your next turn.')
+}

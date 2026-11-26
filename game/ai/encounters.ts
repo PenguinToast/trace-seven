@@ -1,7 +1,7 @@
 import { cards } from '../catalog.ts'
 import type { Action, Face, Server, View } from '../types.ts'
 import type { Context } from './context.ts'
-import { bank, counters, has, plan, type Plan, remote, spec, strength, subtypes, threat } from './shared.ts'
+import { counters, has, remote, spec, strength, subtypes, threat } from './shared.ts'
 
 // The UI hints and bot have the same information. Estimate prices from the
 // public printing and use the rules engine's exact quotes in an encounter.
@@ -36,38 +36,46 @@ export function activeBreakers(v: View) {
   return tools
 }
 
-const remaining = (ice: Face) => ice.subs?.filter((t) => !t.broken && !t.fired)
+export const remaining = (ice: Face) => ice.subs?.filter((t) => !t.broken && !t.fired)
+
+function iceStrength(v: View, ice: Face, s?: Server) {
+  if (!ice.rezzed && ice.id === 'palisade' && s && remote(s)) return 4
+  if (!ice.rezzed && ice.id === 'pharos' && counters(ice) >= 3) return 10
+  if (ice.id === 'sandstone' && !v.run) return strength(ice) - 1
+  return strength(ice)
+}
+
+// Hypothetical installs have printed strength. Installed breakers carry
+// their current strength on the public face, including these modifiers.
+function installBonus(x: Context, id: string) {
+  switch (id) {
+    case 'gauss': return 3
+    case 'shibboleth': return threat(x.v) >= 4 ? -2 : 0
+    case 'begemot': return 1
+    case 'rising_tide': return x.v.runner.discard.filter((t) => classes[t.id || ''] === 'barrier').length
+    case 'echelon': return x.breakers.length
+    default: return 0
+  }
+}
+
+function breaksNeeded(ice: Face) {
+  const left = remaining(ice)?.length
+  if (ice.id === 'envelopment') {
+    if (!ice.rezzed) return 4
+    // Break the end-the-run subroutines and let Envelopment trash itself.
+    return Math.max(0, counters(ice, 'power') - (ice.subs?.length || 0) + (left || 0))
+  }
+  return left ?? spec(ice)?.text.match(/\[subroutine\]/gi)?.length ?? 1
+}
+
 export function breakCost(x: Context, b: Face, ice: Face, s?: Server, via = '') {
-  const { v } = x,
-    id = b.id || ''
+  const { v } = x, id = b.id || ''
   if (!ice.id || !rates[id] || !supports(id, ice)) return Infinity
-  let power = strength(ice)
-  if (!ice.rezzed && ice.id === 'palisade' && s && remote(s)) power = 4
-  if (ice.id === 'sandstone' && !v.run) power--
-  if (!ice.rezzed && ice.id === 'pharos' && counters(ice) >= 3) power = 10
-  const fresh = b.strength === undefined
-  const base = fresh
-    ? id === 'gauss'
-      ? 3
-      : id === 'shibboleth' && threat(v) >= 4
-        ? -2
-        : id === 'begemot'
-          ? 1
-          : id === 'rising_tide'
-            ? v.runner.discard.filter((t) => classes[t.id || ''] === 'barrier').length
-            : id === 'echelon'
-              ? x.breakers.length
-              : 0
-    : 0
-  const diff = Math.max(0, power - strength(b) - base)
-  const left = remaining(ice)
-  const n =
-    ice.id === 'envelopment'
-      ? ice.rezzed
-        ? Math.max(0, counters(ice, 'power') - (ice.subs?.length || 0) + (left?.length || 0))
-        : 4
-      : (left?.length ?? spec(ice)?.text.match(/\[subroutine\]/gi)?.length ?? 1)
+  const n = breaksNeeded(ice)
   if (!n) return 0
+  const fresh = b.strength === undefined
+  const base = fresh ? installBonus(x, id) : 0
+  const diff = Math.max(0, iceStrength(v, ice, s) - strength(b) - base)
   const emblems = counters(b, 'power')
   const virus = counters(b, 'virus')
   const barrier = (ice.iceTypes ?? spec(ice).subtypes).includes('barrier')
@@ -161,23 +169,12 @@ export function price(x: Context, ice: Face, s?: Server, via = '') {
     (free + 2 >= n && x.v.rig.some((f) => x.m.marks?.[f.uid] === ice.uid))
   )
     return 0
-  return Math.min(...x.breakers.map((b) => breakCost(x, b, ice, s, via)))
+  let cheapest = Infinity
+  for (const b of x.breakers) cheapest = Math.min(cheapest, breakCost(x, b, ice, s, via))
+  return cheapest
 }
 
-export function runFunding(v: View, s: Server, id: string) {
-  let total = id === 'overclock' ? 5 : id === 'trick_shot' || id === 'aircheck' ? 4 : 0
-  if (id === 'debbie_downtown_moreira') total += bank(v, id)
-  total += v.corp.badPub ?? 0
-  for (const t of v.rig)
-    if (
-      t.id === 'penumbral_toolkit' ||
-      t.id === 'trickster_taka' ||
-      t.id === 'mantle' ||
-      (t.id === 'cezve' && !remote(s))
-    )
-      total += counters(t, 'credit')
-  return total
-}
+export const quote = (a: Action) => Number(a.label.match(/(\d+) cr(?:edits?)?\b/i)?.[1] || 0)
 
 export function subDanger(text: string): number {
   if (/end the run|cannot steal/i.test(text)) return 14
@@ -189,9 +186,6 @@ export function subDanger(text: string): number {
 }
 export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number) {
   const { v } = x
-  const labels = remaining(ice)?.map((t) => t.label) || []
-  const text = labels.join(' ')
-  const dangerous = labels.filter((s) => subDanger(s) >= 9).length
   if (ice.hosted?.some((f) => f.id === 'chisel') && (strength(ice) <= 0 || has(v.rig, 'devil_charm')))
     return { cost: 0, clicks: 0, risk: 0.25, damage: 0 }
   if (
@@ -212,6 +206,9 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     budget >= 7
   )
     return { cost: 7, clicks: 0, risk: 1, damage: 0 }
+  const labels = remaining(ice)?.map((t) => t.label) || []
+  const text = labels.join(' ')
+  const dangerous = labels.filter((s) => subDanger(s) >= 9).length
   if (spec(ice)?.subtypes.includes('bioroid') && /Lose \[click\]/.test(spec(ice).text)) {
     const n = spec(ice).text.includes('Lose [click][click]') ? 2 * Math.ceil(dangerous / 2) : dangerous
     if (clicks >= n) return { cost: 0, clicks: n, risk: n * 1.2, damage: 0 }
@@ -227,62 +224,5 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     clicks: 0,
     risk: 0.5 * labels.length + 1.1 * damage + (text.includes('tag') && !x.style.tags ? 1.8 : 0),
     damage,
-  }
-}
-function optionsBudget(v: View) {
-  const s = v.servers.find((s) => s.id === v.run?.server)
-  return (
-    v.runner.credits +
-    (v.run?.credits || 0) +
-    (s ? runFunding(v, s, '') - (v.corp.badPub || 0) : 0) +
-    v.runner.other.reduce((n, t) => n + counters(t, 'credit'), 0)
-  )
-}
-export const quote = (a: Action) => Number(a.label.match(/(\d+) cr(?:edits?)?\b/i)?.[1] || 0)
-export function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undefined {
-  const { v } = x
-  if (!remaining(ice)?.length || v.phase !== 'encounter-ice') return
-  const id = b.id || '',
-    s = x.server(v.run?.server),
-    l = a.label.toLowerCase()
-  const protection = 'Stop the dangerous subroutines using the available counters or credits.'
-  const lower = 'Lower the ice’s strength to remove it or activate a breaker.'
-  if (id === 'arruaceiras_crew' && /trash the ice/.test(l)) return plan(24, lower)
-  if (
-    id === 'arruaceiras_crew' &&
-    (strength(ice) <=
-      2 +
-        counters(
-          v.rig.find((t) => t.id === 'leech'),
-          'virus',
-        ) ||
-      x.style.tags)
-  )
-    return plan(19, lower)
-  if (id === 'leech' && has(v.rig, 'arruaceiras_crew') && strength(ice) > 0) return plan(20, lower)
-  if (id === 'banner') return plan(8, protection)
-  if (id === 'self_modifying_code' && !Number.isFinite(price(x, ice, s)))
-    return plan(5, 'Fetch the missing breaker during the encounter.')
-  if (/\bbreak\b/.test(l) && !a.dynamic) {
-    if (a.kind === 'runner-ability') return plan(5, protection)
-    const count = Number(l.match(/break (?:up to )?(\d+)/)?.[1] || 1)
-    const costly = /trash revolver/.test(l)
-    const free = /0 cr\b|spend a virus/.test(l)
-    return plan((free ? 17 : costly ? 1 : 8) + Math.min(count, 5) * 0.21 - 0.08 * quote(a), protection)
-  }
-  if (
-    classes[id] &&
-    supports(id, ice) &&
-    strength(b) < strength(ice) &&
-    (/strength|power counter/.test(l) || a.dynamic === 'pump')
-  ) {
-    const all = breakCost(x, b, ice, s)
-    const one = remaining(ice)!.slice(0, 1)
-    const limited = Number.isFinite(all) ? all : breakCost(x, b, { ...ice, subs: one }, s)
-    if (limited <= optionsBudget(v))
-      return plan(
-        id === 'pressure_spike' && l.includes('+9') ? 16 : 6 - 0.08 * limited,
-        'Reach the strength required to use this breaker.',
-      )
   }
 }

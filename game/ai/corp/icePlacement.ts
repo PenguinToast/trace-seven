@@ -1,0 +1,165 @@
+import type { Face, Server } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { iceThreat, protection } from './defense.ts'
+import { protectMission } from './mission.ts'
+import { fortress } from './scoring.ts'
+
+type Placement = {
+  budget: number
+  cost: number
+  coverage: number
+  defense: number
+  agendas: Face[]
+  deployed: boolean
+  attrition: boolean
+}
+
+function remotePriority(x: Context, s: Server, site: Placement, occupied: boolean): number | undefined {
+  const { v, easy, hard } = x
+  const { corp: c, runner: r } = v
+  const { cost, coverage, defense, agendas, deployed, attrition } = site
+  let score: number
+  // Keep investments concentrated in one scoring server.
+  if (!s.ice.length && v.servers.some((other) => remote(other) && other.ice.length)) return
+  if (occupied && !s.root.some(isAgenda) && !has(s.root, 'urtica_cipher')) return
+  const enoughDefense = hard ? Math.min(r.credits + 5, 13) : easy ? 2 : 6
+  if (!agendas.length && !deployed) score = hard ? 4.5 : 3.3
+  else if (!s.ice.length) {
+    if (easy) score = 5.5
+    else if (attrition) score = 6
+    else score = fortress(x) ? 8 : hard ? 7.5 : 6.3
+  } else if (defense < enoughDefense) score = fortress(x) ? 6.55 : hard ? 7.3 : 6.9
+  else score = 3.7
+  if (coverage < 1.3) return
+  if (hard && c.credits < s.ice.length + cost && deployed) score -= 3
+  return score
+}
+
+function centralPriority(x: Context, s: Server, site: Placement, redTeam: boolean) {
+  const { v, hard } = x
+  const { corp: c, runner: r } = v
+  const { cost, coverage, defense, agendas, deployed, attrition, budget } = site
+  let score: number
+  const multiHQ = s.id === 'hq' && has(v.rig, 'docklands_pass')
+  const rd = s.id === 'rd'
+  const pressure = rd ? has(v.rig, 'conduit') : agendas.length > 1 || (agendas.length > 0 && multiHQ)
+  if (!rd && !agendas.length) score = 2.7
+  else if (attrition) score = 8
+  else if (fortress(x)) score = rd ? 4.55 : 4.45
+  else score = rd ? 6.3 : 6.25
+  if (pressure && hard) score += 1.1
+  if (s.ice.length) {
+    if (hard) score -= pressure && defense <= 10 ? 0.5 : fortress(x) ? 1.3 : 2.5
+    else score -= pressure && defense <= 4 ? 1.5 : 3.2
+  }
+  // Once a breaker makes entry cheap, the first layer no longer
+  // protects a concentrated HQ or stops repeat visits to R&D.
+  if (hard && defense <= 2.5 && s.ice.length < 2 && coverage >= 3 && cost <= budget - s.ice.length) {
+    if (s.id === 'hq') {
+      // With strong ice and clicks to spare, move a lone short
+      // agenda to a scoring remote instead of guarding it in hand.
+      const canRush =
+        !deployed &&
+        agendas.length === 1 &&
+        left(agendas[0]) <= 3 &&
+        c.clicks >= 2 &&
+        coverage >= 7 &&
+        c.credits >= cost
+      const risk = ((multiHQ ? 2 : 1) * agendas.length) / Math.max(1, c.hand.length - 1)
+      const payoff = multiHQ || has(v.rig, 'red_team')
+      if (!canRush && (risk >= 0.25 || (payoff && agendas.length)))
+        score = Math.max(score, 8.1 + Math.min(1, risk))
+      else if (payoff && !s.ice.length) score = Math.max(score, 5.4)
+    } else if (pressure || s.ice.length) score = Math.max(score, pressure ? 8.3 : 6.1)
+  }
+  // Repeated cheap central visits can fund the next attack. Add
+  // a payable tax even when no single layer will stop the Runner.
+  const runIncome = redTeam || has(v.rig, 'pennyshaver') || r.identity.id === 'zahya_sadeghi_versatile_smuggler'
+  if (
+    hard && runIncome && (s.id === 'rd' || agendas.length || redTeam) &&
+    defense < 4.5 && coverage >= 1.3 && s.ice.length < 3 && cost <= budget - s.ice.length
+  )
+    score = Math.max(score, multiHQ && agendas.length ? 9 : 8)
+  return score
+}
+
+export function installIce(x: Context, s: Server, f: Face, occupied: boolean): Plan {
+  const { v, hard } = x
+  const c = v.corp
+  const budget = c.credits + c.clicks - 1
+  const agendas = c.hand.filter(isAgenda)
+  const deployed = x.roots.some(isAgenda)
+  const attrition = hard && !!x.m.corpStyle?.attrition
+  const id = f.id!
+  if (c.credits < s.ice.length) return skip
+  let missionThreat: number | undefined
+  if (v.mission) {
+    missionThreat = iceThreat(x, f, s)
+    const protect = protectMission(x, s, f, missionThreat)
+    if (protect) return protect
+    if (v.mission.id === 'ballots' && remote(s) && !v.mission.targets.includes(s.id)) return skip
+  }
+  const cost = spec(f).cost ?? 0
+  const redTeam = has(v.rig, 'red_team')
+  if (s.id === 'archives') {
+    if (!hard || s.ice.length || cost > budget) return skip
+    const urgent = c.discard.some(isAgenda)
+    // Asset-heavy decks rarely have ice to spare for denying income.
+    if (!urgent && !(redTeam && (x.m.corpStyle?.ice ?? 0) >= 0.3)) return skip
+    const tax = missionThreat ?? iceThreat(x, f, s)
+    if (tax < 1.3) return skip
+    return plan(
+      (urgent ? 10 : 5.6) + tax * 0.2 - cost * 0.22,
+      urgent ? 'Guard the agendas in Archives.' : 'Cut off an easy source of credits for Red Team.',
+    )
+  }
+  if (
+    deployed &&
+    s.ice.length &&
+    v.servers.some(
+      (room) => room.root.some(isAgenda) && protection(x, room, c.credits - s.ice.length) === 0,
+    )
+  )
+    return skip
+  const duplicate = s.ice.some((i) => i.id === id)
+  const coverage = missionThreat ?? iceThreat(x, f, s)
+  if (x.m.corpStyle?.swarm && x.m.corpStyle.ice < 0.23) {
+    // Sparse ice protects cards in HQ and the top of R&D. An otherwise
+    // undefended acceleration upgrade deserves the first spare layer.
+    if (remote(s) && has(s.root, 'the_holo_man') && !s.ice.length)
+      return plan(10, 'Protect the engine that lets you score in one turn.')
+    if (!remote(s) && s.ice.length < 2) {
+      return plan(
+        (s.ice.length ? 7.5 : 10.6) + (s.id === 'hq' ? (agendas.length ? 0.5 : -2) : 0) + coverage * 0.08,
+        'Use scarce ice where it restricts repeated central access.',
+      )
+    }
+  }
+  if (x.m.corpStyle?.horizontal && remote(s)) {
+    if (s.ice.length)
+      return plan(0.1, 'Use one ice per remote to maximize the strength of your operations.')
+    return plan(
+      (s.root.length ? 8.8 : 6.6) + coverage * 0.08,
+      'Build multiple defended remotes to multiply credit or advancement effects.',
+    )
+  }
+  const defense = protection(x, s, budget)
+  const site = { cost, budget, coverage, defense, agendas, deployed, attrition }
+  let score = remote(s)
+    ? remotePriority(x, s, site, occupied)
+    : centralPriority(x, s, site, redTeam)
+  if (score === undefined) return skip
+  score +=
+    (attrition ? 0.85 : fortress(x) ? 0.16 : hard ? 0.2 : 0.31) * (coverage - 3.2) -
+    Math.max(0, cost - budget) * 0.42
+  score -= s.ice.length * 0.95 + (duplicate ? 1.3 : 0) + cost * 0.065
+  return plan(
+    score,
+    remote(s)
+      ? 'Protect a remote before installing an agenda. Keep credits available to rez this ice.'
+      : s.id === 'rd'
+        ? 'Force the Runner to deal with ice before seeing your next draw.'
+        : 'Protect agendas in HQ from repeated random accesses.',
+  )
+}

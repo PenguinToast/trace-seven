@@ -1,0 +1,113 @@
+import { goal } from '../../story/setup.ts'
+import type { Face, Server } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { trap } from './defense.ts'
+import { installIce } from './icePlacement.ts'
+import { agendaRoom, canConcealAgenda, findScoringLine } from './scoring.ts'
+import { acceleration, damage, economy, agendasInArchives } from './tactics.ts'
+
+export const defaultServer: Server = { id: 'new', label: 'New remote', root: [], ice: [] }
+
+// Both ordinary play and effect-supplied installs use the same destination policy.
+export function corpInstall(x: Context, s: Server, f: Face): Plan {
+  const occupied = s.root.some((g) => spec(g)?.type === 'asset' || isAgenda(g))
+  switch (spec(f)?.type) {
+    case 'ice':
+      return installIce(x, s, f, occupied)
+    case 'agenda':
+      return installAgenda(x, s, f, occupied)
+    case 'asset':
+      return occupied ? skip : installAsset(x, s, f)
+    case 'upgrade':
+      return installUpgrade(x, s, f, occupied)
+    default:
+      return skip
+  }
+}
+
+function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan {
+  const { v } = x
+  const c = v.corp
+  if (x.roots.some(isAgenda)) return skip
+  if (
+    v.mission?.id === 'seal' &&
+    (spec(f).points ?? 0) === 1 &&
+    c.points + 1 < goal.seal &&
+    c.deck > 4 &&
+    v.turn <= goal.sealTurns - 2
+  )
+    return skip
+  if (occupied && !s.root.some(trap)) {
+    const immediate = findScoringLine(x, s, f, true)
+    if (
+      !immediate ||
+      (immediate.uid && s.root.some((p) => p.uid === immediate.uid && spec(p).type === 'asset'))
+    )
+      return skip
+    return plan(24 + (spec(f).points ?? 0), 'Replace an asset and score immediately.')
+  }
+  const room = agendaRoom(x, s, f)
+  if (v.mission && room !== skip) {
+    const { id: mission, progress, targets } = v.mission
+    if (mission === 'line' && s.ice.length)
+      return plan(room.score + 6, 'Score here while ice protects the remote.')
+    if (mission === 'ballots' && (targets.includes(s.id) || s.id === 'new'))
+      return plan(room.score + 5, 'Use a remote you haven’t scored from yet.')
+    if (mission === 'fraud' && !progress[1])
+      return plan(room.score + (f.id === 'tomorrows_headline' ? 5 : 1), 'Score one agenda for the objective.')
+    if (mission === 'seal') return plan(room.score + (spec(f).points ?? 0), 'Score before the deadline.')
+  }
+  return room
+}
+
+function installAsset(x: Context, s: Server, f: Face): Plan {
+  const { v, hard, easy } = x
+  const { corp: c, runner: r } = v
+  const id = f.id!
+  if (
+    v.mission?.id === 'envelopes' &&
+    s.id === 'new' &&
+    !trap(f) &&
+    v.mission.progress[0] === goal.envelopes - 1 &&
+    v.mission.targets.length
+  )
+    return skip
+  if (canConcealAgenda(x) && !s.ice.length && !s.root.length && (!spec(f).unique || !has(x.roots, id)))
+    return plan(9.75, 'Build several plausible remote servers to conceal your scoring attempt.')
+  if (id === 'urtica_cipher') {
+    if (has(x.roots, id) || x.roots.some(isAgenda)) return skip
+    return plan(
+      easy ? 1.6 : hard && r.hand.length < 4 && c.clicks >= 2 ? 6.9 : 3.3,
+      'Install the ambush as if it were an agenda. Keep it facedown.',
+    )
+  }
+  if (has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)) return skip
+  if (s.ice.length && !x.m.corpStyle?.horizontal && !trap(f) && id !== 'spin_doctor') return skip
+  if (s.ice.length && x.m.corpStyle?.horizontal)
+    return plan(9.1, 'Complete a defended remote to strengthen your operations.')
+  if (trap(f))
+    return plan(id === 'cerebral_overwriter' ? 6.8 : 3.4, 'Set an ambush on a plausible scoring server.')
+  if (id === 'spin_doctor') return plan(c.hand.length < 4 || agendasInArchives(x) ? 8 : 4, economy)
+  if (id === 'working_prototype') return plan(12, economy)
+  if (id === 'b_1001' && !has(x.roots, id)) return plan(8, damage)
+  if (x.m.corpStyle?.swarm && /when your turn begins|whenever you rez/i.test(spec(f).text))
+    return plan(8, economy)
+  return plan(
+    id === 'nico_campaign' ? 7.1 : c.credits <= 8 ? 6.7 : 4.3,
+    'An economy asset turns this remote into a source of credits.',
+  )
+}
+
+function installUpgrade(x: Context, s: Server, f: Face, occupied: boolean): Plan {
+  const id = f.id!
+  if (has(s.root, id) || (spec(f).unique && has(x.roots, id))) return skip
+  if (['the_holo_man', 'vladisibirsk_city_grid', 'hype_machine'].includes(id) && remote(s))
+    return plan((id === 'the_holo_man' ? 11 : 8) + s.ice.length * 0.2 - Number(occupied), acceleration)
+  if (id === 'flagship' || id === 'the_red_room')
+    return plan(s.id === 'rd' ? 7.8 : 5, 'Guard a central server.')
+  if (id === 'anoetic_void' && remote(s) && s.ice.length) return plan(8.1, 'Protect your scoring remote.')
+  return remote(s) && s.ice.length
+    ? plan(id === 'manegarm_skunkworks' ? 6.7 : 3.5, 'A remote can have both an upgrade and an agenda.')
+    : skip
+}

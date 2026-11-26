@@ -1,0 +1,231 @@
+import { cards } from '../../catalog.ts'
+import { goal } from '../../story/setup.ts'
+import type { Server } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { openIce, price } from '../encounters.ts'
+import { missionRun } from './mission.ts'
+import { features, probability } from '../remoteBelief.ts'
+import { ambushBuffer, centralBonus, responseRisk, runBonus, runFunding, suitable, valuable } from './targets.ts'
+import { counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
+
+function extraAccesses(x: Context, via: string) {
+  if (via === 'conduit') return counters(x.v.rig.find((f) => f.id === 'conduit'), 'virus')
+  if (via === 'tailgate') return 2
+  return via === 'jailbreak' ? 1 : 0
+}
+
+function targetValue(x: Context, s: Server, via: string) {
+  const { v, m, hard, easy } = x
+  const { runner: r, corp: c } = v
+  const mission = v.mission && missionRun(x, s, via)
+  const event = cards[via]?.subtypes.includes('run')
+  const grip = r.hand.length - (event && !v.prompt ? 1 : 0)
+  const count = m.runs?.[s.id] ?? 0
+  const repeat = count > 0 && (easy || m.reached?.[s.id])
+  const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
+  const first = !Object.values(m.runs ?? {}).some(Boolean)
+  const extra = extraAccesses(x, via)
+  let reward: number,
+    reason: string,
+    risk = 0
+  if (s.id === 'rd' || s.id === 'hq') {
+    if (!mission && (s.id === 'rd' ? !c.deck : !c.hand.length)) return
+    reward = (hard ? 3.65 : 4.3) + (s.id === 'rd' ? 0.25 : 0)
+    if (s.id === 'hq' && has(v.rig, 'docklands_pass') && !repeat) reward += 1.8
+    if (extra) reward += (hard ? 1.45 : 1.9) * Math.min(3, extra)
+    if (via === 'conduit') reward += 0.8
+    if (repeat) {
+      // Conduit adds one fresh card each time. Ordinary R&D runs repeat the same card.
+      if (!mission && s.id === 'rd' && !extra && !['trick_shot', 'finality', 'stargate'].includes(via))
+        return
+      reward = s.id === 'rd' ? 4.2 : reward - count * (hard ? 2.7 : 2.3)
+    }
+    if (first && r.identity.id === 'zahya_sadeghi_versatile_smuggler') reward += 0.75
+    reason =
+      s.id === 'rd'
+        ? 'Get to R&D before the Corp draws its next agenda.'
+        : 'HQ can hold agendas the Corp cannot safely install.'
+    if (extra) reason = 'Several accesses in one breach improve your chance of finding an agenda.'
+  } else if (s.id === 'archives') {
+    if (repeat && !mission) return
+    reward = ['maintenance_access', 'privileged_access', 'eru_ayase_pessoa'].includes(via)
+      ? 0.4
+      : c.discard.some(isAgenda)
+        ? 18
+        : c.discard.some((f) => !f.id)
+          ? 3.4
+          : 0.4
+    reason = 'A single successful breach lets you check every card in Archives.'
+  } else {
+    if (repeat && !mission) return
+    if (s.root.some((f) => isAgenda(f) || m.agendas?.includes(f.uid))) reward = 20
+    else if (unknown.length) {
+      const placed = Math.max(...unknown.map((f) => counters(f)))
+      reward = (easy ? 4 : hard ? 9.5 : 8.8) + (placed ? (hard ? 5 : 3) : 0)
+      const weight = m.beliefWeight ?? 12
+      if (hard && weight) {
+        if (!x.estimates.has(s.id)) x.estimates.set(s.id, probability(features(v, s, m.seen)))
+        // A strong read never removes the danger of a lethal ambush.
+        const premium = weight * (x.estimates.get(s.id)! - 0.55)
+        reward += grip < 2 + placed ? Math.min(0, premium) : premium
+      }
+      if (!easy && grip < 2 + placed && r.deck > 0 && 2 + placed <= r.handSize + 2) risk += hard ? 15 : 11
+    } else if (
+      s.root.some((f) => ['nico_campaign', 'regolith_mining_license', 'clearinghouse'].includes(f.id ?? ''))
+    ) {
+      reward = r.credits >= 3 && hard ? 4.8 : 1.5
+    } else {
+      const value = Math.max(0, ...s.root.map((f) => valuable(f.id || '')))
+      if (!value && !mission) return
+      reward = value * (x.style.trash ? 0.95 : 0.75)
+      if (r.credits < 3 && !has(v.rig, 'gourmand')) reward -= 2
+    }
+    reason = unknown.length
+      ? 'Check this remote before the Corp can score. A facedown card could also be an ambush.'
+      : 'Breach the remote to take its agenda or cut off the Corp’s income.'
+  }
+  if (mission && mission.score >= reward) {
+    reward = mission.score + (extra ? 0.45 : 0)
+    reason = mission.reason
+  }
+  if (v.mission?.id === 'photo' && v.mission.progress[0] < goal.photo && via === 'chastushka') {
+    reward += 4
+    reason = 'Use sabotage to put more cards in Archives.'
+  }
+  if (easy && !first) reward -= 3
+  if (via === 'red_team') reward += 2.9
+  if (via === 'bravado') reward += 5
+  reward += runBonus(x, s, via)
+  if (!repeat) reward += centralBonus(x, s, via)
+  return { reward, reason, risk, grip, event, repeat, extra, unknown: unknown.length }
+}
+
+type Target = NonNullable<ReturnType<typeof targetValue>>
+
+// Before making a run, walk known ice outside in with a budget of credits,
+// clicks and damage capacity. Unknown ice is a risk term, never looked up.
+function estimatePassage(x: Context, s: Server, via: string, target: Target) {
+  const { v, hard, easy } = x
+  const { runner: r, corp: c } = v
+  const { grip, event } = target
+  let { reward, risk } = target
+  const funding = runFunding(v, s, via)
+  const entry =
+    event && !v.prompt ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
+  const budget = r.credits + funding - entry
+  let cost = 0,
+    clicks = r.clicks - (v.prompt ? 0 : 1),
+    damage = 0
+  for (let i = s.ice.length - 1; i >= 0; i--) {
+    const ice = s.ice[i]
+    if (via === 's_dobrado' && s.ice.length - i <= (Math.max(r.points, c.points) >= 4 ? 2 : 1)) continue
+    if (!ice.rezzed) {
+      const available = c.credits - (via === 'tread_lightly' ? 3 : 0)
+      if (available > 0) {
+        if (hard) {
+          if (grip - damage < 2 && r.deck && spec(c.identity)?.faction === 'jinteki') risk += 6
+          const missing = has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
+          risk += 0.25 + missing * (remote(s) ? 0.9 : 0.36)
+          if (budget - cost < 4) risk += remote(s) ? 2 : 0.7
+        } else risk += x.breakers.length >= 2 ? 0.4 : 0.9
+        if (available >= 4 && grip < 2) risk += 3
+      }
+      if (via === 'tread_lightly' && c.credits > 0) reward += 0.65
+      continue
+    }
+    let passage = price(x, ice, s, via)
+    if (ice.id === 'bran_1_0' && clicks >= 2 && passage > 5 && !easy) {
+      clicks -= 2
+      risk += 2.2
+      passage = 0
+    } else if (hard && ice.id === 'karuna' && !Number.isFinite(passage) && grip - damage >= 4) {
+      damage += 4
+      passage = 0
+      risk += 4
+    } else if (ice.id === 'envelopment' && !counters(ice, 'power')) passage = 0
+    else if (ice.id === 'whitespace' && r.credits - cost >= 10) passage = Math.min(passage, 3)
+    else if (ice.id === 'tithe' && passage > budget - cost) {
+      damage++
+      passage = 0
+      risk += 1
+    } else if (ice.id === 'diviner' && !Number.isFinite(passage) && grip - damage >= 3) {
+      damage++
+      passage = 0
+      risk += 2
+    } else if (ice.id === 'funhouse') {
+      if (!easy && v.mission?.id === 'fraud' && v.mission.progress[0] === goal.fraud - 1) return
+      passage = Math.min(passage, 2)
+      risk += 1
+    }
+    if (!Number.isFinite(passage) || passage > budget - cost) {
+      const alternative = openIce(x, ice, s, clicks, budget - cost)
+      if (!alternative) return
+      passage = alternative.cost
+      risk += alternative.risk
+      clicks -= alternative.clicks
+      damage += alternative.damage
+    }
+    cost += passage
+  }
+  if (has(s.root, 'manegarm_skunkworks')) {
+    if (clicks < 2) cost += 5
+    else risk += 1.5
+  }
+  if (
+    v.mission?.id === 'license' &&
+    s.ice.some((t) => !t.rezzed || t.id === 'funhouse') &&
+    grip < 4 &&
+    (clicks < 1 || budget - cost < 2)
+  )
+    risk += 13
+  if (cost > budget || damage > grip) return
+  const spent = entry + Math.max(0, cost - funding)
+  return { spent, cost, clicks, damage, reward, risk }
+}
+
+export function run(x: Context, s: Server, via = ''): Plan {
+  const target = targetValue(x, s, via)
+  if (!target) return skip
+  const route = estimatePassage(x, s, via, target)
+  if (!route) return skip
+  const { v, hard, easy } = x
+  const { runner: r, corp: c } = v
+  const { grip, repeat, extra, unknown } = target
+  const { spent, cost, clicks, damage } = route
+  let { reward, risk } = route
+  let reason = target.reason
+  // Account for income and draw on success. With clicks left there is
+  // usually time to rebuild the grip or take credits after the run.
+  const income = via === 'red_team' ? 3 : via === 'clean_getaway' ? 6 : 0
+  if (!clicks && responseRisk(x, grip - damage + Number(via === 'jailbreak'), r.credits - spent + income))
+    risk += 5
+  if (hard && grip - damage < ambushBuffer(x, s)) return skip
+  if (!easy && damage && remote(s) && unknown && grip - damage < 2) risk += 6
+  // Preserve the bank for contesting a scoring window. Another central
+  // access is rarely worth rebuilding several clicks' worth of credits.
+  const tax = spent * (hard ? 0.58 : 0.36)
+  // Even an empty Archives can pay for the next attack. Compare net
+  // income to a basic credit click when no ice threatens the payout.
+  if (hard && income && !cost && s.id === 'archives' && !s.ice.length && r.credits < 7 && reward < 5.8 + tax) {
+    reward = 5.8 + tax
+    reason = 'Earn credits on open Archives to fund your next attack.'
+  }
+  if (via === 'overclock' && cost === 0 && s.ice.some((f) => !f.rezzed) && x.breakers.length) reward += 0.55
+  // Conduit makes a repeat breach reach one card deeper and grows the
+  // next turn's threat. Exploit a cheap route before the Corp can purge.
+  if (hard && via === 'conduit' && extra < c.deck && cost < (repeat ? 6 : 3)) {
+    reward += repeat ? Math.min(3, 6 - cost) : 3 - cost
+    reason = 'Run through Conduit to dig deeper into R&D before the Corp can purge.'
+  }
+  return plan(reward - risk - tax, reason)
+}
+
+export function bestRun(x: Context, id: string) {
+  let best = skip
+  for (const s of x.v.servers) {
+    if (!suitable(x, id, s)) continue
+    const proposal = run(x, s, id)
+    if (proposal.score > best.score) best = proposal
+  }
+  return best
+}

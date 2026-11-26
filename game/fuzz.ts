@@ -4,7 +4,7 @@ import { cards, validate, type Deck } from './catalog.ts'
 import { supported } from './registry.ts'
 import { Match } from './engine.ts'
 import type { ReplayInput } from './engine/replay.ts'
-import { choose, type Memory } from './ai.ts'
+import { choose, recommend, type Memory } from './ai.ts'
 import type { View, Action, Side } from './types.ts'
 import { strict as assert } from 'node:assert'
 import { resolve } from 'node:path'
@@ -17,6 +17,15 @@ const reference: typeof Match | undefined = process.env.REFERENCE_GAME
   : undefined
 if (process.env.REFERENCE_GAME && (!reference || reference === Match))
   throw Error('REFERENCE_GAME must contain a separate engine')
+
+// The reference bot sees only the same player view and its own memory.
+const bot = process.env.BOT
+const difficulty = bot === 'easy' || bot === 'medium' ? bot : 'hard'
+const policy: typeof import('./ai.ts') | undefined = process.env.REFERENCE_AI
+  ? await import(pathToFileURL(resolve(process.env.REFERENCE_AI, 'ai.ts')).href)
+  : undefined
+if (policy && (!bot || !policy.choose || policy.choose === choose))
+  throw Error('REFERENCE_AI requires BOT and a separate AI implementation')
 
 function compare(actual: Match, expected: Match) {
   assert.deepEqual(actual.menu(), expected.menu())
@@ -132,6 +141,7 @@ for (let i = first; i < first + count; i++) {
     runner = sampledDeck('runner')
   const history: { side: Side; action: Action; input: ReplayInput }[] = []
   const agents: Record<Side, Memory> = { corp: {}, runner: {} }
+  const referenceAgents: Record<Side, Memory> = { corp: {}, runner: {} }
   let latest: View | undefined
   const restore = (Engine = Match) => {
     const m = new Engine(seed, corp, runner)
@@ -181,7 +191,12 @@ for (let i = first; i < first + count; i++) {
       }
       assert.ok(v.actions.length)
       assert.ok(history.length < 2000, 'Possible stall')
-      const key = process.env.BOT ? choose(v, 'hard', agents[v.side]) : ''
+      const key = bot ? choose(v, difficulty, agents[v.side]) : ''
+      if (policy) {
+        assert.equal(key, policy.choose(v, difficulty, referenceAgents[v.side]))
+        assert.deepEqual(agents[v.side], referenceAgents[v.side])
+        assert.deepEqual(recommend(v), policy.recommend(v))
+      }
       const a = key ? v.actions.find((o) => o.key === key)! : sample(v)
       if (a.id) used.add(a.id)
       if (v.focus?.id) used.add(v.focus.id)
