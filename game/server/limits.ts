@@ -2,6 +2,8 @@ import type { Client } from 'pg'
 import { publicOrigin } from './network.ts'
 import { check } from './validation.ts'
 
+export type Limits = ReturnType<typeof limits>
+
 // Match and table admission run in the same transaction as the new seat
 // or game. Only admissions sharing a quota need to wait for each other.
 export function limits(db: Client) {

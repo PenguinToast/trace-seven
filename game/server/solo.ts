@@ -1,0 +1,106 @@
+import { bots, canPair, library } from '../lists.ts'
+import { campaignId, difficulty, rival, sides } from '../protocol.ts'
+import { findPuzzle } from '../puzzles/index.ts'
+import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
+import { chapterCount, getChapter, openingDeals } from '../story/index.ts'
+import { training } from '../story/lessons.ts'
+import type { Side } from '../types.ts'
+import type { Limits } from './limits.ts'
+import type { MatchStore, MatchOptions } from './matchStore.ts'
+import { matchChoices, priorChoices, type Match, type Seat } from './model.ts'
+import { check, cleanDeck, identifier, isRecord, selectSide, type Fields } from './validation.ts'
+
+function seatsFor(side: Side, player: Seat, bot: Seat) {
+  return side === 'corp' ? { corp: player, runner: bot } : { corp: bot, runner: player }
+}
+
+// Puzzle decks describe a position and need not be legal constructed lists.
+// Only server-owned cards and settings may enter this branch.
+async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: unknown) {
+  const puzzle = identifier(id) && findPuzzle(id)
+  check(puzzle, 'Unknown puzzle')
+  const existing = await store.puzzleAttempt(player.owner, puzzle.id)
+  if (existing) return { value: existing }
+  await quota.start(player.owner)
+  const decks = puzzleDecks(puzzle)
+  player.deck = decks[puzzle.side]
+  const bot = { owner: 'AI', ready: true, name: difficulty[2], deck: decks[rival(puzzle.side)] }
+  const match = await store.create(seatsFor(puzzle.side, player, bot), puzzle.title, {
+    puzzle: puzzle.id, seed: puzzleSeed(puzzle), level: 2,
+  })
+  return { match, value: match.id }
+}
+
+export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
+  if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle)
+
+  const { level, chapter } = p
+  check(typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= 2)
+  let side = selectSide(p.side)
+  let deck = p.deck
+  let enemy = typeof p.enemy === 'string' ? bots[p.enemy] : p.enemy
+  let title = 'Practice • ' + difficulty[level]
+  const options: MatchOptions = {}
+
+  if (chapter) {
+    check(typeof chapter === 'number' && Number.isInteger(chapter) && chapter >= 1 && chapter <= chapterCount)
+    options.storyFlags = priorChoices(chapter, isRecord(p.flags) ? p.flags : undefined)
+    const c = getChapter(chapter, options.storyFlags)
+    options.chapter = chapter
+    options.campaign = campaignId
+    options.mission = c.mission
+    options.fullGame = c.fullGame
+    check(p.runId === undefined || identifier(p.runId))
+    options.runId = p.runId
+    if (openingDeals[chapter]) options.seed = openingDeals[chapter]
+    side = c.side
+    deck = deck || library[c.deck]
+    enemy = library[c.enemyDeck]
+    title = c.title
+    if (p.guided === true && training[chapter]) {
+      options.lesson = training[chapter]
+      deck = library[c.deck]
+    }
+  } else if (p.runId === 'lessons') {
+    options.runId = 'lessons'
+    options.lesson = side === 'corp' ? 'corpGame' : 'runnerGame'
+    deck = library['starter-' + side]
+    enemy = library['starter-' + rival(side)]
+    title = side === 'corp' ? 'First Corp game' : 'First Runner game'
+  }
+
+  check(isRecord(enemy) && enemy.side === rival(side), 'Choose an opponent deck for the other side')
+  player.deck = cleanDeck(deck, side)
+  const botDeck = cleanDeck(enemy, rival(side))
+  check(canPair(player.deck, botDeck), 'Pick matching introductory or constructed decks')
+  const bot: Seat = { owner: 'AI', ready: true, name: difficulty[level], deck: botDeck }
+  await quota.start(player.owner)
+  const match = await store.create(seatsFor(side, player, bot), title, { ...options, level })
+  return { match, value: match.id }
+}
+
+export async function soloRematch(store: MatchStore, quota: Limits, owner: string, m: Match) {
+  // Replays keep the original lists. A retry of an old six-point chapter
+  // needs the current lists to match its guided opening and win condition.
+  const seats = { ...m.seats }
+  const storyFlags = matchChoices(m)
+  const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined
+  if (c && seats.corp.deck?.format === 'starter') {
+    for (const side of sides)
+      seats[side] = { ...seats[side], deck: library[side === c.side ? c.deck : c.enemyDeck] }
+  }
+  for (const side of sides) cleanDeck(seats[side].deck, side)
+  await quota.start(owner)
+  const match = await store.create(seats, m.title, {
+    level: m.level,
+    chapter: m.chapter,
+    campaign: m.campaign,
+    runId: m.runId === 'lessons' ? 'lessons' : m.chapter ? 'practice' : undefined,
+    storyFlags,
+    mission: m.mission,
+    fullGame: c?.fullGame ?? m.fullGame,
+    lesson: m.lesson,
+    ...(m.mission && m.chapter && openingDeals[m.chapter] ? { seed: openingDeals[m.chapter] } : {}),
+  })
+  return { match, value: match.id }
+}

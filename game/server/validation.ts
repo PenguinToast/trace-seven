@@ -1,6 +1,5 @@
 import { DatabaseError } from 'pg'
 import { cards, formats, validate, type Deck } from '../catalog.ts'
-import { sides } from '../protocol.ts'
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
 import { publicOrigin } from './network.ts'
@@ -15,8 +14,14 @@ export function report(error: unknown) {
 export function check(value: unknown, message = 'Invalid request'): asserts value {
   if (!value) throw new Invalid(message)
 }
-export function selectSide(s: Side) {
-  check(sides.includes(s))
+export type Fields = Record<string, unknown>
+
+export function isRecord(value: unknown): value is Fields {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+export function selectSide(s: unknown): Side {
+  check(s === 'corp' || s === 'runner')
   return s
 }
 
@@ -31,27 +36,29 @@ export function identifier(value: unknown): value is string {
   return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value)
 }
 
-export function cleanDeck(d: Deck, s: Side, f: string): Deck {
+export function cleanDeck(d: unknown, side: Side, requiredFormat?: string): Deck {
+  check(isRecord(d))
+  const { name, format, identity } = d
   check(
-    d &&
-      d.side === s &&
-      plain(d.name, 120) &&
-      typeof f === 'string' &&
-      Object.hasOwn(formats, f) &&
-      f === d.format &&
-      typeof d.identity === 'string' &&
-      Object.hasOwn(cards, d.identity) &&
-      d.cards &&
-      !Array.isArray(d.cards) &&
-      typeof d.cards === 'object',
+    d.side === side &&
+      plain(name, 120) &&
+      typeof format === 'string' &&
+      Object.hasOwn(formats, format) &&
+      (requiredFormat === undefined || requiredFormat === format) &&
+      typeof identity === 'string' &&
+      Object.hasOwn(cards, identity) &&
+      isRecord(d.cards),
   )
-  for (const [k, n] of Object.entries(d.cards))
-    check(Object.hasOwn(cards, k) && Number.isInteger(n) && n > 0 && n <= 99)
+  const counts: Deck['cards'] = {}
+  for (const [key, n] of Object.entries(d.cards)) {
+    check(Object.hasOwn(cards, key) && typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= 99)
+    counts[key] = n
+  }
   if (publicOrigin)
-    check(Object.values(d.cards).reduce((sum, n) => sum + n, 0) <= 120, 'Hosted games allow up to 120 cards per deck.')
-  const deck = { identity: d.identity, side: s, format: f, cards: d.cards, name: d.name }
-  for (const k of [d.identity, ...Object.keys(d.cards)])
-    check(supported.has(k), cards[k].title + ' is unavailable in this version.')
+    check(Object.values(counts).reduce((sum, n) => sum + n, 0) <= 120, 'Hosted games allow up to 120 cards per deck.')
+  const deck = { identity, side, format, cards: counts, name }
+  for (const key of [identity, ...Object.keys(counts)])
+    check(supported.has(key), cards[key].title + ' is unavailable in this version.')
   const errors = validate(deck)
   check(!errors.length, errors.join(' • '))
   return deck
