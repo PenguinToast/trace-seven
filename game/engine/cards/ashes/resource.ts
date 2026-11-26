@@ -222,7 +222,9 @@ export const resourceCards: Record<string, Definition> = {
           const q = yield* g.pick(
             R,
             'Shuffle back a card with a trash ability?',
-            g.runner.discard.filter((t) => t.card.text.includes('[trash]')),
+            // The symbol must be in an ability's cost. The Back itself
+            // mentions it only in the effect after the colon.
+            g.runner.discard.filter((t) => /^[^:\n]*\[trash\][^:\n]*:/m.test(t.card.text)),
             true,
           )
           if (!q) break

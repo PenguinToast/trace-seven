@@ -150,10 +150,7 @@ export const trashNonSpecialist = trash('program', false, (q) => !specialist(q))
 
 export const bounce: Effect = function* (g, p) {
   const q = yield* g.pick('corp', 'Return an installed card to the grip', g.installed('runner'), false, p)
-  if (q) {
-    for (const h of g.hosted(q)) yield* g.trash(h)
-    g.move(q, 'hand')
-  }
+  if (q) yield* g.uninstall(q, 'hand')
 }
 
 export const oncePass = (fx: Effect): Effect =>
@@ -233,6 +230,7 @@ export const expend = (fx: Effect): Definition => ({
             exec: function* () {
               g.corp.clicks--
               yield* g.fund(side, 1)
+              g.revealCards(side, [p])
               yield* g.trash(p, true)
               yield* fx(g, p)
             },
