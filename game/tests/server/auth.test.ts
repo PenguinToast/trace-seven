@@ -200,8 +200,8 @@ test('concurrent sign-ins preserve the global session cap and share the recovery
   const original = await a('register', { username, password })
   const player = await right.signed(username, original.cookie)
   await player.send('room', { side: 'runner', format: 'starter' })
-  await db.query(`INSERT INTO sessions SELECT 'seed-' || n, owner, now() + interval '15 days'
-    FROM accounts, generate_series(1, 7) n`)
+  await db.query(`INSERT INTO sessions SELECT 'seed-' || n, owner, expires + n * interval '1 microsecond'
+    FROM sessions CROSS JOIN generate_series(1, 7) n`)
   const closed = once(player.ws, 'close')
   const results = await Promise.all([a('login', { username, password }), b('login', { username, password })])
   assert.deepEqual(results.map(r => r.status), [200, 200])
@@ -364,14 +364,38 @@ test('a ninth session revokes the oldest browser and its open socket', { timeout
   const oldest = await call('register', { username, token, password })
   const player = await signed(username, oldest.cookie)
   await player.send('room', { side: 'runner', format: 'starter' })
-  await db.query(`INSERT INTO sessions SELECT 'other-' || i, owner, now()+interval '14 days'
-    FROM accounts, generate_series(1, 7) AS i`)
+  await db.query(`INSERT INTO sessions SELECT 'other-' || i, owner, expires + i * interval '1 microsecond'
+    FROM sessions CROSS JOIN generate_series(1, 7) AS i`)
   const revoked = once(player.ws, 'close')
   const latest = await call('login', { username, password })
   assert.equal((await revoked)[0], 4001)
   assert.equal((await db.query('SELECT token FROM sessions')).rowCount, 8)
   assert.equal((await call('account', undefined, oldest.cookie)).value.user, null)
   assert.equal((await call('account', undefined, latest.cookie)).value.user, username)
+})
+
+test('30-day sign-in keeps its socket open and a returning socket closes at the stored expiry', { timeout }, async t => {
+  const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1' })
+  const call = proxy(url)
+  const account = await call('register', { username, password })
+  assert.match(account.setCookie, /; Max-Age=2592000(?:;|$)/)
+  const lifetime = await db.query('SELECT extract(epoch FROM (expires - created))::integer AS seconds FROM sessions JOIN accounts USING (owner)')
+  assert.equal(lifetime.rows[0].seconds, 30 * 86400)
+  const first = await signed(username, account.cookie)
+  const room = await first.send('room', { side: 'runner', format: 'starter' })
+  assert.equal((await first.send('inspect', { room })).side, 'runner')
+  const disconnected = once(first.ws, 'close')
+  first.ws.close()
+  await disconnected
+
+  await db.query("UPDATE sessions SET expires=clock_timestamp() + interval '3 seconds'")
+  const returning = await signed(username, account.cookie)
+  const expires = once(returning.ws, 'close')
+  assert.equal((await returning.send('inspect', { room })).side, 'runner')
+  const [code, reason] = await expires
+  assert.equal(code, 4001)
+  assert.equal(reason.toString(), 'Session expired')
+  assert.equal((await call('account', undefined, account.cookie)).value.user, null)
 })
 
 test('public storage limits block new saves and registrations without blocking account access', { timeout }, async (t) => {
