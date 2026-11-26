@@ -1,0 +1,41 @@
+import type { IncomingMessage } from 'node:http'
+import { isRecord } from '../validation.ts'
+
+export const maxSaveBytes = 1024 * 1024
+export const saveTooLarge = 'Save is too large (maximum 1 MB).'
+
+export class AccountError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+export const tokenOK = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
+
+export function username(value: unknown) {
+  if (typeof value !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(value))
+    throw new AccountError(400, 'Use 3–24 letters, numbers or underscores for your username.')
+  return value.toLowerCase()
+}
+
+export async function readBody(req: IncomingMessage, save: boolean) {
+  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
+    throw new AccountError(415, 'Expected JSON.')
+  const chunks: Buffer[] = []
+  const limit = save ? maxSaveBytes : 8192
+  const oversized = () => new AccountError(413, save ? saveTooLarge : 'Request is too large.')
+  if (Number(req.headers['content-length']) > limit) throw oversized()
+  let size = 0
+  for await (const part of req.iterator({ destroyOnReturn: false })) {
+    size += part.length
+    if (size > limit) throw oversized()
+    chunks.push(part)
+  }
+  try {
+    const data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    if (isRecord(data)) return data
+  } catch {}
+  throw new AccountError(400, 'Invalid JSON.')
+}

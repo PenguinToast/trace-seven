@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { tab, local, guestToken, sameJson as same, stored, uid, User } from './storage.ts'
-import { minPasswordLength, maxPasswordLength } from '../protocol.ts'
-import { campaignKey, request, storyPlace, type Result, type Session, type SessionControl, type useProfile } from './profile.ts'
+import { campaignKey, request, type Result, type Session, type SessionControl } from './profile.ts'
+import { AccountForm, accountOptions, type Form, type AccountAction } from './account/forms.tsx'
+import { ProfilePanel, Recovery, syncStatus, type PlayerProfile } from './account/player.tsx'
 import { Modal, Mark } from './shared.tsx'
 import './account.css'
 
@@ -98,69 +99,22 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
   )
 }
 
-function Recovery({
-  user,
-  code,
-  retainedDraft,
-  done,
-}: {
-  user: string
-  code: string
-  retainedDraft: boolean
-  done: () => void
-}) {
-  const [status, note] = useState('')
-  return (
-    <Modal close={() => note('Save the key and confirm below to continue.')}>
-      <div className="accountPanel">
-        <small>{user}</small>
-        <h2>Save your recovery key</h2>
-        {retainedDraft && (
-          <p role="alert">
-            Browser storage couldn’t move your unsaved deck draft. The original remains with your guest saves.
-          </p>
-        )}
-        <p>
-          This is the only time it’s shown. Store it privately. Anyone with this key can reset your password
-          once.
-        </p>
-        <code className="secret" translate="no">
-          {code}
-        </code>
-        <button
-          type="button"
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(code)
-              note('Copied')
-            } catch {
-              note('Select the key to copy it manually.')
-            }
-          }}
-        >
-          Copy key
-        </button>
-        <span role="status">{status}</span>
-        <button className="primary" onClick={done}>
-          I saved my key
-        </button>
-      </div>
-    </Modal>
-  )
+// The server claimed the guest saves. Remove only copies that have not
+// changed during the request. Drafts stay with the guest if the move fails.
+function moveGuestSaves(user: string, token: string, data: { custom: unknown; campaign: unknown }) {
+  let retainedDraft = false
+  if (local.get('seatToken') === token) local.set('seatToken', uid())
+  if (same(stored('custom', {}), data.custom)) local.set('custom', null)
+  if (same(stored(campaignKey, null), data.campaign)) local.set(campaignKey, null)
+  for (const key of ['draft', 'chapter-loadout']) {
+    const original = local.get(key)
+    if (!original) continue
+    if (tab.set('user.' + user + '.' + key, original)) local.set(key, null)
+    else if (key === 'draft') retainedDraft = true
+  }
+  return retainedDraft
 }
 
-const titles = {
-  login: 'Sign in',
-  email: 'Continue',
-  'link-email': 'Link email',
-  register: 'Create account',
-  recover: 'Reset password',
-  password: 'Change password',
-  code: 'Replace recovery key',
-  logout: 'Sign out',
-  profile: 'Player profile',
-}
-type Form = keyof typeof titles
 function AccountPanel({
   standalone,
   close,
@@ -179,18 +133,12 @@ export function AccountButton({
   online,
 }: {
   account: SessionControl
-  profile?: ReturnType<typeof useProfile>
+  profile?: PlayerProfile
   online: boolean
 }) {
   const { session, accept } = account
-  const { user } = session
-  const standalone = user === null && !!session.requiresAccount
-  const registration = user === null && session.registration !== false
-  const verifiedEmail = session.verifiedEmail
-  const emailRegistered = user === null && !!session.emailRegistered
-  const emailEntry = !!verifiedEmail && (emailRegistered || registration)
-  const emailSignupOrigin = user === null && registration ? session.emailSignupOrigin : undefined
-  const requestedSignup = !!verifiedEmail && passwordSignupRequested()
+  const options = accountOptions(session, !!session.verifiedEmail && passwordSignupRequested())
+  const { user, standalone, verifiedEmail, requestedSignup, registration, emailRegistered, emailEntry } = options
   const [form, show] = useState<Form | undefined>(() => {
     if (!standalone) return
     if (requestedSignup && registration && !emailRegistered) return 'register'
@@ -199,18 +147,9 @@ export function AccountButton({
   const [busy, send] = useState(false)
   const [error, report] = useState('')
   const dirty = profile?.dirty
-  const conflicts = profile?.conflicts ?? []
-  const conflict = !!conflicts.length
+  const conflict = !!profile?.conflicts.length
   const trouble = conflict || !!profile?.error
-  const sync = conflict
-    ? 'Review conflicting saves'
-    : profile?.error
-    ? 'Sync failed'
-    : !online
-    ? 'Offline'
-    : dirty
-    ? 'Saving…'
-    : 'Synced'
+  const sync = syncStatus(profile, online)
   function choose(op?: Form) {
     report('')
     show(op)
@@ -218,7 +157,7 @@ export function AccountButton({
   useEffect(() => {
     if (conflict) choose('profile')
   }, [conflict])
-  async function submit(op: Form, fields?: FormData) {
+  async function submit(op: AccountAction, fields?: FormData) {
     if (busy) return
     send(true)
     report('')
@@ -238,17 +177,8 @@ export function AccountButton({
       else if (result.user) local.set('emailSignedOut', null)
       let retainedDraft = false
       try {
-        if (op === 'register' && result.user && data) {
-          if (local.get('seatToken') === token) local.set('seatToken', uid())
-          if (same(stored('custom', {}), data.custom)) local.set('custom', null)
-          if (same(stored(campaignKey, null), data.campaign)) local.set(campaignKey, null)
-          for (const key of ['draft', 'chapter-loadout']) {
-            const original = local.get(key)
-            if (!original) continue
-            if (tab.set('user.' + result.user + '.' + key, original)) local.set(key, null)
-            else if (key === 'draft') retainedDraft = true
-          }
-        }
+        if (op === 'register' && result.user && data && token)
+          retainedDraft = moveGuestSaves(result.user, token, data)
       } finally {
         // Account creation is already committed. Never skip the one-time key.
         accept(result, retainedDraft)
@@ -259,19 +189,6 @@ export function AccountButton({
       send(false)
     }
   }
-  const creating = form === 'register'
-  const resetting = form === 'recover'
-  const emailSignIn = form === 'email'
-  const choosingName = emailSignIn && !emailRegistered
-  const displayName = choosingName || (creating && !!verifiedEmail)
-  const emailProof = user !== null && !!session.email && session.email === verifiedEmail
-  const hasPassword = user !== null && session.hasPassword !== false
-  const passwordAction = hasPassword ? (emailProof ? 'Reset password' : titles.password) : 'Set password'
-  const currentPasswordRequired = form === 'login' || form === 'link-email' ||
-    ((form === 'password' || form === 'code') && !emailProof)
-  const action = form === 'password' ? passwordAction : choosingName ? 'Create account' : form && titles[form]
-  const title = emailSignIn ? (choosingName ? 'Choose your display name' : 'Sign in to Netrunner') : action
-  const decks = Object.keys(profile?.custom ?? {}).length
   // Never collect passwords over an unencrypted network connection.
   if (location.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return null
   return (
@@ -312,189 +229,10 @@ export function AccountButton({
             ) : (
               <small>{user || 'Playing as a guest'}</small>
             )}
-            <h2>{title}</h2>
-            {form === 'profile' && profile ? (
-              <>
-                <p role="status">
-                  {sync} · {decks} saved {decks === 1 ? 'deck' : 'decks'} · {storyPlace(profile.save)}
-                </p>
-                {conflict && (
-                  <section className="accountConflict">
-                    <h3>Which changes do you want to keep?</h3>
-                    <p>
-                      Both versions changed. Your choice replaces the other version of the listed items only.
-                    </p>
-                    <div className="duel">
-                      {(['local', 'remote'] as const).map((side) => (
-                        <div key={side}>
-                          <h3>{side === 'local' ? 'This tab' : 'Server'}</h3>
-                          {conflicts.map((pair, i) => (
-                            <p key={i}>{pair[side]}</p>
-                          ))}
-                          <button onClick={() => profile.resolve(side === 'local')}>
-                            {side === 'local' ? 'Keep this tab' : 'Keep server'}
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-                {profile.error && (
-                  <>
-                    <p role="alert">{profile.error}</p>
-                    <button onClick={profile.retry}>Retry sync</button>
-                  </>
-                )}
-                {dirty && <p>Keep this tab open until your changes sync.</p>}
-                {session.user !== null && session.email && <p>Google sign-in · {session.email}</p>}
-                {session.user !== null && !session.email && verifiedEmail && hasPassword && (
-                  <button onClick={() => choose('link-email')}>Link Google sign-in</button>
-                )}
-                <button onClick={() => choose('password')}>{passwordAction}</button>
-                {hasPassword && <button onClick={() => choose('code')}>Replace recovery key</button>}
-                <button
-                  className="bare"
-                  disabled={busy}
-                  onClick={() => (dirty ? choose('logout') : submit('logout'))}
-                >
-                  Sign out
-                </button>
-              </>
+            {form === 'profile' ? (
+              profile && <ProfilePanel options={options} profile={profile} sync={sync} busy={busy} choose={choose} submit={submit} />
             ) : (
-              <>
-                {emailSignIn && (
-                  <p>
-                    Google verified <strong>{verifiedEmail}</strong>.
-                    {choosingName && ' Other players will see your display name.'}
-                    {requestedSignup && emailRegistered && ' An account already exists for this email. Continue to sign in.'}
-                  </p>
-                )}
-                {form === 'link-email' && (
-                  <p>Confirm your password to sign in to this player account with <strong>{verifiedEmail}</strong>.</p>
-                )}
-                {form === 'login' && (
-                  <p>
-                    {!standalone
-                      ? 'Resume your matches, decks and story on this server. This browser’s guest saves stay separate.'
-                      : registration
-                      ? 'Sign in to play on this server.'
-                      : 'This server is open to existing accounts only.'}
-                  </p>
-                )}
-                {creating && (
-                  <p>
-                    {!standalone && 'Your guest matches, saved decks and story move to this account. '}
-                    {displayName ? 'Your display name is visible in multiplayer.' : 'Your username is visible in multiplayer.'}
-                  </p>
-                )}
-                {form === 'password' && <p>Other devices will be signed out. You’ll get a new recovery key.</p>}
-                {form === 'code' && <p>The new key replaces your old one immediately.</p>}
-                {form === 'logout' && (
-                  <p>Some changes haven’t synced. Sign back in on this tab to resume syncing.</p>
-                )}
-                {resetting && (
-                  <p>This uses your recovery key, signs out other devices and gives you a new key.</p>
-                )}
-                <form
-                  key={form}
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    submit(form, new FormData(e.currentTarget))
-                  }}
-                >
-                  {creating && verifiedEmail && (
-                    <label>
-                      Verified email
-                      <input name="email" type="email" readOnly value={verifiedEmail} />
-                    </label>
-                  )}
-                  {!user && (!emailSignIn || choosingName) && (
-                    <label>
-                      {displayName ? 'Display name' : 'Username'}
-                      <input
-                        autoFocus
-                        name="username"
-                        aria-label={displayName ? 'Display name' : 'Username'}
-                        autoComplete={displayName ? 'nickname' : 'username'}
-                        required
-                        spellCheck={false}
-                        autoCapitalize="none"
-                        minLength={3}
-                        maxLength={24}
-                        pattern="[a-zA-Z0-9_]{3,24}"
-                        title="3–24 letters, digits or underscores"
-                      />
-                      {(creating || choosingName) && <span>3–24 letters, digits or underscores.</span>}
-                    </label>
-                  )}
-                  {resetting && (
-                    <label>
-                      Recovery key
-                      <input
-                        name="code"
-                        type="password"
-                        autoComplete="off"
-                        required
-                        spellCheck={false}
-                        autoCapitalize="none"
-                      />
-                    </label>
-                  )}
-                  {currentPasswordRequired && (
-                    <label>
-                      {form === 'login' ? 'Password' : 'Current password'}
-                      <input type="password" autoComplete="current-password" name="password" required />
-                    </label>
-                  )}
-                  {(creating || resetting || form === 'password') && (
-                    <label>
-                      {creating ? 'Password' : 'New password'}
-                      <input
-                        type="password"
-                        autoComplete="new-password"
-                        aria-label={creating ? 'Password' : 'New password'}
-                        name={creating ? 'password' : 'newPassword'}
-                        minLength={minPasswordLength}
-                        required
-                      />
-                      <span>Use a unique password of {minPasswordLength}–{maxPasswordLength} characters.</span>
-                    </label>
-                  )}
-                  <button className="primary" disabled={busy}>
-                    {busy ? 'Working…' : action}
-                  </button>
-                </form>
-                {emailSignIn ? (
-                  <>
-                    {choosingName && (
-                      <button disabled={busy} onClick={() => choose('register')}>Create account with email and password</button>
-                    )}
-                    <button className="bare" disabled={busy} onClick={() => choose('login')}>
-                      Sign in with a password
-                    </button>
-                  </>
-                ) : form === 'login' ? (
-                  <>
-                    {emailSignupOrigin && (
-                      <a href={new URL('/?signup=password', emailSignupOrigin).href}>Create account with email and password</a>
-                    )}
-                    {emailEntry ? (
-                      <button disabled={busy} onClick={() => choose('email')}>Continue with Google email</button>
-                    ) : registration && (
-                      <button disabled={busy} onClick={() => choose('register')}>
-                        {emailSignupOrigin ? 'Create account without email' : 'Create account'}
-                      </button>
-                    )}
-                    <button className="bare" disabled={busy} onClick={() => choose('recover')}>
-                      Forgot password?
-                    </button>
-                  </>
-                ) : (
-                  <button className="bare" disabled={busy} onClick={() => choose(user ? 'profile' : (creating && emailEntry ? 'email' : 'login'))}>
-                    Back
-                  </button>
-                )}
-              </>
+              <AccountForm form={form} options={options} busy={busy} choose={choose} submit={submit} />
             )}
             {error && <p role="alert">{error}</p>}
           </div>

@@ -1,10 +1,9 @@
-import { randomBytes, createHash, scrypt, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import pg from 'pg'
 import { WebSocket } from 'ws'
-import { cards, formats } from '../catalog.ts'
-import { chapterCount } from '../story/index.ts'
-import { minPasswordLength, maxPasswordLength } from '../protocol.ts'
+import { digest, hashNewPassword, secret, verifyPassword, verifyRecoveryCode } from './accounts/credentials.ts'
+import { AccountError as Invalid, readBody, tokenOK, username } from './accounts/input.ts'
+import { serializeProfile } from './accounts/profile.ts'
 import { accountSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
@@ -12,20 +11,10 @@ import { verifiedEmail } from './accessIdentity.ts'
 import { accountOrigin, clientAddress, publicOrigin } from './network.ts'
 import { budget, send } from './transport.ts'
 import { limits } from './limits.ts'
-import { Invalid as LimitError, plain } from './validation.ts'
+import { Invalid as LimitError } from './validation.ts'
 
-class Invalid extends Error {
-  status: number
-  constructor(status: number, message: string) {
-    super(message)
-    this.status = status
-  }
-}
-const secret = () => randomBytes(32).toString('base64url')
-const digest = (s: string) => createHash('sha256').update(s).digest('hex')
-const tokenOK = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
-const object = (x: unknown): x is Record<string, any> => !!x && typeof x === 'object' && !Array.isArray(x)
 const sessionSecs = 30 * 86400
+
 const sessionLimit = 8
 const registration = !publicOrigin || process.env.PUBLIC_REGISTRATION === '1'
 const emailSignupOrigin = process.env.CLOUDFLARE_ACCESS_ORIGIN || undefined
@@ -61,52 +50,6 @@ function setSession(res: ServerResponse, value: string) {
   )
 }
 
-// Memory-bound asynchronous hashing. Cap the number of concurrent KDFs so
-// logins cannot starve gameplay or the file-serving thread pool.
-let hashing = 0
-async function derive(pass: string, salt = secret(), version = 's2') {
-  if (hashing >= 2) throw new Invalid(429, 'Too many sign-in attempts. Try again shortly.')
-  hashing++
-  try {
-    const key = await new Promise<Buffer>((resolve, reject) => {
-      scrypt(pass, salt, 64, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 }, (err, key) =>
-        err ? reject(err) : resolve(key),
-      )
-    })
-    return version + '.' + salt + '.' + key.toString('hex')
-  } finally {
-    hashing--
-  }
-}
-function newPassword(value: unknown, name: string) {
-  const lengthMessage = `Use a password of ${minPasswordLength}–${maxPasswordLength} characters.`
-  if (typeof value !== 'string' || value.length > 1024 || /[\uD800-\uDFFF]/u.test(value))
-    throw new Invalid(400, lengthMessage)
-  const pass = value.normalize('NFC')
-  const length = [...pass].length
-  if (length < minPasswordLength || length > maxPasswordLength) throw new Invalid(400, lengthMessage)
-  // Reject predictable whole passwords, without imposing composition rules.
-  const lower = pass.trim().toLowerCase()
-  const common = [name, 'password', 'netrunner', 'letmein', 'qwertyuiop', 'correct horse battery staple']
-  if (
-    !lower ||
-    /^(\S{1,8})\1+$/u.test(lower) ||
-    ['0123456789', '9876543210', 'abcdefghijklmnopqrstuvwxyz', 'qwertyuiopasdfghjklzxcvbnm']
-      .some((pattern) => pattern.repeat(14).includes(lower)) ||
-    common.some((word) => lower.startsWith(word) && /^[\p{N}\p{P}\s]*$/u.test(lower.slice(word.length)))
-  )
-    throw new Invalid(400, 'This password is easy to guess. Try a longer, unique passphrase.')
-  return pass
-}
-function equal(a: string, b: string) {
-  return a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
-}
-function username(value: unknown) {
-  if (typeof value !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(value))
-    throw new Invalid(400, 'Use 3–24 letters, numbers or underscores for your username.')
-  return value.toLowerCase()
-}
-
 async function gatewayEmail(req: IncomingMessage) {
   if (!publicOrigin) return undefined
   try {
@@ -114,80 +57,6 @@ async function gatewayEmail(req: IncomingMessage) {
   } catch {
     throw new Invalid(401, 'Your gateway sign-in could not be verified. Sign in again.')
   }
-}
-
-async function body(req: IncomingMessage, save: boolean) {
-  if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || ''))
-    throw new Invalid(415, 'Expected JSON.')
-  const chunks: Buffer[] = []
-  const limit = save ? 1024 * 1024 : 8192
-  const oversized = () => new Invalid(413, save ? 'Save is too large (maximum 1 MB).' : 'Request is too large.')
-  if (Number(req.headers['content-length']) > limit) throw oversized()
-  let size = 0
-  for await (const part of req.iterator({ destroyOnReturn: false })) {
-    size += part.length
-    if (size > limit) throw oversized()
-    chunks.push(part)
-  }
-  try {
-    const data = JSON.parse(Buffer.concat(chunks).toString('utf8'))
-    if (object(data)) return data
-  } catch {}
-  throw new Invalid(400, 'Invalid JSON.')
-}
-
-// Saves are client-owned, never a source of match authority. Deck drafts may
-// be incomplete, but references must be safe to render on a second device.
-function profile(data: unknown) {
-  if (!object(data)) throw new Invalid(400, 'Missing save data.')
-  const { custom, campaign } = data
-  const only = (x: object, fields: string[]) => Object.keys(x).every((k) => fields.includes(k))
-  if (custom !== undefined) {
-    if (!object(custom) || Object.keys(custom).length > 500) throw new Invalid(400, 'Invalid deck library.')
-    for (const [id, d] of Object.entries(custom)) {
-      if (
-        !tokenOK(id) ||
-        !object(d) ||
-        !only(d, ['name', 'plan', 'identity', 'side', 'format', 'cards']) ||
-        !plain(d.name, 256) ||
-        (d.plan !== undefined && !plain(d.plan, 8192, true)) ||
-        typeof d.format !== 'string' ||
-        !Object.hasOwn(formats, d.format) ||
-        !['corp', 'runner'].includes(d.side) ||
-        typeof d.identity !== 'string' ||
-        cards[d.identity]?.type !== 'identity' ||
-        cards[d.identity].side !== d.side ||
-        !object(d.cards) ||
-        !Object.entries(d.cards).every(([k, n]) => cards[k] && Number.isInteger(n) && n >= 0 && n <= 99)
-      )
-        throw new Invalid(400, 'A saved deck has invalid cards or format.')
-    }
-  }
-  if (campaign !== undefined) {
-    const c = campaign
-    const strings = (x: unknown) =>
-      object(x) && Object.keys(x).length <= 128 && Object.entries(x).every(([k, v]) =>
-        /^[\w-]{1,64}$/.test(k) && !Object.hasOwn(Object.prototype, k) && plain(v, 1024),
-      )
-    if (
-      !object(c) ||
-      !only(c, ['edition', 'id', 'number', 'line', 'phase', 'flags', 'outcomes']) ||
-      !plain(c.id, 128) ||
-      (c.edition !== undefined && !plain(c.edition, 128)) ||
-      !Number.isInteger(c.number) ||
-      c.number < 1 ||
-      c.number > chapterCount ||
-      !Number.isSafeInteger(c.line) ||
-      c.line < 0 ||
-      !['opening', 'brief', 'closing', 'choice', 'response', 'end'].includes(c.phase) ||
-      !strings(c.flags) ||
-      (c.outcomes !== undefined && !strings(c.outcomes))
-    )
-      throw new Invalid(400, 'Invalid campaign progress.')
-  }
-  const json = JSON.stringify({ custom, campaign })
-  if (Buffer.byteLength(json) > 1024 * 1024) throw new Invalid(413, 'Save is too large (maximum 1 MB).')
-  return json
 }
 
 type Player = { owner: string; user: string | null; session?: string }
@@ -439,7 +308,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     if ((emailSignIn || link) && !identity) throw new Invalid(401, 'Sign in through the email gateway first.')
     if (!session && ['/api/profile', '/api/logout', '/api/password', '/api/code', '/api/link-email'].includes(url))
       throw new Invalid(401, 'Your session changed. Sign in again.')
-    const p = await body(req, url === '/api/profile' || (url === '/api/register' && !publicOrigin))
+    const p = await readBody(req, url === '/api/profile' || (url === '/api/register' && !publicOrigin))
     const register = url === '/api/register' || (emailSignIn && p.username !== undefined)
     if (register && !registration) throw new Invalid(403, 'Account creation is closed on this server.')
     if (register && p.email !== undefined && p.email !== '') {
@@ -467,7 +336,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
             res.statusCode = 409
             return { error: 'Your save changed on another device.', ...present(signed, identity) }
           }
-          const data = profile(p.data)
+          const data = serializeProfile(p.data)
           if (data === signed.profile) return { version: signed.version }
           if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
             throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')
@@ -520,29 +389,29 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       401,
       reset ? 'Username or recovery key is incorrect.' : 'Username or password is incorrect.',
     )
+    let guestToken: string | undefined
     if (register) {
-      if (!publicOrigin && !emailSignIn && !tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
+      if (!publicOrigin && !emailSignIn) {
+        if (!tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
+        guestToken = p.token
+      }
       if (old) throw new Invalid(409, 'That username is taken.')
     } else if (reset) {
-      if (!old || typeof p.code !== 'string' || !equal(digest(p.code.trim()), old.recovery)) throw denied
+      if (!old || !verifyRecoveryCode(p.code, old.recovery)) throw denied
     } else if (emailSignIn) {
       if (!old) throw new Invalid(404, 'Choose a display name to create your account.')
     } else if (!((change || renew) && identity && old?.email === identity)) {
-      if (typeof p.password !== 'string' || p.password.length > 1024) throw denied
-      const [version, salt] = old?.password?.split('.') ?? ['s2']
-      // Legacy passwords were hashed byte for byte. Never normalize them.
-      const pass = version === 's1' ? p.password : p.password.normalize('NFC')
-      if (!pass.length || (version !== 's1' && /[\uD800-\uDFFF]/u.test(pass))) throw denied
-      const hash = await derive(pass, salt, version)
-      if (!old?.password || !equal(hash, old.password)) throw denied
+      if (!(await verifyPassword(p.password, old?.password))) throw denied
     }
     if (link && old.email && old.email !== identity) throw new Invalid(409, 'This account already has a verified email.')
-    const data = register ? profile(p.data ?? {}) : undefined
+    const data = register ? serializeProfile(p.data ?? {}) : undefined
     const password =
-      (register && !emailSignIn) || reset || change ? await derive(newPassword(register ? p.password : p.newPassword, name)) : null
+      (register && !emailSignIn) || reset || change
+        ? await hashNewPassword(register ? p.password : p.newPassword, name)
+        : null
     const code = register || reset || change || renew ? secret() : undefined
     return ordered(async () => {
-      const owner = register ? digest(publicOrigin || emailSignIn ? secret() : p.token) : old.owner
+      const owner = register ? digest(guestToken ?? secret()) : old.owner
       const token = secret()
       const result = await transaction(async () => {
         if (publicOrigin && register)

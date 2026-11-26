@@ -12,8 +12,3 @@ export type Lesson = {
 // the human seat are sent to the client. All inputs use the ordinary engine.
 export const lessons = { runnerIntro, runnerTerms, runnerGame, corpIntro, corpGame }
 export type LessonKey = keyof typeof lessons
-export const training: Partial<Record<number, LessonKey>> = {
-  1: 'runnerIntro',
-  2: 'runnerTerms',
-  4: 'corpIntro',
-}
