@@ -4,7 +4,7 @@ import { sides, type Snapshot } from '../../protocol.ts'
 import { newEvents } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
 import { title } from '../shared.tsx'
-import { cue } from '../client.ts'
+import { cue } from '../audio.ts'
 import { capitalize, faceArt } from './presentation.ts'
 import { reveal } from './focus.ts'
 

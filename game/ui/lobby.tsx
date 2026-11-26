@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { tab, rpc, sameJson, useStored, type Connection } from './client.ts'
+import { rpc, type Connection } from './client.ts'
+import { tab, sameJson, useStored } from './storage.ts'
 import { sides, rival, type RoomInfo } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { formats, validate, fixedList } from '../catalog.ts'
@@ -17,7 +18,7 @@ export function Lobby({
   conn: Connection
   all: Library
   watch: (m: string) => void
-  go: (s: string) => void
+  go: (s: 'deck') => void
 }) {
   const [nickname, setName] = useStored('nickname', 'Guest')
   const name = conn.user || nickname
@@ -34,7 +35,7 @@ export function Lobby({
   const { rooms } = conn.lobby
   const r = rooms.find((x) => x.id === target) || (privateRoom?.id === target ? privateRoom : undefined)
   useEffect(() => {
-    if (!r && target && conn.online) void rpc('inspect', { room: target }).then(setRoom)
+    if (!r && target && conn.online) void rpc<RoomInfo>('inspect', { room: target }).then(setRoom)
   }, [conn.online, target, !!r])
   useEffect(() => {
     if (r?.side) {
@@ -217,7 +218,7 @@ export function Lobby({
           <button
             className="primary"
             onClick={async () => {
-              choose(await rpc('room', { name, format, side, private: !pub }))
+              choose(await rpc<string>('room', { name, format, side, private: !pub }))
               setCreate(false)
             }}
           >

@@ -1,3 +1,4 @@
+import type { StartSolo } from './navigation.ts'
 import { library, skirmishOpponents, sparring } from '../lists.ts'
 import { parseList, exportList } from './deckText.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -5,7 +6,7 @@ import { cards, formats, fixedList, deckStats, validate, cardLegality, type Deck
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
 import { sides, rival, difficulty } from '../protocol.ts'
-import { sameJson as same, useStored, uid } from './client.ts'
+import { sameJson as same, useStored, uid } from './storage.ts'
 import { Icon, Modal, Details } from './shared.tsx'
 import { DeckOptions, InspectDeck, Selector, SparringSeat, type Library } from './deckPicker.tsx'
 import { FormatRules, LegalityBadge } from './formatRules.tsx'
@@ -35,7 +36,7 @@ export function Level({
 }
 export const filterDecks = (lists: Library, side: Side, test: (d: Deck) => boolean = () => true) =>
   Object.fromEntries(Object.entries(lists).filter(([, d]) => d.side === side && test(d)))
-export function Practice({ all, solo, initial }: { all: Library; solo: (v: any) => void; initial: string }) {
+export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo; initial: string }) {
   const [key, set] = useState(all[initial] && !validate(all[initial]).length ? initial : 'starter-runner')
   const [enemy, pick] = useState(''),
     [level, change] = useState(1),

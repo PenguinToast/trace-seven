@@ -6,44 +6,19 @@ import {
   cast,
   type Chapter,
   type Line,
-  type Flags,
 } from '../../story/index.ts'
 import { fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
 import { MissionStory, Orders, milestone, pointOfView } from './mission.tsx'
 import { Scene } from './scene.tsx'
 import { Listen, Replays, Speech } from './speech.tsx'
-import { uid, useStored } from '../client.ts'
+import { useStored } from '../storage.ts'
 import { campaignId, type Brief } from '../../protocol.ts'
 import { Icon, two, Modal } from '../shared.tsx'
 import { Selector, Level, filterDecks, DeckList, type Library } from '../decks.tsx'
-export type Save = {
-  number: number
-  flags: Flags
-  outcomes?: Partial<Record<number, string>>
-  line: number
-  phase: 'opening' | 'brief' | 'closing' | 'choice' | 'response' | 'end'
-  id: string
-  edition?: string
-}
-// Practice wins and later retries must not rewrite the journal for this run.
-export function finishChapter(save: Save, reason?: string): Save {
-  return {
-    ...save,
-    edition: storyVersion,
-    phase: 'closing',
-    line: 0,
-    outcomes: { ...save.outcomes, [save.number]: reason },
-  }
-}
-export const fresh = (): Save => ({
-  edition: storyVersion,
-  number: 1,
-  flags: {},
-  line: 0,
-  phase: 'opening',
-  id: campaignId + '-' + uid().slice(0, 32),
-})
+import { finishChapter, fresh, isCurrentChapter, type Save } from './save.ts'
+import type { StartSolo } from '../navigation.ts'
+
 const speakerName = (line: Line) =>
   line.anonymous ? 'Voice on the line' : line.speaker ? cast[line.speaker].name : 'Narration'
 const channel = (line: Line) => (line.recording ? 'Playback' : line.wire ? 'On comms' : '')
@@ -195,9 +170,9 @@ export function Campaign({
   update: (s: Save) => void
   all: Library
   games: Brief[]
-  solo: (p: any) => void
+  solo: StartSolo
   watch: (m: string) => void
-  go: (s: string) => void
+  go: (s: 'deck') => void
   voiceLevel: number
 }) {
   const { number, flags, phase } = save
@@ -213,7 +188,7 @@ export function Campaign({
   const { deck, level } = options.key === group ? options : { deck: '', level: -1 }
   const setLevel = (level: number) => prefs({ key: group, level, deck })
   const pick = (deck: string) => prefs({ key: group, level, deck })
-  const attempt = games.find((g) => g.campaign === campaignId && g.runId === save.id && g.chapter === number)
+  const attempt = games.find((g) => isCurrentChapter(save, g))
   const c = getChapter(number, flags, phase === 'brief' ? attempt?.reason : save.outcomes?.[number])
   const write = (change: Partial<Save>) => update({ ...save, edition: storyVersion, line: 0, ...change })
   const next = () => {

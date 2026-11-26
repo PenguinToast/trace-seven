@@ -10,8 +10,6 @@ import { useTableControls, type TableProps } from './useTableControls.ts'
 import './guide.css'
 import './discard.css'
 
-export { Guide } from './Guide.tsx'
-
 export function Table(match: TableProps) {
   const {
     snap: { brief: b },
