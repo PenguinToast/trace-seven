@@ -103,7 +103,7 @@ To collect new examples, run `node --experimental-strip-types league.ts collect 
 
 ## Optional Bun runtime for offline games
 
-Bun can run the simulation commands directly from this directory. The local game and production image now default to Bun. Node remains available for the simulation commands. These commands require a local Bun binary and do not run a package install, start a server or access the match database. The fitting step still uses Python.
+Bun can run the simulation commands directly from this directory. The game server runs on Bun. The offline simulation commands also run on Node. These commands require a local Bun binary and do not run a package install, start a server or access the match database. The fitting step still uses Python.
 
 ```sh
 SPARRING=hard bun --no-env-file selfplay.ts 40 local
@@ -143,34 +143,10 @@ Median whole-job throughput includes runtime startup, imports and output. Proces
 | Training examples, all nine policy pairs | 810 | 3 | 110.0 | 146.2 | 33% |
 | Paired policy evaluation, all difficulties | 288 | 1 | 64.8 | 82.8 | 28% |
 
-For the 1,440-game batch, elapsed time fell from 27.13 to 21.73 seconds with similar peak resident memory (224 and 226 MiB). Time inside `choose` fell from 12.27 to 11.23 microseconds per decision. Most of the time saved was in the rest of the simulation. The [live server](server.ts) deliberately waits 230–590 milliseconds between public steps, so these measurements give little reason to change its runtime.
+For the 1,440-game batch, elapsed time fell from 27.13 to 21.73 seconds with similar peak resident memory (224 and 226 MiB). Time inside `choose` fell from 12.27 to 11.23 microseconds per decision. Most of the time saved was in the rest of the simulation. The [live server](server.ts) deliberately waits 230–590 milliseconds between public steps, so these throughput measurements apply to offline batches.
 
 On the same 336-game league, a two-round comparison with Node 25.6.1 reduced Bun's advantage to 15% (47.3 versus 54.2 games/s). One trial on each runtime ran about five seconds longer than usual in the Node 22 league comparison. All trials are included. Results can vary with hardware, load, deck and runtime version. Linux performance is unmeasured.
 
 All 62,616 recorded decisions and final boards matched across 276 games. Timed trials also matched their deterministic results, including paired outcomes and training examples. The held-out model report from `bench/measure.ts` was identical. For targeted rules and AI checks use `bun test --no-env-file --isolate tests/ai tests/engine tests/rulings`. All 852 tests passed with file isolation. Three failed when temporary card definitions carried over between files. Keep using `npm test` for the application.
 
-Node 22.23.0 passed all 989 application tests, the TypeScript check and the campaign audio check. In a disposable local PostgreSQL schema, a two-player match resumed across Node → Bun → Node. Private views matched, each runtime committed a new move and both restarts returned WebSocket close code 1012. The existing replica and shutdown tests passed with a Node test client and Bun servers.
-
 On the Mac used for these trials, the verified Bun executable is in the ignored toolchain directory. To use it only for the current shell, run `export PATH="$PWD/../toolchain/packages/bun-1.4.4-darwin-arm64/bin:$PATH"` from `game/`. Other checkouts need their own binary.
-
-### Production server comparison
-
-The [replica benchmark](bench/serverRuntime.ts) uses two authenticated WebSocket clients, two public-mode server processes on loopback and a disposable PostgreSQL schema. It times a move from submission until its receipt and both private boards arrive. The client chooses the move before the timer starts. Both runtimes play the opening 100 decisions of each of the 12 sparring matchups in alternating order. The benchmark compares a digest of all choices and both players’ views at each revision.
-
-On the same Mac and runtime versions, both Bun configurations passed the 38 checks in the seven suites below. The clients and in-process assertions remained on Node. To repeat the trial with the default WebSocket implementation, use the local test database and run from `game/`.
-
-```sh
-TEST_BUN="$(command -v bun)" NODE_ENV=production ./postgres run node --experimental-strip-types bench/serverRuntime.ts
-TEST_BUN="$(command -v bun)" NODE_ENV=production ./postgres run node --experimental-strip-types --test tests/server/{auth,hosting,network,recording,puzzles,replicas,shutdown}.test.ts
-```
-
-Bun 1.4.4 resolves `ws` to its built-in implementation. Its server upgrade and socket setup forward the 64 KiB payload limit but omit the [configured limits](server/transport.ts) of 128 fragments and 1,024 buffered chunks. Bun’s [native receiver](https://github.com/oven-sh/bun/blob/38afee6c84fcf48c0edb2466aa4b27d287a59c30/packages/bun-uws/src/WebSocketContext.h#L182) checks the cumulative payload size and copies incoming data into [one growable buffer](https://github.com/oven-sh/bun/blob/38afee6c84fcf48c0edb2466aa4b27d287a59c30/packages/bun-uws/src/ReceiveBuffer.h#L44). The npm receiver keeps separate buffers, so the chunk cap protects a different memory layout. The fragment cap also limits how many data frames the server parses per message before the game’s message rate limit applies. We haven't measured the impact of omitting that cap. For a separate trial, a temporary copy of the server imported the npm package's ESM wrapper directly. That implementation forwards all three limits. The trial did not test memory limits under load.
-
-| Bun WebSocket implementation | Node median / p95 (ms) | Bun median / p95 (ms) |
-| --- | ---: | ---: |
-| Built-in, trial 1 | 2.46 / 7.19 | 2.24 / 19.91 |
-| Built-in, trial 2 | 2.37 / 5.36 | 1.89 / 5.44 |
-| npm package, trial 1 | 2.28 / 5.32 | 1.94 / 5.27 |
-| npm package, trial 2 | 2.53 / 5.81 | 2.09 / 5.67 |
-
-All four trials matched at every revision. The slow tail in the first built-in trial did not repeat. One active table on loopback gives no estimate of capacity under concurrent load, Linux performance or latency through Cloudflare. The production image now defaults to Bun with its native WebSocket implementation. See [migration checks](CHECKS.md#bun-game-server) for verification and remaining limits.

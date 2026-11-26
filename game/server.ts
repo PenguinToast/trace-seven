@@ -22,6 +22,7 @@ import { commandPolicy, handleCommand } from './server/commands.ts'
 import { seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
+if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
 const port = Number(process.env.PORT || 4310)
 const multiActive = process.env.GAME_MULTI_ACTIVE === '1'
 if (process.env.GAME_WRITER_SOCKET) throw Error('Remove the legacy game socket and set GAME_MULTI_ACTIVE=1 for replicated play.')

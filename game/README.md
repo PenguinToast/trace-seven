@@ -164,7 +164,7 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 | Player controls | [Account UI](ui/account.tsx) manages session changes and guest transfer. [Forms and profile](ui/account) collect input and show recovery and sync status. |
 | Styles | [Stylesheet order](ui/style.css) and component styles alongside the UI |
 
-Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The Node test client starts Bun servers in disposable PostgreSQL schemas. One test hands a pending private decision from Node to Bun and back. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.
+Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The Node test clients use the development dependency `ws` and start Bun servers in disposable PostgreSQL schemas. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.
 
 Replay schema 2 stores the chosen action and automatic timing decisions in `steps.key`. The compressed `steps.frame` holds the recorded views and a private list of action IDs for the pending menu. The server verifies the last board on restart. After an engine change it checks every board on the active branch, including hidden cards and deck order. Every pending button must still map to exactly one legal play. A compatible match adopts the current engine fingerprint when its next move or rewind commits. No database migration is needed.
 
@@ -209,8 +209,13 @@ The Deployment normally runs one game pod. During a rolling update Kubernetes st
 
 Transactions lock the affected match or room. A committed move and its request receipt stay together, so a reconnect to another pod can safely resend a move. PostgreSQL notifies the other pods after commit. Each sends updated views only to the appropriate seats. When a pod retires, it drains accepted work and asks browsers to reconnect with their original request IDs. Each serving replica holds a shared maintenance lock, so imports and incompatible migrations require stopping all replicas first.
 
-The init container runs `node --experimental-strip-types server/initDatabase.ts` with the schema owner's `DATABASE_URL` and the existing login name in `GAME_RUNTIME_ROLE`. The game uses the runtime login's own `DATABASE_URL`. A current schema can be checked while the incumbent serves. The first migration from an unversioned installation needs a maintenance cutover with the old writer stopped. Schema changes that break compatibility also require a planned migration.
+The init container runs `bun --no-env-file --no-install server/initDatabase.ts` with the schema owner's `DATABASE_URL` and the existing login name in `GAME_RUNTIME_ROLE`. The game uses the runtime login's own `DATABASE_URL`. A current schema can be checked while the incumbent serves. The first migration from an unversioned installation needs a maintenance cutover with the old writer stopped. Schema changes that break compatibility also require a planned migration.
 
-### Switching runtimes
+Use the default command for the game container. The production image contains no Node executable or npm `ws` package. Before upgrading from the dual-runtime image, change the **schema init container** on that existing image and confirm it starts successfully.
 
-Use the image’s default command for the game container. Remove any Kubernetes `command` or `args` that launch Node there. Leave the init container on Node. To roll back only the server runtime on the same image, override the game command with `node --experimental-strip-types server.ts`. For a local rollback, stop the game and run `./postgres run node --experimental-strip-types server.ts` in `game/`. The runtime change needs no schema or save conversion. See [the runtime checks](CHECKS.md#bun-game-server) and [WebSocket limits](SECURITY.md#server-runtime).
+```yaml
+command: ["bun"]
+args: ["--no-env-file", "--no-install", "server/initDatabase.ts"]
+```
+
+Keep the working directory and database credentials unchanged. To roll back a deployment, select a previous release compatible with the init command, database schema and saved matches. See the [runtime checks](CHECKS.md#bun-only-server) and [WebSocket limits](SECURITY.md#server-runtime).

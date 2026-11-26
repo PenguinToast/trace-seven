@@ -7,9 +7,10 @@ User=netrunner
 Group=netrunner
 WorkingDirectory=/srv/netrunner/game
 Environment=NODE_ENV=production
+Environment=BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 Environment=PUBLIC_ORIGIN=https://table.example.org
 Environment=DATABASE_URL=postgresql://netrunner@localhost/netrunner?host=/run/postgresql
-ExecStart=/usr/bin/node --permission --allow-fs-read=/srv/netrunner --experimental-strip-types server.ts
+ExecStart=/usr/local/bin/bun --no-env-file --no-install server.ts
 Restart=on-failure
 RestartSec=5s
 UMask=0077
@@ -17,6 +18,13 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
 ProtectHome=yes
+ProtectProc=invisible
+TemporaryFileSystem=/srv:ro
+BindReadOnlyPaths=/srv/netrunner
+InaccessiblePaths=-/var/lib -/var/log -/var/backups -/mnt -/media
+NoExecPaths=/
+ExecPaths=/usr/local/bin/bun /usr/lib -/usr/lib64
+RestrictNamespaces=yes
 PrivateDevices=yes
 PrivateTmp=yes
 ProtectKernelTunables=yes

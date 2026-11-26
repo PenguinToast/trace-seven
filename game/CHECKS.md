@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Bun-only server
+
+On macOS arm64, all 1,004 tests passed with PostgreSQL. TypeScript, the 462 voice checks and the production build passed. Two overlapping [private discard tests](tests/server/recording.test.ts) now form one regression. It checks both seats before and after restarts, submits the original pending choice and checks replay privacy. The rules fingerprint remains `2-c1de9105a0454689`. Database and replay formats are unchanged.
+
+In a staged release with development dependencies pruned, all 55 server tests passed with npm `ws` available only to the Node test clients. Bun passed 16 isolated server tests. With Node absent from PATH, Bun initialized the schema in a fresh PostgreSQL 14 database under a non-admin database owner, published byte-verified bundles, and started two public-mode replicas under a restricted login. Both passed the Bun health probe. Initialization also succeeded with both replicas running. The test database had the [documented restrictions on PUBLIC grants](SECURITY.md#database-permissions).
+
+The [production build](deploy/Dockerfile) checks that neither a Node command nor npm `ws` is available to the server. [CI](../.github/workflows/production.yml) exercises the initializer and replicas in read-only containers before publishing. The Linux image and standalone systemd unit were not started locally. See the [init container change](README.md#tailnet-deployment) before deploying.
+
 ## Simultaneous abilities
 
 Reviewed all 613 cards. Across 395 cards there are 530 reaction entries, counting each `on` hook and each self-trigger on install, rez, score, steal, trash, access, empty or encounter. Of those, 249 entries on 199 cards have [ordering hints](engine/cards/README.md#simultaneous-abilities) the resolver can use. Many depend on the public board. Unclassified combinations still ask. Damage prevention and the ice's own encounter interrupt retain their separate timing.
@@ -8,7 +16,7 @@ The [score](tests/engine/scoreOrder.test.ts), [Corp](tests/engine/corpOrder.test
 
 In 1,200 [sampled games](fuzz.ts) starting at seed 1, Smart handled 1,300 of 3,570 ordering decisions automatically (36%). This measures individual picks, including multiple picks within one group. Reversing the candidate list for Smart tie-breaks preserved both seats, complete boards and legal menus after all 216,624 inputs. This comparison excluded log text, log counts and the ordered resource receipts. The sampler reconciled resource totals separately. The comparison retains the policy of resolving mandatory changes before an independent choice. It does not exhaust every order or measure how often people see these prompts.
 
-All 1,005 application tests passed. Bun also passed 866 isolated AI, engine and ruling tests. TypeScript, the 462 voice checks and the production build passed. The rules fingerprint is `2-c1de9105a0454689`. Replayed 42,742 decisions in 240 sampled games from `0412bc0` against the new engine with identical frames and pending menus. Existing open menus are preserved. An older engine cannot replay new automatic ordering entries. For runtime rollback use Node on the same release.
+All 1,005 application tests passed. Bun also passed 866 isolated AI, engine and ruling tests. TypeScript, the 462 voice checks and the production build passed. The rules fingerprint is `2-c1de9105a0454689`. Replayed 42,742 decisions in 240 sampled games from `0412bc0` against the new engine with identical frames and pending menus. Existing open menus are preserved. An older engine cannot replay new automatic ordering entries.
 
 ## Live changes and history
 
@@ -20,9 +28,9 @@ In Chromium, Sure Gamble returned to **Recent changes** without moving the butto
 
 On macOS arm64, all 990 tests passed with Node 22.23.0 driving Bun 1.4.4 servers against PostgreSQL. All 56 server tests also passed with release numbering enabled. Bun ran 852 AI, engine and ruling tests and 16 in-process server tests with file isolation. TypeScript, 462 voice checks and the production build passed. The rules fingerprint remains `2-24184697fe659b2e`.
 
-The [restart test](tests/server/recording.test.ts) compares both seats across Node → Bun → Node. Bun accepts the pending two-card discard from the Node board. The Runner cannot see the discarded titles. Node then resumes play from the stored decision. Browser checks covered guest play, account claim and sign-in, campaign, puzzles, skirmish and replay. The local launcher served the built assets and kept an idle WebSocket open through two heartbeats.
+At migration time, a private discard survived a Node → Bun → Node handoff. Both seats kept their correct views. Browser checks covered guest play, account claim and sign-in, campaign, puzzles, skirmish and replay. The local launcher served the built assets and kept an idle WebSocket open through two heartbeats.
 
-The [release workflow](../.github/workflows/production.yml) checks the packaged Linux runtime, native WebSockets and two read-only replicas using a restricted database login before publishing. No local Linux Docker daemon was available. These checks and the live k3s rollout remain unverified. See the [WebSocket limits](SECURITY.md#server-runtime) and [rollback procedure](README.md#switching-runtimes).
+The [release workflow](../.github/workflows/production.yml) checks the packaged Linux runtime, native WebSockets and two read-only replicas using a restricted database login before publishing. No local Linux Docker daemon was available. That local check did not exercise the Linux image or the live deployment.
 
 ## Following a play
 

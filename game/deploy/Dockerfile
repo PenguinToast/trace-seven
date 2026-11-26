@@ -45,12 +45,15 @@ RUN npm run build
 RUN --mount=type=bind,from=bun,source=/usr/local/bin/bun,target=/usr/local/bin/bun \
     bun test --no-env-file --no-install --isolate tests/ai tests/engine tests/rulings
 
-FROM base AS release
-# Keep Node for the schema job and integration clients. Only the game
-# process uses Bun. It runs from a read-only tree with locked dependencies.
-COPY --link --from=bun /usr/local/bin/bun /usr/local/bin/bun
+FROM bun AS release
+WORKDIR /srv/netrunner/game
+# Start Bun directly. An obsolete Node command must not silently run Bun
+# with Node flags via the upstream image's entrypoint or fallback symlink.
+ENTRYPOINT []
+RUN rm /usr/local/bun-node-fallback-bin/node
 ENV NODE_ENV=production BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
 COPY --link --from=production-dependencies /srv/netrunner/game/node_modules ./node_modules/
+RUN ! command -v node && test ! -e node_modules/ws
 COPY --link --from=art /art/ ../library/art/
 COPY --link library/rules/offline.html ../library/rules/
 COPY --link game/public/ ./public/
@@ -68,7 +71,7 @@ COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
-USER node
+USER 1000:1000
 EXPOSE 4310
 CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
@@ -76,5 +79,8 @@ CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 FROM release AS integration
 COPY --link game/importSqlite.ts ./
 COPY --link game/tests/server/ ./tests/server/
+# Keep Node and npm ws private to the integration clients.
+COPY --link --from=base /usr/local/bin/node ./tests/server/node
+COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
 
 FROM release AS runtime

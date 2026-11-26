@@ -1,5 +1,5 @@
 import type { Client } from 'pg'
-import { WebSocket } from 'ws'
+import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
 import type { Brief } from '../protocol.ts'
@@ -146,7 +146,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     try {
       const result = await apply()
       // Logout or a claimed guest seat can invalidate a socket during a query.
-      check(!ws || ws.readyState === WebSocket.OPEN, 'Seat disconnected')
+      check(!ws || ws.readyState === ws.OPEN, 'Seat disconnected')
       await db.query('COMMIT')
       return result
     } catch (error) {

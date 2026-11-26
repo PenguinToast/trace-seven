@@ -30,10 +30,8 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
   beforeDrop.push(async () => {
     if (server?.proc.exitCode === null && !server.proc.killed) await stop()
   })
-  const boot = async (bun = env.TEST_BUN ?? process.env.TEST_BUN) => {
-    // Keep the client and its assertions on Node when trying a Bun server.
-    const flags = bun ? ['--no-env-file', '--no-install'] : ['--experimental-strip-types']
-    const proc = spawn(bun || process.execPath, [...flags, 'server.ts'], {
+  const boot = async () => {
+    const proc = spawn('bun', ['--no-env-file', '--no-install', 'server.ts'], {
       env: {
         ...process.env,
         PORT: '0',
@@ -109,9 +107,9 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     signed: (user: string, cookie: string) => connect('', user, cookie),
     db,
     url: origin,
-    restart: async (bun?: string) => {
+    restart: async () => {
       await stop()
-      server = await boot(bun)
+      server = await boot()
     },
   }
 }
