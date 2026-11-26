@@ -77,7 +77,7 @@ test('Nico stays facedown until the Corp can collect its first payout', () => {
   const step = pilot(m, { nico_campaign: 3 })
   assert.notEqual(step(false).kind, 'rez')
   const memory: Memory = {}
-  play(m['window']('start-window', true, true), (d) => {
+  play(m.window('start-window'), (d) => {
     const prev = m['current']
     m['current'] = d
     const v = m.project(d.side)

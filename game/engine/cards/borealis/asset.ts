@@ -106,6 +106,7 @@ export const assetCards: Record<string, Definition> = {
     }
   }),
   nightmare_archive: {
+    revealFromRD: true,
     access: function* (g, p) {
       if (
         yield* g.choose(

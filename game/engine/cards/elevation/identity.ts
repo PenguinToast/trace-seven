@@ -226,7 +226,11 @@ export const identityCards: Record<string, Definition> = {
       },
     },
   },
-  the_zwicky_group_invisible_hands: first('agendaOpCredit', function* (g, p) {
-    if (yield* g.yes(C, 'Draw 1 card?', p)) yield* g.draw(C, 1)
-  }),
+  the_zwicky_group_invisible_hands: first(
+    'agendaOpCredit',
+    function* (g, p) {
+      if (yield* g.yes(C, 'Draw 1 card?', p)) yield* g.draw(C, 1)
+    },
+    g => g.flags.agendaOpCredit === 1,
+  ),
 }

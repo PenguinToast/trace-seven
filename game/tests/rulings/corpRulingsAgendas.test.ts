@@ -39,7 +39,7 @@ test('NRDB 383 1107 · Architect preserves unchosen order and reacts to installa
   assert.ok(triggered && q.rezzed)
 })
 test('NRDB 387 · Yagi swaps an installed position, preserves the approach and offers an immediate jack out', () => {
-  for (const phase of ['approach-ice', 'encounter-ice']) {
+  for (const phase of ['approach-ice', 'encounter-ice'] as const) {
     const g = fixture(),
       y = scored(g, 'project_yagi_uda', 1),
       a = live(g, 'palisade', 'rd'),
@@ -536,7 +536,7 @@ test('NRDB 425 · Vacheron counts as a theft through Whistleblower and keeps cou
   const g = fixture(),
     v = add(g, 'project_vacheron'),
     r = run(g)
-  r.flags['whistle:' + v.id] = 1
+  r.freeStealTitles = new Set([v.id])
   exercise(g.access(v))
   assert.equal(g.flags.stolenPoints, 3)
   assert.equal(g.runner.points, 0)

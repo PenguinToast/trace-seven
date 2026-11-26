@@ -76,6 +76,7 @@ export const upgradeCards: Record<string, Definition> = {
     ),
   },
   flagship: {
+    persistent: { mod: ['oneOtherAccess'] },
     location: main,
     mod: {
       noSuccess: (g, p) => Number(attacks(g, p)),

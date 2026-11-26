@@ -1,10 +1,26 @@
 # Engine and card interaction audit
 
-November 25, 2026 · Current rules fingerprint `2-638031e38550b055`
+November 25, 2026 · Current rules fingerprint `2-94f99941cbe6f006`
 
 We reviewed all 613 canonical cards in the [bundled catalog](data/cards.json), including flip sides, against their definitions and shared engine behavior. The rules baseline is [Comprehensive Rules 26.03](../library/rules/comprehensive-rules-v26.03.txt) and the [NetrunnerDB rulings](../library/raw/netrunnerdb-rulings.json) in the November 16 snapshot. The build links 859 gameplay ruling records to passing named tests. The other five records concern etiquette, illustrations or flavor text. One test can cover several records. A reference does not establish that every variant in a ruling was tested.
 
-## Outcome verification
+## After the engine refactor
+
+All 985 tracked effects run in the deterministic suites. Bankhar’s replacement subroutine now has its own handler on the card. The original 247 omission checks still pass and the effect-to-test index is unchanged. Four new tests cover Hush removing and restoring Rime’s special rez permission, Hákarl reacting to a subtype gained from Pelangi, declining Bellona in Archives without triggering Audrey or Loup, and Wage Workers counting the same action even if its label changes.
+
+To compare versions, point `REFERENCE_GAME` at a trusted local copy of the old game directory. The sampler loads that engine and checks the initial position, every recorded input, the pending rule choices and all three views after every move. It stops a game at the first discrepancy and reports the seed. See [test results](CHECKS.md) for the comparison with `f235f93`.
+
+```sh
+export REFERENCE_GAME=/absolute/path/to/previous/game
+node --experimental-strip-types fuzz.ts 500 1
+WINDOWS=1 MANUAL=1 node --experimental-strip-types fuzz.ts 200 4001
+BOT=1 node --experimental-strip-types fuzz.ts 300 5251
+unset REFERENCE_GAME
+```
+
+## Outcome verification before the refactor
+
+These results use rules fingerprint `2-638031e38550b055`.
 
 The first audit left 247 effects that had run only in randomized games. We added 140 deterministic cases with assertions about choices, targets, costs, destinations and the resulting game state. The [effect-to-test index](bench/effect-outcomes.csv) gives the test file and case name for each effect. Files live in [tests/engine](tests/engine). Some effects run in several cases.
 

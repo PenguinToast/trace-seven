@@ -139,7 +139,7 @@ test('NRDB 677 678 688 725 · Run-dependent rez effects work away from approach,
     play(m.draw('runner', 3))
     run(m, cost)
     play(m.rez(p))
-    if (id === 'hakarl_1_0') assert.ok(!cost.rezzed && m.flags.noBioroid)
+    if (id === 'hakarl_1_0') assert.ok(!cost.rezzed && m.blockedIceSubtypes?.has('bioroid'))
     if (id === 'wave') assert.equal(found.zone, 'hand')
     if (id === 'anemone') assert.equal(m.runner.hand.length, 1)
     if (id === 'stavka') {

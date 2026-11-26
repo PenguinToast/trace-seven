@@ -1,11 +1,17 @@
-import { duringRun, type Game, type Piece } from '../../api.ts'
+import { duringRun, type Game, type Piece } from './api.ts'
 
 // Ordinals belong to the whole turn, even if the card asking for the first
 // occurrence was inactive, reinstalled, or still in the stack at the time.
 // Count each occurrence before testing it against the active abilities.
-export function noteRunnerEvent(g: Game, event: string, target?: Piece) {
+export function noteOccurrence(g: Game, event: string, target?: Piece) {
   const f = g.flags
   switch (event) {
+    case 'purge':
+      f.purges = (f.purges || 0) + 1
+      break
+    case 'agendaOpCredit':
+      f.agendaOpCredit = (f.agendaOpCredit || 0) + 1
+      break
     case 'install':
       if (target?.card.type === 'program' && g.subtype(target, 'virus'))
         f.installedVirus = (f.installedVirus || 0) + 1

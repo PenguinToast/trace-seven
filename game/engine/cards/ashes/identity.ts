@@ -48,7 +48,7 @@ export const identityCards: Record<string, Definition> = {
           p,
         )
       ) {
-        g.flags.mirror = 1
+        g.distinctAction = { fallbackCredits: 1 }
         g.corp.clicks++
       } else g.gain(C, 1)
     },

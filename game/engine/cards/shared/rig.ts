@@ -1,3 +1,4 @@
+import { central as isCentral } from '../../state.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { duringRun } from '../../api.ts'
 import { sabotage as doSabotage } from '../shared/events.ts'
@@ -8,7 +9,7 @@ export const own = (g: Game) => g.active === 'runner'
 
 export const at = (id: string) => (g: Game) => g.run?.server === id
 
-export const central = (g: Game) => ['rd', 'hq', 'archives'].includes(g.run?.server ?? '')
+export const central = (g: Game) => isCentral(g.run?.server)
 
 export const first = (g: Game) => g.flags.success === 1
 

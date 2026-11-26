@@ -26,3 +26,5 @@ for (const { sets, byType } of cycles) {
 }
 export { registry }
 export const supported = new Set(Object.keys(registry))
+// Most checkpoints never need to search either discard pile.
+export const discardEvents = new Set(Object.values(registry).flatMap((d) => d.discardTriggers ?? []))

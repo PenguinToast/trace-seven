@@ -1,4 +1,4 @@
-import { gainRunClick } from '../shared/runnerHistory.ts'
+import { gainRunClick } from '../../turnHistory.ts'
 import { choiceValue, type Definition, type Piece } from '../../api.ts'
 import {
   alternatives,

@@ -1,3 +1,4 @@
+export { central } from '../../state.ts'
 import { duringRun, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 
 export const gain = (n: number): Effect =>
@@ -10,8 +11,6 @@ export const gain = (n: number): Effect =>
 export const tag: Effect = function* (g) {
   yield* g.tag(1)
 }
-
-export const central = (server?: string) => ['hq', 'rd', 'archives'].includes(server ?? '')
 
 export const ice = (g: Game) => g.servers.flatMap((s) => s.ice)
 

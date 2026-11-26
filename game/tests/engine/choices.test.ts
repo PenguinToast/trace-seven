@@ -141,3 +141,22 @@ test('Vera selects the exact revealed copy even with a restored menu, without ex
   assert.equal(second.zone, 'discard')
   assert.equal(first.zone, 'hand')
 })
+
+test('Wage Workers counts the same mining action as its displayed balance changes', t => {
+  const g = fixture()
+  live(g, 'wage_workers')
+  const mine = live(g, 'regolith_mining_license')
+  const original = registry[mine.id]
+  registry[mine.id] = {
+    ...original,
+    abilities: (...args) => original.abilities!(...args).map(a => ({
+      ...a, label: a.label + ' · ' + mine.counters.credit + ' remaining',
+    })),
+  }
+  t.after(() => { registry[mine.id] = original })
+  start(g)
+  for (let i = 0; i < 3; i++) step(g, 'ability', mine)
+  assert.equal(mine.counters.credit, 6)
+  assert.equal(g.corp.clicks, 1)
+  assert.equal(g.flags.distinct, 1)
+})

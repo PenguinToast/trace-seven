@@ -71,6 +71,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   daniela_jorge_inacio: {
+    persistent: { mod: ['stealGrip'] },
     mod: {
       trashGrip: (_g, p, t) => (p === t ? 2 : 0),
       stealGrip: (_g, p, t) => (t && origin(t) === p.server ? 2 : 0),
@@ -103,6 +104,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   tucana: {
+    persistent: { on: ['steal', 'score'] },
     location: remote,
     when: { score: fromHere, steal: fromHere },
     on: { score: installRez, steal: installRez },

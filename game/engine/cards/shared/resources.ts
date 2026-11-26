@@ -1,3 +1,4 @@
+import { central } from '../../state.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { duringRun, registry } from '../../api.ts'
 
@@ -5,7 +6,7 @@ export const R = 'runner'
 
 export const C = 'corp'
 
-export const central = (server: string) => ['hq', 'rd', 'archives'].includes(server)
+export { central }
 
 export const remote = (server: string) => !central(server)
 

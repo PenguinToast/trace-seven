@@ -57,6 +57,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   byte: {
+    revealFromRD: true,
     access: paidTrap(4, function* (g, p) {
       yield* g.tag(1)
       yield* g.damage(3, 'net', p)

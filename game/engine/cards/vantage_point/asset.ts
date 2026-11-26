@@ -9,6 +9,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   esca: {
+    revealFromRD: true,
     access: function* (g, p) {
       g.gain(R, -1)
       if (g.runner.tags) yield* g.damage(1, 'net', p)

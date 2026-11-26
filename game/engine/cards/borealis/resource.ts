@@ -165,7 +165,13 @@ export const resourceCards: Record<string, Definition> = {
   },
   tsakhia_bankhar_gantulga: {
     when: { turnStart: own },
-    mod: { bankhar: (g, p, t) => +(!!t && !!g.flags[p.uid + t.server]) },
+    replacementSub: {
+      applies: (g, p, encounters) => encounters.some(
+        ice => ice.rezzed && ice.zone === 'installed' && !!g.flags[p.uid + ice.server],
+      ),
+      label: 'Bankhar replaces this subroutine with 1 net damage.',
+      effect: function* (g, ice) { yield* g.damage(1, 'net', ice) },
+    },
     on: {
       turnStart: function* (g, p) {
         const s =

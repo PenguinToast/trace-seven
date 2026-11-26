@@ -39,6 +39,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   increased_drop_rates: {
+    revealFromRD: true,
     access: function* (g, p) {
       if (yield* g.yes(R, 'Take 1 tag to keep the Corp from removing 1 bad publicity?', p))
         yield* g.tag(1, true)
@@ -89,6 +90,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   ganked: {
+    revealFromRD: true,
     access: function* (g, p) {
       const id =
         p.zone === 'installed'

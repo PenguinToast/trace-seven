@@ -1,3 +1,4 @@
+import { centralIds as central } from '../../state.ts'
 import type { Side } from '../../../types.ts'
 import type { Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { registry } from '../../api.ts'
@@ -6,7 +7,7 @@ export const C = 'corp'
 
 export const R = 'runner'
 
-export const central = ['hq', 'rd', 'archives']
+export { central }
 
 export const centralSite = (s: Site) => central.includes(s.id)
 

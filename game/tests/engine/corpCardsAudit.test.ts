@@ -155,10 +155,10 @@ test('Perfect Recall gains a counter on score and prevents Whistleblower stealin
   r.server = recall.server!
   use(g, recall, (d) => pick(d, named))
   exercise(g.emit('success'), (d) => pick(d, 'Yes', 'Bellona'))
-  assert.equal(r.flags['whistle:bellona'], 1)
+  assert.ok(r.freeStealTitles?.has('bellona'))
   exercise(g.access(copy), pass)
   assert.equal(copy.zone, 'installed')
-  assert.ok(!r.flags['whistle:bellona'])
+  assert.ok(!r.freeStealTitles?.has('bellona'))
 })
 
 test('Light the Fire! blanks even the on-rez and self-trash abilities of cards in the attacked root', () => {
@@ -220,4 +220,66 @@ test('Into the Depths counts the unrezzed ice passed after Yagi interrupts an en
   assert.equal(g.flags.encounters, 1)
   assert.equal(g.flags.success, 1)
   assert.equal(g.runner.credits, 4)
+})
+
+test('Hush removes Rime’s extra rez window but still lets the Corp rez it on approach', () => {
+  const g = fixture()
+  const ice = install(g, 'rime', 'rd')
+  g.active = 'runner'
+  g.apply('corp', 'windows')
+  const rezWindows = () => {
+    const windows: string[] = []
+    exercise(g.makeRun('rd'), d => {
+      if (d.options.some(o => o.kind === 'rez' && o.card === ice.uid)) windows.push(d.phase)
+      return pass(d)
+    })
+    return windows
+  }
+  assert.ok(rezWindows().includes('initiation'))
+  const hush = install(g, 'hush')
+  assert.equal(hush.host, ice)
+  assert.deepEqual(rezWindows(), ['approach-ice'])
+  exercise(g.trash(hush), pass)
+  assert.ok(rezWindows().includes('initiation'))
+})
+
+test('Leaving Bellona in Archives does not trigger Audrey or consume Loup’s first trash', () => {
+  const g = fixture()
+  identity(g, 'rene_loup_arcemont_party_animal')
+  const audrey = install(g, 'audrey_v2')
+  const bellona = add(g, 'bellona', 'discard')
+  const asset = install(g, 'spin_doctor', 'new')
+  g.active = 'runner'
+  const hand = g.runner.hand.length
+  exercise(g.breach('archives'), d => pick(d, 'Leave card'))
+  assert.equal(bellona.zone, 'discard')
+  assert.equal(g.runner.hand.length, hand)
+  assert.equal(audrey.counters.virus ?? 0, 0)
+  exercise(g.access(asset), d => pick(d, /^Trash ·/))
+  assert.equal(asset.zone, 'discard')
+  assert.equal(g.runner.hand.length, hand + 1)
+  assert.equal(audrey.counters.virus, 1)
+})
+
+test('Hákarl blocks F2P’s printed break only while Pelangi gives it the bioroid subtype', () => {
+  const g = fixture()
+  const ice = live(g, 'f2p', 'rd')
+  const hakarl = install(g, 'hakarl_1_0', 'rd')
+  const payment = live(g, 'spin_doctor')
+  const pelangi = install(g, 'pelangi')
+  g.active = 'runner'
+  run(g)
+  exercise(g.rez(hakarl, Infinity), d => pick(d, payment))
+  assert.ok(!payment.rezzed)
+  const offered: boolean[] = []
+  exercise(g.encounterIce(ice), d => {
+    if (d.prompt?.includes('Which subtype')) return pick(d, 'bioroid')
+    if (d.window === 'encounter-ice' && d.side === 'runner') {
+      offered.push(d.options.some(o => o.kind === 'runner-ability' && o.card === ice.uid))
+      if (offered.length === 1) return pick(d, pelangi)
+    }
+    return pass(d)
+  })
+  assert.deepEqual(offered, [true, false])
+  assert.ok(!g.subtype(ice, 'bioroid'))
 })

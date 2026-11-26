@@ -18,7 +18,11 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 
 ## Checking interactions
 
-For a “first time” condition, record each qualifying occurrence at its source even while the observing card is inactive. Use [turn history](shared/runnerHistory.ts) for common Runner conditions. Keep a voluntary “once per turn” use separate. Test installing or rezzing a card after an earlier occurrence.
+Keep rules that distinguish one card from another on its definition. For example, Rime supplies `rezAsNonIce`, Bankhar supplies `replacementSub`, and Ganked supplies `revealFromRD`. For a persistent upgrade, name only the `mod` or `on` keys that survive an access trash. List any events that work from the discard pile in `discardTriggers`. The registry indexes these events at startup.
+
+If a rule needs a new timing point, implement that point in the appropriate phase and let the card opt in. Read the effective definition so suppression works. Avoid checks for specific card IDs, English rules text or button labels in the shared rules. Use a typed field on the run for a restriction or permission that expires when that run ends.
+
+For a “first time” condition, record each qualifying occurrence at its source even while the observing card is inactive. Use [turn history](../turnHistory.ts) for shared occurrence counts. Keep a voluntary “once per turn” use separate. Test installing or rezzing a card after an earlier occurrence.
 
 Use `gainFrom` for credits granted by an agenda or operation. Place counters through the shared effects when other abilities can observe the placement. Pass the actor to `trashMany` and select all simultaneous targets before moving any of them. A canceled effect must leave its target unchanged.
 

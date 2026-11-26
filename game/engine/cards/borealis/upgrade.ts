@@ -35,6 +35,7 @@ const payout: Effect = function* (g) {
 
 export const upgradeCards: Record<string, Definition> = {
   mavirus: {
+    revealFromRD: true,
     smartStop: (ctx) => {
       if (!corpTiming.beforeIceOrAccess(ctx)) return false
       const g = ctx.game

@@ -34,6 +34,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   amaze_amusements: {
+    persistent: { on: ['runEnd'] },
     when: { runEnd: (g, p) => g.run?.server === p.server && !!g.run?.stolen },
     on: {
       runEnd: function* (g) {
