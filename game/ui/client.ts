@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext } from 'react'
 import { guestToken, User, local, uid } from './storage.ts'
-import type { Brief, Lobby, Snapshot } from '../protocol.ts'
+import type { Brief, Lobby, ReleaseInfo, Snapshot } from '../protocol.ts'
 
 let socket: WebSocket,
   ready = false
@@ -24,6 +24,7 @@ export function useConnection(changed: () => void) {
   const [error, report] = useState('')
   const [online, setOnline] = useState(false)
   const [version, setVersion] = useState(0)
+  const [release, setRelease] = useState<ReleaseInfo>()
   const [lobby, setLobby] = useState<Lobby>({ games: [], rooms: [] })
   const [snaps, set] = useState<Record<string, Snapshot>>({})
   function update(snapshot: Snapshot) {
@@ -79,6 +80,7 @@ export function useConnection(changed: () => void) {
         }
         if (msg.profileVersion !== undefined) setVersion(msg.profileVersion)
         if (msg.hello) {
+          setRelease(msg.release)
           delay = 1200
           setOnline((ready = true))
           for (const job of pending.values()) socket.send(job.raw)
@@ -114,6 +116,7 @@ export function useConnection(changed: () => void) {
     user,
     version,
     online,
+    release,
     lobby,
     snaps,
     error,

@@ -64,7 +64,6 @@ const manifest = {
   exceptions,
   missing,
 }
-await writeFile('public/manifest.json', JSON.stringify(manifest, null, 2))
 console.log(
   version,
   supported.size + ' cards',
@@ -105,4 +104,8 @@ for (const extension of ['js', 'css']) {
   const hash = createHash('sha256').update(bundle).digest('hex')
   html = html.replace(`{{${extension}Hash}}`, hash)
 }
-await writeFile('public/index.html', html)
+// Compare the loaded shell and both bundles independently of the server's
+// release number. Backend-only changes don't require a browser refresh.
+manifest.browser = createHash('sha256').update(html).digest('hex')
+await writeFile('public/manifest.json', JSON.stringify(manifest, null, 2))
+await writeFile('public/index.html', html.replace('{{browserHash}}', manifest.browser))

@@ -1,3 +1,4 @@
+import { recordRelease } from '../../server/releases.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import pg from 'pg'
@@ -21,7 +22,7 @@ test('legacy data is stamped once and unchanged releases preflight while the wri
     assert.equal((await db.query("SELECT to_regclass('netrunner_migrations') AS ledger")).rows[0].ledger, null)
     await db.query(`SELECT pg_advisory_unlock(${lock})`)
     await Promise.all([initializeDatabase(next, role), initializeDatabase(db, role)])
-    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '2')
+    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '3')
     assert.equal((await db.query("SELECT data FROM rooms WHERE id='live'")).rows[0].data, 'saved room')
 
     await db.query(`SELECT pg_advisory_lock(${lock})`)
@@ -78,12 +79,38 @@ test('rollback accepts a newer compatible schema, and rejects incompatible or ed
   const { db } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
-  await db.query("INSERT INTO netrunner_migrations VALUES (3, 1, 'next-release')")
+  await db.query("INSERT INTO netrunner_migrations VALUES (4, 1, 'next-release')")
   await initializeDatabase(db, role)
   await verifyRuntimeSchema(db)
-  await db.query('UPDATE netrunner_migrations SET minimum_runtime=3 WHERE version=3')
+  await db.query('UPDATE netrunner_migrations SET minimum_runtime=4 WHERE version=4')
   await assert.rejects(initializeDatabase(db, role), /newer game release/)
   await assert.rejects(verifyRuntimeSchema(db), /newer game release/)
   await db.query("UPDATE netrunner_migrations SET checksum='different' WHERE version=1")
   await assert.rejects(initializeDatabase(db, role), /differs from this release/)
+})
+
+test('only serving builds enter the changelog and pod restarts preserve their first live time', async t => {
+  const { db, url } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  assert.equal((await db.query('SELECT * FROM game_releases')).rowCount, 0)
+
+  const replica = new pg.Client({ connectionString: url })
+  await replica.connect()
+  try {
+    const first = { number: 10, commit: 'a'.repeat(40), notes: { title: 'Controls', changes: ['New controls'] } }
+    const [a, b] = await Promise.all([recordRelease(db, first), recordRelease(replica, first)])
+    assert.deepEqual(a, b)
+    assert.ok(Number.isSafeInteger(a[0].firstLive))
+    assert.deepEqual(await recordRelease(db, { ...first, notes: { title: 'Other notes', changes: [] } }), a)
+    await assert.rejects(recordRelease(db, { ...first, commit: 'c'.repeat(40) }), /different commit/)
+    const next = { ...first, number: 12, commit: 'b'.repeat(40) }
+    const newer = await recordRelease(replica, next)
+    assert.deepEqual(newer.map(r => r.number), [12, 10])
+    assert.deepEqual(newer[1], a[0])
+    // A restarting old pod cannot advertise the newer build as its own.
+    assert.deepEqual(await recordRelease(db, first), a)
+  } finally {
+    await replica.end()
+  }
 })

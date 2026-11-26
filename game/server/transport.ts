@@ -41,6 +41,7 @@ export function send(ws: WebSocket, value: unknown) {
 }
 
 type Handlers = {
+  onBound: () => Promise<void>
   findBundle?: FindBundle
   http: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   enqueue: (fn: () => Promise<void>) => void
@@ -56,7 +57,7 @@ export async function listen(port: number, handlers: Handlers) {
   const messages = budget(publicOrigin ? 150 : 600, publicOrigin ? 30 : 200)
   const addresses = new Map<string, number>()
   const accountRequests = new Set<Promise<void>>()
-  let stopping = false
+  let accepting = false
   let streams = 0
   const server = createServer(
     {
@@ -67,7 +68,7 @@ export async function listen(port: number, handlers: Handlers) {
     },
     (req, res) => {
       securityHeaders(res, !!publicOrigin)
-      if (stopping) {
+      if (!accepting) {
         res.writeHead(503, { Connection: 'close', 'Retry-After': '1' }).end()
         return
       }
@@ -113,7 +114,7 @@ export async function listen(port: number, handlers: Handlers) {
     maxBufferedChunks: 1024,
   })
   server.on('upgrade', (req, socket, head) => {
-    if (stopping) {
+    if (!accepting) {
       socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
       return
     }
@@ -164,7 +165,7 @@ export async function listen(port: number, handlers: Handlers) {
       handlers.close(ws)
     })
     ws.on('message', (raw, binary) => {
-      if (stopping || ws.readyState !== WebSocket.OPEN) return
+      if (!accepting || ws.readyState !== WebSocket.OPEN) return
       if (binary || pending >= 12 || queued >= 128 || !messages(address)) {
         ws.close(1008, 'Invalid or excessive requests')
         return
@@ -189,9 +190,12 @@ export async function listen(port: number, handlers: Handlers) {
     }
     server.listen(port, host, ready)
   })
+  // Publish only after binding. Keep readiness and game traffic gated together.
+  await handlers.onBound()
+  accepting = true
   console.log('Netrunner • http://' + (host === '::1' ? '[::1]' : host) + ':' + (server.address() as { port: number }).port)
   return async (gameQueue: Promise<void>) => {
-    stopping = true
+    accepting = false
     const closed = new Promise<void>(resolve => server.close(() => resolve()))
     await Promise.all([gameQueue, ...accountRequests])
     // Send replies for accepted moves before asking players to reconnect.

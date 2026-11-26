@@ -49,7 +49,9 @@ jobs:
           context: .
           file: game/deploy/Dockerfile
           target: integration
-          build-args: GAME_RELEASE_NUMBER=${{ github.run_number }}
+          build-args: |
+            GAME_RELEASE_NUMBER=${{ github.run_number }}
+            GAME_COMMIT_SHA=${{ github.sha }}
           load: true
           tags: netrunner-integration:ci
           cache-from: type=gha,scope=netrunner-linux-amd64
@@ -120,7 +122,9 @@ jobs:
           context: .
           file: game/deploy/Dockerfile
           target: runtime
-          build-args: GAME_RELEASE_NUMBER=${{ github.run_number }}
+          build-args: |
+            GAME_RELEASE_NUMBER=${{ github.run_number }}
+            GAME_COMMIT_SHA=${{ github.sha }}
           push: true
           tags: |
             ${{ env.IMAGE }}:sha-${{ github.sha }}

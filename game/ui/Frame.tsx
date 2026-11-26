@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { View } from '../types.ts'
 import type { Chapter } from '../story/index.ts'
+import { BuildBadge } from './ReleaseNotes.tsx'
 import { AccountButton } from './account.tsx'
 import type { SessionControl, useProfile } from './profile.ts'
 import type { useVoiceSettings } from './audio.ts'
@@ -46,7 +47,9 @@ export function Frame({
           <Mark />
           NETRUNNER
         </button>
-        <small className="context">{title}</small>
+        {page === 'home' && conn.release
+          ? <BuildBadge info={conn.release} online={conn.online} />
+          : <small className="context">{title}</small>}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
         <small className={'signal ' + (!conn.online || opponentOffline ? 'off' : '')}>

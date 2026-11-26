@@ -2,11 +2,12 @@ import type { IncomingMessage } from 'node:http'
 import { createHash } from 'node:crypto'
 import { WebSocket } from 'ws'
 import pg from 'pg'
+import { servingRelease } from './server/releases.ts'
 import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
-import { rival, levels } from './protocol.ts'
+import { rival, levels, type ReleaseInfo } from './protocol.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
 import { openReplica, openStorage } from './server/storage.ts'
@@ -162,7 +163,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         return
       }
       owners.set(ws, player.owner)
-      send(ws, { hello: version })
+      send(ws, { hello: version, release })
       await roomsChanged(ws)
       return
     }
@@ -239,7 +240,9 @@ const presenceCheck = setInterval(() => {
 const assetPool = multiActive ? new pg.Pool({ connectionString: process.env.DATABASE_URL,
   max: 2, connectionTimeoutMillis: 3000 }) : undefined
 assetPool?.on('error', () => console.error('PostgreSQL browser asset connection lost.'))
+let release: ReleaseInfo
 const stopListening = await listen(port, {
+  async onBound() { release = await servingRelease(multiActive ? db : undefined) },
   findBundle: assetPool && archivedBundles(assetPool),
   http: auth.http, enqueue, message,
   authenticated: ws => owners.has(ws),
