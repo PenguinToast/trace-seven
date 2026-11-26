@@ -2,7 +2,7 @@ import type { MovePlan } from '../types.ts'
 
 // Server-private. A step includes every automatic timing decision between
 // one player input and the next prompt. Never include this in a seat's view.
-type Point = [site: string, taken: boolean]
+type Point = [site: string, taken: boolean] | [site: 'order', identity: string]
 export type ReplayInput = (
   | (MovePlan & { choice: string; trashIce?: string[] }) // trashIce is read-only legacy input
   | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never; discards?: never }
@@ -29,6 +29,23 @@ export class TimingRoute {
     const point = this.points[this.cursor++]
     if (point?.[0] !== site || typeof point[1] !== 'boolean') throw Error('Incompatible timing history')
     return point[1]
+  }
+
+  // A manual order ends the step at a normal menu, including in recordings
+  // made before Smart ordering. Only an automatic pick needs a route entry.
+  order(current: () => number | undefined, identities: () => string[]) {
+    if (!this.restoring) {
+      const index = current()
+      if (index !== undefined) this.points.push(['order', identities()[index]])
+      return index
+    }
+    const point = this.points[this.cursor]
+    if (!point) return
+    if (point[0] !== 'order' || typeof point[1] !== 'string') throw Error('Incompatible trigger order')
+    const index = identities().indexOf(point[1])
+    if (index < 0) throw Error('Missing ordered ability')
+    this.cursor++
+    return index
   }
 
   finish() {

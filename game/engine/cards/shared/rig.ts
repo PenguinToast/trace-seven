@@ -1,6 +1,6 @@
 import { central as isCentral } from '../../state.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { duringRun } from '../../api.ts'
+import { duringRun, orderAs } from '../../api.ts'
 import { sabotage as doSabotage } from '../shared/events.ts'
 
 export const is = (p: Piece | undefined, t: string) => p?.card.type === t || !!p?.card.subtypes.includes(t)
@@ -18,22 +18,22 @@ export const firstHQ = (g: Game) => at('hq')(g) && g.flags['success:hq'] === 1
 export const mu = () => 1
 
 export const earn = (n: number): Effect =>
-  function* (g) {
+  orderAs('fixed', function* (g) {
     g.gain('runner', n)
-  }
+  })
 
 export const place = (n: number, type = 'power'): Effect =>
-  function* (g, p) {
+  orderAs('fixed', function* (g, p) {
     p.counters[type] = (p.counters[type] ?? 0) + n
-  }
+  })
 
-export const increment: Effect = function* (g, p) {
+export const increment: Effect = orderAs('fixed', function* (g, p) {
   p.counters.power = (p.counters.power || 0) + 1
-}
+})
 
-export const oneCard: Effect = function* (g) {
+export const oneCard: Effect = orderAs('runnerDraw', function* (g) {
   yield* g.draw('runner', 1)
-}
+})
 
 export const remove = (g: Game, p: Piece) => {
   g.move(p, 'other')

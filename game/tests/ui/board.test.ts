@@ -104,9 +104,9 @@ test('Choosing an agenda keeps both the install destination and the expend abili
   assert.deepEqual(guided.primary, [alternate])
 })
 
-test('Both Nico Campaigns remain explicit choices when ordering start-of-turn abilities', () => {
+test('Both Nico Campaigns remain explicit choices when one will trash itself and draw', () => {
   const g = fixture()
-  live(g, 'nico_campaign')
+  live(g, 'nico_campaign').counters.credit = 3
   live(g, 'nico_campaign')
   step(g, 'keep')
   step(g, 'keep')

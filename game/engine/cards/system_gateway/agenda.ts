@@ -1,25 +1,26 @@
-import type { Definition, Effect } from '../../api.ts'
+import { orderAs, type Definition, type Effect, type Game } from '../../api.ts'
 import { gain, ice, tag, toDeck, trashRunner } from '../shared/gateway.ts'
 
 const both = (f: Effect): Definition => ({ score: f, steal: f })
 
-const rezzing: Effect = function* (g, p) {
+const unrezzed = (g: Game) => ice(g).filter(c => !c.rezzed)
+const rezzing = orderAs(g => unrezzed(g).length ? undefined : 'noTargets', function* (g, p) {
   const t = yield* g.pick(
     'corp',
     'Rez a piece of ice for free?',
-    ice(g).filter((c) => !c.rezzed),
+    unrezzed(g),
     true,
     p,
   )
   if (t) yield* g.rez(t, Infinity)
-}
+})
 
 export const agendaCards: Record<string, Definition> = {
   luminal_transubstantiation: {
-    score: function* (g) {
+    score: orderAs('fixed', function* (g) {
       g.corp.clicks += 3
       g.flags.noScore = 1
-    },
+    }),
   },
   longevity_serum: {
     score: function* (g, p) {

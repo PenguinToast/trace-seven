@@ -1,7 +1,7 @@
 import { centralIds as central } from '../../state.ts'
 import type { Side } from '../../../types.ts'
 import type { Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
-import { registry } from '../../api.ts'
+import { orderAs, registry } from '../../api.ts'
 
 export const C = 'corp'
 
@@ -328,13 +328,18 @@ export function mark(g: Game) {
   return s.id
 }
 
+export const identifyMark = orderAs(
+  g => central.some(id => g.flags['mark:' + id]) ? 'inert' : 'mark',
+  function* (g) { mark(g) },
+)
+
 export const placePower: Effect = function* (g, p) {
   counter(p, 1, 'power')
   if (registry[p.id].on?.powerAdded) yield* g.emit('powerAdded', p)
 }
 
 const chargeCard = (optional: boolean): Effect =>
-  function* (g, p) {
+  orderAs((g) => g.rig.some(c => c.counters.power > 0) ? undefined : 'dormant', function* (g, p) {
     const q = yield* g.pick(
       R,
       'Charge an installed card',
@@ -343,7 +348,7 @@ const chargeCard = (optional: boolean): Effect =>
       p,
     )
     if (q) yield* placePower(g, q)
-  }
+  })
 
 export const charge = chargeCard(true)
 export const chargeOne = chargeCard(false)

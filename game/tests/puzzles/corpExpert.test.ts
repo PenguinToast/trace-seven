@@ -30,7 +30,7 @@ test('Closing Bell scores both agendas at zero clicks, then wins with Myōshu th
     move(g, 'select', ice)
     move(g, 'select', 'realloc')
     move(g, 'score', 'luminal_transubstantiation')
-    move(g, 'choice', 'luminal_transubstantiation')
+    assert.equal(g.corp.clicks, 3)
     move(g, 'select', 'myoshu')
     assert.equal(g.corp.points, 5)
     move(g, 'play', 'realloc')
@@ -51,9 +51,8 @@ test('Closing Bell scores both agendas at zero clicks, then wins with Myōshu th
 test('Scoring Luminal first locks out even a fully advanced Send a Message', () => {
   const g = closingBell()
   move(g, 'score', 'luminal_transubstantiation')
-  move(g, 'choice', 'luminal_transubstantiation')
-  move(g, 'select', 'myoshu')
   assert.equal(g.corp.clicks, 3)
+  move(g, 'select', 'myoshu')
   assert.ok(!g.project('corp').actions.some((a) => a.kind === 'score'))
 })
 

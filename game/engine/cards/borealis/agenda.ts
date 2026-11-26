@@ -1,9 +1,13 @@
-import type { Definition } from '../../api.ts'
+import { orderAs, type Definition, type Game } from '../../api.ts'
 import { derez } from '../shared/extras.ts'
+
+const needsRez = (g: Game) => g.installed('corp').some(t => t.rezzed) ? undefined : 'noTargets'
+// The opponent can count facedown cards, but cannot see which ones are eligible.
+const needsFacedownArchives = (g: Game) => g.corp.discard.some(t => !t.faceup) ? undefined : 'noTargets'
 
 export const agendaCards: Record<string, Definition> = {
   elivagar_bifurcation: {
-    score: function* (g, p) {
+    score: orderAs(needsRez, function* (g, p) {
       const t = yield* g.pick(
         'corp',
         'Derez a card',
@@ -12,7 +16,7 @@ export const agendaCards: Record<string, Definition> = {
         p,
       )
       if (t) yield* derez(g, t)
-    },
+    }),
   },
   midnight_3_arcology: {
     score: function* (g) {
@@ -22,7 +26,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   blood_in_the_water: { requirement: (g) => g.runner.hand.length },
   regenesis: {
-    score: function* (g, p) {
+    score: orderAs(g => g.flags.addedArchives ? 'inert' : needsFacedownArchives(g), function* (g, p) {
       if (g.flags.addedArchives) return
       const t = yield* g.pick(
         'corp',
@@ -32,7 +36,7 @@ export const agendaCards: Record<string, Definition> = {
         p,
       )
       if (t) g.move(t, 'scored')
-    },
+    }),
   },
   artificial_cryptocrash: {
     score: function* (g) {
@@ -58,7 +62,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   ontological_dependence: { requirement: (g) => -g.runner.core },
   hybrid_release: {
-    score: function* (g, p) {
+    score: orderAs(needsFacedownArchives, function* (g, p) {
       const t = yield* g.pick(
         'corp',
         'Install from Archives',
@@ -68,7 +72,7 @@ export const agendaCards: Record<string, Definition> = {
         { installDiscount: 0 },
       )
       if (t) yield* g.install(t)
-    },
+    }),
   },
   freedom_of_information: { requirement: (g) => -g.runner.tags },
   post_truth_dividend: {
@@ -78,7 +82,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   regulatory_capture: { requirement: (g) => -Math.min(g.corp.badPub, 4) },
   kimberlite_field: {
-    score: function* (g, p) {
+    score: orderAs(needsRez, function* (g, p) {
       const q = yield* g.pick(
         'corp',
         'Trash a rezzed card',
@@ -96,6 +100,6 @@ export const agendaCards: Record<string, Definition> = {
         p,
       )
       if (t) yield* g.trash(t)
-    },
+    }),
   },
 }

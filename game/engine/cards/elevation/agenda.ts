@@ -1,11 +1,11 @@
-import type { Definition, Effect } from '../../api.ts'
+import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
 import { all, both, count, gain, iceAt, paid } from '../shared/extras.ts'
 
 const dividends = (n: number, fn: Effect): Definition => ({
-  score: function* (g, p) {
+  score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
     p.counters.agenda = p.marks.excess * n
-  },
+  }),
   when: { turnEnd: (g, p) => g.active === 'corp' && p.counters.agenda > 0 },
   on: {
     turnEnd: function* (g, p) {

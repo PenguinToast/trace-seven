@@ -1,4 +1,4 @@
-import type { Definition, Game, Piece } from '../../api.ts'
+import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -23,7 +23,7 @@ export const upgradeCards: Record<string, Definition> = {
   cold_site_server: {
     runCost: runTax,
     runClicks: runTax,
-    ...onStart(loaded(0, 'power')),
+    ...onStart(orderAs('fixed', loaded(0, 'power'))),
     abilities: ability('Spend 1 click to add a power counter', earned, 1),
   },
   letheia_nisei: {
@@ -60,9 +60,9 @@ export const upgradeCards: Record<string, Definition> = {
     },
     when: { success: (g, p) => central(g.run!.server) && power(p) > 0 },
     on: {
-      success: function* (g, p) {
+      success: orderAs('fixed', function* (g, p) {
         increase(p, 'power', -1)
-      },
+      }),
     },
   },
   tranquility_home_grid: {
@@ -126,10 +126,10 @@ export const upgradeCards: Record<string, Definition> = {
   cayambe_grid: {
     when: { turnStart: own, approachServer: attacks },
     on: {
-      turnStart: function* (g, p) {
+      turnStart: orderAs((g, p) => server(g, p)?.ice.length ? undefined : 'noTargets', function* (g, p) {
         const q = yield* g.pick(C, 'Advance protecting ice', server(g, p)?.ice || [])
         if (q) increase(q, 'advancement')
-      },
+      }),
       approachServer: function* (g, p) {
         const n = 2 * (server(g, p)?.ice.filter((q) => q.counters.advancement > 0).length || 0)
         if (g.money(R) >= n && (yield* g.yes(R, 'Pay ' + n + ' credits to continue?', p))) yield* g.fund(R, n)

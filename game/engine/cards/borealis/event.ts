@@ -1,5 +1,5 @@
 import type { Definition, Effect, Piece } from '../../api.ts'
-import { duringRun } from '../../api.ts'
+import { duringRun, orderAs } from '../../api.ts'
 import {
   C,
   R,
@@ -114,30 +114,30 @@ export const eventCards: Record<string, Definition> = {
       yield* g.makeRun('rd', p)
     },
     on: {
-      success: function* (g) {
+      success: orderAs(g => g.run?.server === 'rd' ? 'fixed' : 'noTargets', function* (g) {
         if (g.run?.server === 'rd') g.run.extra += 3
-      },
+      }),
     },
   },
   katorga_breakout: {
     play: freeRun,
     on: {
-      success: function* (g) {
+      success: orderAs(g => g.runner.discard.length ? undefined : 'noTargets', function* (g) {
         const q = yield* g.pick(R, 'Return a card to the grip', g.runner.discard)
         if (q) g.move(q, 'hand')
-      },
+      }),
     },
   },
   raindrops_cut_stone: {
     play: freeRun,
     on: {
-      fire: function* (g, p) {
+      fire: orderAs('fixed', function* (g, p) {
         counter(p, 1, 'power')
-      },
-      runEnd: function* (g, p) {
+      }),
+      runEnd: orderAs((_g, p) => p.counters.power ? undefined : 'fixed', function* (g, p) {
         if (p.counters.power) yield* g.draw(R, p.counters.power)
         g.gain(R, 3)
-      },
+      }),
     },
   },
   concerto: {

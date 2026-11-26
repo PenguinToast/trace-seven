@@ -15,18 +15,18 @@ import {
   type,
   unblank,
 } from '../shared/characters.ts'
-import { duringRun } from '../../api.ts'
+import { duringRun, orderAs } from '../../api.ts'
 import { grantSub, strengthen } from '../shared/ice.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const nuvem: Effect = function* (g, p) {
+const nuvem: Effect = orderAs(g => g.corp.deck.length ? undefined : 'noTargets', function* (g, p) {
   const q = g.corp.deck[0]
   if (q && (yield* g.yes(C, 'Trash ' + q.card.title + ' from R&D?', q))) yield* g.trash(q)
-}
+})
 
-const epiphany: Effect = function* (_g, p) {
+const epiphany: Effect = orderAs('fixed', function* (_g, p) {
   increase(p)
-}
+})
 
 export const identityCards: Record<string, Definition> = {
   mercury_chrome_libertador: trigger(
@@ -170,10 +170,10 @@ export const identityCards: Record<string, Definition> = {
     on: {
       action: nuvem,
       play: nuvem,
-      trash: function* (g, p) {
+      trash: orderAs('fixed', function* (g, p) {
         stamp(g, p)
         g.gain(C, 2)
-      },
+      }),
     },
   },
 }

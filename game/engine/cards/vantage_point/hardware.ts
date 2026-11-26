@@ -1,3 +1,4 @@
+import { orderAs } from '../../api.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { earn, is, mu, runCredit } from '../shared/rig.ts'
 
@@ -15,9 +16,9 @@ export const hardwareCards: Record<string, Definition> = {
   },
   borrowed_goods: {
     mod: { mu },
-    install: function* (g) {
+    install: orderAs(g => g.runner.tags ? 'noTargets' : undefined, function* (g) {
       if (!g.runner.tags) yield* g.tag(1)
-    },
+    }),
   },
   rotary: {
     mod: { mu },
@@ -49,7 +50,7 @@ export const hardwareCards: Record<string, Definition> = {
     mod: { mu },
     creditFor: runCredit,
     on: {
-      runStart: function* (g, p) {
+      runStart: orderAs(g => g.runner.hand.length ? undefined : 'noTargets', function* (g, p) {
         const t = yield* g.pick(
           'runner',
           'Trash a hardware from your grip for 2 hosted credits',
@@ -61,17 +62,17 @@ export const hardwareCards: Record<string, Definition> = {
           yield* g.trash(t)
           g.store(p, 2)
         }
-      },
+      }),
     },
   },
   touchstone: {
     creditFor: runCredit,
     when: { played: firstEvent },
     on: {
-      played: function* (g, p) {
+      played: orderAs('fixed', function* (g, p) {
         p.marks.used = g.serial
         yield* credit(g, p)
-      },
+      }),
     },
   },
 }

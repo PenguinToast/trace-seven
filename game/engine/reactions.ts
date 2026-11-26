@@ -1,6 +1,6 @@
 import { discardEvents } from '../registry.ts'
 import type { Side } from '../types.ts'
-import { choiceValue, duringRun, type Effect, type Flow, type Piece } from './api.ts'
+import { choiceValue, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
 import { noteOccurrence } from './turnHistory.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import type { Match } from './match.ts'
@@ -57,6 +57,17 @@ function eventSources(g: Match, common: Piece[], event: string, retained?: Piece
         if (def(p).discardTriggers?.includes(event)) sources.push(p)
   if (retained) sources.push(...retained)
   return sources
+}
+
+// A conservative query for events emitted by a nested effect. Even a
+// currently false "when" may match later. Don't inspect private discards.
+export function observes(g: Match, event: string, delayed: Piece[]) {
+  if (discardEvents.has(event)) return true
+  const sources = eventSources(g, g.activeCards(), event)
+  sources.push(...delayed)
+  if (g.run?.flags.useSource && g.run.source) sources.push(g.run.source)
+  if (event === 'runEnd' && g.run?.deferred) sources.push(...g.run.deferred)
+  return sources.some(p => !!def(p).on?.[event])
 }
 
 function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pending[] {
@@ -124,7 +135,32 @@ function windowClosed(g: Match, event: string) {
     (event === 'encounter' || event === 'approachIce' || event === 'approachServer' || event === 'runStart')
 }
 
-function* chooseReaction(g: Match, side: Side, list: Pending[], grouped: boolean): Flow<number> {
+// Decide one resolution at a time, after source validation. A missing target
+// may appear after another reaction, so only invariant no-ops can be taken
+// out of a group containing an unknown or interactive effect.
+function smartOrder(g: Match, list: Pending[]) {
+  const hints = list.map(({ effect, card, target, rule }) => {
+    // An ice's own encounter instruction also opens an interrupt window.
+    if (rule === 'encounter') return undefined
+    return typeof effect.order === 'function' ? effect.order(g, card, target) : effect.order
+  })
+  const inert = hints.indexOf('inert')
+  if (inert >= 0) return inert
+  if (hints.every(h => h === 'noTargets' || h === 'dormant')) return 0
+  if (hints.every(h => h === 'fixed' || h === 'noTargets')) return 0
+  if (hints.every(h => h === 'mark' || h === 'fixed')) return 0
+  if (hints.every(h => h === 'runnerDraw' || h === 'fixed') &&
+      !g.observes('beforeDraw') && !g.observes('draw')) return 0
+  // Put mandatory changes before a choice that can't interfere with them.
+  // Archives recovery is also safe alongside the public no-target checks.
+  const choice = hints.findIndex(h => h === 'recover' || h === 'soloChoice')
+  if (choice < 0) return
+  const independent = hints.every((h, i) =>
+    i === choice || h === 'fixed' || (h === 'noTargets' && hints[choice] === 'recover'))
+  if (independent) return hints.findIndex((_, i) => i !== choice)
+}
+
+function reactionMenu(g: Match, side: Side, list: Pending[], grouped: boolean): Decision {
   const options = list.map((reaction) => {
     const { card, target, rule } = reaction
     let label = title(card)
@@ -134,7 +170,7 @@ function* chooseReaction(g: Match, side: Side, list: Pending[], grouped: boolean
       label += ' · ' + title(target)
     return { ...action('choice', label, card), [choiceValue]: JSON.stringify([rule, target?.uid]) }
   })
-  return yield { side, phase: 'choice', prompt: 'Resolve which ability first?', options }
+  return { side, phase: 'choice', prompt: 'Resolve which ability first?', options }
 }
 
 export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Flow {
@@ -166,7 +202,11 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
         list = list.filter((e) => sourceValid(e, active))
         if (!list.length) break
       }
-      const index = list.length === 1 ? 0 : yield* chooseReaction(g, side, list, !!batch)
+      let index = 0
+      if (list.length > 1) {
+        const menu = () => reactionMenu(g, side, list, !!batch)
+        index = g.reactionOrder(side, () => smartOrder(g, list), menu) ?? (yield menu())
+      }
       const { card, target, effect } = list.splice(index, 1)[0]
       changed = true
       if (event === 'encounter' && effect === window.extra && g.run) {

@@ -1,3 +1,4 @@
+import { orderAs } from '../../api.ts'
 import type { Definition, Site } from '../../api.ts'
 import {
   C,
@@ -34,9 +35,9 @@ export const eventCards: Record<string, Definition> = {
       remove(g, p)
     },
     on: {
-      success: function* (g) {
+      success: orderAs(g => g.run?.flags.resolved ? undefined : 'inert', function* (g) {
         if (g.run?.flags.resolved) yield* g.badPublicity(1)
-      },
+      }),
     },
   },
   kompromat: {
@@ -46,7 +47,7 @@ export const eventCards: Record<string, Definition> = {
       remove(g, p)
     },
     on: {
-      runEnd: function* (g, p) {
+      runEnd: orderAs(g => g.run?.successful ? undefined : 'inert', function* (g, p) {
         if (!g.run?.successful) return
         const q = yield* g.pick(
           C,
@@ -59,7 +60,7 @@ export const eventCards: Record<string, Definition> = {
           q.rezzed = false
           yield* g.emit('derez', q)
         } else yield* g.badPublicity(1)
-      },
+      }),
     },
   },
   sell_out: additionalCost('resource', 4, 2),
@@ -67,9 +68,9 @@ export const eventCards: Record<string, Definition> = {
     cost: (g) => -g.servers[0].ice.length,
     play: runAt('hq'),
     on: {
-      success: function* (g) {
+      success: orderAs(g => g.run?.server === 'hq' ? 'fixed' : 'noTargets', function* (g) {
         if (g.run?.server === 'hq') g.run.extra += 2
-      },
+      }),
     },
   },
   aircheck: {

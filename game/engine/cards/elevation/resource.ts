@@ -1,3 +1,4 @@
+import { orderAs } from '../../api.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { sabotage } from '../shared/events.ts'
 import {
@@ -15,14 +16,14 @@ import {
   trash,
 } from '../shared/resources.ts'
 
-const loadSide: Effect = function* (g, p) {
+const loadSide: Effect = orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined, function* (g, p) {
   g.store(p, 1)
   if (credit(p) >= 6) {
     g.gain(R, credit(p))
     yield* g.trash(p)
     yield* g.draw(R, 1)
   }
-}
+})
 
 export const resourceCards: Record<string, Definition> = {
   cacophony: {
@@ -61,11 +62,11 @@ export const resourceCards: Record<string, Definition> = {
     empty: trash,
     creditFor: (g, p, k, t) =>
       k === 'install' && t?.card.type === 'resource' && (g.subtype(t, 'job') || g.subtype(t, 'connection')),
-    ...onStart(function* (g, p) {
+    ...onStart(orderAs((_g, p) => credit(p) > 1 ? 'fixed' : undefined, function* (g, p) {
       g.store(p, -1)
       g.gain(R, 1)
       if (!credit(p)) yield* g.trash(p)
-    }),
+    })),
   },
   knickknack_obrian: {
     when: { runStart: (g) => g.flags.runs === 1 },

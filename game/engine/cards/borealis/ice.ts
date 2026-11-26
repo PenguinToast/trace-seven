@@ -1,4 +1,4 @@
-import type { Definition, Game } from '../../api.ts'
+import { orderAs, type Definition, type Game } from '../../api.ts'
 import {
   adv,
   advanceable,
@@ -32,9 +32,9 @@ export const iceCards: Record<string, Definition> = {
     printedSubs: [],
 
     on: {
-      rez: function* (g, p, t) {
+      rez: orderAs((_g, _p, t) => is(t, 'harmonic') ? 'fixed' : 'inert', function* (g, p, t) {
         if (is(t, 'harmonic')) counter(p, 'power', 1)
-      },
+      }),
     },
     subs: (g, p) => eSubs(p.counters.power ?? 0),
   },
@@ -118,16 +118,13 @@ export const iceCards: Record<string, Definition> = {
   envelopment: {
     printedSubs: () => [{ label: 'Trash this ice.', effect: selfTrash }],
 
-    rez: function* (g, p) {
+    rez: orderAs('fixed', function* (g, p) {
       counter(p, 'power', 4)
-    },
+    }),
     on: {
-      turnStart: when(
-        (g) => g.active === 'corp',
-        function* (g, p) {
-          counter(p, 'power', -1)
-        },
-      ),
+      turnStart: orderAs(g => g.active === 'corp' ? 'fixed' : 'inert', function* (g, p) {
+        if (g.active === 'corp') counter(p, 'power', -1)
+      }),
     },
     subs: (g, p) => [...eSubs(p.counters.power ?? 0), { label: 'Trash this ice.', effect: selfTrash }],
   },

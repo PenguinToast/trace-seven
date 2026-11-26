@@ -73,6 +73,42 @@ test('A pending key keeps its original action even if the menu order changes', (
   assert.deepEqual(restored.frame(), game.frame())
 })
 
+test('Saved simultaneous payouts keep their original order and pending menu across Smart changes', () => {
+  function campaigns() {
+    const g = new Match('campaign payouts', {
+      ...decks['starter-corp'], cards: { nico_campaign: 2, hedge_fund: 12 },
+    }, decks['starter-runner'])
+    place(g, 'nico_campaign', 'new')
+    place(g, 'nico_campaign', 'new')
+    act(g, 'keep')
+    return g
+  }
+  const effect = registry.nico_campaign.on!.turnStart
+  const hint = effect.order
+  try {
+    for (const automatic of [true, false]) {
+      effect.order = automatic ? hint : undefined
+      const original = campaigns()
+      const { side, input } = act(original, 'keep')
+      assert.equal(original.project('corp').phase, automatic ? 'action' : 'choice')
+      assert.equal(input.route.some(([site]) => site === 'order'), automatic)
+      const restored = campaigns()
+      effect.order = automatic ? undefined : hint
+      restored.resume(side, input)
+      assert.deepEqual(restored.frame(), original.frame())
+      if (!automatic) {
+        const next = act(original, o => o.card === original.installed('corp')[1].uid)
+        restored.restoreMenu(restored.menu().reverse())
+        restored.resume(next.side, next.input)
+        assert.deepEqual(restored.frame(), original.frame())
+      }
+      assert.deepEqual(restored.installed('corp').map(p => p.counters.credit), [6, 6])
+    }
+  } finally {
+    effect.order = hint
+  }
+})
+
 test('An automatic Buffer Drive pick must recover the same copy from the heap on replay', () => {
   const game = buffered('runner')
   const opening = [act(game, 'keep'), act(game, 'keep')]

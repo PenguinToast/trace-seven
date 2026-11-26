@@ -1,15 +1,20 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { registry } from '../../api.ts'
+import { orderAs, registry } from '../../api.ts'
+
+// Agenda and operation income can open a nested window (e.g. Zwicky).
+export function agendaGainOrder(g: Game) {
+  return g.observes('agendaOpCredit') ? undefined : 'fixed'
+}
 
 export const gain = (n: number): Effect =>
-  function* (g, p) {
+  orderAs(agendaGainOrder, function* (g, p) {
     yield* g.gainFrom(p, n)
-  }
+  })
 
 export const count = (n: number): Effect =>
-  function* (g, p) {
+  orderAs('fixed', function* (g, p) {
     p.counters.agenda = n
-  }
+  })
 
 export function* forfeit(g: Game, p: Piece) {
   g.move(p, 'other')

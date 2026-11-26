@@ -1,16 +1,20 @@
+import { orderAs } from '../../api.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { breaker, stealthPump } from '../shared/ice.ts'
 import { alone, at, click, earn, ice, money, paid, pay, place, swap, turn } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const turnHand: Effect = function* (g, p) {
-  if (g.hosted(p).length >= 4) return
-  const q = yield* g.pick('runner', 'Host a facedown card to draw 1', g.runner.hand, true, p)
-  if (q) {
-    g.host(p, q, false)
-    yield* g.draw('runner', 1)
-  }
-}
+const turnHand: Effect = orderAs(
+  (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'noTargets' : undefined,
+  function* (g, p) {
+    if (g.hosted(p).length >= 4) return
+    const q = yield* g.pick('runner', 'Host a facedown card to draw 1', g.runner.hand, true, p)
+    if (q) {
+      g.host(p, q, false)
+      yield* g.draw('runner', 1)
+    }
+  },
+)
 
 export const programCards: Record<string, Definition> = {
   corsair: {

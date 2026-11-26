@@ -45,6 +45,10 @@ function TimingDialog({ match, controls }: Props) {
           Facedown ice and cards in the attacked root get a Corp stop even when nothing can be rezzed.
           For an early rez or a special combo, set that window to If able before the run.
         </p>
+        <p>
+          Smart orders simultaneous abilities when the order can’t affect play. You still choose
+          targets and optional effects. Turn on Stop at all windows to choose every order yourself.
+        </p>
       </details>
       <label>
         <input

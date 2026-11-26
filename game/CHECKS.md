@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Simultaneous abilities
+
+Reviewed all 613 cards. Across 395 cards there are 530 reaction entries, counting each `on` hook and each self-trigger on install, rez, score, steal, trash, access, empty or encounter. Of those, 249 entries on 199 cards have [ordering hints](engine/cards/README.md#simultaneous-abilities) the resolver can use. Many depend on the public board. Unclassified combinations still ask. Damage prevention and the ice's own encounter interrupt retain their separate timing.
+
+The [score](tests/engine/scoreOrder.test.ts), [Corp](tests/engine/corpOrder.test.ts) and [Runner](tests/engine/runnerOrder.test.ts) regressions cover Dividends, optional recovery, changing targets, hidden cards, thresholds, payouts and nested draws. In Chromium with a temporary position on the Bun test server, scoring Project Ingatan at three advancements opened Precision Design's Archives picker directly. At phone width, one click returned Myōshu to HQ. The picker also offered Decline.
+
+In 1,200 [sampled games](fuzz.ts) starting at seed 1, Smart handled 1,300 of 3,570 ordering decisions automatically (36%). This measures individual picks, including multiple picks within one group. Reversing the candidate list for Smart tie-breaks preserved both seats, complete boards and legal menus after all 216,624 inputs. This comparison excluded log text, log counts and the ordered resource receipts. The sampler reconciled resource totals separately. The comparison retains the policy of resolving mandatory changes before an independent choice. It does not exhaust every order or measure how often people see these prompts.
+
+All 1,005 application tests passed. Bun also passed 866 isolated AI, engine and ruling tests. TypeScript, the 462 voice checks and the production build passed. The rules fingerprint is `2-c1de9105a0454689`. Replayed 42,742 decisions in 240 sampled games from `0412bc0` against the new engine with identical frames and pending menus. Existing open menus are preserved. An older engine cannot replay new automatic ordering entries. For runtime rollback use Node on the same release.
+
 ## Live changes and history
 
 All 991 tests, TypeScript, the 462 voice checks and the production build passed. The [readout tests](tests/ui/changeSummary.test.ts) check that a draw cannot inherit an earlier credit gain and that a tag payment and its refund stay together. The rules fingerprint is unchanged.

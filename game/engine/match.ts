@@ -31,7 +31,7 @@ import { Resources } from './resources.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { breachCards, accessDecision, payGrip } from './access.ts'
 import { bag, offRun, central, centralIds, other, remove, sides, type Occurrence } from './state.ts'
-import { resolveReactions, type ReactionWindow } from './reactions.ts'
+import { observes, resolveReactions, type ReactionWindow } from './reactions.ts'
 import { install, installAndRez, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
@@ -477,8 +477,15 @@ export class Match implements Game {
     if (++this.transitions > 512) throw Error('Excessive simultaneous ability resolutions · ' + window.event)
     yield* resolveReactions(this, window, this.delayed)
   }
+  reactionOrder(side: Side, smart: () => number | undefined, menu: () => Decision) {
+    const choose = () => this.manualWindows[side] || this.holds[side] ? undefined : smart()
+    return this.route ? this.route.order(choose, () => semanticIds(menu())) : choose()
+  }
   emit(event: string, target?: Piece): Flow {
     return this.triggers({ event, target })
+  }
+  observes(event: string) {
+    return observes(this, event, this.delayed)
   }
   *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string): Flow {
     const previous = this.effectSide

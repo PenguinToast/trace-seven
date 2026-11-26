@@ -1,4 +1,4 @@
-import type { Definition } from '../../api.ts'
+import { orderAs, type Definition } from '../../api.ts'
 import {
   C,
   R,
@@ -13,6 +13,7 @@ import {
   own,
   paidTrap,
   plus,
+  power,
   runnerTrash,
 } from '../shared/assets.ts'
 
@@ -49,11 +50,7 @@ export const assetCards: Record<string, Definition> = {
         t?.card.faction === g.runner.identity.card.faction &&
         !!t.marks.byCorp,
     },
-    on: {
-      trash: function* (g, p) {
-        plus(p)
-      },
-    },
+    on: { trash: power },
     abilities: ability(
       'Spend 1 power · 1 net damage',
       1,
@@ -71,9 +68,9 @@ export const assetCards: Record<string, Definition> = {
       turnStart: (g, p) => own(g) && !g.flags['lastSuccess:' + p.server],
     },
     on: {
-      success: function* (g) {
+      success: orderAs('fixed', function* (g) {
         g.gain(R, 2)
-      },
+      }),
       turnStart: gain(3),
     },
   },

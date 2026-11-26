@@ -1,6 +1,6 @@
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { abilityMode } from '../../api.ts'
-import { charge, chargeOne, mark, placePower, sabotage } from '../shared/events.ts'
+import type { Definition, Game, Piece } from '../../api.ts'
+import { abilityMode, orderAs } from '../../api.ts'
+import { charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import {
   R,
   ability,
@@ -20,10 +20,6 @@ import {
   thereIsRemote,
 } from '../shared/resources.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
-
-const marked: Effect = function* (g) {
-  mark(g)
-}
 
 const installTarget = (g: Game, p: Piece, t?: Piece) => !!t && t.owner === R && equipment(t)
 
@@ -81,7 +77,7 @@ export const resourceCards: Record<string, Definition> = {
   backstitching: {
     when: { turnStart: own, encounter: (g) => !!g.flags['mark:' + g.run!.server] },
     on: {
-      turnStart: marked,
+      turnStart: identifyMark,
       encounter: function* (g, p) {
         if (yield* g.yes(R, 'Trash Backstitching to bypass?', p)) {
           yield* g.trash(p)
@@ -217,10 +213,10 @@ export const resourceCards: Record<string, Definition> = {
   info_bounty: {
     when: { turnStart: own, runEnd: (g, p) => g.flags.endedOnMark === 1 && !!g.flags['mark:' + g.run!.server] },
     on: {
-      turnStart: marked,
-      runEnd: function* (g) {
+      turnStart: identifyMark,
+      runEnd: orderAs(g => g.run!.flags['breach:' + g.run!.server] ? 'fixed' : 'noTargets', function* (g) {
         if (g.run!.flags['breach:' + g.run!.server]) g.gain(R, 2)
-      },
+      }),
     },
   },
   dr_nuka_vrolyck: {

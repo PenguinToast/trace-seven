@@ -1,5 +1,5 @@
 import type { Definition, Effect } from '../../api.ts'
-import { abilityMode } from '../../api.ts'
+import { abilityMode, orderAs } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import {
   alone,
@@ -21,10 +21,10 @@ import {
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const keiko: Effect = function* (g, p) {
+const keiko: Effect = orderAs('fixed', function* (g, p) {
   g.gain('runner', 1)
   p.marks.used = g.serial
-}
+})
 
 export const hardwareCards: Record<string, Definition> = {
   demolisher: { mod: { mu, trashCost: () => -1 }, when: { trash: firstTrash }, on: { trash: earn(1) } },
@@ -74,7 +74,7 @@ export const hardwareCards: Record<string, Definition> = {
       wouldEndRun: (g) => !!g.flags['success:hq'] && !g.run?.flags.runnerEnd && !g.run?.flags.preventEnd,
     },
     on: {
-      wouldEndRun: function* (g, p) {
+      wouldEndRun: orderAs(g => g.run?.flags.preventEnd ? 'inert' : undefined, function* (g, p) {
         if (
           !g.run?.flags.preventEnd &&
           (yield* g.yes('runner', 'Remove Lucky Charm to prevent ending the run?', p))
@@ -82,7 +82,7 @@ export const hardwareCards: Record<string, Definition> = {
           remove(g, p)
           g.run!.flags.preventEnd = 1
         }
-      },
+      }),
     },
   },
   masterwork_v37: {
@@ -90,7 +90,7 @@ export const hardwareCards: Record<string, Definition> = {
     when: { install: (g, p, t) => is(t, 'hardware') && g.flags['install:hardware'] === 1 },
     on: {
       install: oneCard,
-      runStart: function* (g, p) {
+      runStart: orderAs(g => g.runner.hand.length ? undefined : 'noTargets', function* (g, p) {
         const q = yield* g.pick(
           'runner',
           'Install hardware for 1 credit more?',
@@ -100,17 +100,17 @@ export const hardwareCards: Record<string, Definition> = {
           { installDiscount: -1 },
         )
         if (q) yield* g.install(q, undefined, -1)
-      },
+      }),
     },
   },
   supercorridor: {
     mod: { mu: () => 2, handSize: () => 1 },
     when: { turnEnd: own },
     on: {
-      turnEnd: function* (g, p) {
+      turnEnd: orderAs((g) => g.corp.credits === g.runner.credits ? undefined : 'dormant', function* (g, p) {
         if (g.corp.credits === g.runner.credits && (yield* g.yes('runner', 'Gain 2 credits?', p)))
           g.gain('runner', 2)
-      },
+      }),
     },
   },
   devil_charm: {
@@ -340,9 +340,9 @@ export const hardwareCards: Record<string, Definition> = {
     mod: { mu },
     when: { played: (g, p, t) => is(t, 'event') && is(t, 'run') && g.flags.playedRunEvent === 1 },
     on: {
-      played: function* (g) {
+      played: orderAs('fixed', function* (g) {
         g.runner.clicks++
-      },
+      }),
     },
   },
 }

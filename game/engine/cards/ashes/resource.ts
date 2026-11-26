@@ -1,6 +1,6 @@
 import { cards } from '../../../catalog.ts'
-import type { Definition, Effect } from '../../api.ts'
-import { abilityMode, choosePrints, duringRun } from '../../api.ts'
+import type { Definition, Effect, Game } from '../../api.ts'
+import { abilityMode, choosePrints, duringRun, orderAs } from '../../api.ts'
 import { link } from '../shared/events.ts'
 import {
   C,
@@ -37,9 +37,17 @@ const paidTurn = (n: number): Effect =>
     else yield* g.trash(p)
   }
 
-const nihilist = firstVirus(function* (g, p) {
+const canSpendViruses = (g: Game) => g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) >= 2
+
+// A start-of-turn virus counter (e.g. Fermenter) can make this affordable.
+const nihilistOrder = (g: Game) => {
+  if (canSpendViruses(g)) return
+  return g.rig.some(q => !q.faceup || g.subtype(q, 'virus')) ? 'dormant' : 'noTargets'
+}
+
+const nihilist = firstVirus(orderAs('fixed', function* (g, p) {
   increase(p, 'virus', 2)
-})
+}))
 
 export const resourceCards: Record<string, Definition> = {
   climactic_showdown: {
@@ -68,12 +76,8 @@ export const resourceCards: Record<string, Definition> = {
     when: { ...nihilist.when, turnStart: own },
     on: {
       ...nihilist.on,
-      turnStart: function* (g, p) {
-        if (
-          g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) < 2 ||
-          !(yield* g.yes(R, 'Spend 2 virus counters?', p))
-        )
-          return
+      turnStart: orderAs(nihilistOrder, function* (g, p) {
+        if (!canSpendViruses(g) || !(yield* g.yes(R, 'Spend 2 virus counters?', p))) return
         for (let i = 0; i < 2; i++) {
           const q = yield* g.pick(
             R,
@@ -88,7 +92,7 @@ export const resourceCards: Record<string, Definition> = {
         )
           yield* g.trash(g.corp.deck[0])
         else yield* g.draw(R, 2)
-      },
+      }),
     },
   },
   trickster_taka: companion(
@@ -283,17 +287,17 @@ export const resourceCards: Record<string, Definition> = {
   },
   daily_casts: {
     install: loaded(8),
-    ...onStart(function* (g, p) {
+    ...onStart(orderAs((_g, p) => credit(p) > 2 ? 'fixed' : undefined, function* (g, p) {
       const n = Math.min(credit(p), 2)
       g.gain(R, n)
       g.store(p, -n)
       if (!credit(p)) yield* g.trash(p)
-    }),
+    })),
   },
   dreamnet: {
     when: { success: (g) => g.flags.success === 1 },
     on: {
-      success: function* (g) {
+      success: orderAs('runnerDraw', function* (g) {
         yield* g.draw(R, 1)
         const t = g.runner.identity
         if (
@@ -302,7 +306,7 @@ export const resourceCards: Record<string, Definition> = {
           (t.id === 'hoshiko_shiro_untold_protagonist' && t.marks.face)
         )
           g.gain(R, 1)
-      },
+      }),
     },
   },
   mystic_maemi: companion(

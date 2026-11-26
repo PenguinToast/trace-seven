@@ -1,5 +1,5 @@
 import { gainRunClick } from '../../turnHistory.ts'
-import { choiceValue, type Definition, type Piece } from '../../api.ts'
+import { choiceValue, orderAs, type Definition, type Piece } from '../../api.ts'
 import {
   alternatives,
   breaker,
@@ -20,9 +20,9 @@ export const programCards: Record<string, Definition> = {
     pumpBenefit: (g) => g.runner.hand.some((t) => t.id === 'strike_fund' || t.id === 'steelskin_scarring'),
 
     on: {
-      accessTrash: function* (g, p) {
+      accessTrash: orderAs('fixed', function* (g, p) {
         counter(p, 'virus', 1)
-      },
+      }),
     },
     abilities: alternatives(
       customBreak(
@@ -99,9 +99,9 @@ export const programCards: Record<string, Definition> = {
           g.run!.flags.bypass = 1
         }
       },
-      fullBreak: function* (g, p) {
+      fullBreak: orderAs('fixed', function* (g, p) {
         counter(p, 'power', 1)
-      },
+      }),
     },
   },
   laser_pointer: {
@@ -120,9 +120,9 @@ export const programCards: Record<string, Definition> = {
   living_mural: {
     ...breaker('sentry', 1, (g, p) => (p.host?.server && g.run?.ice?.server === p.host.server ? 1 : 0), 1, 2),
     hostIce: true,
-    install: function* (g, p) {
+    install: orderAs(g => threat(g) < 4 ? 'noTargets' : undefined, function* (g, p) {
       if (threat(g) >= 4) p.marks.pumped = g.serial
-    },
+    }),
     strength: (g, p) => (p.marks.pumped === g.serial ? 3 : 0),
   },
   pichacao: {
@@ -294,9 +294,9 @@ export const programCards: Record<string, Definition> = {
       g.subtype(ice, 'code gate') || (g.subtype(ice, 'barrier') && p.counters.power > 0),
 
     ...breaker('code gate', 1, 1, 1, 2),
-    install: function* (g, p) {
+    install: orderAs('fixed', function* (g, p) {
       counter(p, 'power', 1)
-    },
+    }),
     ...full(
       when(
         (g) => !!g.run?.ice && g.subtype(g.run.ice, 'code gate'),

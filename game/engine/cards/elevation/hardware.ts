@@ -1,5 +1,5 @@
 import type { Definition, Effect } from '../../api.ts'
-import { abilityMode } from '../../api.ts'
+import { abilityMode, orderAs } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
@@ -26,9 +26,9 @@ export const hardwareCards: Record<string, Definition> = {
         if (g.runner.deck.length && (yield* g.yes('runner', 'Host the top stack card on Bling?', p)))
           g.host(p, g.runner.deck[0])
       },
-      turnEnd: function* (g, p) {
+      turnEnd: orderAs((g, p) => g.hosted(p).length ? undefined : 'noTargets', function* (g, p) {
         yield* g.trashMany(g.hosted(p))
-      },
+      }),
     },
   },
   detente: {

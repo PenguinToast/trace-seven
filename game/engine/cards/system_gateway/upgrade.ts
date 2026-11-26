@@ -1,4 +1,4 @@
-import type { Definition } from '../../api.ts'
+import { orderAs, type Definition } from '../../api.ts'
 import { attacked, trashPair } from '../shared/gateway.ts'
 
 export const upgradeCards: Record<string, Definition> = {
@@ -45,7 +45,7 @@ export const upgradeCards: Record<string, Definition> = {
   malapert_data_vault: {
     when: { score: (_g, p, t) => !!t?.marks['from:' + p.server] },
     on: {
-      score: function* (g, p) {
+      score: orderAs('soloChoice', function* (g, p) {
         if (yield* g.yes('corp', 'Search R&D for a non-agenda?', p)) {
           const q = yield* g.pick(
             'corp',
@@ -60,7 +60,7 @@ export const upgradeCards: Record<string, Definition> = {
           }
           g.shuffle('corp')
         }
-      },
+      }),
     },
   },
 }

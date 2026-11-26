@@ -38,6 +38,25 @@ Keep pause tests pure. An opponent can see when a player stops. Avoid basing a p
 
 Use `onSmartPass` for temporary reminders such as declining tag removal until a new tag arrives. The engine can call this for multiple legal modes of one card. Keep it idempotent. For combinations, a card can advertise a turn-start effect or its contribution to removing ice. The shared timing helpers combine these hints.
 
+### Simultaneous abilities
+
+`when` decides whether an ability matches an occurrence. To simplify ordering without changing that rule, wrap the effect in `orderAs(hint, effect)`. The hint may be a constant or a pure function of the current game, source and target. Leave it undefined unless a suitable guarantee holds. The [resolver](../reactions.ts) rechecks after each effect, including nested windows and removals. It executes the chosen ability normally.
+
+| Hint | Required guarantee |
+| --- | --- |
+| `inert` | No meaningful effect throughout this window, even if an unknown ability resolves first. Safe to take out of any ordering question. |
+| `dormant` | Does nothing now. Even a credit or a counter could enable it. Only pair with other currently inactive effects. |
+| `noTargets` | Inactive now and remains so alongside fixed effects or Archives recovery. Check only public information. |
+| `fixed` | A mandatory, independent change. No choice, nested response, random result, win, change of zone, or dependency on the other payouts, counters, marks or Runner draws. |
+| `recover` | May return a card from Archives to HQ. Safe after fixed effects and public no-target checks. |
+| `soloChoice` | A decision that can safely follow fixed effects. The player still makes that decision. |
+| `mark` | Identifies the shared mark. Only pair with additional mark effects or fixed effects. |
+| `runnerDraw` | Mandatory Runner draw of a fixed number. Only pair with fixed effects or other such draws if no draw ability can intervene. |
+
+Use `g.observes(event)` to check for nested responses without evaluating their conditions prematurely. An income effect that can empty and trash its source needs a separate check for its last payout. Avoid probing hidden identities, simulating a generator or consuming randomness to predict the outcome. Test at least one state where the order matters and check the resulting board.
+
+Manual timing retains the full menu. Automatic choices use the same private semantic identities as manual play. Saved orders replay even if new hints change. A previously open order menu retains its original keys.
+
 ## Choices that survive a restart
 
 The engine records a private [action identity](../choices.ts) and [timing decisions](../replay.ts) for each move. Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode.

@@ -1,6 +1,6 @@
 import type { Definition, Effect } from '../../api.ts'
-import { abilityMode } from '../../api.ts'
-import { charge, mark, rehostTrojan, searchAndInstall } from '../shared/events.ts'
+import { abilityMode, orderAs } from '../../api.ts'
+import { charge, identifyMark, rehostTrojan, searchAndInstall } from '../shared/events.ts'
 import {
   alternatives,
   breaker,
@@ -41,9 +41,9 @@ export const programCards: Record<string, Definition> = {
   cezve: { recurring: 2, creditFor: (g) => central(g) && runCredit(g) },
   revolver: {
     ...switchPump('sentry', 2, 3),
-    install: function* (g, p) {
+    install: orderAs('fixed', function* (g, p) {
       counter(p, 'power', 6)
-    },
+    }),
     abilities: alternatives(
       abilityMode(
         'power',
@@ -68,9 +68,9 @@ export const programCards: Record<string, Definition> = {
     pumpBenefit: (g, p, ice) => !ice,
 
     ...breaker('code gate', 1, 1, 0, 0),
-    install: function* (g, p) {
+    install: orderAs('fixed', function* (g, p) {
       counter(p, 'power', 1)
-    },
+    }),
     strength: (g, p) => p.counters.power ?? 0,
     abilities: (g, p, side, phase) =>
       side === 'runner' && phase !== 'outside-pump' && g.money(side, 'ability', p) >= 2
@@ -142,9 +142,7 @@ export const programCards: Record<string, Definition> = {
     ...breaker('all', 2, (g) => (g.flags['mark:' + g.run?.ice?.server] ? 2 : 0), 2, 2),
     when: { turnStart: (g) => g.active === 'runner' },
     on: {
-      turnStart: function* (g) {
-        mark(g)
-      },
+      turnStart: identifyMark,
     },
   },
   flux_capacitor: {
@@ -195,9 +193,9 @@ export const programCards: Record<string, Definition> = {
     ...switchPump('all', 1, 1),
     when: { turnStart: (g) => g.active === 'runner' },
     on: {
-      turnStart: function* (g, p) {
+      turnStart: orderAs((g, p) => g.hosted(p).some(q => !q.faceup) ? undefined : 'noTargets', function* (g, p) {
         for (const q of g.hosted(p)) q.faceup = true
-      },
+      }),
     },
     abilities: alternatives(
       (g, p, s, phase) => {

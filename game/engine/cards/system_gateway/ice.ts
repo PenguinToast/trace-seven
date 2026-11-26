@@ -1,4 +1,4 @@
-import type { Definition, Effect } from '../../api.ts'
+import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { attacked, central, gain, tag, tagUnless, trashRunner } from '../shared/gateway.ts'
 
 const end: Effect = function* (g) {
@@ -82,9 +82,9 @@ export const iceCards: Record<string, Definition> = {
     subs: [tagUnless(4)],
   },
   ping: {
-    rez: function* (g, p) {
+    rez: orderAs((g, p) => attacked(g, p) ? undefined : 'noTargets', function* (g, p) {
       if (attacked(g, p)) yield* g.tag(1, false, p)
-    },
+    }),
     subs: [end],
   },
   ballista: {
