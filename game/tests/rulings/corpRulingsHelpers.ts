@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { cards, decks } from '../../catalog.ts'
-import { registry } from '../../registry.ts'
+import { discardEvents, registry } from '../../registry.ts'
 import type { Piece, Decision, Flow, Run } from '../../engine/api.ts'
 
 const fixture = () => new Match('rules', decks['starter-corp'], decks['starter-runner'])
@@ -121,7 +121,10 @@ export function standIn(
   // to exercise an in-pool ruling. Do not add that card to the catalogue.
   const old = registry[p.id]
   registry[p.id] = definition
+  const added = (definition.discardTriggers ?? []).filter((event) => !discardEvents.has(event))
+  for (const event of added) discardEvents.add(event)
   t.after(() => {
+    for (const event of added) discardEvents.delete(event)
     registry[p.id] = old
   })
 }

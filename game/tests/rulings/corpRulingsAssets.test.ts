@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   fixture,
+  standIn,
   add,
   exercise,
   install,
@@ -223,28 +224,23 @@ test('NRDB 718 723 · Ob rezzing another turn-start card during Excavator cannot
   assert.equal(nico.counters.credit, 9)
   assert.equal(g.corp.credits, pool + 3)
 })
-test('NRDB 1073 · moving a card to Archives after the turn begins cannot enable a same-window return (fixture)', () => {
+test('NRDB 1073 · moving a card to Archives after the turn begins cannot enable a same-window return (fixture)', (t) => {
   const g = fixture()
   live(g, 'cohort_guidance_program')
   const q = add(g, 'petty_cash')
-  const prev = registry[q.id]
   // Out-of-pool Subliminal Messaging's relevant ability is a return from Archives.
-  registry[q.id] = {
+  standIn(t, q, {
     discardTriggers: ['turnStart'],
     on: {
       turnStart: function* (g, p) {
         g.move(p, 'hand')
       },
     },
-  }
-  try {
-    exercise(g.emit('turnStart'), (d) => pick(d, q))
-    assert.equal(q.zone, 'discard')
-    exercise(g.emit('turnStart'), pass)
-    assert.equal(q.zone, 'hand')
-  } finally {
-    registry[q.id] = prev
-  }
+  })
+  exercise(g.emit('turnStart'), (d) => pick(d, q))
+  assert.equal(q.zone, 'discard')
+  exercise(g.emit('turnStart'), pass)
+  assert.equal(q.zone, 'hand')
 })
 test('NRDB 878 879 880 881 · Wage Workers counts action completions before rez and only the third per action', () => {
   const g = fixture(),

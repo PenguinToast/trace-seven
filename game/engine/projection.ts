@@ -1,5 +1,12 @@
-import type { Face, Player, Side } from '../types.ts'
-import type { Game, Piece } from './api.ts'
+import { def } from './pieces.ts'
+import type { Action, Face, Player, Side, View } from '../types.ts'
+import { choiceValue, duringRun, sourcePiece, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
+
+// An access is public except for unrevealed cards in R&D. Apply the same
+// visibility to the log and to effects such as damage from the accessed card.
+export function accessAudience(p: Piece): 'runner' | undefined {
+  return p.zone === 'deck' && !def(p).revealFromRD ? 'runner' : undefined
+}
 
 type Board = Game & {
   goal: number
@@ -85,4 +92,44 @@ export function boardView(g: Board, viewer: Side | 'omni') {
     }
   }
   return { face, pile, player }
+}
+
+export function runView(g: Game, r: Run): View['run'] {
+  const source = r.source
+  const eventCredits = source?.card.type === 'event' && duringRun(g) && def(source).creditFor?.(g, source, '')
+    ? source.counters.credit || 0
+    : 0
+  return {
+    server: r.server, position: r.position, ice: r.ice?.uid,
+    phase: r.phase, credits: r.credits + eventCredits,
+  }
+}
+
+// Never send an executable effect, private rule identity or reference to a
+// live card. Copy the selection limits used to validate a subsequent move.
+function publicAction(option: Option, key: string): Action {
+  const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
+  const { breakQuote, serverInstall } = action
+  if (breakQuote) {
+    action.breakQuote = { ...breakQuote, eligible: breakQuote.eligible.slice() }
+    if (breakQuote.native) action.breakQuote.native = breakQuote.native.slice()
+  }
+  if (serverInstall) {
+    action.serverInstall = { ...serverInstall }
+    if (serverInstall.required) action.serverInstall.required = serverInstall.required.slice()
+  }
+  return { ...action, key }
+}
+
+export function decisionView(
+  d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
+  revealed: Piece | undefined, generation: number, order?: number[],
+): Pick<View, 'actions' | 'prompt' | 'focus' | 'pickProgress'> {
+  if (side !== d.side) return { actions: [] }
+  return {
+    prompt: d.prompt,
+    ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
+    focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,
+    actions: d.options.map((o, i) => publicAction(order ? d.options[order[i]] : o, generation + '.' + i)),
+  }
 }

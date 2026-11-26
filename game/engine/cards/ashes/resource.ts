@@ -192,7 +192,8 @@ export const resourceCards: Record<string, Definition> = {
         const list = Object.values(cards).filter((q) => q.type === 'agenda')
         const q = list[yield* choosePrints(R, 'Steal which agenda for free?', list, p)]
         yield* g.trash(p)
-        g.run!.flags['whistle:' + q.id] = 1
+        const titles = g.run!.freeStealTitles ??= new Set()
+        titles.add(q.id)
         g.log('Runner names ' + q.title)
       },
     },

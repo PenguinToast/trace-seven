@@ -151,7 +151,11 @@ export const iceCards: Record<string, Definition> = {
       }),
     ],
   },
-  rime: { mod: { strength: (g, p, t) => (is(t, 'ice') && t?.server === p.server ? 1 : 0) }, subs: [loss(1)] },
+  rime: {
+    rezAsNonIce: (g, p) => g.run?.server === p.server,
+    mod: { strength: (g, p, t) => (is(t, 'ice') && t?.server === p.server ? 1 : 0) },
+    subs: [loss(1)],
+  },
   drafter: {
     subs: [
       function* (g, p) {

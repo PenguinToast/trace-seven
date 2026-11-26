@@ -1,0 +1,164 @@
+import { choiceValue, type Flow, type Game, type Piece, type Run, type Subroutine, type Option } from './api.ts'
+import type { Match } from './match.ts'
+import { def, sub, title } from './pieces.ts'
+import { bag, offRun } from './state.ts'
+import { refreshSubs } from './encounterSubs.ts'
+
+export function subs(g: Game, ice: Piece) {
+  const base = iceSubs(g, ice)
+  if (ice.marks.suppressHost) return base
+  const r = g.run
+  const before = r?.phase === 'encounter-ice' && r.ice === ice ? r.beforeSubs : undefined
+  const extra = r?.gainedSubs?.[ice.uid]
+  return before || extra ? [...(before ?? []), ...base, ...(extra ?? [])] : base
+}
+function iceSubs(g: Game, ice: Piece): Subroutine[] {
+  const subs = (!ice.rezzed ? def(ice).printedSubs : undefined) ?? def(ice).subs ?? []
+  if (typeof subs === 'function') return subs(g, ice)
+  const labels = ice.card.text
+    .split('[subroutine]')
+    .slice(1)
+    .map((t) => t.split('\n')[0].trim())
+  return subs.map((effect, i) => ({ label: labels[i] ?? 'Subroutine ' + (i + 1), effect }))
+}
+export function printedLeft(g: Game, ice: Piece, source: Piece) {
+  const key = 'printedLimit:' + ice.uid
+  const limit = Math.min(
+    def(ice).maxPrintedBreak?.(g, ice, source) ?? Infinity,
+    g.run?.flags[key] ?? Infinity,
+    g.run?.boosts[key] ?? Infinity,
+  )
+  return limit === Infinity
+    ? limit
+    : Math.max(0, limit - g.run!.subs.filter((s) => s.native && s.broken).length)
+}
+export function breakLimit(g: Game, ice: Piece, source: Piece) {
+  const left = g.printedLeft(ice, source)
+  const max = def(ice).maxBreak?.(g, ice, source) ?? Infinity
+  if (left === Infinity) return max
+  return Math.min(max, left + g.run!.subs.filter((s) => !s.native && !s.broken && !s.fired).length)
+}
+export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['subs']): Flow {
+  if (g.run?.flags['noBreak' + p.uid] || (!sub(p, 'icebreaker') && g.mod('nonBreaker', p))) return
+  const r = g.run!,
+    ice = r.ice!
+  const remaining = (Array.isArray(auto) ? auto : r.subs).filter((s) => !s.broken && !s.fired)
+  n = Math.min(n, remaining.length, g.breakLimit(ice, p))
+  if (!n || (p.owner === 'runner' && g.mod('preventBreak', ice))) return
+  let count = 0
+  while (count < n) {
+    if (!g.printedLeft(ice, p)) {
+      for (let j = remaining.length - 1; j >= 0; j--) if (remaining[j].native) remaining.splice(j, 1)
+    }
+    let i = 0
+    if (!auto && (remaining.length > 1 || count > 0)) {
+      const options: Option[] = remaining.map((s) => {
+        const subIndex = r.subs.indexOf(s)
+        return { kind: 'choice', label: '↳ ' + s.label, subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
+      })
+      if (count) options.push({ kind: 'choice', label: 'Done', [choiceValue]: 'done' })
+      i = yield { side: 'runner', phase: 'choice', prompt: 'Break a subroutine · ' + title(ice), focus: p, options }
+      if (i === remaining.length) break
+    }
+    const s = remaining.splice(i, 1)[0]
+    s.by = p
+    s.broken = true
+    count++
+    r.flags.broken = (r.flags.broken || 0) + 1
+  }
+  g.log(title(p) + ' breaks ' + count + ' subroutine' + (count === 1 ? '' : 's'))
+  const full = !r.boosts.fullyBroken && r.subs.every((s) => s.broken)
+  if (full) r.boosts.fullyBroken = 1
+  if (def(p).breaker?.onBreak) yield* def(p).breaker!.onBreak!(g, p, ice)
+  if (full) {
+    yield* g.triggers({
+      event: 'break',
+      target: p,
+      batch: [
+        { event: 'break', target: p },
+        { event: 'fullBreak', target: r.subs.every((s) => s.by === p) ? p : undefined },
+      ],
+    })
+  } else yield* g.emit('break', p)
+}
+export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: readonly Piece[]): Flow {
+  const r = g.run
+  let instruction = s
+  for (const source of g.activeCards()) {
+    const replacement = def(source).replacementSub
+    if (replacement?.applies(g, source, firstEncounters)) {
+      instruction = replacement
+      break
+    }
+  }
+  g.log(title(ice) + ' · ' + instruction.label)
+  const added = r?.boosts.addedSub
+  if (r) r.boosts.addedSub = +(s.native === false || (!s.native && r.subs.some((q) => q === s)))
+  const prior = g.flags.noSpend
+  if (ice.rezzed && def(ice).blocksSubSpending?.(g)) g.flags.noSpend = 1
+  try {
+    yield* g.controlled('corp', () => instruction.effect(g, ice))
+  } finally {
+    g.flags.noSpend = prior
+    if (r) r.boosts.addedSub = added || 0
+  }
+  yield* g.resolveEndRun()
+  if (r) r.flags.resolved = (r.flags.resolved || 0) + 1
+  yield* g.emit('fire', ice)
+}
+export function* encounterIce(g: Match, ice: Piece, firstEncounters: Piece[]): Flow {
+  const r = g.run
+  if (!r) {
+    g.run = offRun(ice.server!)
+    yield* g.encounterIce(ice)
+    g.run = undefined
+    return
+  }
+  const prev = { ice: r.ice, phase: r.phase, subs: r.subs, beforeSubs: r.beforeSubs, boosts: r.boosts }
+  const prevFlags = { bypass: r.flags.bypass, noEtr: r.flags.noEtr }
+  const nested = prev.phase !== 'approach-ice' || prev.ice !== ice
+  if (nested) {
+    r.boosts = bag()
+    r.flags.forcedDepth = (r.flags.forcedDepth || 0) + 1
+  }
+  r.ice = ice
+  r.flags.bypass = 0
+  r.flags.noEtr = 0
+  g.flags.encounters = (g.flags.encounters || 0) + 1
+  r.flags.encounters = (r.flags.encounters || 0) + 1
+  r.beforeSubs = undefined
+  r.phase = 'encounter-ice'
+  r.subs = g.subs(ice).map((s) => ({ ...s, native: s.native ?? true, fired: false, broken: false }))
+  const first = !g.flags['encountered:' + ice.server]
+  g.flags['encountered:' + ice.server] = 1
+  if (first) firstEncounters.push(ice)
+  g.log('Encounter ' + title(ice))
+  r.flags.preventEncounter = 0
+  yield* g.triggers({ event: 'encounter', target: ice, extra: def(ice).encounter })
+  yield* g.window('encounter-ice')
+  if (r.flags.bypass) yield* g.emit('bypass', ice)
+  else
+    while (!r.ended && !r.flags.redirected && ice.rezzed && !r.flags.bypass) {
+      refreshSubs(g)
+      const s = r.subs.find((t) => !t.broken && !t.fired)
+      if (!s) break
+      s.fired = true
+      yield* g.fireSub(ice, s)
+    }
+  if (!nested) r.flags.lastFullyBroken = r.boosts.fullyBroken || 0
+  if (first) firstEncounters.pop()
+  yield* g.emit('encounterEnd', ice)
+  r.flags.noEtr = 0
+  r.boosts = bag()
+  if (nested) {
+    if (r.flags.offRun && prev.phase !== 'encounter-ice') r.ended = false
+    Object.assign(r, prev)
+    Object.assign(r.flags, prevFlags)
+    // CR 6.5.9d: change the underlying run's target immediately,
+    // but finish every forced encounter before approaching it.
+    if (!--r.flags.forcedDepth && r.flags.redirectAfterEncounter) {
+      delete r.flags.redirectAfterEncounter
+      r.flags.redirected = 1
+    }
+  }
+}

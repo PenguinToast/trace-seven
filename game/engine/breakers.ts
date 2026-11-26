@@ -2,7 +2,7 @@ import type { BreakPlan, BreakQuote } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece, Run, Value } from './api.ts'
 import { canBreak as canUseTool, choiceValue } from './api.ts'
-import { action, def, sub, title } from './pieces.ts'
+import { action, def, title } from './pieces.ts'
 
 // Rank the private menu without deleting a legal activation.
 export function rankPumps(g: Game, all: Option[], encounter: boolean) {
@@ -139,6 +139,12 @@ export function toolBreak(
       : []
 }
 
+function iceAbilityBlocked(g: Game, ice: Piece) {
+  if (g.blockedIceSubtypes)
+    for (const type of g.blockedIceSubtypes) if (g.subtype(ice, type)) return true
+  return false
+}
+
 export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] {
   const r = g.run!,
     ice = r.ice!,
@@ -147,7 +153,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
   const left = r.subs.filter((s) => !s.broken && !s.fired).length
   const self = def(ice).iceBreakCost
   if (
-    !(g.flags.noBioroid && sub(ice, 'bioroid')) &&
+    !iceAbilityBlocked(g, ice) &&
     left &&
     self !== undefined &&
     !g.mod('nonBreaker', ice) &&
@@ -173,7 +179,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
         while (pending.length) {
           if (
             !available(g, ice, ice, pending) || def(ice).iceBreakCost !== self ||
-            g.mod('nonBreaker', ice) || (g.flags.noBioroid && sub(ice, 'bioroid')) ||
+            g.mod('nonBreaker', ice) || iceAbilityBlocked(g, ice) ||
             (self < 0 ? g.runner.clicks < -self : g.money('runner') < self)
           ) return
           yield* use(pending.splice(0, per))

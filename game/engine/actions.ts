@@ -1,0 +1,173 @@
+import { cards } from '../catalog.ts'
+import type { Side } from '../types.ts'
+import { choiceValue, sourcePiece, type Piece, type Option } from './api.ts'
+import { breakers, rankPumps } from './breakers.ts'
+import { offerInstalls } from './installPlan.ts'
+import type { Match } from './match.ts'
+import { action, def, title } from './pieces.ts'
+import { canRez, rezFee } from './rez.ts'
+import { runClicks } from './run.ts'
+
+// A basic action is the same regardless of its target. An ability belongs
+// to a specific copy and mode. Neither depends on the button's wording.
+export function actionKey(o: Option) {
+  if (o.dynamic === 'discard-action' || o.kind === 'ability')
+    return 'action:ability:' + JSON.stringify([o.card, o[choiceValue]])
+  if (o.kind === 'play') {
+    const type = o.id && cards[o.id].type
+    return 'action:' + (type === 'operation' || type === 'event' ? type : 'install')
+  }
+  return 'action:' + o.kind
+}
+
+// Some cards offer the same paid ability during both the paid window and
+// the action phase. It must never charge a click or count as an action.
+export function sameAbility(a: Option, b: Option) {
+  return a.card === b.card && a.kind === b.kind && a[choiceValue] === b[choiceValue] &&
+    a.dynamic === b.dynamic && a.target === b.target && a.server === b.server
+}
+
+export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
+  const pl = g[side]
+  if (pl.clicks <= 0) {
+    const end = action('end-turn', 'End turn')
+    const size = g.handSize(side)
+    // Do not precommit cards across effects that resolve before the hand
+    // limit is checked. Those turns offer the picker in the discard phase.
+    if (!g.flags.skipDiscard && size >= 0 && pl.hand.length > size &&
+        !g.activeCards().some(p => def(p).on?.actionEnd) &&
+        !delayed.some(p => def(p).on?.actionEnd))
+      end.discardCount = pl.hand.length - size
+    return [end]
+  }
+  const options: Option[] = []
+  const add = (o: Option, cost = 1) => {
+    if (cost > pl.clicks) return
+    if (cost !== 1) o.clickCost = cost
+    options.push({
+      ...o,
+      exec: function* () {
+        pl.clicks -= cost
+        yield* o.exec!()
+      },
+    })
+  }
+  add(
+    action('credit', 'Gain 1 credit', undefined, function* () {
+      g.gain(side, 1)
+      g.log(side + ' gains 1 credit')
+      yield* g.emit('basicCredit', pl.identity)
+    }),
+  )
+  if (pl.deck.length)
+    add(
+      action(
+        'draw',
+        'Draw ' + (1 + g.mod('basicDraw', pl.identity, side)) + ' card',
+        undefined,
+        function* () {
+          const bonus = g.mod('basicDraw', pl.identity, side)
+          g.flags.basicDraw = (g.flags.basicDraw || 0) + 1
+          yield* g.draw(side, 1 + bonus)
+        },
+      ),
+    )
+  for (const p of [
+    ...pl.hand,
+    ...pl.other.filter((t) => t.host && def(t.host).mod?.hostedAsHand?.(g, t.host, t)),
+  ]) {
+    const d = def(p)
+    options.push(...(d.handAbilities?.(g, p, side, 'action') ?? []))
+    if (['operation', 'event'].includes(p.card.type)) {
+      const cost = g.playCost(p)
+      if (g.canPlay(p))
+        add(
+          action('play', 'Play ' + title(p) + ' · ' + (d.variableCost ? 'X' : cost) + ' cr', p, () =>
+            g.operation(p, cost),
+          ),
+          1 + g.extraClicks(p),
+        )
+    } else if (g.canInstall(p)) {
+      offerInstalls(g, side, p, add)
+    }
+  }
+  for (const p of pl.discard) options.push(...(def(p).discardAbilities?.(g, p) ?? []))
+  if (side === 'runner') {
+    for (const s of g.servers) {
+      const fee = g.runFee(s.id),
+        clicks = runClicks(g, s.id)
+      if (fee <= g.money('runner') && clicks < pl.clicks) {
+        const cost = (fee ? ' · ' + fee + ' cr' : '') + (clicks ? ' · ' + (1 + clicks) + ' clicks' : '')
+        add(action('run', 'Run ' + s.label + cost, undefined, () => g.makeRun(s.id), s.id))
+      }
+    }
+    if (pl.tags > 0 && pl.credits >= 2)
+      add(
+        action('remove-tag', 'Remove a tag · 2 cr', undefined, function* () {
+          yield* g.fund(side, 2)
+          yield* g.removeTags(1, undefined, '· 1 click and 2 credits')
+        }),
+      )
+  } else {
+    for (const p of g.installed(side))
+      if (g.money(side, 'advance', p) >= 1)
+        if (p.card.type === 'agenda' || def(p).advanceable)
+          add(
+            action('advance', 'Advance ' + title(p) + ' · 1 cr', p, function* () {
+              yield* g.fund(side, 1, 'advance', p)
+              p.marks.lastAdvance = g.serial
+              p.counters.advancement = (p.counters.advancement || 0) + 1
+              g.log('Corp advances ' + (p.rezzed ? title(p) : g.hiddenName(p)))
+              yield* g.emit('advance', p)
+            }),
+          )
+    if (g.runner.tags > 0 && pl.credits >= 2)
+      for (const p of g.rig.filter((t) => t.card.type === 'resource'))
+        if (pl.hand.length >= g.mod('trashResource', p))
+          add(
+            action('trash-resource', 'Trash ' + title(p) + ' · 2 cr', p, function* () {
+              yield* g.fund(side, 2)
+              for (let i = g.mod('trashResource', p); i > 0; i--)
+                yield* g.trash((yield* g.pick(side, 'Trash from HQ', pl.hand, false, p))!)
+              yield* g.trash(p)
+            }),
+          )
+    add(
+      action('purge', 'Purge virus counters · 3 clicks', undefined, function* () {
+        for (const p of [...g.installed('corp'), ...g.rig]) delete p.counters.virus
+        g.log('Corp purges virus counters')
+        yield* g.emit('purge')
+      }),
+      3,
+    )
+  }
+  return options
+}
+export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boolean, allowScore: boolean): Option[] {
+  const all: Option[] = []
+  if (side === 'corp')
+    for (const p of g.installed('corp')) {
+      const ice = p.card.type === 'ice'
+      if (
+        allowRez &&
+        (!ice ||
+          def(p).rezAsNonIce?.(g, p) ||
+          (phase === 'approach-ice' && g.run?.ice === p)) &&
+        canRez(g, p)
+      )
+        all.push(action('rez', 'Rez ' + title(p) + ' · ' + rezFee(g, p) + ' cr', p, () => g.rez(p)))
+      if (allowScore && g.canScore(p))
+        all.push(action('score', 'Score ' + title(p), p, () => g.agenda(p, 'corp')))
+    }
+  for (const p of g.activeCards()) {
+    for (const a of def(p).abilities?.(g, p, side, phase) ?? [])
+      all.push({ id: p.id, card: p.uid, ...a, [sourcePiece]: p })
+  }
+  if (side === 'runner') {
+    const encounter = phase === 'encounter-ice'
+    if (encounter)
+      all.push(...breakers(g, (fee) => g.controlled('corp', () => g.fund('runner', fee))))
+    rankPumps(g, all, encounter)
+  }
+  return all
+}

@@ -36,6 +36,9 @@ for (const [id, original] of Object.entries(registry)) {
   if (def.on) {
     def.on = Object.fromEntries(Object.entries(def.on).map(([k, f]) => [k, wrap(id + '/on.' + k, f)]))
   }
+  if (def.replacementSub) {
+    def.replacementSub = { ...def.replacementSub, effect: wrap(id + '/replacementSub', def.replacementSub.effect) }
+  }
   if (def.breaker?.onBreak) {
     def.breaker = { ...def.breaker, onBreak: wrap(id + '/breaker.onBreak', def.breaker.onBreak) }
   }

@@ -56,6 +56,7 @@ export const assetCards: Record<string, Definition> = {
     }
   }),
   behold: {
+    revealFromRD: true,
     access: paidTrap(4, function* (g) {
       yield* g.tag(2)
     }),

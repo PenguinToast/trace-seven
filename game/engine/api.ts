@@ -32,12 +32,18 @@ export type PlayerState = {
 }
 export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
+export type RunPhase =
+  | 'initiation' | 'approach-ice' | 'encounter-ice' | 'movement'
+  | 'approach-server' | 'success' | 'breach' | 'access' | 'run-end'
 export type Run = {
   gainedSubs?: Record<string, Subroutine[]>
   beforeSubs?: Subroutine[]
   deferred?: Piece[]
+  // Snapshots of trashed cards whose listed abilities last for this run.
+  persistent?: Piece[]
+  freeStealTitles?: Set<string>
   server: string
-  phase: string
+  phase: RunPhase
   position: number
   ice?: Piece
   replacementIce?: Piece
@@ -131,6 +137,13 @@ export type Definition = {
   pumpTarget?: (g: Game, source: Piece, ice: Piece) => boolean
   // Other reasons to highlight a boost in an already open private menu.
   pumpBenefit?: (g: Game, source: Piece, ice?: Piece) => boolean
+  // Only these keys survive being trashed by the Runner during access.
+  persistent?: { mod?: string[]; on?: string[] }
+  revealFromRD?: boolean
+  rezAsNonIce?: (g: Game, p: Piece) => boolean
+  replacementSub?: Subroutine & {
+    applies: (g: Game, source: Piece, firstEncounters: readonly Piece[]) => boolean
+  }
   paidPrevention?: boolean
   recurring?: number
   removeOnUninstall?: boolean
@@ -207,6 +220,9 @@ export interface Game {
   turn: number
   serial: number
   flags: Record<string, number>
+  // Turn-limited restrictions persist even when their source leaves play.
+  blockedIceSubtypes?: Set<string>
+  distinctAction?: { fallbackCredits: number }
   run?: Run
   servers: Site[]
   rig: Piece[]

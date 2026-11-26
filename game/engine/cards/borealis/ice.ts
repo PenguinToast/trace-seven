@@ -50,7 +50,8 @@ export const iceCards: Record<string, Definition> = {
       )
       if (q) {
         q.rezzed = false
-        g.flags.noBioroid = 1
+        const blocked = g.blockedIceSubtypes ??= new Set()
+        blocked.add('bioroid')
         yield* g.emit('derez', q)
       }
     }),

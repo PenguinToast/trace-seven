@@ -1,0 +1,207 @@
+import type { Side } from '../types.ts'
+import type { Decision, Flow, Game, Option, Piece, Site } from './api.ts'
+import type { Match } from './match.ts'
+import { action, def, sub, title } from './pieces.ts'
+import { central } from './state.ts'
+
+export class InvalidInstall extends Error {}
+
+type InstallPlan = { incoming: string; site: Site; replacing: Piece[] }
+export type InstallState = {
+  lastRemote: number
+  pending: Set<Site>
+  plan?: InstallPlan
+}
+
+export const canHostOnIce = (ice: Piece) => !ice.rezzed || !def(ice).noHost
+
+function baseInstallCost(g: Game, p: Piece, server?: string) {
+  if (p.owner === 'runner')
+    return (p.card.cost ?? 0) + g.mod('installCost', p) + (def(p).cost?.(g, p) ?? 0)
+  const iceTax = p.card.type === 'ice' ? g.servers.find((s) => s.id === server)?.ice.length ?? 0 : 0
+  return iceTax + g.mod('installCost', p)
+}
+
+export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
+  const perProgram = def(p).discountPerProgram
+  if (perProgram) for (const q of g.rig) discount += perProgram(q)
+  return Math.max(0, baseInstallCost(g, p, server) - discount)
+}
+
+export function destinations(g: Game, p: Piece) {
+  const local = ['asset', 'agenda'].includes(p.card.type)
+  const limit = g.mod('remoteLimit') || Infinity
+  return [
+    ...g.servers.filter((s) => !local || !central(s.id)),
+    ...(g.servers.length - 3 < limit ? [{ id: 'new', label: 'New remote' }] : []),
+  ].filter((t) => def(p).location?.(t.id) ?? true)
+}
+
+export function installHosts(g: Game, p: Piece) {
+  if (p.host && p.zone !== 'hosted') return []
+  return g.rig.filter((h) => h !== p && (def(h).hostDiscount?.(g, h, p) ?? 0) > 0)
+}
+
+export function affordableInstall(g: Match, p: Piece, discount: number, removed?: Piece[]) {
+  const money = g.money(p.owner, 'install', p)
+  if (money < installFee(g, p, discount)) return false
+  if (p.card.type !== 'program' || discount === Infinity) return true
+  const available = g.maxMemory() - (p.card.memory ?? 0) - (p.host?.card.memory ?? 0)
+  if (available < 0) return false
+  if (!removed && g.memory() <= available) return true
+
+  // Trashed programs do not contribute stored credits (Cezve) or
+  // install discounts (Principia). Find the most funding we can retain
+  // within the remaining memory, without changing the live rig.
+  let needed = baseInstallCost(g, p) - money - discount
+  const sources = g.sources('runner', 'install', p)
+  const best = new Array<number>(available + 1).fill(0)
+  for (const q of g.rig) {
+    if (q.card.type !== 'program') continue
+    const hosted = sources.includes(q) ? q.counters.credit : 0
+    needed += hosted
+    const value = hosted + (def(p).discountPerProgram?.(q) ?? 0)
+    if (!value || removed?.includes(q) || (q.host && removed?.includes(q.host))) continue
+    const size = q.card.memory ?? 0
+    for (let n = available; n >= size; n--) best[n] = Math.max(best[n], best[n - size] + value)
+  }
+  return best[available] >= needed
+}
+
+export function conflicts(g: Game, p: Piece, server?: string): Piece[] {
+  if (p.owner === 'runner')
+    return g.rig.filter(
+      (old) =>
+        old !== p && ((p.card.unique && p.id === old.id) || (sub(p, 'console') && sub(old, 'console'))),
+    )
+  if (p.card.type === 'ice') return []
+  return (
+    g.servers
+      .find((s) => s.id === server)
+      ?.root.filter(
+        (old) =>
+          (old.card.type !== 'upgrade' && p.card.type !== 'upgrade') ||
+          (sub(old, 'region') && sub(p, 'region')),
+      ) ?? []
+  )
+}
+
+export function quoteInstall(g: Game, a: Option, p: Piece, discount: number, server?: string, split = false) {
+  if (p.owner === 'corp' && server) {
+    const fee = installFee(g, p, discount, server)
+    quoteServerInstall(g, a, p, server, fee, split)
+    if (!split) a.installCost = fee
+    return
+  }
+  const replacing = conflicts(g, p, server)
+  if (replacing.length) a.replaces = replacing.map(title)
+  if (discount === Infinity) {
+    a.installCost = 0
+    return
+  }
+  // Wait for the destination or host if it changes the price.
+  if (p.owner === 'corp' && p.card.type === 'ice') return
+  const fee = installFee(g, p, discount, server)
+  if (p.owner === 'runner') {
+    if (fee && installHosts(g, p).length) return
+    if (def(p).discountPerProgram && g.memory() + (p.card.memory ?? 0) > g.maxMemory()) return
+  }
+  a.installCost = fee
+}
+
+function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: number, split = false) {
+  const zone = p.card.type === 'ice' ? 'ice' : 'root'
+  if (!g.servers.find((s) => s.id === server)?.[zone].length) return
+  const minimum =
+    zone === 'ice' && fee > g.corp.credits ? Math.max(0, fee - g.money('corp', 'install', p)) : 0
+  a.serverInstall = { server, zone, minimum }
+  if (!split) a.serverInstall.cost = fee
+  const replacing = conflicts(g, p, server)
+  if (replacing.length) {
+    a.replaces = replacing.map(title)
+    a.serverInstall.required = replacing.map((q) => q.uid)
+  }
+}
+
+export function planServerInstall(g: Game, current: Decision, a: Option, uids: string[]): InstallPlan {
+  const quote = a.serverInstall
+  const incoming = a.card ?? current.focus?.uid
+  const site = g.servers.find((s) => s.id === quote?.server)
+  if (
+    current.side !== 'corp' ||
+    !quote ||
+    !incoming ||
+    !site ||
+    !Array.isArray(uids) ||
+    uids.length > site[quote.zone].length
+  )
+    throw new InvalidInstall('Invalid install plan')
+  if (uids.length < quote.minimum)
+    throw new InvalidInstall('Trash at least ' + quote.minimum + ' ice to afford this install')
+  const available = new Map(site[quote.zone].map((p) => [p.uid, p]))
+  const replacing: Piece[] = []
+  // The manual flow starts with mandatory replacements in root order.
+  // Keep the same trash order regardless of where they occur in the plan.
+  const required = quote.required ?? []
+  for (const uid of required) {
+    if (!uids.includes(uid)) throw new InvalidInstall('Include every card this install replaces')
+    replacing.push(available.get(uid)!)
+  }
+  for (const uid of uids) {
+    const p = available.get(uid)
+    if (!p) throw new InvalidInstall('Choose distinct cards from the same server and zone')
+    available.delete(uid)
+    if (!required.includes(uid)) replacing.push(p)
+  }
+  return { incoming, site, replacing }
+}
+
+export function* installDestination(
+  g: Game,
+  p: Piece,
+  msg: string,
+  sites: { id: string; label: string }[],
+  discount = 0,
+  split = false,
+): Flow<string> {
+  const options = sites.map((site) => {
+    const a = action('choice', site.label, undefined, undefined, site.id)
+    quoteInstall(g, a, p, discount, site.id, split)
+    return a
+  })
+  return sites[yield { side: p.owner, phase: 'choice', prompt: msg, focus: p, options }].id
+}
+
+export function canInstall(g: Match, p: Piece, discount = 0) {
+  if (['event', 'operation', 'identity'].includes(p.card.type)) return false
+  if (def(p).hostIce && !g.servers.some((s) => s.ice.some(canHostOnIce))) return false
+  if ((p.card.memory ?? 0) > g.maxMemory()) return false
+  if (p.owner === 'corp' && !g.destinations(p).length) return false
+  const hosted =
+    p.owner === 'runner'
+      ? Math.max(0, ...installHosts(g, p).map((h) => def(h).hostDiscount!(g, h, p)))
+      : 0
+  return affordableInstall(g, p, discount + hosted) && (def(p).canPlay?.(g, p) ?? true)
+}
+
+export function offerInstalls(g: Game, side: Side, p: Piece, add: (a: Option) => void) {
+  if (side === 'runner') {
+    const a = action('play', 'Install ' + title(p) + ' · ' + installFee(g, p) + ' cr', p, () => g.install(p))
+    const replacing = conflicts(g, p)
+    if (replacing.length) a.replaces = replacing.map(title)
+    add(a)
+    return
+  }
+  for (const s of g.destinations(p)) {
+    const fee = installFee(g, p, 0, s.id)
+    const a = action(
+      'play',
+      'Install ' + title(p) + ' → ' + s.label + ' · ' + fee + ' cr',
+      p,
+      () => g.install(p, s.id),
+      s.id,
+    )
+    quoteServerInstall(g, a, p, s.id, fee)
+    add(a)
+  }
+}

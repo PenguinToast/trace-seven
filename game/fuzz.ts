@@ -7,6 +7,21 @@ import type { ReplayInput } from './engine/replay.ts'
 import { choose, type Memory } from './ai.ts'
 import type { View, Action, Side } from './types.ts'
 import { strict as assert } from 'node:assert'
+import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+// Optional differential check against a trusted local copy of game/.
+// Both engines receive exactly the same decks, preferences and moves.
+const reference: typeof Match | undefined = process.env.REFERENCE_GAME
+  ? (await import(pathToFileURL(resolve(process.env.REFERENCE_GAME, 'engine.ts')).href)).Match
+  : undefined
+if (process.env.REFERENCE_GAME && (!reference || reference === Match))
+  throw Error('REFERENCE_GAME must contain a separate engine')
+
+function compare(actual: Match, expected: Match) {
+  assert.deepEqual(actual.menu(), expected.menu())
+  assert.deepEqual(actual.frame(), expected.frame())
+}
 
 const pool = Object.values(cards).filter((c) => supported.has(c.id) && c.formats.includes('open'))
 const identityPool = pool.filter((c) => c.type === 'identity')
@@ -118,8 +133,8 @@ for (let i = first; i < first + count; i++) {
   const history: { side: Side; action: Action; input: ReplayInput }[] = []
   const agents: Record<Side, Memory> = { corp: {}, runner: {} }
   let latest: View | undefined
-  const restore = () => {
-    const m = new Match(seed, corp, runner)
+  const restore = (Engine = Match) => {
+    const m = new Engine(seed, corp, runner)
     if (process.env.WINDOWS) {
       m.apply('runner', 'windows')
       m.apply('corp', 'windows')
@@ -132,6 +147,8 @@ for (let i = first; i < first + count; i++) {
   }
   try {
     const m = restore()
+    const before = reference && restore(reference)
+    if (before) compare(m, before)
     used.add(corp.identity)
     used.add(runner.identity)
     while (!m.winner) {
@@ -168,7 +185,12 @@ for (let i = first; i < first + count; i++) {
       const a = key ? v.actions.find((o) => o.key === key)! : sample(v)
       if (a.id) used.add(a.id)
       if (v.focus?.id) used.add(v.focus.id)
-      history.push({ side: v.side, action: a, input: m.record(v.side, a.key) })
+      const input = m.record(v.side, a.key)
+      history.push({ side: v.side, action: a, input })
+      if (before) {
+        assert.deepEqual(input, before.record(v.side, a.key))
+        compare(m, before)
+      }
       decisions++
     }
     if (i % 20 === 0) {
