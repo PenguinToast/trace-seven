@@ -1,4 +1,5 @@
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
+import { accessOrigin } from '../../pieces.ts'
 import {
   C,
   ability,
@@ -36,17 +37,6 @@ const movedCard: Effect = function* (g, p) {
   if (q) increase(q, 'advancement')
 }
 
-const origin = (p: Piece) =>
-  p.zone === 'installed'
-    ? p.server
-    : p.zone === 'deck' || p.marks.setAsideRD
-    ? 'rd'
-    : p.zone === 'hand'
-    ? 'hq'
-    : p.zone === 'discard'
-    ? 'archives'
-    : undefined
-
 const installRez: Effect = function* (g, p) {
   if (!(yield* g.yes(C, 'Search R&D for ice to install and rez?', p))) return
   const q = yield* g.pick(C, 'Choose ice', g.corp.deck.filter(ice), true)
@@ -78,7 +68,7 @@ export const upgradeCards: Record<string, Definition> = {
     persistent: { mod: ['stealGrip'] },
     mod: {
       trashGrip: (_g, p, t) => (p === t ? 2 : 0),
-      stealGrip: (_g, p, t) => (t && origin(t) === p.server ? 2 : 0),
+      stealGrip: (_g, p, t) => (t && accessOrigin(t) === p.server ? 2 : 0),
     },
   },
   angelique_garza_correa: {

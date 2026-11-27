@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Accessing a card
+
+In isolated Chromium and PostgreSQL games, checked the HQ lesson, a remote, Archives steals and three Conduit accesses from R&D. Two consecutive Spin Doctors each triggered a scan. The Runner could inspect or act immediately. The Corp saw no private R&D reveal. Rejoining did not replay the scan. Checked reduced motion, rapid decisions and automatic scrolling at desktop, tablet and phone sizes down to 320 × 568 and 568 × 320. Mobile checks used simulated touch.
+
+[Access tests](tests/engine/decisionMetadata.test.ts) cover duplicate copies, repeated breaches, a different target central, a short hand and privacy. [The Flagship test](tests/engine/expanded.test.ts) checks access counts before and after capture. Archives still resolves uneventful final batches together. Offscreen sources have no beam. Older recordings without access details show the card without the number or animation.
+
+The browser build extracts printed emphasis for 294 faces from the bundled NetrunnerDB snapshot. It requires an exact match to the catalog wording and renders plain text if they differ. The artwork crop accounts for ice having its rules above its illustration.
+
+All 1,027 application tests, 884 isolated Bun AI and rules tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-38d046260941d85b`. No database or replay schema change. The Linux production image was not built locally.
+
 ## Agenda scoring and theft
 
 In isolated Chromium and PostgreSQL games, followed both seats through Standard wins as Corp and Runner, remote scores and steals, R&D access and multiple steals from Archives. Checked the exact score tray row, compact AP button, immediate card picker and winning agenda thumbnail. Completed both introductory lessons at 1440 × 1000, 768 × 1024, 390 × 844, 734 × 390 and 320 × 568. Checked rapid follow-up input and reduced motion. Rechecked partial breaks on desktop and both phone orientations. Mobile checks used simulated touch.

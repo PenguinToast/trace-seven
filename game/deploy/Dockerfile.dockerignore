@@ -29,6 +29,7 @@
 !library/art/objects/*/*.jpg
 !library/art/objects/*/*.png
 !library/art/objects/*/*.webp
+!library/raw/netrunnerdb-cards.json
 !library/raw/netrunnerdb-rulings.json
 !library/rules/offline.html
 !reference/rulings-index.json

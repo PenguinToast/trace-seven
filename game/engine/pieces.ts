@@ -10,6 +10,12 @@ export const def = (p: Piece): Definition => {
 }
 export const sub = (p: Piece, t: string) => p.card.subtypes.includes(t)
 export const title = (p: Piece) => p.card.title
+export function accessOrigin(p: Piece) {
+  if (p.zone === 'installed') return p.server
+  if (p.zone === 'hand') return 'hq'
+  if (p.zone === 'deck' || p.marks.setAsideRD) return 'rd'
+  if (p.zone === 'discard') return 'archives'
+}
 export function action(kind: string, label: string, p?: Piece, exec?: () => Flow, server?: string): Option {
   return { kind, label, ...(p ? { id: p.id, card: p.uid } : {}), exec, ...(server ? { server } : {}) }
 }

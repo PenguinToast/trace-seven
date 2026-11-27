@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, add, install, activate, step, start, exercise, pass } from '../rulings/corpRulingsHelpers.ts'
+import { fixture, add, install, activate, step, start, exercise, pass, run } from '../rulings/corpRulingsHelpers.ts'
 
 function runnerTurn(g: ReturnType<typeof fixture>) {
   start(g)
@@ -116,6 +116,40 @@ test('Access order links exposed and facedown root slots without identifying cen
       return pass(d)
     })
     assert.ok(checked)
+  }
+})
+
+test('Each private R&D access has a distinct ordinal, even for consecutive copies and a repeat breach', () => {
+  const g = fixture()
+  const r = run(g)
+  r.extra = 1
+  add(g, 'spin_doctor', 'deck')
+  const first = add(g, 'spin_doctor', 'deck')
+  const before = g.project('corp')
+  for (let i = 0; i < 2; i++) exercise(g.breach('rd'))
+  assert.equal(g.corp.deck[0], first)
+  const seen = g.project('runner').events!.flatMap(e =>
+    e.kind === 'run' && e.access ? [{ at: e.at, ...e.access }] : [])
+  assert.equal(new Set(seen.map(e => e.at)).size, 4)
+  assert.deepEqual(seen.map(e => e.index), [1, 2, 1, 2])
+  assert.ok(seen.every(e => e.from === 'rd' && e.total === 2 && e.id === first.id))
+  assert.equal(g.project('corp').logCount, before.logCount)
+  assert.deepEqual(g.project('corp').events, before.events)
+})
+
+test('A breach of another central starts at one and caps its access count at the available cards', () => {
+  const g = fixture()
+  g.corp.hand.length = 0
+  const card = add(g, 'hedge_fund')
+  const r = run(g)
+  r.extra = 2
+  r.accessed = 2
+  exercise(g.breach('hq'))
+  assert.equal(r.server, 'rd')
+  assert.equal(r.accessed, 3)
+  for (const seat of ['runner', 'corp'] as const) {
+    const seen = g.project(seat).events!.flatMap(e => e.kind === 'run' && e.access ? [e.access] : [])
+    assert.deepEqual(seen, [{ id: card.id, from: 'hq', index: 1, total: 1 }])
   }
 })
 

@@ -6,13 +6,13 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Follow ice and agendas on the board',
+  title: 'See each card as you breach a server',
   changes: [
+    'A scan links the server to the card you access. Read its abilities beneath the art or tap it to inspect the full card. You can act as soon as it appears.',
+    'Track your progress through multiple accesses, even when two cards in a row have the same title.',
     'Scores and steals flip into the recipient’s score area. Tap the AP total to inspect a card, or the decisive agenda on the result screen.',
     'See the points each agenda earns immediately, including zero for a delayed Project Vacheron. Later point changes appear separately.',
-    'Watch ice flip in place when the Corp rezzes it. The encounter panel lights up the live subroutines.',
-    'A signal connects the breaker to the ice and marks the subroutines it broke. Check Recent changes for the result after passing ice.',
-    'Play your next move immediately. Reduce motion keeps the broken and fired marks and skips the effects.',
+    'Use Reduce motion to skip the animations while keeping the same card text and choices.',
   ],
 }
 

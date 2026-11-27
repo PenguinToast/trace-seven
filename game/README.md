@@ -36,7 +36,7 @@ Select **Build #** next to the logo on the home screen to see the connected serv
 
 ### Publishing a release
 
-Follow the [repository workflow](../AGENTS.md) to publish tested commits on main. The local `./push` helper is ignored by Git. Pushes that change the game trigger the production workflow.
+Follow the [repository workflow](../AGENTS.md) and commit tested changes locally. The owner publishes manually. The local `./push` helper is ignored by Git. Pushes that change the game trigger the production workflow.
 
 - Update the highlights in [server/releases.ts](server/releases.ts) for player-visible changes. Builds sharing the same highlights still have separate timestamps and commits.
 - The [production workflow](../.github/workflows/production.yml) supplies `GAME_RELEASE_NUMBER` and `GAME_COMMIT_SHA` to the tested and shipped image. The existing rules fingerprint remains independent of the release number and browser fingerprint.
@@ -89,6 +89,8 @@ To leave some subroutines unbroken, select numbered rows in the encounter panel.
 When the Corp rezzes ice, it flips in place and the live subroutines light up. Breaking sends a signal from the visible source to the ice and marks the broken rows with **×**. A **✓** on a resolved row means it fired. The Runner’s **Recent changes** lists the source, numbered targets and outcome, even after passing the ice. Reduce motion keeps the marks and readout. Neither animation holds up the next decision.
 
 The engine resolves each activation separately. If the encounter changes, the shortcut may stop early. Use another ability or choose **Let subroutines fire** when ready. The selected rows resolve in their displayed order. For a different order, unusual boosts or a split between sources, use separate selections or inspect a card to activate it manually. Specialty abilities with mixed or counter costs offer one activation at a time and may require raising strength manually first.
+
+During a breach, a scan connects the visible server to the accessed card. Only the illustration animates. The title, rules and legal actions are available immediately. Select the art to inspect the full card. On the smallest lesson screens, **Read ↗** opens the printed rules while the lesson explains the move. Multiple accesses are numbered within each breach. **Same title** marks consecutive matches. The number available can change as effects resolve. Archives and restricted accesses show the current number without a total.
 
 Open Archives when it shows **Plays**. Eligible discards appear first, with their current price. The discard buttons on the player panels open Archives or the Heap even when clicking the server would run or install there. Use ⓘ, Shift-click or right-click to inspect a card without playing it. Inspect a breaker to boost it or choose individual breaks. Cards marked with a price or **Score** act immediately. A ↗ opens a choice. Open **Match** to turn off one-click actions, view the log or concede. **?** opens the field guide. Tab and Enter work throughout the table. Escape backs out of a selection.
 

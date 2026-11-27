@@ -242,6 +242,17 @@ dialog::backdrop,
 .rulesText {
   white-space: pre-line;
 }
+.rulesText.printedRules { margin-block: .65em; line-height: 1.38; }
+div.printedRules p { margin: 0; line-height: inherit; text-wrap: pretty; }
+.printedRules strong { color: #ffd5ab; font-weight: inherit; }
+.printedRules em { color: #bfd0df; }
+div.printedRules p + p { margin-top: 8px; padding-top: 8px; border-top: 1px solid #a4c9e327; }
+.printedRules p[data-item] { padding-inline-start: 1em; text-indent: -1em; }
+div.printedRules p + p[data-item] { margin-top: 4px; padding-top: 0; border: 0; }
+
+@media (max-width: 850px), (max-height: 700px) {
+  div.printedRules p + p { padding-top: 5px; margin-top: 5px; }
+}
 .numbers {
   display: flex;
   flex-wrap: wrap;

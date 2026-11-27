@@ -37,7 +37,7 @@ RUN npm run check
 
 FROM source AS build
 COPY --link --from=art /art/ ../library/art/
-COPY --link library/raw/netrunnerdb-rulings.json ../library/raw/
+COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/
 RUN npm run build
 # The build records ruling coverage via node:test. Exercise the same game

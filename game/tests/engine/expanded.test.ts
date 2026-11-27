@@ -136,6 +136,9 @@ test('NRDB 1371 1372 1373 1374 · Flagship limits additional accesses after paym
       }
     })
     assert.equal(count, capture ? 5 : 2)
+    const totals = g.project('runner').events!.flatMap(e =>
+      e.kind === 'run' && e.access ? [e.access.total] : [])
+    assert.deepEqual(totals, capture ? [undefined, 5, 5, 5, 5] : [undefined, undefined])
     assert.equal(twinning.counters.power, 0)
     assert.equal(g.flags['success:rd'], undefined)
     assert.equal(g.flags['breach:rd'], 1)

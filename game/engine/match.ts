@@ -10,7 +10,7 @@ import { Mission, prepare } from './mission.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
-import type { Action, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { Action, CardAccess, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   Piece,
@@ -41,7 +41,7 @@ import {
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup } from './rez.ts'
 import { accessAudience, boardView, decisionView, isVisible, runView } from './projection.ts'
-import { def, sub, title, action, modifierSources } from './pieces.ts'
+import { accessOrigin, def, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
 import { responseKey, recordRunPass, shouldPause } from './priority.ts'
@@ -822,16 +822,7 @@ export class Match implements Game {
     // Paying an additional cost can trash the agenda or its discount.
     if (score && cost && (p.zone !== 'installed' || (p.counters.advancement ?? 0) < this.advancement(p)))
       return
-    const source =
-      p.zone === 'installed'
-        ? p.server
-        : p.zone === 'hand'
-        ? 'hq'
-        : p.zone === 'deck' || p.marks.setAsideRD
-        ? 'rd'
-        : p.zone === 'discard'
-        ? 'archives'
-        : undefined
+    const source = accessOrigin(p)
     this.mission?.begin()
     if (score) this.mission?.scored(this.servers.find((s) => s.id === source))
     else if (this.reveal === p) this.mission?.collected(this.accessedRoot)
@@ -1273,18 +1264,19 @@ export class Match implements Game {
     if (existing) this.mission?.breached(this, server, archiveSize)
     this.mission?.resolve(this)
   }
-  *access(p: Piece): Flow {
-    if (!this.mission) return yield* this.accessCard(p)
+  *access(p: Piece, index = 1, total?: number): Flow {
+    const access = Object.freeze({ id: p.id, from: accessOrigin(p), index, total })
+    if (!this.mission) return yield* this.accessCard(p, access)
     this.mission.begin()
     const source = this.accessedRoot,
       reveal = this.reveal
     this.accessedRoot = this.servers.find((s) => s.root.includes(p))?.id
-    yield* this.accessCard(p)
+    yield* this.accessCard(p, access)
     this.accessedRoot = source
     this.reveal = reveal
     this.mission.resolve(this)
   }
-  private *accessCard(p: Piece): Flow {
+  private *accessCard(p: Piece, access: CardAccess): Flow {
     const r = this.run,
       zone = p.zone
     if (p.zone === 'discard' && r?.flags['breaching:archives']) {
@@ -1295,7 +1287,7 @@ export class Match implements Game {
     if (zone === 'hand' && r?.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
     if (r) r.accessed++
     this.reveal = p
-    this.report({ kind: 'run', side: 'runner' }, 'Access ' + title(p), accessAudience(p))
+    this.report({ kind: 'run', side: 'runner', access }, 'Access ' + title(p), accessAudience(p))
     this.disclosure++
     if (p.card.type === 'agenda' && r?.freeStealTitles?.delete(p.id)) {
       // The next matching access consumes the waiver even if stealing is prohibited.

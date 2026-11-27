@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { readFile, writeFile, readdir, access } from 'node:fs/promises'
 import { assetTriggers, breakerRates, icePreview, supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
+import { printedEmphasis } from './ui/cards/printedEmphasis.ts'
 import { fullArt } from './ui/cards/cardArt.ts'
 import { library } from './lists.ts'
 import { storyVersion, chapterCount } from './story/index.ts'
@@ -75,6 +76,7 @@ console.log(
     missing.length +
     ' missing',
 )
+const printings = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json', 'utf8')).data
 await build({
   entryPoints: ['main.tsx'],
   bundle: true,
@@ -85,7 +87,10 @@ await build({
   platform: 'browser',
   target: 'es2022',
   minify: true,
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, printings)),
+  },
   plugins: [
     {
       name: 'catalog',

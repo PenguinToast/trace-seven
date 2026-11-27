@@ -36,7 +36,7 @@ export const runnerIntro: Lesson = {
     ),
     runner(
       'Steal your first agenda',
-      'You found Offworld Office! The Corp scores agendas. You steal them. Choose Steal agenda to put it in your score area for 2 agenda points (AP). Normally the first to 7 wins.',
+      'Steal it for 2 agenda points (AP). Only the Corp gets the 7 credits by scoring it. In a full game, the first to 7 AP wins.',
       access('offworld_office', 'steal'),
     ),
     runner(

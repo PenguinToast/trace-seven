@@ -1,5 +1,7 @@
+import { AccessCard, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { Subroutines, SubStatus } from './Subroutines.tsx'
 import { board, isCardPick } from './board.ts'
+import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { choiceLabels } from './choiceLabels.ts'
@@ -53,7 +55,8 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
       : undefined
   const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
   const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
-  const access = v.phase === 'access' && !!focus && focus.uid === v.focus?.uid
+  const access = v.phase === 'access' && !chosen && !!focus?.id && focus.uid === v.focus?.uid
+  const reveal = useAccessScan(snap, !!review, access)
   const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = (!opponentMove || encountered?.id) && !basicTurn && (!recorded || v.winner || v.prompt || encountered)
@@ -95,6 +98,8 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
     }
     if (a.kind === 'credit' && a.label === 'Gain 1 credit') return '+1 credit'
     if (a.kind === 'draw' && /^Draw \d+ cards?$/.test(a.label)) return a.label.replace(/ cards?$/, '')
+    if (access && a.access === 'trash' && !a.accessSource && a.label === 'Trash · ' + a.creditCost + ' cr')
+      return 'Trash · ' + a.creditCost + '₡'
     if (access && focus && a.access === 'steal') return a.label.replace(title(focus), 'agenda')
     if (
       chosen?.id &&
@@ -120,6 +125,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
       key={a.key}
       {...control(a)}
       data-kind={a.kind}
+      data-access={a.access}
       data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
       aria-label={shortLabel(a) && !notes.has(a) && shortLabel(a) !== 'Done' ? text(a.label) : undefined}
       {...here(guide?.action === a.key)}
@@ -158,6 +164,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
       {!focus && !puzzle && <RecentLog view={v} open={() => open('log')} />}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
+        data-accessing={access || undefined}
         data-ice={encountered?.uid}
         data-unrezzed={encountered && !encountered.rezzed || undefined}
         tabIndex={-1}
@@ -184,7 +191,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
                 : review
                 ? 'Replay'
                 : access
-                ? 'Access'
+                ? accessLabel(reveal)
                 : priority
                 ? 'Priority · ' + step(priority, v.active)
                 : snap.independent || b.runId === 'lessons'
@@ -226,13 +233,17 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
         )}
         {focus && (
           <>
-            <button className="bare focusCard" data-preview={faceArt(focus)} onClick={() => open('detail')}>
-              {faceArt(focus) && <img key={focus.id} src={faceArt(focus)} alt="" />}
-              <div>
-                <h3>{title(focus)}</h3>
-                <small>View full card ↗</small>
-              </div>
-            </button>
+            {access ? (
+              <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
+            ) : (
+              <button className="bare focusCard" data-preview={faceArt(focus)} onClick={() => open('detail')}>
+                {faceArt(focus) && <img key={focus.id} src={faceArt(focus)} alt="" />}
+                <div>
+                  <h3>{title(focus)}</h3>
+                  <small>View full card ↗</small>
+                </div>
+              </button>
+            )}
             {chosen && <TokenSummary stats={cardStats(focus, { strength: true })} />}
             {focus.hosted?.map((f) => (
               <button key={f.uid} data-preview={faceArt(f)} onClick={() => select(f)}>
@@ -297,7 +308,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
             {snap.botError} <button onClick={retry}>Retry</button>
           </p>
         )}
-        {!picker && coach}
+        {!picker && !access && coach}
         {advice && (
           <div className="hint">
             <b>{text(advice.action.label)}</b> {advice.reason}
@@ -331,9 +342,11 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
             </button>
           )}
         </fieldset>
-        {picker && coach}
+        {(picker || access) && coach}
         {chosen && !advice && (!guide || guide.back) && (!chosen.id || spec(chosen)?.text) && (
-          <p className="rulesText">{chosen.id ? text(spec(chosen)!.text) : 'Facedown'}</p>
+          <div className="rulesText printedRules">
+            {chosen.id ? <PrintedRules id={chosen.id} face={chosen.face} rules={spec(chosen)!.text} /> : 'Facedown'}
+          </div>
         )}
       </div>
       {discardOnly && tip && <div className="task" role="status"><p className="cue">{tip}</p></div>}

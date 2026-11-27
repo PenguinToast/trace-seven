@@ -18,6 +18,7 @@ export function* breachCards(g: Match, server: string): Flow {
   yield* g.emit('breach')
   yield* g.emit('accessCount')
   let n = 1 + r.extra + g.mod('access', undefined, 'runner')
+  const start = r.accessed
   const visited = new Set<string>()
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
@@ -88,6 +89,12 @@ export function* breachCards(g: Match, server: string): Flow {
         })
       i = yield { side: 'runner', phase: 'choice', prompt: 'Choose the next card to access', options }
     }
+    // Count only this breach. Re-evaluate the available accesses each
+    // time, as effects can change the server or end the breach early.
+    const accessed = r.accessed - start
+    const total = limited || r.flags.accessLimit || server === 'archives'
+      ? undefined
+      : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
     let p = visible[i]
     if (!p) {
       p = hidden[server === 'hq' ? g.random(hidden.length) : 0]
@@ -95,7 +102,7 @@ export function* breachCards(g: Match, server: string): Flow {
     }
     visited.add(p.uid + ':' + p.zone)
     if (limited?.uid !== p.uid) r.flags.othersAccessed = 1
-    yield* g.access(p)
+    yield* g.access(p, accessed + 1, total)
   }
 }
 export function payGrip(g: Game, n: number) {
