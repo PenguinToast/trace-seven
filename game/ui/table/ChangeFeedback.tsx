@@ -10,11 +10,12 @@ import { Details, Modal, text, title } from '../shared.tsx'
 import { compactDeltas, describeChange, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
+import type { CounterMotion } from './counterCircuit.ts'
 import './changes.css'
 
 export type Feedback = { history: ChangeStep[] }
 
-export function useChangeFeedback(snap: Snapshot, replay?: LogReplay) {
+export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, replay?: LogReplay) {
   const { brief: b, view } = snap
   const scope = [b.id, b.branch, view.side].join('/')
   const step = snap.step ?? b.revision
@@ -25,6 +26,7 @@ export function useChangeFeedback(snap: Snapshot, replay?: LogReplay) {
   useLayoutEffect(() => {
     last.current = undefined
     return () => {
+      counters.clear()
       for (const pulse of pulses.current.values()) pulse.cancel()
       pulses.current.clear()
     }
@@ -36,7 +38,10 @@ export function useChangeFeedback(snap: Snapshot, replay?: LogReplay) {
     const live = !replay && before && step > before.step
     const previous = replay ? replay.views[replay.index - 1] : live ? before.view : undefined
     const { rows, targets } = summarizeChanges(previous, view)
-    if (live) pulseChanges(targets, rows, pulses.current)
+    if (live) {
+      counters.show(targets)
+      pulseChanges(targets, rows, pulses.current)
+    } else counters.clear()
     if (live && !rows.length) return
     const batch: ChangeStep[] = rows.length ? [{
       step: replay?.index ?? step, turn: view.turn, rows,

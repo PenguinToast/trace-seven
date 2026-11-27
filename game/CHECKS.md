@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Counters and rapid advances
+
+In local Chromium games, played three successive advances and scored Offworld Office via the board. Checked both seats during Seamless Launch, Fermenter gaining a virus counter and a purge removing its last two. Checked reduced motion, rejoining, and simulated touch at 390 × 844 and 568 × 320. A played card that would cover the counter appears as a compact caption.
+
+[Counter tests](tests/ui/boardChanges.test.ts) cover separate balances on two copies, public advancement on a hidden card, agenda counters on scoring and a hosted virus. The popup shows the net change for each counter kind between decisions. Changes on a hosted card or an offscreen card stay in Recent changes. A disappearing card doesn’t show a false loss of its counters.
+
+All 1,034 application tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-6cf9b2665caccf4e`. No database or replay schema change.
+
 ## Trashing cards
 
 In isolated Chromium and PostgreSQL games, watched both players’ views of a facedown replacement, a paid R&D trash, Fermenter entering the Heap and a remote disappearing. Checked the Nico Campaign lesson, a horizontally scrolled server row, a collapsed Heap and a card tapped after scrolling the rig. Mobile checks used simulated touch.

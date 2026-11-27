@@ -8,7 +8,7 @@ import { Players } from './Players.tsx'
 import { TableDialogs } from './TableDialogs.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { useChangeFeedback } from './ChangeFeedback.tsx'
-import { TableFlash } from './motion.tsx'
+import { fitFlash, TableFlash } from './motion.tsx'
 import { useTableControls, type TableProps } from './useTableControls.ts'
 import './guide.css'
 import './discard.css'
@@ -24,7 +24,8 @@ export function Table(match: TableProps) {
   const { v, guide, cancel, open } = board
   const side = v.side
   const { tour, restart } = useBoardTour(match)
-  const changes = useChangeFeedback(match.snap, match.logReplay)
+  const changes = useChangeFeedback(match.snap, motion.counters, match.logReplay)
+  useLayoutEffect(() => { if (motion.flash) fitFlash() }, [motion.flash, v])
   const impact = !review && motion.impact?.visible ? motion.impact : undefined
   useLayoutEffect(() => {
     reframeBoard()

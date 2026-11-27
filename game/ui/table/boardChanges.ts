@@ -9,7 +9,19 @@ import { cardStats } from '../cards/cardStats.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
 type Target = Pile | 'card' | 'server' | 'deck' | 'clicks' | 'stats' | 'turn' | 'run' | 'mission'
-export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string; played?: string; break?: SubroutineBreak; award?: Award; drawn?: Face[] }
+export type CounterDelta = { kind: string; amount: number }
+export type BoardChange = {
+  side: Side
+  target: Target
+  uid?: string
+  server?: string
+  label?: string
+  played?: string
+  break?: SubroutineBreak
+  award?: Award
+  drawn?: Face[]
+  counters?: CounterDelta[]
+}
 type Spot = {
   side: Side
   area: Pile | 'identity' | 'rig' | 'ice' | 'root'
@@ -52,26 +64,39 @@ function locations(v: View) {
   return spots
 }
 
-function counterDeltas(before: Face | undefined, after: Face, trackedCredits: boolean) {
-  const counts = (f?: Face) => new Map(cardStats(f ?? { uid: '' }).map(s => [s.kind, s.count ?? 0]))
+function counterDeltas(before: Face | undefined, after: Face) {
+  if (!before?.counters && !after.counters) return []
+  const counts = (f?: Face) => {
+    const values = new Map<string, number>()
+    if (!f?.counters) return values
+    for (const { kind, count } of cardStats(f))
+      if (count !== undefined) values.set(kind, count)
+    return values
+  }
   const old = counts(before)
   const now = counts(after)
-  const changes: string[] = []
+  const changes: CounterDelta[] = []
   for (const kind of new Set([...old.keys(), ...now.keys()])) {
-    const delta = (now.get(kind) ?? 0) - (old.get(kind) ?? 0)
-    if (!delta || (kind === 'credit' && trackedCredits)) continue
-    const unit = kind === 'badPub' ? 'bad publicity' : kind === 'credit' ? 'hosted ₡' :
-      kind === 'agenda' ? (Math.abs(delta) === 1 ? 'agenda counter' : 'agenda counters') : kind
-    changes.push(signed(delta) + ' ' + unit)
+    const amount = (now.get(kind) ?? 0) - (old.get(kind) ?? 0)
+    if (amount) changes.push({ kind, amount })
   }
   return changes
+}
+
+function counterLabel({ kind, amount }: CounterDelta) {
+  const unit = kind === 'badPub' ? 'bad publicity' : kind === 'credit' ? 'hosted ₡' :
+    kind === 'agenda' ? (Math.abs(amount) === 1 ? 'agenda counter' : 'agenda counters') : kind
+  return signed(amount) + ' ' + unit
 }
 
 function cardChanges(previous: View, current: View, changes: BoardChange[]) {
   const old = locations(previous)
   const now = locations(current)
-  function pulse({ side, area, surface, site }: Spot, label?: string, moved = false) {
-    changes.push({ side, target: 'card', uid: surface, label })
+  function pulse({ side, area, surface, site, face }: Spot, label?: string, moved = false, counters?: CounterDelta[]) {
+    const card: BoardChange = { side, target: 'card', uid: surface, label }
+    // A hosted card can highlight its host, but its counters aren't the host's.
+    if (counters?.length && surface === face.uid) card.counters = counters
+    changes.push(card)
     if (moved && site) changes.push({ side: 'corp', target: 'server', server: site.id })
     if (area === 'score' || area === 'hand' || area === 'discard' || area === 'other')
       changes.push({ side, target: area })
@@ -105,16 +130,17 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
     }
     // Counters normally clear on leaving play. Don't describe that reset
     // as an activation or a payment by the former card.
-    if (face.counters || a?.counters)
-      details.push(...counterDeltas(moved && area !== before?.area ? undefined : a, face, !!current.resources))
+    const counters = counterDeltas(area === before?.area ? a : undefined, face)
+    for (const delta of counters)
+      if (delta.kind !== 'credit' || !current.resources) details.push(counterLabel(delta))
     const subsChanged = a?.subs?.length !== face.subs?.length || face.subs?.some((s, i) => {
       const t = a?.subs?.[i]
       return s.label !== t?.label || s.broken !== t.broken || s.fired !== t.fired
     })
-    if (moved || details.length || subsChanged || a?.counters?.credit !== face.counters?.credit) {
+    if (moved || details.length || subsChanged || counters.length) {
       const hidden = area === 'ice' && !host ? 'Ice' : 'Facedown card'
       const name = title(face) || (site && !moved ? hidden + ' · ' + site.label : hidden)
-      pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved)
+      pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, counters)
     }
   }
   for (const site of current.servers) {

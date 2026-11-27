@@ -6,6 +6,7 @@ import { boardEvents } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
 import { isAward } from './agendaFeedback.ts'
 import { animateAgenda } from './agendaArc.ts'
+import { CounterMotion } from './counterCircuit.ts'
 import { animateDraw, markDrawn } from './drawMotion.ts'
 import { drawBatch } from './drawFeedback.ts'
 import { animateTrash } from './trashFlight.ts'
@@ -43,6 +44,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const timeline = b.id + '/' + b.branch + '/' + v.side + '/' + review
   const branch = useRef(timeline)
   const damage = useDamageCue()
+  const [counters] = useState(() => new CounterMotion())
   const stopArc = useRef<(() => void) | undefined>(undefined)
   const stopPileFlight = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
@@ -91,8 +93,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       if (awards.length && !hits.length) {
         setFlash(undefined)
         const origins = positions.current
+        const award = awards.at(-1)!
+        const advance = award.kind === 'score' ? counters.recentAdvance(award.uid) : undefined
         const id = requestAnimationFrame(() => {
-          stopArc.current = animateAgenda(awards.at(-1)!, p, origins)
+          stopArc.current = animateAgenda(award, p, origins, advance)
         })
         stopArc.current = () => cancelAnimationFrame(id)
       }
@@ -246,7 +250,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   }, [v, timeline])
 
   useIceMotion(v, timeline, review)
-  return { rememberPlay, flash, impact: damage.impact, clearFlash: () => setFlash(undefined) }
+  return { rememberPlay, counters, flash, impact: damage.impact, clearFlash: () => setFlash(undefined) }
 }
 
 export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotion> }) {
@@ -280,4 +284,19 @@ export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotio
       <strong>{flash.caption}</strong>
     </div>
   )
+}
+
+// A counter placement can resolve while the operation is still on
+// screen. Keep its name in view without covering the affected card.
+export function fitFlash() {
+  const flash = document.querySelector<HTMLElement>('.table .flash:not([data-compact])')
+  if (!flash) return
+  for (const layer of document.querySelectorAll('.table .counterCircuit')) {
+    const r = layer.getBoundingClientRect()
+    if (Math.abs(flash.offsetLeft - r.left - r.width / 2) < (flash.offsetWidth + r.width) / 2 &&
+        Math.abs(flash.offsetTop - r.top - r.height / 2) < (flash.offsetHeight + r.height) / 2) {
+      flash.dataset.compact = ''
+      return
+    }
+  }
 }

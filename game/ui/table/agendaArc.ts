@@ -2,6 +2,7 @@ import type { View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import { awardCaption, type Award } from './agendaFeedback.ts'
+import { arcTally } from './counterCircuit.ts'
 import { clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import './agendaArc.css'
 
@@ -21,7 +22,7 @@ function destination(table: Element, award: Award) {
   if (box && track) return { box, track, row: thumb && row, result }
 }
 
-export function animateAgenda(award: Award, previous: View, positions: Map<string, DOMRect>) {
+export function animateAgenda(award: Award, previous: View, positions: Map<string, DOMRect>, advance?: string) {
   const table = document.querySelector('.table')
   if (!table || document.documentElement.classList.contains('still')) return
   const choice = table.querySelector('dialog[open] .choiceAward[data-agenda="' + CSS.escape(award.uid ?? award.id) + '"] img')
@@ -131,6 +132,21 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
     { opacity: dest.result ? 1 : .55 }, { opacity: 1, borderColor: hue, offset: .24 }, {},
   ], 300, 450)
   fx(dest.track, [{}, { color: hue, textShadow: '0 0 9px ' + hue, offset: .23 }, {}], 310, 480)
+  const total = installed?.counters?.advancement
+  if (advance && total && prior && origin === prior) {
+    // Briefly finish the counter at its old slot. The new score and
+    // all controls are already live. The pause never scales past 164 ms.
+    const hold = Math.min(164, duration(108))
+    for (const move of moves) {
+      const effect = move.effect!
+      effect.updateTiming({ delay: (effect.getTiming().delay ?? 0) + hold })
+    }
+    const tally = arcTally(advance, total)
+    Object.assign(tally.style, { left: x + 'px', top: y + 'px',
+      width: size * width + 'px', height: size * height + 'px' })
+    layer.append(tally)
+    moves.unshift(tally.animate([{ opacity: 1 }, { opacity: 1, offset: .78 }, { opacity: 0 }], hold + 25))
+  }
   for (const move of moves) move.id = 'boardMotion'
   return clearOnInteraction(moves.at(-1)!, () => {
     layer.remove()

@@ -103,6 +103,17 @@
   color: white;
   text-shadow: 0 0 12px var(--c);
 }
+.flash[data-compact] {
+  top: calc(var(--nav) + 18px);
+  max-width: 96vw;
+  transform: none !important;
+}
+.flash[data-compact] img { display: none; }
+.flash[data-compact] strong { font-size: 1rem; padding: 5px 22px; }
+@media (max-height: 650px) and (min-width: 500px) and (orientation: landscape) {
+  .flash[data-compact] { left: 80%; width: 38%; }
+  .flash[data-compact] strong { padding-inline: 7px; }
+}
 @keyframes resolve {
   0% {
     opacity: 0;

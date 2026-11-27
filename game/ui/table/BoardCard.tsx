@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useRef, type CSSProperties } from 'react'
 import { breakPrice } from './Subroutines.tsx'
 import { clickAbility, isCardPick } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
@@ -21,6 +21,7 @@ type Props = {
 }
 
 export function BoardCard({ controls, face: f, handIndex: i, destination: dest, destinationHint, scoreRow }: Props) {
+  const advancing = useRef<string | undefined>(undefined)
   const {
     v, actions, menu, chosen, zone, quick, highlight, guide, taught, control,
     pressed, select, cancel, inspect, open, setTarget, setDrag,
@@ -148,7 +149,11 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         }
         onClick={(e) => {
           e.stopPropagation()
-          if (e.detail > 1) return
+          // Only repeat the same legal advance. A newly available Score
+          // under the pointer still requires a fresh gesture.
+          const advance = direct?.kind === 'advance' && !e.shiftKey && !e.ctrlKey
+          if (e.detail > 1 && !(advance && advancing.current === f.uid)) return
+          advancing.current = advance ? f.uid : undefined
           if (direct && !e.shiftKey && !e.ctrlKey) {
             if (direct === partial) controls.breakSelected(direct)
             else pressed(direct.key)
