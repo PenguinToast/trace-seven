@@ -240,7 +240,16 @@ export type View = {
   prompt?: string
   pickProgress?: { picked: string[]; limit: number }
   focus?: Face
-  run?: { server: string; phase: string; position: number; credits?: number; ice?: string }
+  run?: {
+    server: string
+    phase: string
+    position: number
+    credits?: number
+    ice?: string
+    // Position on the run path, independent of any forced encounter.
+    // Off-run encounters and breaches have no path. Older frames omit it.
+    traversal?: { iceAhead: number; reached: boolean } | null
+  }
   holding?: boolean
   manualFunding?: boolean
   manualWindows?: boolean

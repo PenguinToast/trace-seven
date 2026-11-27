@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react'
-import { Circuit } from './effects.tsx'
+import { VictoryPulse } from './effects.tsx'
 import { reframeBoard } from './focus.ts'
 import { BoardTour, useBoardTour } from './BoardTour.tsx'
 import { Arena } from './Arena.tsx'
@@ -47,7 +47,7 @@ export function Table(match: TableProps) {
         if (!(e.target as Element).closest('button,aside,dialog,.overlay,input,select')) cancel()
       }}
     >
-      <Circuit view={v} />
+      <VictoryPulse view={v} />
       {!review && <TableFlash motion={motion} />}
       {!covered && <DamageFeedback impact={impact} />}
       <Players changes={changes} controls={board} match={match} covered={covered || !!tour} hitRevision={impact?.revision} />

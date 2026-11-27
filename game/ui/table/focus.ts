@@ -4,6 +4,11 @@ export const discardButton = (s: Side) =>
   document.querySelector<HTMLElement>('.sitename[data-discard="' + s + '"]') ||
   document.querySelector<HTMLElement>('.zones [data-discard="' + s + '"]')
 
+export const runTarget = () =>
+  document.querySelector<HTMLElement>('.icebank .encounter') ??
+  document.querySelector<HTMLElement>('[data-run-ice=current] .face') ??
+  document.querySelector<HTMLElement>('.site.invasion .roots')
+
 export function reveal(button: HTMLElement) {
   const row = button.closest<HTMLElement>('.hand, .rig, .serverrow')
   if (!row) {
@@ -11,7 +16,8 @@ export function reveal(button: HTMLElement) {
     return
   }
   // Use the wrapper for hand cards, whose faces tilt and slide as they enter.
-  const tile = button.closest('.cardWrap, .site')!
+  const site = button.closest<HTMLElement>('.site')
+  const tile = site && site.offsetWidth + 12 <= row.clientWidth ? site : button.closest('.cardWrap, .site')!
   const bounds = row.getBoundingClientRect()
   const rect = tile.getBoundingClientRect()
   if (rect.left < bounds.left + 6 || rect.right > bounds.right - 6)
@@ -64,7 +70,7 @@ export function reframeBoard() {
   const mark = table.querySelector<HTMLElement>('button[data-guide], button[data-hint]')
   if (mark) reveal(mark)
   else if (!tray) {
-    const target = table.querySelector<HTMLElement>('.arena .face.encounter, .site.target button.sitename, .addSite')
+    const target = runTarget() ?? table.querySelector<HTMLElement>('.site.target button.sitename, .addSite')
     if (target) reveal(target)
   }
 }

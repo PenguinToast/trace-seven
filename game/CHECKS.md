@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Run position and upright installs
+
+In an isolated Chromium game, checked both seats through two layers of ice on R&D, a breach, a run on undefended HQ and a jack-out. Checked back-to-back runs, rejoining and reduced motion. On simulated phones at 390 × 844 and 568 × 320, the arrow points toward the root, moves past each ice before the continue decision and stays visible on an unprotected server.
+
+[Run tests](tests/engine/runTraversal.test.ts) follow Sisyphus Protocol forcing a second encounter with passed ice, Proprionegation redirecting the run mid-encounter, and the subsequent approach and breach of Archives. Both seats see the same distance to the root. A standalone encounter or breach has no run path. Older recorded frames can omit the path.
+
+Compared Runner views of a hidden Spin Doctor, Embedded Reporting and Amaze Amusements installed in the same slot. The card back, trajectory, timing and color matched. Checked DZMZ Optimizer and Telework Contract, rapid installs and scrolling to a new remote on a phone. Hosted cards without a board slot and offscreen opponent installs have no flight.
+
+All 1,039 application tests, 894 isolated Bun tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-1435e67a1a426788`. No database or replay schema change.
+
 ## Installing ice and programs
 
 In local Chromium games, installed two pieces of ice over R&D and two programs in the rig. Checked both seats, reduced motion, rapid installs and rejoining. Activated Fermenter during its reveal and watched it leave for the Heap. On simulated phones at 390 × 844, 320 × 568 and 568 × 320, checked scrolling and the appearance of the new card’s counters and actions. An opponent’s offscreen install stays in Recent changes. A hosted program has no rig slot and highlights its host.

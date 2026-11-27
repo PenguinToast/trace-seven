@@ -15,8 +15,7 @@ import { useIceMotion } from './iceMotion.ts'
 import { cue } from '../audio.ts'
 import { capitalize } from './presentation.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
-import { reveal } from './focus.ts'
-import { visibleBox } from './motionElements.ts'
+import { reveal, runTarget } from './focus.ts'
 import { animateDepartures } from './changeMotion.ts'
 
 // For movement within a row, scrolling or resizing the surrounding mat
@@ -116,7 +115,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             ? 'win'
             : awards.length || sides.some((s) => p[s].points !== v[s].points)
             ? 'score'
-            : !p.run && v.run
+            : !p.run && v.run && v.run.traversal !== null
             ? 'run'
             : v.focus?.id !== p.focus?.id && v.focus?.id
             ? 'reveal'
@@ -142,7 +141,9 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             setFlash({ key: b.revision, id: pending.id, caption: cards[pending.id].title, from: pending.box })
             flight.current = undefined
           } else if (played) setFlash({ key: b.revision, id: played, caption: cards[played].title })
-          else if (!v.run && p.run && !document.querySelector('.agendaArc')) setFlash({ key: b.revision, caption: 'Run ends' })
+          else if (v.run && !p.run) setFlash(undefined)
+          else if (!v.run && p.run && p.run.traversal !== null && !document.querySelector('.agendaArc'))
+            setFlash({ key: b.revision, caption: 'Run ends' })
           else if (v.active !== p.active)
             setFlash({ key: b.revision, caption: capitalize(v.active) + ' turn' })
         }
@@ -150,10 +151,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       prev.current = v
       finished.current = !!b.winner
     }
-    if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || v.run.server !== p.run?.server)) {
-      const target =
-        document.querySelector<HTMLElement>('.icebank .encounter') ??
-        document.querySelector<HTMLElement>('.site.invasion .roots')
+    if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || v.run.server !== p.run?.server ||
+        v.run.traversal?.iceAhead !== p.run?.traversal?.iceAhead ||
+        v.run.traversal?.reached !== p.run?.traversal?.reached)) {
+      const target = runTarget()
       if (target) reveal(target)
     }
     const installs = events.filter(e => e.kind === 'install')
@@ -161,7 +162,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     if (own?.uid && !v.prompt && !v.run && !v.winner &&
         !document.querySelector('dialog[open], .table.guided, .arena [data-hint]')) {
       const slot = document.querySelector<HTMLElement>('.arena :is(.serverrow, .rig) [data-uid="' + CSS.escape(own.uid) + '"]')
-      if (slot && !visibleBox(slot)) reveal(slot)
+      if (slot) reveal(slot)
     }
     if (document.documentElement.classList.contains('still')) {
       positions.current.clear()

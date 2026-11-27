@@ -6,6 +6,7 @@ import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import { installIntent } from './InstallPreference.tsx'
 import { DiscardHand } from './DiscardHand.tsx'
+import { RunTracer } from './RunTracer.tsx'
 import './installActions.css'
 
 function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
@@ -40,6 +41,13 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
           // Ice is stored from the root out. At the Corp seat the Runner
           // enters from above, so the outermost ice is first on screen.
           const ice = side === 'corp' ? s.ice.slice().reverse() : s.ice
+          const progress = v.run?.server === s.id && v.run.phase !== 'run-end' ? v.run.traversal : undefined
+          function iceState(i: number) {
+            if (!progress) return
+            const depth = side === 'corp' ? ice.length - i : i + 1
+            if (depth === progress.iceAhead) return 'current'
+            if (depth > progress.iceAhead) return 'behind'
+          }
           const showDeck = s.id === 'rd' && side === 'corp' && !v.corp.deckOrder
           const inspectSite = () => {
             if (showDeck) return controls.open('rd')
@@ -139,8 +147,8 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
               </div>
               <div className="icebank" inert={!!tour}>
                 {ice.length ? (
-                  ice.map((f) => (
-                    <div key={f.uid}>
+                  ice.map((f, i) => (
+                    <div key={f.uid} data-run-ice={iceState(i)}>
                       <BoardCard face={f} controls={controls} destination={dest} destinationHint={installHint} />
                     </div>
                   ))
@@ -148,6 +156,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
                   <small>◇ No ice</small>
                 )}
               </div>
+              {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
               {install && dest ? (
                 <div className="installActions" title={installHint}>
                   <span className="siteVerb" aria-hidden="true">
@@ -232,6 +241,8 @@ export function Arena({ controls, covered, stage, tour }: Props) {
   const { v, drag, actions, setDrag, pressed } = controls
   const side = v.side
   const our = v[side]
+  const turn = v.phase === 'mulligan' ? 'Opening hands' : capitalize(v.active) + ' turn'
+  const showStage = !['action', 'choice', 'mulligan'].includes(v.phase)
   const corp = <Servers controls={controls} tour={tour?.stop === 'servers' ? tour : undefined} />
   const rig = (
     <div
@@ -259,8 +270,9 @@ export function Arena({ controls, covered, stage, tour }: Props) {
       {side === 'runner' ? corp : rig}
       <div className={'divider ' + v.active}>
         <small className={v.run ? 'runphase' : ''}>
-          {v.run ? '⚡ Run' : v.phase === 'mulligan' ? 'Opening hands' : capitalize(v.active) + ' turn'}
-          {(v.run || !['action', 'choice', 'mulligan'].includes(v.phase)) && '　/　' + stage}
+          {v.run
+            ? (v.run.traversal === null ? '' : '⚡ Run　/　') + stage
+            : turn + (showStage ? '　/　' + stage : '')}
         </small>
       </div>
       {side === 'runner' ? rig : corp}
