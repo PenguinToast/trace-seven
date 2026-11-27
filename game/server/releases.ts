@@ -6,8 +6,9 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Learn both sides at one table',
+  title: 'Keep each player’s last change in view',
   changes: [
+    'Each player panel keeps the latest source and outcome after the highlight fades. Tap either row to see recent changes from both sides.',
     'Learn to play now switches sides across seven lessons. Steal an agenda, then defend it. Finish with a starter game on each side.',
     'In Catch a tagged Runner, use Ping to set up a flatline. Then run early and remove your tags in Cover your tracks.',
     'Hover over a player’s numbers to see what they mean. On touchscreens, tap credits or clicks for help. Hold a pile or score for help, or tap to open it.',

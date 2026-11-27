@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Last change for each player
+
+In a two-player match, checked that each player's last change remained readable after the highlight faded, through a pass and through an opponent's action. Checked that hidden cards stayed private and that rewind and replay cleared stale details. Checked the history dialog and both player panels at 320 × 568, 390 × 844, 568 × 320 and 1400 × 930 in Chromium, including emulated touch and reduced motion.
+
+The build, TypeScript, campaign voice checks and 1,057 application tests passed. The history tests include 40 consecutive decisions affecting only one player and a switch from a private draw to a public view.
+
 ## One course on both sides of the table
 
 Played through the seven lessons on a disposable local server. Both unassisted Conduit runs reached R&D. After the scripted openings, the AI finished both starter games. A 5–7 Corp loss offered the Runner game. An 8–0 Runner win brought the course to 7 of 7. Checked progress, existing saves, concessions, skipping wins and returning to unfinished lessons. The new Corp exercise checks public grip size, the price of trashing a resource, the tag spent on End of the Line and the exact flatline threshold. With a fourth card in hand the Runner survived with no cards left.

@@ -16,6 +16,7 @@ export type BoardChange = {
   uid?: string
   server?: string
   label?: string
+  compactLabel?: string
   played?: string
   break?: SubroutineBreak
   award?: Award
@@ -111,6 +112,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
     if (moved && site) changes.push({ side: 'corp', target: 'server', server: site.id })
     if (area === 'score' || area === 'hand' || area === 'discard' || area === 'other')
       changes.push({ side, target: area })
+    return card
   }
   for (const [uid, spot] of old) if (!now.has(uid)) pulse(spot, undefined, true)
   for (const [uid, spot] of now) {
@@ -151,7 +153,11 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
     if (moved || details.length || subsChanged || counters.length) {
       const hidden = area === 'ice' && !host ? 'Ice' : 'Facedown card'
       const name = title(face) || (site && !moved ? hidden + ' · ' + site.label : hidden)
-      pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, counters)
+      const card = pulse(spot, details.length ? [name, ...details].join(' · ') : undefined, moved, counters)
+      if (site && !face.id && details.length === 1 && counters[0]?.kind === 'advancement') {
+        const amount = counters[0].amount
+        card.compactLabel = site.label + ' · ' + signed(amount) + (Math.abs(amount) === 1 ? ' counter' : ' counters')
+      }
     }
   }
   for (const site of current.servers) {
