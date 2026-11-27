@@ -19,8 +19,8 @@
   stroke: var(--c);
   stroke-linecap: round;
 }
-.agendaArc path { stroke-dasharray: 100 102; opacity: 0; }
-.agendaArc path[stroke-width="2"] { stroke: #fffada; }
+.agendaArc > svg path { stroke-dasharray: 100 102; opacity: 0; }
+.agendaArc > svg path[stroke-width="2"] { stroke: #fffada; }
 .arcCard, .agendaArc .arcBack {
   position: absolute;
   left: 0;

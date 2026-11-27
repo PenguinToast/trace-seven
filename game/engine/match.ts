@@ -641,6 +641,15 @@ export class Match implements Game {
     this.check()
     yield* this.triggers({ event: 'trash', batch: receipts, retained })
   }
+  private drawIntoHand(side: Side, count: number) {
+    const uids: string[] = []
+    for (let i = 0; i < count; i++) {
+      const card = this[side].deck[0]
+      this.move(card, 'hand')
+      uids.push(card.uid)
+    }
+    this.transcript.draw(side, uids)
+  }
   *drawTogether(): Flow {
     const players = [this.active, other(this.active)]
     for (const s of players) {
@@ -651,10 +660,8 @@ export class Match implements Game {
     if (!this.corp.deck.length) this.exhausted(1)
     const drawn: Occurrence[] = []
     for (const s of players) {
-      const q = this[s].deck[0]
-      if (!q) continue
-      this.move(q, 'hand')
-      this.report({ kind: 'draw', side: s, count: 1 }, s + ' draws 1 card')
+      if (!this[s].deck.length) continue
+      this.drawIntoHand(s, 1)
       drawn.push({ event: 'draw', target: this[s].identity })
     }
     yield* this.triggers({ event: 'draw', batch: drawn })
@@ -672,9 +679,8 @@ export class Match implements Game {
     }
     if (side === 'corp' && pl.deck.length < n) this.exhausted(n)
     const taken = Math.min(n, pl.deck.length)
-    for (let i = 0; i < taken; ++i) this.move(pl.deck[0], 'hand')
-    if (taken) {
-      this.report({ kind: 'draw', side, count: taken }, side + ' draws ' + taken + (taken === 1 ? ' card' : ' cards'))
+    if (taken > 0) {
+      this.drawIntoHand(side, taken)
       if (this.serial > 0) yield* this.emit('draw', pl.identity)
     }
   }

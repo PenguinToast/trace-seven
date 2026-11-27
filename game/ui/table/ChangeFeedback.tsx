@@ -6,7 +6,7 @@ import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
-import { Details, Modal, text } from '../shared.tsx'
+import { Details, Modal, text, title } from '../shared.tsx'
 import { compactDeltas, describeChange, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
@@ -106,6 +106,13 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
           {cause.text}
         </button>
       ) : <span>{text(row.label)}</span>}
+      {inspect && row.drawn?.map(f => (
+        <button key={f.uid} className="card-mention" aria-haspopup="dialog"
+          aria-label={'Inspect ' + title(f)} data-preview={faceArt(f)}
+          onClick={() => inspect({ kind: 'card', text: title(f), id: f.id, face: f.face })}>
+          {title(f)}
+        </button>
+      ))}
       <Deltas row={row} />
     </div>
   </div>

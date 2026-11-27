@@ -1,4 +1,5 @@
 import { agendaPoints, type Award } from './agendaFeedback.ts'
+import { drawnCards } from './drawFeedback.ts'
 import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
@@ -8,7 +9,7 @@ import { cardStats } from '../cards/cardStats.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
 type Target = Pile | 'card' | 'server' | 'deck' | 'clicks' | 'stats' | 'turn' | 'run' | 'mission'
-export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string; played?: string; break?: SubroutineBreak; award?: Award }
+export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string; played?: string; break?: SubroutineBreak; award?: Award; drawn?: Face[] }
 type Spot = {
   side: Side
   area: Pile | 'identity' | 'rig' | 'ice' | 'root'
@@ -149,7 +150,10 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
       }
       case 'draw':
         draws[event.side] += event.count
-        pulse('hand', 'Draws ' + event.count + (event.count === 1 ? ' card' : ' cards'))
+        changes.push({
+          side: event.side, target: 'hand', drawn: drawnCards(event, current),
+          label: 'Draws ' + event.count + (event.count === 1 ? ' card' : ' cards'),
+        })
         pulse('deck')
         break
       case 'mulligan':

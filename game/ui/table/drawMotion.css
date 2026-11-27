@@ -1,0 +1,77 @@
+.drawFlight {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  z-index: 5;
+  pointer-events: none;
+}
+.still .drawFlight { display: none; }
+.drawFlight > svg {
+  width: 100%;
+  height: 100%;
+  stroke: var(--c);
+  stroke-linecap: round;
+  fill: none;
+}
+.drawFlight > svg path { stroke-dasharray: 100 102; opacity: 0; }
+.drawFlight > svg path[stroke-width="2"] { stroke: #defff9; }
+.drawFlight > div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  width: var(--size);
+  aspect-ratio: 5/7;
+  perspective: 620px;
+}
+.drawFlight .cardback, .drawFront {
+  position: absolute;
+  inset: 0;
+  border-radius: 7%;
+  overflow: hidden;
+  backface-visibility: hidden;
+  animation: none;
+  box-shadow: 0 0 0 1px var(--c), 0 8px 18px #030e1bec, 0 0 20px color-mix(in srgb, var(--c) 56%, transparent);
+}
+.drawFlight.runner .cardback {
+  color: var(--c);
+  background: repeating-linear-gradient(55deg, transparent 2px 6px, #73f5d716 7px),
+    radial-gradient(ellipse at center, #164148, #111827 70%);
+}
+.drawFlight .cardback::before { outline-color: currentColor; opacity: .65; }
+.drawFlight .cardback svg { width: calc(var(--size) * .32); height: auto; }
+.drawFlight .cardback:has(+ .drawFront) { opacity: 0; }
+.drawFront { background: #122738 center / cover; }
+.drawFront span {
+  position: absolute;
+  inset: auto 0 0;
+  min-height: 48%;
+  display: grid;
+  place-items: center;
+  padding: 5px 3px 3px;
+  background: linear-gradient(transparent, #152939 12%, #071525);
+  font: clamp(12px, calc(var(--size) * .158), 22px)/1.06 cond;
+  color: #f6fbff;
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  opacity: 0;
+}
+.drawFront[data-type=ice] span {
+  inset: 0 0 auto;
+  background: linear-gradient(#071525, #152939 88%, transparent);
+}
+.hand .cardWrap[data-drawn]::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  z-index: 1;
+  pointer-events: none;
+  left: 40%;
+  width: 20%;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--c);
+  box-shadow: 0 0 0 2px #142737, 0 0 7px var(--c);
+}
+.table[data-preparing] .hand .cardWrap[data-drawn] { opacity: 0; }
