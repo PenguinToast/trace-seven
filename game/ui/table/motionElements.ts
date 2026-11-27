@@ -6,6 +6,12 @@ export const svgNS = 'http://www.w3.org/2000/svg'
 export const midX = (r: DOMRect) => r.left + r.width / 2
 export const midY = (r: DOMRect) => r.top + r.height / 2
 
+// Flights move the entire card. Other feedback, including access
+// and counter trails, targets the exposed part of a stacked root.
+export function flightTile(el: Element) {
+  return el.closest('.rootStack') ? el.querySelector('.cardart, .cardback') ?? el : el
+}
+
 // A new decision can shrink the mat or scroll a guided target into view.
 // Wait for that scroll, but handle early input just as during flight.
 export function afterBoardScroll(el: HTMLElement, start: () => (() => void) | undefined) {

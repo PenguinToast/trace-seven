@@ -10,6 +10,7 @@ import { RunTracer } from './RunTracer.tsx'
 import { useServerMotion } from './serverMotion.ts'
 import { ServerTabs } from './ServerTabs.tsx'
 import './installActions.css'
+import './rootStack.css'
 
 function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
   useServerMotion(controls)
@@ -126,7 +127,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
                 </span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
               </button>
-              <div className="roots" inert={!!tour}>
+              <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'} inert={!!tour}>
                 {s.root.length ? (
                   s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} destinationHint={installHint} />)
                 ) : (

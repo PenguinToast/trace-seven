@@ -23,7 +23,10 @@ function layout(row: HTMLElement, corp: boolean) {
       const node = piece.matches('.node')
       const size = node ? 1 : height
       const anchor = node || piece.closest('.icebank') ? height / 2 : corp ? height : 0
-      slots.set(piece, { site, x: piece.offsetLeft + piece.offsetWidth / 2 - x, y: piece.offsetTop + anchor - y, size })
+      // A root's hit area narrows under the next card. Track the
+      // unchanged left edge of its art when the stack grows or shrinks.
+      const dx = !node && piece.closest('.roots') ? 0 : piece.offsetWidth / 2
+      slots.set(piece, { site, x: piece.offsetLeft + dx - x, y: piece.offsetTop + anchor - y, size })
     }
   }
   return slots
