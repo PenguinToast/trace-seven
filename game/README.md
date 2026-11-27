@@ -80,6 +80,10 @@ Cards, piles, stats and objectives highlight as they change. You can act immedia
 
 At the start of each turn, two lights sweep toward the turn label. The active player’s identity and available clicks light up together. The ring around the portrait stays until the turn ends, even when the opponent has a chance to act. On narrow screens the identity name takes the portrait’s place. With **Reduce motion**, the highlight changes sides immediately.
 
+An event or operation rises from your hand. When your opponent plays from a hidden hand, a card back flips faceup from HQ or the grip indicator. After the effect finishes, the card flies to Archives or the Heap. If it leaves the game, two violet lines close over it and light up **Removed**. You can keep playing during the reveal. **Recent changes** records the destination even if you interrupt the animation or use **Reduce motion**.
+
+Select **Removed**, **Resolving** or **Set aside** on either player’s panel to inspect those cards. A card can stay under **Resolving** through a choice or a run. A removal cost takes effect before the choice. Compact panels show an icon and count for one pile. Expand the panel to see all the names and counts. Older recordings may group these cards under **Other**.
+
 When a run starts, a trail leads from the Runner’s identity or the visible card that started the run to the diamond beside the attacked server. If the card is out of view, the trail starts at the Runner’s identity. The diamond shows your position immediately and moves toward the root as you pass ice. **Reduce motion** keeps the position visible and skips the trail.
 
 Some Runner cards identify a **mark**. The first time this happens each turn, the game picks HQ, R&D or Archives at random. Both players see a crosshair settle into a pink **MARK** tab by the server name. It stays there for the rest of the turn, even while you run another server. With **Reduce motion**, the tab appears immediately. Read the card that uses the mark to see what it does.
@@ -123,6 +127,8 @@ Open Archives when it shows **Plays**. Eligible discards appear first, with thei
 At your hand limit, end the turn normally. Above the limit, your hand spreads out. Mark the cards to discard and confirm once. Click a marked card again to keep it, or clear all new marks with ↺ or Escape in the hand. You can inspect each copy before committing. **Discard & end turn** combines both decisions when the order is safe. If an effect can intervene, end the action phase first and choose from the resulting hand. Rewind treats a confirmed set as one decision.
 
 From the Corp seat, Archives, R&D and HQ run left to right. From either seat the ice nearest the Runner is the first they approach. Each central has a distinct border even with upgrades installed. A striped edge and a crossed-out eye mark a facedown card whose art you can see, including your own discards in Archives. A faceup agenda doesn’t need to be rezzed.
+
+When you install in **New remote**, the frame grows from the target you selected. The neighboring servers and hand glide into place. When the last card leaves a remote, its empty outline briefly fades. You can choose another install before the board settles.
 
 During a run, follow the mint arrow along the attacked server. It points toward the root from either seat. The next ice is outlined and ice behind the Runner fades. When you can continue or jack out, the arrow is already past the ice you just passed. It moves to the root when the Runner reaches the server. With reduced motion, the arrow steps straight to each position.
 

@@ -1,5 +1,6 @@
 import { risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { forfeit } from '../shared/extras.ts'
 import {
   adv,
   advanceable,
@@ -165,9 +166,7 @@ export const iceCards: Record<string, Definition> = {
         p,
       )
       if (!q) return cost
-      g.report({ kind: 'forfeit', side: 'corp', id: q.id }, 'Corp forfeits ' + q.card.title)
-      g.move(q, 'other')
-      yield* g.emit('forfeit', q)
+      yield* forfeit(g, q)
       return Math.max(0, cost - 10)
     },
     subs: [trashOrEnd('program'), trashOrEnd('resource'), end],

@@ -1,0 +1,181 @@
+import type { BoardEvent, Side, View } from '../../types.ts'
+import { sides } from '../../protocol.ts'
+import { cards } from '../../catalog.ts'
+import { duration } from '../animationSpeed.ts'
+import { clearOnInteraction, midX, midY, previousFace, visibleBox } from './motionElements.ts'
+import { departureBox, smallCard } from './pileAnchor.ts'
+import { landCards } from './playLanding.ts'
+import './playMotion.css'
+
+type Play = Extract<BoardEvent, { kind: 'play' }>
+type Resolution = Extract<BoardEvent, { kind: 'resolve' }>
+
+function identityBox(table: Element, side: Side) {
+  const seat = table.querySelector('.pilot.' + side)!
+  return visibleBox(seat.querySelector('.avatar')) ?? visibleBox(seat.querySelector('.ident h3'))
+}
+
+// Keep the caption as a source for the run and advancement trails.
+// Never cover their targets with an enlarged card.
+function fitFlash(flash: HTMLElement) {
+  if (flash.hasAttribute('data-compact')) return
+  const table = flash.parentElement!
+  if (table.querySelector('.runTracer')) {
+    flash.dataset.compact = ''
+    return
+  }
+  for (const el of table.querySelectorAll('.counterCircuit, .face[data-preparing], .installBuild')) {
+    const r = el.getBoundingClientRect()
+    if (Math.abs(flash.offsetLeft - midX(r)) < (flash.offsetWidth + r.width) / 2 &&
+        Math.abs(flash.offsetTop - midY(r)) < (flash.offsetHeight + r.height) / 2) {
+      flash.dataset.compact = ''
+      return
+    }
+  }
+}
+
+function reveal(table: Element, play: Play, from: DOMRect | undefined, compact: boolean) {
+  const tile = document.createElement('div')
+  tile.className = 'flash'
+  tile.dataset.playId = play.id
+  tile.setAttribute('aria-hidden', 'true')
+  const card = document.createElement('div')
+  card.className = 'playFace ' + play.side
+  const image = document.createElement('img')
+  image.src = cards[play.id].art
+  const title = document.createElement('strong')
+  title.textContent = cards[play.id].title
+  card.append(image)
+  tile.append(card, title)
+  table.append(tile)
+  if (compact) tile.dataset.compact = ''
+  else fitFlash(tile)
+
+  const moves: Animation[] = []
+  // From a concealed pile, turn the back over as it rises.
+  // A public card from Archives stays faceup.
+  const hidden = !table.classList.contains(play.side) && (play.zone === 'hand' || play.zone === 'deck')
+  const dx = from ? midX(from) - tile.offsetLeft : 0
+  const dy = from ? midY(from) - tile.offsetTop : 38
+  const scale = hidden ? .22 : .8
+  const hold = tile.animate([
+    { opacity: 0, transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(${hidden ? 11 : -5}deg)`, easing: 'ease' },
+    { opacity: 1, transform: 'scale(1.035)', offset: .286, easing: 'ease' },
+    { transform: 'none', offset: .4 }, {},
+  ], duration(830))
+  moves.push(hold)
+  if (hidden && !tile.hasAttribute('data-compact')) {
+    const back = previousFace()
+    card.prepend(back)
+    moves.push(
+      back.animate([{ opacity: 1 }, { transform: 'perspective(620px) rotateY(-90deg)', opacity: 1 }],
+        { delay: duration(68), duration: duration(97), fill: 'backwards', easing: 'ease-in' }),
+      image.animate([{ transform: 'perspective(620px) rotateY(90deg)', opacity: 0 }, { opacity: 1, offset: .02 }, {}],
+        { delay: duration(165), duration: duration(121), fill: 'backwards', easing: 'ease-out' }),
+      title.animate([{ opacity: 0 }, { opacity: 1 }],
+        { delay: duration(165), duration: duration(105), fill: 'backwards' }),
+    )
+  }
+  const fade = tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
+    { delay: duration(830), duration: duration(250), easing: 'ease', fill: 'forwards' })
+  moves.push(fade)
+  for (const move of moves) move.id = 'boardMotion'
+  const stop = clearOnInteraction(fade, () => {
+    tile.remove()
+    for (const move of moves) move.cancel()
+  }, table)
+
+  let destination: Resolution | undefined
+  let landing: (() => void) | undefined
+  function finish(hurry = false) {
+    if (!destination || !tile.isConnected) return
+    if (!hurry && hold.playState !== 'finished') return
+    const box = visibleBox(card) ?? smallCard(title.getBoundingClientRect())
+    // The landing continues from the same rectangle as the enlarged
+    // face. Leave the caption to fade on its own.
+    card.style.visibility = 'hidden'
+    landing = landCards(table, play.side, destination.destination, [{ box, face: destination }], hurry)
+    destination = undefined
+  }
+  hold.onfinish = () => finish()
+  return {
+    tile, play,
+    stop() {
+      stop()
+      landing?.()
+    },
+    // Consecutive opponent plays can arrive faster than the reveal.
+    // Let the outgoing card land underneath the incoming one, but only
+    // once the face is visible and the engine has confirmed its destination.
+    handoff() {
+      if ((hold.effect!.getComputedTiming().progress ?? 1) >= .4) finish(true)
+      const outgoing = landing
+      landing = undefined
+      return outgoing
+    },
+    resolve(event: Resolution) {
+      destination = event
+      finish()
+    },
+  }
+}
+
+export class PlayMotion {
+  private face?: ReturnType<typeof reveal>
+  private stops: (() => void)[] = []
+
+  clear() {
+    this.face?.stop()
+    this.face = undefined
+    for (const stop of this.stops.splice(0)) stop()
+  }
+
+  fit() {
+    if (this.face?.tile.isConnected) fitFlash(this.face.tile)
+  }
+
+  // The latest play owns the spotlight. Never infer cleanup from a
+  // title or count: another copy or another pile can change mid-effect.
+  update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, hand?: DOMRect) {
+    const table = document.querySelector('.table')!
+    const play = events.findLast(e => e.kind === 'play')
+    const resolutions = events.filter(e => e.kind === 'resolve')
+    const removed = events.filter(e => e.kind === 'remove' || e.kind === 'trash' || e.kind === 'forfeit')
+      .filter(e => e.kind === 'trash' ? e.removed : e.uid !== undefined)
+    const outgoing = play && !busy && play.uid !== this.face?.play.uid ? this.face?.handoff() : undefined
+    if (play || busy || before.turn !== after.turn || before.active !== after.active ||
+        events.some(e => e.kind === 'run' && (e.start || e.outcome)) ||
+        (after.run?.phase === 'encounter-ice' && before.run?.phase !== 'encounter-ice')) this.clear()
+    else if (resolutions.length || removed.length) {
+      for (const stop of this.stops.splice(0)) stop()
+    }
+    if (outgoing) this.stops.push(outgoing)
+    if (!play && !resolutions.length && !removed.length) return
+    const arena = table.querySelector('.arena')!.getBoundingClientRect()
+    if (play) {
+      const from = hand ?? departureBox(table, play, positions, arena) ?? identityBox(table, play.side)
+      this.face = reveal(table, play, from, busy || !!removed.length)
+    }
+    for (const event of resolutions) {
+      const face = this.face
+      if (face?.tile.isConnected && face.play.uid === event.uid && face.play.side === event.side) {
+        face.resolve(event)
+      } else if (!play) {
+        // After a run, a choice or an interruption, the spotlight is
+        // already gone. Use a small face from the acting seat.
+        const badge = identityBox(table, event.side)
+        this.stops.push(landCards(table, event.side, event.destination, [{ box: badge && smallCard(badge), face: event }]))
+      }
+    }
+    if (!removed.length) return
+    for (const side of sides) {
+      const batch = removed.filter(e => e.side === side)
+      if (!batch.length) continue
+      const origins = batch.map(e => ({
+        box: departureBox(table, e.kind === 'forfeit' ? { ...e, zone: 'score' } : e, positions, arena),
+        face: { id: e.id, uid: e.uid ?? '' },
+      }))
+      this.stops.push(landCards(table, side, 'removed', origins))
+    }
+  }
+}

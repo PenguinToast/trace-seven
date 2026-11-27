@@ -1,10 +1,27 @@
 import type { Side } from '../../types.ts'
 import { ClickPips, Icon } from '../icons.tsx'
 import { discardName, here } from './presentation.ts'
+import { extraPile, extraPiles } from './piles.ts'
 import { Readout } from './Readout.tsx'
 import type { BoardControls } from './useTableControls.ts'
 
 const count = (n: number, unit: string) => n + ' ' + unit + (n === 1 ? '' : 's')
+
+export function ExtraPiles({ side, controls }: { side: Side; controls: BoardControls }) {
+  const cards = controls.v[side].other
+  if (!cards.length) return null
+  return <div className="extraPiles">
+    {Object.entries(extraPiles).map(([key, { title, short, icon, help }]) => {
+      const faces = cards.filter(f => extraPile(f) === key)
+      if (!faces.length) return null
+      return <Readout key={key} className="bare" data-pile={key} icon={icon} help={help}
+        label={title + ' · ' + count(faces.length, 'card')}
+        open={() => controls.inspect({ title, faces })}>
+        <Icon name={icon} /><span>{short}</span>{faces.length}
+      </Readout>
+    })}
+  </div>
+}
 
 export function SeatResources({ side, controls }: { side: Side; controls: BoardControls }) {
   const { v, menu, zone, guidedPile, inspect, open } = controls

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { cardChoices } from '../table/board.ts'
 import { choiceLabels } from '../table/choiceLabels.ts'
+import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, text, title } from '../shared.tsx'
@@ -27,6 +28,7 @@ export function CardChooser({
   const { items, alternatives } = choices
   const notes = choiceLabels(view, items.map(({ a }) => a))
   const source = view.focus
+  const pile = source?.otherZone && extraPiles[source.otherZone]
   const results = items.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
     return !needle || [a.label, zone, card?.type, ...(card?.subtypes || [])].join(' ').toLowerCase().includes(needle)
@@ -36,8 +38,12 @@ export function CardChooser({
     <Modal close={close} wide={large}>
       <div className="pickSheet">
         {source?.id && (
-          <button className="bare pickSource" aria-label={'Inspect ' + title(source)} data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
+          <button className="bare pickSource" aria-label={'Inspect ' + title(source)} aria-description={pile?.title}
+            data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
             {title(source)} <Glyph name="info" />
+            {pile && <span className="changeDestination" data-destination={source.otherZone}>
+              <Glyph name={pile.icon} /> {pile.title}
+            </span>}
           </button>
         )}
         <h2>{text(view.prompt || 'Choose a card')}</h2>

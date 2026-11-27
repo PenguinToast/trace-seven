@@ -1,40 +1,11 @@
-import type { Face, Side, TrashEvent, View } from '../../types.ts'
+import type { Face, TrashEvent, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, clearOnInteraction, midX, previousFace, svgNS, trace } from './motionElements.ts'
 import { discardName } from './presentation.ts'
+import { departureBox, pileDestination } from './pileAnchor.ts'
 import './trashFlight.css'
 
 type Spot = { x: number; y: number }
-const center = (box: DOMRect): Spot => ({ x: midX(box), y: midY(box) })
-
-function destination(table: Element, side: Side, mat: DOMRect) {
-  const pile = table.querySelector('.pilot [data-discard="' + side + '"]')
-  const archives = side === 'corp' ? table.querySelector('[data-central="archives"]') : null
-  for (const el of [archives?.querySelector('.node span'), archives?.querySelector('.sitename'), pile]) {
-    const box = visibleBox(el)
-    if (box) return { el, ...center(box), top: box.top }
-  }
-  // Compact seats fold their piles away. Place the label toward the
-  // scrolled-away Archives or underneath the Runner's seat.
-  const near = archives ?? table.querySelector('.pilot.' + side)!
-  const x = Math.max(mat.left + 54, Math.min(mat.right - 54, midX(near.getBoundingClientRect())))
-  return { el: undefined, x, y: mat.top + 18, top: mat.top }
-}
-
-function origin(table: Element, e: TrashEvent, positions: Map<string, DOMRect>, mat: DOMRect) {
-  const old = e.uid && positions.get(e.uid)
-  if (old && midX(old) >= mat.left && midX(old) < mat.right && midY(old) >= mat.top && midY(old) < mat.bottom)
-    return old
-  // Central cards are shown at the server, never at a guessed hand slot.
-  const site = e.from && table.querySelector('[data-site="' + CSS.escape(e.from) + '"]')
-  const seat = table.querySelector('.pilot.' + e.side)!
-  const anchor = (site && (visibleBox(site.querySelector('.node')) ?? visibleBox(site.querySelector('.sitename')))) ||
-    (e.zone === 'hand' ? visibleBox(seat.querySelector('.seatHand')) ?? visibleBox(seat.querySelector('[data-pile=hand]')) :
-      e.zone === 'deck' ? visibleBox(seat.querySelector('[data-pile=deck]')) : undefined)
-  if (!anchor) return
-  const h = Math.min(160, Math.max(78, anchor.height))
-  return new DOMRect(midX(anchor) - h * 5 / 14, midY(anchor) - h / 2, h * 5 / 7, h)
-}
 
 function fx(moves: Animation[], el: Element, frames: Keyframe[], ms: number, delay = 0) {
   moves.push(el.animate(frames, { duration: duration(ms), delay: duration(delay), fill: 'both' }))
@@ -110,12 +81,12 @@ export function animateTrash(events: TrashEvent[], before: View, after: View, po
     const shown = new Set<string>()
     const old = [...before.rig, ...before.servers.flatMap(s => [...s.root, ...s.ice])]
     for (const side of new Set(events.map(e => e.side))) {
-      const end = destination(table, side, mat)
+      const end = pileDestination(table, side, mat, 'discard')
       if (end.el) anchors.push(end.el)
       const batch = events.filter(e => e.side === side)
       for (const e of batch) {
         if (shown.size >= 3) break
-        const box = origin(table, e, positions, mat)
+        const box = departureBox(table, e, positions, mat)
         if (!box) continue
         const slot = box.left + ',' + box.top
         if (shown.has(slot)) continue

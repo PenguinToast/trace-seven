@@ -6,15 +6,15 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'See whose turn it is',
+  title: 'Follow a card from play to its pile',
   changes: [
+    'Your opponent’s events and operations flip faceup. Follow the card to Archives or the Heap when it resolves, or watch it close between two violet lines when it leaves the game.',
+    'Open Removed, Resolving or Set aside on a player’s panel to inspect those cards. Recent changes keeps the destination even when you skip the animation.',
+    'New remotes open where you install them. Nearby servers and your hand glide into place while you keep playing.',
     'At the start of a turn, two lights meet at the turn label and the active player’s identity and available clicks light up. You can play right away.',
     'When a card identifies the mark, a crosshair settles into a pink MARK tab. Both players can see which central is marked for the rest of the turn.',
     'The trail lights up the server on success, returns to the Runner on jack-out, and breaks apart when ice stops the run. Last change names the stopping card when it’s public.',
     'A trail connects the Runner or the card that started a run to the position marker on the attacked server. You can act immediately.',
-    'Newly drawn cards settle into the hand with the rightmost card on top, so its title and cost stay visible.',
-    'Each player panel keeps the latest source and outcome after the highlight fades. Tap either row to see recent changes from both sides.',
-    'Learn to play now switches sides across seven lessons. Steal an agenda, then defend it. Finish with a starter game on each side.',
   ],
 }
 

@@ -42,6 +42,8 @@ export function boardView(g: Board, viewer: Side | 'omni') {
   const r = g.run
   const face = (p: Piece, force = false): Face => {
     const f: Face = { uid: p.uid }
+    if (p.zone === 'other' || p.zone === 'aside')
+      f.otherZone = p.marks.removed ? 'removed' : p.marks.resolving || p.marks.playing ? 'resolving' : 'aside'
     if (p.rezzed) f.rezzed = true
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
     if (p.zone === 'installed') {
@@ -81,7 +83,7 @@ export function boardView(g: Board, viewer: Side | 'omni') {
       ...(viewer === 'omni' ? { deckOrder: p.deck.map((q) => q.id) } : {}),
       discard: pile(p.discard),
       scored: pile(p.scored),
-      other: pile(p.other.filter((q) => !q.host)),
+      other: pile(p.other.filter(q => !q.host)),
       clicks: p.clicks,
       credits: p.credits,
       goal: g.goal + g.mod('goal', p.identity, s),

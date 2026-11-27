@@ -18,7 +18,8 @@ export const count = (n: number): Effect =>
 
 export function* forfeit(g: Game, p: Piece) {
   g.move(p, 'other')
-  g.report({ kind: 'forfeit', side: 'corp', id: p.id }, 'Corp forfeits ' + p.card.title)
+  p.marks.removed = 1
+  g.report({ kind: 'forfeit', side: 'corp', id: p.id, uid: p.uid }, 'Corp forfeits ' + p.card.title)
   yield* g.emit('forfeit', p)
 }
 

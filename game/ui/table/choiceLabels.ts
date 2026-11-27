@@ -1,6 +1,7 @@
 import { cards } from '../../catalog.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
+import { extraPile, extraPiles } from './piles.ts'
 
 type Spot = { face: Face; zone: string; onBoard: boolean }
 
@@ -19,7 +20,7 @@ export function cardLocations(v: View) {
     p.hand.forEach(f => add(f, s === 'corp' ? 'HQ' : 'Grip', s === v.side))
     p.discard.forEach(f => add(f, s === 'corp' ? 'Archives' : 'Heap'))
     p.scored.forEach(f => add(f, s === 'corp' ? 'Corp score area' : 'Runner score area'))
-    p.other.forEach(f => add(f, 'Set aside'))
+    p.other.forEach(f => add(f, extraPiles[extraPile(f)].title))
     add(p.identity, 'Identity')
   }
   v.rig.forEach(f => add(f, 'Rig', true))

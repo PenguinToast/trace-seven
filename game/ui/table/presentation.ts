@@ -4,6 +4,7 @@ import type { Action, Face, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
 import { title, text } from '../shared.tsx'
 import { stops } from '../../engine/timing.ts'
+import { discardName } from './piles.ts'
 
 type Menu = ReturnType<typeof board>
 
@@ -14,7 +15,7 @@ export const spec = (p: Face) => {
 export const faceArt = (p: Face) => spec(p)?.art
 export const capitalize = (s: string) => s[0].toUpperCase() + s.slice(1)
 const clean = (v: string) => text(v).replace(/[-_]/g, ' ')
-export const discardName = (side: Side) => (side === 'corp' ? 'Archives' : 'Heap')
+export { discardName }
 
 export function priceLabel(action: Action) {
   const cost = action.installCost ?? action.creditCost

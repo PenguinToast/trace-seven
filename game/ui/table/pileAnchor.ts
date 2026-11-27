@@ -1,0 +1,44 @@
+import type { Side } from '../../types.ts'
+import { midX, midY, visibleBox } from './motionElements.ts'
+
+type Source = { side: Side; uid?: string; zone?: string; from?: string }
+
+function anchor(table: Element, side: Side, zone?: string, from?: string) {
+  const seat = table.querySelector('.pilot.' + side)!
+  const central = zone === 'discard' ? 'archives' : zone === 'hand' ? 'hq' : zone === 'deck' ? 'rd' : undefined
+  const site = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]')
+    : side === 'corp' && central ? table.querySelector('[data-central="' + central + '"]') : undefined
+  const selector = zone === 'discard' ? '[data-discard]' : zone === 'score' ? '.track' :
+    zone === 'hand' ? '.seatHand, [data-pile=hand]' : zone ? '[data-pile="' + CSS.escape(zone) + '"]' : undefined
+  for (const el of [site?.querySelector('.node span'), site?.querySelector('.sitename'),
+    ...(selector ? seat.querySelectorAll(selector) : [])]) {
+    const box = visibleBox(el)
+    if (box) return { el, box }
+  }
+}
+
+export function pileDestination(table: Element, side: Side, mat: DOMRect, zone: 'discard' | 'removed') {
+  const target = anchor(table, side, zone)
+  if (target) return { el: target.el, x: midX(target.box), y: midY(target.box), top: target.box.top }
+  // Compact seats fold their piles away. Aim the transient label toward
+  // the scrolled-away Archives or underneath the appropriate seat.
+  const archives = zone === 'discard' && side === 'corp' ? table.querySelector('[data-central=archives]') : null
+  const near = archives ?? table.querySelector('.pilot.' + side)!
+  const x = Math.max(mat.left + 54, Math.min(mat.right - 54, midX(near.getBoundingClientRect())))
+  return { el: undefined, x, y: mat.top + 18, top: mat.top }
+}
+
+export function smallCard(box: DOMRect) {
+  const h = Math.min(160, Math.max(78, box.height))
+  return new DOMRect(midX(box) - h * 5 / 14, midY(box) - h / 2, h * 5 / 7, h)
+}
+
+export function departureBox(table: Element, e: Source, positions: Map<string, DOMRect>, mat: DOMRect) {
+  // Only the hand's owner knows the card's former slot.
+  const ownSlot = e.zone !== 'hand' || table.classList.contains(e.side)
+  const old = ownSlot && e.uid && positions.get(e.uid)
+  if (old && midX(old) >= mat.left && midX(old) < mat.right && midY(old) >= mat.top && midY(old) < mat.bottom)
+    return old
+  const origin = anchor(table, e.side, e.zone, e.from)
+  if (origin) return smallCard(origin.box)
+}

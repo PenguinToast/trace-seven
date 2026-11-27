@@ -3,9 +3,21 @@ import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import { awardCaption, type Award } from './agendaFeedback.ts'
 import { breakCaption } from './breakFeedback.ts'
-import { boardChanges } from './boardChanges.ts'
+import { boardChanges, type BoardChange } from './boardChanges.ts'
+import { discardName, extraPiles } from './piles.ts'
 
-export type ChangeRow = { side: Side; label: string; compactLabel?: string; deltas: ResourceChange[]; break?: SubroutineBreak; award?: Award; outcome?: RunOutcome; drawn?: Face[]; advanceSource?: string }
+export type ChangeRow = {
+  side: Side
+  label: string
+  compactLabel?: string
+  deltas: ResourceChange[]
+  break?: SubroutineBreak
+  award?: Award
+  outcome?: RunOutcome
+  drawn?: Face[]
+  advanceSource?: string
+  destination?: BoardChange['destination']
+}
 export type ChangeStep = {
   step: number
   turn: number
@@ -64,11 +76,23 @@ function resourceRows(previous: View | undefined, current: View) {
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current)
-  for (const { side, label, compactLabel, played, break: hit, award, outcome, drawn, advanceFrom } of targets) {
+  // Payments identify a source by title. When a skipped decision or
+  // nested play repeats it, keep the individual destinations separate.
+  const plays = targets.filter(t => t.played)
+  for (const { side, label, compactLabel, played, break: hit, award, outcome, drawn, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
-    if (played && rows.some(r => r.side === side && r.deltas.length && r.label === cards[played].title)) continue
+    const paid = played && plays.filter(p => p.played === played).length === 1 &&
+      rows.find(r => r.side === side && r.deltas.length && r.label === cards[played].title)
+    if (paid) {
+      if (destination) paid.destination = destination
+      continue
+    }
     const row: ChangeRow = { side, label, compactLabel, deltas: [], break: hit, award, drawn }
+    if (destination) {
+      row.destination = destination
+      if (played) row.label = cards[played].title
+    }
     if (outcome) row.outcome = outcome
     if (advanceFrom && advanceFrom !== 'pool' && advanceFrom.id) {
       const source = cards[advanceFrom.id].title + ' → '
@@ -99,8 +123,13 @@ export function compactDeltas({ deltas }: ChangeRow) {
 
 export function describeChange(row: ChangeRow) {
   const names = row.drawn?.map(f => f.title ?? cards[f.id!].title) ?? []
-  return [row.label, ...names, ...row.deltas.map(d => signedResource(d))].join(' · ')
+  const parts = [row.label, ...names, ...row.deltas.map(d => signedResource(d))]
+  if (row.destination) parts.push(destinationName(row))
+  return parts.join(' · ')
 }
+
+export const destinationName = (row: ChangeRow) =>
+  row.destination === 'removed' ? extraPiles.removed.title : discardName(row.side)
 
 // Both lines must describe one decision. An earlier payment beside a
 // later draw looks like the cost of drawing the card.

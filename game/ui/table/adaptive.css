@@ -177,11 +177,24 @@
   .pilot .clicks { font-size: 12px; letter-spacing: 1px; overflow-wrap: anywhere; }
   .pilot .zones { grid-row: 5; }
   .table .players .zones button { min-height: 35px; }
-  .seatOther { grid-row: 6; grid-column: 1 / -1; }
+  .pilot .seatInfo { display: contents; }
+  .extraPiles { grid-row: 6; grid-column: 1 / -1; }
+  .pilot .extraPiles button { min-height: 32px; }
+  /* Keep the board still while an effect is resolving. The first pile
+     shares the history row. Expand the rail to see all piles and names. */
+  .players:not([data-expanded]) .extraPiles {
+    grid-row: 4;
+    justify-self: end;
+    width: 40px;
+  }
+  .players:not([data-expanded]) .extraPiles button { width: 100%; padding: 1px; }
+  .players:not([data-expanded]) .extraPiles + .seatChanges { margin-right: 43px; }
+  .players[data-expanded] .extraPiles button span { display: inline; }
+  .players:not([data-expanded]) .extraPiles button ~ button,
+  .players:not([data-expanded]) .extraPiles + .seatChanges .changeMore,
   .players[data-expanded] .seatHand,
   .pilot:has(.zones :is(.pileReady, [data-guide])) .seatHand,
-  .players:not([data-expanded]) .zones:not(:has(.pileReady, [data-guide])),
-  .players:not([data-expanded]) .seatOther { display: none; }
+  .players:not([data-expanded]) .zones:not(:has(.pileReady, [data-guide])) { display: none; }
   .players .objectiveTrack { margin-top: 4px; min-height: 32px; }
   @container (max-width: 448px) {
     .table .players .pilot .track {

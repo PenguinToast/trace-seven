@@ -8,7 +8,7 @@ import { identityName, title, two } from '../shared.tsx'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { faceArt } from './presentation.ts'
 import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
-import { SeatResources } from './SeatResources.tsx'
+import { ExtraPiles, SeatResources } from './SeatResources.tsx'
 import { SeatStats } from './SeatStats.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
 import type { BoardControls, TableProps } from './useTableControls.ts'
@@ -22,7 +22,7 @@ type Props = {
 }
 
 export function Players({ controls, match, covered, changes, hitRevision }: Props) {
-  const { v, select, inspect, open } = controls
+  const { v, select, open } = controls
   const { snap: { brief: b }, chapter, opponent } = match
   const scores = useScoreSpace(controls)
   const [expanded, expand] = useState(false)
@@ -84,13 +84,11 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
         </div>
         <ScoreArea controls={controls} side={s} scores={scores} />
         <SeatResources side={s} controls={controls} />
-        {p.other.length > 0 && (
-          <button className="seatOther bare" onClick={() => inspect({ title: 'Other cards', faces: p.other })}>
-            Other {p.other.length}
-          </button>
-        )}
-        <SeatStats player={p} side={s} />
-        <SeatChanges side={s} self={player} changes={changes} open={() => open('changes')} />
+        <div className="seatInfo">
+          <SeatStats player={p} side={s} />
+          <ExtraPiles side={s} controls={controls} />
+          <SeatChanges side={s} self={player} changes={changes} open={() => open('changes')} />
+        </div>
       </section>
     )
   }

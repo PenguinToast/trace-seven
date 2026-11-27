@@ -53,6 +53,19 @@
 .changeItems { grid-area: items; min-width: 0; container: changes / inline-size; }
 .changeLine { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 17px; }
 .changeCause { flex: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.changeDestination { color: #a5c9dc; white-space: nowrap; }
+.changeDestination[data-destination=removed] { color: #d0b1ff; }
+.changeLine .changeDestination { display: inline-flex; align-items: center; gap: 3px; }
+.changeLine:not(:only-child) .changeDestination span { display: none; }
+.changeLine:only-child:has(.changeDestination) { flex-wrap: wrap; row-gap: 0; }
+.changeLine:only-child:has(.changeDestination) .changeCause { display: block; flex-basis: 100%; white-space: nowrap; }
+.changeLine:only-child .changeDestination { margin-right: auto; }
+@container changes (max-width: 112px) {
+  .changeLine:has(.changeDelta) .changeDestination span { display: none; }
+}
+@container changes (min-width: 113px) and (max-width: 143px) {
+  .changeLine:only-child:has(.changeDelta) .changeDestination svg { display: none; }
+}
 .changeLine:only-child .changeCause {
   display: -webkit-box;
   white-space: normal;
@@ -105,6 +118,7 @@
      icon carries the label, with full details on focus or inspection. */
   .changeBatch { grid-template-areas: 'items more'; column-gap: 3px; }
   .changeLabel { display: none; }
+  .changeBatch:has(.changeDestination) .changeMore:has(svg) { display: none; }
   .changeLine { gap: 3px; line-height: 19px; }
 }
 .seatChanges .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

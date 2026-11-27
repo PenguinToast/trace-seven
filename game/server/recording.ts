@@ -43,7 +43,7 @@ export function deal(m: Match) {
 // views. Older recordings lack it, including those with positional menus.
 // Resource changes describe how the balances changed; verify the balances themselves.
 // Install timing is derived from replaying the inputs, including on older saves.
-const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'traversal']
+const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'traversal', 'otherZone']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
   ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex',

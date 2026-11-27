@@ -15,19 +15,29 @@ class History {
   events: BoardEvent[] = []
   count = 0
   previous = 0
+  private offset = 0
   fatal?: View['flatline']
 
   push(text: string, event?: SeatEvent) {
     this.log.push(text)
+    this.offset = 0
     const at = ++this.count
     if (event) this.events.push(Object.freeze({ ...event, at }))
+  }
+
+  silent(event: SeatEvent) {
+    this.events.push(Object.freeze({ ...event, at: this.count, offset: ++this.offset }))
   }
 
   endStep() {
     const keep = Math.max(18, this.count - this.previous)
     if (this.log.length > keep) this.log.splice(0, this.log.length - keep)
     let expired = 0
-    while (expired < this.events.length && this.events[expired].at <= this.count - keep) expired++
+    while (expired < this.events.length) {
+      const { at, offset } = this.events[expired]
+      if (at > this.count - keep || (at === this.count - keep && offset)) break
+      expired++
+    }
     if (expired) this.events.splice(0, expired)
     this.previous = this.count
   }
@@ -40,6 +50,12 @@ export class Transcript {
     if (audience !== 'runner') this.seats.corp.push(text, event)
     if (audience !== 'corp') this.seats.runner.push(text, event)
     this.seats.omni.push(text, event)
+  }
+
+  // Ordinary event/operation cleanup needs no second line in the log.
+  movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: string) {
+    if (text) this.append(text, undefined, event)
+    else for (const viewer of seats) this.seats[viewer].silent(event)
   }
 
   draw(side: Side, uids: string[]) {

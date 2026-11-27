@@ -1,9 +1,9 @@
 import { duration } from '../animationSpeed.ts'
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { View, Action } from '../../types.ts'
 import { sides, type Snapshot } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
-import { cards } from '../../catalog.ts'
+import { PlayMotion } from './playMotion.ts'
 import { isAward } from './agendaFeedback.ts'
 import { animateAgenda } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
@@ -27,8 +27,8 @@ import { holdGlides } from './glide.ts'
 // card rectangle across both steps so installs can fly from their actual seat.
 export function useTableMotion(snap: Snapshot, review: boolean) {
   const { view: v, brief: b } = snap
-  const our = v[v.side]
-  const flight = useRef<{ uid: string; id: string; box: DOMRect } | undefined>(undefined)
+  const [plays] = useState(() => new PlayMotion())
+  const flight = useRef<{ uid: string; box: DOMRect } | undefined>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
   const [rows] = useState(() => new CardRows())
@@ -40,6 +40,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const stopPileFlight = useRef<(() => void) | undefined>(undefined)
   const stopUplink = useRef<(() => void) | undefined>(undefined)
   const stopOutcome = useRef<(() => void) | undefined>(undefined)
+  useLayoutEffect(() => () => plays.clear(), [timeline, plays])
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
   useLayoutEffect(() => () => stopPileFlight.current?.(), [timeline])
   useLayoutEffect(() => () => stopUplink.current?.(), [timeline])
@@ -53,7 +54,6 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     }
   }, [rows, timeline])
   const finished = useRef(!!b.winner)
-  const [flash, setFlash] = useState<{ id: string; key: number; from?: DOMRect }>()
   function rememberPlay(a?: Action, trashInstalled?: string[]) {
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(trashInstalled ?? a?.replaces ?? [])]) {
@@ -61,8 +61,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       const el = document.querySelector('.arena [data-uid="' + CSS.escape(uid) + '"]')
       if (el) positions.current.set(uid, flightTile(el).getBoundingClientRect())
     }
-    if (a?.kind === 'play' && a.card && a.id && positions.current.has(a.card)) {
-      flight.current = { uid: a.card, id: a.id, box: positions.current.get(a.card)! }
+    if (a?.kind === 'play' && a.card && positions.current.has(a.card)) {
+      flight.current = { uid: a.card, box: positions.current.get(a.card)! }
     } else if (v.phase === 'action') flight.current = undefined
   }
 
@@ -90,7 +90,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       // score or run. Leave the rewind notice and restored cards in view.
       branch.current = timeline
       flight.current = undefined
-      setFlash(undefined)
+      plays.clear()
       prev.current = v
       finished.current = !!b.winner
     } else if (p !== v) {
@@ -98,7 +98,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       // The latest award flies. All awards stay in Recent changes. Let
       // the rail allocate space for newly scored cards before measuring.
       if (awards.length && !hits.length) {
-        setFlash(undefined)
+        plays.clear()
         const origins = positions.current
         const award = awards.at(-1)!
         const advance = award.kind === 'score' ? counters.recentAdvance(award.uid) : undefined
@@ -110,7 +110,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       if (hits.length) {
         damage.show(b.revision, hits, p, v, positions.current)
         // The last card lost to damage wasn't a play. Don't flash it.
-        setFlash(undefined)
+        plays.clear()
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
       if (!review && !finished.current)
@@ -127,29 +127,6 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             ? 'reveal'
             : 'play',
         )
-      if (!review && !awards.length && !hits.length && !v.winner && !document.documentElement.classList.contains('still')) {
-        if (draw || trash.length) {
-          // Recent changes names the play. Keep the central flash out
-          // of the way while cards enter a hand or discard pile.
-          setFlash(undefined)
-          if (events.some(e => e.kind === 'play')) flight.current = undefined
-        } else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
-          setFlash(undefined) // Keep the actual ice and subroutines in view.
-        } else {
-          const play = events.findLast(e => e.kind === 'play')
-          const played = play?.kind === 'play' ? play.id : undefined
-          const pending = flight.current
-          if (
-            pending && played === pending.id &&
-            !our.hand.some((f) => f.uid === pending.uid) &&
-            ['event', 'operation'].includes(cards[pending.id].type)
-          ) {
-            setFlash({ key: b.revision, id: pending.id, from: pending.box })
-            flight.current = undefined
-          } else if (played) setFlash({ key: b.revision, id: played })
-          else if (runEvent || (v.run && !p.run) || v.active !== p.active || v.turn !== p.turn) setFlash(undefined)
-        }
-      }
       prev.current = v
       finished.current = !!b.winner
     }
@@ -177,6 +154,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       if (slot) reveal(slot)
     }
     if (document.documentElement.classList.contains('still')) {
+      plays.clear()
       positions.current.clear()
       rows.clear()
       flight.current = undefined
@@ -195,6 +173,13 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     if (outcome && !v.winner && !hits.length && !awards.length)
       stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v))
     const pending = flight.current
+    if (v.winner) plays.clear()
+    else if (showPile) {
+      const play = events.findLast(e => e.kind === 'play')
+      const fromHand = pending && play?.side === v.side && play.uid === pending.uid && play.zone === 'hand'
+      plays.update(p, v, events, positions.current, !!draw || !!trash.length, fromHand ? pending.box : undefined)
+      if (play) flight.current = undefined
+    }
     const arriving = new Map(installs.map(e => [e.uid, e]))
     const landings: (() => void)[] = []
     const movements: Animation[] = []
@@ -205,6 +190,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       const remaining = new Set(surfaces.map(f => f.uid))
       for (const award of awards) if (award.uid) remaining.add(award.uid)
       for (const event of trash) if (event.uid) remaining.add(event.uid)
+      for (const event of events) {
+        if ((event.kind === 'remove' || (event.kind === 'trash' && event.removed)) && event.uid)
+          remaining.add(event.uid)
+      }
       const departed = [...p.rig, ...p.servers.flatMap(s => [...s.root, ...s.ice])]
         .filter(f => !remaining.has(f.uid) && !m.has(f.uid))
       if (departed.length) animateDepartures(departed, positions.current, movements)
@@ -259,58 +248,5 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   }, [v, timeline])
 
   useIceMotion(v, timeline, review)
-  return { timeline, rememberPlay, counters, flash, impact: damage.impact, clearFlash: () => setFlash(undefined) }
-}
-
-export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotion> }) {
-  const { flash, clearFlash } = motion
-  const tile = useRef<HTMLDivElement>(null)
-  // Reduce motion can cancel the CSS animation without firing animationend.
-  // Drop the cue so enabling motion later cannot replay an old card.
-  useLayoutEffect(() => {
-    const el = tile.current
-    el?.addEventListener('animationcancel', clearFlash)
-    return () => el?.removeEventListener('animationcancel', clearFlash)
-  }, [flash])
-  if (!flash) return null
-  return (
-    <div
-      className="flash"
-      data-play-id={flash.id}
-      ref={tile}
-      key={flash.key}
-      aria-hidden="true"
-      style={
-        flash.from
-          ? ({
-              '--startX': flash.from.x + flash.from.width / 2 - innerWidth * 0.49 + 'px',
-              '--startY': flash.from.y + flash.from.height / 2 - innerHeight * 0.46 + 'px',
-            } as CSSProperties)
-          : undefined
-      }
-      onAnimationEnd={clearFlash}
-    >
-      <img src={cards[flash.id].art} alt="" />
-      <strong>{cards[flash.id].title}</strong>
-    </div>
-  )
-}
-
-// An install or counter placement can resolve while its source is
-// still on screen. Keep the name without covering the affected card.
-export function fitFlash() {
-  const flash = document.querySelector<HTMLElement>('.table .flash:not([data-compact])')
-  if (!flash) return
-  if (flash.dataset.playId && document.querySelector('.table .runTracer')) {
-    flash.dataset.compact = ''
-    return
-  }
-  for (const layer of document.querySelectorAll('.table :is(.counterCircuit, .face[data-preparing], .installBuild)')) {
-    const r = layer.getBoundingClientRect()
-    if (Math.abs(flash.offsetLeft - r.left - r.width / 2) < (flash.offsetWidth + r.width) / 2 &&
-        Math.abs(flash.offsetTop - r.top - r.height / 2) < (flash.offsetHeight + r.height) / 2) {
-      flash.dataset.compact = ''
-      return
-    }
-  }
+  return { timeline, rememberPlay, counters, plays, impact: damage.impact }
 }

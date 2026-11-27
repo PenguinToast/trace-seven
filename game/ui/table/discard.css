@@ -68,10 +68,15 @@
 }
 .pickSheet .pickSource {
   align-self: start;
+  flex-wrap: wrap;
+  justify-content: start;
+  max-width: calc(100% - 28px);
+  row-gap: 2px;
   padding: 0;
   color: var(--c);
   font: 1rem cond;
 }
+.pickSource .changeDestination { font: 14px cond; }
 .pickList {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(216px,100%),1fr));
