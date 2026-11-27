@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Bringing overlapping cards to the front
+
+In Chromium, moved across three root cards in both directions from both seats. Checked which card appeared on top, which one opened in the preview and which one received the click. The Runner saw only backs and public counters. Checked Tab, inspection, advance and rez. Each of three ice layers kept its mouse target when another came forward.
+
+On emulated phones down to 320 × 568, inspected and rezzed three consecutive pieces of ice. The previous tap no longer covers the next encounter. Checked the Inspect buttons beside double-digit strength on phones and tablet. The build, TypeScript, voice checks and 1,050 application tests passed.
+
 ## Empty ice rows
 
 In Chromium, installed Offworld Office in a new remote, then opened the split install control for Anoetic Void. The Corp’s empty ice row stayed 48 px high at 1440 × 1000 and 47 px at 390 × 844. The trash button cleared the label and opened the chooser. Checked both seats with no ice and with one central protected. At 0, 75 and 175 ms into the resize, the distance from the frame to the empty row’s divider varied by less than 1 px. The root itself still grows to fit the first upright card.
