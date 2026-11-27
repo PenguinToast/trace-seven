@@ -1,8 +1,33 @@
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
+import type { RunOutcome } from '../types.ts'
 import { action, def, title } from './pieces.ts'
-import { isVisible } from './projection.ts'
+import { iceAhead, isVisible } from './projection.ts'
 import { bag, central, createRun, other } from './state.ts'
+
+function publicCard(p?: Piece): p is Piece {
+  return !!p && p.zone !== 'deck' && p.zone !== 'hand' && isVisible(other(p.owner), p)
+}
+
+// Preserve the actual stopping point before a forced encounter unwinds
+// or a run-end ability moves the ice. Success has already been reported
+// if an effect ends a successful run before the breach.
+export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
+  if (r.flags.offRun || r.successful || r.flags.reportedStop) return
+  const source = cause !== 'jack' && publicCard(cause) ? cause : undefined
+  const kind = cause === 'jack' ? 'jack' : source?.card.type === 'ice' ? 'ice' : 'stop'
+  const outcome: RunOutcome = Object.freeze({
+    kind, server: r.server, iceAhead: iceAhead(g, r),
+    ...(source && { sourceUid: source.uid, sourceId: source.id }),
+  })
+  let text = 'Run ends'
+  if (kind === 'jack') {
+    const site = g.servers.find(s => s.id === r.server)
+    text = 'Runner jacks out' + (site ? ' of ' + site.label : '')
+  } else if (kind === 'ice' && source) text = title(source) + ' ends the run'
+  g.report({ kind: 'run', side: 'runner', outcome }, text)
+  r.flags.reportedStop = 1
+}
 
 export function runFee(g: Match, server: string, fees?: Piece[]) {
   let total = g.mod(central(server) ? 'runCost:' + server : 'runCost:remote', undefined, undefined, fees)
@@ -38,8 +63,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   g.run = r
   r.credits += g.corp.badPub
   g.resources.record('runner', 'runCredits', g.corp.badPub, 'Bad publicity')
-  const publicSource = source && source.zone !== 'deck' && source.zone !== 'hand' &&
-    isVisible(other(source.owner), source)
+  const publicSource = publicCard(source)
   const start = Object.freeze(publicSource ? { server, sourceUid: source.uid, sourceId: source.id } : { server })
   const via = publicSource ? ' · ' + title(source) : ''
   g.report({ kind: 'run', side: 'runner', start }, 'Runner runs ' + site.label + via)
@@ -54,7 +78,9 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   r.flags.remainingCredits = r.credits
   g.resources.record('runner', 'runCredits', -r.credits, 'Run ends')
   r.credits = 0
-  g.log(r.successful ? 'Run ends · successful' : 'Run ends')
+  if (r.successful) g.log('Run ends · successful')
+  else if (r.ended) reportRunStop(g, r) // Also covers a vanished server.
+  else g.log('Run ends')
   yield* g.emit('runEnd', source)
   g.run = previousRun
 }
@@ -163,7 +189,8 @@ function* reachServer(g: Match, r: Run, site: Site, source?: Piece): Flow {
     r.successful = true
     g.flags.success = (g.flags.success || 0) + 1
     g.flags['success:' + r.server] = (g.flags['success:' + r.server] || 0) + 1
-    g.report({ kind: 'successfulRun', remote: !central(site.id) }, 'Successful run on ' + site.label)
+    const outcome = Object.freeze({ kind: 'success', server: r.server, iceAhead: 0 } as const)
+    g.report({ kind: 'successfulRun', remote: !central(site.id), outcome }, 'Successful run on ' + site.label)
     yield* g.emit('success', source)
   }
   if (!r.ended && !r.flags.noBreach && r.successful) yield* g.emit('replaceBreach', source)

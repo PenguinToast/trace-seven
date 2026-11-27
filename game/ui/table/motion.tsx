@@ -13,6 +13,8 @@ import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { animateRunStart } from './runUplink.ts'
+import { animateRunOutcome } from './runOutcome.ts'
+import { runCaption } from './boardChanges.ts'
 import { cue } from '../audio.ts'
 import { capitalize } from './presentation.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
@@ -38,9 +40,11 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const stopArc = useRef<(() => void) | undefined>(undefined)
   const stopPileFlight = useRef<(() => void) | undefined>(undefined)
   const stopUplink = useRef<(() => void) | undefined>(undefined)
+  const stopOutcome = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
   useLayoutEffect(() => () => stopPileFlight.current?.(), [timeline])
   useLayoutEffect(() => () => stopUplink.current?.(), [timeline])
+  useLayoutEffect(() => () => stopOutcome.current?.(), [timeline])
   useLayoutEffect(holdGlides, [])
   useLayoutEffect(() => {
     document.addEventListener('scroll', rows.scrolled, true)
@@ -67,8 +71,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     const p = prev.current
     const rewound = branch.current !== timeline
     const events = review || rewound || finished.current ? [] : boardEvents(p, v)
-    const runEvent = events.findLast(e => e.kind === 'run' && e.start)
+    const runEvent = events.findLast(e =>
+      e.kind === 'run' ? e.start || e.outcome : e.kind === 'successfulRun' && e.outcome)
     const start = runEvent?.kind === 'run' ? runEvent.start : undefined
+    const outcome = runEvent && 'outcome' in runEvent ? runEvent.outcome : undefined
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
     const showPile = !v.winner && !awards.length && !hits.length
@@ -142,13 +148,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             setFlash({ key: b.revision, id: pending.id, caption: cards[pending.id].title, from: pending.box })
             flight.current = undefined
           } else if (played) setFlash({ key: b.revision, id: played, caption: cards[played].title })
-          else if (v.run && !p.run) setFlash(undefined)
-          else if (!v.run && p.run && p.run.traversal !== null && !document.querySelector('.agendaArc')) {
-            // A row that ended the run already names the cause. Don't
-            // put a second banner over the mat or a recent damage cue.
-            const ended = v.cascades?.at(-1)?.rows.some(r => r.effects?.some(e => e.kind === 'endRun'))
-            setFlash(ended ? undefined : { key: b.revision, caption: 'Run ends' })
-          } else if (v.active !== p.active)
+          else if (runEvent || (v.run && !p.run)) setFlash(undefined)
+          else if (v.active !== p.active)
             setFlash({ key: b.revision, caption: capitalize(v.active) + ' turn' })
         }
       }
@@ -162,9 +163,14 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       const target = runTarget()
       if (target) reveal(target)
     }
-    if (start || moved || v.run?.phase === 'run-end' || v.winner) {
+    if (runEvent || moved || v.run?.phase === 'run-end' || v.winner) {
       stopUplink.current?.()
       stopUplink.current = undefined
+    }
+    if (runEvent || v.winner || hits.length || awards.length || v.turn !== p.turn ||
+        (v.run && moved) || events.some(e => e.kind === 'play' || e.kind === 'install')) {
+      stopOutcome.current?.()
+      stopOutcome.current = undefined
     }
     const installs = events.filter(e => e.kind === 'install')
     const own = installs.findLast(e => e.side === v.side)
@@ -189,6 +195,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     }
     if (start && v.run?.traversal && start.server === v.run.server && v.run.phase !== 'run-end' && !v.winner)
       stopUplink.current = animateRunStart(start)
+    if (outcome && !v.winner && !hits.length && !awards.length)
+      stopOutcome.current = animateRunOutcome(outcome, runCaption(outcome, p, v))
     const pending = flight.current
     const arriving = new Map(installs.map(e => [e.uid, e]))
     const landings: (() => void)[] = []

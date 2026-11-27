@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { runRoute } from './runRoute.ts'
 import './runTracer.css'
 
 type Props = { count: number; progress: { iceAhead: number; reached: boolean }; fromTop: boolean }
@@ -15,18 +16,9 @@ export function RunTracer({ count, progress, fromTop }: Props) {
     const bank = site.querySelector('.icebank')!
     const roots = site.querySelector('.roots')!
     function layout() {
-      // Use slot edges, not card centers. Stacked ice overlaps, and the
-      // faces rotate and scale on hover. All distances stay local on scroll.
       const { top, height } = rail.getBoundingClientRect()
-      const root = roots.getBoundingClientRect()
-      const slots = Array.from(bank.querySelectorAll(':scope > div'), el => el.getBoundingClientRect())
-      if (!fromTop) slots.reverse()
-      const stops = slots.map(s => fromTop ? s.top : s.bottom)
-      const last = slots.at(-1)
+      const { stops, end } = runRoute(bank, roots, fromTop)
       const start = fromTop ? top + 4 : top + height - 4
-      stops.push(last ? (fromTop ? last.bottom : last.top) : (fromTop ? root.top : root.bottom))
-      const end = root.top + root.height / 2
-      stops.push(end)
       const y = stops[step]
       rail.style.setProperty('--track-top', Math.min(start, end) - top + 'px')
       rail.style.setProperty('--track-length', Math.abs(end - start) + 'px')

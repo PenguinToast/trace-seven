@@ -4,7 +4,7 @@ import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
-import type { Advancement, Face, Server, Side, SubroutineBreak, View } from '../../types.ts'
+import type { Advancement, Face, RunOutcome, Server, Side, SubroutineBreak, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
@@ -19,10 +19,19 @@ export type BoardChange = {
   compactLabel?: string
   played?: string
   break?: SubroutineBreak
+  outcome?: RunOutcome
   award?: Award
   drawn?: Face[]
   counters?: CounterDelta[]
   advanceFrom?: Advancement['source']
+}
+
+export function runCaption(result: RunOutcome, previous: View, current: View) {
+  const site = current.servers.find(s => s.id === result.server) ?? previous.servers.find(s => s.id === result.server)
+  const summary = result.kind === 'success' ? 'Run successful'
+    : result.kind === 'jack' ? 'Jacked out'
+    : result.sourceId ? 'Stopped by ' + cards[result.sourceId].title : 'Run ended'
+  return site ? site.label + ' · ' + summary : summary
 }
 type Spot = {
   side: Side
@@ -229,9 +238,12 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
       case 'purge': pulse('purge', eventCaption(current, event)); break
       case 'remove':
       case 'reveal': pulse('other', eventCaption(current, event)); break
-      case 'successfulRun': pulse('run', eventCaption(current, event)); break
+      case 'successfulRun':
       case 'run':
-        if (event.break) changes.push({
+        if (event.outcome) changes.push({
+          side: 'runner', target: 'run', label: runCaption(event.outcome, previous, current), outcome: event.outcome,
+        })
+        else if (event.kind === 'run' && event.break) changes.push({
           side: event.side, target: 'run', label: breakCaption(event.break), break: event.break,
         })
         else pulse('run', eventCaption(current, event))

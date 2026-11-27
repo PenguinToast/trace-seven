@@ -1,5 +1,5 @@
 import type { Card } from '../catalog.ts'
-import type { Side, Action, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
+import type { Side, Action, CascadeRow, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 export type Piece = {
   uid: string
@@ -53,6 +53,7 @@ export type Run = {
   subs: (Subroutine & { broken: boolean; fired: boolean; by?: Piece })[]
   successful: boolean
   ended: boolean
+  wouldEnd?: { source?: Piece; row?: CascadeRow }
   accessed: number
   stolen: number
   extra: number

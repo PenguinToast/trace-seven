@@ -80,6 +80,8 @@ Cards, piles, stats and objectives highlight as they change. You can act immedia
 
 When a run starts, a trail leads from the Runner’s identity or the visible card that started the run to the diamond beside the attacked server. If the card is out of view, the trail starts at the Runner’s identity. The diamond shows your position immediately and moves toward the root as you pass ice. **Reduce motion** keeps the position visible and skips the trail.
 
+On a successful run, the trail lights up the root before the normal breach. The marker clears quietly after access. Jacking out sends it back toward the Runner. Ice that ends the run flashes and breaks the marker apart. Other effects can end runs too. **Last change** names the stopping card when it’s public. Prevented stops leave the run in progress. You can act throughout these animations.
+
 Drawing one card flips it straight into your hand. A larger draw shows the full cards together, with their names underneath. They form two rows when there’s room for larger cards that way. A crowded hand shifts sideways to show the new cards. They settle in hand order, with the rightmost card on top. Hover over a neighbor to bring it forward. Look for the short mark along each new card’s top edge or select its name in **Recent changes** to read it again. These cues also work with reduced motion. Your opponent sees the count and card backs.
 
 When a card is trashed, a line cuts across it and glowing strips travel to Archives or the Heap. If the pile is out of view, a label marks the destination. You can inspect the pile or act immediately. **Recent changes** keeps the result, including the card’s name if you’re allowed to see it.

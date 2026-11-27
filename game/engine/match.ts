@@ -25,7 +25,7 @@ import type {
   Subroutine,
 } from './api.ts'
 import { actionKey, basics, paidAbilities, sameAbility } from './actions.ts'
-import { makeRun, runFee } from './run.ts'
+import { makeRun, reportRunStop, runFee } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
 import { Transcript } from './transcript.ts'
 import { Resources } from './resources.ts'
@@ -68,6 +68,7 @@ export class Match implements Game {
   private uidIndex = 0
   private generation = 0
   private effectSide?: Side
+  private effectSource?: Piece
   private transitions = 0
   disclosure = 0
   readonly transcript = new Transcript()
@@ -495,14 +496,17 @@ export class Match implements Game {
   }
   *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string, row?: CascadeRow): Flow {
     const previous = this.effectSide
+    const previousSource = this.effectSource
     const outer = this.cascades.current
     // A nested reaction has its own effects, even if it fires on this ice.
     this.cascades.current = row
     this.effectSide = side
+    this.effectSource = typeof source === 'object' ? source : undefined
     try {
       yield* this.resources.from(source, resolve, fallback)
     } finally {
       this.effectSide = previous
+      this.effectSource = previousSource
       this.cascades.current = outer
     }
   }
@@ -1223,34 +1227,34 @@ export class Match implements Game {
   breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow {
     return breakSubs(this, p, n, auto)
   }
-  private stopRun(r: Run, row?: CascadeRow) {
-    if (row && !r.ended && !r.flags.offRun) this.cascades.effect({ kind: 'endRun' }, row)
+  private stopRun(r: Run, cause?: Piece | 'jack', row?: CascadeRow) {
+    if (r.ended) return
+    if (row && !r.flags.offRun) this.cascades.effect({ kind: 'endRun' }, row)
     r.ended = true
+    reportRunStop(this, r, cause)
   }
   *jackOut(): Flow {
     const r = this.run
     if (!r) return
     r.flags.stopJack = 0
     yield* this.emit('jackOut')
-    if (!r.flags.stopJack) {
-      this.report({ kind: 'run', side: 'runner' }, 'Runner jacks out')
-      this.stopRun(r, this.cascades.current)
-    }
+    if (!r.flags.stopJack) this.stopRun(r, 'jack', this.cascades.current)
   }
   endRun() {
     if (!this.run || this.run.flags.noEtr) return
     if (this.mod('interceptEndRun')) {
       this.run.flags.runnerEnd = +(this.effectSide === 'runner')
-      this.run.flags.wouldEnd = 1
-    } else this.stopRun(this.run, this.cascades.current)
+      this.run.wouldEnd = { source: this.effectSource, row: this.cascades.current }
+    } else this.stopRun(this.run, this.effectSource, this.cascades.current)
   }
-  *resolveEndRun(row?: CascadeRow): Flow {
+  *resolveEndRun(): Flow {
     const r = this.run
-    if (!r?.flags.wouldEnd) return
-    r.flags.wouldEnd = 0
+    if (!r?.wouldEnd) return
+    const { source, row } = r.wouldEnd
+    r.wouldEnd = undefined
     r.flags.preventEnd = 0
     yield* this.emit('wouldEndRun')
-    if (!r.flags.preventEnd) this.stopRun(r, row)
+    if (!r.flags.preventEnd) this.stopRun(r, source, row)
   }
   runFee(server: string) {
     return runFee(this, server)

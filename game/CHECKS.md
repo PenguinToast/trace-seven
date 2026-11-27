@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Following the outcome of a run
+
+Checked both seats in Chromium with desktop and emulated touch layouts at 320 × 568, 390 × 844, 568 × 320, 734 × 390, 768 × 1024 and 1440 × 1000. Jacking out of HQ, accessing HQ, reaching empty Archives and being stopped by Palisade on R&D each showed one outcome. Leaving an accessed card during the animation advanced the game immediately. Checked the guided HQ and Conduit runs, reduced motion and reopening a match. The divider can be out of view on small screens. The player panel also shows the result.
+
+The engine tests check prevention with Lucky Charm, the position after passing ice, stops caused by upgrades, hidden sources, success after redirection and encounters outside a run. The build, TypeScript, campaign voice checks and 1,062 application tests passed.
+
 ## Starting runs and drawing into an overlapping hand
 
 On both seats, checked a direct run on open HQ, Conduit into two pieces of ice on R&D, and Jailbreak with a separate server choice. Across 30 runs at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1440 × 1000, the trail ended within one CSS pixel of the settled marker. Checked the guided Conduit run after the board scrolled, reduced motion, early jack-out and reopening a run. The engine tests cover declining and accepting an additional run cost, hidden sources, redirection and encounters outside a run.

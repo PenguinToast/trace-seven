@@ -159,6 +159,15 @@ export type RunStart = Readonly<{
   sourceUid?: string
   sourceId?: string
 }>
+// Snapshot at declaration or a resolved stop. A redirected run can
+// finish on a different server from its original target.
+export type RunOutcome = Readonly<{
+  server: string
+  kind: 'success' | 'jack' | 'stop' | 'ice'
+  iceAhead: number
+  sourceUid?: string
+  sourceId?: string
+}>
 // One resolved activation. Indices refer to the encounter at the time
 // of the break, even if a reaction changes the ice or ends the run.
 export type SubroutineBreak = Readonly<{
@@ -212,8 +221,8 @@ export type PlayEvent =
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'discard'; side: Side; count: number }
   | { kind: 'mulligan' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
-  | { kind: 'run'; side: Side; start?: RunStart; break?: SubroutineBreak; access?: CardAccess }
-  | { kind: 'successfulRun'; remote: boolean }
+  | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; access?: CardAccess }
+  | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent
 // Ordinals count only this viewer's log entries, starting at one.
 export type BoardEvent = Readonly<SeatEvent & { at: number }>
