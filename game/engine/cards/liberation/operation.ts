@@ -5,7 +5,6 @@ import {
   actionChange,
   advanceable,
   agenda,
-  counter,
   hasTag,
   install,
   modes,
@@ -37,7 +36,7 @@ export const operationCards: Record<string, Definition> = {
       const q = yield* install(g, C, g.corp.hand)
       if (q && hasTag(g) && (yield* g.yes(C, 'Remove a tag for an advancement?', p))) {
         yield* g.removeTags(1, p)
-        counter(q, 1)
+        g.placeAdvancement(q, 1, p)
       }
     },
   },
@@ -161,7 +160,7 @@ export const operationCards: Record<string, Definition> = {
             false,
             'advance',
           ))
-            counter(t, 1)
+            g.placeAdvancement(t, 1, p)
         },
         function* (g) {
           const q = yield* g.pick(

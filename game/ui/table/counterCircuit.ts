@@ -1,11 +1,11 @@
 import { duration } from '../animationSpeed.ts'
 import { counterIcon } from '../cards/CardTokens.tsx'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
-import { svgNS, visibleBox } from './motionElements.ts'
+import { clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import './counterCircuit.css'
 
 type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement }
-type Circuit = { layer: HTMLElement; stamps: Map<string, Stamp> }
+type Circuit = { layer: HTMLElement; stamps: Map<string, Stamp>; stopTrail?: () => void }
 const rapidMs = 550
 
 function signed(amount: number, repeats: number) {
@@ -15,12 +15,15 @@ function signed(amount: number, repeats: number) {
 
 // Both halves light up toward the counter corner. Normalized coordinates
 // keep the paths on the card during hover, scroll and ice rotation.
-function edges(layer: HTMLElement, kind: string) {
+function edges(layer: HTMLElement, kind: string, incoming?: 'left' | 'right') {
   const svg = document.createElementNS(svgNS, 'svg')
   svg.setAttribute('viewBox', '0 0 100 100')
   svg.setAttribute('preserveAspectRatio', 'none')
   svg.dataset.stat = kind
-  for (const d of ['M0 6 Q0 0 6 0 H94 Q100 0 100 6 V94', 'M0 6 V94 Q0 100 6 100 H94 Q100 100 100 94']) {
+  const left = incoming ? 'M0 30 ' : 'M0 6 '
+  const start = incoming === 'right' ? 'M100 30 V6 Q100 0 94 0 H6 Q0 0 0 6 ' : left
+  const upper = incoming === 'right' ? 'M100 30 V94' : left + 'V6 Q0 0 6 0 H94 Q100 0 100 6 V94'
+  for (const d of [upper, start + 'V94 Q0 100 6 100 H94 Q100 100 100 94']) {
     const path = document.createElementNS(svgNS, 'path')
     path.setAttribute('pathLength', '100')
     path.setAttribute('d', d)
@@ -32,9 +35,57 @@ function edges(layer: HTMLElement, kind: string) {
     { opacity: 1, offset: .09 },
     { strokeDashoffset: '0', opacity: 1, offset: .65 },
     { strokeDashoffset: '0', opacity: 0 },
-  ], { duration: duration(315), easing: 'ease-out' })
+  ], { delay: incoming ? duration(136) : 0, duration: duration(315), easing: 'ease-out' })
   draw.id = 'boardMotion'
   draw.onfinish = draw.oncancel = () => svg.remove()
+}
+
+type Source = NonNullable<BoardChange['advanceFrom']>
+
+function sourceBox(table: Element, source: Source) {
+  if (source === 'pool') return visibleBox(table.querySelector('.pilot.corp .money'))
+  const uid = CSS.escape(source.uid)
+  const slot = visibleBox(table.querySelector(':is(.pilot, .arena) [data-uid="' + uid + '"]'))
+  if (slot) return slot
+  const play = source.id && table.querySelector('.flash[data-play-id="' + CSS.escape(source.id) + '"]')
+  if (play && Number(getComputedStyle(play).opacity) > .95) return visibleBox(play)
+  return visibleBox(table.querySelector('[data-advance-source="' + uid + '"]'))
+}
+
+// Measure after Recent changes renders. An operation can already be in
+// Archives when its target is chosen, but its name is still on the rail.
+function advanceTrail(circuit: Circuit, source: Source) {
+  circuit.stopTrail?.()
+  const frame = requestAnimationFrame(() => {
+    const { layer } = circuit
+    const table = layer.closest('.table')
+    const card = layer.parentElement
+    const to = visibleBox(card)
+    if (!table || !to || !card || document.documentElement.classList.contains('still')) return
+    const from = sourceBox(table, source)
+    if (!from) return edges(layer, 'advancement')
+
+    // Join the nearest edge clear of the inspect button. Ice mirrors
+    // the edge strokes vertically to finish at its exposed counter.
+    const sx = midX(from), sy = midY(from)
+    const right = sx > midX(to)
+    const x = right ? to.right + 1 : to.left - 1
+    const y = to.top + to.height * (card.closest('.icebank') ? .7 : .3)
+    const elbow = x + Math.sign(sx - x) * Math.min(28, Math.abs(x - sx) / 3)
+    const path = Math.abs(x - sx) > Math.abs(y - sy)
+      ? `M${sx} ${sy} L${elbow} ${y} H${x}`
+      : `M${sx} ${sy} L${x} ${y}`
+    const svg = document.createElementNS(svgNS, 'svg')
+    svg.classList.add('advanceTrail')
+    svg.setAttribute('aria-hidden', 'true')
+    table.append(svg)
+    const moves: Animation[] = []
+    trace(svg, moves, path, 0, 207)
+    for (const move of moves) move.id = 'boardMotion'
+    circuit.stopTrail = clearOnInteraction(moves.at(-1)!, () => remove(svg))
+    edges(layer, 'advancement', right ? 'right' : 'left')
+  })
+  circuit.stopTrail = () => cancelAnimationFrame(frame)
 }
 
 function badge(kind: string, text: string) {
@@ -56,7 +107,10 @@ export class CounterMotion {
   private active = new Map<string, Circuit>()
 
   clear() {
-    for (const { layer } of this.active.values()) remove(layer)
+    for (const { layer, stopTrail } of this.active.values()) {
+      stopTrail?.()
+      remove(layer)
+    }
     this.active.clear()
   }
 
@@ -67,14 +121,15 @@ export class CounterMotion {
   }
 
   show(targets: BoardChange[]) {
-    for (const [uid, { layer }] of this.active) {
+    for (const [uid, { layer, stopTrail }] of this.active) {
       if (!layer.isConnected) {
+        stopTrail?.()
         remove(layer)
         this.active.delete(uid)
       }
     }
     if (document.documentElement.classList.contains('still')) return
-    for (const { counters, uid } of targets) {
+    for (const { counters, uid, advanceFrom } of targets) {
       if (!uid || !counters?.length) continue
       const card = document.querySelector('.table :is(.arena, .pilot) [data-uid="' + CSS.escape(uid) + '"]')
       if (!card || !visibleBox(card)) continue
@@ -87,12 +142,13 @@ export class CounterMotion {
         circuit = { layer, stamps: new Map() }
         this.active.set(uid, circuit)
       }
-      edges(circuit.layer, counters[0].kind)
-      for (const delta of counters) this.stamp(uid, circuit, delta)
+      if (advanceFrom) advanceTrail(circuit, advanceFrom)
+      else edges(circuit.layer, counters[0].kind)
+      for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : 94)
     }
   }
 
-  private stamp(uid: string, { layer, stamps }: Circuit, { kind, amount }: CounterDelta) {
+  private stamp(uid: string, { layer, stamps }: Circuit, { kind, amount }: CounterDelta, delay: number) {
     const at = performance.now()
     const last = stamps.get(kind)
     const repeats = last && last.amount === amount && at - last.at < rapidMs ? last.repeats + 1 : 1
@@ -106,7 +162,7 @@ export class CounterMotion {
       { scale: 1, offset: .26 },
       { opacity: 1, translate: '0 0', offset: .78 },
       { opacity: 0, translate: '0 -6px' },
-    ], { duration: duration(505) + 155, delay: last ? 0 : duration(94), fill: 'backwards' })
+    ], { duration: duration(505) + 155, delay: last ? 0 : duration(delay), fill: 'backwards' })
     rise.id = 'boardMotion'
     rise.onfinish = rise.oncancel = () => {
       if (stamps.get(kind)?.el !== el) return

@@ -20,6 +20,14 @@ label.timingOption:has(select) {
 .cardWrap:where(:not(.eligible *, .scoreTray *)):is(:hover, :focus-within) {
   scale: 1.07;
 }
+/* Grow away from the sticky title. It must still catch clicks when the
+   server scrolls over a focused card. Keep the growth inside the ice gap. */
+.table.corp .roots .cardWrap { transform-origin: bottom; }
+.table.runner .roots .cardWrap { transform-origin: top; }
+.roots .cardWrap:is(:hover, :focus-within) {
+  scale: 1.06;
+}
+.roots .face:focus-visible { outline-offset: 0; }
 .icebank .cardWrap {
   pointer-events: none;
 }
@@ -43,6 +51,11 @@ label.timingOption:has(select) {
   border-color: var(--c);
   color: var(--c);
   background: #102333;
+}
+.table.runner .roots .cardWrap .peek {
+  /* The heading sits above the Runner's cards. */
+  top: -2px;
+  outline-offset: -2px;
 }
 .icebank .peek {
   top: 25%;

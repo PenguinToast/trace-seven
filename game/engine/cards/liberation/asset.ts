@@ -217,7 +217,7 @@ export const assetCards: Record<string, Definition> = {
         p,
         { purpose: 'advance' },
       )
-      if (q) plus(q, 'advancement')
+      if (q) g.placeAdvancement(q, 1, p)
     }
   }),
   janaina_jk_dumont_kindelan: {
@@ -250,12 +250,12 @@ export const assetCards: Record<string, Definition> = {
       )
       if (q) {
         plus(t, 'advancement', -1)
-        plus(q, 'advancement')
+        g.placeAdvancement(q, 1, t)
       }
     }
     if (bare(g, p)) {
       const q = yield* g.pick(C, 'Place 1 advancement?', eligible(g), true, p, { purpose: 'advance' })
-      if (q) plus(q, 'advancement')
+      if (q) g.placeAdvancement(q, 1, p)
     }
   }),
   the_powers_that_be: {

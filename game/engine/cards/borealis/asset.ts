@@ -69,7 +69,7 @@ export const assetCards: Record<string, Definition> = {
           p,
           { purpose: 'advance' },
         )
-        if (t) plus(t, 'advancement')
+        if (t) g.placeAdvancement(t, 1, p)
       }
     }),
   },

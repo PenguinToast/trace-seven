@@ -205,6 +205,18 @@ export class Payments {
 
   *fund(g: Match, payment: Payment): Flow {
     if (payment.amount <= 0) return
+    yield* this.pay(g, payment)
+  }
+
+  *advance(g: Match, target: Piece): Flow<Piece | 'pool'> {
+    const accounts = yield* this.pay(g, { side: 'corp', amount: 1, purpose: 'advance', target })
+    // The single credit comes from exactly one account. Run credits
+    // are only available to the Runner.
+    const payer = accounts.find(a => a.used)!.source
+    return typeof payer === 'string' ? 'pool' : payer
+  }
+
+  private *pay(g: Match, payment: Payment): Flow<Account[]> {
     const accounts = yield* allocate(g, payment)
     const corpEffect = payment.side === 'runner' && payment.causedBy === 'corp'
     if (corpEffect) corpDemand(g)
@@ -216,5 +228,6 @@ export class Payments {
     // A steal fee imposed on an ordinary access counts after payment. A
     // Corp effect that initiated the access already counted the same cost.
     if (payment.stealFee && !corpEffect) corpDemand(g)
+    return accounts
   }
 }

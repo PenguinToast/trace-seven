@@ -51,7 +51,7 @@ export const identityCards: Record<string, Definition> = {
         p,
         { purpose: 'advance' },
       )
-      if (t) increase(t, 'advancement')
+      if (t) g.placeAdvancement(t, 1, p)
     }),
     (g) => g.flags.success === 1,
   ),

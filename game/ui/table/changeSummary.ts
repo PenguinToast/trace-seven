@@ -5,7 +5,7 @@ import { awardCaption, type Award } from './agendaFeedback.ts'
 import { breakCaption } from './breakFeedback.ts'
 import { boardChanges } from './boardChanges.ts'
 
-export type ChangeRow = { side: Side; label: string; deltas: ResourceChange[]; break?: SubroutineBreak; award?: Award; drawn?: Face[] }
+export type ChangeRow = { side: Side; label: string; deltas: ResourceChange[]; break?: SubroutineBreak; award?: Award; drawn?: Face[]; advanceSource?: string }
 export type ChangeStep = {
   step: number
   turn: number
@@ -47,11 +47,16 @@ function resourceRows(previous: View | undefined, current: View) {
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current)
-  for (const { side, label, played, break: hit, award, drawn } of targets) {
+  for (const { side, label, played, break: hit, award, drawn, advanceFrom } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     if (played && rows.some(r => r.side === side && r.deltas.length && r.label === cards[played].title)) continue
-    rows.push({ side, label, deltas: [], break: hit, award, drawn })
+    const row: ChangeRow = { side, label, deltas: [], break: hit, award, drawn }
+    if (advanceFrom && advanceFrom !== 'pool' && advanceFrom.id) {
+      row.label = cards[advanceFrom.id].title + ' → ' + label
+      row.advanceSource = advanceFrom.uid
+    }
+    rows.push(row)
   }
   return { rows, targets }
 }
@@ -85,6 +90,7 @@ export function seatSummary(history: ChangeStep[], side: Side) {
   const named = rows.filter(r => r.label !== 'Balance change')
   const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named[0] ?? rows[0]
   const resolved = named.findLast(r => (r.break || r.award) && r !== primary)
+    ?? named.findLast(r => r.advanceSource && r !== primary)
   const second = resolved ?? named.find(r => r !== primary && r.deltas.length) ?? rows.find(r => r !== primary)
   const visible = second ? [primary, second] : primary ? [primary] : []
   if (second?.break && primary.label === cards[second.break.source.id].title)

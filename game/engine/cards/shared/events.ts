@@ -19,7 +19,7 @@ export const site = (g: Game) => g.servers.find((s) => s.id === g.run?.server)
 
 export const advanceable = (q: Piece) => q.card.type === 'agenda' || !!registry[q.id].advanceable
 
-export const counter = (p: Piece, n: number, key = 'advancement') => {
+export const counter = (p: Piece, n: number, key: string) => {
   p.counters[key] = (p.counters[key] || 0) + n
 }
 
@@ -227,7 +227,7 @@ export const advance = (n: number): Effect =>
       p,
       { purpose: 'advance' },
     )
-    if (q) counter(q, n)
+    if (q) g.placeAdvancement(q, n, p)
   }
 
 export const actionChange = (g: Game, n: number) => {

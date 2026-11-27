@@ -77,7 +77,7 @@ export const upgradeCards: Record<string, Definition> = {
         if (q) {
           used(g, p)
           increase(p, 'advancement', -2)
-          increase(q, 'advancement', 2)
+          g.placeAdvancement(q, 2, p)
         }
       },
       0,

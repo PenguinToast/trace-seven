@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
-import { add, activate, exercise, fixture, install, live, pass, run } from '../rulings/corpRulingsHelpers.ts'
+import { summarizeChanges } from '../../ui/table/changeSummary.ts'
+import { add, activate, exercise, fixture, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('Installing publicly known ice from Archives never identifies the new facedown card', () => {
   const g = fixture()
@@ -71,6 +72,30 @@ test('Public advancement on a hidden agenda gives way to agenda counters without
     const scored = boardChanges(advanced[side], g.project(side)).find(c => c.uid === card.uid && c.counters)
     assert.deepEqual(scored?.counters, [{ kind: 'agenda', amount: 2 }])
   }
+})
+
+test('Seamless Launch identifies its target without revealing it or taking credit for an earlier advance', () => {
+  const g = fixture()
+  const card = install(g, 'offworld_office', 'new')
+  const other = install(g, 'offworld_office', 'new')
+  const op = add(g, 'seamless_launch')
+  start(g)
+  const before = g.project('runner')
+  step(g, 'advance', card)
+  const paid = g.project('runner')
+  assert.equal(boardChanges(before, paid).find(c => c.uid === card.uid)?.advanceFrom, 'pool')
+  step(g, 'play', op)
+  step(g, 'select', card)
+  const after = g.project('runner')
+  const { targets, rows } = summarizeChanges(paid, after)
+  assert.equal(targets.filter(c => c.advanceFrom).length, 1)
+  assert.equal(targets.find(c => c.advanceFrom)?.uid, card.uid)
+  assert.ok(!targets.some(c => c.uid === other.uid && c.counters))
+  assert.ok(rows.some(r => r.advanceSource && r.label.includes(op.card.title) && r.label.includes('+2')))
+  assert.ok(rows.every(r => !r.label.includes(card.card.title)))
+  const missed = boardChanges(before, after).find(c => c.uid === card.uid)
+  assert.deepEqual(missed?.counters, [{ kind: 'advancement', amount: 3 }])
+  assert.equal(missed?.advanceFrom, undefined)
 })
 
 test('A shortcut can leave the encounter before either seat sees the individual breaks', () => {

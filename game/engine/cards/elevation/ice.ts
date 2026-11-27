@@ -6,7 +6,6 @@ import {
   attacked,
   chain,
   core,
-  counter,
   defenses,
   eligible,
   end,
@@ -32,7 +31,7 @@ const advance: Effect = function* (g, p) {
     p,
     { purpose: 'advance' },
   )
-  if (q) counter(q, 'advancement', 1)
+  if (q) g.placeAdvancement(q, 1, p)
 }
 
 const fromProtectedServer = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:' + p.server]

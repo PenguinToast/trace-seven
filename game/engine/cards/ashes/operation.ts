@@ -6,7 +6,6 @@ import {
   R,
   agenda,
   central,
-  counter,
   defended,
   draw,
   gain,
@@ -79,7 +78,7 @@ export const operationCards: Record<string, Definition> = {
   },
   focus_group: {
     canPlay: (g) => !!g.flags.lastSuccess,
-    play: function* (g) {
+    play: function* (g, p) {
       const type = types[yield* g.choose(C, 'Choose a Runner card type', types)]
       reveal(g, g.runner.hand)
       const n = yield* number(
@@ -99,7 +98,7 @@ export const operationCards: Record<string, Definition> = {
       )
       if (q) {
         yield* g.fund(C, n)
-        counter(q, n)
+        g.placeAdvancement(q, n, p)
       }
     },
   },
@@ -203,7 +202,7 @@ export const operationCards: Record<string, Definition> = {
         g.move(t, 'discard')
       }
       const q = yield* installRemote(g, g.corp.discard)
-      if (q) counter(q, 2)
+      if (q) g.placeAdvancement(q, 2, p)
       remove(g, p)
     },
   },

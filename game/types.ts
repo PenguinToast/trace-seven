@@ -217,9 +217,17 @@ export type ResourceChange = {
   source: string
   bank?: string
 }
+// Positive placements during this decision. Targets are public slots.
+// A source can be anonymous if its identity or position is private.
+export type Advancement = {
+  uid: string
+  amount: number
+  source?: 'pool' | { uid: string; id?: string }
+}
 export type View = {
   // Signed changes from this decision, with seat-visible causes only.
   resources?: ResourceChange[]
+  advancements?: Advancement[]
   side: Side
   mission?: MissionView
   // Initial composition for the viewing seat. Never shuffled order or the other deck.

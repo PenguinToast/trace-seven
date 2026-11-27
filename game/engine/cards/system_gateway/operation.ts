@@ -1,5 +1,5 @@
 import type { Definition } from '../../api.ts'
-import { add, gain, opMoney, tagUnless, toDeck, trashRunner } from '../shared/gateway.ts'
+import { gain, opMoney, tagUnless, toDeck, trashRunner } from '../shared/gateway.ts'
 
 export const operationCards: Record<string, Definition> = {
   seamless_launch: {
@@ -13,7 +13,7 @@ export const operationCards: Record<string, Definition> = {
         p,
         { purpose: 'advance' },
       )
-      if (t) add(t, 'advancement', 2)
+      if (t) g.placeAdvancement(t, 2, p)
     },
   },
   sprint: {

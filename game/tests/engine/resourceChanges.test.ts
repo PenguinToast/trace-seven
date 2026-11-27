@@ -190,3 +190,61 @@ test('Paying a steal cost before a Shackleton interrupt keeps the R&D access pri
   assert.ok(interrupted)
   assert.equal(agenda.zone, 'scored')
 })
+
+test('An advance records the account the Corp actually chose, without naming the target', t => {
+  const g = fixture()
+  const target = install(g, 'offworld_office', 'new')
+  const bank = live(g, 'regolith_mining_license')
+  standIn(t, bank, { creditFor: (_g, _p, purpose) => purpose === 'advance' })
+  start(g)
+  g.manualFunding.corp = true
+  const credits = bank.counters.credit
+  const advance = (n: number) => {
+    step(g, 'advance', target)
+    assert.equal(g.project('runner').advancements, undefined)
+    const pay = g.project('corp').actions.find(a => a.label === n + ' from ' + bank.card.title)!
+    g.apply('corp', pay.key)
+    return g.project('runner').advancements
+  }
+  assert.deepEqual(advance(0), [{ uid: target.uid, amount: 1, source: 'pool' }])
+  assert.deepEqual(advance(1), [{ uid: target.uid, amount: 1, source: { uid: bank.uid, id: bank.id } }])
+  assert.equal(target.counters.advancement, 2)
+  assert.equal(bank.counters.credit, credits - 1)
+})
+
+test('Seamless Launch reports the played copy and both counters only after target selection', () => {
+  const g = fixture()
+  const target = install(g, 'urtica_cipher', 'new')
+  install(g, 'offworld_office', 'new')
+  add(g, 'seamless_launch', 'discard')
+  const op = add(g, 'seamless_launch')
+  start(g)
+  step(g, 'play', op)
+  assert.equal(g.project('runner').advancements, undefined)
+  step(g, 'select', target)
+  assert.equal(op.zone, 'discard')
+  assert.equal(target.counters.advancement, 2)
+  const expected = [{ uid: target.uid, amount: 2, source: { uid: op.uid, id: op.id } }]
+  assert.deepEqual(g.project('corp').advancements, expected)
+  assert.deepEqual(g.project('runner').advancements, expected)
+  step(g, 'credit')
+  assert.equal(g.project('runner').advancements, undefined)
+})
+
+test('Hearts and Minds distinguishes a hidden donor from its own bonus placement', () => {
+  const g = fixture()
+  const hearts = live(g, 'hearts_and_minds')
+  const donor = install(g, 'offworld_office', 'new')
+  const target = install(g, 'urtica_cipher', 'new')
+  donor.counters.advancement = 1
+  exercise(g.emit('turnStart'), d => idx(d, target) >= 0 ? idx(d, target) : idx(d, donor))
+  assert.equal(target.counters.advancement, 2)
+  assert.equal(donor.counters.advancement, 0)
+  const bonus = { uid: target.uid, amount: 1, source: { uid: hearts.uid, id: hearts.id } }
+  assert.deepEqual(g.project('runner').advancements, [
+    { uid: target.uid, amount: 1, source: { uid: donor.uid } }, bonus,
+  ])
+  assert.deepEqual(g.project('corp').advancements, [
+    { uid: target.uid, amount: 1, source: { uid: donor.uid, id: donor.id } }, bonus,
+  ])
+})

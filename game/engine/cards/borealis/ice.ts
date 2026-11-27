@@ -113,7 +113,7 @@ export const iceCards: Record<string, Definition> = {
       )
       if (q) {
         yield* g.fund('corp', 1)
-        counter(q, 'advancement', 1)
+        g.placeAdvancement(q, 1, p)
       }
     },
     subs: [tag()],

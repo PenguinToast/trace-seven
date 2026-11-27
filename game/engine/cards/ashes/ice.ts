@@ -246,7 +246,7 @@ export const iceCards: Record<string, Definition> = {
           p,
           { purpose: 'advance' },
         )
-        if (q) counter(q, 'advancement', 1)
+        if (q) g.placeAdvancement(q, 1, p)
       }),
       end,
     ],
