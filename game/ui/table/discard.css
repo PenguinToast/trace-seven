@@ -1,11 +1,12 @@
 .table .zones .pileReady,
-.table .site.pileReady {
+.table .site.pileReady .siteFrame {
   border-color: var(--c);
   color: var(--c);
   box-shadow: inset 0 0 16px color-mix(in srgb, var(--c) 23%, transparent);
   cursor: pointer;
 }
-.site.pileReady:is(:hover, :focus-within) {
+.site.pileReady { cursor: pointer; color: var(--c); }
+.site.pileReady:is(:hover, :focus-within) .siteFrame {
   outline: 2px solid var(--c);
 }
 .table .zones .pileReady {

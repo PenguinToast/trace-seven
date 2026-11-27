@@ -1,0 +1,74 @@
+.cascade {
+  margin-block: 8px 2px;
+  padding: 6px;
+  color: #f2dfcb;
+  background: #101921;
+  border: 1px solid #84553488;
+  border-radius: 7px;
+  text-align: left;
+  font: 500 1rem/1.24 cond;
+  overflow-wrap: anywhere;
+}
+.cascade header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  gap: 6px;
+  font-weight: 650;
+}
+.cascade header small {
+  color: #ebb98e;
+  font: 550 .9em cond;
+  letter-spacing: .02em;
+  text-align: right;
+  text-transform: none;
+}
+.table .cascade header button.bare { padding: 3px; min-height: 28px; font: inherit; }
+.cascade [data-status] {
+  --ink: #ffc185;
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 1.3em minmax(0, 1fr) fit-content(36%);
+  gap: 6px;
+  margin-top: 3px;
+  padding: 5px 6px;
+  overflow: hidden;
+  background: #ff984816;
+  border-radius: 3px;
+}
+.cascade i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent, #ff9f314d 76%, #ffc28e94 98%, transparent);
+  opacity: 0;
+  pointer-events: none;
+}
+.cascade :is(b,span,strong) { position: relative; }
+.cascade b, .cascade strong { color: var(--ink); font-size: .89em; }
+.cascade strong { text-align: right; }
+.cascade b { text-align: center; border: 1px solid; border-radius: 3px; }
+.cascade [data-status="broken"] { --ink: #75dcc8; color: var(--ink); background: #36cfb116; }
+.cascade [data-status="broken"] span { text-decoration: line-through; }
+.cascade :is([data-status="skipped"], [data-status="live"]) {
+  --ink: #a2b4c1;
+  color: var(--ink);
+  background: #bac4ce0a;
+}
+.cascade [data-status="resolving"] { box-shadow: inset 2px 0 var(--ink); }
+
+@media (max-width: 700px), (max-height: 520px) {
+  .task .cascade { margin-block: 5px 0; padding: 3px; }
+  .task .cascade [data-status] { margin-top: 2px; padding: 2px 4px; }
+}
+.task:has(.clickCount) .cascade {
+  max-height: clamp(82px, 22dvh, 280px);
+  overflow: auto;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .table .task:has(.cascade) .commands[data-pair] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .task:has(.cascade [data-status="resolving"]) .iceStats { display: none; }
+  .task .cascade [data-status] { line-height: 1.12; gap: 4px; }
+  .task:has(.clickCount) .cascade { max-height: max(82px, 35dvh); }
+}

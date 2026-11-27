@@ -1,5 +1,17 @@
 # Netrunner · Beta test results
 
+## Ice resolution and responsive board motion
+
+[Cascade tests](tests/engine/cascades.test.ts) cover capped credit loss, duplicate end-the-run instructions, damage prevention, a replaced instruction, flatline, nested ice, prevented run endings and a jack-out between hits. [Brân](tests/engine/serverInstall.test.ts) trashes itself without disclosing the hidden install. The per-row credit readout covers the main pool. Reactions get their own resource feedback. Recent changes can retain up to eight completed resolutions from one input. Recordings without this optional feedback still verify against board state.
+
+Checked Pharos, Whitespace and Karunā in Chromium with both seats and reduced motion. On a 734 × 390 landscape screen, Karunā’s jack-out buttons sit side by side. The ice title opens the card during the choice. Long subroutine lists can scroll.
+
+In temporary two-seat games, installed Palisade and Ping on R&D, created a remote with Spin Doctor, drew into an overflowing hand, installed programs and trashed a program immediately. At 1440 × 1000, selecting ice kept R&D centered. The first layer grew the visible server frame from 205 to 288 px without scaling the title. Checked desktop, tablet and simulated phones down to 320 × 568 and 568 × 320. Measured less than 1 px of displacement on surviving hand cards when redirecting a draw mid-animation. A held touch pauses the moving row. An intentionally redirected click was rejected. These checks used Chromium, including touch emulation.
+
+Installed Offworld Office and clicked its landing spot with a browser click count of two. The advance registered during the flight. Repeated with move acknowledgments delayed by 1.3 seconds while delivering board updates normally. The action marker stayed hidden during the flight and returned on landing. Also checked three rapid advances, a fourth click in the same burst and a fresh click to score. Only the fresh click scored.
+
+All 1,050 application tests, 904 isolated Bun tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-1a4c0f6d3c6d630b`. No database or replay schema change.
+
 ## Advancement trails and server titles
 
 In an isolated Chromium game, advanced Offworld Office twice and placed two counters with Seamless Launch. Checked the trail from both seats, including after the operation faded. The target stays facedown for the Runner. Checked reduced motion, rejoining, and three rapid advances followed by a score. Screen sizes ranged from 320 × 568 to 2100 × 1440. Hover and keyboard focus enlarge root cards toward the ice, preserving the original 4 px gap at the heading. On simulated tall stacks, clicks on the sticky title still reach the title when a focused agenda scrolls underneath.

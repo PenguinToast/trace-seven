@@ -141,6 +141,8 @@
 .serverrow,
 .rig,
 .hand {
+  /* Anchor untransformed layout offsets to the card's own scrollport. */
+  position: relative;
   min-height: 0;
   min-width: 0;
   overflow: auto;
@@ -151,22 +153,64 @@
 .hand > div {
   display: flex;
   margin: auto;
-  gap: clamp(10px, 1.4vw, 24px);
   padding: 6px;
+}
+.rig > div,
+.hand > div {
+  gap: clamp(10px, 1.4vw, 24px);
+}
+.sites {
+  --site-gap: clamp(10px, 1.4vw, 24px);
+  gap: var(--site-gap);
+}
+/* Balance New remote with the free margin opposite it. Let that margin
+   shrink to zero on a crowded mat before scrolling the row. */
+.sites:has(.addSite) {
+  --new-width: clamp(70px, 9vw, 88px);
+  min-width: 100%;
+  flex-shrink: 0;
+  justify-content: center;
+}
+.sites:has(.addSite)::before {
+  content: '';
+  flex: 1 1 0;
+  max-width: calc(var(--new-width) + var(--site-gap));
+  margin-right: calc(-1 * var(--site-gap));
+}
+.sites .site.addSite {
+  min-width: 0;
+  width: var(--new-width);
+  padding-inline: 4px;
 }
 .site {
   --zone: var(--ember);
   --edge: #a4b3b342;
   --radius: 6px;
-  background: linear-gradient(#102230ed, #0a1525c9);
-  border: 1px solid var(--edge);
+  border: 1px solid transparent;
+  isolation: isolate;
   min-width: calc(var(--h) + 15px);
   border-radius: var(--radius);
-  box-shadow: 0 8px 20px #040a114f;
   display: flex;
   flex-direction: column;
-  transition: border-color 0.18s, box-shadow 0.18s;
   position: relative;
+}
+/* Resize the background and central trim without stretching the ice,
+   text or hit targets. Keep the trim above the sticky title. */
+.siteFrame, .siteRim {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  border-radius: inherit;
+  transform-origin: top;
+}
+.table.corp :is(.siteFrame, .siteRim) { transform-origin: bottom; }
+.siteFrame { z-index: -1; }
+.siteRim { z-index: 8; }
+.siteFrame, .addSite {
+  border: 1px solid var(--edge);
+  background: linear-gradient(#102230ed, #0a1525c9);
+  box-shadow: 0 8px 20px #040a114f;
+  transition: border-color 0.18s, box-shadow 0.18s;
 }
 /* The frame still identifies a central when upgrades occupy its root. */
 .site[data-central] {
@@ -184,22 +228,14 @@
   --zone: #baace9;
   --radius: 4px;
 }
-.site[data-central]::before {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  pointer-events: none;
-  border-radius: inherit;
-  z-index: 8;
-}
-.site:is([data-central='hq'], [data-central='rd'])::before {
+.site:is([data-central='hq'], [data-central='rd']) .siteRim {
   --corner: clamp(18px, calc(var(--h) * 0.2), 25px);
   --ends: #000 var(--corner), transparent var(--corner) calc(100% - var(--corner)), #000 0;
   border: 2px solid var(--zone);
   mask: linear-gradient(90deg, var(--ends)), linear-gradient(var(--ends));
   mask-composite: intersect;
 }
-.site[data-central='archives']::before {
+.site[data-central='archives'] .siteRim {
   border-block: 5px double var(--zone);
 }
 /* The name and root stay at the Corp end. Ice faces the Runner on both seats. */
@@ -278,11 +314,11 @@
   color: inherit;
   font-size: 0.63rem;
 }
-.target {
+.site.target .siteFrame {
   border-color: var(--c);
 }
-.invasion,
-.aimed {
+.site:is(.invasion, .aimed) .siteFrame,
+button.aimed {
   border-color: var(--mint);
   box-shadow: inset 0 0 22px #00ffdf48;
 }
@@ -417,11 +453,11 @@
   .sites:has(.icebank > div:not(:last-child) .cardChip) {
     --expand: 0.27;
   }
-  .sites:has(> :nth-child(4)) {
-    gap: 9px;
+  .sites:has(> :where(section):nth-child(4)) {
+    --site-gap: 9px;
     --slot: clamp(92px, calc((100cqw - 12px) / var(--count) - 26px), var(--h));
   }
-  .sites:has(> :nth-child(4)) .sitename.bare {
+  .sites:has(> section:nth-child(4)) .sitename.bare {
     padding: 4px 8px;
     letter-spacing: 0;
     gap: 4px;

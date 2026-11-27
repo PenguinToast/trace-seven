@@ -6,13 +6,13 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'See where advancement counters come from',
+  title: 'Follow each ice subroutine as it fires',
   changes: [
+    'See which subroutines fired, broke or were skipped. Revisit the outcome in Recent changes.',
+    'Servers resize smoothly as ice arrives. Cards in your hand and rig move into place together, even during rapid plays.',
+    'Action labels appear when an install lands. Click the landing spot to advance immediately. Scoring still takes a fresh click.',
     'A trail follows a paid advance from the credit pool to the card. When an ability places counters, the trail starts at its source.',
-    'Hover over an agenda or focus it with the keyboard. Its counters stay clear of the server title.',
     'A mint arrow tracks the Runner on the attacked server. It points to the next ice, then to the root. Ice behind the Runner fades.',
-    'Cards slide upright into server roots. Hardware and resources do the same in the rig. Hidden Corp cards all move alike.',
-    'Ice turns sideways and slides into position at its server. The Runner sees the back of unrezzed ice.',
   ],
 }
 

@@ -224,10 +224,29 @@ export type Advancement = {
   amount: number
   source?: 'pool' | { uid: string; id?: string }
 }
+// Only resolved, public consequences of an instruction. Pool balances
+// exclude temporary or hosted credits and other cards' trigger effects.
+export type CascadeEffect =
+  | { kind: 'credits' | 'tags'; side: Side; before: number; after: number }
+  | { kind: 'damage'; type: DamageType; amount: number }
+  | { kind: 'endRun' }
+export type CascadeRow = {
+  label: string
+  status: 'live' | 'broken' | 'resolving' | 'fired' | 'skipped'
+  effects?: CascadeEffect[]
+}
+export type Cascade = {
+  seq: number
+  ice: { uid: string; id: string }
+  rows: CascadeRow[]
+  complete: boolean
+  standalone?: true
+}
 export type View = {
   // Signed changes from this decision, with seat-visible causes only.
   resources?: ResourceChange[]
   advancements?: Advancement[]
+  cascades?: Cascade[]
   side: Side
   mission?: MissionView
   // Initial composition for the viewing seat. Never shuffled order or the other deck.

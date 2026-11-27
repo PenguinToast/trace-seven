@@ -287,7 +287,15 @@ test('keeping every layer with Brân installs inward from it and lets its next s
 
 test('Brân can clear itself and an inner layer during its free inward install without firing remaining subs', () => {
   const { g, inner, bran, next, choice } = encounterBran()
+  const waiting = g.project('runner').cascades![0]
+  const privateUid = next.uid
   g.apply('corp', choice.key, { trashInstalled: [bran.uid, inner.uid] })
+  const ended = g.project('runner').cascades![0]
+  assert.equal(ended.seq, waiting.seq)
+  assert.deepEqual(ended.ice, waiting.ice)
+  assert.deepEqual(ended.rows.map(r => r.status), ['fired', 'skipped', 'skipped'])
+  const feedback = JSON.stringify([waiting, ended])
+  assert.ok(!feedback.includes(privateUid) && !feedback.includes(next.id))
   assert.equal(g.run?.phase, 'movement')
   assert.equal(g.run?.position, 2)
   assert.deepEqual(g.servers.find((s) => s.id === 'rd')!.ice, [next])

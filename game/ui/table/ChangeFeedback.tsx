@@ -1,3 +1,4 @@
+import { IceCascade } from './Cascade.tsx'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Side, View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -42,8 +43,11 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, repla
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current)
     } else counters.clear()
-    if (live && !rows.length) return
-    const batch: ChangeStep[] = rows.length ? [{
+    const cascades = view.cascades?.filter(c => c.complete)
+    const changed = rows.length || cascades?.length
+    if (live && !changed) return
+    const batch: ChangeStep[] = changed ? [{
+      cascades,
       step: replay?.index ?? step, turn: view.turn, rows,
       mode: live ? 'live' : replay ? 'replay' : 'history',
     }] : []
@@ -128,9 +132,10 @@ export function RecentChanges({ changes, close }: { changes: Feedback; close: ()
   return <Modal close={close} label="Recent changes">
     <h2>Recent changes</h2>
     <div className="changeHistory">
-      {changes.history.map(({ step, turn, rows }, i) => (
+      {changes.history.map(({ step, turn, rows, cascades }, i) => (
         <div className="changeStep" key={step}>
           {turn !== changes.history[i - 1]?.turn && <small>Turn {turn}{!i && ' · Latest first'}</small>}
+          {cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
           {rows.map((row, j) => <FullChange key={j} row={row} inspect={inspect} />)}
         </div>
       ))}
@@ -158,9 +163,10 @@ export function ChoiceAward({ snap, changes }: { snap: Snapshot; changes: Feedba
 
 // Choices and results can cover the balances immediately after a payment.
 export function CurrentResources({ view }: { view: View }) {
-  if (!view.resources?.length) return null
+  if (!view.resources?.length && !view.cascades?.length) return null
   const { rows } = summarizeChanges(undefined, view)
   return <div className="choiceChanges">
+    {view.cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
     {rows.map((row, i) => <FullChange key={i} row={row} />)}
   </div>
 }

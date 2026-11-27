@@ -42,7 +42,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     [zone, inspect] = useState<{ title: string; faces: Face[]; discard?: Side; detail?: Face }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
-    [busy, setBusy] = useState(false)
+    [pending, setPending] = useState<string>()
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
   const [drag, setDrag] = useState(''),
     [target, setTarget] = useState(''),
@@ -68,6 +68,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const menu = useMemo(() => board(v, actions, chosen), [v, actions, chosen])
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const decisionId = b.id + ':' + b.branch + ':' + b.revision
+  const busy = pending === decisionId
   // Effects with a fixed server have no destination button. Let the Corp
   // request a review on their next card pick, only for this decision.
   const [editDecision, setEditDecision] = useState<string>()
@@ -116,11 +117,13 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     setReplace(undefined)
     if (a && keyboardMove.current) focusAfter.current = b.revision
     motion.rememberPlay(a, plan.trashInstalled)
-    setBusy(true)
-    cancel()
+    setPending(decisionId)
+    // Hold the selected destination layout until its replacement arrives.
+    // Clearing it here collapses New remote and the hand between frames.
+    if (!a) cancel()
     inspect(undefined)
     if (popup !== 'timing') open('')
-    command(key, plan).finally(() => setBusy(false))
+    command(key, plan).finally(() => setPending(id => id === decisionId ? undefined : id))
   }
   const breakSelected = (source: Action) => {
     const offer = breaks.sources.find(a => a === source)
@@ -142,14 +145,15 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     document.querySelector<HTMLElement>('.table .overlay')?.focus({ preventScroll: true })
   }, [covered])
 
-  const previousView = useRef(v)
-  useLayoutEffect(() => {
-    if (v === previousView.current) return
-    previousView.current = v
+  // Reset before React commits the new decision. Measuring it once with
+  // the previous selection still active produces the wrong landing slots.
+  const [selectionView, setSelectionView] = useState(v)
+  if (selectionView !== v) {
+    setSelectionView(v)
     setReplace(undefined)
     cancel()
     inspect(undefined)
-  }, [v])
+  }
   const motion = useTableMotion(snap, !!review)
   const siteRow = useRef<HTMLDivElement>(null)
 
@@ -301,7 +305,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
 
   return {
     board: {
-      v, actions, menu, chosen, zone, quick, target,
+      v, actions, menu, chosen, zone, quick, target, timeline: motion.timeline,
       discard, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, highlight, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
       pressed, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setTarget, setDrag, setHighlight,

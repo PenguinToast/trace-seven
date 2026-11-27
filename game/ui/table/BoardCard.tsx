@@ -21,7 +21,7 @@ type Props = {
 }
 
 export function BoardCard({ controls, face: f, handIndex: i, destination: dest, destinationHint, scoreRow }: Props) {
-  const advancing = useRef<string | undefined>(undefined)
+  const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
     v, actions, menu, chosen, zone, quick, highlight, guide, taught, control,
     pressed, select, cancel, inspect, open, setTarget, setDrag,
@@ -149,11 +149,14 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         }
         onClick={(e) => {
           e.stopPropagation()
-          // Only repeat the same legal advance. A newly available Score
-          // under the pointer still requires a fresh gesture.
+          // The install target and first advance can occupy the same
+          // pixel. Never carry a burst of advances into Score or Rez.
           const advance = direct?.kind === 'advance' && !e.shiftKey && !e.ctrlKey
-          if (e.detail > 1 && !(advance && advancing.current === f.uid)) return
-          advancing.current = advance ? f.uid : undefined
+          const previous = lastClick.current
+          const repeat = previous?.uid === f.uid ? previous.advance : f.installedThisTurn
+          const placing = inHand && canDrag && !direct && !chosen
+          if (e.detail > 1 && !placing && !(advance && repeat)) return
+          lastClick.current = { uid: f.uid, advance }
           if (direct && !e.shiftKey && !e.ctrlKey) {
             if (direct === partial) controls.breakSelected(direct)
             else pressed(direct.key)

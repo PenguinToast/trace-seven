@@ -7,9 +7,11 @@ import type { BoardControls } from './useTableControls.ts'
 import { installIntent } from './InstallPreference.tsx'
 import { DiscardHand } from './DiscardHand.tsx'
 import { RunTracer } from './RunTracer.tsx'
+import { useServerMotion } from './serverMotion.ts'
 import './installActions.css'
 
 function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
+  useServerMotion(controls)
   const {
     v, menu, siteRow, target, drag, guide, guidedPile, zone,
     control, pressed, chooseInstall, inspect, setTarget, setDrag,
@@ -19,7 +21,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
   const newRemote = menu.targets.get('new')
   const newPrice = newRemote && priceLabel(newRemote)
   const layout = {
-    '--count': sites.length + Number(!!newRemote),
+    '--count': sites.length,
     '--layers': Math.max(...sites.map((s) => s.ice.length)),
   } as CSSProperties
   return (
@@ -199,6 +201,8 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
                   {dest.kind === 'run' && dest.clickCost && ' · ' + dest.clickCost + ' clicks'}
                 </span>
               )}
+              <span className="siteFrame" aria-hidden="true" />
+              {central && <span className="siteRim" aria-hidden="true" />}
             </section>
           )
         })}

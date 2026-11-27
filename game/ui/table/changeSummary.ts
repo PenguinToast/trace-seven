@@ -10,6 +10,7 @@ export type ChangeStep = {
   step: number
   turn: number
   rows: ChangeRow[]
+  cascades?: View['cascades']
   mode: 'live' | 'replay' | 'history'
 }
 

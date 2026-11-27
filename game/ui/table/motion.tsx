@@ -17,21 +17,8 @@ import { capitalize } from './presentation.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal, runTarget } from './focus.ts'
 import { animateDepartures } from './changeMotion.ts'
-
-// For movement within a row, scrolling or resizing the surrounding mat
-// must not make all its cards fly back to their old screen coordinates.
-function rowPositions(boxes: Map<string, DOMRect>) {
-  const positions = new Map<string, { row: Element; x: number; y: number }>()
-  for (const row of document.querySelectorAll('.arena :is(.serverrow, .rig, .hand)')) {
-    const origin = row.getBoundingClientRect()
-    for (const el of row.querySelectorAll<HTMLElement>('[data-uid]')) {
-      const uid = el.dataset.uid!
-      const box = boxes.get(uid)!
-      positions.set(uid, { row, x: box.x - origin.x + row.scrollLeft, y: box.y - origin.y + row.scrollTop })
-    }
-  }
-  return positions
-}
+import { CardRows } from './cardRows.ts'
+import { holdGlides } from './glide.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -41,7 +28,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const flight = useRef<{ uid: string; id: string; box: DOMRect } | undefined>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
-  const localPositions = useRef<ReturnType<typeof rowPositions>>(new Map())
+  const [rows] = useState(() => new CardRows())
   const timeline = b.id + '/' + b.branch + '/' + v.side + '/' + review
   const branch = useRef(timeline)
   const damage = useDamageCue()
@@ -50,6 +37,14 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const stopPileFlight = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
   useLayoutEffect(() => () => stopPileFlight.current?.(), [timeline])
+  useLayoutEffect(holdGlides, [])
+  useLayoutEffect(() => {
+    document.addEventListener('scroll', rows.scrolled, true)
+    return () => {
+      document.removeEventListener('scroll', rows.scrolled, true)
+      rows.clear()
+    }
+  }, [rows, timeline])
   const finished = useRef(!!b.winner)
   const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
   function rememberPlay(a?: Action, trashInstalled?: string[]) {
@@ -142,9 +137,12 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             flight.current = undefined
           } else if (played) setFlash({ key: b.revision, id: played, caption: cards[played].title })
           else if (v.run && !p.run) setFlash(undefined)
-          else if (!v.run && p.run && p.run.traversal !== null && !document.querySelector('.agendaArc'))
-            setFlash({ key: b.revision, caption: 'Run ends' })
-          else if (v.active !== p.active)
+          else if (!v.run && p.run && p.run.traversal !== null && !document.querySelector('.agendaArc')) {
+            // A row that ended the run already names the cause. Don't
+            // put a second banner over the mat or a recent damage cue.
+            const ended = v.cascades?.at(-1)?.rows.some(r => r.effects?.some(e => e.kind === 'endRun'))
+            setFlash(ended ? undefined : { key: b.revision, caption: 'Run ends' })
+          } else if (v.active !== p.active)
             setFlash({ key: b.revision, caption: capitalize(v.active) + ' turn' })
         }
       }
@@ -166,16 +164,14 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     }
     if (document.documentElement.classList.contains('still')) {
       positions.current.clear()
-      localPositions.current.clear()
+      rows.clear()
       flight.current = undefined
       return
     }
     // Finish measuring the board before any new animation invalidates layout.
     const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
     const m = new Map(elements.map((el) => [el.dataset.uid!, el.getBoundingClientRect()] as const))
-    const local = rowPositions(m)
-    const lastLocal = localPositions.current
-    localPositions.current = local
+    const handled = rows.update(elements, !rewound && !review)
     if (rewound || review) {
       positions.current = m
       return
@@ -214,10 +210,9 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
           continue
         }
       }
-      const from = lastLocal.get(key), to = local.get(key)
-      const withinRow = from && to && from.row === to.row
-      const dx = withinRow ? from.x - to.x : (old?.x ?? now.x) - now.x
-      const dy = withinRow ? from.y - to.y : (old?.y ?? now.y) - now.y
+      if (handled.has(key)) continue
+      const dx = (old?.x ?? now.x) - now.x
+      const dy = (old?.y ?? now.y) - now.y
       if (old && Math.hypot(dx, dy) > 65)
         movements.push(piece.animate(
           [
@@ -226,7 +221,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
           ],
           { duration: duration(410), easing: 'cubic-bezier(.16,.7,.21,1)' },
         ))
-      if (!old)
+      if (!old && v !== p && positions.current.size)
         movements.push(piece.animate(
           [
             { opacity: 0, translate: el.closest('.hand') ? '60px 45px' : '0 -24px' },
@@ -236,8 +231,9 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         ))
     }
     positions.current = m
-    // A new decision can arrive mid-flight. Remove old offsets before
-    // measuring again or each rapid hit can push surviving cards farther away.
+    for (const move of movements) move.id = 'boardMotion'
+    // Screen-space flights expire at the next frame. Row glides use
+    // local layout positions and can continue into the new decision.
     return () => {
       movements.forEach(move => move.cancel())
       landings.forEach(stop => stop())
@@ -245,7 +241,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   }, [v, timeline])
 
   useIceMotion(v, timeline, review)
-  return { rememberPlay, counters, flash, impact: damage.impact, clearFlash: () => setFlash(undefined) }
+  return { timeline, rememberPlay, counters, flash, impact: damage.impact, clearFlash: () => setFlash(undefined) }
 }
 
 export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotion> }) {
