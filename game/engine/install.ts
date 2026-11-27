@@ -5,6 +5,8 @@ import { def, sub, title } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { bag } from './state.ts'
 
+const installOrigin = (p: Piece) => ({ zone: p.zone, handUid: p.zone === 'hand' ? p.uid : undefined })
+
 export function* installAndRez(g: Match, p: Piece, totalDiscount: number): Flow {
   const free = totalDiscount === Infinity
   yield* install(g, p, undefined, totalDiscount, undefined, !free)
@@ -72,6 +74,7 @@ function* installCorp(
   if (split) discount = yield* splitDiscount(g, p, site, discount)
   yield* g.fund('corp', installFee(g, p, discount, site.id), 'install', p)
   if (hqVisible(g, p)) g.log('Corp installs ' + title(p) + ' from HQ')
+  const origin = installOrigin(p)
   g.detach(p)
   p.server = site.id
   p.marks.notHQ = +(p.zone !== 'hand')
@@ -86,7 +89,7 @@ function* installCorp(
   // (outermost) install is outside even that empty position.
   if (ice && position !== undefined && g.run?.server === site.id && position < g.run.position)
     g.run.position++
-  g.log('Corp installs ' + (ice ? 'ice protecting ' : 'a card in ') + site.label)
+  g.transcript.install('Corp installs ' + (ice ? 'ice protecting ' : 'a card in ') + site.label, p, origin)
   yield* finishInstall(g, p)
 }
 
@@ -143,6 +146,7 @@ function* splitDiscount(g: Match, p: Piece, site: Site, total: number): Flow<num
 
 function* installRunner(g: Match, p: Piece, discount: number): Flow {
   const d = def(p)
+  const origin = installOrigin(p)
   // CR 8.5.16a. Cost-paid reactions can do damage during a run.
   // The incoming card is out of the grip, but not yet active.
   if (p.zone === 'hosted') p.host = undefined
@@ -178,7 +182,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
   p.faceup = true
   g.rig.push(p)
   if (d.recurring) g.store(p, d.recurring - (p.counters.credit || 0))
-  g.report({ kind: 'install', side: 'runner', id: p.id }, 'Runner installs ' + title(p))
+  g.transcript.install('Runner installs ' + title(p), p, origin)
   yield* finishInstall(g, p, replacing)
 }
 
@@ -215,8 +219,8 @@ function* makeRoomForProgram(g: Match, p: Piece, discount: number): Flow {
 // optional trash, but the incoming card still meets install triggers.
 export function* swapCorpCard(g: Match, old: Piece, next: Piece): Flow {
   const site = g.servers.find((s) => s.id === old.server)
-  const origin = next.zone
-  if (!site || (origin !== 'hand' && origin !== 'discard')) return
+  const origin = installOrigin(next)
+  if (!site || (origin.zone !== 'hand' && origin.zone !== 'discard')) return
   const row = old.card.type === 'ice' ? site.ice : site.root
   const index = row.indexOf(old)
   if (index < 0) return
@@ -224,16 +228,16 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece): Flow {
   const r = g.run
   const position = r?.position
   if (hqVisible(g, next)) g.log('Corp installs ' + title(next) + ' from HQ')
-  g.move(old, origin)
+  g.move(old, origin.zone)
   g.detach(next)
   next.uid = g.uid()
   next.zone = 'installed'
   next.server = site.id
   next.marks = bag()
-  next.marks.notHQ = +(origin !== 'hand')
+  next.marks.notHQ = +(origin.zone !== 'hand')
   next.faceup = !!def(next).faceup
   next.rezzed = false
-  if (origin === 'hand') g.flags.installedHQ = 1
+  if (origin.zone === 'hand') g.flags.installedHQ = 1
   row.splice(index, 0, next)
   if (r) {
     // Detaching an inner piece of ice usually removes a position. A swap
@@ -248,7 +252,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece): Flow {
     )
       r.replacementIce = next
   }
-  g.log('Corp swaps a card in ' + site.label)
+  g.transcript.install('Corp swaps a card in ' + site.label, next, origin, true)
   yield* finishInstall(g, next, hosted)
 }
 

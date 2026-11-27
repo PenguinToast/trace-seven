@@ -50,7 +50,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   for (const [el, color] of elements) {
     if (el.matches(':focus-visible')) continue
     active.get(el)?.cancel()
-    if (el.querySelector('.iceHalo, .counterCircuit')) continue
+    if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .counterCircuit')) continue
     const frames: Keyframe[] = el.matches('[data-uid], .objectiveTrack')
       ? [{ outline: '2px solid ' + color, outlineOffset: '-2px' }, { outline: '2px solid transparent', outlineOffset: '-2px' }]
       : [{ color: 'white', textShadow: '0 0 7px ' + color, backgroundColor: color + '40' }, {}]

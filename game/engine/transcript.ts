@@ -1,4 +1,4 @@
-import type { BoardEvent, DamageHit, DamageType, DrawEvent, PlayEvent, Side, TrashEvent, View } from '../types.ts'
+import type { BoardEvent, DamageType, DrawEvent, InstallEvent, PlayEvent, SeatEvent, Side, TrashEvent, View } from '../types.ts'
 import type { Piece } from './api.ts'
 import { accessOrigin } from './pieces.ts'
 import { isVisible } from './projection.ts'
@@ -17,7 +17,7 @@ class History {
   previous = 0
   fatal?: View['flatline']
 
-  push(text: string, event?: PlayEvent | DamageHit | DrawEvent | TrashEvent) {
+  push(text: string, event?: SeatEvent) {
     this.log.push(text)
     const at = ++this.count
     if (event) this.events.push(Object.freeze({ ...event, at }))
@@ -48,6 +48,20 @@ export class Transcript {
     const event: DrawEvent = { kind: 'draw', side, count }
     for (const viewer of seats)
       this.seats[viewer].push(text, viewer === side ? { ...event, uids: Object.freeze(uids) } : event)
+  }
+
+  install(text: string, card: Piece, origin: { zone: string; handUid?: string }, swap = false) {
+    const { uid, owner: side } = card
+    // A swap can leave both pile sizes unchanged. Don't associate the
+    // new slot with a private choice or a particular card in Archives.
+    const publicZone = !swap && ['hand', 'deck', 'discard', 'hosted'].includes(origin.zone)
+    for (const viewer of seats) {
+      const event: InstallEvent = { kind: 'install', side, uid }
+      if (isVisible(viewer, card)) event.id = card.id
+      if (publicZone || viewer === side || viewer === 'omni') event.zone = origin.zone
+      if (viewer === side && origin.handUid) event.handUid = origin.handUid
+      this.seats[viewer].push(text, event)
+    }
   }
 
   trash(text: string, before: Piece, after: Piece) {

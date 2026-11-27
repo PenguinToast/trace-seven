@@ -10,11 +10,13 @@ import { CounterMotion } from './counterCircuit.ts'
 import { animateDraw, markDrawn } from './drawMotion.ts'
 import { drawBatch } from './drawFeedback.ts'
 import { animateTrash } from './trashFlight.ts'
+import { animateInstall } from './installMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { cue } from '../audio.ts'
-import { capitalize, faceArt } from './presentation.ts'
+import { capitalize } from './presentation.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal } from './focus.ts'
+import { visibleBox } from './motionElements.ts'
 import { animateDepartures } from './changeMotion.ts'
 
 // For movement within a row, scrolling or resizing the surrounding mat
@@ -154,6 +156,13 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         document.querySelector<HTMLElement>('.site.invasion .roots')
       if (target) reveal(target)
     }
+    const installs = events.filter(e => e.kind === 'install')
+    const own = installs.findLast(e => e.side === v.side)
+    if (own?.uid && !v.prompt && !v.run && !v.winner &&
+        !document.querySelector('dialog[open], .table.guided, .arena [data-hint]')) {
+      const slot = document.querySelector<HTMLElement>('.arena :is(.serverrow, .rig) [data-uid="' + CSS.escape(own.uid) + '"]')
+      if (slot && !visibleBox(slot)) reveal(slot)
+    }
     if (document.documentElement.classList.contains('still')) {
       positions.current.clear()
       localPositions.current.clear()
@@ -171,12 +180,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       return
     }
     const pending = flight.current
-    const installed =
-      pending && !our.hand.some((f) => f.uid === pending.uid)
-        ? [...v.rig, ...v.servers.flatMap((s) => [...s.ice, ...s.root])].find(
-            (f) => f.id === pending.id && (!positions.current.has(f.uid) || f.uid === pending.uid),
-          )
-        : undefined
+    const arriving = new Map(installs.map(e => [e.uid, e]))
+    const landings: (() => void)[] = []
     const movements: Animation[] = []
     if (draw) stopPileFlight.current = animateDraw(draw)
     else if (trash.length) stopPileFlight.current = animateTrash(trash, p, v, positions.current)
@@ -195,32 +200,18 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         old = positions.current.get(key)
       if (draw?.cards.has(key)) continue
       const piece = el.closest('.cardWrap') ?? el
-      if (pending && installed?.uid === key) {
-        flight.current = undefined
-        const tile = document.createElement('img')
-        tile.src = faceArt(installed)!
-        tile.className = 'flyingCard'
-        tile.setAttribute('aria-hidden', 'true')
-        const ice = el.closest('.icebank')
-        const width = ice ? now.height : now.width
-        tile.style.width = width + 'px'
-        document.querySelector('.table')!.append(tile)
-        const at = (r: DOMRect) =>
-          'translate(' +
-          (r.left + r.width / 2) +
-          'px, ' +
-          (r.top + r.height / 2) +
-          'px) translate(-50%, -50%) '
-        const fly = tile.animate(
-          [
-            { transform: at(pending.box) + 'scale(' + pending.box.width / width + ') rotate(-4deg)' },
-            { transform: at(now) + 'rotate(' + (ice ? 90 : 0) + 'deg)' },
-          ],
-          { duration: duration(380), easing: 'cubic-bezier(.23,.67,.25,1)' },
-        )
-        fly.onfinish = fly.oncancel = () => tile.remove()
-        movements.push(fly, piece.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], duration(380)))
-        continue
+      const install = arriving.get(key)
+      if (install && showPile && !el.closest('.hand')) {
+        // The incoming Runner card can spend a decision off the mat
+        // while its host or memory payment is chosen.
+        const held = install.handUid && pending?.uid === install.handUid ? pending : undefined
+        const hand = install.handUid ? held?.box ?? positions.current.get(install.handUid) : undefined
+        if (held) flight.current = undefined
+        const stop = animateInstall(el, install, hand)
+        if (stop) {
+          landings.push(stop)
+          continue
+        }
       }
       const from = lastLocal.get(key), to = local.get(key)
       const withinRow = from && to && from.row === to.row
@@ -246,7 +237,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     positions.current = m
     // A new decision can arrive mid-flight. Remove old offsets before
     // measuring again or each rapid hit can push surviving cards farther away.
-    return () => movements.forEach(move => move.cancel())
+    return () => {
+      movements.forEach(move => move.cancel())
+      landings.forEach(stop => stop())
+    }
   }, [v, timeline])
 
   useIceMotion(v, timeline, review)
@@ -286,12 +280,12 @@ export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotio
   )
 }
 
-// A counter placement can resolve while the operation is still on
-// screen. Keep its name in view without covering the affected card.
+// An install or counter placement can resolve while its source is
+// still on screen. Keep the name without covering the affected card.
 export function fitFlash() {
   const flash = document.querySelector<HTMLElement>('.table .flash:not([data-compact])')
   if (!flash) return
-  for (const layer of document.querySelectorAll('.table .counterCircuit')) {
+  for (const layer of document.querySelectorAll('.table :is(.counterCircuit, .face[data-preparing], .installBuild)')) {
     const r = layer.getBoundingClientRect()
     if (Math.abs(flash.offsetLeft - r.left - r.width / 2) < (flash.offsetWidth + r.width) / 2 &&
         Math.abs(flash.offsetTop - r.top - r.height / 2) < (flash.offsetHeight + r.height) / 2) {

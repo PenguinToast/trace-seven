@@ -102,6 +102,8 @@ At your hand limit, end the turn normally. Above the limit, your hand spreads ou
 
 From the Corp seat, Archives, R&D and HQ run left to right. From either seat the ice nearest the Runner is the first they approach. Each central has a distinct border even with upgrades installed. A striped edge and a crossed-out eye mark a facedown card whose art you can see, including your own discards in Archives. A faceup agenda doesn’t need to be rezzed.
 
+Ice makes a quarter-turn as it slides into its position at the server. Programs assemble in the rig, with their strength and counters appearing as they land. You can inspect a card or make your next play immediately. If your new card is offscreen, the board brings it into view unless a run, lesson or pending choice takes priority. **Recent changes** also describes offscreen and hosted installs.
+
 Click or drop on **Add** or an existing card at the server to install and keep everything already there. A normal ice install adds the outermost layer. Click or drop on **Trash installed ice…** or **Trash installed root cards…** to review the cards already at that server. Nothing is trashed until you confirm. If a card effect supplies the server, pick the incoming card to keep everything, or first check **Choose installed cards to trash**. Cards that allow optional trashing then show **Review…**. That setting lasts for this choice only.
 
 The review shows the incoming card separately. A conflicting asset, agenda or region is marked **Required** and you must confirm before replacing it. If you can’t afford to keep all the ice, choose which layers to trash to lower the price. Optional removals always start unselected. Canceling leaves the current choice open.
