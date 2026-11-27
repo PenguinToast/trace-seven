@@ -8,6 +8,8 @@ In isolated Chromium and PostgreSQL games, checked both seats during mandatory a
 
 Each update plays at most one flight. Damage and agenda awards take priority. Simultaneous draws favor the viewer’s hand. Up to six cards animate together, with all identifiable draws listed under Recent changes. Offscreen piles have no connecting trail.
 
+Checked full-card layouts for two, four and five cards at six sizes from 320 × 568 to 1440 × 1000, including both players’ mulligans. Titles clear the printed cards and fade on landing. Checked all 563 non-identity titles in Chromium across caption widths of 38–162 pixels. The spread uses one or two rows within the mat. A horizontal shift makes new cards visible in a crowded hand without moving a selected card or a lesson target.
+
 All 1,029 application tests, 886 isolated Bun AI and rules tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-242618f748b3199f`. No database or replay schema change.
 
 ## Accessing a card
