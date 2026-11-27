@@ -171,7 +171,7 @@ function fly(table: HTMLElement, draw: Draw) {
         fx(foil, [{ translate: '-95%' }, { opacity: .72, offset: .38 }, { translate: '95%', opacity: 0 }],
           185, edge + i * 18)
       }
-      if (el && box) fx(el.parentElement!, [{ opacity: 0 }, { opacity: 1 }], 55, time - 55)
+      if (el && box) fx(el.parentElement!, [{ opacity: 0, zIndex: 0 }, { opacity: 1 }], 55, time - 55)
     }
     const angle = el && box ? parseFloat(el.parentElement!.style.getPropertyValue('--angle')) : 0
     const size = el && box ? el.offsetWidth / width : .2

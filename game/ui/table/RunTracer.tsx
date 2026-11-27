@@ -45,7 +45,8 @@ export function RunTracer({ count, progress, fromTop }: Props) {
       aria-label={reached ? 'Runner reached the server' : iceAhead ? iceAhead + ' ice ahead of the Runner' : 'No ice ahead of the Runner'}
       data-reached={reached || undefined}>
       <span className="runTrack" />
-      {Array.from({ length: count + 2 }, (_, i) => <b key={i} data-lit={i <= step || undefined} />)}
+      {Array.from({ length: count + 2 }, (_, i) =>
+        <b key={i} data-lit={i <= step || undefined} data-current={i === step || undefined} />)}
       <span className="runMarker"><svg viewBox="0 0 20 20"><path d="M4 13l6-6 6 6" /></svg></span>
     </div>
   )

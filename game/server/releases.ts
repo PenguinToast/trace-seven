@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Keep each player’s last change in view',
+  title: 'Follow a run from its source',
   changes: [
+    'A trail connects the Runner or the card that started a run to the position marker on the attacked server. You can act immediately.',
+    'Newly drawn cards settle into the hand with the rightmost card on top, so its title and cost stay visible.',
     'Each player panel keeps the latest source and outcome after the highlight fades. Tap either row to see recent changes from both sides.',
     'Learn to play now switches sides across seven lessons. Steal an agenda, then defend it. Finish with a starter game on each side.',
     'In Catch a tagged Runner, use Ping to set up a flatline. Then run early and remove your tags in Cover your tracks.',

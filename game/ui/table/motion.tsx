@@ -12,6 +12,7 @@ import { drawBatch } from './drawFeedback.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
+import { animateRunStart } from './runUplink.ts'
 import { cue } from '../audio.ts'
 import { capitalize } from './presentation.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
@@ -36,8 +37,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const [counters] = useState(() => new CounterMotion())
   const stopArc = useRef<(() => void) | undefined>(undefined)
   const stopPileFlight = useRef<(() => void) | undefined>(undefined)
+  const stopUplink = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
   useLayoutEffect(() => () => stopPileFlight.current?.(), [timeline])
+  useLayoutEffect(() => () => stopUplink.current?.(), [timeline])
   useLayoutEffect(holdGlides, [])
   useLayoutEffect(() => {
     document.addEventListener('scroll', rows.scrolled, true)
@@ -64,6 +67,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     const p = prev.current
     const rewound = branch.current !== timeline
     const events = review || rewound || finished.current ? [] : boardEvents(p, v)
+    const runEvent = events.findLast(e => e.kind === 'run' && e.start)
+    const start = runEvent?.kind === 'run' ? runEvent.start : undefined
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
     const showPile = !v.winner && !awards.length && !hits.length
@@ -111,7 +116,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             ? 'win'
             : awards.length || sides.some((s) => p[s].points !== v[s].points)
             ? 'score'
-            : !p.run && v.run && v.run.traversal !== null
+            : start
             ? 'run'
             : v.focus?.id !== p.focus?.id && v.focus?.id
             ? 'reveal'
@@ -150,11 +155,16 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       prev.current = v
       finished.current = !!b.winner
     }
-    if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || v.run.server !== p.run?.server ||
-        v.run.traversal?.iceAhead !== p.run?.traversal?.iceAhead ||
-        v.run.traversal?.reached !== p.run?.traversal?.reached)) {
+    const moved = v.run?.server !== p.run?.server ||
+      v.run?.traversal?.iceAhead !== p.run?.traversal?.iceAhead ||
+      v.run?.traversal?.reached !== p.run?.traversal?.reached
+    if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || moved || start)) {
       const target = runTarget()
       if (target) reveal(target)
+    }
+    if (start || moved || v.run?.phase === 'run-end' || v.winner) {
+      stopUplink.current?.()
+      stopUplink.current = undefined
     }
     const installs = events.filter(e => e.kind === 'install')
     const own = installs.findLast(e => e.side === v.side)
@@ -177,6 +187,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       positions.current = m
       return
     }
+    if (start && v.run?.traversal && start.server === v.run.server && v.run.phase !== 'run-end' && !v.winner)
+      stopUplink.current = animateRunStart(start)
     const pending = flight.current
     const arriving = new Map(installs.map(e => [e.uid, e]))
     const landings: (() => void)[] = []
@@ -284,6 +296,10 @@ export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotio
 export function fitFlash() {
   const flash = document.querySelector<HTMLElement>('.table .flash:not([data-compact])')
   if (!flash) return
+  if (flash.dataset.playId && document.querySelector('.table .runTracer')) {
+    flash.dataset.compact = ''
+    return
+  }
   for (const layer of document.querySelectorAll('.table :is(.counterCircuit, .face[data-preparing], .installBuild)')) {
     const r = layer.getBoundingClientRect()
     if (Math.abs(flash.offsetLeft - r.left - r.width / 2) < (flash.offsetWidth + r.width) / 2 &&

@@ -38,11 +38,11 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   g.run = r
   r.credits += g.corp.badPub
   g.resources.record('runner', 'runCredits', g.corp.badPub, 'Bad publicity')
-  const via =
-    source && source.zone !== 'deck' && source.zone !== 'hand' && isVisible(other(source.owner), source)
-      ? ' · ' + title(source)
-      : ''
-  g.report({ kind: 'run', side: 'runner' }, 'Runner runs ' + site.label + via)
+  const publicSource = source && source.zone !== 'deck' && source.zone !== 'hand' &&
+    isVisible(other(source.owner), source)
+  const start = Object.freeze(publicSource ? { server, sourceUid: source.uid, sourceId: source.id } : { server })
+  const via = publicSource ? ' · ' + title(source) : ''
+  g.report({ kind: 'run', side: 'runner', start }, 'Runner runs ' + site.label + via)
   g.flags.runs = (g.flags.runs || 0) + 1
   g.flags['ran:' + server] = (g.flags['ran:' + server] || 0) + 1
   yield* g.emit('runStart', source)
