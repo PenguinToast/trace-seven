@@ -18,6 +18,7 @@ import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal, runTarget } from './focus.ts'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
+import { flightTile } from './motionElements.ts'
 import { holdGlides } from './glide.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
@@ -52,7 +53,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     for (const uid of [a?.card, ...(trashInstalled ?? a?.replaces ?? [])]) {
       if (!uid || !positions.current.has(uid)) continue
       const el = document.querySelector('.arena [data-uid="' + CSS.escape(uid) + '"]')
-      if (el) positions.current.set(uid, el.getBoundingClientRect())
+      if (el) positions.current.set(uid, flightTile(el).getBoundingClientRect())
     }
     if (a?.kind === 'play' && a.card && a.id && positions.current.has(a.card)) {
       flight.current = { uid: a.card, id: a.id, box: positions.current.get(a.card)! }
@@ -170,7 +171,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     }
     // Finish measuring the board before any new animation invalidates layout.
     const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
-    const m = new Map(elements.map((el) => [el.dataset.uid!, el.getBoundingClientRect()] as const))
+    const m = new Map(elements.map((el) => [el.dataset.uid!, flightTile(el).getBoundingClientRect()] as const))
     const handled = rows.update(elements, !rewound && !review)
     if (rewound || review) {
       positions.current = m

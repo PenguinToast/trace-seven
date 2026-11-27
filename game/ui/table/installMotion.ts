@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import type { InstallEvent } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, clearOnInteraction, flightTile, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import './installMotion.css'
 
 // Only the installing seat receives a previous hand handle. Otherwise
@@ -28,7 +28,7 @@ export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DO
   // its actions remain live even while the illustration is in transit.
   for (const a of art.getAnimations()) a.cancel()
   return afterBoardScroll(card, () => {
-    const end = visibleBox(card)
+    const end = visibleBox(flightTile(card))
     if (!end || art.parentElement !== card) return
     const table = card.closest('.table')!
     const start = origin(table, event, hand)

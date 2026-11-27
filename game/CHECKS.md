@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Overlapping server roots
+
+Checked two to five upright cards in remotes and central roots in Chromium. Each exposed strip has its own button. Card flights use the full artwork, while access and advancement trails target the exposed portion. The root stays in the order supplied by the engine.
+
+From the Corp seat, installed Anoetic Void in front of Offworld Office, advanced the agenda twice and scored it. The upgrade remained unrezzed and returned to a single-card layout. Checked rapid advances, upgrades on either side of an agenda, inspection, and keyboard access. From the Runner seat, clicked a root card to run, chose accesses out of order, and stole, trashed or left cards. Checked concealed art and visible counters after other cards left. Tested desktop, tablet and emulated phones down to 320 × 568. Large roots can still require horizontal scrolling.
+
+The browser build, TypeScript, 462 voice checks and 1,050 application tests passed. No rules or save changes.
+
 ## Server edge tabs
 
 Both seats in Chromium kept the same server frames and card positions within the row when a run started on defended R&D or undefended HQ. Clicks and taps beyond the border worked. The attacked server showed **Running**. In Archives, **Plays** opened the archived Petty Cash and **Choose** recovered the selected card with Corporate Hospitality. Checked keyboard access and tab visibility on returning from the picker.
