@@ -106,7 +106,7 @@
 :is(.runUplink, .runOutcome) path { opacity: 0; transform-box: fill-box; transform-origin: center; }
 .still :is(.runUplink, .runOutcome, .outcomeCaption) { display: none; }
 .divider:has(.outcomeCaption) { position: relative; }
-.divider:has(.outcomeCaption) small:first-child { visibility: hidden; }
+.divider:has(.outcomeCaption) small:first-of-type { visibility: hidden; }
 .divider small.outcomeCaption {
   position: absolute;
   left: 50%;

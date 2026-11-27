@@ -233,11 +233,13 @@ export function Arena({ controls, covered, stage }: Props) {
     <main className="arena" inert={covered}>
       {side === 'runner' ? corp : rig}
       <div className={'divider ' + v.active}>
+        <span className="turnRail" aria-hidden />
         <small className={v.run ? 'runphase' : ''}>
           {v.run
             ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> Run　/　</>}{stage}</>
-            : turn + (showStage ? '　/　' + stage : '')}
+            : <span className="turnTitle">{turn + (showStage ? '　/　' + stage : '')}</span>}
         </small>
+        <span className="turnRail" aria-hidden />
       </div>
       {side === 'runner' ? rig : corp}
       {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand">

@@ -198,6 +198,7 @@
   @container (max-width: 360px) {
     .table .players .pilot { padding-inline: 5px; }
     .seatHead .avatar { display: none; }
+    .pilot.active .ident h3 { color: var(--c); }
     .pilot .seatStats { margin-left: 2px; max-width: calc(50cqw - 45px); flex-wrap: wrap; justify-content: end; }
     .pilot .seatStat.bare { padding-inline: 2px; }
   }

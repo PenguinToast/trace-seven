@@ -6,15 +6,15 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Spot the Runner’s mark',
+  title: 'See whose turn it is',
   changes: [
+    'At the start of a turn, two lights meet at the turn label and the active player’s identity and available clicks light up. You can play right away.',
     'When a card identifies the mark, a crosshair settles into a pink MARK tab. Both players can see which central is marked for the rest of the turn.',
     'The trail lights up the server on success, returns to the Runner on jack-out, and breaks apart when ice stops the run. Last change names the stopping card when it’s public.',
     'A trail connects the Runner or the card that started a run to the position marker on the attacked server. You can act immediately.',
     'Newly drawn cards settle into the hand with the rightmost card on top, so its title and cost stay visible.',
     'Each player panel keeps the latest source and outcome after the highlight fades. Tap either row to see recent changes from both sides.',
     'Learn to play now switches sides across seven lessons. Steal an agenda, then defend it. Finish with a starter game on each side.',
-    'In Catch a tagged Runner, use Ping to set up a flatline. Then run early and remove your tags in Cover your tracks.',
   ],
 }
 

@@ -41,6 +41,10 @@
 .pilot.active {
   background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--c) 20%, #081722), #091722ed 72%);
 }
+.pilot.active .avatar {
+  --turn-ring: 0 0 0 2px #102532, 0 0 0 3px var(--c);
+  box-shadow: var(--turn-ring);
+}
 .ident.bare {
   padding: 0;
   max-width: 100%;
@@ -518,15 +522,24 @@ button.aimed {
   z-index: 2;
   text-align: center;
 }
-.divider:before,
-.divider:after {
-  content: '';
+.turnTitle { display: inline-block; }
+.turnRail {
+  position: relative;
+  pointer-events: none;
   height: 1px;
   flex: 1;
   background: linear-gradient(90deg, transparent, var(--c));
 }
-.divider:after {
+.divider small + .turnRail {
   transform: scaleX(-1);
+}
+.shiftStreak {
+  position: absolute;
+  inset: -0.5px 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: linear-gradient(90deg, transparent, var(--c) 72%, white);
+  filter: drop-shadow(0 0 4px var(--c));
 }
 .rig > small {
   margin: auto;
