@@ -115,7 +115,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     }
     setReplace(undefined)
     if (a && keyboardMove.current) focusAfter.current = b.revision
-    motion.rememberPlay(a)
+    motion.rememberPlay(a, plan.trashInstalled)
     setBusy(true)
     cancel()
     inspect(undefined)

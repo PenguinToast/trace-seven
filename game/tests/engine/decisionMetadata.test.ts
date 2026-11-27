@@ -44,6 +44,53 @@ test('Simultaneous draws identify only your own card, after The Class Act change
   }
 })
 
+test('Trashing facedown cards preserves an installed slot but keeps the HQ handle and both titles private', () => {
+  const g = fixture()
+  const installed = install(g, 'spin_doctor', 'new')
+  const held = add(g, 'hedge_fund')
+  const slot = installed.uid, hand = held.uid, server = installed.server
+  exercise(g.trashMany([installed, held], 'corp'))
+  assert.notEqual(installed.uid, slot)
+  assert.notEqual(held.uid, hand)
+  for (const seat of ['corp', 'runner'] as const) {
+    const events = g.project(seat).events!.filter(e => e.kind === 'trash')
+    assert.deepEqual(events.map(e => [e.side, e.zone, e.from, e.uid, e.id]), [
+      ['corp', 'installed', server, slot, seat === 'corp' ? installed.id : undefined],
+      ['corp', 'hand', 'hq', seat === 'corp' ? hand : undefined, seat === 'corp' ? held.id : undefined],
+    ])
+  }
+})
+
+test('Paying to trash a card accessed in R&D makes the title public without exposing the deck handle', () => {
+  const g = fixture()
+  const card = add(g, 'spin_doctor', 'deck')
+  const oldUid = card.uid
+  exercise(g.access(card), d => d.options.findIndex(o => o.access === 'trash'))
+  for (const seat of ['corp', 'runner'] as const) {
+    const events = g.project(seat).events!
+    const trash = events.filter(e => e.kind === 'trash').at(-1)!
+    assert.equal(trash.id, card.id)
+    assert.equal(trash.zone, 'deck')
+    assert.equal(trash.from, 'rd')
+    assert.ok(!JSON.stringify(events).includes(oldUid))
+  }
+})
+
+test('Trashed Nanuq leaves the game while damage losses produce only the damage receipt', () => {
+  const g = fixture()
+  const card = install(g, 'nanuq')
+  exercise(g.trash(card))
+  exercise(g.damage(2))
+  for (const seat of ['corp', 'runner'] as const) {
+    const events = g.project(seat).events!
+    const trashed = events.filter(e => e.kind === 'trash')
+    assert.equal(trashed.length, 1)
+    assert.equal(trashed[0].id, card.id)
+    assert.equal(trashed[0].removed, true)
+    assert.equal(events.filter(e => e.kind === 'damage').at(-1)!.lost.length, 2)
+  }
+})
+
 test('The Price quotes the discounted cost and console conflict only on an eligible copy', () => {
   const g = fixture()
   const installed = install(g, 'masterwork_v37')

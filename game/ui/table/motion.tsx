@@ -8,6 +8,7 @@ import { isAward } from './agendaFeedback.ts'
 import { animateAgenda } from './agendaArc.ts'
 import { animateDraw, markDrawn } from './drawMotion.ts'
 import { drawBatch } from './drawFeedback.ts'
+import { animateTrash } from './trashFlight.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { cue } from '../audio.ts'
 import { capitalize, faceArt } from './presentation.ts'
@@ -43,12 +44,18 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const branch = useRef(timeline)
   const damage = useDamageCue()
   const stopArc = useRef<(() => void) | undefined>(undefined)
-  const stopDraw = useRef<(() => void) | undefined>(undefined)
+  const stopPileFlight = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
-  useLayoutEffect(() => () => stopDraw.current?.(), [timeline])
+  useLayoutEffect(() => () => stopPileFlight.current?.(), [timeline])
   const finished = useRef(!!b.winner)
   const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
-  function rememberPlay(a?: Action) {
+  function rememberPlay(a?: Action, trashInstalled?: string[]) {
+    // The player may have scrolled to the card since the last frame.
+    for (const uid of [a?.card, ...(trashInstalled ?? a?.replaces ?? [])]) {
+      if (!uid || !positions.current.has(uid)) continue
+      const el = document.querySelector('.arena [data-uid="' + CSS.escape(uid) + '"]')
+      if (el) positions.current.set(uid, el.getBoundingClientRect())
+    }
     if (a?.kind === 'play' && a.card && a.id && positions.current.has(a.card)) {
       flight.current = { uid: a.card, id: a.id, box: positions.current.get(a.card)! }
     } else if (v.phase === 'action') flight.current = undefined
@@ -60,10 +67,12 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     const events = review || rewound || finished.current ? [] : boardEvents(p, v)
     const awards = events.filter(isAward)
     const hits = events.filter(e => e.kind === 'damage')
-    const draw = !v.winner && !awards.length && !hits.length ? drawBatch(events, v) : undefined
+    const showPile = !v.winner && !awards.length && !hits.length
+    const draw = showPile ? drawBatch(events, v) : undefined
+    const trash = showPile && !draw ? events.filter(e => e.kind === 'trash').filter(e => e.zone && !e.removed) : []
     if (rewound || events.length || v.winner || v.turn !== p.turn) {
-      stopDraw.current?.()
-      stopDraw.current = undefined
+      stopPileFlight.current?.()
+      stopPileFlight.current = undefined
       markDrawn(draw)
     }
     if (review || rewound) damage.reset()
@@ -108,9 +117,9 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             : 'play',
         )
       if (!review && !awards.length && !hits.length && !v.winner && !document.documentElement.classList.contains('still')) {
-        if (draw) {
-          // Recent changes names the play. Keep its central flash out of
-          // the hand while the new cards arrive.
+        if (draw || trash.length) {
+          // Recent changes names the play. Keep the central flash out
+          // of the way while cards enter a hand or discard pile.
           setFlash(undefined)
           if (events.some(e => e.kind === 'play')) flight.current = undefined
         } else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
@@ -165,11 +174,13 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
           )
         : undefined
     const movements: Animation[] = []
-    if (draw) stopDraw.current = animateDraw(draw)
+    if (draw) stopPileFlight.current = animateDraw(draw)
+    else if (trash.length) stopPileFlight.current = animateTrash(trash, p, v, positions.current)
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
       for (const award of awards) if (award.uid) remaining.add(award.uid)
+      for (const event of trash) if (event.uid) remaining.add(event.uid)
       const departed = [...p.rig, ...p.servers.flatMap(s => [...s.root, ...s.ice])]
         .filter(f => !remaining.has(f.uid) && !m.has(f.uid))
       if (departed.length) animateDepartures(departed, positions.current, movements)
