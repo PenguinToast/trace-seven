@@ -6,7 +6,8 @@ import { Match } from '../engine.ts'
 import { library } from '../lists.ts'
 import { choose, type Memory } from '../ai.ts'
 import { chapterCount, getChapter, scenarioFor, type Flags } from './index.ts'
-import { chapterLessons, lessons } from './lessons.ts'
+import { lessonFor } from './course.ts'
+import { lessons } from './lessons.ts'
 import { levels } from '../protocol.ts'
 
 const [seed = 'campaign', repeats = '1'] = process.argv.slice(2).filter(arg => !arg.startsWith('--'))
@@ -57,7 +58,7 @@ for (const level of ['medium', 'hard'] as const) {
       const pair = [library[c.deck], library[c.enemyDeck]]
       if (c.side === 'runner') pair.reverse()
       // Only these three chapters had scripted openings in the original comparison.
-      const script = [1, 2, 4].includes(i) ? chapterLessons[i] : undefined
+      const script = [1, 2, 4].includes(i) ? lessonFor(c.side, i)?.key : undefined
       const lesson = guided && script ? lessons[script] : undefined
       const deal = lesson?.seed ?? seed + '/' + route + '/' + i
       const scenario = legacy ? c.mission : scenarioFor(c)

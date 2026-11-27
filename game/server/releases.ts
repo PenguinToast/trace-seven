@@ -6,13 +6,12 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Learn on the board and read cards on smaller screens',
+  title: 'Learn both sides at one table',
   changes: [
-    'Learn by playing from your first hand. Practice clearing tags in the new Cover your tracks lesson.',
-    'Press and hold a card to enlarge it on a touchscreen. Tap anywhere to close without playing it.',
-    'Both identities stay visible. Hover over or tap a badge to learn about tags, memory or bad publicity.',
-    'On small screens, Menu puts navigation, settings and match controls together, leaving more room for the board.',
-    'Recent changes shows inspection tips until the first play. The Resume icon looks the same across devices.',
+    'Learn to play now switches sides across seven lessons. Steal an agenda, then defend it. Finish with a starter game on each side.',
+    'In Catch a tagged Runner, use Ping to set up a flatline. Then run early and remove your tags in Cover your tracks.',
+    'Hover over a player’s numbers to see what they mean. On touchscreens, tap credits or clicks for help. Hold a pile or score for help, or tap to open it.',
+    'Card, run, navigation and replay controls now use the same icons across devices.',
   ],
 }
 

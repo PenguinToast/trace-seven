@@ -5,8 +5,8 @@ import type { BoardChange } from './boardChanges.ts'
 import type { ChangeRow } from './changeSummary.ts'
 
 const local = {
-  hand: '.seatHand, [title="Hand"]',
-  deck: '.zones > :nth-child(2)',
+  hand: '.seatHand, [data-pile=hand]',
+  deck: '[data-pile=deck]',
   discard: '[data-discard]',
   other: '.seatOther',
   score: '.track',

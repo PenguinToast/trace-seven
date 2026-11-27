@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cardLegality, cards, fixedList, type Card, type Deck } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import { LegalityBadge } from './formatRules.tsx'
+import { Glyph } from './icons.tsx'
 
 const pool = Object.values(cards)
 const types = [...new Set(pool.map((card) => card.type))]
@@ -103,7 +104,7 @@ export function DeckCatalog({ deck, playable, type, filter, focus, inspect, setC
                   aria-label={'Add ' + c.title}
                   onClick={() => setCount(c.id, (deck.cards[c.id] || 0) + 1)}
                 >
-                  + Add {deck.cards[c.id] ? ' · ' + deck.cards[c.id] : ''}
+                  <Glyph name="plus" /> Add {deck.cards[c.id] ? ' · ' + deck.cards[c.id] : ''}
                 </button>
               )
             )}

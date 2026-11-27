@@ -3,7 +3,7 @@ import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { retiredChapter, type Brief } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
-import { exercise, pendingLesson } from './campaign/learning.tsx'
+import { exercise, pendingLesson } from '../story/course.ts'
 import { rpc, type Connection } from './client.ts'
 import { tab } from './storage.ts'
 

@@ -20,7 +20,7 @@ export const runnerTrace: Lesson = {
     corp('keep'),
     runner(
       'Get in and cover your tracks',
-      'Breach HQ, steal 2 agenda points and end that turn with no tags. A tag leaves you open to attacks from the Corp. Choose Keep hand.',
+      'You’re the Runner now. Can you steal 2 points from HQ and end the turn untagged? Each tag takes 1 click and 2 credits to clear. Keep this hand.',
       'keep',
     ),
     corp('play', 'hedge_fund'),
@@ -33,15 +33,15 @@ export const runnerTrace: Lesson = {
       'play', 'marjanah',
     )),
     spotlight('turn', runner(
-      'Watch your credits',
-      'Select HQ to run. Look for +1 beside your 5 credits. If you don’t spend that extra credit during the run, it expires.',
+      'Leave time to escape',
+      'Run HQ now and you’ll have 2 clicks left to clear tags. Watch for +1 beside your 5 credits. That extra credit lasts only for this run.',
       'run', undefined, 'hq',
     )),
     corp('rez', 'ping'),
     corp(v => v.focus?.id === 'nbn_reality_plus' ? v.actions.find(a => a.mode === 'gain') : undefined),
     spotlight('tags', runner(
       'Ping tagged you when it turned on',
-      'The tag earned the Corp 2 credits through its identity card, Reality Plus. Use Break all to stop “End the run.” The tag stays because Ping gave it to you when it rezzed.',
+      'Your first tag this turn triggered the Corp’s identity, Reality Plus. The Corp took 2 credits. Use Break all to stop “End the run.” Breaking won’t undo the tag.',
       'dynamic-ability', 'marjanah',
     )),
     spotlight('turn', runner(
@@ -51,7 +51,7 @@ export const runnerTrace: Lesson = {
     )),
     runner(
       'Read the agenda before you steal',
-      'Steal Tomorrow’s Headline for 2 points. It gives you another tag, but you can afford to clear both.',
+      'Steal Tomorrow’s Headline for 2 points and a second tag. You saved 2 clicks and 4 credits to clear both.',
       access('tomorrows_headline', 'steal'),
     ),
     spotlight('tags', runner(
@@ -61,12 +61,12 @@ export const runnerTrace: Lesson = {
     )),
     spotlight('tags', runner(
       'Spend a click to remove a tag',
-      'Even one tag lets the Corp pay to trash your installed resources or play cards that hurt you. Choose Remove a tag for 1 click and 2 credits.',
+      'You still have 2 clicks because you ran early. Choose Remove a tag. Watch the tag count fall by 1 as you spend 1 click and 2 credits.',
       'remove-tag',
     )),
     spotlight('tags', runner(
       'One tag still puts you at risk',
-      'You have 1 click and 3 credits left. Choose Remove a tag again. That clears your last tag and leaves 1 credit.',
+      'With 1 tag left, the Corp could play End of the Line. You’d survive its 4 damage but lose all 4 cards in your grip. Remove the last tag.',
       'remove-tag',
     )),
     spotlight('points', runner(

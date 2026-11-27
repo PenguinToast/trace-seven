@@ -5,7 +5,8 @@ import { puzzles } from '../puzzles/index.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { puzzleDecks } from '../puzzles/setup.ts'
-import { Details, Icon, Modal, two } from './shared.tsx'
+import { Glyph, Icon } from './icons.tsx'
+import { Details, Modal, two } from './shared.tsx'
 import './puzzles.css'
 
 const levels = ['Introductory', 'Intermediate', 'Advanced', 'Expert']
@@ -67,7 +68,7 @@ export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
               </header>
               {entries.map((p) => {
                 const attempt = games.find(g => g.puzzle === p.id)
-                const status = done.has(p.id) ? '✓ Solved' : !attempt ? '' : attempt.winner ? 'Attempted' : 'Resume'
+                const status = done.has(p.id) ? <><Glyph name="check" /> Solved</> : !attempt ? '' : attempt.winner ? 'Attempted' : 'Resume'
                 return (
                   <button className="puzzleEntry" key={p.id} onClick={() => play(p)} disabled={offline}>
                     <span className="puzzleArt" style={{ backgroundImage: 'url(' + cards[p.art].art + ')' }} />

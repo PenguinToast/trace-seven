@@ -4,7 +4,7 @@ import type { MissionId } from '../../types.ts'
 import type { Chapter } from '../../story/index.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { Orders } from '../campaign/mission.tsx'
-import { Icon } from '../shared.tsx'
+import { ClickPips, Glyph, Icon } from '../icons.tsx'
 
 export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; chapter?: Chapter; goal?: number }) {
   return (
@@ -34,7 +34,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
         <dl>
           <dt>2 / {goal} AP</dt>
           <dd><b>Agenda points</b> are your score. Here you have 2 of the {goal} you need.</dd>
-          <dt>◆◆◇</dt>
+          <dt><ClickPips remaining={2} total={3} /></dt>
           <dd><b>Clicks</b> are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</dd>
           <dt className="guideCredits"><Icon name="credits" />5</dt>
           <dd><b>Credits (₡)</b> are money. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</dd>
@@ -45,9 +45,16 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           <dt><Icon name="memory" /> 1/4</dt>
           <dd>The Runner’s programs use 1 of 4 <b>memory units (MU)</b>. That leaves 3 free for new programs.</dd>
         </dl>
-        <p>Hover over or tap a status badge on either player panel to check its current value and rules. This costs no clicks.</p>
+        <p>
+          Tap either player’s credits, click tracker or status badges to see what they mean.
+          You can also hover over them or focus them with Tab. Checking costs no clicks.
+        </p>
+        <p>
+          For the score, hand, deck and discard pile, hover or press and hold for help.
+          A quick tap opens that area.
+        </p>
         <Topics />
-        <p><a href="/rules" target="_blank">Browse the complete rules ↗</a></p>
+        <p><a href="/rules" target="_blank">Browse the complete rules <Glyph name="launch" /></a></p>
       </section>
     </>
   )
@@ -118,7 +125,7 @@ function Topics() {
         <p>
           Select a card in your hand to play or install it. This usually costs one click
           plus the price on the button. Events and operations have a one-time effect.
-          Other cards can be installed. Select an installed card marked ◆ to use its click ability.
+          Other cards can be installed. Select an installed card marked with a diamond <Glyph name="diamond" /> to use its click ability.
         </p>
         <p>
           <b>Priority</b> is a chance to act, even on your opponent’s turn.
@@ -182,7 +189,7 @@ function Topics() {
         </p>
         <p>
           To break only some, select the numbered instructions you want to stop. Choose a breaker
-          at the displayed price. <b>Clear</b> or Escape cancels the selection. Use ⓘ on a breaker
+          at the displayed price. <b>Clear</b> or Escape cancels the selection. Use the info button <Glyph name="info" /> on a breaker
           to boost strength or break subroutines individually.
         </p>
       </details>
@@ -197,9 +204,12 @@ function Topics() {
           The Runner wins if the Corp has to draw from an empty deck. An empty Runner deck is safe.
         </p>
         <p>
-          <b>Tags</b> let the Corp trash the Runner’s installed resources and enable other attacks.
-          Removing a tag usually costs one click and 2 credits. Each point of Corp <b>bad publicity (BP)</b> gives
-          the Runner 1 extra credit to spend during each run.
+          Even one <b>tag</b> opens the Runner to attacks. As the Corp, select an installed resource in
+          the Runner’s rig and choose <b>Trash</b> for 1 click and 2 credits. The tag stays.
+          As the Runner, choose <b>Remove a tag</b> to spend 1 click and 2 credits to clear one.
+        </p>
+        <p>
+          Each point of Corp <b>bad publicity (BP)</b> gives the Runner 1 extra credit to spend during each run.
         </p>
       </details>
       <details>
@@ -243,7 +253,7 @@ function Topics() {
           follow each play. <b>Reduce motion</b> keeps the readouts still.
         </p>
         <p>
-          Use ⓘ, right-click or Shift-click to inspect a card safely. Open <b>Match</b> to turn off
+          Inspect a card with its info button <Glyph name="info" />, a right-click or a Shift-click. Open <b>Match</b> to turn off
           one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.
           On small screens, <b>Menu</b> includes navigation, settings and match controls.
         </p>

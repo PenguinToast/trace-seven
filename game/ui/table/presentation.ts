@@ -35,10 +35,10 @@ export function cardActionLabel(action: Action) {
 }
 
 // The two-player mat, read from the Corp seat. Keep engine and replay order intact.
-export const centrals: Record<string, { position: number; zone: string }> = {
-  archives: { position: 0, zone: 'Discard' },
-  rd: { position: 1, zone: 'Deck' },
-  hq: { position: 2, zone: 'Hand' },
+export const centrals: Record<string, { position: number; zone: string; icon: 'archives' | 'rd' | 'hq' }> = {
+  archives: { icon: 'archives', position: 0, zone: 'Discard' },
+  rd: { icon: 'rd', position: 1, zone: 'Deck' },
+  hq: { icon: 'hq', position: 2, zone: 'Hand' },
 }
 
 export function serverOrder(servers: View['servers'], side: Side) {
@@ -60,7 +60,7 @@ export function guidePoint(v: View, a: Action, chosen: Face | undefined, site?: 
     const ice = host?.ice.find(hasCard)
     const face = hand || rig || ice || host?.root.find(hasCard)
     if (face) {
-      const where = hand ? 'in your hand' : rig ? 'in your rig' : (ice ? 'protecting ' : 'in ') + host!.label
+      const where = hand ? 'in your hand' : rig ? (v.side === 'runner' ? 'in your rig' : 'in the Runner’s rig') : (ice ? 'protecting ' : 'in ') + host!.label
       return { card: face.uid, hint: 'Select ' + title(face) + ' ' + where }
     }
   }

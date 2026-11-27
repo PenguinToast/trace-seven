@@ -29,8 +29,8 @@ function origin(table: Element, e: TrashEvent, positions: Map<string, DOMRect>, 
   const site = e.from && table.querySelector('[data-site="' + CSS.escape(e.from) + '"]')
   const seat = table.querySelector('.pilot.' + e.side)!
   const anchor = (site && (visibleBox(site.querySelector('.node')) ?? visibleBox(site.querySelector('.sitename')))) ||
-    (e.zone === 'hand' ? visibleBox(seat.querySelector('.seatHand')) ?? visibleBox(seat.querySelector('[title="Hand"]')) :
-      e.zone === 'deck' ? visibleBox(seat.querySelector('.zones > :nth-child(2)')) : undefined)
+    (e.zone === 'hand' ? visibleBox(seat.querySelector('.seatHand')) ?? visibleBox(seat.querySelector('[data-pile=hand]')) :
+      e.zone === 'deck' ? visibleBox(seat.querySelector('[data-pile=deck]')) : undefined)
   if (!anchor) return
   const h = Math.min(160, Math.max(78, anchor.height))
   return new DOMRect(midX(anchor) - h * 5 / 14, midY(anchor) - h / 2, h * 5 / 7, h)

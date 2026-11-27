@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { banLists, cardLegality, cards, fixedList, formats, type Card } from '../catalog.ts'
 import { sides } from '../protocol.ts'
+import { Glyph } from './icons.tsx'
 import { Details, Modal } from './shared.tsx'
 
 export function LegalityBadge({ card, format }: { card: Card; format: string }) {
@@ -23,7 +24,7 @@ export function FormatRules({ format }: { format: string }) {
   return (
     <>
       <button className="bare deck-inspect" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {list.name} ↗
+        {list.name} <Glyph name="launch" />
       </button>
       {open && (
         <Modal label={list.name} close={() => setOpen(false)} wide>
@@ -36,7 +37,7 @@ export function FormatRules({ format }: { format: string }) {
             <p>
               These cards and identities are banned in {formats[format]}.{' '}
               <a href={list.source} target="_blank" rel="noreferrer">
-                Read the NSG update ↗
+                Read the NSG update <Glyph name="launch" />
               </a>
             </p>
             <div className="ban-sides">

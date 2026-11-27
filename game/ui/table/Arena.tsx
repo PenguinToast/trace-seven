@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties } from 'react'
+import { Glyph } from '../icons.tsx'
 import { Icon, Mark } from '../shared.tsx'
 import { capitalize, centrals, serverOrder, here, priceLabel } from './presentation.ts'
 import { BoardCard } from './BoardCard.tsx'
@@ -126,10 +127,10 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
                     : 'Inspect ' + s.label
                 }
-                aria-description={[installHint, contents, s.ice.length + ' ice', missionTarget && 'Mission objective'].filter(Boolean).join(' · ')}
+                aria-description={[installHint, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Mission objective'].filter(Boolean).join(' · ')}
               >
                 <span>
-                  {s.marked && <b title="Runner mark">◎ </b>}
+                  {s.marked && <b title="Runner mark"><Glyph name="target" /> </b>}
                   {s.label}
                 </span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
@@ -140,7 +141,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                 ) : (
                   <div aria-hidden="true" className="node">
                     <span>
-                      <Icon name={central ? s.id : 'lobby'} />
+                      <Icon name={central?.icon ?? 'lobby'} />
                     </span>
                     <small>{central?.zone ?? 'Empty'}</small>
                   </div>
@@ -154,7 +155,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                     </div>
                   ))
                 ) : (
-                  <small>◇ No ice</small>
+                  <small><Glyph name="outlineDiamond" /> No ice</small>
                 )}
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
@@ -189,7 +190,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
               }
             }}
           >
-            <strong>＋</strong> New remote
+            <strong><Glyph name="plus" /></strong> New remote
             {newPrice && <span className="siteEdge" aria-hidden="true">
               <span className="siteVerb">Install · {newPrice}</span>
             </span>}
@@ -235,7 +236,7 @@ export function Arena({ controls, covered, stage }: Props) {
       <div className={'divider ' + v.active}>
         <small className={v.run ? 'runphase' : ''}>
           {v.run
-            ? (v.run.traversal === null ? '' : '⚡ Run　/　') + stage
+            ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> Run　/　</>}{stage}</>
             : turn + (showStage ? '　/　' + stage : '')}
         </small>
       </div>

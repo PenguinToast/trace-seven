@@ -91,7 +91,7 @@
   min-height: 42px;
   font-size: .93rem;
 }
-.playLinks > button svg { color: var(--mint); width: 18px; flex: none; }
+.playLinks > button > svg { color: var(--mint); width: 18px; flex: none; }
 .playLinks .accountButton span { display: inline; }
 .tablePage .table .playNavigation .boardJumps { margin-left: 0; align-items: center; }
 .playNavigation .boardJumps::before { content: 'Show'; color: var(--dim); margin-right: 6px; }
@@ -133,7 +133,7 @@
 }
 .learnLink small { color: var(--mint); letter-spacing: 0; text-transform: none; font: 14px bar; }
 .home footer button { padding-inline: 1.2vw; font-size: clamp(1.06rem, 1.65vw, 1.4rem); }
-.home footer svg { width: min(2.1vw, 27px); }
+.home footer button > svg { width: min(2.1vw, 27px); }
 @media (max-width: 1100px), (max-height: 540px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
   .lead {
     display: grid;
@@ -170,7 +170,7 @@
   .home footer { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .home footer button { padding: 0 10px; font-size: 1.12rem; height: 54px; gap: 9px; }
   .home footer button:last-child { grid-column: 1 / -1; }
-  .home footer svg { width: 20px; }
+  .home footer button > svg { width: 20px; }
 }
 @media (orientation: portrait) and (min-width: 696px), (orientation: landscape) and (max-width: 1100px) {
   .home footer {
@@ -186,7 +186,7 @@
     gap: 6px;
     font-size: clamp(1rem, 1.9vw, 1.32rem);
   }
-  .home footer svg { height: 22px; width: 22px; }
+  .home footer button > svg { height: 22px; width: 22px; }
 }
 @media (orientation: portrait) and (min-width: 696px) {
   .home footer button {
@@ -232,7 +232,7 @@
 @media (orientation: landscape) and (max-width: 768px) {
   .home footer { grid-template-columns: .91fr .85fr 1fr 1.16fr 1.08fr; }
   .home footer button { font-size: 0.94rem; flex-direction: column; gap: 4px; }
-  .home footer svg { width: 18px; height: 18px; }
+  .home footer button > svg { width: 18px; height: 18px; }
 }
 @media (orientation: landscape) and (max-width: 460px) {
   .home footer { grid-template-columns: repeat(3, 1fr); }
@@ -422,7 +422,7 @@ dialog .matchEvents > h2 { min-height: 55px; }
   dialog .eventPreview { display: none; }
   dialog .details { display: block; }
   dialog .details > img { width: min(100%, 320px); }
-  dialog .courses, .accountConflict .duel { grid-template-columns: 1fr; }
+  .accountConflict .duel { grid-template-columns: 1fr; }
 }
 @media (vertical-viewport-segments: 2) {
   :root { --modal-bottom: calc(100dvh - env(viewport-segment-bottom 0 0)); --bar-height: 44px; }

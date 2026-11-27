@@ -12,6 +12,7 @@ import { sparring } from '../../lists.ts'
 import { sameJson } from '../storage.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
+import { Glyph } from '../icons.tsx'
 import { Icon, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
@@ -188,7 +189,7 @@ export function DecisionPanel({ match, controls }: Props) {
           ) : (
             <small>
               {instruction
-                ? 'Lesson · ' + instruction.number + ' / ' + instruction.total
+                ? capitalize(v.side) + ' · Step ' + instruction.number + ' / ' + instruction.total
                 : chosen
                 ? choosingSite ? 'Install' : 'Card'
                 : v.winner
@@ -245,7 +246,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 {faceArt(focus) && <img key={focus.id} src={faceArt(focus)} alt="" />}
                 <div>
                   <h3>{title(focus)}</h3>
-                  <small>View full card ↗</small>
+                  <small>View full card <Glyph name="launch" /></small>
                 </div>
               </button>
             )}
@@ -260,7 +261,7 @@ export function DecisionPanel({ match, controls }: Props) {
         <div aria-live="polite">
           {showStage && (!chosen || (instruction && !guide?.back)) && (!repeatTitle || instruction) && (
             <h3>
-              {instruction?.topic && ['tags', 'badPub', 'memory'].includes(instruction.topic) &&
+              {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
                 ? capitalize(v.winner) + ' wins · ' + (v.reason || 'Finished')
@@ -287,7 +288,7 @@ export function DecisionPanel({ match, controls }: Props) {
           )}
           {guide?.hint && (
             <div className="guideHint">
-              <span aria-hidden="true">→</span> {guide.hint}
+              <Glyph name="arrow" /> {guide.hint}
             </div>
           )}
           {!chosen && encountered?.id && (
@@ -338,7 +339,7 @@ export function DecisionPanel({ match, controls }: Props) {
                   aria-label={'Inspect ' + cards[a.id].title}
                   onClick={() => select({ id: a.id, uid: a.card! })}
                 >
-                  ⓘ
+                  <Glyph name="info" />
                 </button>
               </div>
             ) : (
@@ -367,7 +368,7 @@ export function DecisionPanel({ match, controls }: Props) {
           <>
             {snap.undo && !puzzle && (
               <button disabled={!!snap.rewind || waiting || busy} onClick={() => pressed('undo')}>
-                ↶ Undo
+                <Glyph name="undo" /> Undo
               </button>
             )}
             <TableTalk snap={snap} offline={waiting} />

@@ -8,6 +8,7 @@ import { duration } from '../animationSpeed.ts'
 import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
 import { Details, Modal, text, title } from '../shared.tsx'
+import { Glyph } from '../icons.tsx'
 import { compactDeltas, describeChange, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
@@ -95,9 +96,9 @@ export function SeatChanges({ side, self, changes, open }: { side: Side; self: b
             <span className="changeLine" key={batch.step + '-' + i} data-fresh={fresh || undefined}>
               <span className="changeCause" data-advance-source={row.advanceSource}>{text(row.label)}</span>
               <Deltas row={row} compact />
-              {i === visible.length - 1 && <span className="changeMore">{extra ? '+' + extra : '›'}</span>}
+              {i === visible.length - 1 && <span className="changeMore">{extra ? '+' + extra : <Glyph name="chevron" />}</span>}
             </span>
-          )) : <span className="changeIdle">Recent changes <span aria-hidden="true">›</span></span>}
+          )) : <span className="changeIdle">Recent changes <Glyph name="chevron" /></span>}
         </button>
       ) : (
         <span className="seatHint">

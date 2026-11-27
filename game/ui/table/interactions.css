@@ -130,6 +130,7 @@ label.timingOption:has(select) {
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
+.cardChip .glyph, .siteVerb .glyph { font-size: .86em; }
 .roots .cardChip,
 .rig .cardChip {
   left: 50%;

@@ -48,8 +48,8 @@
   border-color: var(--c);
   box-shadow: inset 0 0 0 1px var(--c);
 }
-.puzzleEntry svg { width: 20px; color: var(--c); transition: transform .2s; }
-.puzzleEntry:hover svg { transform: translateX(4px); }
+.puzzleEntry > svg { width: 20px; color: var(--c); transition: transform .2s; }
+.puzzleEntry:hover > svg { transform: translateX(4px); }
 .puzzleArt {
   align-self: stretch;
   background-size: 225%;
@@ -105,7 +105,7 @@
   .puzzleSides { gap: 12px; }
   .puzzleSides section { grid-auto-rows: auto; }
   .puzzleSides .puzzleEntry { grid-template-columns: clamp(58px, 25%, 100px) minmax(0, 1fr); gap: 8px; min-height: 92px; }
-  .puzzleEntry svg, .puzzleScope { display: none; }
+  .puzzleEntry > svg, .puzzleScope { display: none; }
   .puzzleArt { background-size: 270%; }
   .puzzleMeta { font-size: .82rem; gap: 5px; }
   .desk .puzzleDesk { gap: 6px; padding: 8px 12px; margin: 0; }

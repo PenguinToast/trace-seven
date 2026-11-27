@@ -5,7 +5,8 @@ import { sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { filterDecks, Level, Selector, SparringSeat, type Library } from './deckPicker.tsx'
 import type { StartSolo } from './navigation.ts'
-import { Icon, identityName } from './shared.tsx'
+import { Icon } from './icons.tsx'
+import { identityName } from './shared.tsx'
 
 const firstSparringDeck = (side: Side) => Object.keys(sparring).find((k) => sparring[k].side === side)!
 

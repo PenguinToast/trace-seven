@@ -1,6 +1,6 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { duckMusic } from '../audio.ts'
-import { Icon } from '../shared.tsx'
+import { Icon } from '../icons.tsx'
 import type { Line } from '../../story/index.ts'
 import { voiceKey } from '../../story/voiceKey.ts'
 import './speech.css'

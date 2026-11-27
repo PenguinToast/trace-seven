@@ -118,7 +118,7 @@
   text-align: center;
   width: min(94%, 610px);
 }
-.overlay svg,
+.overlay svg:not(.glyph),
 .overlay small {
   display: block;
   margin: 12px auto;

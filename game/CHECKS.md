@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## One course on both sides of the table
+
+Played through the seven lessons on a disposable local server. Both unassisted Conduit runs reached R&D. After the scripted openings, the AI finished both starter games. A 5–7 Corp loss offered the Runner game. An 8–0 Runner win brought the course to 7 of 7. Checked progress, existing saves, concessions, skipping wins and returning to unfinished lessons. The new Corp exercise checks public grip size, the price of trashing a resource, the tag spent on End of the Line and the exact flatline threshold. With a fourth card in hand the Runner survived with no cards left.
+
+In Chromium, checked the result buttons and seat switches on portrait and landscape phones. Rechecked Conduit’s Yes/No prompt and the Reality Plus choice at 320 × 568. Checked the shared SVG controls in navigation, campaign, deck workshop and play. Used both seats to check hover and keyboard focus, touch holds, tap, Enter and Escape on credits, clicks, hand, deck, discard and score. Holding a pile showed help without opening it or taking an action. These checks used emulated touch. No physical devices or Safari were tested.
+
+The build, TypeScript, campaign voice checks and 1,055 application tests passed.
+
 ## Learning on the board and reading compact matches
 
 Played all six guided sequences on the built app in Chromium with disposable PostgreSQL databases. Replayed both seats at 320 × 568 and 390 × 844, all four Runner lessons at 734 × 390 and both Corp lessons at 1440 × 1000. Checked the first hand, Draw 1, the New remote label, action targets and the handoff to independent play. Advanced three times and scored without the guide in First Corp game. The new HQ exercise finished with 2 points, 0 tags and 1 credit. Its engine test checks the temporary run credit, both tag sources and each removal cost with reversed, unlabeled action menus.

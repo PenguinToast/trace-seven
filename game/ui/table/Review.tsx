@@ -118,7 +118,7 @@ export function ReviewControls({ b, online, review }: { b: Brief; online: boolea
           <Icon name="arrow" />
         </button>
         <button title="Fast forward" aria-label="Fast forward" onClick={() => tick(speed === 2 ? 4 : 2)}>
-          {speed > 1 ? speed + '×' : '»'}
+          {speed > 1 ? speed + '×' : <Icon name="fastForward" />}
         </button>
         <input
           autoFocus

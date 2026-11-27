@@ -10,6 +10,14 @@
   margin: 0 0 10px;
   font-size: clamp(2.1rem, 3.7vw, 3.3rem);
 }
+.overlay .lessonNext button { margin: 0 0 5px; max-width: 100%; }
+.lessonNext p { margin: 4px 0 0; text-wrap: balance; }
+@media (max-height: 480px) and (orientation: landscape) {
+  .table .overlay .panel:has(.lessonNext) { padding: 8px 14px; }
+  .panel:has(.lessonNext) .ending .decisive { margin-block: 6px; padding: 6px; }
+  .panel:has(.lessonNext) .decisive img { width: 43px; }
+  .overlay .panel:has(.lessonNext) > h1 { font-size: 1.6rem; margin-bottom: 4px; }
+}
 .endingScore {
   display: flex;
   align-items: center;

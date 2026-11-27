@@ -4,7 +4,8 @@
 /* The gold target advances the lesson. A quieter blue accent points
    out the live readout the player is learning to use. */
 .table[data-topic=hand] .hand,
-.table[data-topic=hand] .pilot:last-child .seatHand,
+.table[data-topic=hand] .pilot:last-child :is(.seatHand, [data-pile=hand]),
+.table[data-topic=runnerHand] .pilot.runner :is(.seatHand, [data-pile=hand]),
 .table[data-topic=turn] .pilot:last-child :is(.money, .clicks),
 .table[data-topic=points] .pilot:last-child .track,
 .table[data-topic=memory] .seatStat[data-stat=memory],
@@ -27,6 +28,7 @@
   }
   .track span { display: flex; width: auto; flex: 1; }
 }
+.table[data-lesson=corpFlatline] .players:not([data-expanded]) .statBadge:has([data-stat=badPub]:not([data-warning])),
 .table[data-lesson=runnerTerms] .players:not([data-expanded]) .statBadge:has(:is([data-stat=tags],[data-stat=badPub]):not([data-warning])) {
   display: none;
 }
@@ -37,8 +39,9 @@
   color: var(--guide);
   font: 1.13rem/1.17 cond;
 }
-.guideHint span {
-  font-size: 0.7em;
+.guideHint .glyph {
+  align-self: flex-start;
+  margin-top: .09em;
 }
 .guided .cardWrap:has(> [data-guide]) {
   z-index: 7;
@@ -133,5 +136,6 @@
 @media (max-height: 650px) and (orientation: portrait) {
   .site.addSite[data-guide] { justify-content: flex-start; padding-top: 32px; gap: 4px; }
   .table.guided .players .objectiveTrack { display: none; }
-  .guided .desk .task .lessonText { font-size: 15px; line-height: 1.25; }
+  .guided .desk .task .lessonText { font-size: 15px; line-height: 1.25; margin-block: .4em; }
+  .guided .task:has(.lessonText) { max-height: none; }
 }

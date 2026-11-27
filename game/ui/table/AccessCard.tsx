@@ -5,6 +5,7 @@ import type { Face, View } from '../../types.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { fullArt } from '../cards/cardArt.ts'
 import { duration } from '../animationSpeed.ts'
+import { Glyph } from '../icons.tsx'
 import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { spec } from './presentation.ts'
 import './accessCard.css'
@@ -108,7 +109,7 @@ export function AccessCard({ face, access, inspect }: { face: Face; access: Acce
         <span className="scanLight" aria-hidden="true" />
         {access?.repeat && <span className="sameTitle">Same title</span>}
         <span className="accessKind">{card.type}{info && ' · ' + info}</span>
-        <span className="accessTitle">{title} <i aria-hidden="true">↗</i></span>
+        <span className="accessTitle">{title} <i aria-hidden="true"><Glyph name="launch" /></i></span>
       </button>
       {text && <div className="accessRules printedRules" tabIndex={0} role="region" aria-label={title + ' card text'}>
         <PrintedRules id={card.id} face={face.face} rules={text} />

@@ -92,8 +92,8 @@ function fly(table: HTMLElement, draw: Draw) {
   const seat = table.querySelector('.pilot.' + draw.side)!
   const central = (name: string) => draw.side === 'corp'
     ? visibleBox(table.querySelector('[data-central="' + name + '"] .node svg')) : undefined
-  const deck = central('rd') ?? visibleBox(seat.querySelector('.zones > :nth-child(2)'))
-  const count = central('hq') ?? visibleBox(seat.querySelector('.seatHand')) ?? visibleBox(seat.querySelector('[title="Hand"]'))
+  const deck = central('rd') ?? visibleBox(seat.querySelector('[data-pile=deck]'))
+  const count = central('hq') ?? visibleBox(seat.querySelector('.seatHand')) ?? visibleBox(seat.querySelector('[data-pile=hand]'))
   const own = draw.cards.size > 0
   if (!own && !count) return
   const spread = draw.count > 1

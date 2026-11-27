@@ -3,6 +3,7 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cardStats } from '../cards/cardStats.ts'
+import { Glyph } from '../icons.tsx'
 import { Details, Modal, title } from '../shared.tsx'
 import { cardLocations } from './choiceLabels.ts'
 import { capitalize, faceArt } from './presentation.ts'
@@ -59,7 +60,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
             <small>New {type}{spot && ' · from ' + spot.zone}</small>
             <strong>{title(incoming)}</strong>
           </span>
-          <b>ⓘ</b>
+          <b><Glyph name="info" /></b>
         </button>
         {anchor && (
           <p aria-live="polite">
@@ -106,7 +107,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
                   </span>
                   <span className="installState">{selected ? 'Trash' : 'Keep'}{mandatory && <b>Required</b>}</span>
                 </button>
-                <button className="installInfo" aria-label={'Inspect ' + name} onClick={() => inspect(f)}>ⓘ</button>
+                <button className="installInfo" aria-label={'Inspect ' + name} onClick={() => inspect(f)}><Glyph name="info" /></button>
               </li>
             )
           })}

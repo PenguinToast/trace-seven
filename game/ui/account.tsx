@@ -3,6 +3,7 @@ import { tab, local, guestToken, sameJson as same, stored, uid, User } from './s
 import { campaignKey, request, type Result, type Session, type SessionControl } from './profile.ts'
 import { AccountForm, accountOptions, type Form, type AccountAction } from './account/forms.tsx'
 import { ProfilePanel, Recovery, syncStatus, type PlayerProfile } from './account/player.tsx'
+import { Glyph, Icon } from './icons.tsx'
 import { Modal, Mark } from './shared.tsx'
 import './account.css'
 
@@ -200,20 +201,9 @@ export function AccountButton({
           title={user ? user + ' · ' + sync : 'Playing as a guest · Sign in'}
           onClick={() => choose(user ? 'profile' : 'login')}
         >
-          <svg
-            aria-hidden="true"
-            width="21"
-            height="21"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-          >
-            <circle cx="12" cy="8" r="4" />
-            <path d="M4 21c0-10 16-10 16 0" />
-          </svg>
+          <Icon name="account" />
           <span>{user || 'Sign in'}</span>
-          {(trouble || dirty) && <b aria-label={sync}>{trouble ? '!' : '·'}</b>}
+          {(trouble || dirty) && <b aria-label={sync}>{trouble && <Glyph name="badPub" />}</b>}
         </button>
       )}
       {form && (

@@ -3,6 +3,7 @@ import type { Action, Face, View } from '../../types.ts'
 import type { cardChoices } from '../table/board.ts'
 import { choiceLabels } from '../table/choiceLabels.ts'
 import { cards } from '../../catalog.ts'
+import { Glyph } from '../icons.tsx'
 import { Details, Modal, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
 import { InstallPreference, installIntent } from '../table/InstallPreference.tsx'
@@ -35,8 +36,8 @@ export function CardChooser({
     <Modal close={close} wide={large}>
       <div className="pickSheet">
         {source?.id && (
-          <button className="bare pickSource" data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
-            {title(source)} ⓘ
+          <button className="bare pickSource" aria-label={'Inspect ' + title(source)} data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
+            {title(source)} <Glyph name="info" />
           </button>
         )}
         <h2>{text(view.prompt || 'Choose a card')}</h2>
@@ -71,7 +72,7 @@ export function CardChooser({
                     if (e.shiftKey || e.ctrlKey) inspect(face)
                     else choose(a)
                   }}>
-                  {art ? <img src={art} alt="" loading="lazy" width="58" height="81" /> : <span aria-hidden="true">◇</span>}
+                  {art ? <img src={art} alt="" loading="lazy" width="58" height="81" /> : <span aria-hidden="true"><Glyph name="outlineDiamond" /></span>}
                   <span>
                     <strong>{text(a.label)}</strong>
                     <small>{[note, c?.type].filter(Boolean).join(' · ')}</small>
@@ -79,7 +80,7 @@ export function CardChooser({
                     {!install && !!a.replaces?.length && <b>Replaces a card</b>}
                   </span>
                 </button>
-                {art && <button className="bare pickInfo" aria-label={'Inspect ' + title(face)} onClick={() => inspect(face)}>ⓘ</button>}
+                {art && <button className="bare pickInfo" aria-label={'Inspect ' + title(face)} onClick={() => inspect(face)}><Glyph name="info" /></button>}
               </div>
             )
           })}

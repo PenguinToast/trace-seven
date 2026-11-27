@@ -3,6 +3,7 @@ import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { Details, Modal } from '../shared.tsx'
+import { Glyph } from '../icons.tsx'
 import { remainingCards } from './deckInventory.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './deckInventory.css'
@@ -62,7 +63,7 @@ export function DeckInspector({ side, snap, controls }: {
       {installed.length > 0 && <button className="bare" aria-haspopup="dialog" onClick={() => {
         close()
         inspect({ title: 'Installed at R&D', faces: installed })
-      }}>Inspect ice &amp; root · {installed.length} ↗</button>}
+      }}>Inspect ice &amp; root · {installed.length} <Glyph name="launch" /></button>}
     </div>
     {size > 0 && counts && <Inventory counts={counts} />}
   </Modal>

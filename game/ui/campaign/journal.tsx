@@ -1,5 +1,6 @@
 import { cast, chapterCount, getChapter, type Line } from '../../story/index.ts'
-import { Icon, Modal, two } from '../shared.tsx'
+import { Icon } from '../icons.tsx'
+import { Modal, two } from '../shared.tsx'
 import type { StartSolo } from '../navigation.ts'
 import type { Save } from './save.ts'
 import { hasBody, Voice } from './dialogue.tsx'

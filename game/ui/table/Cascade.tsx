@@ -3,6 +3,7 @@ import { cards } from '../../catalog.ts'
 import type { Cascade, CascadeEffect, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { text } from '../shared.tsx'
+import { Glyph } from '../icons.tsx'
 import './cascade.css'
 
 function outcome(effect: CascadeEffect) {
@@ -23,14 +24,14 @@ export function IceCascade({ cascade: c, inspect }: { cascade: Cascade; inspect?
   return <section className="cascade" aria-label={card.title + ' subroutines'} data-cascade={c.seq}>
     <header>
       {inspect
-        ? <button className="bare" data-preview={card.art} onClick={inspect}>{card.title} ↗</button>
+        ? <button className="bare" data-preview={card.art} onClick={inspect}>{card.title} <Glyph name="launch" /></button>
         : <span data-preview={card.art}>{card.title}</span>}
       <small>{recap || (c.complete ? 'Resolved' : 'Resolving')}</small>
     </header>
     {c.rows.map(({ status, label, effects }, i) => (
       <div key={i} data-status={status}>
         <i aria-hidden="true" />
-        <b>{c.standalone ? '↳' : i + 1}</b>
+        <b>{c.standalone ? <Glyph name="branch" /> : i + 1}</b>
         <span>{text(label)}</span>
         <strong>{effects?.length ? effects.map(outcome).join(' · ') : statuses[status]}</strong>
       </div>

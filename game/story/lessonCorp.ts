@@ -5,7 +5,7 @@ const { teach: corp, opponent: runner } = stepsFor('corp')
 
 const fund = spotlight('turn', corp(
   'Earn money with Hedge Fund',
-  'You get 3 clicks (◆) each turn to spend on actions. Credits (₡) are money. Play Hedge Fund for 1 click and 5 credits. You get 9 credits back.',
+  'The Corp gets 3 clicks each turn and draws a card for free. Play Hedge Fund. Like Sure Gamble, it costs 1 click and 5 credits and pays back 9.',
   'play',
   'hedge_fund',
 ))
@@ -43,7 +43,7 @@ export const corpIntro: Lesson = {
   steps: [
     spotlight('hand', corp(
       'You’re the Corp',
-      'Your hand holds Offworld Office, a secret project called an agenda. The Runner wants to steal it. Finish it behind a defense to win this lesson. Choose Keep hand.',
+      'Now Offworld Office is in your hand. As the Corp, you want to finish this secret project before the Runner steals it. Choose Keep hand.',
       'keep',
     )),
     runner('keep'),
@@ -147,7 +147,7 @@ export const corpGame: Lesson = {
     runner('end-turn'),
     corp(
       'Build a remote server',
-      'You’ve drawn a card and have 3 fresh clicks. Select Palisade, then New remote. That creates a server with room behind the ice for your agenda.',
+      'Select Palisade, then New remote. Installing ice costs 1 credit per piece of ice already there. Here Palisade costs 0 credits to install and 3 to rez.',
       'play',
       'palisade',
       'new',
@@ -168,7 +168,7 @@ export const corpGame: Lesson = {
     runner('end-turn'),
     corp(
       'Take over from here',
-      'Pass priority for your free draw. Then advance Offworld Office 3 times and score it for free. You’ll have 2 of 6 points. Try Hint whenever you need advice.',
+      'Pass priority. Advance Offworld Office 3 times and score it for free. You’ll have 2 of 6 points. Reuse Server 1 for your next agenda. Try Hint for advice.',
       'continue',
     ),
   ],

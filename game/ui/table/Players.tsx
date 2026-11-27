@@ -4,10 +4,11 @@ import { difficulty, rival } from '../../protocol.ts'
 import { cast } from '../../story/index.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
-import { Icon, identityName, title, two } from '../shared.tsx'
+import { identityName, title, two } from '../shared.tsx'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
-import { discardName, faceArt, here } from './presentation.ts'
+import { faceArt } from './presentation.ts'
 import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
+import { SeatResources } from './SeatResources.tsx'
 import { SeatStats } from './SeatStats.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
 import type { BoardControls, TableProps } from './useTableControls.ts'
@@ -21,7 +22,7 @@ type Props = {
 }
 
 export function Players({ controls, match, covered, changes, hitRevision }: Props) {
-  const { v, menu, zone, guidedPile, select, inspect, open } = controls
+  const { v, select, inspect, open } = controls
   const { snap: { brief: b }, chapter, opponent } = match
   const scores = useScoreSpace(controls)
   const [expanded, expand] = useState(false)
@@ -31,8 +32,6 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     const p = v[s],
       runner = s === 'runner',
       player = s === b.side
-    const discard = discardName(s)
-    const available = menu.piles[s].size
     const stats = cardStats(p.identity, { hosted: true })
     const ready = controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
     const printed = title(p.identity)
@@ -82,62 +81,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
           </button>
         </div>
         <ScoreArea controls={controls} side={s} scores={scores} />
-        <div className="row">
-          <strong className="money" title="Credits" key={p.credits}>
-            <Icon name="credits" />
-            {p.credits}
-            {runner && !!v.run?.credits && <small> +{v.run.credits}</small>}
-          </strong>
-          <button className="seatHand bare" aria-haspopup="dialog"
-            aria-label={(runner ? 'Grip' : 'HQ') + ', ' + p.hand.length + ' of ' + p.handSize + ' cards'}
-            onClick={() => inspect({ title: runner ? 'Grip' : 'HQ', faces: p.hand })}>
-            <Icon name="hand" />{p.hand.length}/{p.handSize}
-          </button>
-          <div className="clicks" aria-label={p.clicks + ' clicks'} title="Clicks remaining">
-            {'◆'.repeat(Math.max(0, p.clicks))}
-            {'◇'.repeat(Math.max(0, (runner ? 4 : 3) - p.clicks))}
-          </div>
-        </div>
-        <div className="zones">
-          <button
-            className="bare"
-            title="Hand"
-            onClick={() => inspect({ title: runner ? 'Grip' : 'HQ', faces: p.hand })}
-          >
-            <Icon name="hand" />
-            {p.hand.length}/{p.handSize}
-          </button>
-          <button
-            className="bare"
-            title={runner ? 'Inspect stack' : 'Inspect R&D'}
-            aria-label={(runner ? 'Stack' : 'R&D') + ', ' + p.deck + ' cards left'}
-            aria-haspopup="dialog"
-            onClick={() => {
-              if (!p.deckOrder) return open(runner ? 'stack' : 'rd')
-              inspect({
-                title: (runner ? 'Stack' : 'R&D') + ' · draw order',
-                faces: p.deckOrder.map((id, i) => ({ id, uid: String(i) })),
-              })
-            }}
-          >
-            <Icon name="deck" />
-            {p.deck}
-          </button>
-          <button
-            className={'bare' + (available ? ' pileReady' : '')}
-            title={discard}
-            data-discard={s}
-            aria-haspopup="dialog"
-            aria-label={
-              discard + ', ' + p.discard.length + ' cards' + (available ? ', ' + available + ' available' : '')
-            }
-            {...here(!zone && guidedPile === s && (runner || menu.targets.has('archives')))}
-            onClick={() => inspect({ title: discard, discard: s, faces: p.discard })}
-          >
-            {available ? discard + ' ' : <Icon name="archive" />}
-            {p.discard.length}
-          </button>
-        </div>
+        <SeatResources side={s} controls={controls} />
         {p.other.length > 0 && (
           <button className="seatOther bare" onClick={() => inspect({ title: 'Other cards', faces: p.other })}>
             Other {p.other.length}

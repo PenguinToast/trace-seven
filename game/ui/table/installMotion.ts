@@ -16,8 +16,8 @@ function origin(table: Element, event: InstallEvent, hand?: DOMRect) {
     return visibleBox(site?.querySelector('.node svg')) ?? visibleBox(site?.querySelector('.sitename')) ??
       visibleBox(seat?.querySelector(selector))
   }
-  if (event.zone === 'hand') return pile('hq', '.seatHand') ?? visibleBox(seat?.querySelector('[title="Hand"]'))
-  if (event.zone === 'deck') return pile('rd', '.zones > :nth-child(2)')
+  if (event.zone === 'hand') return pile('hq', '.seatHand') ?? visibleBox(seat?.querySelector('[data-pile=hand]'))
+  if (event.zone === 'deck') return pile('rd', '[data-pile=deck]')
   if (event.zone === 'discard') return pile('archives', '[data-discard]')
 }
 

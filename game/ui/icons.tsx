@@ -1,0 +1,81 @@
+// Inline glyphs share a 24-unit grid with the larger control icons.
+const paths = {
+  camp: 'M3 18V6l6-3 6 3 6-3v15l-6 3-6-3-6 3v-3m6-15v15m6-12v15',
+  practice: 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 1-.01 0M12 10l2 2-2 2-2-2z',
+  puzzles: 'M3 3h6v2a3 3 0 0 0 6 0V3h6v6h-2a3 3 0 0 0 0 6h2v6h-6v-2a3 3 0 0 0-6 0v2H3v-6h2a3 3 0 0 0 0-6H3z',
+  deck: 'M3 7l9-5 9 5-9 5-9-5zm0 5 9 5 9-5M3 17l9 5 9-5',
+  lobby: 'M7 7l8 10m2-10L9 17M2 3h5v5H2zM17 3h5v5h-5zM10 16h5v5h-5z',
+  archive: 'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2',
+  hq: 'M2 21h20M4 21V10L8 8v13M10 21V5l5-3v19M17 21V10l3 2v9',
+  rd: 'M8 3h8m-7 0v6l-6 9q-2 3 2 3h14q4 0 2-3l-6-9V3M6 14h12M8 17h2m2 1h2',
+  archives: 'M3 6l3-3h12l3 3v15H3V6zm0 0h18M3 13h18M9 9h6M9 16h6',
+  sound: 'M3 10h4l5-5v14l-5-5H3zm13-2q4 4 0 8m3-11q7 7 0 14',
+  mute: 'M3 10h4l5-5v14l-5-5H3zm13-1 6 6m0-6-6 6',
+  settings: 'M3 6h6m4 0h8M3 12h12m4 0h2M3 18h3m4 0h11M10 3v6m6 0v6m-9 0v6',
+  corp: 'M2 21h20M5 18V9l5 3v6m2 0V5l6-3v16',
+  runner: 'M13 2 4 14h7l-1 8 10-13h-8z',
+  arrow: 'M4 12h16m-6-6 6 6-6 6',
+  back: 'M20 12H4m6-6-6 6 6 6',
+  close: 'M5 5l14 14M19 5 5 19',
+  credits: 'M16 6H9L6 9v6l3 3h7M11 3v18m3-18v18',
+  tags: 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 0 .01 0M12 11a1 1 0 1 0 .01 0',
+  badPub: 'M12 3 2 20h20ZM12 9v4m0 3v.2',
+  memory: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+  hand: 'M9 4h11v16H9zM6 18 2 7l4-1',
+  log: 'M4 5h16M4 12h11M4 19h16',
+  play: 'M6 4v16l14-8z',
+  pause: 'M8 5v14M16 5v14',
+  fastForward: 'M3 5v14l9-7zM12 5v14l9-7z',
+  replay: 'M4 4v6h6M4 10a8 8 0 1 1 1 7',
+  account: 'M8 8a4 4 0 1 0 8 0 4 4 0 1 0-8 0M4 21c0-10 16-10 16 0',
+  guide: 'M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15',
+  info: 'M12 2a10 10 0 1 1-.01 0M12 7v.5M11 11h1v6m-1.5 0h3',
+  check: 'm4 12 5 5L20 6',
+  launch: 'M5 19 19 5M6 5h13v13',
+  up: 'M12 20V4m-6 6 6-6 6 6',
+  down: 'M12 4v16m-6-6 6 6 6-6',
+  undo: 'M9 4 3 10l6 6M4 10h11a6 6 0 0 1 6 6v4',
+  retry: 'M3 4v6h6M3 10a9 9 0 1 1 1 7',
+  bolt: 'M14 2 5 13h6l-1 9 9-12h-6z',
+  target: 'M12 2a10 10 0 1 1-.01 0M12 7a5 5 0 1 1-.01 0',
+  plus: 'M4 12h16M12 4v16',
+  minus: 'M4 12h16',
+  diamond: 'M12 3l9 9-9 9-9-9z',
+  outlineDiamond: 'M12 3l9 9-9 9-9-9z',
+  branch: 'M5 4v11h15m-6-6 6 6-6 6',
+  chevron: 'M9 5l7 7-7 7',
+  previous: 'M15 5l-7 7 7 7',
+  swap: 'M3 8h18l-5-5M21 16H3l5 5',
+}
+
+export type IconName = keyof typeof paths
+
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
+      fill={name === 'diamond' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
+      <path d={paths[name]} />
+    </svg>
+  )
+}
+
+export function Glyph({ name }: { name: IconName }) {
+  const solid = name === 'diamond' || name === 'bolt' || name === 'play'
+  return (
+    <svg className="glyph" aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24"
+      fill={solid ? 'currentColor' : 'none'} stroke="currentColor"
+      strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
+      <path d={paths[name]} />
+    </svg>
+  )
+}
+
+export function ClickPips({ remaining, total }: { remaining: number; total: number }) {
+  return (
+    <span className="clickPips" aria-hidden="true">
+      {Array.from({ length: Math.max(total, remaining) }, (_, i) =>
+        <Glyph name={i < remaining ? 'diamond' : 'outlineDiamond'} key={i} />
+      )}
+    </span>
+  )
+}

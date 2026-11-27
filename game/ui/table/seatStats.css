@@ -24,7 +24,12 @@
   color: #ffb6ba;
   box-shadow: inset 0 0 0 1px #ff839461;
 }
-.statBadge:has(:popover-open) button { background-color: #87ceff28; }
+.pilot button:has(+ .statTip:popover-open) { background-color: #87ceff28; }
+.pilot button[popovertarget] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
 .statTip {
   position: fixed;
   inset: auto;

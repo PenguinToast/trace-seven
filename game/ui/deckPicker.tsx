@@ -4,6 +4,7 @@ import { cardMentions } from './cards/cardMentions.tsx'
 import { useState } from 'react'
 import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
+import { Glyph } from './icons.tsx'
 import { Details, identityName, Modal } from './shared.tsx'
 
 export type Library = Record<string, Deck>
@@ -42,7 +43,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
       <div className="list">
         {[d.identity, ...Object.keys(d.cards)].map((k) => (
           <button key={k} data-preview={cards[k].art} onClick={() => set(k)}>
-            <b>{d.cards[k] || '◈'}</b>
+            <b>{d.cards[k] ?? <span role="img" aria-label="Identity"><Glyph name="diamond" /></span>}</b>
             {cards[k].title}
           </button>
         ))}
@@ -61,7 +62,7 @@ export function InspectDeck({ id, deck }: { id: string; deck: Deck }) {
   return (
     <>
       <button className="bare deck-inspect" onClick={() => set(true)}>
-        {sparring[id] ? 'Guide & decklist' : 'Inspect ' + deckStats(deck).size + ' cards'} ↗
+        {sparring[id] ? 'Guide & decklist' : 'Inspect ' + deckStats(deck).size + ' cards'} <Glyph name="launch" />
       </button>
       {open && (
         <Modal label={deck.name} close={() => set(false)}>
