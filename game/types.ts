@@ -161,6 +161,14 @@ export type SubroutineBreak = Readonly<{
   live: number
   full: boolean
 }>
+// Shares the access log entry's audience and ordinal. No central card
+// handles or details of future accesses are retained here.
+export type CardAccess = Readonly<{
+  id: string
+  from?: string
+  index: number
+  total?: number
+}>
 export type PlayEvent =
   | { kind: 'play' | 'forfeit' | 'install'; side: Side; id: string }
   // The now-public handle, source server and value on entry. Older
@@ -168,7 +176,7 @@ export type PlayEvent =
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'draw' | 'discard'; side: Side; count: number }
   | { kind: 'mulligan' | 'trash' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
-  | { kind: 'run'; side: Side; break?: SubroutineBreak }
+  | { kind: 'run'; side: Side; break?: SubroutineBreak; access?: CardAccess }
   | { kind: 'successfulRun'; remote: boolean }
 // Ordinals count only this viewer's log entries, starting at one.
 export type BoardEvent = Readonly<(PlayEvent | DamageHit) & { at: number }>

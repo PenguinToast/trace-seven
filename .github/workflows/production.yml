@@ -38,6 +38,7 @@ jobs:
             /game/
             /library/art/objects/
             /library/rules/offline.html
+            /library/raw/netrunnerdb-cards.json
             /library/raw/netrunnerdb-rulings.json
             /reference/rulings-index.json
 

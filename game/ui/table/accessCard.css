@@ -1,0 +1,138 @@
+.desk .task[data-accessing] { animation: none; max-height: none; }
+.accessFace {
+  container-type: inline-size;
+  margin-block: 7px 12px;
+  color: #e3edf6;
+  background: linear-gradient(145deg, #21374b, #122537);
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #9bc6df3d;
+  box-shadow: 0 6px 12px #020a134a;
+}
+.accessFace .accessCard {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-height: clamp(94px, 43cqw, 142px);
+  justify-content: end;
+  align-items: start;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  background: #102532;
+  border: 0;
+  border-radius: 0;
+  text-align: left;
+  text-shadow: 0 1px 5px #000b;
+}
+.accessFace :focus-visible { outline-offset: -3px; }
+.scanImage, .scanLight { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.accessCard[data-preparing] .scanImage { visibility: hidden; }
+.scanImage {
+  background:
+    linear-gradient(35deg, #051526cf, transparent 72%),
+    linear-gradient(0deg, #081929f7, transparent 89%),
+    var(--illustration) 50% var(--crop-y, 21%) / var(--zoom, 132%) auto;
+}
+/* Ice has its text above the illustration and a subtype strip down the side. */
+.accessFace[data-type=ice] { --crop-y: 80%; --zoom: 152%; }
+.scanLight {
+  opacity: 0;
+  left: -18%;
+  width: 18%;
+  border-right: 2px solid #dcfff9;
+  background: linear-gradient(90deg, transparent, #83ffe877);
+  box-shadow: 5px 0 10px -5px #a2ffe6;
+}
+.accessTitle {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  font: 1.36rem/1.02 cond;
+  overflow-wrap: anywhere;
+  color: white;
+}
+.accessTitle i { font: 16px bar; color: #c4e2ed; }
+.accessCard:hover .accessTitle i { color: var(--mint); }
+.accessKind { color: #ffcca7; font: 14px/1.12 cond; text-transform: uppercase; letter-spacing: .035em; }
+.sameTitle {
+  margin: 0 0 auto auto;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font: 14px cond;
+  background: #0b2334e8;
+  color: var(--mint);
+}
+.accessRules {
+  max-height: 37dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+  /* A lower shadow signals more text even with overlay scrollbars. */
+  background:
+    linear-gradient(transparent, #192d40 65%) bottom / 100% 32px no-repeat local,
+    linear-gradient(transparent, #06111eac) bottom / 100% 14px no-repeat scroll #192d40;
+  padding: 10px 12px 12px;
+  font: 16px/1.32 bar;
+  overflow-wrap: anywhere;
+}
+.task[data-accessing] .commands [data-access] {
+  justify-content: center;
+  text-align: center;
+  padding-inline: 7px;
+  min-height: 44px;
+  font: 1.1rem/1.13 cond;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.table .task[data-accessing] .commands:has([data-access=leave]:first-child + [data-access=trash]:last-child) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.task[data-accessing] .commands [data-access=trash] {
+  color: #ffbf8f;
+  background: #332529;
+  border-color: #dc946a88;
+}
+.task[data-accessing] .commands [data-access=trash]:hover:not(:disabled) { background: #593432; }
+.task[data-accessing] .commands [data-access=leave]:first-child {
+  background: var(--mint);
+  color: #0b2432;
+}
+.task[data-accessing] .commands [data-access=leave]:first-child:hover:not(:disabled) { background: white; }
+.accessBeam {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 4;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--mint);
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.accessBeam path { stroke-dasharray: 100 102; opacity: 0; }
+.accessBeam path[stroke-width="2"] { stroke: #d8fff4; }
+.accessBeam circle { opacity: 0; stroke-width: 1.5; }
+@media (max-width: 850px), (max-height: 700px) {
+  .accessFace { margin-block: 4px 8px; }
+  .accessFace .accessCard { min-height: clamp(70px, 12dvh, 110px); padding: 7px 10px; }
+  .accessRules { max-height: 16dvh; font: 15px/1.28 bar; padding: 7px 10px 9px; }
+  .accessTitle { font-size: 1.2rem; }
+}
+/* On the smallest lesson screens the walkthrough explains the card.
+   Keep the full printing one tap away and the live target in view. */
+@media (max-height: 650px) and (orientation: portrait), (max-height: 400px) {
+  .guided .task[data-accessing] > .row,
+  .guided .task[data-accessing] h3,
+  .guided .task[data-accessing] .accessRules { display: none; }
+  .guided .accessFace .accessCard { min-height: 55px; padding: 5px 10px; }
+  .guided .accessTitle i::before { content: 'Read '; font: 14px cond; }
+}
+@media (max-height: 540px) {
+  .accessFace .accessCard { min-height: 55px; padding: 4px 8px; }
+  .accessRules { max-height: 23dvh; }
+}

@@ -1,5 +1,6 @@
 import { amounts } from '../shared/events.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
+import { accessOrigin } from '../../pieces.ts'
 import {
   C,
   R,
@@ -93,16 +94,7 @@ export const upgradeCards: Record<string, Definition> = {
   ganked: {
     revealFromRD: true,
     access: function* (g, p) {
-      const id =
-        p.zone === 'installed'
-          ? p.server
-          : p.zone === 'deck' || p.marks.setAsideRD
-          ? 'rd'
-          : p.zone === 'hand'
-          ? 'hq'
-          : p.zone === 'discard'
-          ? 'archives'
-          : undefined
+      const id = accessOrigin(p)
       if (p.zone === 'discard') return
       const q = yield* g.pick(
         C,

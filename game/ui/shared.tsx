@@ -9,19 +9,10 @@ import { playSpeeds } from '../playSpeed.ts'
 import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useStored } from './storage.ts'
 import { volume } from './audio.ts'
-const symbols: Record<string, string> = {
-  credit: '₡',
-  click: '◆',
-  trash: 'Trash',
-  subroutine: '↳',
-  interrupt: '↯',
-  mu: 'MU',
-  recurring: '↻',
-  link: 'Link',
-}
-export function text(s: string) {
-  return s.replace(/\[([\w-]+)\]/g, (_, k) => symbols[k] || k)
-}
+import { PrintedRules } from './cards/PrintedRules.tsx'
+import { text } from './symbols.ts'
+export { text }
+
 export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedown'
 export const two = (n: number) => String(n).padStart(2, '0')
 export function Mark() {
@@ -184,11 +175,17 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
               ))}
         </div>
         {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
-        <p className="rulesText">{text(c?.text || '')}</p>
+        {c?.text && (
+          <div className="rulesText printedRules">
+            <PrintedRules id={c.id} rules={c.text} face={face?.face} />
+          </div>
+        )}
         {c?.faces.map((x, i) => (
           <details key={i}>
             <summary>{x.title}</summary>
-            {text(x.text)}
+            <div className="rulesText printedRules">
+              <PrintedRules id={c!.id} rules={x.text} face={face?.face ? 0 : i + 1} />
+            </div>
           </details>
         ))}
         {children}
