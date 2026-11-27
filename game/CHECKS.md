@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Identifying the mark
+
+Played both seats with Sable marking Archives on consecutive Runner turns, then R&D. Checked that each identification revealed once, tapping the MARK tab started the run immediately, and rejoining kept the tab without replaying the reveal. The tab cleared on the Corp turn. Checked desktop, portrait and landscape phones and reduced motion in Chromium with emulated touch. At 568 × 320 the full tab remained visible after three rapid ice installs.
+
+The build, TypeScript, campaign voice checks and 1,063 application tests passed. A regression test checks both seats when consecutive turns mark the same central and the client missed the intervening clear.
+
 ## Following the outcome of a run
 
 Checked both seats in Chromium with desktop and emulated touch layouts at 320 × 568, 390 × 844, 568 × 320, 734 × 390, 768 × 1024 and 1440 × 1000. Jacking out of HQ, accessing HQ, reaching empty Archives and being stopped by Palisade on R&D each showed one outcome. Leaving an accessed card during the animation advanced the game immediately. Checked the guided HQ and Conduit runs, reduced motion and reopening a match. The divider can be out of view on small screens. The player panel also shows the result.

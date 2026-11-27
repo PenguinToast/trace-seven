@@ -8,7 +8,7 @@ import type { Advancement, Face, RunOutcome, Server, Side, SubroutineBreak, View
 import { cardStats } from '../cards/cardStats.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
-type Target = Pile | 'card' | 'server' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
+type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
 export type BoardChange = {
   side: Side
@@ -171,8 +171,10 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
   }
   for (const site of current.servers) {
     const a = previous.servers.find(s => s.id === site.id)
-    if (!!a?.marked !== !!site.marked) {
-      changes.push({ side: 'runner', target: 'server', server: site.id, label: site.marked ? 'Marked ' + site.label : undefined })
+    // Identification is once per turn, even if the same central was
+    // marked last turn and the intervening clear wasn't displayed.
+    if (site.marked && (!a?.marked || previous.turn !== current.turn || previous.active !== current.active)) {
+      changes.push({ side: 'runner', target: 'mark', server: site.id, label: 'Marked ' + site.label })
     }
     // Compare only surviving ice; installing or removing inner ice shifts
     // indices without swapping the surviving pieces.

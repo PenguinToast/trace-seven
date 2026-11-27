@@ -37,7 +37,7 @@ const paths = {
   undo: 'M9 4 3 10l6 6M4 10h11a6 6 0 0 1 6 6v4',
   retry: 'M3 4v6h6M3 10a9 9 0 1 1 1 7',
   bolt: 'M14 2 5 13h6l-1 9 9-12h-6z',
-  target: 'M12 2a10 10 0 1 1-.01 0M12 7a5 5 0 1 1-.01 0',
+  target: 'M12 3a9 9 0 1 1-.01 0M12 1v6m0 10v6M1 12h6m10 0h6',
   plus: 'M4 12h16M12 4v16',
   minus: 'M4 12h16',
   diamond: 'M12 3l9 9-9 9-9-9z',

@@ -1,0 +1,47 @@
+.markFlag {
+  --mark: #ff93c4;
+  position: sticky;
+  top: 7px;
+  height: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+.table.runner .markFlag + .sitename { top: 7px; }
+.table.corp .markFlag,
+.table.corp .markFlag + .sitename { top: auto; bottom: 7px; }
+.markTab {
+  pointer-events: auto;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  translate: -50% -50%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+  padding: 0 8px;
+  color: #151326;
+  background: var(--mark);
+  font: 12px/1 cond;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 6px 100%);
+}
+.table.corp .markTab { clip-path: polygon(0 100%, 100% 100%, calc(100% - 6px) 0, 6px 0); }
+.markTab .glyph { width: 11px; height: 11px; stroke-width: 2.6; }
+.markReticle {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.markReticle > * { opacity: 0; }
+.markReticle > g { filter: drop-shadow(0 0 4px var(--mark)); }
+.markReticle > circle { stroke-width: 1.2; }
+.still .markReticle { display: none; }

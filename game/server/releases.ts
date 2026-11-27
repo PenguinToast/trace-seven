@@ -6,8 +6,9 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'See how a run ends',
+  title: 'Spot the Runner’s mark',
   changes: [
+    'When a card identifies the mark, a crosshair settles into a pink MARK tab. Both players can see which central is marked for the rest of the turn.',
     'The trail lights up the server on success, returns to the Runner on jack-out, and breaks apart when ice stops the run. Last change names the stopping card when it’s public.',
     'A trail connects the Runner or the card that started a run to the position marker on the attacked server. You can act immediately.',
     'Newly drawn cards settle into the hand with the rightmost card on top, so its title and cost stay visible.',
