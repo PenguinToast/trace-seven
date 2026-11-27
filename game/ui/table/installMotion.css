@@ -7,7 +7,8 @@
 }
 .still :is(.installFlight, .installBuild) { display: none; }
 .face[data-preparing] > :is(.cardart, .cardback, .tokens, .cardChip, .counterCircuit) { opacity: 0; }
-.face:is(:hover, :focus-visible, [data-guide]) > .cardChip { opacity: 1 !important; }
+.face:is([data-preparing], [data-installing]) > :is(.cardChip, .tokens, .counterCircuit),
+.face:is([data-preparing], [data-installing]) + .peek { visibility: hidden; }
 .installFlight > svg {
   width: 100%;
   height: 100%;

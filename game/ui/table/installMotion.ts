@@ -110,16 +110,19 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
     fx(tile(), frames, landing, 0, 'linear')
     fx(art, [{ opacity: 0 }, { opacity: 1, scale: .986, offset: .36 }, {}], 105, landing - 34)
   }
-  // Keep captions clear of the scan. Hover, focus or a click can bring
-  // up the action immediately, before the animation reaches the edge.
-  for (const el of card.querySelectorAll('.cardChip, .tokens, .counterCircuit'))
-    fx(el, [{ opacity: 0 }, { opacity: 1 }], 96, landing - 95)
+  // Include controls that a later snapshot mounts while the art is
+  // travelling. The landing button itself always accepts input.
+  card.dataset.installing = ''
+  const arrival = moves.at(-1)!
+  arrival.onfinish = () => { delete card.dataset.installing }
   const color = event.side === 'corp' ? '#ffb879' : '#73f5d7'
   fx(card, [{}, {
     boxShadow: `0 0 0 2px ${color}, 0 0 19px ${color}99`, offset: .24,
   }, {}], 230, landing - 36)
   for (const a of moves) a.id = 'boardMotion'
   return clearOnInteraction(moves.at(-1)!, () => {
+    arrival.onfinish = null
+    delete card.dataset.installing
     layer.remove()
     wire?.remove()
     for (const move of moves) move.cancel()

@@ -155,8 +155,9 @@ label.timingOption:has(select) {
 .table.corp .siteVerb {
   margin: 6px 4px 0;
 }
-.site.aimed,
-.site.reachable:focus-within,
+.site.aimed .siteFrame,
+.site.reachable:focus-within .siteFrame,
+.addSite.aimed,
 .commands button.aimed {
   box-shadow:
     0 0 0 2px var(--c),

@@ -1,3 +1,4 @@
+import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { AccessCard, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { Subroutines, SubStatus } from './Subroutines.tsx'
 import { board, isCardPick } from './board.ts'
@@ -37,6 +38,8 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
     v, chosen, guide, taught, menu, target, control,
     pressed, select, cancel, open, setTarget, setHighlight,
   } = controls.board
+  const desk = useIceCascade(v, controls.board.timeline, !!review)
+  const cascade = !chosen && v.cascades?.at(-1)
   const discardOnly = !!controls.board.discard && !controls.board.actions.length && !chosen
   const our = v[v.side]
   const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && !b.room && snap.decklist
@@ -57,6 +60,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
   const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
   const access = v.phase === 'access' && !chosen && !!focus?.id && focus.uid === v.focus?.uid
   const reveal = useAccessScan(snap, !!review, access)
+  const cascadeFocus = cascade && focus?.uid === cascade.ice.uid && !access
   const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = (!opponentMove || encountered?.id) && !basicTurn && (!recorded || v.winner || v.prompt || encountered)
@@ -157,9 +161,11 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
   const puzzle = match.puzzle && !review && (
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />
   )
+  const resolution = cascade && <IceCascade key={cascade.seq} cascade={cascade}
+    inspect={cascadeFocus ? () => open('detail') : undefined} />
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
   return (
-    <aside className="desk" inert={covered}>
+    <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
       {!focus && !puzzle && <RecentLog view={v} open={() => open('log')} />}
       <div
@@ -235,7 +241,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
-            ) : (
+            ) : !cascadeFocus && (
               <button className="bare focusCard" data-preview={faceArt(focus)} onClick={() => open('detail')}>
                 {faceArt(focus) && <img key={focus.id} src={faceArt(focus)} alt="" />}
                 <div>
@@ -290,7 +296,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
                 : 'Unrezzed · Subroutines off'}
             </small>
           )}
-          {!picker && !chosen && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
+          {!picker && !chosen && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>
         {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
         {v.pickProgress && !chosen && (
@@ -314,7 +320,9 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
             <b>{text(advice.action.label)}</b> {advice.reason}
           </div>
         )}
-        <fieldset className="commands" disabled={disabled}>
+        {basicTurn && resolution}
+        <fieldset className="commands" disabled={disabled}
+          data-pair={list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
           {!chosen && picks && (picks.automatic || picks.items.length > 4) && (
             <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
               {picks.automatic ? 'Choose a card' : 'View eligible cards'} · {picks.items.length}
@@ -342,6 +350,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
             </button>
           )}
         </fieldset>
+        {!basicTurn && resolution}
         {(picker || access) && coach}
         {chosen && !advice && (!guide || guide.back) && (!chosen.id || spec(chosen)?.text) && (
           <div className="rulesText printedRules">

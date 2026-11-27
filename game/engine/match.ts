@@ -10,7 +10,7 @@ import { Mission, prepare } from './mission.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
-import type { Action, CardAccess, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { Action, CardAccess, CascadeRow, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   Piece,
@@ -29,6 +29,7 @@ import { makeRun, runFee } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
 import { Transcript } from './transcript.ts'
 import { Resources } from './resources.ts'
+import { Cascades } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { breachCards, accessDecision, payGrip } from './access.ts'
 import { bag, offRun, central, centralIds, other, remove, sides, type Occurrence } from './state.ts'
@@ -200,6 +201,7 @@ export class Match implements Game {
     }
   }
   readonly resources = new Resources(p => this.sourceAudience(p))
+  readonly cascades = new Cascades()
   readonly payments = new Payments()
   sources(side: Side, purpose: string, target?: Piece) {
     return creditSources(this, side, purpose, target)
@@ -491,13 +493,17 @@ export class Match implements Game {
   observes(event: string) {
     return observes(this, event, this.delayed)
   }
-  *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string): Flow {
+  *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string, row?: CascadeRow): Flow {
     const previous = this.effectSide
+    const outer = this.cascades.current
+    // A nested reaction has its own effects, even if it fires on this ice.
+    this.cascades.current = row
     this.effectSide = side
     try {
       yield* this.resources.from(source, resolve, fallback)
     } finally {
       this.effectSide = previous
+      this.cascades.current = outer
     }
   }
   detach(p: Piece) {
@@ -752,6 +758,7 @@ export class Match implements Game {
       while (lost.length < n) lost.push(hand.splice(this.random(hand.length), 1)[0])
     }
     this.transcript.damage(n, type, lost, origin, lethal ? { grip, tags: this.runner.tags } : undefined)
+    if (n) this.cascades.effect({ kind: 'damage', type, amount: n })
     if (lethal) this.finish('corp', 'Flatline')
     if (type === 'core') this.runner.core += n
     if (n) {
@@ -770,6 +777,7 @@ export class Match implements Game {
     if (n <= 0) return
     this.flags.beforeTags = this.runner.tags + this.mod('additionalTags')
     this.runner.tags += n
+    this.cascades.balance('tags', 'runner', this.runner.tags - n, this.runner.tags)
     this.resources.record('runner', 'tags', n, source && this.resources.cause(source))
     this.mission?.begin()
     this.mission?.tagged(n)
@@ -784,6 +792,7 @@ export class Match implements Game {
     const corp = (this.effectSide ?? source?.owner) === 'corp'
     this.flags.corpRemovedTag = +corp
     this.runner.tags -= n
+    this.cascades.balance('tags', 'runner', this.runner.tags + n, this.runner.tags)
     this.resources.record('runner', 'tags', -n, source && this.resources.cause(source))
     const actor = corp ? 'Corp' : 'Runner'
     const via = source && !this.sourceAudience(source) ? ' uses ' + title(source) + ' ·' : ''
@@ -1214,6 +1223,10 @@ export class Match implements Game {
   breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow {
     return breakSubs(this, p, n, auto)
   }
+  private stopRun(r: Run, row?: CascadeRow) {
+    if (row && !r.ended && !r.flags.offRun) this.cascades.effect({ kind: 'endRun' }, row)
+    r.ended = true
+  }
   *jackOut(): Flow {
     const r = this.run
     if (!r) return
@@ -1221,7 +1234,7 @@ export class Match implements Game {
     yield* this.emit('jackOut')
     if (!r.flags.stopJack) {
       this.report({ kind: 'run', side: 'runner' }, 'Runner jacks out')
-      r.ended = true
+      this.stopRun(r, this.cascades.current)
     }
   }
   endRun() {
@@ -1229,15 +1242,15 @@ export class Match implements Game {
     if (this.mod('interceptEndRun')) {
       this.run.flags.runnerEnd = +(this.effectSide === 'runner')
       this.run.flags.wouldEnd = 1
-    } else this.run.ended = true
+    } else this.stopRun(this.run, this.cascades.current)
   }
-  *resolveEndRun(): Flow {
+  *resolveEndRun(row?: CascadeRow): Flow {
     const r = this.run
     if (!r?.flags.wouldEnd) return
     r.flags.wouldEnd = 0
     r.flags.preventEnd = 0
     yield* this.emit('wouldEndRun')
-    if (!r.flags.preventEnd) r.ended = true
+    if (!r.flags.preventEnd) this.stopRun(r, row)
   }
   runFee(server: string) {
     return runFee(this, server)
@@ -1413,7 +1426,10 @@ export class Match implements Game {
     if (breakPlan !== undefined && (trashInstalled !== undefined || control(key)))
       throw new InvalidBreak('Invalid subroutine selection')
     if (trashInstalled !== undefined && control(key)) throw new InvalidInstall('Invalid install plan')
-    if (control(key)) this.resources.reset()
+    if (control(key)) {
+      this.resources.reset()
+      this.cascades.reset(key === 'concede')
+    }
     if (key === 'concede') {
       this.winner = other(side)
       this.reason = 'Concession'
@@ -1444,6 +1460,7 @@ export class Match implements Game {
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
       this.resources.reset()
+      this.cascades.reset()
       if (discards !== undefined) {
         if (option.kind === 'end-turn') this.next(i)
         // Feed the ordinary discard choices in order. A lone forced card
@@ -1490,10 +1507,12 @@ export class Match implements Game {
     const { log, logCount, events, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
     const advancements = this.resources.advancements(viewer)
+    const cascades = this.cascades.project()
     return {
       side,
       ...(resources ? { resources } : {}),
       ...(advancements ? { advancements } : {}),
+      ...(cascades ? { cascades } : {}),
       ...(flatline ? { flatline } : {}),
       ...(this.mission ? { mission: this.mission.view(this) } : {}),
       ...(this.agendaWin ? { agendaWin: { ...this.agendaWin } } : {}),

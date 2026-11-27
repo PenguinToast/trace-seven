@@ -53,6 +53,7 @@ export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: 
   }
   const previous = g[side].credits
   g[side].credits = Math.max(0, previous + n)
+  g.cascades.balance('credits', side, previous, g[side].credits)
   g.resources.record(side, 'credits', g[side].credits - previous, source && g.resources.card(source))
 }
 
@@ -145,6 +146,7 @@ export class Payments {
       if (!used) continue
       if (source === 'pool') {
         g[side].credits -= used
+        g.cascades.balance('credits', side, g[side].credits + used, g[side].credits)
         g.resources.record(side, 'credits', -used, cause)
       } else if (source === 'run') {
         g.run!.credits -= used

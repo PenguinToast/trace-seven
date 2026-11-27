@@ -59,9 +59,9 @@
   .table .serverrow { container-type: inline-size; max-height: none; }
   /* Size the centrals from the actual board width. Extra remotes can
      scroll in the same row without squeezing the cards to icon size. */
-  .table .sites { gap: 6px; --card-size: max(78px, min(var(--h), 32cqw - 17px)); }
-  .tablePage .table .sites .site,
-  .table .sites:has(.icebank > div) .site {
+  .table .sites { --site-gap: 6px; --card-size: max(78px, min(var(--h), 32cqw - 17px)); }
+  .tablePage .table .sites section.site,
+  .table .sites:has(.icebank > div) section.site {
     --h: var(--card-size);
     min-width: calc(var(--h) + 10px);
   }

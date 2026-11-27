@@ -4,6 +4,7 @@ import { def, sub, title } from './pieces.ts'
 import { bag, offRun } from './state.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { isVisible } from './projection.ts'
+import type { Resolution } from './cascades.ts'
 
 export function subs(g: Game, ice: Piece) {
   const base = iceSubs(g, ice)
@@ -95,7 +96,7 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
     })
   } else yield* g.emit('break', p)
 }
-export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: readonly Piece[]): Flow {
+export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: readonly Piece[], encounter?: Resolution): Flow {
   const r = g.run
   let instruction = s
   for (const source of g.activeCards()) {
@@ -110,13 +111,21 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: r
   if (r) r.boosts.addedSub = +(s.native === false || (!s.native && r.subs.some((q) => q === s)))
   const prior = g.flags.noSpend
   if (ice.rezzed && def(ice).blocksSubSpending?.(g)) g.flags.noSpend = 1
+  const resolution = encounter ?? g.cascades.begin(ice, true)
+  const row = resolution?.resolve(s, instruction.label)
   try {
-    yield* g.controlled('corp', () => instruction.effect(g, ice), ice)
+    try {
+      yield* g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, row)
+    } finally {
+      g.flags.noSpend = prior
+      if (r) r.boosts.addedSub = added || 0
+    }
+    yield* g.resolveEndRun(row)
   } finally {
-    g.flags.noSpend = prior
-    if (r) r.boosts.addedSub = added || 0
+    // Also preserve the consequence if lethal damage halted the program.
+    if (row) row.status = 'fired'
+    if (!encounter) g.cascades.finish(resolution)
   }
-  yield* g.resolveEndRun()
   if (r) r.flags.resolved = (r.flags.resolved || 0) + 1
   yield* g.emit('fire', ice)
 }
@@ -151,14 +160,22 @@ export function* encounterIce(g: Match, ice: Piece, firstEncounters: Piece[]): F
   yield* g.triggers({ event: 'encounter', target: ice, extra: def(ice).encounter })
   yield* g.window('encounter-ice')
   if (r.flags.bypass) yield* g.emit('bypass', ice)
-  else
-    while (!r.ended && !r.flags.redirected && ice.rezzed && !r.flags.bypass) {
-      refreshSubs(g)
-      const s = r.subs.find((t) => !t.broken && !t.fired)
-      if (!s) break
-      s.fired = true
-      yield* g.fireSub(ice, s)
+  else {
+    let cascade: Resolution | undefined
+    try {
+      while (!r.ended && !r.flags.redirected && ice.rezzed && !r.flags.bypass) {
+        refreshSubs(g)
+        const s = r.subs.find((t) => !t.broken && !t.fired)
+        if (!s) break
+        cascade ??= g.cascades.begin(ice)
+        cascade?.sync(r.subs)
+        s.fired = true
+        yield* fireSub(g, ice, s, firstEncounters, cascade)
+      }
+    } finally {
+      g.cascades.finish(cascade)
     }
+  }
   if (!nested) r.flags.lastFullyBroken = r.boosts.fullyBroken || 0
   if (first) firstEncounters.pop()
   yield* g.emit('encounterEnd', ice)

@@ -16,7 +16,7 @@ export function markDrawn(draw?: Draw) {
   // Make room at the landing site without moving the mat, an active
   // selection or a lesson target. Keep the first new card if some won't fit.
   const row = document.querySelector<HTMLElement>('.hand')
-  if (draw.count > 1 && row && row.scrollWidth > row.clientWidth &&
+  if (row && row.scrollWidth > row.clientWidth &&
       !row.querySelector('.picked, [data-guide], [data-hint], :focus-visible')) {
     const marked = [...row.querySelectorAll('[data-drawn]')]
     if (!marked.length) return

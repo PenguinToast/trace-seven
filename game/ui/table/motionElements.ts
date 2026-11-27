@@ -7,23 +7,29 @@ export const midX = (r: DOMRect) => r.left + r.width / 2
 export const midY = (r: DOMRect) => r.top + r.height / 2
 
 // A new decision can shrink the mat or scroll a guided target into view.
-// Let that scroll finish before measuring a flight and watching for input.
+// Wait for that scroll, but handle early input just as during flight.
 export function afterBoardScroll(el: HTMLElement, start: () => (() => void) | undefined) {
   const still = () => document.documentElement.classList.contains('still')
   if (still()) return
   el.dataset.preparing = ''
   let clear: (() => void) | undefined
-  let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(() => {
-      delete el.dataset.preparing
-      if (!still() && el.isConnected) clear = start()
-    })
-  })
-  return () => {
+  const preparing = new AbortController()
+  const stop = () => {
+    preparing.abort()
     cancelAnimationFrame(frame)
     delete el.dataset.preparing
     clear?.()
   }
+  for (const name of ['pointerdown', 'keydown'])
+    window.addEventListener(name, stop, { capture: true, signal: preparing.signal })
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      preparing.abort()
+      delete el.dataset.preparing
+      if (!still() && el.isConnected) clear = start()
+    })
+  })
+  return stop
 }
 
 // On small boards either end can be in a scrolled-away part of the
