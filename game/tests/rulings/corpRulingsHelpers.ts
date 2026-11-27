@@ -5,13 +5,12 @@ import { discardEvents, registry } from '../../registry.ts'
 import type { Piece, Decision, Flow, Run } from '../../engine/api.ts'
 
 const fixture = () => new Match('rules', decks['starter-corp'], decks['starter-runner'])
-let uid = 0
 function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
   const p: Piece = {
     id,
     card: cards[id],
     owner: cards[id].side,
-    uid: 'test' + uid++,
+    uid: g.uid(),
     installed: -1,
     zone,
     counters: {},

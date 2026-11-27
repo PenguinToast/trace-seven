@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Installing ice and programs
+
+In local Chromium games, installed two pieces of ice over R&D and two programs in the rig. Checked both seats, reduced motion, rapid installs and rejoining. Activated Fermenter during its reveal and watched it leave for the Heap. On simulated phones at 390 × 844, 320 × 568 and 568 × 320, checked scrolling and the appearance of the new card’s counters and actions. An opponent’s offscreen install stays in Recent changes. A hosted program has no rig slot and highlights its host.
+
+[Install tests](tests/engine/serverInstall.test.ts) cover the installed handle, the owner’s previous hand handle, hidden ice after a subsequent rez, a private swap and a program installed after choosing a host. The animation uses the current seat’s board art. An unknown origin gets no trail. Old recordings without install handles still show the board and log.
+
+All 1,037 application tests, 892 isolated Bun tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-e7818dcd2194bfb1`. No database or replay schema change.
+
 ## Counters and rapid advances
 
 In local Chromium games, played three successive advances and scored Offworld Office via the board. Checked both seats during Seamless Launch, Fermenter gaining a virus counter and a purge removing its last two. Checked reduced motion, rejoining, and simulated touch at 390 × 844 and 568 × 320. A played card that would cover the counter appears as a compact caption.

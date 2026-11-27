@@ -188,8 +188,18 @@ export type TrashEvent = {
   id?: string
   removed?: boolean
 }
+export type InstallEvent = {
+  kind: 'install'
+  side: Side
+  // Installed slot. Older Runner events only identify the title.
+  // A facedown Corp install has no id for the Runner.
+  uid?: string
+  id?: string
+  zone?: string
+  handUid?: string
+}
 export type PlayEvent =
-  | { kind: 'play' | 'forfeit' | 'install'; side: Side; id: string }
+  | { kind: 'play' | 'forfeit'; side: Side; id: string }
   // The now-public handle, source server and value on entry. Older
   // recordings identify only the side and card title.
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
@@ -197,8 +207,9 @@ export type PlayEvent =
   | { kind: 'mulligan' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
   | { kind: 'run'; side: Side; break?: SubroutineBreak; access?: CardAccess }
   | { kind: 'successfulRun'; remote: boolean }
+export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent
 // Ordinals count only this viewer's log entries, starting at one.
-export type BoardEvent = Readonly<(PlayEvent | DamageHit | DrawEvent | TrashEvent) & { at: number }>
+export type BoardEvent = Readonly<SeatEvent & { at: number }>
 export type ResourceChange = {
   side: Side
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'

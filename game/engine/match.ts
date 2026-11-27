@@ -69,7 +69,7 @@ export class Match implements Game {
   private effectSide?: Side
   private transitions = 0
   disclosure = 0
-  private transcript = new Transcript()
+  readonly transcript = new Transcript()
   readonly manualFunding = { corp: false, runner: false }
   readonly manualWindows = { corp: false, runner: false }
   private policies: Record<Side, Policies> = { corp: {}, runner: {} }

@@ -1,0 +1,49 @@
+.installFlight {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+}
+.still :is(.installFlight, .installBuild) { display: none; }
+.face[data-preparing] > :is(.cardart, .cardback, .tokens, .cardChip, .counterCircuit) { opacity: 0; }
+.face:is(:hover, :focus-visible, [data-guide]) > .cardChip { opacity: 1 !important; }
+.installFlight > svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linecap: round;
+  stroke: var(--c);
+}
+.installFlight > svg path { opacity: 0; stroke-dasharray: 38 170; }
+.installFlight > svg path[stroke-width="2"] { stroke: color-mix(in srgb, var(--c) 32%, white); }
+.installFlight > :is(.cardart, .cardback) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 6%;
+  animation: none;
+  filter: drop-shadow(0 8px 12px #050a15aa);
+  opacity: 0;
+}
+.installFlight .cardback svg { width: 32%; height: auto; }
+.installBuild {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  color: var(--mint);
+  box-shadow: inset 0 0 0 1px currentColor, inset 0 0 18px #73f5d756, 0 0 12px #73f5d78a;
+  background: repeating-linear-gradient(0deg, #8cffe912 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(90deg, #8cffe912 0 1px, transparent 1px 9px);
+}
+.installBuild > i { position: absolute; inset: 0; opacity: 0; }
+.installBuild > i::after {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 1px) 0 auto;
+  height: 2px;
+  background: #eafff8;
+  box-shadow: 0 0 3px 1px currentColor, 0 0 12px 2px currentColor;
+}

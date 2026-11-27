@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { InvalidInstall, type Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
-import { add, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function destination(g: Match, card?: Piece, server = 'rd') {
   const a = g.project('corp').actions.find((a) => a.server === server && (!card || a.card === card.uid))
@@ -14,15 +14,68 @@ function layered() {
   const g = fixture()
   const inner = install(g, 'palisade', 'rd')
   const hosted = install(g, 'saci')
-  hosted.uid = 'hosted'
   const middle = install(g, 'whitespace', 'rd')
   const outer = install(g, 'palisade', 'rd')
   const incoming = add(g, 'ping')
-  incoming.uid = 'incoming'
   g.corp.credits = 2
   start(g)
   return { g, inner, middle, outer, hosted, incoming }
 }
+
+test('Facedown installs link only the Corp’s own HQ copy to its new slot, even after a later rez', () => {
+  for (const zone of ['hand', 'discard', 'deck'] as const) {
+    const g = fixture()
+    const ice = add(g, 'palisade', zone)
+    if (zone === 'discard') ice.faceup = true
+    const old = ice.uid
+    exercise(g.install(ice, 'rd', Infinity))
+    exercise(g.rez(ice, Infinity))
+    assert.notEqual(ice.uid, old)
+    for (const side of ['corp', 'runner'] as const) {
+      const view = g.project(side)
+      const event = view.events!.filter(e => e.kind === 'install').at(-1)!
+      assert.equal(view.log.at(event.at - view.logCount! - 1), 'Corp installs ice protecting R&D')
+      assert.equal(event.uid, ice.uid)
+      assert.equal(event.zone, zone)
+      assert.equal(event.id, side === 'corp' ? ice.id : undefined)
+      assert.equal(event.handUid, side === 'corp' && zone === 'hand' ? old : undefined)
+    }
+  }
+})
+
+test('A swap gives the Runner a new slot without identifying the incoming copy or private choice of pile', () => {
+  const g = fixture()
+  const ice = install(g, 'karuna', 'hq')
+  const next = add(g, 'palisade')
+  const old = next.uid
+  exercise(g.swapCorpCard(ice, next))
+  const { corp, runner } = g.frame()
+  const owner = corp.events!.filter(e => e.kind === 'install').at(-1)!
+  assert.equal(owner.zone, 'hand')
+  assert.equal(owner.handUid, old)
+  assert.equal(owner.id, next.id)
+  const other = runner.events!.filter(e => e.kind === 'install').at(-1)!
+  assert.equal(other.uid, next.uid)
+  assert.equal(other.handUid, undefined)
+  assert.equal(other.id, undefined)
+  assert.equal(other.zone, undefined)
+})
+
+test('A Runner install keeps its origin across a host choice without linking a grip slot for the Corp', () => {
+  const g = fixture()
+  const ice = install(g, 'palisade', 'rd')
+  const program = add(g, 'botulus')
+  const grip = program.uid
+  exercise(g.install(program, undefined, Infinity), d => d.options.findIndex(o => o.card === ice.uid))
+  assert.equal(program.host, ice)
+  for (const side of ['corp', 'runner'] as const) {
+    const event = g.project(side).events!.filter(e => e.kind === 'install').at(-1)!
+    assert.equal(event.uid, program.uid)
+    assert.equal(event.id, program.id)
+    assert.equal(event.zone, 'hand')
+    assert.equal(event.handUid, side === 'runner' ? grip : undefined)
+  }
+})
 
 test('planning an ice install trashes the same copies in one batch as manual selection, including hosted cards', () => {
   const manual = layered()

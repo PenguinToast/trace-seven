@@ -196,7 +196,12 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
       case 'play':
         changes.push({ side: event.side, target: 'other', label: 'Plays ' + cards[event.id].title, played: event.id })
         break
-      case 'install': pulse('other', 'Installs ' + cards[event.id].title); break
+      case 'install':
+        // Corp installs already have a destination and a seat-visible
+        // caption in cardChanges. Don't repeat them as a play.
+        if (event.side === 'runner' && event.id)
+          changes.push({ side: event.side, target: 'other', label: 'Installs ' + cards[event.id].title, played: event.id })
+        break
       case 'discard': pulse('discard', 'Discards ' + event.count); break
       case 'trash': {
         const label = event.id ? 'Trashed ' + cards[event.id].title : eventCaption(current, event)
