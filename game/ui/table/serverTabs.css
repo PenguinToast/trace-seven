@@ -1,11 +1,14 @@
-/* A tab straddles the Runner-facing edge. Its clearance depends on the
-   cards on the mat, never on which actions happen to be legal. */
+/* Reserve the overhang for each seat's largest tab, even before the
+   first install. A root card must not change the size of the ice row. */
 .table .sites { --tab-reach: 13px; }
-.table.corp .sites:has(.icebank > div, .roots > .cardWrap) { --tab-reach: 22px; }
+.table.corp .sites { --tab-reach: 22px; }
 .table.runner .sites { padding-bottom: calc(var(--tab-reach) + 4px); }
 .table.corp .sites { padding-top: calc(var(--tab-reach) + 4px); }
 .table.runner .site .icebank { padding-bottom: calc(var(--tab-reach) + 5px); }
 .table.corp .site .icebank { padding-top: calc(var(--tab-reach) + 5px); }
+/* The label has its own text inset. Only ice needs the extra clearance
+   for hover, counters and the inspect button. */
+.table.corp .site .icebank:has(> small) { padding-block: var(--tab-reach) 2px; }
 .siteEdge {
   position: absolute;
   inset: auto -1px -1px;

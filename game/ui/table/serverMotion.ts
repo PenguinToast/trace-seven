@@ -17,6 +17,13 @@ function layout(row: HTMLElement, corp: boolean) {
     for (const frame of site.querySelectorAll<HTMLElement>('.siteFrame, .siteRim')) {
       slots.set(frame, { site, x: 0, y: 0, size: 2 * x, height: site.offsetHeight })
     }
+    // As the root grows, move the empty bank and its divider with the
+    // frame. Occupied banks already animate each piece of ice below.
+    const empty = site.querySelector<HTMLElement>('.icebank:has(> small)')
+    if (empty) {
+      const divider = empty.offsetTop + (corp ? empty.offsetHeight : 0)
+      slots.set(empty, { site, x: 0, y: divider - y, size: 1 })
+    }
     for (const piece of site.querySelectorAll<HTMLElement>('.cardWrap, .node')) {
       const height = piece.offsetHeight
       if (!height) continue

@@ -12,7 +12,7 @@ const notes: ReleaseNotes = {
     'Run, Plays and install prices sit on the edge facing the Runner. Servers keep their size as actions become available or disappear.',
     'Click the server or its price to install. Use the separate trash button to choose which installed cards to remove.',
     'See which subroutines fired, broke or were skipped. Revisit the outcome in Recent changes.',
-    'Servers resize smoothly as ice arrives. Cards in your hand and rig move into place together, even during rapid plays.',
+    'Creating a remote keeps the No ice row steady while the root grows to fit the new card.',
   ],
 }
 

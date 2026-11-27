@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## Empty ice rows
+
+In Chromium, installed Offworld Office in a new remote, then opened the split install control for Anoetic Void. The Corp’s empty ice row stayed 48 px high at 1440 × 1000 and 47 px at 390 × 844. The trash button cleared the label and opened the chooser. Checked both seats with no ice and with one central protected. At 0, 75 and 175 ms into the resize, the distance from the frame to the empty row’s divider varied by less than 1 px. The root itself still grows to fit the first upright card.
+
 ## Overlapping server roots
 
 Checked two to five upright cards in remotes and central roots in Chromium. Each exposed strip has its own button. Card flights use the full artwork, while access and advancement trails target the exposed portion. The root stays in the order supplied by the engine.
