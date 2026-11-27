@@ -1,0 +1,64 @@
+.trashFlight {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+.still .trashFlight { display: none; }
+.trashFlight > svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #ff8252;
+  stroke-linecap: round;
+}
+.trashFlight > svg path { stroke-dasharray: 40 165; stroke-width: 4; opacity: 0; }
+.trashFlight > svg path[stroke-width="2"] { stroke: #ffdcac; stroke-width: 1; }
+.fragmentCard, .fragmentCard > * { position: absolute; }
+.fragmentCard > div {
+  inset: 0;
+  border-radius: 6%;
+}
+.fragmentCard :is(.cardart, .cardback) {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  animation: none;
+}
+.fragmentCard .cardback svg { width: 32%; }
+.fragmentCard > i {
+  top: 0;
+  left: -2%;
+  width: 104%;
+  height: 2px;
+  z-index: 1;
+  background: #fff5cd;
+  box-shadow: 0 0 3px 2px #ff9656, 0 0 11px 3px #ff7739ab;
+}
+.fragmentSpark {
+  left: 50%;
+  translate: -50% -50%;
+  height: 4px;
+  border-radius: 100%;
+  background: linear-gradient(90deg, transparent, #ff9864 65%, #fffacb);
+  box-shadow: 4px 0 9px #ff8947;
+}
+.trashOrigin, .trashArrival {
+  position: absolute;
+  translate: -50% -50%;
+  white-space: nowrap;
+  padding: 3px 8px 4px;
+  border-radius: 6px;
+  background: #161a32ed;
+  box-shadow: 0 0 14px #b297ff60;
+  font: 17px/1.16 cond;
+  color: #efe5ff;
+}
+.trashOrigin {
+  font-size: 14px;
+  color: #ffd2af;
+  background: #302125;
+  box-shadow: none;
+}

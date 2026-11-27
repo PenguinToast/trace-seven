@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Trashing cards
+
+In isolated Chromium and PostgreSQL games, watched both players’ views of a facedown replacement, a paid R&D trash, Fermenter entering the Heap and a remote disappearing. Checked the Nico Campaign lesson, a horizontally scrolled server row, a collapsed Heap and a card tapped after scrolling the rig. Mobile checks used simulated touch.
+
+[Trash tests](tests/engine/decisionMetadata.test.ts) cover private hand handles, hidden replacements, a public trash from R&D, damage and removal from the game. Only the previous board slot or the owner’s hand handle can identify the source card. A deck handle is never included. Recent changes shows only titles available to that seat.
+
+Up to three distinct origins animate per decision. A pile label can appear alone if the source is out of view. The label shows a count increase only if it matches the trash batch. Damage, agenda awards and draws take precedence when they resolve in the same update. Older recordings retain their log captions.
+
+All 1,032 application tests, 889 isolated Bun AI and rules tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-6cf9b2665caccf4e`. No database or replay schema change.
+
 ## Draws
 
 In isolated Chromium and PostgreSQL games, checked both seats during mandatory and basic draws, Spin Doctor and VRcation. Checked rapid input, rejoining, reduced motion and simulated touch, including 320 × 568 and 568 × 320. The new cards stay playable during the flight. Automatic scrolling settles before the flight begins. The drawing player can inspect each new card in Recent changes even if the hand extends offscreen.

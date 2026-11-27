@@ -77,7 +77,7 @@ export function previousFace(old?: Face) {
 }
 
 // Screen coordinates expire as soon as the layout or decision changes.
-export function clearOnInteraction(last: Animation, remove: () => void, anchor?: Element) {
+export function clearOnInteraction(last: Animation, remove: () => void, ...anchors: Element[]) {
   const listeners = new AbortController()
   const clear = () => {
     if (listeners.signal.aborted) return
@@ -88,7 +88,8 @@ export function clearOnInteraction(last: Animation, remove: () => void, anchor?:
   // A result can scroll the inert mat underneath it. For a flight
   // only the landing anchor still depends on scrolling.
   window.addEventListener('scroll', event => {
-    if (!anchor || !(event.target instanceof Element) || event.target.contains(anchor)) clear()
+    const el = event.target
+    if (!anchors.length || !(el instanceof Element) || anchors.some(anchor => el.contains(anchor))) clear()
   }, { signal: listeners.signal, capture: true })
   for (const name of ['resize', 'pointerdown', 'keydown'])
     window.addEventListener(name, clear, { signal: listeners.signal, capture: true })

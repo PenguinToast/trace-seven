@@ -172,7 +172,11 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
         break
       case 'install': pulse('other', 'Installs ' + cards[event.id].title); break
       case 'discard': pulse('discard', 'Discards ' + event.count); break
-      case 'trash': pulse('discard', eventCaption(current, event)); break
+      case 'trash': {
+        const label = event.id ? 'Trashed ' + cards[event.id].title : eventCaption(current, event)
+        pulse(event.removed ? 'other' : 'discard', event.removed ? label + ' · Removed from game' : label)
+        break
+      }
       case 'shuffle': pulse('deck', eventCaption(current, event)); break
       case 'purge': pulse('stats', eventCaption(current, event)); break
       case 'remove':

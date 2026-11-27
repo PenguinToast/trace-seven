@@ -1,5 +1,7 @@
-import type { BoardEvent, DamageHit, DamageType, DrawEvent, PlayEvent, Side, View } from '../types.ts'
+import type { BoardEvent, DamageHit, DamageType, DrawEvent, PlayEvent, Side, TrashEvent, View } from '../types.ts'
 import type { Piece } from './api.ts'
+import { accessOrigin } from './pieces.ts'
+import { isVisible } from './projection.ts'
 
 const seats = ['corp', 'runner', 'omni'] as const
 type Seat = typeof seats[number]
@@ -15,7 +17,7 @@ class History {
   previous = 0
   fatal?: View['flatline']
 
-  push(text: string, event?: PlayEvent | DamageHit | DrawEvent) {
+  push(text: string, event?: PlayEvent | DamageHit | DrawEvent | TrashEvent) {
     this.log.push(text)
     const at = ++this.count
     if (event) this.events.push(Object.freeze({ ...event, at }))
@@ -46,6 +48,20 @@ export class Transcript {
     const event: DrawEvent = { kind: 'draw', side, count }
     for (const viewer of seats)
       this.seats[viewer].push(text, viewer === side ? { ...event, uids: Object.freeze(uids) } : event)
+  }
+
+  trash(text: string, before: Piece, after: Piece) {
+    const { zone, owner: side } = before
+    const from = side === 'corp' ? accessOrigin(before) : undefined
+    for (const viewer of seats) {
+      const event: TrashEvent = { kind: 'trash', side, zone }
+      if (from) event.from = from
+      if (after.zone === 'other') event.removed = true
+      if (isVisible(viewer, after)) event.id = before.id
+      if (zone === 'installed' || zone === 'hosted' || (zone === 'hand' && viewer === side))
+        event.uid = before.uid
+      this.seats[viewer].push(text, event)
+    }
   }
 
   damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }) {

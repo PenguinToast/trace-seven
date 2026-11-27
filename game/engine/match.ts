@@ -629,7 +629,7 @@ export class Match implements Game {
       if (!before.marks.resolving) {
         const line = 'Trashed ' + (p.faceup ? title(p) : 'a facedown card')
         if (m.damage) this.log(line) // Already part of the damage receipt.
-        else this.report({ kind: 'trash', side: p.owner }, line)
+        else this.transcript.trash(line, before, p)
       }
       const extra = d.when?.selfTrash?.(this, p) === false ? undefined : d.trash
       receipts.push({ event: 'trash', target: p, extra })

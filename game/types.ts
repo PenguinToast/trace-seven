@@ -177,17 +177,28 @@ export type DrawEvent = {
   // card leaves the hand before the next decision, it may no longer match.
   uids?: readonly string[]
 }
+export type TrashEvent = {
+  kind: 'trash'
+  side: Side
+  // Source zone and server before moving. Older recordings only have side.
+  zone?: string
+  from?: string
+  // The previous board slot, or a private hand handle for its owner only.
+  uid?: string
+  id?: string
+  removed?: boolean
+}
 export type PlayEvent =
   | { kind: 'play' | 'forfeit' | 'install'; side: Side; id: string }
   // The now-public handle, source server and value on entry. Older
   // recordings identify only the side and card title.
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'discard'; side: Side; count: number }
-  | { kind: 'mulligan' | 'trash' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
+  | { kind: 'mulligan' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
   | { kind: 'run'; side: Side; break?: SubroutineBreak; access?: CardAccess }
   | { kind: 'successfulRun'; remote: boolean }
 // Ordinals count only this viewer's log entries, starting at one.
-export type BoardEvent = Readonly<(PlayEvent | DamageHit | DrawEvent) & { at: number }>
+export type BoardEvent = Readonly<(PlayEvent | DamageHit | DrawEvent | TrashEvent) & { at: number }>
 export type ResourceChange = {
   side: Side
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'
