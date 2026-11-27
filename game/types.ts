@@ -152,10 +152,20 @@ export type DamageHit = {
   // get the original grip handles, including for cards that move again.
   lost: readonly { id: string; uid?: string }[]
 }
+// One resolved activation. Indices refer to the encounter at the time
+// of the break, even if a reaction changes the ice or ends the run.
+export type SubroutineBreak = Readonly<{
+  source: Readonly<{ id: string; uid: string }>
+  ice: Readonly<{ id: string; uid: string }>
+  indices: readonly number[]
+  live: number
+  full: boolean
+}>
 export type PlayEvent =
   | { kind: 'play' | 'score' | 'steal' | 'forfeit' | 'install'; side: Side; id: string }
   | { kind: 'draw' | 'discard'; side: Side; count: number }
-  | { kind: 'mulligan' | 'trash' | 'reveal' | 'remove' | 'shuffle' | 'purge' | 'run'; side: Side }
+  | { kind: 'mulligan' | 'trash' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
+  | { kind: 'run'; side: Side; break?: SubroutineBreak }
   | { kind: 'successfulRun'; remote: boolean }
 // Ordinals count only this viewer's log entries, starting at one.
 export type BoardEvent = Readonly<(PlayEvent | DamageHit) & { at: number }>

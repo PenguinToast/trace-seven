@@ -27,6 +27,27 @@ export function breakPrice(q: BreakQuote, n: number) {
   return clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + '₡'
 }
 
+function SubLabel({ mark, label }: { mark: string | number; label: string }) {
+  return <>
+    <span aria-hidden="true" className="subSheen" />
+    <span aria-hidden="true" className="subNumber">{mark}</span>
+    <span className="subText">{label}</span>
+  </>
+}
+
+export function SubStatus({ sub, index }: {
+  sub: NonNullable<Face['subs']>[number]
+  index: number
+}) {
+  const status = sub.broken ? 'Broken' : sub.fired ? 'Fired' : 'Unbroken'
+  return (
+    <div className={'subRow ' + (sub.broken ? 'wasBroken' : sub.fired ? 'wasFired' : 'sub')} data-sub={index}>
+      <span className="sr-only">{status} subroutine {index + 1}. </span>
+      <SubLabel mark={sub.broken ? '×' : sub.fired ? '✓' : index + 1} label={text(sub.label)} />
+    </div>
+  )
+}
+
 export function Subroutines({ controls, ice, manual, disabled }: {
   controls: BoardControls
   ice: Face
@@ -61,20 +82,12 @@ export function Subroutines({ controls, ice, manual, disabled }: {
           ? !!action
           : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i]))
         const label = text(sub.label)
-        const content = <>
-          <span className="subNumber" aria-hidden="true">{selected ? '✓' : sub.broken ? '×' : sub.fired ? '✓' : i + 1}</span>
-          <span>{label}</span>
-        </>
-        if (sub.broken || sub.fired) return (
-          <div className={'subRow ' + (sub.broken ? 'wasBroken' : 'wasFired')} key={i}>
-            <span className="sr-only">{sub.broken ? 'Broken' : 'Fired'}</span>
-            {content}
-          </div>
-        )
+        if (sub.broken || sub.fired) return <SubStatus sub={sub} index={i} key={i} />
         return (
           <button
             key={i}
             className="subRow"
+            data-sub={i}
             {...control(action)}
             aria-label={(action ? 'Break' : 'Select') + ' subroutine ' + (i + 1) + ' · ' + label}
             aria-pressed={manual.length ? undefined : selected}
@@ -86,7 +99,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
               else toggle(i)
             }}
           >
-            {content}
+            <SubLabel mark={selected ? '✓' : i + 1} label={label} />
           </button>
         )
       })}

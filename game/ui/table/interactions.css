@@ -161,18 +161,6 @@ label.timingOption:has(select) {
 .site.addSite strong {
   font-size: 2rem;
 }
-.resolvedSub {
-  opacity: 0.58;
-}
-.broken {
-  animation: disarm calc(0.39s * var(--play-duration, 1)) ease-out;
-}
-@keyframes disarm {
-  from {
-    color: white;
-    transform: translateX(-6px);
-  }
-}
 @media (any-pointer: coarse) {
   .hand .peek {
     /* Leave room for the next card in the fan. */

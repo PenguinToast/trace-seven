@@ -213,6 +213,7 @@ export function Settings({ voices, setVoices, animation }: {
   useEffect(() => {
     volume()
     document.documentElement.classList.toggle('still', reduce)
+    if (reduce) for (const a of document.getAnimations()) if (a.id === 'iceMotion') a.cancel()
   }, [music, fx, reduce])
   return (
     <>

@@ -8,14 +8,14 @@ import { puzzleDecks } from '../../puzzles/setup.ts'
 import type { Puzzle, Slot } from '../../puzzles/types.ts'
 import type { Action, Side } from '../../types.ts'
 
-function position(ice: string, rig: Slot[], shackleton = false) {
+function position(ice: string, rig: Slot[], { shackleton = false, credits = 10 } = {}) {
   const start = findPuzzle('pressure-test')!
   const p: Puzzle = {
     ...start,
     clicks: 3,
     rig,
     servers: [{ id: 'hq', ice: [ice], root: shackleton ? [{ id: 'shackleton_grid', rezzed: true }] : [] }],
-    runner: { ...start.runner, credits: shackleton ? 1 : 10 },
+    runner: { ...start.runner, credits },
   }
   const { corp, runner } = puzzleDecks(p)
   const g = new Match('selective-break', corp, runner, undefined, p)
@@ -39,8 +39,11 @@ function select(g: Match, subs: number[], id?: string) {
   return g.record('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs } })
 }
 
+const breaks = (g: Match, side: Side) =>
+  g.project(side).events?.flatMap(e => e.kind === 'run' && e.break ? [e.break] : []) ?? []
+
 test('Partial break spends each boost separately and replays duplicate targets across Corp reactions', () => {
-  const start = () => position('pharos', ['cleaver'], true)
+  const start = () => position('pharos', ['cleaver'], { shackleton: true, credits: 1 })
   const g = start()
   const v = g.project('runner')
   assert.ok(!v.actions.some((a) => a.dynamic === 'auto-pump-and-break'))
@@ -58,12 +61,29 @@ test('Partial break spends each boost separately and replays duplicate targets a
   for (const credits of [3, 1, 0]) {
     assert.equal(g.project('runner').run!.credits, credits)
     assert.match(g.project('corp').prompt!, /meat damage/)
+    assert.deepEqual(breaks(g, 'corp'), [])
     restored.resume('corp', g.record('corp', key(g, (a) => a.label === 'No', 'corp')))
   }
   assert.deepEqual(restored.frame(), g.frame())
   assert.deepEqual(g.run!.subs.map((s) => s.broken), [false, true, true])
+  for (const side of ['corp', 'runner'] as const) {
+    assert.deepEqual(breaks(g, side), [{
+      source: { id: 'cleaver', uid: a.card },
+      ice: { id: 'pharos', uid: a.breakQuote!.ice },
+      indices: [1, 2], live: 1, full: false,
+    }])
+  }
   g.apply('runner', key(g, (a) => a.kind === 'continue'))
   assert.equal(g.runner.tags, 1)
+})
+
+test('Gold Farmer can interrupt a full break. Both seats see only the subroutine Marjanah broke', () => {
+  const g = position('gold_farmer', ['marjanah'], { credits: 4 })
+  g.apply('runner', key(g, a => a.dynamic === 'auto-pump-and-break'))
+  assert.equal(g.runner.credits, 1)
+  for (const side of ['corp', 'runner'] as const) {
+    assert.deepEqual(breaks(g, side).map(b => [b.indices, b.live, b.full]), [[[0], 1, false]])
+  }
 })
 
 test('Afshar on HQ allows one printed subroutine and one granted by Stick and Poke', () => {
@@ -82,6 +102,11 @@ test('Týr costs a click and grants the Corp a click for every selected subrouti
   assert.deepEqual(g.run!.subs.map((s) => s.broken), [true, false, true])
   assert.equal(g.runner.clicks, 0)
   assert.equal(g.flags.nextClicks, 2)
+  const ice = { id: 'tyr', uid: g.run!.ice!.uid }
+  assert.deepEqual(breaks(g, 'corp'), [
+    { source: ice, ice, indices: [0], live: 2, full: false },
+    { source: ice, ice, indices: [2], live: 1, full: false },
+  ])
 })
 
 test('One Endurance activation enables Poison Vial, which trashes itself when empty', () => {
@@ -96,6 +121,10 @@ test('One Endurance activation enables Poison Vial, which trashes itself when em
   select(g, [1], 'poison_vial')
   assert.equal(g.runner.discard[0]?.id, 'poison_vial')
   assert.equal(g.run!.flags.broken, 3)
+  assert.deepEqual(breaks(g, 'runner').map(b => [b.source.id, b.indices, b.live, b.full]), [
+    ['endurance', [0, 2], 1, false],
+    ['poison_vial', [1], 0, true],
+  ])
 })
 
 test('Lobisomem must pay the selected credit amount plus one power counter for the whole batch', () => {
@@ -112,6 +141,7 @@ test('Lobisomem must pay the selected credit amount plus one power counter for t
 
 test('Boomerang trashes once and still offers to shuffle a copy back after the run', () => {
   const g = position('pharos', ['boomerang'])
+  const original = g.rig[0].uid
   select(g, [1, 2])
   assert.equal(g.runner.discard[0]?.id, 'boomerang')
   assert.deepEqual(g.run!.subs.map((s) => s.broken), [false, true, true])
@@ -120,4 +150,6 @@ test('Boomerang trashes once and still offers to shuffle a copy back after the r
   g.apply('runner', key(g, (a) => a.label.startsWith('Leave')))
   g.apply('runner', key(g, (a) => a.kind === 'select' && a.id === 'boomerang'))
   assert.equal(g.runner.deck[0]?.id, 'boomerang')
+  assert.notEqual(g.runner.deck[0].uid, original)
+  assert.deepEqual(breaks(g, 'corp')[0].source, { id: 'boomerang', uid: original })
 })

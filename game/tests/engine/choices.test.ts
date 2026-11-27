@@ -63,6 +63,9 @@ test('Brân’s identical end-the-run subroutines keep their identities after an
     return ids.indexOf(selected)
   })
   assert.deepEqual(r.subs.map((s) => s.broken), [true, false, true])
+  const event = g.project('runner').events!.at(-1)!
+  assert.ok(event.kind === 'run' && event.break)
+  assert.deepEqual(event.break.indices, [0, 2])
 })
 
 test('Pressure Spike keeps its normal boost when its Threat 4 boost is used', () => {

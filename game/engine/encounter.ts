@@ -3,6 +3,7 @@ import type { Match } from './match.ts'
 import { def, sub, title } from './pieces.ts'
 import { bag, offRun } from './state.ts'
 import { refreshSubs } from './encounterSubs.ts'
+import { isVisible } from './projection.ts'
 
 export function subs(g: Game, ice: Piece) {
   const base = iceSubs(g, ice)
@@ -45,29 +46,42 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
   const remaining = (Array.isArray(auto) ? auto : r.subs).filter((s) => !s.broken && !s.fired)
   n = Math.min(n, remaining.length, g.breakLimit(ice, p))
   if (!n || (p.owner === 'runner' && g.mod('preventBreak', ice))) return
-  let count = 0
-  while (count < n) {
+  const indices: number[] = []
+  while (indices.length < n) {
     if (!g.printedLeft(ice, p)) {
       for (let j = remaining.length - 1; j >= 0; j--) if (remaining[j].native) remaining.splice(j, 1)
     }
     let i = 0
-    if (!auto && (remaining.length > 1 || count > 0)) {
+    if (!auto && (remaining.length > 1 || indices.length > 0)) {
       const options: Option[] = remaining.map((s) => {
         const subIndex = r.subs.indexOf(s)
         return { kind: 'choice', label: '↳ ' + s.label, subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
       })
-      if (count) options.push({ kind: 'choice', label: 'Done', mode: 'done', [choiceValue]: 'done' })
+      if (indices.length) options.push({ kind: 'choice', label: 'Done', mode: 'done', [choiceValue]: 'done' })
       i = yield { side: 'runner', phase: 'choice', prompt: 'Break a subroutine · ' + title(ice), focus: p, options }
       if (i === remaining.length) break
     }
     const s = remaining.splice(i, 1)[0]
     s.by = p
     s.broken = true
-    count++
+    indices.push(r.subs.indexOf(s))
     r.flags.broken = (r.flags.broken || 0) + 1
   }
-  g.report({ kind: 'run', side: 'runner' }, title(p) + ' breaks ' + count + ' subroutine' + (count === 1 ? '' : 's'))
-  const full = !r.boosts.fullyBroken && r.subs.every((s) => s.broken)
+  const allBroken = r.subs.every((s) => s.broken)
+  // Record resolved targets before triggers can move either card. Never
+  // link a hidden handle to its identity in a public transcript.
+  const result = isVisible('runner', ice) && isVisible('runner', p) && isVisible('corp', p)
+    ? Object.freeze({
+        source: Object.freeze({ id: p.id, uid: p.uid }),
+        ice: Object.freeze({ id: ice.id, uid: ice.uid }),
+        indices: Object.freeze(indices),
+        live: r.subs.filter((s) => !s.broken && !s.fired).length,
+        full: allBroken,
+      })
+    : undefined
+  g.report({ kind: 'run', side: 'runner', break: result },
+    title(p) + ' breaks ' + indices.length + ' subroutine' + (indices.length === 1 ? '' : 's'))
+  const full = !r.boosts.fullyBroken && allBroken
   if (full) r.boosts.fullyBroken = 1
   if (def(p).breaker?.onBreak) yield* def(p).breaker!.onBreak!(g, p, ice)
   if (full) {

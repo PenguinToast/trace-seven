@@ -6,11 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Choose your own moves in Second Shift',
+  title: 'Follow a run on the board',
   changes: [
-    'Play every chapter from the first move at the difficulty you choose. Retries keep the mission setup and shuffle the remaining cards.',
-    'New to Runner or Corp? Try a guided lesson from your first briefing on that side. Your place in the story is saved.',
-    'Briefings lead with the story and goal. Open the deck section for strategy or ask for a Hint at the table.',
+    'Watch ice flip in place when the Corp rezzes it. The encounter panel lights up the live subroutines.',
+    'A signal connects the breaker to the ice and marks the subroutines it broke. Check Recent changes for the result after passing ice.',
+    'Play your next move immediately. Reduce motion keeps the broken and fired marks and skips the effects.',
   ],
 }
 
