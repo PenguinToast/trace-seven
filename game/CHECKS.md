@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Changing turns
+
+Checked 40 turn changes from both seats in Chromium at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1440 × 1000. The identity and filled clicks lit up for the player whose turn began, even when the opponent had priority. Checked the immediate and deferred Corp draw, Sable’s mark, acting during the cue, rejoining and reduced motion. On a short screen the divider can scroll out of view. The identity and clicks remain visible.
+
+Checked that Hedge Fund and Sure Gamble still revealed their art and that success, jack-out and Palisade’s stop each replaced the turn caption. The build, TypeScript, campaign voice checks and 1,063 application tests passed.
+
 ## Identifying the mark
 
 Played both seats with Sable marking Archives on consecutive Runner turns, then R&D. Checked that each identification revealed once, tapping the MARK tab started the run immediately, and rejoining kept the tab without replaying the reveal. The tab cleared on the Corp turn. Checked desktop, portrait and landscape phones and reduced motion in Chromium with emulated touch. At 568 × 320 the full tab remained visible after three rapid ice installs.

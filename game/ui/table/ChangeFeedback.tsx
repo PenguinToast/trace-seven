@@ -12,6 +12,7 @@ import { changeHistory, compactDeltas, describeChange, signedResource, seatSumma
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
+import { showShift } from './turnShift.ts'
 import type { CounterMotion } from './counterCircuit.ts'
 import './changes.css'
 
@@ -24,12 +25,17 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, repla
   const last = useRef<{ step: number; view: View } | undefined>(undefined)
   const pulses = useRef(new Map<Element, Animation>())
   const stopMark = useRef<(() => void) | undefined>(undefined)
+  const stopShift = useRef<(() => void) | undefined>(undefined)
   const [feedback, setFeedback] = useState<Feedback>({ history: [] })
   const tape = replay?.views
   useLayoutEffect(() => () => {
     stopMark.current?.()
     stopMark.current = undefined
   }, [scope, tape, view.active, view.turn, view.winner])
+  useLayoutEffect(() => () => {
+    stopShift.current?.()
+    stopShift.current = undefined
+  }, [scope, tape, view.active, view.turn, view.winner, !!view.run, view[view.active].clicks])
   useLayoutEffect(() => {
     last.current = undefined
     return () => {
@@ -48,6 +54,7 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, repla
     if (live) {
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current)
+      if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)
       const mark = targets.find(t => t.target === 'mark')
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !view.run && !view.prompt)
     } else counters.clear()

@@ -31,12 +31,17 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   // The agenda flight has its own arrival pulse. Avoid a competing
   // outline on the same score row and point meter.
   const award = targets.findLast(t => t.award)?.award
+  const shift = targets.some(t => t.target === 'turn')
+  if (shift) {
+    for (const el of mat.querySelectorAll('.clicks, .divider > small')) active.get(el)?.cancel()
+  }
   for (const { side, target, server, uid } of targets) {
+    if (target === 'turn' || (shift && target === 'clicks')) continue
     if (target === 'mark') continue // The mark has its own reticle.
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
     if (target === 'card' && uid) add(mat, '[data-uid="' + CSS.escape(uid) + '"]')
     else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
-    else if (target === 'turn' || target === 'run') add(mat, '.divider > small')
+    else if (target === 'run') add(mat, '.divider > small')
     else if (target === 'mission') add(mat, '.objectiveTrack')
     else if (target !== 'card' && target !== 'server') {
       add(seat[side], local[target])

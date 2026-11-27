@@ -33,6 +33,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
       runner = s === 'runner',
       player = s === b.side
     const stats = cardStats(p.identity, { hosted: true })
+    const active = v.active === s && v.phase !== 'mulligan' && !v.winner
     const ready = controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
     const printed = title(p.identity)
     const name = identityName(printed)
@@ -41,11 +42,12 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
       : chapter?.opponent || opponent || difficulty[b.level || 0]
     const details = (expanded ? 'Hide' : 'Show') + ' player details and piles'
     return (
-      <section className={'pilot ' + s + ' ' + (v.active === s ? 'active' : '')}>
+      <section className={'pilot ' + s + (active ? ' active' : '')}>
         {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}
         <div className="seatHead">
           <button
             className="bare ident"
+            aria-current={active || undefined}
             data-ready={ready || undefined}
             data-preview={faceArt(p.identity)}
             data-uid={p.identity.uid}

@@ -78,6 +78,8 @@ Scored and stolen agendas flip and fly into the recipient’s score tray. On com
 
 Cards, piles, stats and objectives highlight as they change. You can act immediately or use **Reduce motion** to read the same changes without animation. See [the feedback audit](CHECKS.md#following-a-play) for coverage and limits.
 
+At the start of each turn, two lights sweep toward the turn label. The active player’s identity and available clicks light up together. The ring around the portrait stays until the turn ends, even when the opponent has a chance to act. On narrow screens the identity name takes the portrait’s place. With **Reduce motion**, the highlight changes sides immediately.
+
 When a run starts, a trail leads from the Runner’s identity or the visible card that started the run to the diamond beside the attacked server. If the card is out of view, the trail starts at the Runner’s identity. The diamond shows your position immediately and moves toward the root as you pass ice. **Reduce motion** keeps the position visible and skips the trail.
 
 Some Runner cards identify a **mark**. The first time this happens each turn, the game picks HQ, R&D or Archives at random. Both players see a crosshair settle into a pink **MARK** tab by the server name. It stays there for the rest of the turn, even while you run another server. With **Reduce motion**, the tab appears immediately. Read the card that uses the mark to see what it does.

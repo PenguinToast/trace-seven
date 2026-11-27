@@ -16,7 +16,6 @@ import { animateRunStart } from './runUplink.ts'
 import { animateRunOutcome } from './runOutcome.ts'
 import { runCaption } from './boardChanges.ts'
 import { cue } from '../audio.ts'
-import { capitalize } from './presentation.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal, runTarget } from './focus.ts'
 import { animateDepartures } from './changeMotion.ts'
@@ -54,7 +53,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     }
   }, [rows, timeline])
   const finished = useRef(!!b.winner)
-  const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
+  const [flash, setFlash] = useState<{ id: string; key: number; from?: DOMRect }>()
   function rememberPlay(a?: Action, trashInstalled?: string[]) {
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(trashInstalled ?? a?.replaces ?? [])]) {
@@ -145,14 +144,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             !our.hand.some((f) => f.uid === pending.uid) &&
             ['event', 'operation'].includes(cards[pending.id].type)
           ) {
-            setFlash({ key: b.revision, id: pending.id, caption: cards[pending.id].title, from: pending.box })
+            setFlash({ key: b.revision, id: pending.id, from: pending.box })
             flight.current = undefined
-          } else if (played) setFlash({ key: b.revision, id: played, caption: cards[played].title })
-          else if (runEvent || (v.run && !p.run)) setFlash(undefined)
-          else if (v.active !== p.active) {
-            // The divider names the turn. Don't cover a newly identified central.
-            setFlash(v.servers.some(s => s.marked) ? undefined : { key: b.revision, caption: capitalize(v.active) + ' turn' })
-          }
+          } else if (played) setFlash({ key: b.revision, id: played })
+          else if (runEvent || (v.run && !p.run) || v.active !== p.active || v.turn !== p.turn) setFlash(undefined)
         }
       }
       prev.current = v
@@ -295,8 +290,8 @@ export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotio
       }
       onAnimationEnd={clearFlash}
     >
-      {flash.id && <img src={cards[flash.id].art} alt="" />}
-      <strong>{flash.caption}</strong>
+      <img src={cards[flash.id].art} alt="" />
+      <strong>{cards[flash.id].title}</strong>
     </div>
   )
 }
