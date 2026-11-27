@@ -4,7 +4,6 @@ import {
   R,
   actionChange,
   advance,
-  counter,
   hasTag,
   install,
   remove,
@@ -24,7 +23,7 @@ export const operationCards: Record<string, Definition> = {
         { purpose: 'advance' },
       )
       if (q) {
-        counter(q, 4)
+        g.placeAdvancement(q, 4, p)
         if (g.canScore(q) && (yield* g.yes(C, 'Score ' + q.card.title + '?', p))) yield* g.score(q)
       }
       remove(g, p)
@@ -32,7 +31,7 @@ export const operationCards: Record<string, Definition> = {
   },
   mitosis: {
     canPlay: (g) => g.corp.hand.some((t) => g.canInstall(t) && g.destinations(t).some((s) => s.id === 'new')),
-    play: function* (g) {
+    play: function* (g, p) {
       const targets: Piece[] = []
       for (let i = 0; i < 2; i++) {
         const q = yield* install(g, C, g.corp.hand, 0, true, 'new')
@@ -41,7 +40,7 @@ export const operationCards: Record<string, Definition> = {
       }
       for (const q of targets) {
         if (q.zone !== 'installed') continue
-        counter(q, 2)
+        g.placeAdvancement(q, 2, p)
         q.marks.noScoreRez = g.serial
       }
     },

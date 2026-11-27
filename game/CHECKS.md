@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Advancement trails and server titles
+
+In an isolated Chromium game, advanced Offworld Office twice and placed two counters with Seamless Launch. Checked the trail from both seats, including after the operation faded. The target stays facedown for the Runner. Checked reduced motion, rejoining, and three rapid advances followed by a score. Screen sizes ranged from 320 × 568 to 2100 × 1440. Hover and keyboard focus enlarge root cards toward the ice, preserving the original 4 px gap at the heading. On simulated tall stacks, clicks on the sticky title still reach the title when a focused agenda scrolls underneath.
+
+[Payment and placement tests](tests/engine/resourceChanges.test.ts) check the selected credit account using a stand-in ability, the played copy of Seamless Launch and a hidden donor for Hearts and Minds. [Board tests](tests/ui/boardChanges.test.ts) check duplicate targets and a missed decision. Only a single placement that explains the entire increase gets a trail. If the source is unavailable or several effects changed the balance, the card still shows the net change. Recording verification continues to compare the actual balances.
+
+All 1,043 application tests, 897 isolated Bun tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-0b89d5f15d23a842`. No database or replay schema change.
+
 ## Run position and upright installs
 
 In an isolated Chromium game, checked both seats through two layers of ice on R&D, a breach, a run on undefended HQ and a jack-out. Checked back-to-back runs, rejoining and reduced motion. On simulated phones at 390 × 844 and 568 × 320, the arrow points toward the root, moves past each ice before the continue decision and stays visible on an unprotected server.

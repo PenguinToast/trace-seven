@@ -6,7 +6,6 @@ import {
   R,
   advance,
   advanceable,
-  counter,
   gain,
   hasTag,
   ice,
@@ -92,12 +91,12 @@ export const operationCards: Record<string, Definition> = {
       if (q) {
         yield* g.uninstall(q, 'other')
         yield* g.install(q)
-        if (g.runner.tags) counter(q, 1)
+        if (g.runner.tags) g.placeAdvancement(q, 1, p)
       }
     },
   },
   touch_ups: {
-    play: function* (g) {
+    play: function* (g, p) {
       const q = yield* g.pick(
         C,
         'Place 2 advancement counters',
@@ -107,7 +106,7 @@ export const operationCards: Record<string, Definition> = {
         { purpose: 'advance' },
       )
       if (!q) return
-      counter(q, 2)
+      g.placeAdvancement(q, 2, p)
       const type = types[yield* g.choose(C, 'Choose a Runner card type', types)]
       reveal(g, g.runner.hand)
       // Revealed cards are known for this choice, without making the grip public afterwards.

@@ -71,7 +71,7 @@ export const upgradeCards: Record<string, Definition> = {
         )
         if (q) {
           yield* g.trash(p)
-          increase(q, 'advancement')
+          g.placeAdvancement(q, 1, p)
         }
       },
       0,

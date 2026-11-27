@@ -4,7 +4,7 @@ import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
-import type { Face, Server, Side, SubroutineBreak, View } from '../../types.ts'
+import type { Advancement, Face, Server, Side, SubroutineBreak, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
@@ -21,6 +21,7 @@ export type BoardChange = {
   award?: Award
   drawn?: Face[]
   counters?: CounterDelta[]
+  advanceFrom?: Advancement['source']
 }
 type Spot = {
   side: Side
@@ -95,7 +96,17 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
   function pulse({ side, area, surface, site, face }: Spot, label?: string, moved = false, counters?: CounterDelta[]) {
     const card: BoardChange = { side, target: 'card', uid: surface, label }
     // A hosted card can highlight its host, but its counters aren't the host's.
-    if (counters?.length && surface === face.uid) card.counters = counters
+    if (counters?.length && surface === face.uid) {
+      card.counters = counters
+      const delta = counters.find(c => c.kind === 'advancement' && c.amount > 0)
+      // The net change can span several effects or a missed decision.
+      // Draw a link only when one placement accounts for the entire gain.
+      const placed = delta && current.advancements?.filter(a => a.uid === surface)
+      if (placed?.length === 1 && placed[0].amount === delta?.amount) {
+        const source = placed[0].source
+        if (source === 'pool' || (source && source.uid !== surface)) card.advanceFrom = source
+      }
+    }
     changes.push(card)
     if (moved && site) changes.push({ side: 'corp', target: 'server', server: site.id })
     if (area === 'score' || area === 'hand' || area === 'discard' || area === 'other')

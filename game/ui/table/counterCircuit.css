@@ -11,7 +11,21 @@
   padding-bottom: clamp(22px, calc(var(--h) * .19 + 4px), 31px);
   pointer-events: none;
 }
-.still .counterCircuit, .still .arcTally { display: none; }
+.still :is(.counterCircuit, .arcTally, .advanceTrail) { display: none; }
+.advanceTrail {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+  fill: none;
+  stroke: #ffa268;
+  stroke-linecap: round;
+  stroke-dasharray: 67 180;
+}
+.advanceTrail path { opacity: 0; }
+.advanceTrail path[stroke-width="2"] { stroke: #fff3c1; }
 .counterCircuit > svg {
   position: absolute;
   inset: -1px;

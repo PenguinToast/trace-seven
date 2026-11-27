@@ -6,7 +6,6 @@ import {
   chain,
   click,
   core,
-  counter,
   defenses,
   eSub,
   grantSub,
@@ -159,7 +158,7 @@ export const iceCards: Record<string, Definition> = {
   tree_line: {
     ...expend(function* (g, p) {
       const q = yield* g.pick('corp', 'Place 3 advancements on ice', defenses(g), false, p, { purpose: 'advance' })
-      if (q) counter(q, 'advancement', 3)
+      if (q) g.placeAdvancement(q, 3, p)
     }),
     advanceable: true,
     strength: (g, p) => adv(p),
@@ -332,11 +331,8 @@ export const iceCards: Record<string, Definition> = {
     advanceable: true,
     strength: (g, p) => adv(p),
     rez: orderAs('fixed', function* (g, p) {
-      counter(
-        p,
-        'advancement',
-        1 + new Set(g.corp.discard.filter((q) => q.faceup).map((q) => q.card.type)).size,
-      )
+      const types = new Set(g.corp.discard.filter((q) => q.faceup).map((q) => q.card.type))
+      g.placeAdvancement(p, 1 + types.size, p)
     }),
     subs: [chain(gain(2), end), end, end],
   },

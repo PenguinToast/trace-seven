@@ -120,7 +120,7 @@ export const upgradeCards: Record<string, Definition> = {
         undefined,
         { purpose: 'advance' },
       )
-      if (q) increase(q, 'advancement')
+      if (q) g.placeAdvancement(q, 1, p)
     }),
   },
   cayambe_grid: {
@@ -135,7 +135,7 @@ export const upgradeCards: Record<string, Definition> = {
           undefined,
           { purpose: 'advance' },
         )
-        if (q) increase(q, 'advancement')
+        if (q) g.placeAdvancement(q, 1, p)
       }),
       approachServer: function* (g, p) {
         const n = 2 * (server(g, p)?.ice.filter((q) => q.counters.advancement > 0).length || 0)

@@ -6,7 +6,6 @@ import {
   attacks,
   fromHere,
   ice,
-  increase,
   moveGrid,
   onStart,
   once,
@@ -34,7 +33,7 @@ const movedCard: Effect = function* (g, p) {
     p,
     { purpose: 'advance' },
   )
-  if (q) increase(q, 'advancement')
+  if (q) g.placeAdvancement(q, 1, p)
 }
 
 const installRez: Effect = function* (g, p) {
@@ -141,7 +140,7 @@ export const upgradeCards: Record<string, Definition> = {
         if (q) {
           used(g, p)
           yield* g.fund(C, 4)
-          increase(q, 'advancement', g.flags.installedHQ ? 2 : 3)
+          g.placeAdvancement(q, g.flags.installedHQ ? 2 : 3, p)
         }
       },
       1,

@@ -72,7 +72,7 @@ export const agendaCards: Record<string, Definition> = {
   sericulture_expansion: dividends(1, function* (g, p) {
     const t = yield* g.pick('corp', 'Place 2 advancement counters', all(g), false, p, { purpose: 'advance' })
     if (t) {
-      t.counters.advancement = (t.counters.advancement || 0) + 2
+      g.placeAdvancement(t, 2, p)
       t.marks.noScore = g.serial
     }
   }),

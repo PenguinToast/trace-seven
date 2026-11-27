@@ -262,6 +262,7 @@ export function TableFlash({ motion }: { motion: ReturnType<typeof useTableMotio
   return (
     <div
       className="flash"
+      data-play-id={flash.id}
       ref={tile}
       key={flash.key}
       aria-hidden="true"

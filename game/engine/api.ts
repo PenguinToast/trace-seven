@@ -297,6 +297,7 @@ export interface Game {
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, purpose?: string, target?: Piece): Flow
+  placeAdvancement(target: Piece, amount: number, source: Piece | 'pool'): void
   damage(n: number, type: DamageType, source: Piece, cost?: boolean): Flow<Piece[]>
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): Flow

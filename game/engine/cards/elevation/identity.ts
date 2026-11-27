@@ -173,7 +173,7 @@ export const identityCards: Record<string, Definition> = {
     )
     if (t) {
       yield* g.fund(C, 1)
-      increase(t, 'advancement')
+      g.placeAdvancement(t, 1, p)
     }
   })),
   nebula_talent_management_making_stars: {

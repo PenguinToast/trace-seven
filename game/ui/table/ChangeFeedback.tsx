@@ -89,7 +89,7 @@ export function SeatChanges({ side, changes, open }: { side: Side; changes: Feed
           aria-description={description} onClick={open}>
           {show ? visible.map((row, i) => (
             <span className="changeLine" key={batch.step + '-' + i} data-fresh={fresh || undefined}>
-              <span className="changeCause">{text(row.label)}</span>
+              <span className="changeCause" data-advance-source={row.advanceSource}>{text(row.label)}</span>
               <Deltas row={row} compact />
               {i === visible.length - 1 && <span className="changeMore">{extra ? '+' + extra : '›'}</span>}
             </span>

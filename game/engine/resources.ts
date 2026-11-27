@@ -1,4 +1,4 @@
-import type { ResourceChange, Side } from '../types.ts'
+import type { Advancement, ResourceChange, Side } from '../types.ts'
 import type { Flow, Piece } from './api.ts'
 import { title } from './pieces.ts'
 
@@ -18,6 +18,7 @@ function label(name: Name, viewer: Seat) {
 // changes since the last input are retained, independently of the log.
 export class Resources {
   private entries: Entry[] = []
+  private placements: (Advancement & { audience?: Seat })[] = []
   private current?: Name
   private audience: (p: Piece) => Seat | undefined
 
@@ -27,6 +28,30 @@ export class Resources {
 
   reset() {
     this.entries.length = 0
+    this.placements.length = 0
+  }
+
+  // Snapshot the source at placement. Moving it later can change its
+  // handle and visibility. Only installed cards have public facedown slots.
+  placement(uid: string, amount: number, source: Piece | 'pool') {
+    if (source === 'pool') {
+      this.placements.push({ uid, amount, source })
+      return
+    }
+    const audience = this.audience(source)
+    if (source.zone === 'installed' || (!audience && source.zone !== 'deck' && source.zone !== 'hand'))
+      this.placements.push({ uid, amount, audience, source: { uid: source.uid, id: source.id } })
+    else this.placements.push({ uid, amount })
+  }
+
+  advancements(viewer: Seat): Advancement[] | undefined {
+    if (!this.placements.length) return
+    return this.placements.map(({ uid, amount, source, audience }) => {
+      if (!source) return { uid, amount }
+      if (source === 'pool') return { uid, amount, source }
+      const visible = viewer === 'omni' || !audience || viewer === audience
+      return { uid, amount, source: visible ? { ...source } : { uid: source.uid } }
+    })
   }
 
   card(p: Piece, fallback = 'Card ability'): Name {

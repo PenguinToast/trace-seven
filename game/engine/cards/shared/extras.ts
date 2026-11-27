@@ -31,7 +31,7 @@ export const advance = (n: number, restrict = false): Effect =>
       : all(g)
     const q = yield* g.pick('corp', 'Place ' + n + ' advancement counters', pool, false, p, { purpose: 'advance' })
     if (q) {
-      q.counters.advancement = (q.counters.advancement || 0) + n
+      g.placeAdvancement(q, n, p)
       g.log(
         'Corp places ' + n + ' advancement on ' + (q.rezzed || q.faceup ? q.card.title : 'a facedown card'),
       )

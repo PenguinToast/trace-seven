@@ -118,9 +118,9 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         if (p.card.type === 'agenda' || def(p).advanceable)
           add(
             priced(action('advance', 'Advance ' + title(p), p, function* () {
-              yield* g.fund(side, 1, 'advance', p)
+              const payer = yield* g.payments.advance(g, p)
               p.marks.lastAdvance = g.serial
-              p.counters.advancement = (p.counters.advancement || 0) + 1
+              g.placeAdvancement(p, 1, payer)
               g.log('Corp advances ' + (p.rezzed ? title(p) : g.hiddenName(p)))
               yield* g.emit('advance', p)
             }), 1),

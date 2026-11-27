@@ -162,7 +162,7 @@ export const assetCards: Record<string, Definition> = {
       if (mode.value === 'gain') g.gain(C, 1)
       if (mode.value === 'advance') {
         const q = yield* g.pick(C, 'Place an advancement on ice', ice(g), false, p, { purpose: 'advance' })
-        if (q) plus(q, 'advancement')
+        if (q) g.placeAdvancement(q, 1, p)
       }
       if (mode.value === 'return') g.move(p, 'hand')
     }

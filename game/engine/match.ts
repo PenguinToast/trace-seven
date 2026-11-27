@@ -213,6 +213,11 @@ export class Match implements Game {
     this.resources.record(p.owner, 'storedCredits', p.counters.credit - previous, this.resources.card(p), p)
     return p.counters.credit
   }
+  placeAdvancement(target: Piece, amount: number, source: Piece | 'pool') {
+    target.counters.advancement = (target.counters.advancement || 0) + amount
+    if (amount > 0 && target.zone === 'installed')
+      this.resources.placement(target.uid, amount, source)
+  }
   gain(side: Side, n: number, source?: Piece) {
     gain(this, side, n, this.effectSide, source)
   }
@@ -1484,9 +1489,11 @@ export class Match implements Game {
     const { face, pile, player } = boardView(this, viewer)
     const { log, logCount, events, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
+    const advancements = this.resources.advancements(viewer)
     return {
       side,
       ...(resources ? { resources } : {}),
+      ...(advancements ? { advancements } : {}),
       ...(flatline ? { flatline } : {}),
       ...(this.mission ? { mission: this.mission.view(this) } : {}),
       ...(this.agendaWin ? { agendaWin: { ...this.agendaWin } } : {}),
