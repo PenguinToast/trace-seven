@@ -120,7 +120,7 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: r
       g.flags.noSpend = prior
       if (r) r.boosts.addedSub = added || 0
     }
-    yield* g.resolveEndRun(row)
+    yield* g.resolveEndRun()
   } finally {
     // Also preserve the consequence if lethal damage halted the program.
     if (row) row.status = 'fired'

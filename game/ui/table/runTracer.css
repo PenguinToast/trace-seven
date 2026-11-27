@@ -75,7 +75,8 @@
   stroke-linecap: round;
 }
 .corp .runMarker svg { transform: rotate(180deg); }
-:where([data-run-ice=current]) .cardWrap { z-index: 2; }
+:where([data-run-ice=current]) .cardWrap,
+.cardWrap:where(.iceStack :has(.iceHalo)) { z-index: 2; }
 /* A forced encounter can be with ice behind the marker. */
 .cardWrap:where(:has(.encounter)) { z-index: 3; }
 .icebank [data-run-ice=current] .face:not(.lit, [data-guide], :has(.iceReverse)) {
@@ -89,7 +90,7 @@
 }
 :is(.still, .replay) .runTracer { --run-time: 0ms; }
 
-.runUplink {
+.runUplink, .runOutcome {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -97,9 +98,21 @@
   z-index: 6;
   pointer-events: none;
   fill: none;
-  stroke: #73f5d7;
+  color: #73f5d7;
+  stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.runUplink path { opacity: 0; transform-box: fill-box; transform-origin: center; }
-.still .runUplink { display: none; }
+:is(.runUplink, .runOutcome) path { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.still :is(.runUplink, .runOutcome, .outcomeCaption) { display: none; }
+.divider:has(.outcomeCaption) { position: relative; }
+.divider:has(.outcomeCaption) small:first-child { visibility: hidden; }
+.divider small.outcomeCaption {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  width: max-content;
+  max-width: 100%;
+  pointer-events: none;
+  background: #10232f;
+}

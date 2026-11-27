@@ -1,9 +1,54 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { add, exercise, fixture, install, live, pass, pick, scored, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, install, live, pass, pick, run, scored, use } from '../rulings/corpRulingsHelpers.ts'
 import type { View } from '../../types.ts'
 
 const starts = (v: View) => v.events?.flatMap(e => e.kind === 'run' && e.start ? [e.start] : []) ?? []
+const outcomes = (v: View) => v.events?.flatMap(e =>
+  (e.kind === 'run' || e.kind === 'successfulRun') && e.outcome ? [e.outcome] : []) ?? []
+
+test('Lucky Charm either lets Palisade end the run or gives the Runner a chance to jack out past it', () => {
+  for (const prevent of [true, false]) {
+    const g = fixture()
+    g.active = 'runner'
+    install(g, 'whitespace', 'rd')
+    const ice = live(g, 'palisade', 'rd')
+    const charm = install(g, 'lucky_charm')
+    g.flags['success:hq'] = 1
+    exercise(g.makeRun('rd'), d => {
+      if (d.focus === charm) {
+        assert.deepEqual(outcomes(g.project('runner')), [])
+        return pick(d, prevent ? 'Yes' : 'No')
+      }
+      return d.options.some(o => o.kind === 'jack-out') ? pick(d, 'Jack out') : pass(d)
+    })
+    for (const seat of ['corp', 'runner'] as const) {
+      assert.deepEqual(outcomes(g.project(seat)), [prevent
+        ? { kind: 'jack', server: 'rd', iceAhead: 1 }
+        : { kind: 'ice', server: 'rd', iceAhead: 2, sourceId: ice.id, sourceUid: ice.uid }])
+    }
+  }
+})
+
+test('An upgrade stopping the run is distinct from the ice the Runner passed', () => {
+  const g = fixture()
+  g.active = 'runner'
+  install(g, 'palisade', 'hq')
+  const upgrade = live(g, 'manegarm_skunkworks', 'hq')
+  exercise(g.makeRun('hq'), pass)
+  assert.deepEqual(outcomes(g.project('runner')), [
+    { kind: 'stop', server: 'hq', iceAhead: 0, sourceId: upgrade.id, sourceUid: upgrade.uid },
+  ])
+})
+
+test('A hidden source cannot be identified by a run outcome, even as ice', () => {
+  const g = fixture()
+  const hidden = install(g, 'palisade', 'rd')
+  run(g)
+  exercise(g.controlled('corp', function* () { g.endRun() }, hidden))
+  assert.deepEqual(outcomes(g.project('runner')), [{ kind: 'stop', server: 'rd', iceAhead: 1 }])
+  assert.ok(!g.project('runner').log.some(line => line.includes(hidden.card.title)))
+})
 
 test('Conduit only starts a run after accepting the Cold Site Server cost', () => {
   const g = fixture()
@@ -59,6 +104,7 @@ test('Passing ice, encountering it again and redirecting during that encounter p
     if (d.phase === 'access') {
       assert.equal(r.server, 'archives')
       assert.deepEqual(r.traversal, { iceAhead: 0, reached: true })
+      assert.deepEqual(outcomes(g.project('runner')), [{ kind: 'success', server: 'archives', iceAhead: 0 }])
       reached = true
     } else assert.equal(r.traversal.reached, false)
     if (d.window === 'encounter-ice' && d.side === 'runner') {
@@ -79,7 +125,7 @@ test('Passing ice, encountering it again and redirecting during that encounter p
 
 test('A standalone breach or forced encounter outside a run has no traversal', () => {
   const g = fixture()
-  const ice = live(g, 'tithe', 'rd')
+  const ice = live(g, 'palisade', 'rd')
   g.manualWindows.runner = true
   for (const flow of [g.breach('rd'), g.encounterIce(ice)]) {
     let decisions = 0
@@ -91,5 +137,6 @@ test('A standalone breach or forced encounter outside a run has no traversal', (
     })
     assert.ok(decisions)
     assert.deepEqual(starts(g.project('runner')), [])
+    assert.deepEqual(outcomes(g.project('runner')), [])
   }
 })

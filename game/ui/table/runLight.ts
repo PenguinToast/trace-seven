@@ -1,0 +1,78 @@
+import { duration } from '../animationSpeed.ts'
+import { clearOnInteraction, svgNS, visibleBox } from './motionElements.ts'
+
+export function runnerBox(table: Element) {
+  const runner = table.querySelector('.pilot.runner .ident')
+  return visibleBox(runner?.querySelector('.avatar')) ?? visibleBox(runner)
+}
+
+// Offering Rez can spread stacked ice and move the whole server. Aim
+// at the final slot while the frame glides into place.
+export function serverFrame(site: HTMLElement) {
+  const row = site.offsetParent!
+  const bounds = row.getBoundingClientRect()
+  const left = bounds.left + row.clientLeft + site.offsetLeft - row.scrollLeft
+  const top = bounds.top + row.clientTop + site.offsetTop - row.scrollTop
+  return new DOMRect(left + site.clientLeft, top + site.clientTop, site.clientWidth, site.clientHeight)
+}
+
+export function runLight(name: 'runUplink' | 'runOutcome') {
+  const moves: Animation[] = []
+  const svg = document.createElementNS(svgNS, 'svg')
+  svg.classList.add(name)
+  svg.setAttribute('aria-hidden', 'true')
+  document.body.append(svg)
+
+  function path(d: string, width: number, bright = false) {
+    const el = document.createElementNS(svgNS, 'path')
+    el.setAttribute('d', d)
+    el.setAttribute('pathLength', '100')
+    el.setAttribute('stroke-width', String(width))
+    if (bright) el.setAttribute('stroke', '#edfffc')
+    svg.append(el)
+    return el
+  }
+  function ring(cx: number, cy: number, delay: number, ms: number, radius = 10) {
+    const diamond = path(`M${cx} ${cy - 10}l10 10 -10 10 -10 -10Z`, 1.6)
+    diamond.setAttribute('vector-effect', 'non-scaling-stroke')
+    moves.push(diamond.animate([
+      { scale: radius / 10, opacity: 1 }, { scale: radius / 10 + 2, opacity: 0 },
+    ], { delay: duration(delay), duration: duration(ms), easing: 'ease-out' }))
+  }
+
+  function streak(curve: string, ms: number, delay = 0, returning = false) {
+    // Shared distances along the curve keep the bright tip and its
+    // trailing light together on both short and long paths.
+    const travel = [
+      { offset: 0, head: 0, tail: 0 },
+      { offset: .25, head: 56, tail: 13 },
+      { offset: .45, head: 88, tail: 42 },
+      { offset: .6, head: 100, tail: 64 },
+      { offset: .85, head: 100, tail: 100 },
+    ]
+    for (const [width, length, opacity] of [[9, 1, .19], [3.6, .9, .88], [1.5, .42, 1]]) {
+      const line = path(curve, width, width < 2)
+      moves.push(line.animate(travel.map(({ offset, head, tail }) => {
+        const span = (head - tail) * length
+        return { offset, opacity: span ? opacity : 0, strokeDasharray: span + ' 102', strokeDashoffset: span - head }
+      }), { duration: duration(ms), delay: duration(delay) }))
+    }
+    const tip = path(returning ? 'M0 -8L8 0 0 8 -8 0Z' : 'M0 -4L4 0 0 4 -4 0Z', 1, true)
+    tip.style.fill = returning ? 'currentColor' : '#edfffc'
+    tip.style.offsetPath = `path("${curve}")`
+    tip.style.offsetRotate = '0deg'
+    moves.push(tip.animate(travel.map(({ offset, head }) => ({
+      offset, offsetDistance: head + '%', opacity: offset < .85 ? 1 : 0,
+    })), { duration: duration(ms), delay: duration(delay) }))
+  }
+
+  function finish(cleanup?: () => void) {
+    for (const move of moves) move.id = 'boardMotion'
+    return clearOnInteraction(moves.at(-1)!, () => {
+      moves.forEach(move => move.cancel())
+      svg.remove()
+      cleanup?.()
+    })
+  }
+  return { svg, moves, path, ring, streak, finish }
+}
