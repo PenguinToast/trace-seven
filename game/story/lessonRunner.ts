@@ -1,5 +1,5 @@
 import type { Lesson } from './lessons.ts'
-import { stepsFor, access, approach, accept } from './lessonSteps.ts'
+import { stepsFor, access, approach, accept, spotlight } from './lessonSteps.ts'
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
 
@@ -7,47 +7,47 @@ export const runnerIntro: Lesson = {
   seed: 'receipt-1211',
   steps: [
     corp('keep'),
-    runner(
-      'Keep your first hand',
-      'You’re the Runner. Get into HQ, then Archives, to win here. Your hand is called your grip. You can redraw it once (a mulligan). Choose Keep hand. The Corp goes first.',
+    spotlight('hand', runner(
+      'You’re the Runner',
+      'Your job is to hack the Corporation and steal its secret projects, called agendas. These 5 cards are your hand (grip). Choose Keep hand. The Corp goes first.',
       'keep',
-    ),
+    )),
     corp('play', 'hedge_fund'),
     corp('play', 'hedge_fund'),
     corp('play', 'tithe', 'rd'),
     corp('end-turn'),
-    runner(
-      'Spend a click to earn money',
-      'Each ◆ is a click. You have 4 to spend on actions. Use ⓘ to read Sure Gamble or select it to play. Spend 1 click and 5 credits (₡) to get 9 credits.',
+    spotlight('turn', runner(
+      'Your first action',
+      'Each ◆ is a click you can spend on an action. You get 4 each turn. Credits (₡) are money. Select Sure Gamble. You pay 5 credits and get 9 back.',
       'play',
       'sure_gamble',
-    ),
+    )),
     runner(
-      'Find the open server',
-      'Sure Gamble was a one-use event. It went to your heap (discard pile). The sideways cards are defenses called ice. HQ has none. Select HQ to attack it for 1 click. That’s a run.',
+      'Run the open server',
+      'You have 9 credits and 3 clicks left. A run is an attack on a Corp server. HQ holds the Corp’s hand. It’s unguarded. Select HQ to run it for 1 click.',
       'run',
       undefined,
       'hq',
     ),
     runner(
       'Get into HQ',
-      'Jack out means retreat. Choose Approach HQ to get inside and look at cards. That’s a breach. Here you’ll access 1 random card from HQ, the Corp’s hand.',
+      'Jack out means retreat. Choose Approach HQ to get inside. That’s a breach. Here you get to access (look at) 1 random card from the Corp’s hand.',
       approach('hq'),
     ),
-    runner(
-      'Steal your first agenda',
-      'Steal it for 2 agenda points (AP). Only the Corp gets the 7 credits by scoring it. In a full game, the first to 7 AP wins.',
+    spotlight('points', runner(
+      'Steal Offworld Office',
+      'An agenda! Choose Steal agenda for 2 agenda points (AP). Only the Corp can score it for the 7-credit bonus. In a standard game, the first to 7 AP wins.',
       access('offworld_office', 'steal'),
-    ),
+    )),
     runner(
-      'Equip an icebreaker',
-      'Ice guards Archives, the Corp’s discard pile. Install Cleaver for 1 click and 3 credits. It’s an icebreaker, a program that stays on the board in your rig, ready to use.',
+      'Install a tool for the next run',
+      'You have 2 AP. To finish, get into Archives, the Corp’s discard pile. Install the icebreaker Cleaver for 1 click and 3 credits. It stays in your rig, your area of the board.',
       'play',
       'cleaver',
     ),
     runner(
-      'Watch the facedown ice',
-      'Only the Corp can read this ice. Run Archives. As you approach, the Corp can pay to rez the ice (turn it faceup and activate it). If it stays facedown, you pass.',
+      'What guards Archives?',
+      'The sideways card is a defense called ice. It’s facedown and switched off. Only the Corp can read it. Run Archives. The Corp can pay to turn it on or let you pass.',
       'run',
       undefined,
       'archives',
@@ -55,13 +55,13 @@ export const runnerIntro: Lesson = {
     corp('rez', 'palisade'),
     runner(
       'Break “End the run”',
-      'The Corp paid 3 credits to rez Palisade, a barrier. Cleaver breaks barriers and is strong enough (3 against 2). Choose Break all for 1 credit to cancel Palisade’s instruction (subroutine).',
+      'The Corp paid 3 to rez Palisade. It’s now faceup and active. Cleaver breaks barriers like this one. Use Break all to cancel its instruction (subroutine) for 1 credit.',
       'dynamic-ability',
       'cleaver',
     ),
     runner(
-      'Finish the run',
-      'Breaking works for one encounter. Palisade stays rezzed and can stop you next time. You’re out of clicks, but you can still finish this run. Choose Approach Archives to win here.',
+      'Finish your run',
+      'Breaking stops a subroutine for one encounter. Palisade stays active. You’re out of clicks, but you can finish your run. Choose Approach Archives to win this lesson.',
       approach('archives'),
     ),
   ],
@@ -72,8 +72,8 @@ export const runnerTerms: Lesson = {
   steps: [
     corp('keep'),
     runner(
-      'Breach R&D on 3 turns',
-      'R&D is the Corp’s deck. Get in on 3 different turns to win here. Keep this hand. You’ll use Unity to get past ice and Conduit to see more cards.',
+      'Get into the Corp’s deck',
+      'R&D holds the Corp’s deck. Breach it on 3 different turns to win this lesson. Keep this hand. Conduit lets you see deeper into the deck each time.',
       'keep',
     ),
     corp('play', 'hedge_fund'),
@@ -81,73 +81,73 @@ export const runnerTerms: Lesson = {
     corp('play', 'bran_1_0', 'new'),
     corp('end-turn'),
     runner(
-      'Budget for a run',
-      'Play Sure Gamble to go from 5 credits to 9. You’ll spend 7 to install two programs. Keep the other 2 for the ice guarding R&D.',
+      'Pay for two programs',
+      'Play Sure Gamble to reach 9 credits. It’s a one-use card called an event. After you play it, it goes to your heap (discard pile).',
       'play',
       'sure_gamble',
     ),
     runner(
-      'Match the breaker to the ice',
-      'Fracters like Cleaver break barriers. Killers break sentries. Decoders break code gates. The ice is still facedown, so you don’t know its type yet. Try Unity, a decoder. Install it for 3 credits.',
+      'Try a different icebreaker',
+      'Fracters like Cleaver break barriers. Decoders like Unity break code gates. You don’t know what guards R&D yet. Install Unity for 3 credits.',
       'play',
       'unity',
     ),
-    runner(
-      'Check your memory',
-      'Unity uses 1 of your 4 memory units (MU). Programs take up memory while installed. Install Conduit for 4 credits. It takes 1 more MU, leaving 2 free.',
+    spotlight('memory', runner(
+      'How much room is left?',
+      'Unity uses 1 of your 4 memory units (MU). Select the 1/4 chip for details. Install Conduit for 4 credits. These two programs use 2 MU together.',
       'play',
       'conduit',
-    ),
+    )),
     runner(
-      'Start a run from Conduit',
-      'Select Conduit in your rig. Its ◆ ability spends your last click to run R&D. Each virus counter on Conduit will let you access 1 extra card this way.',
+      'Run from Conduit',
+      'Select Conduit in your rig. Its ◆ ability spends your last click to run R&D. Each virus counter on Conduit lets you access 1 extra card on runs you start this way.',
       'ability',
       'conduit',
     ),
     corp('rez', 'whitespace'),
     runner(
       'Read the ice from top to bottom',
-      'The Corp rezzed Whitespace, a code gate. Unbroken subroutines fire in order. You’d lose your last 2 credits, then the run would end. Use Unity’s Break all for 1 credit per line.',
+      'Whitespace is a code gate. If both lines fire, you lose your last 2 credits, then the run ends. Use Break all on Unity for 1 credit per line.',
       'dynamic-ability',
       'unity',
     ),
     runner(
-      'Reach the top card',
-      'Choose Approach R&D. Conduit has no counters yet, so you’ll see just the top card. Even the Corp doesn’t get to see it.',
+      'Look at the top card',
+      'Choose Approach R&D. Conduit has no counters yet, so you get to see 1 card from the top of the deck. Even the Corp doesn’t see it.',
       approach('rd'),
     ),
     runner(
-      'Leave it on top',
-      'Seamless Launch is an operation, a one-use Corp card. Choose Leave card. It stays on top of R&D. You now know what the Corp will draw next.',
+      'You know what’s coming',
+      'Seamless Launch is an operation, a one-use Corp card. Choose Leave card. It stays on top of R&D. Now you know what the Corp will draw next.',
       access('seamless_launch', 'leave'),
     ),
     runner(
-      'Add a virus counter',
-      'The run succeeded. Choose Yes to put a virus counter on Conduit. Next time, select Conduit to access 2 cards. Starting the run from the R&D server itself still gives you just 1.',
+      'Save a counter for next time',
+      'The run succeeded. Choose Yes to add a virus counter. Next turn, run from Conduit to access 2 cards. Selecting the R&D server directly still gives you just 1.',
       accept('conduit'),
     ),
     runner(
-      'Pass the turn',
-      'That’s 1 of 3 breaches. Choose End turn. The Corp draws a card for free. You keep your rig and any credits you save. Next turn you get 4 fresh clicks.',
+      'One breach down, two to go',
+      'Choose End turn. The Corp draws a card for free each turn. You keep your rig and any unspent credits. Next turn you get 4 fresh clicks.',
       'end-turn',
     ),
     corp('play', 'superconducting_hub', 'remote1'),
     corp('credit'),
     corp('credit'),
     corp('end-turn'),
-    runner(
+    spotlight('hand', runner(
       'Draw from your stack',
-      'Your deck is the stack. Use Draw 1 to move its top card to your grip for 1 click. If you end your turn with more than 5 cards, you discard the extras.',
+      'Your deck is called the stack. Choose Draw 1 to add its top card to your grip for 1 click. You discard down to your hand limit of 5 at turn’s end.',
       'draw',
-    ),
-    runner(
+    )),
+    spotlight('turn', runner(
       'Earn a credit',
-      'You have 3 clicks and no credits. Choose +1 credit. You can repeat this basic action for 1 click each time.',
+      'You need 2 credits to break both lines on Whitespace. Choose +1 credit to trade a click for a credit. You can repeat this action.',
       'credit',
-    ),
+    )),
     runner(
-      'Plan your next two runs',
-      'Gain 1 more credit. Then you choose your moves. Use your last click on Conduit and break both lines. Add another counter and try again next turn. Select Hint for advice.',
+      'Take over the next two runs',
+      'Choose +1 credit again. Then you’re in charge. Try Conduit, break both lines and add a counter. Repeat next turn to see 3 cards. Select Hint if you need help.',
       'credit',
     ),
   ],

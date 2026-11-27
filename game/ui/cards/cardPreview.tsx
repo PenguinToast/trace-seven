@@ -79,76 +79,158 @@ function place(preview: HTMLElement, source: HTMLElement) {
   )
 }
 
-// Delegate across the application so moving along a row of cards never
-// rerenders the board. Only the card the mouse settles on loads large art.
+// A modal keeps a held card above a pile dialog and consumes the tap
+// that closes it. Leave it up on release so the finger is out of the way.
+function pin(preview: HTMLElement, x: number, close: () => void) {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'touchPreview'
+  dialog.setAttribute('aria-label', 'Card preview')
+  if (x < innerWidth / 2) dialog.dataset.right = ''
+  const button = document.createElement('button')
+  button.className = 'bare'
+  button.textContent = 'Tap to close'
+  const layout = document.createElement('div')
+  layout.append(preview, button)
+  dialog.append(layout)
+  dialog.onclick = close
+  dialog.oncancel = close
+  document.body.append(dialog)
+  dialog.showModal()
+  return dialog
+}
+
+// Delegate across the application. Only a held or hovered card loads
+// large art, and pointer motion never rerenders the board.
 export function CardPreview() {
   useEffect(() => {
     let source: HTMLElement | undefined
+    let preview: HTMLElement | undefined
+    let dialog: HTMLDialogElement | undefined
     let timer: number | undefined
-    const preview = document.createElement('div')
-    preview.className = 'hoverPreview'
-    preview.setAttribute('popover', 'manual')
-    preview.setAttribute('aria-hidden', 'true')
+    let press: PointerEvent | undefined
+    let consumed = false
     const clear = () => {
       clearTimeout(timer)
       changes.disconnect()
-      preview.remove()
-      preview.replaceChildren()
+      dialog?.close()
+      dialog?.remove()
+      preview?.remove()
+      preview = undefined
+      dialog = undefined
       source = undefined
+      press = undefined
     }
     const changes = new MutationObserver((records) => {
       const el = source
-      if (!el?.isConnected || el.dataset.preview !== preview.dataset.thumb) return clear()
+      if (!preview || !el?.isConnected || el.dataset.preview !== preview.dataset.thumb) return clear()
       if (records.some(record => el.contains(record.target))) {
         updateSummary(preview, el)
         if (!preview.childElementCount) return clear()
-        place(preview, el)
+        if (!dialog) place(preview, el)
       }
     })
-    const enter = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse' || e.buttons) return
-      const el = e.target instanceof Element && e.target.closest<HTMLElement>('[data-preview]')
-      if (!el || el === source) return
-      clear()
+    function schedule(el: HTMLElement, touch?: PointerEvent) {
       source = el
+      press = touch
+      const thumb = el.dataset.preview
       timer = window.setTimeout(() => {
-        const thumb = el.dataset.preview
-        if (thumb === undefined || !el.isConnected || !el.matches(':hover')) return clear()
-        preview.dataset.thumb = thumb
+        if (!el.isConnected || thumb !== el.dataset.preview || (!touch && !el.matches(':hover'))) return clear()
+        preview = document.createElement('div')
+        preview.className = 'hoverPreview'
+        if (thumb !== undefined) preview.dataset.thumb = thumb
         if (thumb) {
           const img = new Image()
           img.alt = ''
+          img.draggable = false
           img.className = 'hoverArt'
           img.src = fullArt(thumb)
           preview.append(img)
+        } else if (touch) {
+          const label = document.createElement('h3')
+          label.textContent = 'Facedown'
+          preview.append(label)
         }
         updateSummary(preview, el)
         if (!preview.childElementCount) return clear()
-        // The top layer escapes scrolling and animated dialog bounds.
-        const parent = el.closest('dialog') ?? document.body
-        parent.append(preview)
-        preview.showPopover?.()
-        place(preview, el)
+        if (touch) {
+          consumed = true
+          dialog = pin(preview, touch.clientX, clear)
+        } else {
+          preview.setAttribute('popover', 'manual')
+          preview.setAttribute('aria-hidden', 'true')
+          const parent = el.closest('dialog') ?? document.body
+          parent.append(preview)
+          preview.showPopover?.()
+          place(preview, el)
+        }
         changes.observe(document.body, { childList: true, subtree: true })
         changes.observe(el, { attributeFilter: ['data-preview', 'data-description', 'data-stat', 'data-action-note'], subtree: true })
-      }, 170)
+      }, touch ? 375 : 170)
+    }
+    const cardAt = (e: PointerEvent, selector: string) =>
+      e.target instanceof Element && e.target.closest<HTMLElement>(selector)
+    const enter = (e: PointerEvent) => {
+      if (dialog) return
+      if (press) {
+        if (e.pointerId === press.pointerId && Math.hypot(e.clientX - press.clientX, e.clientY - press.clientY) > 10)
+          clear()
+        return
+      }
+      if (e.pointerType !== 'mouse' || e.buttons) return
+      const el = cardAt(e, '[data-preview]:not([data-custom-hover])')
+      if (!el || el === source) return
+      clear()
+      schedule(el)
     }
     const leave = (e: PointerEvent) => {
+      if (press || dialog) return
       if (source && (!(e.relatedTarget instanceof Node) || !source.contains(e.relatedTarget))) clear()
+    }
+    const down = (e: PointerEvent) => {
+      if (e.isPrimary) consumed = false
+      if (dialog) return
+      clear()
+      // A blank back has no hover content. Still consume a hold on it
+      // so releasing it doesn't start a run or select a hidden card.
+      const el = e.isPrimary && e.pointerType === 'touch' && cardAt(e, '[data-preview], .cardWrap')
+      if (el) schedule(el, e)
+    }
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== press?.pointerId) return
+      if (dialog) press = undefined
+      else clear()
+    }
+    // A browser can synthesize the click on the new dialog or the
+    // underlying card. Neither should act on the hold's release.
+    const suppress = (e: Event) => {
+      e.preventDefault()
+      e.stopPropagation()
     }
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
-    // A moving hand or a new result can put a card under a stationary
-    // cursor. Wait for real pointer motion before covering the board.
     document.addEventListener('pointermove', enter, options)
     document.addEventListener('pointerout', leave, options)
-    document.addEventListener('pointerdown', clear, options)
-    document.addEventListener('keydown', clear, options)
+    document.addEventListener('pointerdown', down, options)
+    document.addEventListener('pointerup', up, options)
+    document.addEventListener('pointercancel', up, options)
+    document.addEventListener('click', e => { if (consumed && e.detail) suppress(e) }, options)
+    document.addEventListener('contextmenu', e => { if (press || consumed) suppress(e) }, options)
+    document.addEventListener('dragstart', e => {
+      if (consumed) suppress(e)
+      else if (press) clear()
+    }, options)
+    document.addEventListener('keydown', e => {
+      if (!press) consumed = false
+      if (dialog) e.stopPropagation() // Keep native Escape and the close button.
+      else clear()
+    }, options)
     document.addEventListener('scroll', e => {
-      if (source && preview.isConnected && e.target instanceof Node && e.target.contains(source)) place(preview, source)
+      if (!source || dialog || !(e.target instanceof Node) || !e.target.contains(source)) return
+      if (press) clear()
+      else if (preview) place(preview, source)
     }, options)
     window.addEventListener('blur', clear, { signal: events.signal })
-    window.addEventListener('resize', clear, options)
+    window.addEventListener('resize', () => { if (!dialog) clear() }, options)
     return () => {
       clear()
       events.abort()

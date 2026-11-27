@@ -2,11 +2,11 @@
 
 An unofficial, local-first two-player and single-player game. Choose **Learn to play** for guided practice or **Begin campaign** to play Second Shift. A card with a price on it can be played in one click. Use ⓘ to read it first.
 
-New to Netrunner? Choose **Learn to play → Your first run**. A short board tour shows you how to read both scores, count your credits and clicks, and find your hand. Select a server to see what it holds. Try **Show rez** to compare what each player sees before and after the Corp activates its ice. The example uses Whitespace without revealing any hidden cards on your table. You can skip the tour or reopen it before keeping your hand. Try **Protect an agenda** for the Corp’s view of the board. Replay the example anytime under **? → What do facedown and rez mean?**
+New to Netrunner? Choose **Learn to play → Your first run**. Start with a hand of five cards. Earn credits, steal an agenda, then install a tool to get past the Corp’s ice. Try **Protect an agenda** to defend and score as the Corp. The optional **What do facedown and rez mean?** example in the field guide shows what each player sees before and after the Corp activates Whitespace. It reveals no hidden cards on your table.
 
 **Settings → Animation speed** controls board animations, damage and resource readouts, and the pause between solo opponent moves. Choose **Relaxed** for more reading time, **Steady** for the default or **Quick** for the original pace. The preference is saved in this browser and shared across its tabs. A solo move already scheduled keeps its original delay. You can act as soon as it’s your decision. In multiplayer each player controls their own visuals. Replay playback and campaign voices have separate controls.
 
-During a lesson, follow the gold outline from a card to its server or ability. You can select the highlighted control with a click, a tap or Enter. **Settings → Reduce motion** keeps the outline steady and shows the campaign illustrations as stills. Character animation uses WebGL 2. Environmental effects and all game controls work without it.
+Blue outlines mark information to watch as it changes. During a lesson, follow the gold outline from a card to its server or ability. You can select the highlighted control with a click, a tap or Enter. **Settings → Reduce motion** keeps the outline steady and shows the campaign illustrations as stills. Character animation uses WebGL 2. Environmental effects and all game controls work without it.
 
 Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offline. Set the volume in **Settings → Campaign voices** or turn it all the way down for text only. **Auto** leaves time to read documents and stops before a choice or match. **Recap & journal** includes the scene so far, the people you’ve met, and the outcome of each completed match. [Listen to the opening scene](design/second-shift-quiet-opening.mp3).
 
@@ -45,7 +45,7 @@ Follow the [repository workflow](../AGENTS.md) and commit tested changes locally
 
 ## Play
 
-- **Learn to play** has five scripted lessons using the real table. Select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The first exercises have short objectives. Each side’s last lesson uses the smaller starter decks and a 6-point target. Standard games go to 7. The board tour is local to the browser tab and makes no game decisions.
+- **Learn to play** has six scripted lessons using the real table. Select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The first exercises have short objectives. Each side’s last lesson uses the smaller starter decks and a 6-point target. Standard games go to 7.
 - In **Second Shift**, you choose every move from the opening hand onward. New attempts keep the mission setup and shuffle the remaining cards. Chapters 1 and 4 offer a separate practice lesson if you haven’t won on that side. Use Back or **Return to briefing** to pick up where you left off. Open **Deck, strategy & difficulty** before a match or **Hint** at the table. For objective matches, **Match → Show campaign tips** is off by default and independent of lesson tips. Existing guided matches keep their scripts.
 - **Story objectives** add ways to win and sometimes ways to lose. Click the gold panel to review them and look for diamonds on the relevant servers. Chapters 8 and 9 are full games as Runner and Corp respectively on every route. They have ordinary opening hands and no story cutoff. Normal Netrunner wins always advance the story. The [chapter guide](story/RULES.md) contains spoilers and simulated match results.
 
@@ -60,7 +60,13 @@ Follow the [repository workflow](../AGENTS.md) and commit tested changes locally
 
 ### Controls and timing
 
-On a phone, tap **Corp ▾** or **Runner ▾** to show both identities and their piles. Tap a hand count or score to inspect those cards directly. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** move the board without making a play. On narrow screens the deck workshop keeps your place when you switch between **My deck** and **Catalog**. Split displays use separate panes when the browser reports a hinge.
+On a small screen, **Menu** in the match controls replaces the top bar and **Match** button. It includes navigation, connection status, settings, the field guide and match controls. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** move the board without making a play. Replays and results keep the top bar. On narrow screens the deck workshop keeps your place when you switch between **My deck** and **Catalog**. Split displays use separate panes when the browser reports a hinge.
+
+Both identities, agenda points, credits, clicks, tags, memory and bad publicity are visible during play. Tap an identity for its actions or the arrow beside it to expand player details and piles. Tap a hand count or score to inspect those cards directly. When the identity is named after its faction, the panel uses the distinguishing name, such as **Precision Design**. In the campaign, the character’s name appears separately.
+
+Hover over, focus or tap a status badge for its meaning and current value. The **crosshair** counts Runner tags, the **chip** shows memory used out of total memory units (MU), and the **warning triangle** counts Corp bad publicity. The first guided lessons hide unused badges. **Build your toolkit** introduces memory when you install programs. **Cover your tracks** puts bad publicity and tags to use during a run. The badges are always available in regular play and the field guide explains all three.
+
+On touchscreens, press and hold a card or a linked title to read the full card and its visible counters. Lift your finger to read, then tap anywhere to close without making a play. You can also use this gesture in a pile, the score area or the match log. A quick tap still uses the normal card action.
 
 Select **R&D** on the Corp board or the deck count in your player details to see what’s left in R&D or the Runner’s stack. Hover over a title to preview it, or tap to read its rules. While choosing a server, Shift-click R&D or use the deck count to inspect without making a play. **Inspect ice & root** shows the cards installed at R&D separately.
 

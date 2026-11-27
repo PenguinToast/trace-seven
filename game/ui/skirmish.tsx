@@ -5,7 +5,7 @@ import { sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { filterDecks, Level, Selector, SparringSeat, type Library } from './deckPicker.tsx'
 import type { StartSolo } from './navigation.ts'
-import { Icon } from './shared.tsx'
+import { Icon, identityName } from './shared.tsx'
 
 const firstSparringDeck = (side: Side) => Object.keys(sparring).find((k) => sparring[k].side === side)!
 
@@ -80,7 +80,7 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
               />
               <div>
                 <small>{formats[d.format]}</small>
-                <h3>{cards[d.identity].title.split(':')[0]}</h3>
+                <h3>{identityName(cards[d.identity].title)}</h3>
               </div>
               <Selector
                 lists={i ? bots : filterDecks(all, side)}

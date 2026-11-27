@@ -95,6 +95,12 @@ nav {
 .resume {
   display: flex;
   color: var(--mint);
+  gap: 0.35em;
+}
+.resume svg {
+  width: 1em;
+  height: 1em;
+  fill: currentColor;
 }
 .home footer {
   display: grid;

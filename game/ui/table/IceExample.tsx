@@ -2,6 +2,7 @@ import { cards } from '../../catalog.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { Mark } from '../shared.tsx'
+import './iceExample.css'
 
 // A fixed public example, independent of the cards in the live game.
 export function IceExample({ rezzed }: { rezzed: boolean }) {

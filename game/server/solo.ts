@@ -3,7 +3,7 @@ import { campaignId, difficulty, rival, sides } from '../protocol.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
-import { chapterLessons } from '../story/lessons.ts'
+import { chapterLessons, lessons } from '../story/lessons.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
@@ -44,7 +44,7 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
 
   if (chapter !== undefined) {
     check(typeof chapter === 'number' && Number.isInteger(chapter) && chapter >= 1 && chapter <= chapterCount)
-    options.storyFlags = priorChoices(chapter, isRecord(p.flags) ? p.flags : undefined)
+    options.storyFlags = priorChoices(chapter, p.runId !== 'lessons' && isRecord(p.flags) ? p.flags : undefined)
     const c = getChapter(chapter, options.storyFlags)
     options.chapter = chapter
     options.campaign = campaignId
@@ -60,6 +60,7 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
       options.lesson = chapterLessons[chapter]
       check(options.lesson, 'No lesson for this chapter')
       deck = library[c.deck]
+      enemy = lessons[options.lesson].opponent?.(library[c.enemyDeck]) ?? enemy
     }
   } else if (p.runId === 'lessons') {
     options.runId = 'lessons'

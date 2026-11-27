@@ -21,12 +21,11 @@ import type { TableControls, TableProps } from './useTableControls.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
 
 type Props = {
-  restartTour?: () => void
   match: TableProps
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
 }
 
-export function DecisionPanel({ match, controls, restartTour }: Props) {
+export function DecisionPanel({ match, controls }: Props) {
   const { recorded, snap, waiting, command, retry, review } = match
   const { brief: b } = snap
   const { covered, busy, onMove, back } = controls
@@ -261,6 +260,8 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
         <div aria-live="polite">
           {showStage && (!chosen || (instruction && !guide?.back)) && (!repeatTitle || instruction) && (
             <h3>
+              {instruction?.topic && ['tags', 'badPub', 'memory'].includes(instruction.topic) &&
+                <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
                 ? capitalize(v.winner) + ' wins · ' + (v.reason || 'Finished')
                 : instruction
@@ -369,7 +370,6 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
                 ↶ Undo
               </button>
             )}
-            {restartTour && <button onClick={() => { cancel(); restartTour() }}>Board tour</button>}
             <TableTalk snap={snap} offline={waiting} />
             {scripted && (
               <button disabled={!!waiting || busy} onClick={() => open('free')}>
@@ -404,7 +404,13 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
             )}
           </>
         )}
-        <button aria-haspopup="dialog" onClick={() => open('match')}>
+        {match.navigation && (
+          <button className="playMenu" aria-haspopup="dialog" title={match.navigation.warning}
+            aria-description={match.navigation.warning} onClick={() => open('menu')}>
+            Menu
+          </button>
+        )}
+        <button className="matchOptions" aria-haspopup="dialog" onClick={() => open('match')}>
           Match
         </button>
       </div>

@@ -1,4 +1,4 @@
-.boardJumps, .pilot .seatToggle, .pilot .seatPenalty, .pilot .seatHand { display: none; }
+.boardJumps, .pilot .seatToggle, .pilot .seatHand { display: none; }
 
 /* Keep the mat and the current decision in separate scroll areas. This
    also keeps dialogs, the hand and lesson targets clear of the action bar. */
@@ -29,8 +29,6 @@
   }
   .players .clock { display: none; }
   .table .players .pilot { padding: 6px 10px; }
-  .players .pilot .ident { max-width: 100%; }
-  .pilot .ident > div { min-width: 0; overflow-wrap: anywhere; }
   .players .pilot .zones, .players .pilot > .row { flex-wrap: wrap; gap: 0; }
   .players .objectiveTrack {
     grid-column: 1 / -1;
@@ -127,63 +125,88 @@
   }
 }
 
-/* Tap a seat to expand identities and piles. Playable identities and
-   piles, scores, credits, clicks and penalties stay in sight. */
+/* Share the rows between seats so a long identity or a counter
+   doesn't misalign the two scores, credit pools or receipts. */
 @media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
        (max-height: 650px), (vertical-viewport-segments: 2) {
   .tablePage .table { --h: clamp(81px, min(12dvh, 22vw), 100px); }
+  .tablePage .table .players { row-gap: 0; }
   .tablePage .players .pilot {
     display: grid;
-    align-content: start;
+    grid-row: 1 / span 6;
+    grid-template-rows: subgrid;
     align-items: center;
     grid-template-columns: minmax(0, 1fr) auto;
-    padding: 0 8px 4px;
+    padding: 2px 7px;
   }
+  .pilot > :is(.seatHead, .row, .zones) { grid-column: 1 / -1; }
+  .seatHead { grid-row: 1; display: flex; align-items: stretch; margin-right: -4px; }
+  .seatHead .ident { flex: auto; min-width: 0; min-height: 36px; gap: 6px; }
+  .table .players .seatHead .avatar { width: 28px; }
+  .table .players .seatHead small { color: var(--c); font: 12px/1.1 cond; letter-spacing: .04em; }
+  .players .pilot .seatHead h3 { font-size: 16px; line-height: 1.08; margin: 1px 0; }
   .pilot .seatToggle {
     display: flex;
-    justify-content: start;
-    min-width: 0;
+    flex: 0 0 26px;
     min-height: 32px;
-    gap: 4px;
     padding: 0;
-    font: 16px cond;
-    color: var(--c);
-    text-transform: capitalize;
+    color: var(--dim);
+    border-radius: 4px;
   }
-  .seatName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: white; text-transform: none; }
-  .seatYou { color: #c4d6e3; font: 12px cond; text-transform: uppercase; }
-  .pilot .seatHand { display: flex; min-height: 28px; padding: 0 4px; font: 14px cond; gap: 2px; }
-  .seatHand svg { width: 15px; height: 15px; }
-  .players[data-expanded] .seatHand,
-  .pilot:has(.zones :is(.pileReady, [data-guide])) .seatHand { display: none; }
-  @container (max-width: 448px) { .seatName { display: none; } }
-  @container (max-width: 360px) {
-    .seatYou, .pilot:has(.seatPenalty) .seatHand { display: none; }
+  .seatToggle[aria-expanded=true] svg { rotate: 180deg; }
+  .table .players .pilot .track {
+    grid-area: 2 / 1;
+    min-height: 25px;
+    font-size: 14px;
+    flex-direction: row-reverse;
+    justify-content: start;
+    gap: 6px;
   }
-  .table .players .pilot .track { grid-column: 2; grid-row: 1; min-height: 32px; font-size: 15px; }
-  .pilot .track :is(span, b) { display: none; }
+  .pilot .track span { gap: 2px; }
+  .pilot .track i { height: 6px; }
+  .pilot .track b { display: none; }
   .pilot .scoreReady { text-decoration: underline; background: #54dbc724; }
-  .pilot > :is(.ident, .zones, .row, small) { grid-column: 1 / -1; }
-  .pilot .row { grid-row: 2; }
-  .table .players .pilot .money { font: 19px cond; line-height: 21px; }
+  .pilot .seatStats { grid-area: 2 / 2; margin-left: 6px; }
+  .pilot .seatStat.bare { min-height: 26px; padding: 0 4px; font-size: 15px; }
+  .pilot .row { grid-row: 3; min-height: 25px; }
+  .table .players .pilot .money { font: 19px/21px cond; }
   .players .pilot .money svg { width: 16px; }
-  .pilot .seatPenalty { display: inline; color: #ffd597; font: 14px cond; }
+  .pilot .seatHand { display: flex; min-height: 25px; padding: 0 2px; font: 15px cond; gap: 2px; }
+  .seatHand svg { width: 15px; height: 15px; }
   .pilot .clicks { font-size: 12px; letter-spacing: 1px; overflow-wrap: anywhere; }
-  .players .pilot .ident { padding-block: 4px; }
-  .players .pilot .ident[data-ready] { color: var(--c); }
-  .players:not([data-expanded]) .ident:not([data-ready], [data-guide]),
-  .players:not([data-expanded]) .zones:not(:has(.pileReady, [data-guide])),
-  .players:not([data-expanded]) .pilot > small { display: none; }
-  .players:not([data-expanded]) .objectiveTrack { min-height: 32px; }
-  .players:not([data-expanded]) .ident :is(.avatar, small) { display: none; }
-  .players:not([data-expanded]) .pilot h3 { font-size: 15px; margin: 0; }
-  .players:not([data-expanded]) .pilot .ident { min-height: 32px; }
+  .pilot .zones { grid-row: 5; }
   .table .players .zones button { min-height: 35px; }
-  @container (max-width: 270px) {
-    .table .players .pilot { padding-inline: 3px; }
-    .players .pilot .seatToggle { font-size: 13px; gap: 2px; }
-    .table .players .pilot .track { font-size: 12px; }
-    .pilot .seatHand { display: none; }
+  .seatOther { grid-row: 6; grid-column: 1 / -1; }
+  .players[data-expanded] .seatHand,
+  .pilot:has(.zones :is(.pileReady, [data-guide])) .seatHand,
+  .players:not([data-expanded]) .zones:not(:has(.pileReady, [data-guide])),
+  .players:not([data-expanded]) .seatOther { display: none; }
+  .players .objectiveTrack { margin-top: 4px; min-height: 32px; }
+  @container (max-width: 448px) {
+    .table .players .pilot .track {
+      flex-direction: column-reverse;
+      justify-content: center;
+      gap: 2px;
+      width: min(100%, 44px);
+      white-space: normal;
+      line-height: 1;
+    }
+    .pilot .track span { width: 100%; flex: none; }
+    .pilot .track i { height: 4px; }
+  }
+  @container (max-width: 360px) {
+    .table .players .pilot { padding-inline: 5px; }
+    .seatHead .avatar { display: none; }
+    .pilot .seatStats { margin-left: 2px; max-width: calc(50cqw - 45px); flex-wrap: wrap; justify-content: end; }
+    .pilot .seatStat.bare { padding-inline: 2px; }
+  }
+  @container (max-width: 290px) {
+    .pilot .track span { display: none; }
+    .pilot .seatStats { margin-left: 0; }
+    .pilot .seatStat.bare { gap: 1px; font-size: 13px; }
+    .pilot .seatStat svg { width: 14px; }
+    .table .players .pilot .track { font-size: 13px; }
+    .players .pilot .seatHead h3 { font-size: 14px; }
   }
 }
 @media (max-height: 650px) {

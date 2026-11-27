@@ -43,14 +43,25 @@
 }
 .ident.bare {
   padding: 0;
+  max-width: 100%;
   text-align: left;
   justify-content: start;
 }
+.ident[data-ready] h3 {
+  color: var(--c);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ident > div { min-width: 0; overflow-wrap: anywhere; }
 .ident h3 {
   margin: 3px 0;
 }
 .ident small {
+  display: block;
   letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .avatar {
   display: block;

@@ -1,7 +1,6 @@
 import { useLayoutEffect } from 'react'
 import { VictoryPulse } from './effects.tsx'
 import { reframeBoard } from './focus.ts'
-import { BoardTour, useBoardTour } from './BoardTour.tsx'
 import { Arena } from './Arena.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
@@ -23,7 +22,6 @@ export function Table(match: TableProps) {
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel, open } = board
   const side = v.side
-  const { tour, restart } = useBoardTour(match)
   const changes = useChangeFeedback(match.snap, motion.counters, match.logReplay)
   useLayoutEffect(() => { if (motion.flash) fitFlash() }, [motion.flash, v])
   const impact = !review && motion.impact?.visible ? motion.impact : undefined
@@ -34,7 +32,8 @@ export function Table(match: TableProps) {
   }, [b.id])
   return (
     <div
-      data-tour={tour?.stop}
+      data-lesson={controls.lesson.scripted && !review && !v.winner ? b.lesson : undefined}
+      data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}
       data-revision={b.revision}
       data-phase={v.phase}
       data-damage={impact?.hits.at(-1)?.type}
@@ -50,11 +49,9 @@ export function Table(match: TableProps) {
       <VictoryPulse view={v} />
       {!review && <TableFlash motion={motion} />}
       {!covered && <DamageFeedback impact={impact} />}
-      <Players changes={changes} controls={board} match={match} covered={covered || !!tour} hitRevision={impact?.revision} />
-      <Arena controls={board} stage={decision.stage} covered={covered} tour={tour} />
-      {tour
-        ? <BoardTour view={v} tour={tour} />
-        : <DecisionPanel match={match} controls={controls} restartTour={restart} />}
+      <Players changes={changes} controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
+      <Arena controls={board} stage={decision.stage} covered={covered} />
+      <DecisionPanel match={match} controls={controls} />
       <TableDialogs changes={changes} match={match} controls={controls} />
       {review ? (
         <div className="scrub" role="group" aria-label="Match review">

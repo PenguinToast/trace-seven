@@ -4,6 +4,19 @@
   min-width: 0;
   height: 52px;
 }
+.seatHint {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid #b9dfff26;
+  height: 100%;
+  font: 15px/1.1 cond;
+  color: #aac1d4;
+}
+.seatHint > span:last-child { display: none; }
+@media (any-pointer: coarse) {
+  .seatHint > span:first-child { display: none; }
+  .seatHint > span:last-child { display: inline; }
+}
 .table .pilot .changes {
   display: flex;
   flex-direction: column;
@@ -77,12 +90,13 @@
 .seatChanges .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
        (max-height: 650px), (vertical-viewport-segments: 2) {
-  .seatChanges { grid-row: 3; }
+  .seatChanges { grid-row: 4; height: 36px; }
+  .seatHint { font-size: 14px; }
+  .changeLine { line-height: 17px; }
 }
 @media (max-height: 360px) {
   .seatChanges { height: 34px; }
   .changeLine { line-height: 16px; }
-  .table .players:not([data-expanded]) .pilot .ident { min-height: 28px; }
 }
 .fullChange .card-mention { min-height: 0; font: inherit; text-align: left; color: inherit; }
 .fullChange .card-mention:is(:hover, :focus-visible) { color: var(--c); }

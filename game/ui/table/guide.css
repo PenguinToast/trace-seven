@@ -1,6 +1,35 @@
 .table.guided {
   --guide: #ffe194;
 }
+/* The gold target advances the lesson. A quieter blue accent points
+   out the live readout the player is learning to use. */
+.table[data-topic=hand] .hand,
+.table[data-topic=hand] .pilot:last-child .seatHand,
+.table[data-topic=turn] .pilot:last-child :is(.money, .clicks),
+.table[data-topic=points] .pilot:last-child .track,
+.table[data-topic=memory] .seatStat[data-stat=memory],
+.table[data-topic=tags] .seatStat[data-stat=tags],
+.table[data-topic=badPub] .seatStat[data-stat=badPub] {
+  outline: 2px solid #92cdff;
+  outline-offset: -1px;
+}
+.lessonBadge svg { color: #92cdff; margin-right: 5px; vertical-align: -.12em; }
+.table:is([data-lesson=runnerIntro], [data-lesson=corpIntro])[data-phase=mulligan] .objectiveTrack { display: none; }
+/* Leave unused rules out of the first scripted turns. Warnings always
+   show, and normal play and expanded player panels show every badge. */
+.table:is([data-lesson=runnerIntro], [data-lesson=corpIntro]) .players:not([data-expanded]) {
+  .seatStats:not(:has([data-warning])) { display: none; }
+  .pilot:not(:has([data-warning])) .track {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    width: 100%;
+    gap: 6px;
+  }
+  .track span { display: flex; width: auto; flex: 1; }
+}
+.table[data-lesson=runnerTerms] .players:not([data-expanded]) .statBadge:has(:is([data-stat=tags],[data-stat=badPub]):not([data-warning])) {
+  display: none;
+}
 .guided .guideHint {
   display: flex;
   align-items: baseline;
@@ -102,6 +131,7 @@
 /* The guided steps already name the objective. Give the highlighted card
    that row on short portrait phones and restore it for independent play. */
 @media (max-height: 650px) and (orientation: portrait) {
+  .site.addSite[data-guide] { justify-content: flex-start; padding-top: 32px; gap: 4px; }
   .table.guided .players .objectiveTrack { display: none; }
   .guided .desk .task .lessonText { font-size: 15px; line-height: 1.25; }
 }

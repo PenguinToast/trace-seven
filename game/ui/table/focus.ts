@@ -69,9 +69,9 @@ export const focusServer = (button?: HTMLElement | null) => {
 // any pending selection.
 export function reframeBoard() {
   const table = document.querySelector<HTMLElement>('.table')
-  if (!table || table.dataset.tour || document.querySelector('dialog[open]') || table.querySelector('.arena[inert]')) return
+  if (!table || document.querySelector('dialog[open]') || table.querySelector('.arena[inert]')) return
   const tray = table.querySelector('.discardHand') ??
-    (table.dataset.phase === 'mulligan' ? table.querySelector('.hand') : null)
+    (table.dataset.phase === 'mulligan' || table.dataset.topic === 'hand' ? table.querySelector('.hand') : null)
   tray?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   const mark = table.querySelector<HTMLElement>('button[data-guide], button[data-hint]')
   if (mark) reveal(mark)

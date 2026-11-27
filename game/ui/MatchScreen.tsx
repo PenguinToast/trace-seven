@@ -3,7 +3,7 @@ import { movePrefix, retiredChapter, rival, type Brief, type Snapshot } from '..
 import { getChapter } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import type { MovePlan } from '../types.ts'
-import { Frame, type SessionFrame } from './Frame.tsx'
+import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
 import { boardCommand } from './client.ts'
 import { matchTitle } from './navigation.ts'
 import { nextPuzzle } from './puzzles.tsx'
@@ -42,13 +42,17 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const following = puzzle && nextPuzzle(puzzle.id, conn.lobby.games)
   const room = conn.lobby.rooms.find((r) => r.id === b.room)
   const opponent = room?.seats[rival(b.side)]
+  const opponentOffline = opponent && !opponent.online
+  const warning = connectionWarning(conn.online, opponentOffline)
+  const backPage = fromBriefing ? 'camp' : puzzle ? 'puzzles' : isStory ? 'camp' : 'home'
+  const toLessons = !fromBriefing && b.runId === 'lessons'
+  const destination = toLessons ? 'Lessons' : { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home' }[backPage]
   const title = (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
 
   function back() {
     if (review.active) return review.closeReview()
-    if (fromBriefing) return nav.go('camp')
-    nav.go(puzzle ? 'puzzles' : isStory ? 'camp' : 'home')
-    if (b.runId === 'lessons') nav.open('learn')
+    nav.go(backPage)
+    if (toLessons) nav.open('learn')
   }
   function continueStory() {
     if (b.winner === b.side) update(finishChapter(save, view.reason))
@@ -62,10 +66,16 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
       back={back}
       shown={shown}
       guideChapter={shown.mission || b.fullGame ? chapter : undefined}
-      opponentOffline={opponent && !opponent.online}
+      opponentOffline={opponentOffline}
     >
       <Table
         snap={playback ? { ...snap, view: shown } : snap}
+        navigation={{
+          warning,
+          render: (close, log) => <PlayNavigation
+            {...{ frame, title, back, destination, warning, close, log }} side={shown.side}
+          />,
+        }}
         chapter={chapter}
         puzzle={puzzle && {
           position: puzzle,

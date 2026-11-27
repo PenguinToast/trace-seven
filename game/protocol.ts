@@ -1,7 +1,7 @@
 import type { View, Side, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Flags } from './story/index.ts'
-import type { LessonKey } from './story/lessons.ts'
+import type { LessonKey, LessonTopic } from './story/lessons.ts'
 // An older peer must reject an unsupported move plan instead of playing
 // the ordinary move. Keep the prefixes identical at both ends of the wire.
 export const movePrefix = { discard: 'discard/', break: 'break/' } as const
@@ -69,7 +69,7 @@ export type Snapshot = {
   // The decision that produced this board. A rewind vote can advance
   // the match revision without changing the board.
   step?: number
-  instruction?: { key: string; title: string; text: string; number: number; total: number }
+  instruction?: { key: string; title: string; text: string; topic?: LessonTopic; number: number; total: number }
   independent?: boolean
   decklist?: Record<string, number>
   brief: Brief

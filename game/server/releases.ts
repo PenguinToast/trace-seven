@@ -6,13 +6,13 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Read and play overlapping server cards',
+  title: 'Learn on the board and read cards on smaller screens',
   changes: [
-    'Hover or Tab through overlapping ice and root cards to bring each one to the front. Each card keeps its own place to click.',
-    'Run, Plays and install prices sit on the edge facing the Runner. Servers keep their size as actions become available or disappear.',
-    'Click the server or its price to install. Use the separate trash button to choose which installed cards to remove.',
-    'See which subroutines fired, broke or were skipped. Revisit the outcome in Recent changes.',
-    'Creating a remote keeps the No ice row steady while the root grows to fit the new card.',
+    'Learn by playing from your first hand. Practice clearing tags in the new Cover your tracks lesson.',
+    'Press and hold a card to enlarge it on a touchscreen. Tap anywhere to close without playing it.',
+    'Both identities stay visible. Hover over or tap a badge to learn about tags, memory or bad publicity.',
+    'On small screens, Menu puts navigation, settings and match controls together, leaving more room for the board.',
+    'Recent changes shows inspection tips until the first play. The Resume icon looks the same across devices.',
   ],
 }
 

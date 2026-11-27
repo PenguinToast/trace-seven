@@ -4,7 +4,7 @@ import { cardMentions } from './cards/cardMentions.tsx'
 import { useState } from 'react'
 import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
-import { Details, Modal } from './shared.tsx'
+import { Details, identityName, Modal } from './shared.tsx'
 
 export type Library = Record<string, Deck>
 
@@ -107,7 +107,7 @@ export function DeckOptions({
               {editor && v.side + ' · '}
               {sparring[k] && faction(v) + ' · '}
               {v.name}
-              {showIdentity && !sparring[k] && ' · ' + cards[v.identity]?.title.split(':')[0]}
+              {showIdentity && !sparring[k] && cards[v.identity] && ' · ' + identityName(cards[v.identity].title)}
               {invalid && ' · Needs edits'}
             </option>
           )
@@ -171,7 +171,7 @@ export function SparringSeat({
       <div className="spar-intro">
         <img src={identity.art} alt={identity.title} data-preview={identity.art} />
         <div>
-          <small>{identity.title.split(':')[0]}</small>
+          <small>{identityName(identity.title)}</small>
           <h2>{deck.name}</h2>
           <p>{opponent ? sparring[id].counter : deck.plan}</p>
           <InspectDeck id={id} deck={deck} />

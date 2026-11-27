@@ -83,6 +83,8 @@ const Entries = memo(function Entries({
                   <button
                     key={j}
                     className="eventCard"
+                    data-preview={art(p)}
+                    data-custom-hover
                     aria-haspopup="dialog"
                     aria-label={'Inspect ' + p.text}
                     onPointerEnter={(e) => {
