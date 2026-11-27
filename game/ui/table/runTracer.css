@@ -9,7 +9,6 @@
   color: #73f5d7;
   pointer-events: none;
 }
-.sites:has(> .site:first-child .runTracer) { padding-left: 12px; }
 /* Don't animate from the top of the server on the first measurement. */
 .runTracer:not([style]) > * { display: none; }
 .runTrack {

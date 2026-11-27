@@ -12,14 +12,6 @@
 .table .zones .pileReady {
   border-radius: 4px;
 }
-.site .discardCue {
-  align-self: center;
-  background: var(--c);
-  color: #061921;
-  border-radius: 3px;
-  padding: 1px 9px;
-  font: 0.95rem cond;
-}
 .table .pile.eligible {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(218px, 100%), 1fr));

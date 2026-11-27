@@ -135,26 +135,6 @@ label.timingOption:has(select) {
 .site.reachable small {
   cursor: pointer;
 }
-.siteVerb {
-  align-self: center;
-  margin: 0 4px 6px;
-  pointer-events: none;
-  padding: 1px 9px;
-  border: 1px solid var(--c);
-  color: var(--c);
-  background: #06161f;
-  font: 600 0.86rem cond;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  border-radius: 4px;
-  transition:
-    background-color 0.15s,
-    color 0.15s;
-}
-.table.corp .siteVerb {
-  margin: 6px 4px 0;
-}
 .site.aimed .siteFrame,
 .site.reachable:focus-within .siteFrame,
 .addSite.aimed,
@@ -162,10 +142,6 @@ label.timingOption:has(select) {
   box-shadow:
     0 0 0 2px var(--c),
     inset 0 0 20px color-mix(in srgb, var(--c) 28%, transparent);
-}
-.site:is(.aimed, .target) .siteVerb {
-  color: #051723;
-  background: var(--c);
 }
 .site.addSite {
   color: var(--c);
@@ -188,11 +164,6 @@ label.timingOption:has(select) {
   }
   .table:not(.guided) .focusCard img {
     height: 50px;
-  }
-  .siteVerb {
-    padding-inline: 3px;
-    letter-spacing: 0;
-    font-size: 0.81rem;
   }
   .hand .cardWrap + .cardWrap {
     margin-left: -12px;

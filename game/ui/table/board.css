@@ -161,6 +161,8 @@
 }
 .sites {
   --site-gap: clamp(10px, 1.4vw, 24px);
+  /* The run marker overhangs the first server. Keep its gutter in both states. */
+  padding-inline: 12px;
   gap: var(--site-gap);
 }
 /* Balance New remote with the free margin opposite it. Let that margin
@@ -455,7 +457,7 @@ button.aimed {
   }
   .sites:has(> :where(section):nth-child(4)) {
     --site-gap: 9px;
-    --slot: clamp(92px, calc((100cqw - 12px) / var(--count) - 26px), var(--h));
+    --slot: clamp(92px, calc((100cqw - 24px) / var(--count) - 26px), var(--h));
   }
   .sites:has(> section:nth-child(4)) .sitename.bare {
     padding: 4px 8px;
@@ -463,7 +465,7 @@ button.aimed {
     gap: 4px;
   }
   .sites:has(.icebank > div) .site {
-    --h: clamp(80px, calc((100cqh - 98px) / var(--depth)), var(--slot));
+    --h: clamp(80px, calc((100cqh - 72px - 2 * var(--tab-reach)) / var(--depth)), var(--slot));
   }
   .sites .site {
     --h: var(--slot);

@@ -1,0 +1,91 @@
+/* A tab straddles the Runner-facing edge. Its clearance depends on the
+   cards on the mat, never on which actions happen to be legal. */
+.table .sites { --tab-reach: 13px; }
+.table.corp .sites:has(.icebank > div, .roots > .cardWrap) { --tab-reach: 22px; }
+.table.runner .sites { padding-bottom: calc(var(--tab-reach) + 4px); }
+.table.corp .sites { padding-top: calc(var(--tab-reach) + 4px); }
+.table.runner .site .icebank { padding-bottom: calc(var(--tab-reach) + 5px); }
+.table.corp .site .icebank { padding-top: calc(var(--tab-reach) + 5px); }
+.siteEdge {
+  position: absolute;
+  inset: auto -1px -1px;
+  z-index: 9;
+  height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+}
+.table.corp .siteEdge { inset: -1px -1px auto; }
+/* The protruding label bubbles clicks and drops to the server. The name
+   is still the primary keyboard target. Only trash has its own button. */
+.siteEdge .siteVerb, .siteEdge .manageInstall {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 24px;
+  border: 1px solid var(--c);
+  border-radius: 5px;
+  padding: 2px 6px;
+  background: #081924;
+  color: var(--c);
+  font: 15px/1.1 cond;
+  letter-spacing: .015em;
+  text-align: center;
+  white-space: pre-line;
+  box-shadow: 0 2px 7px #040c1590;
+  transition: background-color .14s, color .14s;
+}
+.siteEdge .runningTab { color: var(--mint); border-color: var(--mint); pointer-events: none; }
+.site:is(.aimed, .target, .pileReady) .siteVerb,
+.site.reachable:focus-within .siteVerb {
+  color: #051723;
+  background: var(--c);
+}
+/* Keep both choices in reach even when a long stack scrolls. */
+.table.corp .siteEdge.installActions {
+  position: sticky;
+  inset: calc(var(--tab-reach) + 2px) auto auto;
+  flex: none;
+  container-type: inline-size;
+  margin-inline: -1px;
+}
+.siteEdge.installActions > * {
+  height: 44px;
+  padding: 1px 2px;
+  font: 13px/1.04 cond;
+  letter-spacing: 0;
+}
+.installActions .siteVerb:not(:only-child) { flex: 0 0 clamp(30px, 32%, 48px); }
+.table .site .installActions .siteVerb:only-child {
+  width: min(100%, 128px);
+  color: #ffc3c8;
+  border-color: #ec939c;
+  background: #371c2a;
+}
+.siteEdge .manageInstall {
+  flex: 1 1 auto;
+  max-width: 94px;
+  color: #ffdbdc;
+  border-color: #956977;
+}
+.installActions .manageInstall:is(:hover, :focus-visible, .dragOver) {
+  color: #ffc3c8;
+  border-color: #ec939c;
+  background: #371c2a;
+}
+.table .site .installActions:has(.manageInstall:is(:hover, :focus-visible, .dragOver)) .siteVerb {
+  color: var(--c);
+  background: #06161f;
+}
+@container (max-width: 100px) {
+  .site[data-server-install="root"] .manageInstall { padding-inline: 0; font-size: 12px; }
+}
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait) {
+  .siteEdge:not(.installActions) .siteVerb {
+    padding-inline: 4px;
+    letter-spacing: 0;
+    font-size: 13px;
+  }
+}

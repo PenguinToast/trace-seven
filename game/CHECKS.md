@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Server edge tabs
+
+Both seats in Chromium kept the same server frames and card positions within the row when a run started on defended R&D or undefended HQ. Clicks and taps beyond the border worked. The attacked server showed **Running**. In Archives, **Plays** opened the archived Petty Cash and **Choose** recovered the selected card with Corporate Hospitality. Checked keyboard access and tab visibility on returning from the picker.
+
+Selected and canceled an install, added a second piece of ice, and installed into an occupied root. Clicks and desktop drops on the trash control opened the appropriate review. An unaffordable ice install and a mandatory root replacement both required review. At 320 × 568 and 568 × 320 the split control fit a 91 px server without widening it. Also checked 390 × 844, 734 × 390, 768 × 1024 and 1440 × 1000. Touch checks used emulation. A short mat can still scroll to expose a choice or breaker, and a new remote can require horizontal scrolling.
+
+The browser build, TypeScript, 462 voice checks and 1,050 application tests passed. No change to game rules or saved decisions.
+
 ## Ice resolution and responsive board motion
 
 [Cascade tests](tests/engine/cascades.test.ts) cover capped credit loss, duplicate end-the-run instructions, damage prevention, a replaced instruction, flatline, nested ice, prevented run endings and a jack-out between hits. [Brân](tests/engine/serverInstall.test.ts) trashes itself without disclosing the hidden install. The per-row credit readout covers the main pool. Reactions get their own resource feedback. Recent changes can retain up to eight completed resolutions from one input. Recordings without this optional feedback still verify against board state.
