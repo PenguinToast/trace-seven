@@ -1,6 +1,39 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { add, exercise, fixture, install, live, scored } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, install, live, pass, pick, scored, use } from '../rulings/corpRulingsHelpers.ts'
+import type { View } from '../../types.ts'
+
+const starts = (v: View) => v.events?.flatMap(e => e.kind === 'run' && e.start ? [e.start] : []) ?? []
+
+test('Conduit only starts a run after accepting the Cold Site Server cost', () => {
+  const g = fixture()
+  g.active = 'runner'
+  g.runner.clicks = 4
+  const conduit = install(g, 'conduit')
+  live(g, 'cold_site_server', 'rd').counters.power = 1
+  use(g, conduit, pass)
+  assert.deepEqual(starts(g.project('runner')), [])
+  use(g, conduit, d => g.run ? pass(d) : pick(d, 'Yes'))
+  for (const seat of ['corp', 'runner'] as const) {
+    assert.deepEqual(starts(g.project(seat)), [{ server: 'rd', sourceUid: conduit.uid, sourceId: conduit.id }])
+  }
+})
+
+test('A played run event is public, but a source in a hidden zone exposes neither title nor handle', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const event = add(g, 'tread_lightly')
+  exercise(g.operation(event, 0), d => pick(d, 'Archives'))
+  const publicUid = event.uid
+  g.move(event, 'hand')
+  exercise(g.makeRun('archives', event), pass)
+  for (const seat of ['corp', 'runner'] as const) {
+    assert.deepEqual(starts(g.project(seat)), [
+      { server: 'archives', sourceUid: publicUid, sourceId: event.id },
+      { server: 'archives' },
+    ])
+  }
+})
 
 test('Passing ice, encountering it again and redirecting during that encounter preserve the actual run path', () => {
   const g = fixture()
@@ -41,6 +74,7 @@ test('Passing ice, encountering it again and redirecting during that encounter p
   assert.deepEqual(gaps, [1, 1, 0])
   assert.ok(reached)
   assert.equal(g.project('runner').run, undefined)
+  assert.deepEqual(starts(g.project('runner')), [{ server: 'rd' }])
 })
 
 test('A standalone breach or forced encounter outside a run has no traversal', () => {
@@ -56,5 +90,6 @@ test('A standalone breach or forced encounter outside a run has no traversal', (
       return 0
     })
     assert.ok(decisions)
+    assert.deepEqual(starts(g.project('runner')), [])
   }
 })

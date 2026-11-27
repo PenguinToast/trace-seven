@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Starting runs and drawing into an overlapping hand
+
+On both seats, checked a direct run on open HQ, Conduit into two pieces of ice on R&D, and Jailbreak with a separate server choice. Across 30 runs at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1440 × 1000, the trail ended within one CSS pixel of the settled marker. Checked the guided Conduit run after the board scrolled, reduced motion, early jack-out and reopening a run. The engine tests cover declining and accepting an additional run cost, hidden sources, redirection and encounters outside a run.
+
+Reproduced the mandatory draw on turn two of **Protect an agenda**. Checked that Superconducting Hub takes the press in the overlap while Karunā is invisible, then Karunā lands on top with its cost visible. Checked hover, focus, dragging from the overlap, interrupted draws, Spin Doctor and VRcation. Browser checks used Chromium and emulated touch.
+
+The build, TypeScript, campaign voice checks and 1,059 application tests passed.
+
 ## Last change for each player
 
 In a two-player match, checked that each player's last change remained readable after the highlight faded, through a pass and through an opponent's action. Checked that hidden cards stayed private and that rewind and replay cleared stale details. Checked the history dialog and both player panels at 320 × 568, 390 × 844, 568 × 320 and 1400 × 930 in Chromium, including emulated touch and reduced motion.

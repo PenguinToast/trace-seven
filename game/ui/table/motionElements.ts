@@ -40,9 +40,8 @@ export function afterBoardScroll(el: HTMLElement, start: () => (() => void) | un
 
 // On small boards either end can be in a scrolled-away part of the
 // rig, server or decision panel. Never draw a line to a different card.
-export function visibleBox(el: Element | null | undefined) {
-  if (!el) return
-  const box = el.getBoundingClientRect()
+export function visibleBox(el: Element | null | undefined, box = el?.getBoundingClientRect()) {
+  if (!el || !box) return
   const inside = (r: DOMRect) => midX(box) >= r.left && midX(box) < r.right &&
     midY(box) >= r.top && midY(box) < r.bottom
   if (!box.width || !inside(new DOMRect(0, 0, innerWidth, innerHeight))) return

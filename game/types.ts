@@ -152,6 +152,13 @@ export type DamageHit = {
   // get the original grip handles, including for cards that move again.
   lost: readonly { id: string; uid?: string }[]
 }
+// Original target and public source when the run begins. A redirect
+// changes the run view without starting another run.
+export type RunStart = Readonly<{
+  server: string
+  sourceUid?: string
+  sourceId?: string
+}>
 // One resolved activation. Indices refer to the encounter at the time
 // of the break, even if a reaction changes the ice or ends the run.
 export type SubroutineBreak = Readonly<{
@@ -205,7 +212,7 @@ export type PlayEvent =
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'discard'; side: Side; count: number }
   | { kind: 'mulligan' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
-  | { kind: 'run'; side: Side; break?: SubroutineBreak; access?: CardAccess }
+  | { kind: 'run'; side: Side; start?: RunStart; break?: SubroutineBreak; access?: CardAccess }
   | { kind: 'successfulRun'; remote: boolean }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent
 // Ordinals count only this viewer's log entries, starting at one.

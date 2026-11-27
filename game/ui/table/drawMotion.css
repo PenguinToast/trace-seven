@@ -86,7 +86,7 @@
   background: var(--c);
   box-shadow: 0 0 0 2px #142737, 0 0 7px var(--c);
 }
-.table[data-preparing] .hand .cardWrap[data-drawn] { opacity: 0; }
-/* While the hand slides over, an invisible landing slot must not
-   intercept a press on the visible card still above it. */
-.hand :where(.cardWrap:not([data-drawn])) { z-index: 1; }
+/* Stack in hand order. Only the invisible landing slot sits below
+   its neighbors, so a press still hits the card sliding over it. */
+.hand :where(.cardWrap) { z-index: 1; }
+.table[data-preparing] .hand .cardWrap[data-drawn] { opacity: 0; z-index: 0; }
