@@ -6,6 +6,26 @@ export const svgNS = 'http://www.w3.org/2000/svg'
 export const midX = (r: DOMRect) => r.left + r.width / 2
 export const midY = (r: DOMRect) => r.top + r.height / 2
 
+// A new decision can shrink the mat or scroll a guided target into view.
+// Let that scroll finish before measuring a flight and watching for input.
+export function afterBoardScroll(el: HTMLElement, start: () => (() => void) | undefined) {
+  const still = () => document.documentElement.classList.contains('still')
+  if (still()) return
+  el.dataset.preparing = ''
+  let clear: (() => void) | undefined
+  let frame = requestAnimationFrame(() => {
+    frame = requestAnimationFrame(() => {
+      delete el.dataset.preparing
+      if (!still() && el.isConnected) clear = start()
+    })
+  })
+  return () => {
+    cancelAnimationFrame(frame)
+    delete el.dataset.preparing
+    clear?.()
+  }
+}
+
 // On small boards either end can be in a scrolled-away part of the
 // rig, server or decision panel. Never draw a line to a different card.
 export function visibleBox(el: Element | null | undefined) {

@@ -72,6 +72,8 @@ Scored and stolen agendas flip and fly into the recipient’s score tray. On com
 
 Cards, piles, stats and objectives highlight as they change. You can act immediately or use **Reduce motion** to read the same changes without animation. See [the feedback audit](CHECKS.md#following-a-play) for coverage and limits.
 
+Drawing one card flips it straight into your hand. A larger draw briefly spreads out the new cards together. Look for a short mark along each new card’s top edge or select its name in **Recent changes** to read it again. These cues also work with reduced motion. Your opponent sees the count and card backs.
+
 When the Runner takes damage, both players see the amount after prevention, the damage type, the source when disclosed, and cards trashed from the grip. Core damage also shows the reduction to the hand limit. Rapid hits appear together. Play can continue immediately. **Settings → Reduce motion** keeps the summary still, and **Match log** keeps the individual hits after it fades. The Runner can try it in **Puzzles → Scar Tissue** by playing Finality.
 
 The [inspector](ui/table/DeckInspector.tsx) counts copies from your starting list and the current seat view. It follows returns, both score areas and hosted cards. Your opponent sees only the pile size. If your visible cards cannot account for the total, the breakdown is withheld. Only the complete-board replay shows draw order.

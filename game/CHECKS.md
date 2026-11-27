@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Draws
+
+In isolated Chromium and PostgreSQL games, checked both seats during mandatory and basic draws, Spin Doctor and VRcation. Checked rapid input, rejoining, reduced motion and simulated touch, including 320 × 568 and 568 × 320. The new cards stay playable during the flight. Automatic scrolling settles before the flight begins. The drawing player can inspect each new card in Recent changes even if the hand extends offscreen.
+
+[Draw tests](tests/engine/decisionMetadata.test.ts) cover private handles, a mulligan, simultaneous draws and The Class Act. [Feedback tests](tests/ui/boardChanges.test.ts) check both seats when damage, trashing and drawing leave the hand size unchanged. The owner sees only drawn cards still identifiable in hand at the next decision. The opponent and older recordings receive counts only.
+
+Each update plays at most one flight. Damage and agenda awards take priority. Simultaneous draws favor the viewer’s hand. Up to six cards animate together, with all identifiable draws listed under Recent changes. Offscreen piles have no connecting trail.
+
+All 1,029 application tests, 886 isolated Bun AI and rules tests, TypeScript, 462 voice checks and the browser build passed. Rules fingerprint `2-242618f748b3199f`. No database or replay schema change.
+
 ## Accessing a card
 
 In isolated Chromium and PostgreSQL games, checked the HQ lesson, a remote, Archives steals and three Conduit accesses from R&D. Two consecutive Spin Doctors each triggered a scan. The Runner could inspect or act immediately. The Corp saw no private R&D reveal. Rejoining did not replay the scan. Checked reduced motion, rapid decisions and automatic scrolling at desktop, tablet and phone sizes down to 320 × 568 and 568 × 320. Mobile checks used simulated touch.

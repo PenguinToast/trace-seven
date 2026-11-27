@@ -6,6 +6,8 @@ import { boardEvents } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
 import { isAward } from './agendaFeedback.ts'
 import { animateAgenda } from './agendaArc.ts'
+import { animateDraw, markDrawn } from './drawMotion.ts'
+import { drawBatch } from './drawFeedback.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { cue } from '../audio.ts'
 import { capitalize, faceArt } from './presentation.ts'
@@ -41,7 +43,9 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const branch = useRef(timeline)
   const damage = useDamageCue()
   const stopArc = useRef<(() => void) | undefined>(undefined)
+  const stopDraw = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
+  useLayoutEffect(() => () => stopDraw.current?.(), [timeline])
   const finished = useRef(!!b.winner)
   const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
   function rememberPlay(a?: Action) {
@@ -55,6 +59,13 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     const rewound = branch.current !== timeline
     const events = review || rewound || finished.current ? [] : boardEvents(p, v)
     const awards = events.filter(isAward)
+    const hits = events.filter(e => e.kind === 'damage')
+    const draw = !v.winner && !awards.length && !hits.length ? drawBatch(events, v) : undefined
+    if (rewound || events.length || v.winner || v.turn !== p.turn) {
+      stopDraw.current?.()
+      stopDraw.current = undefined
+      markDrawn(draw)
+    }
     if (review || rewound) damage.reset()
     if (rewound) {
       // Restoring an agenda or returning to an encounter is not a new
@@ -65,7 +76,6 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       prev.current = v
       finished.current = !!b.winner
     } else if (p !== v) {
-      const hits = events.filter(e => e.kind === 'damage')
       if (awards.length || hits.length || v.winner || events.some(e => e.kind === 'play')) stopArc.current?.()
       // The latest award flies. All awards stay in Recent changes. Let
       // the rail allocate space for newly scored cards before measuring.
@@ -98,7 +108,12 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             : 'play',
         )
       if (!review && !awards.length && !hits.length && !v.winner && !document.documentElement.classList.contains('still')) {
-        if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
+        if (draw) {
+          // Recent changes names the play. Keep its central flash out of
+          // the hand while the new cards arrive.
+          setFlash(undefined)
+          if (events.some(e => e.kind === 'play')) flight.current = undefined
+        } else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
           setFlash(undefined) // Keep the actual ice and subroutines in view.
         } else {
           const play = events.findLast(e => e.kind === 'play')
@@ -150,6 +165,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
           )
         : undefined
     const movements: Animation[] = []
+    if (draw) stopDraw.current = animateDraw(draw)
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
@@ -162,6 +178,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       const key = el.dataset.uid!,
         now = m.get(key)!,
         old = positions.current.get(key)
+      if (draw?.cards.has(key)) continue
       const piece = el.closest('.cardWrap') ?? el
       if (pending && installed?.uid === key) {
         flight.current = undefined

@@ -169,17 +169,25 @@ export type CardAccess = Readonly<{
   index: number
   total?: number
 }>
+export type DrawEvent = {
+  kind: 'draw'
+  side: Side
+  count: number
+  // New hand handles in draw order, only for the drawing seat. If a
+  // card leaves the hand before the next decision, it may no longer match.
+  uids?: readonly string[]
+}
 export type PlayEvent =
   | { kind: 'play' | 'forfeit' | 'install'; side: Side; id: string }
   // The now-public handle, source server and value on entry. Older
   // recordings identify only the side and card title.
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
-  | { kind: 'draw' | 'discard'; side: Side; count: number }
+  | { kind: 'discard'; side: Side; count: number }
   | { kind: 'mulligan' | 'trash' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
   | { kind: 'run'; side: Side; break?: SubroutineBreak; access?: CardAccess }
   | { kind: 'successfulRun'; remote: boolean }
 // Ordinals count only this viewer's log entries, starting at one.
-export type BoardEvent = Readonly<(PlayEvent | DamageHit) & { at: number }>
+export type BoardEvent = Readonly<(PlayEvent | DamageHit | DrawEvent) & { at: number }>
 export type ResourceChange = {
   side: Side
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'

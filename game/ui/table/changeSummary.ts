@@ -1,11 +1,11 @@
-import type { ResourceChange, Side, SubroutineBreak, View } from '../../types.ts'
+import type { Face, ResourceChange, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import { awardCaption, type Award } from './agendaFeedback.ts'
 import { breakCaption } from './breakFeedback.ts'
 import { boardChanges } from './boardChanges.ts'
 
-export type ChangeRow = { side: Side; label: string; deltas: ResourceChange[]; break?: SubroutineBreak; award?: Award }
+export type ChangeRow = { side: Side; label: string; deltas: ResourceChange[]; break?: SubroutineBreak; award?: Award; drawn?: Face[] }
 export type ChangeStep = {
   step: number
   turn: number
@@ -47,11 +47,11 @@ function resourceRows(previous: View | undefined, current: View) {
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current)
-  for (const { side, label, played, break: hit, award } of targets) {
+  for (const { side, label, played, break: hit, award, drawn } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     if (played && rows.some(r => r.side === side && r.deltas.length && r.label === cards[played].title)) continue
-    rows.push({ side, label, deltas: [], break: hit, award })
+    rows.push({ side, label, deltas: [], break: hit, award, drawn })
   }
   return { rows, targets }
 }
@@ -73,7 +73,8 @@ export function compactDeltas({ deltas }: ChangeRow) {
 }
 
 export function describeChange(row: ChangeRow) {
-  return [row.label, ...row.deltas.map(d => signedResource(d))].join(' · ')
+  const names = row.drawn?.map(f => f.title ?? cards[f.id!].title) ?? []
+  return [row.label, ...names, ...row.deltas.map(d => signedResource(d))].join(' · ')
 }
 
 // Both lines must describe one decision. An earlier payment beside a

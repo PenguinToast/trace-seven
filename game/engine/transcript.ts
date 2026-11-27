@@ -1,4 +1,4 @@
-import type { BoardEvent, DamageHit, DamageType, PlayEvent, Side, View } from '../types.ts'
+import type { BoardEvent, DamageHit, DamageType, DrawEvent, PlayEvent, Side, View } from '../types.ts'
 import type { Piece } from './api.ts'
 
 const seats = ['corp', 'runner', 'omni'] as const
@@ -15,7 +15,7 @@ class History {
   previous = 0
   fatal?: View['flatline']
 
-  push(text: string, event?: PlayEvent | DamageHit) {
+  push(text: string, event?: PlayEvent | DamageHit | DrawEvent) {
     this.log.push(text)
     const at = ++this.count
     if (event) this.events.push(Object.freeze({ ...event, at }))
@@ -38,6 +38,14 @@ export class Transcript {
     if (audience !== 'runner') this.seats.corp.push(text, event)
     if (audience !== 'corp') this.seats.runner.push(text, event)
     this.seats.omni.push(text, event)
+  }
+
+  draw(side: Side, uids: string[]) {
+    const count = uids.length
+    const text = side + ' draws ' + count + (count === 1 ? ' card' : ' cards')
+    const event: DrawEvent = { kind: 'draw', side, count }
+    for (const viewer of seats)
+      this.seats[viewer].push(text, viewer === side ? { ...event, uids: Object.freeze(uids) } : event)
   }
 
   damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }) {

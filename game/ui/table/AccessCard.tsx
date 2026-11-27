@@ -5,7 +5,7 @@ import type { Face, View } from '../../types.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { fullArt } from '../cards/cardArt.ts'
 import { duration } from '../animationSpeed.ts'
-import { clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
+import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { spec } from './presentation.ts'
 import './accessCard.css'
 
@@ -84,23 +84,7 @@ export function useAccessScan({ view, brief }: Snapshot, review: boolean, shown:
     if (!access || !shown || review || last.current.at === access.at) return
     last.current.at = access.at
     const card = document.querySelector<HTMLElement>('.task .accessCard')
-    const still = () => document.documentElement.classList.contains('still')
-    if (!card || still()) return
-    // The lesson and short sidebars scroll the new decision into view.
-    // Let that scroll finish before measuring the beam. Hide only the art.
-    card.dataset.preparing = ''
-    let clear: (() => void) | undefined
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        delete card.dataset.preparing
-        if (!still()) clear = scan(card, view.focus!.uid, access.from)
-      })
-    })
-    return () => {
-      cancelAnimationFrame(frame)
-      delete card.dataset.preparing
-      clear?.()
-    }
+    if (card) return afterBoardScroll(card, () => scan(card, view.focus!.uid, access.from))
   }, [access?.at, timeline, shown, review])
   return access
 }

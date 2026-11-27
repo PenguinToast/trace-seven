@@ -9,6 +9,41 @@ function runnerTurn(g: ReturnType<typeof fixture>) {
   while (g.project('corp').decision === 'corp') step(g, 'select')
 }
 
+test('A mulligan records a fresh hand without disclosing either set of handles to the opponent', () => {
+  const g = fixture()
+  const first = g.corp.hand.map(p => p.uid)
+  step(g, 'mulligan')
+  const next = g.corp.hand.map(p => p.uid)
+  assert.equal(new Set([...first, ...next]).size, 10)
+  for (const seat of ['corp', 'runner'] as const) {
+    const draws = g.project(seat).events!.filter(e => e.kind === 'draw').filter(e => e.side === 'corp')
+    assert.deepEqual(draws.map(e => e.count), [5, 5])
+    assert.deepEqual(draws.map(e => e.uids), seat === 'corp' ? [first, next] : [undefined, undefined])
+  }
+})
+
+test('Simultaneous draws identify only your own card, after The Class Act changes the top of the stack', () => {
+  const g = fixture()
+  start(g)
+  install(g, 'the_class_act')
+  const picked = add(g, 'cleaver', 'deck')
+  const bottom = add(g, 'sure_gamble', 'deck')
+  const corp = g.corp.deck[0]
+  exercise(g.drawTogether(), d => d.options.findIndex(o => o.card === bottom.uid))
+  assert.equal(g.runner.deck.at(-1), bottom)
+  const handUid = picked.uid
+  g.move(picked, 'deck')
+  assert.notEqual(picked.uid, handUid)
+  for (const seat of ['corp', 'runner'] as const) {
+    const v = g.project(seat)
+    const draws = v.events!.filter(e => e.kind === 'draw').slice(-2)
+    assert.deepEqual(draws.map(({ at, ...event }) => event), [
+      { kind: 'draw', side: 'corp', count: 1, ...(seat === 'corp' ? { uids: [corp.uid] } : {}) },
+      { kind: 'draw', side: 'runner', count: 1, ...(seat === 'runner' ? { uids: [handUid] } : {}) },
+    ])
+  }
+})
+
 test('The Price quotes the discounted cost and console conflict only on an eligible copy', () => {
   const g = fixture()
   const installed = install(g, 'masterwork_v37')
