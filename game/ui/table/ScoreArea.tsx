@@ -71,7 +71,7 @@ export function ScoreArea({ side, controls, scores }: Props) {
             <i className={i < p.points ? 'point' : ''} key={i} />
           ))}
         </span>
-        {p.points} / {p.goal} AP
+        {p.points}/{p.goal} AP
         {hasPlay ? <b>Ready</b> : more > 0 && rows.length > 0 ? <b>{more} more</b> : null}
       </button>
       {!!rows.length && (

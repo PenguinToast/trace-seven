@@ -4,10 +4,11 @@ import { difficulty, rival } from '../../protocol.ts'
 import { cast } from '../../story/index.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
-import { Icon, title, two } from '../shared.tsx'
+import { Icon, identityName, title, two } from '../shared.tsx'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { discardName, faceArt, here } from './presentation.ts'
 import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
+import { SeatStats } from './SeatStats.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
 import type { BoardControls, TableProps } from './useTableControls.ts'
 
@@ -33,53 +34,53 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     const discard = discardName(s)
     const available = menu.piles[s].size
     const stats = cardStats(p.identity, { hosted: true })
-    const penalty = runner ? p.tags : p.badPub
     const ready = controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
-    const pilotName = chapter
-      ? player
-        ? cast[runner ? 'Iara' : 'Celia'].name
-        : chapter.opponent
-      : title(p.identity).split(':')[0]
+    const printed = title(p.identity)
+    const name = identityName(printed)
+    const pilotName = player
+      ? chapter ? 'You · ' + cast[runner ? 'Iara' : 'Celia'].name : 'You'
+      : chapter?.opponent || opponent || difficulty[b.level || 0]
+    const details = (expanded ? 'Hide' : 'Show') + ' player details and piles'
     return (
       <section className={'pilot ' + s + ' ' + (v.active === s ? 'active' : '')}>
         {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}
-        <button className="seatToggle bare" aria-expanded={expanded}
-          aria-label={(expanded ? 'Hide' : 'Show') + ' player details and piles · ' + pilotName}
-          onClick={() => expand(!expanded)}>
-          {s}{player && <span className="seatYou">You</span>}
-          <span className="seatName">{pilotName}</span>
-          <span aria-hidden="true">{expanded ? '▴' : '▾'}</span>
-        </button>
-        <button
-          className="bare ident"
-          data-ready={ready || undefined}
-          data-preview={faceArt(p.identity)}
-          data-uid={p.identity.uid}
-          onClick={() => select(p.identity)}
-          aria-description={stats.map(s => s.description).join('. ') || undefined}
-          title={title(p.identity)}
-        >
-          <span
-            className={'avatar ' + s}
-            data-voice={player ? undefined : chapter?.opponentPortrait}
-            style={
-              !chapter || (!player && !chapter.opponentPortrait)
-                ? {
-                    backgroundImage: 'url(' + faceArt(p.identity) + ')',
-                    backgroundSize: '140%',
-                    backgroundPosition: '50% 25%',
-                  }
-                : undefined
-            }
-          />
-          <div>
-            <small>
-              {s} · {player ? 'You' : opponent || difficulty[b.level || 0]}
-            </small>
-            <h3>{pilotName}</h3>
-            <CardTokens stats={stats} />
-          </div>
-        </button>
+        <div className="seatHead">
+          <button
+            className="bare ident"
+            data-ready={ready || undefined}
+            data-preview={faceArt(p.identity)}
+            data-uid={p.identity.uid}
+            onClick={() => select(p.identity)}
+            aria-description={stats.map(s => s.description).join('. ') || undefined}
+            title={printed}
+            aria-label={s + ' · ' + pilotName + ' · ' + printed + (ready ? ' · Play available' : '')}
+          >
+            <span
+              className={'avatar ' + s}
+              data-voice={player ? undefined : chapter?.opponentPortrait}
+              style={
+                !chapter || (!player && !chapter.opponentPortrait)
+                  ? {
+                      backgroundImage: 'url(' + faceArt(p.identity) + ')',
+                      backgroundSize: '140%',
+                      backgroundPosition: '50% 25%',
+                    }
+                  : undefined
+              }
+            />
+            <div>
+              <small>{s} · {pilotName}</small>
+              <h3>{name}</h3>
+              <CardTokens stats={stats} />
+            </div>
+          </button>
+          <button className="seatToggle bare" aria-expanded={expanded}
+            title={details} aria-label={details + ' · ' + name} onClick={() => expand(!expanded)}>
+            <svg aria-hidden="true" viewBox="0 0 16 16" width="16">
+              <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+            </svg>
+          </button>
+        </div>
         <ScoreArea controls={controls} side={s} scores={scores} />
         <div className="row">
           <strong className="money" title="Credits" key={p.credits}>
@@ -92,7 +93,6 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
             onClick={() => inspect({ title: runner ? 'Grip' : 'HQ', faces: p.hand })}>
             <Icon name="hand" />{p.hand.length}/{p.handSize}
           </button>
-          {!!penalty && <span className="seatPenalty">{penalty} {runner ? (penalty === 1 ? 'tag' : 'tags') : 'BP'}</span>}
           <div className="clicks" aria-label={p.clicks + ' clicks'} title="Clicks remaining">
             {'◆'.repeat(Math.max(0, p.clicks))}
             {'◇'.repeat(Math.max(0, (runner ? 4 : 3) - p.clicks))}
@@ -138,15 +138,13 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
             {p.discard.length}
           </button>
         </div>
-        <small>
-          {runner ? p.memory + '/' + p.maxMemory + ' MU · ' + p.tags + ' tags' : p.badPub + ' bad publicity'}
-          {p.other.length > 0 && (
-            <button className="bare" onClick={() => inspect({ title: 'Other cards', faces: p.other })}>
-              Other {p.other.length}
-            </button>
-          )}
-        </small>
-        <SeatChanges side={s} changes={changes} open={() => open('changes')} />
+        {p.other.length > 0 && (
+          <button className="seatOther bare" onClick={() => inspect({ title: 'Other cards', faces: p.other })}>
+            Other {p.other.length}
+          </button>
+        )}
+        <SeatStats player={p} side={s} />
+        <SeatChanges side={s} self={player} changes={changes} open={() => open('changes')} />
       </section>
     )
   }

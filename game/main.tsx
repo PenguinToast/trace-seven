@@ -82,7 +82,7 @@ function App({ account }: { account: SessionControl }) {
             </button>
             {ongoing && (
               <button className="bare resume" onClick={() => watch(ongoing.id)}>
-                ▶ Resume {matchTitle(ongoing)}
+                <Icon name="play" /> Resume {matchTitle(ongoing)}
               </button>
             )}
           </div>

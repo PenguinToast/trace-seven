@@ -8,7 +8,7 @@ import type { Advancement, Face, Server, Side, SubroutineBreak, View } from '../
 import { cardStats } from '../cards/cardStats.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
-type Target = Pile | 'card' | 'server' | 'deck' | 'clicks' | 'stats' | 'turn' | 'run' | 'mission'
+type Target = Pile | 'card' | 'server' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
 export type BoardChange = {
   side: Side
@@ -220,7 +220,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
         break
       }
       case 'shuffle': pulse('deck', eventCaption(current, event)); break
-      case 'purge': pulse('stats', eventCaption(current, event)); break
+      case 'purge': pulse('purge', eventCaption(current, event)); break
       case 'remove':
       case 'reveal': pulse('other', eventCaption(current, event)); break
       case 'successfulRun': pulse('run', eventCaption(current, event)); break
@@ -275,9 +275,9 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     if (unknown.length === 1) unknown[0].label += ' · ' + agendaPoints(points)
     else if (points) pulse('score', agendaPoints(points))
     if (before.goal !== after.goal) pulse('score', after.goal + ' AP to win')
-    if (before.badPub !== after.badPub) pulse('stats', signed((after.badPub ?? 0) - (before.badPub ?? 0)) + ' bad publicity')
+    if (before.badPub !== after.badPub) pulse('badPub', signed((after.badPub ?? 0) - (before.badPub ?? 0)) + ' bad publicity')
     if (before.memory !== after.memory || before.maxMemory !== after.maxMemory)
-      pulse('stats', before.maxMemory !== after.maxMemory ? after.maxMemory + ' MU capacity' : undefined)
+      pulse('memory', before.maxMemory !== after.maxMemory ? after.maxMemory + ' MU capacity' : undefined)
   }
   if (nextTurn) changes.push({ side: current.active, target: 'turn' })
   const a = previous.run, b = current.run

@@ -49,6 +49,55 @@
   .screen nav .boardJumps button { padding-inline: 5px; }
 }
 
+/* Fold navigation into the match controls only while those controls
+   are available. Results and replays still need the app bar. */
+.tools .playMenu { display: none; }
+@media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
+       (max-height: 650px), (vertical-viewport-segments: 2) {
+  .tablePage:has(> .table > .desk:not([inert]) > .tools:not([hidden]) > .playMenu) {
+    --nav: var(--safe-top);
+    padding-top: var(--safe-top);
+    /* A profile conflict can open an account dialog inside the bar. */
+    > nav { display: contents; }
+    > nav > :not(dialog), .tools .matchOptions { display: none; }
+    .tools .playMenu { display: inline-flex; position: relative; }
+  }
+  .playMenu[title]::after {
+    content: '';
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ember);
+  }
+}
+.playNavigation h2 { margin-bottom: 6px; padding-right: 32px; }
+.playContext { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; overflow-wrap: anywhere; }
+.playContext .signal { margin: 0; font-size: .7rem; }
+.playLinks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(42%, 155px), 1fr));
+  gap: 5px;
+  margin: 14px 0 8px;
+}
+.playLinks > button.bare {
+  position: relative;
+  justify-content: start;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  min-height: 42px;
+  font-size: .93rem;
+}
+.playLinks > button svg { color: var(--mint); width: 18px; flex: none; }
+.playLinks .accountButton span { display: inline; }
+.tablePage .table .playNavigation .boardJumps { margin-left: 0; align-items: center; }
+.playNavigation .boardJumps::before { content: 'Show'; color: var(--dim); margin-right: 6px; }
+.playNavigation .boardJumps button { flex: 1; }
+.playNavigation + h3 { margin: 18px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+
 /* Keep both faces above the title in portrait. Use the full horizontal
    illustration with controls on the left when the screen is wide. */
 .homePage {

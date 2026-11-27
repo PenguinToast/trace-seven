@@ -34,6 +34,69 @@
 .hoverArt + .tokenSummary {
   margin-top: 6px;
 }
+@media (any-pointer: coarse) {
+  [data-preview], .touchPreview {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+dialog.touchPreview[open] {
+  /* Stretch inside the shared modal safe area, on one side of any hinge. */
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 12px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  container: touch / size;
+  animation: showCard .12s ease-out;
+  cursor: zoom-out;
+}
+.touchPreview > div {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.touchPreview .hoverPreview { display: contents; pointer-events: auto; }
+.touchPreview .hoverArt {
+  width: auto;
+  height: min(140cqw, 840px);
+  min-height: 0;
+  max-width: 100%;
+  margin: 0;
+}
+.touchPreview .hoverPreview .tokenSummary {
+  flex: none;
+  margin: 0;
+  max-height: 36cqh;
+  overflow: auto;
+}
+.touchPreview .bare { color: #d8ebf8; font: 17px cond; }
+/* Let the card use the full height of a short landscape display. */
+@container touch (orientation: landscape) {
+  .touchPreview > div:has(.hoverArt) {
+    display: grid;
+    grid-template: 'art notes' 1fr 'art close' 1fr / auto auto;
+    justify-items: center;
+    column-gap: 18px;
+  }
+  .touchPreview[data-right] > div:has(.hoverArt) { grid-template-areas: 'notes art' 'close art'; }
+  .touchPreview .hoverArt { grid-area: art; height: min(100cqh, 76cqw, 840px); }
+  .touchPreview:has(.hoverArt) .tokenSummary {
+    grid-area: notes;
+    max-width: min(35cqw, 290px);
+    align-self: end;
+  }
+  .touchPreview:has(.hoverArt) .bare { grid-area: close; align-self: start; }
+  .touchPreview:has(.hoverArt):not(:has(.tokenSummary)) .bare { grid-row: span 2; align-self: center; }
+}
 @keyframes showCard {
   from { opacity: 0; transform: scale(0.98) }
 }

@@ -14,6 +14,13 @@ import { text } from './symbols.ts'
 export { text }
 
 export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedown'
+// A parent corporation's name identifies the faction. Its subtitle
+// distinguishes the identity. Divisions and Runners go by name.
+const parentCorporations = new Set(['Haas-Bioroid', 'Jinteki', 'NBN', 'Weyland Consortium'])
+export function identityName(printed: string) {
+  const [name, subtitle] = printed.split(': ')
+  return subtitle && parentCorporations.has(name) ? subtitle : name
+}
 export const two = (n: number) => String(n).padStart(2, '0')
 export function Mark() {
   return (
@@ -43,6 +50,9 @@ export function Icon({ name }: { name: string }) {
     back: 'M20 12H4m6-6-6 6 6 6',
     close: 'M5 5l14 14M19 5 5 19',
     credits: 'M16 6H9L6 9v6l3 3h7M11 3v18m3-18v18',
+    tags: 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 0 .01 0M12 11a1 1 0 1 0 .01 0',
+    badPub: 'M12 3 2 20h20ZM12 9v4m0 3v.2',
+    memory: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
     hand: 'M9 4h11v16H9zM6 18 2 7l4-1',
     log: 'M4 5h16M4 12h11M4 19h16',
     play: 'M6 4v16l14-8z',

@@ -180,6 +180,7 @@ export function lessonStep(m: Match, v: View) {
     key: action.key,
     title: cue.title ?? '',
     text: cue.text ?? '',
+    topic: cue.topic,
     number: steps.slice(0, pos + 1).filter((step) => step.title).length,
     total: steps.filter((step) => step.title).length,
   }

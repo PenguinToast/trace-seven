@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Learning on the board and reading compact matches
+
+Played all six guided sequences on the built app in Chromium with disposable PostgreSQL databases. Replayed both seats at 320 × 568 and 390 × 844, all four Runner lessons at 734 × 390 and both Corp lessons at 1440 × 1000. Checked the first hand, Draw 1, the New remote label, action targets and the handoff to independent play. Advanced three times and scored without the guide in First Corp game. The new HQ exercise finished with 2 points, 0 tags and 1 credit. Its engine test checks the temporary run credit, both tag sources and each removal cost with reversed, unlabeled action menus.
+
+Checked the compact match menu, Resume, opening inspection tips and status badges with touch, mouse and keyboard. Checked all 57 identity faces across nine viewport sizes. Held cards on the board and in dialogs to read them, then released and dismissed without playing them. Hidden cards showed only public information. Touch and split screens were emulated in Chromium. Physical devices and Safari remain untested.
+
+The build, TypeScript, campaign voice checks and 1,051 application tests passed.
+
 ## Bringing overlapping cards to the front
 
 In Chromium, moved across three root cards in both directions from both seats. Checked which card appeared on top, which one opened in the preview and which one received the click. The Runner saw only backs and public counters. Checked Tab, inspection, advance and rez. Each of three ice layers kept its mouse target when another came forward.

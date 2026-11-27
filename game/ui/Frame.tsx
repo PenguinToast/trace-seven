@@ -20,6 +20,62 @@ export type SessionFrame = {
   audio: ReturnType<typeof useVoiceSettings>
 }
 
+export function connectionWarning(online: boolean, opponentOffline?: boolean) {
+  return !online ? 'Reconnecting' : opponentOffline ? 'Opponent offline' : undefined
+}
+
+function Signal({ warning }: { warning?: string }) {
+  return <small className={'signal' + (warning ? ' off' : '')}>{warning || 'Connected'}</small>
+}
+
+function AppTools({ account, profile, conn, audio, nav, close }: SessionFrame & { close?: () => void }) {
+  const { muted, mute } = audio
+  const sound = muted ? 'Unmute' : 'Mute'
+  function open(popup: 'help' | 'settings') {
+    close?.()
+    nav.open(popup)
+  }
+  return (
+    <>
+      {/* The persistent account control already opens a dialog on a save conflict. */}
+      {(!close || !profile.conflicts.length) && <AccountButton account={account} profile={profile} online={conn.online} />}
+      <button className="bare" aria-label="Field guide" title="Field guide" aria-haspopup="dialog" onClick={() => open('help')}>
+        {close ? <><Icon name="camp" />Field guide</> : '?'}
+      </button>
+      <button className="bare" aria-label={sound} onClick={() => mute(!muted)}>
+        <Icon name={muted ? 'mute' : 'sound'} />{close && sound}
+      </button>
+      <button className="bare" aria-label="Settings" aria-haspopup="dialog" onClick={() => open('settings')}>
+        <Icon name="settings" />{close && 'Settings'}
+      </button>
+    </>
+  )
+}
+
+export function PlayNavigation({ frame, title, side, back, destination, warning, close, log }: {
+  frame: SessionFrame
+  title: string
+  side: View['side']
+  back: () => void
+  destination: string
+  warning?: string
+  close: () => void
+  log: () => void
+}) {
+  return (
+    <section className="playNavigation">
+      <h2>Game menu</h2>
+      <div className="playContext"><small>{title}</small><Signal warning={warning} /></div>
+      <div className="playLinks">
+        <button className="bare" onClick={back}><Icon name="back" />{destination}</button>
+        <button className="bare" aria-haspopup="dialog" onClick={log}><Icon name="log" />Match log</button>
+        <AppTools {...frame} close={close} />
+      </div>
+      <BoardJumps side={side} close={close} />
+    </section>
+  )
+}
+
 export function Frame({
   account, conn, profile, nav, audio, title, children, shown, guideChapter, opponentOffline,
   back = () => nav.go('home'),
@@ -33,7 +89,7 @@ export function Frame({
 }) {
   const { route, popup, open, go, games, startLesson } = nav
   const { page } = route
-  const { muted, mute, voices, setVoices } = audio
+  const { voices, setVoices } = audio
   return (
     <div className={'screen ' + page + 'Page'}>
       <div className="rain" />
@@ -52,19 +108,8 @@ export function Frame({
           : <small className="context">{title}</small>}
         {shown && <BoardJumps side={shown.side} />}
         <span className="grow" />
-        <small className={'signal ' + (!conn.online || opponentOffline ? 'off' : '')}>
-          {!conn.online ? 'Reconnecting' : opponentOffline ? 'Opponent offline' : 'Connected'}
-        </small>
-        <AccountButton account={account} profile={profile} online={conn.online} />
-        <button className="bare" aria-label="Field guide" title="Field guide" aria-haspopup="dialog" onClick={() => open('help')}>
-          ?
-        </button>
-        <button className="bare" aria-label={muted ? 'Unmute' : 'Mute'} onClick={() => mute(!muted)}>
-          <Icon name={muted ? 'mute' : 'sound'} />
-        </button>
-        <button className="bare" aria-label="Settings" onClick={() => open('settings')}>
-          <Icon name="settings" />
-        </button>
+        <Signal warning={connectionWarning(conn.online, opponentOffline)} />
+        <AppTools {...{ account, conn, profile, nav, audio }} />
       </nav>
       {children}
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}

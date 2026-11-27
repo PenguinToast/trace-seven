@@ -7,13 +7,18 @@ const syllabus: Record<Side, Exercise[]> = {
   runner: [
     {
       name: 'Your first run',
-      learns: 'Tour the board. Earn credits, steal an agenda and break through ice.',
+      learns: 'Earn credits, steal an agenda and break through ice in one turn.',
       chapter: 1,
     },
     {
       name: 'Build your toolkit',
-      learns: 'Learn which tools break which ice. Then plan two runs on your own.',
+      learns: 'Fit programs into memory. Use them to get into the Corp’s deck.',
       chapter: 2,
+    },
+    {
+      name: 'Cover your tracks',
+      learns: 'Steal from HQ. Use a bonus credit during the run and clear your tags before the turn ends.',
+      chapter: 3,
     },
     {
       name: 'First Runner game',
@@ -23,7 +28,7 @@ const syllabus: Record<Side, Exercise[]> = {
   corp: [
     {
       name: 'Protect an agenda',
-      learns: 'Tour the board. Hide an agenda, activate your ice and score your first points.',
+      learns: 'Hide a project behind ice. Stop two runs and score your first points.',
       chapter: 4,
     },
     {
@@ -70,7 +75,7 @@ export function Learn({
         The Corporation (Corp) has secret projects called <b>agendas</b>. Each is a card worth points.
         The Corp gets those points by finishing the project. The Runner, a hacker, gets them by stealing it first.
       </p>
-      <p>New to the game? Start with <b>Your first run</b>. Follow the gold highlights on the board.
+      <p>New to the game? Start with <b>Your first run</b>. Gold shows what to select. Blue shows what to watch.
         Try <b>Protect an agenda</b> to learn how the Corp defends its secrets.</p>
       <div className="courses">
         {(['runner', 'corp'] as const).map((s) => (

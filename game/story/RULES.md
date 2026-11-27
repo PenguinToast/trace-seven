@@ -2,9 +2,11 @@
 
 ## The lessons
 
-New players can try **Your first run** and **Protect an agenda** in **Learn to play** before starting Second Shift. The five lessons use fixed deals and guide you through legal moves on the board. The first lesson on each side takes you through a short objective. The others hand control to you partway through the match. Select **Free play** to take over early. Lessons save separately and never advance the story.
+New players can try **Your first run** and **Protect an agenda** before starting Second Shift. Learn to play has six lessons. Each uses a fixed deal and guides you through legal moves from the opening hand. Gold shows what to select. Blue marks a live readout such as your credits or score. Select **Free play** to take over early. Lessons save separately and never advance the story.
 
-Three lessons borrow the opening positions and objectives of chapters 1, 2 and 4. In the campaign, you choose your moves from the start and the opponent plays at the selected difficulty throughout. Each attempt shuffles the remaining cards afresh. Existing guided saves keep their original deal and script.
+In **Build your toolkit**, install two programs, check your memory and make your first run on R&D. Plan two more runs on your own. In **Cover your tracks**, spend the Corp’s bad publicity credit and clear two tags after stealing from HQ. Each side’s final lesson hands you control in a starter game to 6 points.
+
+Four exercises borrow the positions and objectives of chapters 1–4. Only **Cover your tracks** swaps a copy of End of the Line for Vulture Fund in the Corp deck. In the campaign, you choose every move and each attempt shuffles the remaining cards afresh. Existing guided saves keep their original deal and place in the sequence.
 
 ## In the Netrunner world
 

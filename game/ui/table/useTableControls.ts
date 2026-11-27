@@ -10,10 +10,11 @@ import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { LogReplay } from './matchLog.tsx'
 import { describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, focusServer, reveal } from './focus.ts'
+import { discardButton, focusServer, reframeBoard, reveal } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
+  navigation?: { warning?: string; render: (close: () => void, log: () => void) => ReactNode }
   puzzle?: import('../puzzles.tsx').PuzzleControls
   logReplay?: LogReplay
   recorded?: string
@@ -176,6 +177,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       if (e.repeat && e.key === 'Enter' && (e.target as HTMLElement)?.closest('.table')) e.preventDefault()
       if (
         document.querySelector('dialog[open]') ||
+        (e.key === 'Escape' && document.querySelector('.statTip:popover-open')) ||
         e.target instanceof HTMLInputElement ||
         e.metaKey ||
         e.ctrlKey ||
@@ -255,7 +257,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (!guide || drag || busy || waiting || document.querySelector('dialog[open]')) return
     const button = document.querySelector<HTMLElement>('.table button[data-guide]')
     if (!button) return
-    reveal(button)
+    reframeBoard()
     if (document.activeElement === document.body || document.activeElement?.closest('.table'))
       button.focus({ preventScroll: true })
   }, [instruction?.number, taught?.key, chosen, busy, waiting, drag])

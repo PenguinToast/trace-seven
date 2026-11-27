@@ -8,10 +8,12 @@ const local = {
   hand: '.seatHand, [title="Hand"]',
   deck: '.zones > :nth-child(2)',
   discard: '[data-discard]',
-  other: 'small button',
+  other: '.seatOther',
   score: '.track',
   clicks: '.clicks',
-  stats: ':scope > small, .seatPenalty',
+  badPub: '.seatStat[data-stat=badPub]',
+  memory: '.seatStat[data-stat=memory]',
+  purge: '.seatChanges',
 }
 const central = { hand: 'hq', deck: 'rd', discard: 'archives' }
 
@@ -43,7 +45,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   }
   for (const { side, deltas } of rows) {
     for (const d of deltas) {
-      if (d.kind === 'tags') add(seat[side], local.stats, d.amount > 0 ? '#ff9991' : '#72f3cc')
+      if (d.kind === 'tags') add(seat[side], '.seatStat[data-stat=tags]', d.amount > 0 ? '#ff9991' : '#72f3cc')
       else if (d.kind !== 'storedCredits') add(seat[side], '.money', d.amount > 0 ? '#72f3cc' : '#ffc081')
     }
   }

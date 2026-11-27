@@ -1,5 +1,5 @@
 import type { Lesson } from './lessons.ts'
-import { stepsFor, access } from './lessonSteps.ts'
+import { stepsFor, access, spotlight } from './lessonSteps.ts'
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
 
@@ -9,67 +9,67 @@ export const runnerGame: Lesson = {
   seed: 'remote-3937',
   steps: [
     corp('keep'),
-    runner(
-      'Play for points',
-      'This time, race the Corp for agendas. With these smaller starter decks the first to 6 agenda points wins. Standard games go to 7. Choose Keep hand.',
+    spotlight('points', runner(
+      'Race the Corp for agendas',
+      'With starter decks, the first to 6 agenda points wins. You can redraw your hand once. Keep this one for Sure Gamble and Cleaver.',
       'keep',
-    ),
+    )),
     corp('play', 'hedge_fund'),
     corp('play', 'palisade', 'new'),
     corp('play', 'nico_campaign', 'remote1'),
     corp('rez', 'nico_campaign'),
     corp('end-turn'),
     runner(
-      'Spot the new server',
-      'Server 1 is a remote the Corp built. Behind its ice is a space called the root, where the Corp can hide an agenda. Play Sure Gamble to reach 9 credits.',
+      'Look at Server 1',
+      'The Corp built a new server, called a remote. The space behind the ice is its root. The Corp can hide an agenda there. Play Sure Gamble to fund an attack.',
       'play',
       'sure_gamble',
     ),
     runner(
-      'Scout the remote',
-      'The Corp paid 2 credits to rez Nico Campaign. This asset is now faceup. It pays 3 credits a turn for 3 turns. Its ice is still facedown. Run Server 1 to find out what guards it.',
+      'Find out what guards it',
+      'The Corp rezzed an asset in the root. Nico Campaign will pay the Corp 3 credits each turn for 3 turns. Run Server 1 to make the Corp defend that income.',
       'run',
       undefined,
       'remote1',
     ),
     corp('rez', 'palisade'),
     runner(
-      'Let the ice stop you',
-      'The Corp paid 3 credits to rez Palisade, a barrier. You have no breaker installed. Choose Let 1 subroutine fire. The run ends, but you still have 2 clicks.',
+      'Let Palisade stop you',
+      'The Corp paid 3 credits to rez Palisade. You have no breaker installed. Choose Let 1 subroutine fire. That ends the run. You still have 2 clicks.',
       'continue',
     ),
     runner(
-      'Bring the right breaker',
-      'Scouting cost you a click and made the Corp spend money. Palisade stays faceup and active. Install Cleaver, a fracter, for 3 credits to break the barrier.',
+      'Now you know what to bring',
+      'That run cost you a click, but you made the Corp spend money and reveal a barrier. Install Cleaver for 3 credits.',
       'play',
       'cleaver',
     ),
     runner(
-      'Run the same server again',
-      'Run Server 1 with your last click. The Corp doesn’t have to pay again. You have 6 credits. Budget 3 to pass Palisade and 2 to trash Nico Campaign.',
+      'Go back for Nico Campaign',
+      'Palisade stays rezzed, so the Corp won’t have to pay again. With 6 credits and 1 click left, run Server 1 again.',
       'run',
       undefined,
       'remote1',
     ),
     runner(
       'Match the ice’s strength',
-      'Palisade has 4 strength on a remote. Cleaver has 3. Use Break all. It pays 2 credits to boost Cleaver to 4 for this encounter, then 1 to break the subroutine.',
+      'Palisade has 4 strength on a remote. Cleaver needs at least 4. Use Break all to pay 2 credits to boost Cleaver from 3 to 4, then 1 to break the subroutine.',
       'dynamic-ability',
       'cleaver',
     ),
     runner(
-      'Reach the asset',
-      'Choose Approach Server 1. Breaching a remote lets you access the cards in its root. Here you’ll find Nico Campaign.',
+      'Get into the root',
+      'Cleaver’s boost lasts only for that encounter. Choose Approach Server 1. When you breach a remote, you access the cards in its root.',
       'continue',
     ),
     runner(
-      'Cut off the Corp’s income',
-      'You could leave this asset alone. Instead, pay its 2-credit trash cost to send it to Archives. You get no points, but all 9 credits on Nico Campaign are gone.',
+      'Pay 2 to deny the Corp 9',
+      'Choose Trash to pay 2 credits and send Nico Campaign to Archives. You get no points for trashing an asset, but the Corp loses all 3 payouts.',
       access('nico_campaign', 'trash'),
     ),
     runner(
-      'Watch the empty root',
-      'End your turn. The Corp can put a new card behind Palisade. Watch for advancement counters. The Corp builds them up on a facedown agenda, then scores it without rezzing it.',
+      'Watch what goes behind Palisade',
+      'End your turn. The Corp can now install an agenda here and add advancement counters. Once it has enough, the Corp can score it. Agendas never rez.',
       'end-turn',
     ),
     corp('play', 'whitespace', 'hq'),
@@ -77,16 +77,16 @@ export const runnerGame: Lesson = {
     corp('advance', 'offworld_office'),
     corp('end-turn'),
     runner(
-      'Agenda or ambush?',
-      'You can see 1 advancement counter, but the card is hidden. An ambush like Urtica Cipher could deal 3 damage on access even while unrezzed. Install Telework Contract for 1 credit.',
+      'An agenda or a trap?',
+      'You see 1 advancement counter. The card could be Urtica Cipher, a trap that would deal 3 damage on access even while facedown. Install Telework Contract for 1 credit.',
       'play',
       'telework_contract',
     ),
-    runner(
-      'Prepare for damage',
-      'Damage trashes 1 random card per point. With only 2 cards, 3 damage means you flatline (lose). Take 3 credits from Telework. Then it’s your call. Draw before risking Server 1, or try R&D.',
+    spotlight('hand', runner(
+      'Your grip keeps you alive',
+      'Damage trashes random cards from your hand. With 2 cards, 3 damage makes you flatline (lose). Take 3 credits from Telework. Then it’s your call. Draw before risking Server 1, or try R&D.',
       'ability',
       'telework_contract',
-    ),
+    )),
   ],
 }

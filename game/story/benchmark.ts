@@ -56,7 +56,8 @@ for (const level of ['medium', 'hard'] as const) {
       results.set(key, sample)
       const pair = [library[c.deck], library[c.enemyDeck]]
       if (c.side === 'runner') pair.reverse()
-      const script = chapterLessons[i]
+      // Only these three chapters had scripted openings in the original comparison.
+      const script = [1, 2, 4].includes(i) ? chapterLessons[i] : undefined
       const lesson = guided && script ? lessons[script] : undefined
       const deal = lesson?.seed ?? seed + '/' + route + '/' + i
       const scenario = legacy ? c.mission : scenarioFor(c)

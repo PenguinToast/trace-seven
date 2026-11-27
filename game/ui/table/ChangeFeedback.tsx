@@ -68,7 +68,7 @@ function Deltas({ row, compact }: { row: ChangeRow; compact?: boolean }) {
   </>
 }
 
-export function SeatChanges({ side, changes, open }: { side: Side; changes: Feedback; open: () => void }) {
+export function SeatChanges({ side, self, changes, open }: { side: Side; self: boolean; changes: Feedback; open: () => void }) {
   const { batch, rows, visible, extra } = seatSummary(changes.history, side)
   const [expired, setExpired] = useState<ChangeStep>()
   // Opponent-only decisions and automatic passes leave this timer alone.
@@ -87,11 +87,11 @@ export function SeatChanges({ side, changes, open }: { side: Side; changes: Feed
         {batch?.mode === 'live' &&
           <span key={batch.step}>{side} · {rows.map(describeChange).join('. ')}</span>}
       </span>
-      {batch && (
+      {changes.history.length ? (
         <button className="changes" aria-haspopup="dialog" aria-label={side + ' recent changes'}
           data-idle={!show || undefined} title={description && description + '\nShow recent changes'}
           aria-description={description} onClick={open}>
-          {show ? visible.map((row, i) => (
+          {show && batch ? visible.map((row, i) => (
             <span className="changeLine" key={batch.step + '-' + i} data-fresh={fresh || undefined}>
               <span className="changeCause" data-advance-source={row.advanceSource}>{text(row.label)}</span>
               <Deltas row={row} compact />
@@ -99,6 +99,11 @@ export function SeatChanges({ side, changes, open }: { side: Side; changes: Feed
             </span>
           )) : <span className="changeIdle">Recent changes <span aria-hidden="true">›</span></span>}
         </button>
+      ) : (
+        <span className="seatHint">
+          {self ? <><span>Hover over a card to read it</span><span>Hold a card to read it</span></>
+            : 'Select an identity for details'}
+        </span>
       )}
     </div>
   )

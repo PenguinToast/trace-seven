@@ -1,0 +1,28 @@
+.iceExample {
+  --h: min(200px, 38cqw, 68cqh);
+  margin: 0 auto;
+  width: fit-content;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  text-align: center;
+  background: #091724f7;
+  color: #eff5fa;
+  border: 1px solid #557082;
+  box-shadow: 0 8px 22px #0007;
+  border-radius: 8px;
+}
+.iceExample figcaption {
+  grid-column: 1 / -1;
+  padding: .42em;
+  font: 1.05rem cond;
+  border-bottom: 1px solid var(--line);
+}
+.iceExample > div { padding: clamp(4px, 2cqh, 14px) 3cqw; }
+.iceExample > div + div { border-left: 1px solid var(--line); }
+.iceExample strong { display: block; color: var(--ember); font: 1.1rem cond; }
+.iceExample > div:last-child strong { color: var(--mint); }
+.iceExample .icebank { padding: 6px 0; border: none; }
+.table.corp .iceExample .icebank { border: none; }
+.guidePages .iceExample { --h: min(135px, 28vw); }
+.guidePages .iceExample > div { padding: 5px 10px; }
+.guidePages .exampleSwitch { display: block; margin: 8px auto; }

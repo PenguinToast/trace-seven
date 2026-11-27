@@ -114,7 +114,7 @@
     font-size: clamp(30px, 3.8vh, 2.3rem);
   }
 }
-.players .pilot > small .bare {
+.players .pilot .seatOther {
   min-height: 28px;
   padding: 3px 5px;
 }

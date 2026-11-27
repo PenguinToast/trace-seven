@@ -38,7 +38,14 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           <dd><b>Clicks</b> are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</dd>
           <dt className="guideCredits"><Icon name="credits" />5</dt>
           <dd><b>Credits (₡)</b> are money. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</dd>
+          <dt><Icon name="tags" /> 1</dt>
+          <dd>The Runner has <b>1 tag</b>. Even one lets the Corp pay to trash a resource the Runner has installed.</dd>
+          <dt><Icon name="badPub" /> 2</dt>
+          <dd>The Corp has 2 points of <b>bad publicity</b>. The Runner gets 2 extra credits each run. Any left over expire when the run ends.</dd>
+          <dt><Icon name="memory" /> 1/4</dt>
+          <dd>The Runner’s programs use 1 of 4 <b>memory units (MU)</b>. That leaves 3 free for new programs.</dd>
         </dl>
+        <p>Hover over or tap a status badge on either player panel to check its current value and rules. This costs no clicks.</p>
         <Topics />
         <p><a href="/rules" target="_blank">Browse the complete rules ↗</a></p>
       </section>
@@ -86,7 +93,7 @@ function Topics() {
         <p>
           Draw from your <b>deck</b> into your <b>hand</b>, the cards along your edge of the table.
           Played one-use cards and trashed cards usually go to your <b>discard pile</b>.
-          Open a pile from your player panel. On a small screen, tap your side’s name to see the icons.
+          Open a pile from your player panel. On a small screen, tap the arrow beside either identity to show the piles.
         </p>
         <p>
           Cards you <b>install</b> stay on the board. The Runner’s installed cards form the <b>rig</b>.
@@ -210,7 +217,8 @@ function Topics() {
           { kind: 'unrezzed', description: 'Switched off (unrezzed)' },
         ]} />
         <p>
-          Hover over a card or use ⓘ to see its values. The card explains how to use its counters
+          Hover over a card or press and hold it on a touchscreen to see its values. Tap anywhere
+          to close the enlarged card. The card explains how to use its counters
           and any credits it holds. A striped edge means the card is facedown even if you see its art.
         </p>
       </details>
@@ -225,6 +233,7 @@ function Topics() {
         <p>
           Open Archives when it shows <b>Plays</b> to play an eligible discard.
           Use the discard icon on a player panel to look through Archives or the heap without starting a run.
+          On a small screen, tap the arrow beside either identity to show the piles.
         </p>
       </details>
       <details>
@@ -236,6 +245,7 @@ function Topics() {
         <p>
           Use ⓘ, right-click or Shift-click to inspect a card safely. Open <b>Match</b> to turn off
           one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.
+          On small screens, <b>Menu</b> includes navigation, settings and match controls.
         </p>
         <p>
           <b>Hold (H)</b> asks for a chance to act. <b>Timing</b> lets you choose when to pause,

@@ -15,7 +15,7 @@ import { InstallPreference } from './InstallPreference.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
 
 type Props = {
-  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'logReplay' | 'waiting'>
+  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'logReplay' | 'waiting' | 'navigation'>
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
 }
 
@@ -94,11 +94,18 @@ function SettingsDialog({ match, controls }: Props) {
   const { v, open, quick, pressed } = controls.board
   const { setAdvice, setQuick } = controls.options
   const { tutorial, setTutorial, coaching, scripted } = controls.lesson
+  const navigation = controls.popup === 'menu' && match.navigation
+  const close = () => open('')
+  const log = () => open('log')
   return (
-    <Modal close={() => open('')}>
-      <h2>Match</h2>
-      <button onClick={() => open('log')}>Match log</button>
-      <h3>Controls</h3>
+    <Modal label={navigation ? 'Game menu' : 'Match'} close={close}>
+      {navigation ? navigation.render(close, log) : (
+        <>
+          <h2>Match</h2>
+          <button onClick={log}>Match log</button>
+        </>
+      )}
+      <h3>{navigation ? 'Match controls' : 'Controls'}</h3>
       <label>
         <input
           type="checkbox"
@@ -286,7 +293,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
           </button>
         </Modal>
       )}
-      {popup === 'match' && <SettingsDialog match={match} controls={controls} />}
+      {(popup === 'match' || popup === 'menu') && <SettingsDialog match={match} controls={controls} />}
     </>
   )
 }
