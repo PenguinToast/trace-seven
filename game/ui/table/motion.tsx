@@ -4,12 +4,27 @@ import type { View, Action } from '../../types.ts'
 import { sides, type Snapshot } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
-import { title } from '../shared.tsx'
+import { useIceMotion } from './iceMotion.ts'
 import { cue } from '../audio.ts'
 import { capitalize, faceArt } from './presentation.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal } from './focus.ts'
 import { animateDepartures } from './changeMotion.ts'
+
+// For movement within a row, scrolling or resizing the surrounding mat
+// must not make all its cards fly back to their old screen coordinates.
+function rowPositions(boxes: Map<string, DOMRect>) {
+  const positions = new Map<string, { row: Element; x: number; y: number }>()
+  for (const row of document.querySelectorAll('.arena :is(.serverrow, .rig, .hand)')) {
+    const origin = row.getBoundingClientRect()
+    for (const el of row.querySelectorAll<HTMLElement>('[data-uid]')) {
+      const uid = el.dataset.uid!
+      const box = boxes.get(uid)!
+      positions.set(uid, { row, x: box.x - origin.x + row.scrollLeft, y: box.y - origin.y + row.scrollTop })
+    }
+  }
+  return positions
+}
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
@@ -19,6 +34,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const flight = useRef<{ uid: string; id: string; box: DOMRect } | undefined>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
+  const localPositions = useRef<ReturnType<typeof rowPositions>>(new Map())
   const timeline = b.id + '/' + b.branch + '/' + v.side + '/' + review
   const branch = useRef(timeline)
   const damage = useDamageCue()
@@ -75,8 +91,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             caption: capitalize(scored) + ' · +' + (v[scored].points - p[scored].points) + ' AP',
           })
         } else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
-          const ice = v.servers.flatMap((s) => s.ice).find((q) => q.uid === v.run?.ice)
-          if (ice?.id) setFlash({ key: b.revision, id: ice.id, caption: 'Encounter · ' + title(ice) })
+          setFlash(undefined) // Keep the actual ice and subroutines in view.
         } else {
           const play = events.findLast(e => e.kind === 'play')
           const played = play?.kind === 'play' ? play.id : undefined
@@ -105,12 +120,16 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     }
     if (document.documentElement.classList.contains('still')) {
       positions.current.clear()
+      localPositions.current.clear()
       flight.current = undefined
       return
     }
     // Finish measuring the board before any new animation invalidates layout.
     const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
     const m = new Map(elements.map((el) => [el.dataset.uid!, el.getBoundingClientRect()] as const))
+    const local = rowPositions(m)
+    const lastLocal = localPositions.current
+    localPositions.current = local
     if (rewound || review) {
       positions.current = m
       return
@@ -162,10 +181,14 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         movements.push(fly, piece.animate([{ opacity: 0 }, { offset: 0.72, opacity: 0 }, { opacity: 1 }], duration(380)))
         continue
       }
-      if (old && Math.hypot(old.x - now.x, old.y - now.y) > 65)
+      const from = lastLocal.get(key), to = local.get(key)
+      const withinRow = from && to && from.row === to.row
+      const dx = withinRow ? from.x - to.x : (old?.x ?? now.x) - now.x
+      const dy = withinRow ? from.y - to.y : (old?.y ?? now.y) - now.y
+      if (old && Math.hypot(dx, dy) > 65)
         movements.push(piece.animate(
           [
-            { translate: old.x - now.x + 'px ' + (old.y - now.y) + 'px', scale: 1.1 },
+            { translate: dx + 'px ' + dy + 'px', scale: 1.1 },
             { translate: '0 0' },
           ],
           { duration: duration(410), easing: 'cubic-bezier(.16,.7,.21,1)' },
@@ -185,6 +208,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     return () => movements.forEach(move => move.cancel())
   }, [v, timeline])
 
+  useIceMotion(v, timeline, review)
   return { rememberPlay, flash, impact: damage.impact, clearFlash: () => setFlash(undefined) }
 }
 

@@ -1,5 +1,5 @@
 import { useMemo, type CSSProperties } from 'react'
-import { Icon } from '../shared.tsx'
+import { Icon, Mark } from '../shared.tsx'
 import { capitalize, centrals, serverOrder, here, priceLabel } from './presentation.ts'
 import type { Tour } from './BoardTour.tsx'
 import { BoardCard } from './BoardCard.tsx'
@@ -23,6 +23,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
+      <span hidden data-ice-back><Mark /></span>
       <div className="sites" style={layout}>
         {sites.map((s) => {
           const missionTarget = v.mission?.targets.includes(s.id)

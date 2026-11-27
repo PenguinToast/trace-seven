@@ -35,7 +35,27 @@ test('Virus spending on Botulus pulses its host and belongs to the Runner', () =
   for (const side of ['corp', 'runner'] as const) {
     const changes = boardChanges(before[side], g.project(side))
     assert.ok(changes.some(c => c.side === 'runner' && c.uid === ice.uid && c.label === 'Botulus · −1 virus'))
-    assert.ok(changes.some(c => c.label === 'Botulus breaks 1 subroutine'))
+    assert.ok(changes.some(c => c.label === 'Broke #1 · 1 live · Botulus → Karunā'))
+  }
+})
+
+test('A shortcut can leave the encounter before either seat sees the individual breaks', () => {
+  const g = fixture()
+  const ice = live(g, 'whitespace', 'rd')
+  const unity = install(g, 'unity')
+  const r = run(g)
+  r.ice = ice
+  r.subs = g.subs(ice).map(s => ({ ...s, broken: false, fired: false }))
+  const before = g.frame()
+  exercise(g.breakSubs(unity, 1, true))
+  exercise(g.breakSubs(unity, 1, true))
+  r.subs = []
+  r.ice = undefined
+  for (const side of ['corp', 'runner'] as const) {
+    const changes = boardChanges(before[side], g.project(side)).filter(c => c.break)
+    assert.deepEqual(changes.map(c => c.break?.indices), [[0, 1]])
+    assert.equal(changes[0].break?.full, true)
+    assert.equal(changes[0].break?.source.uid, unity.uid)
   }
 })
 

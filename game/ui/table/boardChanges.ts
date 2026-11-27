@@ -1,12 +1,13 @@
+import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
-import type { Face, Server, Side, View } from '../../types.ts'
+import type { Face, Server, Side, SubroutineBreak, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
 type Target = Pile | 'card' | 'server' | 'deck' | 'clicks' | 'stats' | 'turn' | 'run' | 'mission'
-export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string; played?: string }
+export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string; played?: string; break?: SubroutineBreak }
 type Spot = {
   side: Side
   area: Pile | 'identity' | 'rig' | 'ice' | 'root'
@@ -136,7 +137,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
 // resolved events for these, even when the pile sizes end up unchanged.
 function resolvedChanges(previous: View, current: View, changes: BoardChange[]) {
   const draws = { corp: 0, runner: 0 }
-  for (const event of boardEvents(previous, current)) {
+  for (const event of groupBreaks(boardEvents(previous, current))) {
     const pulse = (target: Target, label?: string) =>
       changes.push({ side: 'side' in event ? event.side : 'runner', target, label })
     switch (event.kind) {
@@ -171,8 +172,13 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
       case 'purge': pulse('stats', eventCaption(current, event)); break
       case 'remove':
       case 'reveal': pulse('other', eventCaption(current, event)); break
-      case 'successfulRun':
-      case 'run': pulse('run', eventCaption(current, event)); break
+      case 'successfulRun': pulse('run', eventCaption(current, event)); break
+      case 'run':
+        if (event.break) changes.push({
+          side: event.side, target: 'run', label: breakCaption(event.break), break: event.break,
+        })
+        else pulse('run', eventCaption(current, event))
+        break
     }
   }
   return draws

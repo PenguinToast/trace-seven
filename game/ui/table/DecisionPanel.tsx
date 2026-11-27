@@ -1,4 +1,4 @@
-import { Subroutines } from './Subroutines.tsx'
+import { Subroutines, SubStatus } from './Subroutines.tsx'
 import { board, isCardPick } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
@@ -70,6 +70,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
     : []
   const picker = encountered?.subs && (manual.length || (encountered.subs.length > 1 && breaks.offers.length))
     ? encountered : undefined
+  const coach = tip && !chosen && !advice && <p className="cue">{tip}</p>
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const selecting = !!picker && !!breaks.picked.length
   const disabled = !!waiting || busy || !!snap.rewind
@@ -157,6 +158,8 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
       {!focus && !puzzle && <RecentLog view={v} open={() => open('log')} />}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
+        data-ice={encountered?.uid}
+        data-unrezzed={encountered && !encountered.rezzed || undefined}
         tabIndex={-1}
         role="region"
         hidden={discardOnly}
@@ -276,13 +279,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
                 : 'Unrezzed · Subroutines off'}
             </small>
           )}
-          {!picker && !chosen &&
-            encountered?.subs?.map((sub, i) => (
-              <div key={i} className={sub.broken ? 'broken' : sub.fired ? 'resolvedSub' : 'sub'}>
-                {sub.broken ? '× ' : sub.fired ? '✓ ' : '↳ '}
-                {text(sub.label)}
-              </div>
-            ))}
+          {!picker && !chosen && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>
         {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
         {v.pickProgress && !chosen && (
@@ -300,7 +297,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
             {snap.botError} <button onClick={retry}>Retry</button>
           </p>
         )}
-        {tip && !chosen && !advice && <p className="cue">{tip}</p>}
+        {!picker && coach}
         {advice && (
           <div className="hint">
             <b>{text(advice.action.label)}</b> {advice.reason}
@@ -334,6 +331,7 @@ export function DecisionPanel({ match, controls, restartTour }: Props) {
             </button>
           )}
         </fieldset>
+        {picker && coach}
         {chosen && !advice && (!guide || guide.back) && (!chosen.id || spec(chosen)?.text) && (
           <p className="rulesText">{chosen.id ? text(spec(chosen)!.text) : 'Facedown'}</p>
         )}

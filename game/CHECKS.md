@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Ice reveals and breaks
+
+Played both introductory lessons in Chromium with isolated PostgreSQL games. Checked the plain back for the Runner and striped art for the Corp. In Build your toolkit, used Unity on Whitespace’s second subroutine, then the first. Checked the signal, exact cost, remaining live count, full break and immediate movement at 1280 × 800, 390 × 844 and 734 × 390. Repeated with reduced motion and rapid input. The board accepts the next decision while the first signal is still playing. These checks used simulated touch and desktop input.
+
+[Break tests](tests/engine/selectiveBreak.test.ts) cover duplicate targets, interrupted boosts and breaks, click costs and sources that leave play. [Change feedback tests](tests/ui/boardChanges.test.ts) check both seats after a batch leaves the encounter. Older recordings without target metadata retain their original log captions. An offscreen or absent source has no connecting line. The result in Recent changes remains readable.
+
+All 1,022 application tests, TypeScript, 462 voice checks and the production build passed. Rules fingerprint `2-c92df1fc2f39cbea`. No changes to database or replay schema.
+
 ## Independent campaign openings
 
 In Chromium with isolated PostgreSQL games, opened both introductory lessons from their story briefings. Reloaded, left, resumed and won each lesson. Returning preserved the story and selected difficulty. Checked independent play, Hint, the campaign tip switch, retries and resuming a match. Completed both opening Runner chapters using a second connection for the moves and continued the story through the browser. Also checked all five standalone lesson openings. Reviewed the home screen and first briefing at 320 × 568, 568 × 320, 390 × 844, 768 × 1024 and 1240 × 800.

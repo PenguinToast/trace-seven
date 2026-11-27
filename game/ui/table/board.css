@@ -376,6 +376,34 @@
 .icebank .face {
   transform: rotate(90deg);
 }
+/* The table animates newly rezzed ice from the viewer's previous face. */
+.arena .icebank .cardart,
+.icebank .iceReverse {
+  animation: none;
+}
+/* Leave the button in place but move its lighting onto the turning art. */
+.arena .icebank .face:has(.iceReverse) {
+  background: none;
+  box-shadow: none;
+  transition: none;
+}
+.icebank .face:has(.iceReverse):not(:focus-visible) {
+  outline-color: transparent !important;
+}
+.icebank .face:has(.iceReverse) > .cardart {
+  box-shadow: 0 0 0 2px #ffbf8b88, 0 0 13px #ff984038;
+}
+.iceReverse,
+.iceHalo {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+.iceHalo {
+  border-radius: inherit;
+  box-shadow: 0 0 0 2px currentColor, 0 0 17px currentColor;
+}
 .icebank:has(div:nth-child(2)) .encounter {
   z-index: 2;
 }
