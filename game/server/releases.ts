@@ -6,13 +6,13 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Follow trashed cards to Archives or the Heap',
+  title: 'See how many counters changed',
   changes: [
+    'A light follows the edges of the card. A signed number beside the counter shows how many were added or spent, even when the last one is gone.',
+    'Advance a card several times in quick succession. Three single advances show +1 ×3. Placing two counters at once shows +2. Score with a separate click.',
     'A trashed card breaks into glowing strips that travel to its discard pile. Open the pile or play your next move immediately.',
     'The Corp sees which unrezzed card was replaced. The Runner sees its back. Recent changes keeps the same information with reduced motion.',
     'When you draw several cards, see the full faces and titles together as they settle into your hand. Your opponent sees only backs. You can act immediately.',
-    'Look for a mark above each new card, or open Recent changes to inspect the cards you drew.',
-    'A scan links the server to the card you access. Read its abilities beneath the art or tap it to inspect the full card. You can act as soon as it appears.',
   ],
 }
 

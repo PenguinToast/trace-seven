@@ -110,6 +110,8 @@ Scored cards appear under each points bar when space allows. Hover to read an ag
 
 The blue shield shows current strength, including zero. Colored symbols count power, viruses, hosted credits, advancement, agenda and bad publicity counters. Stacked cards indicate how many cards are hosted. Hover to read the current values beneath the enlarged card, or use ⓘ to inspect it on touchscreens. A card back shows only public information. Press **?** for the symbol key.
 
+When a counter changes, the card’s edges light up and a signed number appears beside the new total. **+2** means two counters were added together. **+1 ×3** means three successive increases of one. You can click the card repeatedly while Advance is its only action. Score takes a separate click. **Recent changes** keeps the individual decisions, including with reduced motion.
+
 When an effect offers cards outside the board, a chooser opens with the eligible copies. Choose a card directly, use ⓘ to read it, or select **View board** to look around without declining. **Choose a card** returns to the list. Long lists can be filtered by name, location, type or subtype. Hovering over a visible card, including one in a pile or search result, loads its full-size face.
 
 **Timing** sets private preferences for nine paid ability windows. Smart skips routine choices until they’re likely to matter. It remembers passes between opposing clicks and skips repeats of a declined effect during a full break. Unresolved subroutines, jack-out decisions and facedown cards on the attacked server still get stops. Selecting a card shows its other available plays.

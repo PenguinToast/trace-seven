@@ -1,0 +1,90 @@
+.ident:has(.counterCircuit) { position: relative; }
+.counterCircuit, .arcTally {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: end;
+  justify-content: end;
+  gap: 3px;
+  padding-bottom: clamp(22px, calc(var(--h) * .19 + 4px), 31px);
+  pointer-events: none;
+}
+.still .counterCircuit, .still .arcTally { display: none; }
+.counterCircuit > svg {
+  position: absolute;
+  inset: -1px;
+  width: calc(100% + 2px);
+  height: calc(100% + 2px);
+  overflow: visible;
+  fill: none;
+  stroke: color-mix(in srgb, var(--accent) 48%, #fffce6);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 100 120;
+  filter: drop-shadow(0 0 4px var(--accent));
+  opacity: 0;
+}
+.counterCircuit > svg path { vector-effect: non-scaling-stroke; }
+.counterStamp {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+  padding: 2px 4px;
+  border-radius: 5px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, #081522);
+  color: white;
+  font: clamp(14px, calc(var(--h) * .135), 20px) / 1 cond;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  letter-spacing: normal;
+  box-shadow: 0 2px 7px #020610a6;
+}
+.counterStamp svg {
+  width: .9em;
+  height: .9em;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.counterStamp[data-stat=power] svg { fill: var(--accent); }
+/* Ice counters are on its exposed upper edge. */
+.icebank .counterCircuit {
+  inset: 100% auto auto 0;
+  transform: rotate(-90deg);
+  transform-origin: top left;
+  width: var(--h);
+  height: calc(.715 * var(--h));
+  align-items: center;
+  justify-content: start;
+  padding: 2px 0 0;
+}
+.icebank .counterCircuit > svg { scale: 1 -1; }
+/* A compact card can have its action immediately above the permanent
+   badge. Use the free upper corner, away from the inspect button. */
+@media (max-width: 850px), (max-height: 720px) {
+  :is(.roots, .rig) .face:has(.cardChip):not(:has(.token:nth-child(2))) .counterCircuit,
+  :is(.roots, .rig) .face:has(.token:nth-child(3)) .counterCircuit {
+    justify-content: start;
+    align-items: start;
+  }
+}
+.scoreTray .counterCircuit, .ident .counterCircuit {
+  justify-content: start;
+  padding-bottom: 0;
+}
+.scoreTray .counterStamp { margin-top: -11px; font-size: 15px; }
+.arcTally {
+  inset: auto;
+  padding: 0;
+  translate: -50% -50%;
+  border-radius: 7%;
+  box-shadow: 0 0 0 2px #ffe5b3, 0 0 15px #ffa268a6;
+  opacity: 0;
+}

@@ -14,6 +14,18 @@ const glyphs: Record<string, string> = {
   facedown: 'M3 3l18 18M8 6q2-1 4-1 6 0 10 7l-3 4M16 18q-2 1-4 1-6 0-10-7l3-4M9 12a3 3 0 0 0 3 3m3-3a3 3 0 0 0-3-3',
 }
 
+const pathFor = (kind: string) => glyphs[kind] ?? 'M12 3 21 12l-9 9-9-9Z'
+
+// Motion can outlive the badge, especially when its last counter is spent.
+export function counterIcon(kind: string) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  svg.setAttribute('viewBox', '0 0 24 24')
+  const path = document.createElementNS(svg.namespaceURI, 'path')
+  path.setAttribute('d', pathFor(kind))
+  svg.append(path)
+  return svg
+}
+
 function Glyph({ kind }: { kind: string }) {
   return (
     <svg
@@ -25,7 +37,7 @@ function Glyph({ kind }: { kind: string }) {
       strokeLinejoin="round"
       strokeLinecap="round"
     >
-      <path d={glyphs[kind] ?? 'M12 3 21 12l-9 9-9-9Z'} fill={kind === 'power' ? 'currentColor' : 'none'} />
+      <path d={pathFor(kind)} fill={kind === 'power' ? 'currentColor' : 'none'} />
       {kind === 'virus' && <circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none" />}
     </svg>
   )

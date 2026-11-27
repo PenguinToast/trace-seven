@@ -35,7 +35,41 @@ test('Virus spending on Botulus pulses its host and belongs to the Runner', () =
   for (const side of ['corp', 'runner'] as const) {
     const changes = boardChanges(before[side], g.project(side))
     assert.ok(changes.some(c => c.side === 'runner' && c.uid === ice.uid && c.label === 'Botulus · −1 virus'))
+    assert.ok(!changes.some(c => c.uid === ice.uid && c.counters))
     assert.ok(changes.some(c => c.label === 'Broke #1 · 1 live · Botulus → Karunā'))
+  }
+})
+
+test('Stored credits on each copy keep separate deltas without duplicating resource captions', () => {
+  const g = fixture()
+  const first = install(g, 'telework_contract')
+  const before = g.frame()
+  g.store(first, -3)
+  const second = install(g, 'telework_contract')
+  const after = g.frame()
+  exercise(g.trash(first))
+  for (const side of ['corp', 'runner'] as const) {
+    const changes = boardChanges(before[side], after[side]).filter(c => c.counters)
+    assert.deepEqual(changes.find(c => c.uid === first.uid)?.counters, [{ kind: 'credit', amount: -3 }])
+    assert.deepEqual(changes.find(c => c.uid === second.uid)?.counters, [{ kind: 'credit', amount: 9 }])
+    assert.ok(!changes.some(c => c.label?.includes('hosted ₡')))
+    assert.ok(!boardChanges(after[side], g.project(side)).some(c => c.counters))
+  }
+})
+
+test('Public advancement on a hidden agenda gives way to agenda counters without reporting a reset', () => {
+  const g = fixture()
+  const card = install(g, 'project_yagi_uda', 'new')
+  const before = g.frame()
+  card.counters.advancement = 5
+  const advanced = g.frame()
+  exercise(g.agenda(card, 'corp'))
+  for (const side of ['corp', 'runner'] as const) {
+    const advancement = boardChanges(before[side], advanced[side]).find(c => c.uid === card.uid && c.counters)
+    assert.deepEqual(advancement?.counters, [{ kind: 'advancement', amount: 5 }])
+    assert.equal(advancement?.label?.includes(card.card.title), side === 'corp')
+    const scored = boardChanges(advanced[side], g.project(side)).find(c => c.uid === card.uid && c.counters)
+    assert.deepEqual(scored?.counters, [{ kind: 'agenda', amount: 2 }])
   }
 })
 
