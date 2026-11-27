@@ -1,0 +1,84 @@
+/* The destination is live from the outset. Nothing in the flight is
+   interactive, including when it lands in the result dialog. */
+.agendaArc {
+  --size: clamp(116px, 19dvh, 172px);
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+  overflow: hidden;
+}
+@media (max-width: 850px) {
+  .table:has(.ending) .agendaArc { --size: 116px; }
+}
+.still .agendaArc { display: none; }
+.agendaArc > svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--c);
+  stroke-linecap: round;
+}
+.agendaArc path { stroke-dasharray: 100 102; opacity: 0; }
+.agendaArc path[stroke-width="2"] { stroke: #fffada; }
+.arcCard, .agendaArc .arcBack {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--size);
+  height: calc(var(--size) * 1.4);
+  border-radius: 7%;
+  overflow: hidden;
+  opacity: 0;
+  animation: none;
+  backface-visibility: hidden;
+}
+.arcCard {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  background: #122738 center / cover;
+  box-shadow: 0 0 0 1.5px var(--c), 0 9px 22px #031523bb, 0 0 28px color-mix(in srgb, var(--c) 58%, transparent);
+}
+.arcCard i {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(116deg, transparent 33%, #fffbda57 48%, #d9ffff70, transparent 71%);
+}
+.arcCard > div {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44%;
+  padding: 5px 7px;
+  border-top: 1px solid var(--c);
+  background: linear-gradient(155deg, #20364a, #091522);
+  color: #f6fbff;
+  text-align: center;
+  overflow-wrap: anywhere;
+  font: max(16px, calc(var(--size) * .134))/1.08 cond;
+}
+.arcCard span {
+  color: var(--c);
+  text-transform: uppercase;
+  font-size: .84em;
+  letter-spacing: .03em;
+  margin-bottom: 4px;
+}
+.choiceAward {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font: 1rem/1.1 cond;
+}
+.choiceAward span { color: var(--c); white-space: nowrap; }
+.choiceAward img {
+  width: 38px;
+  height: 31px;
+  object-fit: cover;
+  object-position: center 16%;
+  border-radius: 4px;
+  border: 1px solid var(--c);
+}

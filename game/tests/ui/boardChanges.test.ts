@@ -106,3 +106,25 @@ test('Project Vacheron scores zero on theft and adds points only when its counte
   assert.ok(later.some(c => c.label === 'Project Vacheron · −4 agenda counters'))
   assert.ok(later.some(c => c.target === 'score' && c.label === '+' + agenda.card.points + ' AP'))
 })
+
+test('Two steals in one update attribute the entry value to each agenda, even if its value changes later', () => {
+  const g = fixture()
+  const delayed = add(g, 'project_vacheron')
+  const discounted = add(g, 'let_them_dream')
+  const before = g.frame()
+  exercise(g.agenda(delayed, 'runner'))
+  exercise(g.agenda(discounted, 'runner'))
+  g.active = 'runner'
+  for (let i = 0; i < 4; i++) exercise(g.emit('turnStart'))
+  g.check()
+  for (const side of ['corp', 'runner'] as const) {
+    const after = g.project(side)
+    assert.equal(after.runner.points - before[side].runner.points, 4)
+    const scores = boardChanges(before[side], after).filter(c => c.target === 'score' && c.label)
+    assert.deepEqual(scores.map(c => [c.award?.uid, c.label]), [
+      [delayed.uid, 'Steals Project Vacheron · 0 AP'],
+      [discounted.uid, 'Steals Let Them Dream · +1 AP'],
+      [undefined, '+3 AP'],
+    ])
+  }
+})

@@ -85,3 +85,8 @@
     padding: 9px;
   }
 }
+/* Arc can target the outcome while this panel appears. Keep its
+   landing position stable even before the decisive image loads. */
+.table .overlay .panel:has(.ending) { animation-name: showResult; }
+.decisive img { aspect-ratio: .715; }
+@keyframes showResult { from { opacity: 0; } }

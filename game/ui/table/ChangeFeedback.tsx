@@ -8,6 +8,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
 import { Details, Modal, text } from '../shared.tsx'
 import { compactDeltas, describeChange, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import './changes.css'
 
@@ -126,6 +127,21 @@ export function RecentChanges({ changes, close }: { changes: Feedback; close: ()
       <Details card={cards[detail.id]} face={{ uid: '', face: detail.face }} />
     </Modal>}
   </Modal>
+}
+
+// An automatic target picker can cover both the score area and the
+// award. Carry only this decision's result into that dialog.
+export function ChoiceAward({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
+  const batch = changes.history[0]
+  if (batch?.mode !== 'live' || batch.step !== (snap.step ?? snap.brief.revision)) return null
+  const award = batch.rows.findLast(r => r.award)?.award
+  if (!award) return null
+  const card = cards[award.id]
+  return <div className={'choiceAward ' + award.side} data-agenda={award.uid ?? award.id}
+    data-preview={card.art} role="status">
+    <img alt="" src={card.art} />
+    <span>{awardCaption(award)}</span> {card.title}
+  </div>
 }
 
 // Choices and results can cover the balances immediately after a payment.

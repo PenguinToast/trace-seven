@@ -124,12 +124,12 @@ export function Ending({ view }: { view: View }) {
   return (
     <section className="ending" aria-label="Match outcome">
       <div className="endingScore" aria-label="Agenda points">
-        <b>Corp {view.corp.points}</b>
+        <b data-side="corp">Corp {view.corp.points}</b>
         <span>Agenda points</span>
-        <b>Runner {view.runner.points}</b>
+        <b data-side="runner">Runner {view.runner.points}</b>
       </div>
       {card ? (
-        <button className="decisive" data-preview={card.art} aria-haspopup="dialog" onClick={() => setInspect(true)}>
+        <button className="decisive" data-card={card.id} data-preview={card.art} aria-haspopup="dialog" onClick={() => setInspect(true)}>
           <img src={card.art} alt="" />
           <span>
             <strong>

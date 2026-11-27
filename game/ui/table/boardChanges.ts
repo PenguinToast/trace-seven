@@ -1,3 +1,4 @@
+import { agendaPoints, type Award } from './agendaFeedback.ts'
 import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
@@ -7,7 +8,7 @@ import { cardStats } from '../cards/cardStats.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | 'other'
 type Target = Pile | 'card' | 'server' | 'deck' | 'clicks' | 'stats' | 'turn' | 'run' | 'mission'
-export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string; played?: string; break?: SubroutineBreak }
+export type BoardChange = { side: Side; target: Target; uid?: string; server?: string; label?: string; played?: string; break?: SubroutineBreak; award?: Award }
 type Spot = {
   side: Side
   area: Pile | 'identity' | 'rig' | 'ice' | 'root'
@@ -156,12 +157,12 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
         pulse('deck')
         break
       case 'score':
-      case 'steal':
-      case 'forfeit': {
-        const verb = { score: 'Scores', steal: 'Steals', forfeit: 'Forfeits' }[event.kind]
-        pulse('score', verb + ' ' + cards[event.id].title)
+      case 'steal': {
+        const label = (event.kind === 'score' ? 'Scores ' : 'Steals ') + cards[event.id].title
+        changes.push({ side: event.side, target: 'score', label, award: event })
         break
       }
+      case 'forfeit': pulse('score', 'Forfeits ' + cards[event.id].title); break
       case 'play':
         changes.push({ side: event.side, target: 'other', label: 'Plays ' + cards[event.id].title, played: event.id })
         break
@@ -210,10 +211,19 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     if (hand) pulse('hand', hand > draws[side] ? (side === 'corp' ? 'HQ ' : 'Grip ') + signed(hand) : undefined)
     if (deck) pulse('deck', deck > 0 ? (side === 'corp' ? 'R&D ' : 'Stack ') + signed(deck) : undefined)
     if (before.handSize !== after.handSize) pulse('hand', 'Hand limit ' + after.handSize)
-    const points = after.points - before.points
+    let points = after.points - before.points
     const scores = changes.filter(c => c.side === side && c.target === 'score' && c.label)
-    if (scores.length === 1) scores[0].label += ' · ' + (points ? signed(points) : '0') + ' AP'
-    else if (points) pulse('score', signed(points) + ' AP')
+    // A card's value on entry can differ from the net change after
+    // triggers. Keep each recorded award distinct from later points.
+    const unknown = scores.filter(c => c.award?.points === undefined)
+    for (const score of scores) {
+      const value = score.award?.points
+      if (value === undefined) continue
+      score.label += ' · ' + agendaPoints(value)
+      points -= value
+    }
+    if (unknown.length === 1) unknown[0].label += ' · ' + agendaPoints(points)
+    else if (points) pulse('score', agendaPoints(points))
     if (before.goal !== after.goal) pulse('score', after.goal + ' AP to win')
     if (before.badPub !== after.badPub) pulse('stats', signed((after.badPub ?? 0) - (before.badPub ?? 0)) + ' bad publicity')
     if (before.memory !== after.memory || before.maxMemory !== after.maxMemory)
