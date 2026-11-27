@@ -285,10 +285,15 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
         document.querySelector<HTMLElement>('.arena [data-uid="' + CSS.escape(attention.card!) + '"]')) ||
       (chosen && keyboardMove.current && document.querySelector<HTMLElement>('.commands [data-action]'))
     if (!next) return
-    reveal(next)
+    // On a short mat the title and its tab can be a screen apart.
+    // Reveal the price/pile cue for touch, the focused title for keys.
+    const tab = !keyboardMove.current && next.matches('.sitename, .addSite')
+      ? next.closest('.site')?.querySelector<HTMLElement>('.siteVerb')
+      : undefined
+    reveal(tab ?? next)
     if (keyboardMove.current && (chosen || suggested || choosingSite || attention?.kind === 'select'))
       next.focus({ preventScroll: true })
-  }, [b.revision, chosen, advice, zone, quick])
+  }, [b.revision, chosen, advice, zone, quick, picking])
   const eligible = zone?.discard && menu.piles[zone.discard]
   useEffect(() => {
     if (eligible?.size) {

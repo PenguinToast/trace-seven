@@ -24,7 +24,7 @@ export function reveal(button: HTMLElement) {
     row.scrollLeft += rect.left - bounds.left - (row.clientWidth - rect.width) / 2
   if (row.matches('.serverrow')) {
     // Keep the target clear of the server name, pinned at the Corp end.
-    const area = button.closest('.icebank > div, .roots')
+    const area = button.closest('.icebank > div, .roots, .siteVerb')
     if (area && row.scrollHeight > row.clientHeight) {
       const style = getComputedStyle(row)
       const top = bounds.top + (parseFloat(style.scrollPaddingTop) || 0)
@@ -39,6 +39,12 @@ export function reveal(button: HTMLElement) {
   const { top: ceiling, bottom: floor } = scroller
     ? arena.getBoundingClientRect()
     : { top: 0, bottom: innerHeight }
+  // When only part of a stack fits, keep the tab and the cards nearest
+  // it visible together, rather than just peeking over the decision panel.
+  if (scroller && button.matches('.siteVerb') && bounds.height > floor - ceiling) {
+    arena.scrollTop += arena.closest('.table.corp') ? bounds.top - ceiling : bounds.bottom - floor
+    return
+  }
   const r = row.matches('.serverrow')
     ? bounds.height <= floor - ceiling ? bounds : button.getBoundingClientRect()
     : tile.getBoundingClientRect()

@@ -8,13 +8,14 @@ import { installIntent } from './InstallPreference.tsx'
 import { DiscardHand } from './DiscardHand.tsx'
 import { RunTracer } from './RunTracer.tsx'
 import { useServerMotion } from './serverMotion.ts'
+import { ServerTabs } from './ServerTabs.tsx'
 import './installActions.css'
 
 function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
   useServerMotion(controls)
   const {
     v, menu, siteRow, target, drag, guide, guidedPile, zone,
-    control, pressed, chooseInstall, inspect, setTarget, setDrag,
+    control, pressed, inspect, setTarget, setDrag,
   } = controls
   const side = v.side
   const sites = useMemo(() => serverOrder(v.servers, side), [v.servers, side])
@@ -31,7 +32,6 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
         {sites.map((s) => {
           const missionTarget = v.mission?.targets.includes(s.id)
           const dest = menu.targets.get(s.id)
-          const price = dest && priceLabel(dest)
           const install = installIntent(v, dest)
           const installHint = install?.hint
           const archives = s.id === 'archives'
@@ -60,14 +60,6 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
             })
           }
           const armed = dest && dest.kind !== 'run'
-          const verb =
-            dest?.kind === 'run'
-              ? 'Run'
-              : dest?.replaces?.length
-              ? 'Replace'
-              : dest?.kind === 'play' || dest?.installCost != null
-              ? 'Install'
-              : 'Select'
           return (
             <section
               key={s.id}
@@ -134,7 +126,6 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
                 </span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
               </button>
-              {available && <span className="discardCue">{v.phase === 'choice' ? 'Choose' : 'Plays'} ↗</span>}
               <div className="roots" inert={!!tour}>
                 {s.root.length ? (
                   s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} destinationHint={installHint} />)
@@ -159,48 +150,8 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
                 )}
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
-              {install && dest ? (
-                <div className="installActions" title={installHint}>
-                  <span className="siteVerb" aria-hidden="true">
-                    {install.label}
-                  </span>
-                  {install.secondary && (
-                    <button
-                      className="manageInstall"
-                      aria-label={install.secondary + ' · ' + s.label}
-                      aria-description={install.manage}
-                      title={install.manage}
-                      aria-haspopup="dialog"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        if (e.detail <= 1) chooseInstall(dest)
-                      }}
-                      onDragEnter={(e) => {
-                        if (drag && drag === dest.card) e.currentTarget.classList.add('dragOver')
-                      }}
-                      onDragLeave={(e) => e.currentTarget.classList.remove('dragOver')}
-                      onDrop={(e) => {
-                        if (drag && drag === dest.card) {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          e.currentTarget.classList.remove('dragOver')
-                          setDrag('')
-                          chooseInstall(dest)
-                        }
-                      }}
-                    >
-                      {install.secondary}
-                    </button>
-                  )}
-                </div>
-              ) : dest && (
-                <span aria-hidden="true" className="siteVerb">
-                  {verb === 'Run' && '↑ '}
-                  {verb}
-                  {price && ' · ' + price}
-                  {dest.kind === 'run' && dest.clickCost && ' · ' + dest.clickCost + ' clicks'}
-                </span>
-              )}
+              <ServerTabs controls={controls} name={s.label} dest={dest} install={install}
+                pile={available} running={!!progress} />
               <span className="siteFrame" aria-hidden="true" />
               {central && <span className="siteRim" aria-hidden="true" />}
             </section>
@@ -231,7 +182,9 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
             }}
           >
             <strong>＋</strong> New remote
-            {newPrice && <small>{newPrice}</small>}
+            {newPrice && <span className="siteEdge" aria-hidden="true">
+              <span className="siteVerb">Install · {newPrice}</span>
+            </span>}
           </button>
         )}
       </div>
