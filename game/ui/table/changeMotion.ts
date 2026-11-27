@@ -32,6 +32,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   // outline on the same score row and point meter.
   const award = targets.findLast(t => t.award)?.award
   for (const { side, target, server, uid } of targets) {
+    if (target === 'mark') continue // The mark has its own reticle.
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
     if (target === 'card' && uid) add(mat, '[data-uid="' + CSS.escape(uid) + '"]')
     else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')

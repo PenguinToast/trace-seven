@@ -11,6 +11,7 @@ import { Glyph } from '../icons.tsx'
 import { changeHistory, compactDeltas, describeChange, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
+import { showMark } from './ServerMark.tsx'
 import type { CounterMotion } from './counterCircuit.ts'
 import './changes.css'
 
@@ -22,8 +23,13 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, repla
   const step = snap.step ?? b.revision
   const last = useRef<{ step: number; view: View } | undefined>(undefined)
   const pulses = useRef(new Map<Element, Animation>())
+  const stopMark = useRef<(() => void) | undefined>(undefined)
   const [feedback, setFeedback] = useState<Feedback>({ history: [] })
   const tape = replay?.views
+  useLayoutEffect(() => () => {
+    stopMark.current?.()
+    stopMark.current = undefined
+  }, [scope, tape, view.active, view.turn, view.winner])
   useLayoutEffect(() => {
     last.current = undefined
     return () => {
@@ -42,6 +48,8 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, repla
     if (live) {
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current)
+      const mark = targets.find(t => t.target === 'mark')
+      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !view.run && !view.prompt)
     } else counters.clear()
     const cascades = view.cascades?.filter(c => c.complete)
     const batch: ChangeStep = {

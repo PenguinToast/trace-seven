@@ -4,6 +4,22 @@ import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { add, activate, exercise, fixture, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
+test('Both seats see the same mark once per turn even if they miss the intervening Corp turn', () => {
+  const g = fixture()
+  g.active = 'runner'
+  g.flags['mark:rd'] = 1
+  const marked = g.frame()
+  g.runner.credits++
+  const sameTurn = g.frame()
+  g.turn++
+  const nextTurn = g.frame()
+  for (const side of ['corp', 'runner'] as const) {
+    assert.ok(!boardChanges(marked[side], sameTurn[side]).some(c => c.target === 'mark'))
+    const marks = boardChanges(sameTurn[side], nextTurn[side]).filter(c => c.target === 'mark')
+    assert.deepEqual(marks.map(c => [c.side, c.server]), [['runner', 'rd']])
+  }
+})
+
 test('Installing publicly known ice from Archives never identifies the new facedown card', () => {
   const g = fixture()
   const ice = add(g, 'karuna', 'discard')

@@ -7,6 +7,7 @@ import type { BoardControls } from './useTableControls.ts'
 import { installIntent } from './InstallPreference.tsx'
 import { DiscardHand } from './DiscardHand.tsx'
 import { RunTracer } from './RunTracer.tsx'
+import { ServerMark } from './ServerMark.tsx'
 import { useServerMotion } from './serverMotion.ts'
 import { ServerTabs } from './ServerTabs.tsx'
 import './installActions.css'
@@ -114,6 +115,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                 else inspectSite()
               }}
             >
+              {s.marked && <ServerMark />}
               <button
                 className="bare sitename"
                 {...control(dest)}
@@ -129,10 +131,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                 }
                 aria-description={[installHint, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Mission objective'].filter(Boolean).join(' · ')}
               >
-                <span>
-                  {s.marked && <b title="Runner mark"><Glyph name="target" /> </b>}
-                  {s.label}
-                </span>
+                <span>{s.label}</span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
               </button>
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>

@@ -149,8 +149,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             flight.current = undefined
           } else if (played) setFlash({ key: b.revision, id: played, caption: cards[played].title })
           else if (runEvent || (v.run && !p.run)) setFlash(undefined)
-          else if (v.active !== p.active)
-            setFlash({ key: b.revision, caption: capitalize(v.active) + ' turn' })
+          else if (v.active !== p.active) {
+            // The divider names the turn. Don't cover a newly identified central.
+            setFlash(v.servers.some(s => s.marked) ? undefined : { key: b.revision, caption: capitalize(v.active) + ' turn' })
+          }
         }
       }
       prev.current = v

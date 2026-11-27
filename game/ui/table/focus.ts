@@ -39,10 +39,12 @@ export function reveal(button: HTMLElement) {
   const { top: ceiling, bottom: floor } = scroller
     ? arena.getBoundingClientRect()
     : { top: 0, bottom: innerHeight }
-  // When only part of a stack fits, keep the tab and the cards nearest
-  // it visible together, rather than just peeking over the decision panel.
-  if (scroller && button.matches('.siteVerb') && bounds.height > floor - ceiling) {
-    arena.scrollTop += arena.closest('.table.corp') ? bounds.top - ceiling : bounds.bottom - floor
+  // The action tab faces the Runner and the mark faces the Corp.
+  // Anchor to the row so neither clips as the last install settles.
+  if (scroller && button.matches('.siteVerb, .markFlag') && bounds.height > floor - ceiling) {
+    const corp = !!arena.closest('.table.corp')
+    const alignTop = button.matches('.markFlag') ? !corp : corp
+    arena.scrollTop += alignTop ? bounds.top - ceiling : bounds.bottom - floor
     return
   }
   const r = row.matches('.serverrow')
