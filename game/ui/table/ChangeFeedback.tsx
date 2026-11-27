@@ -1,15 +1,14 @@
 import { IceCascade } from './Cascade.tsx'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { Side, View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { LogReplay } from './matchLog.tsx'
 import { cards } from '../../catalog.ts'
-import { duration } from '../animationSpeed.ts'
 import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
 import { Details, Modal, text, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { compactDeltas, describeChange, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { changeHistory, compactDeltas, describeChange, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import type { CounterMotion } from './counterCircuit.ts'
@@ -45,14 +44,15 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, repla
       pulseChanges(targets, rows, pulses.current)
     } else counters.clear()
     const cascades = view.cascades?.filter(c => c.complete)
-    const changed = rows.length || cascades?.length
-    if (live && !changed) return
-    const batch: ChangeStep[] = changed ? [{
+    const batch: ChangeStep = {
       cascades,
       step: replay?.index ?? step, turn: view.turn, rows,
       mode: live ? 'live' : replay ? 'replay' : 'history',
-    }] : []
-    setFeedback(old => ({ history: live ? batch.concat(old.history.slice(0, 19)) : batch }))
+    }
+    setFeedback(old => {
+      const history = changeHistory(old.history, batch)
+      return history === old.history ? old : { history }
+    })
   }, [scope, step, tape, replay?.index, view])
   return feedback
 }
@@ -71,34 +71,31 @@ function Deltas({ row, compact }: { row: ChangeRow; compact?: boolean }) {
 
 export function SeatChanges({ side, self, changes, open }: { side: Side; self: boolean; changes: Feedback; open: () => void }) {
   const { batch, rows, visible, extra } = seatSummary(changes.history, side)
-  const [expired, setExpired] = useState<ChangeStep>()
-  // Opponent-only decisions and automatic passes leave this timer alone.
-  useEffect(() => {
-    if (batch?.mode !== 'live') return
-    // Scale the arrival, then allow a fixed reading interval at every speed.
-    const timer = setTimeout(() => setExpired(batch), duration(1000) + 3500)
-    return () => clearTimeout(timer)
-  }, [batch])
-  const fresh = batch?.mode === 'live' && expired !== batch
-  const show = fresh || batch?.mode === 'replay'
-  const description = show ? rows.map(describeChange).join('\n') : undefined
+  const live = batch?.mode === 'live'
+  const label = batch?.mode === 'replay' ? 'This step' : 'Last change'
+  const description = batch && [label, ...rows.map(describeChange)].join('\n')
   return (
     <div className="seatChanges">
       <span className="sr-only" role="status">
-        {batch?.mode === 'live' &&
+        {live &&
           <span key={batch.step}>{side} · {rows.map(describeChange).join('. ')}</span>}
       </span>
       {changes.history.length ? (
         <button className="changes" aria-haspopup="dialog" aria-label={side + ' recent changes'}
-          data-idle={!show || undefined} title={description && description + '\nShow recent changes'}
+          data-idle={!batch || undefined} title={description && description + '\nShow recent changes'}
           aria-description={description} onClick={open}>
-          {show && batch ? visible.map((row, i) => (
-            <span className="changeLine" key={batch.step + '-' + i} data-fresh={fresh || undefined}>
-              <span className="changeCause" data-advance-source={row.advanceSource}>{text(row.label)}</span>
-              <Deltas row={row} compact />
-              {i === visible.length - 1 && <span className="changeMore">{extra ? '+' + extra : <Glyph name="chevron" />}</span>}
+          {batch ? <span className="changeBatch" key={batch.step} data-live={live || undefined}>
+            <span className="changeLabel">{label}</span>
+            <span className="changeItems">
+              {visible.map((row, i) => (
+                <span className="changeLine" key={i}>
+                  <span className="changeCause" data-advance-source={row.advanceSource}>{text(row.compactLabel ?? row.label)}</span>
+                  <Deltas row={row} compact />
+                </span>
+              ))}
             </span>
-          )) : <span className="changeIdle">Recent changes <Glyph name="chevron" /></span>}
+            <span className="changeMore">{extra ? '+' + extra : <Glyph name="archive" />}</span>
+          </span> : <span className="changeIdle">Recent changes <Glyph name="chevron" /></span>}
         </button>
       ) : (
         <span className="seatHint">

@@ -27,10 +27,10 @@
   min-height: 0;
   padding: 2px 6px;
   border: 0;
-  border-left: 2px solid var(--c);
+  border-left: 2px solid color-mix(in srgb, var(--c) 30%, transparent);
   border-radius: 2px 6px 6px 2px;
-  background: linear-gradient(95deg,#88deff17,#83bfff09);
-  color: #e6f3fc;
+  background: #83bfff09;
+  color: #c0d3df;
   text-align: left;
   font: 16px cond;
 }
@@ -42,9 +42,16 @@
   color: #aac1d4;
 }
 .table .pilot .changes:is(:hover,:focus-visible) { background-color: #85cfff1a; color: #e6f3fc; }
-.changeIdle { display: flex; align-items: center; justify-content: space-between; width: 100%; animation: change-settles calc(.22s * var(--play-duration)) ease-out; }
-@keyframes change-settles { from { opacity: .3; } }
-.changeLine { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 23px; }
+.changeIdle { display: flex; align-items: center; justify-content: space-between; width: 100%; }
+.changeBatch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'label more' 'items items';
+  align-items: center;
+}
+.changeLabel { grid-area: label; color: #9eb9c9; font: 12px/14px cond; text-transform: uppercase; letter-spacing: .06em; }
+.changeItems { grid-area: items; min-width: 0; container: changes / inline-size; }
+.changeLine { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 17px; }
 .changeCause { flex: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .changeLine:only-child .changeCause {
   display: -webkit-box;
@@ -52,17 +59,26 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.changeMore { color: #aac1d4; font-size: .9em; }
+/* A payment and payout fit together below the card's name on a narrow rail. */
+@container changes (max-width: 155px) {
+  .changeLine:only-child:has(.changeDelta + .changeDelta) {
+    flex-wrap: wrap;
+    row-gap: 0;
+    .changeCause { display: block; flex-basis: 100%; white-space: nowrap; }
+  }
+}
+.changeMore { grid-area: more; color: #aac1d4; font: 13px/14px cond; }
+.changeMore svg { vertical-align: top; }
 .changeDelta { color: #76f0c5; font-weight: inherit; font-variant-numeric: tabular-nums; }
 .changeLine .changeDelta { white-space: nowrap; }
 .changeDelta[data-loss] { color: #ffc28f; }
 .changeDelta[data-kind=tags] { color: #ffa7ae; }
 .changeDelta[data-kind=tags][data-loss] { color: #76f0c5; }
-.changeLine[data-fresh] { animation: change-arrives calc(.7s * var(--play-duration)) ease-out; }
-.changeLine[data-fresh] .changeDelta { animation: amount-arrives calc(.65s * var(--play-duration)) ease-out; }
-.changeLine[data-fresh] .changeDelta[data-loss] { --offset: -5px; }
+.changeBatch[data-live] { animation: change-arrives calc(1.25s * var(--play-duration, 1)) ease-out; }
+.changeBatch[data-live] .changeDelta { animation: amount-arrives calc(.65s * var(--play-duration, 1)) ease-out; }
+.changeBatch[data-live] .changeDelta[data-loss] { --offset: -5px; }
 @keyframes change-arrives {
-  from { background-color: #a2e5ff35; }
+  0%, 20% { background-color: #a2e5ff24; color: white; }
 }
 @keyframes amount-arrives {
   from { translate: 0 var(--offset, 5px); color: white; }
@@ -85,6 +101,10 @@
        (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
   .seatChanges { height: 40px; }
   .table .pilot .changes { padding: 1px 4px; font-size: 14px; }
+  /* Keep two lines for the outcome on a short rail. The history
+     icon carries the label, with full details on focus or inspection. */
+  .changeBatch { grid-template-areas: 'items more'; column-gap: 3px; }
+  .changeLabel { display: none; }
   .changeLine { gap: 3px; line-height: 19px; }
 }
 .seatChanges .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

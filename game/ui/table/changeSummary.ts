@@ -5,13 +5,29 @@ import { awardCaption, type Award } from './agendaFeedback.ts'
 import { breakCaption } from './breakFeedback.ts'
 import { boardChanges } from './boardChanges.ts'
 
-export type ChangeRow = { side: Side; label: string; deltas: ResourceChange[]; break?: SubroutineBreak; award?: Award; drawn?: Face[]; advanceSource?: string }
+export type ChangeRow = { side: Side; label: string; compactLabel?: string; deltas: ResourceChange[]; break?: SubroutineBreak; award?: Award; drawn?: Face[]; advanceSource?: string }
 export type ChangeStep = {
   step: number
   turn: number
   rows: ChangeRow[]
   cascades?: View['cascades']
   mode: 'live' | 'replay' | 'history'
+}
+
+function latestForSeat(history: ChangeStep[], side: Side) {
+  return history.find(batch => batch.rows.some(row => row.side === side))
+}
+
+// Keep the 20 most recent changes plus either player's last change if
+// older. The same decision can explain both seats and belongs in the list once.
+export function changeHistory(history: ChangeStep[], batch: ChangeStep) {
+  const changed = batch.rows.length || batch.cascades?.length
+  if (batch.mode !== 'live') return changed ? [batch] : []
+  if (!changed) return history
+  const all = [batch, ...history]
+  if (all.length <= 20) return all
+  const latest = sides.map(side => latestForSeat(all, side))
+  return all.filter((b, i) => i < 20 || latest.includes(b))
 }
 
 // Consecutive payments can share a line, but never net gains against
@@ -48,13 +64,15 @@ function resourceRows(previous: View | undefined, current: View) {
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current)
-  for (const { side, label, played, break: hit, award, drawn, advanceFrom } of targets) {
+  for (const { side, label, compactLabel, played, break: hit, award, drawn, advanceFrom } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     if (played && rows.some(r => r.side === side && r.deltas.length && r.label === cards[played].title)) continue
-    const row: ChangeRow = { side, label, deltas: [], break: hit, award, drawn }
+    const row: ChangeRow = { side, label, compactLabel, deltas: [], break: hit, award, drawn }
     if (advanceFrom && advanceFrom !== 'pool' && advanceFrom.id) {
-      row.label = cards[advanceFrom.id].title + ' → ' + label
+      const source = cards[advanceFrom.id].title + ' → '
+      row.label = source + label
+      if (compactLabel) row.compactLabel = source + compactLabel
       row.advanceSource = advanceFrom.uid
     }
     rows.push(row)
@@ -86,7 +104,7 @@ export function describeChange(row: ChangeRow) {
 // Both lines must describe one decision. An earlier payment beside a
 // later draw looks like the cost of drawing the card.
 export function seatSummary(history: ChangeStep[], side: Side) {
-  const batch = history.find(b => b.rows.some(r => r.side === side))
+  const batch = latestForSeat(history, side)
   const rows = batch?.rows.filter(r => r.side === side) ?? []
   const named = rows.filter(r => r.label !== 'Balance change')
   const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named[0] ?? rows[0]

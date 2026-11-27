@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { seatSummary, summarizeChanges } from '../../ui/table/changeSummary.ts'
+import { changeHistory, seatSummary, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('Tag removal keeps the basic payment separate from a refund, even across a missed decision', () => {
@@ -39,4 +39,39 @@ test('A draw never inherits the credit change from an earlier action', () => {
   assert.match(visible[0].label, /^Draws /)
   assert.deepEqual(visible.flatMap(r => r.deltas), [])
   assert.equal(history[1].rows[0].deltas[0].amount, 1)
+})
+
+test('Both seat summaries remain in Recent changes through a long sequence of one-sided decisions', () => {
+  const shared: ChangeStep = {
+    step: 1, turn: 1, mode: 'live',
+    rows: [
+      { side: 'corp', label: 'Rezzed Ping', deltas: [] },
+      { side: 'runner', label: 'Ping', deltas: [{ side: 'runner', source: 'Ping', kind: 'tags', amount: 1 }] },
+    ],
+  }
+  let history = changeHistory([], shared)
+  for (let step = 2; step <= 41; step++) {
+    history = changeHistory(history, { ...shared, step, rows: [shared.rows[0]] })
+  }
+  assert.equal(seatSummary(history, 'runner').batch, shared)
+  assert.equal(seatSummary(history, 'corp').batch?.step, 41)
+  assert.deepEqual(history.map(b => b.step), [...Array.from({ length: 20 }, (_, i) => 41 - i), 1])
+  assert.equal(changeHistory(history, { ...shared, step: 42, rows: [] }), history)
+
+  const next = { ...shared, step: 43 }
+  history = changeHistory(history, next)
+  assert.ok(!history.includes(shared))
+  assert.equal(history.filter(b => b === next).length, 1)
+  assert.equal(seatSummary(history, 'runner').batch, next)
+  assert.equal(seatSummary(history, 'corp').batch, next)
+})
+
+test('A fresh perspective or an earlier replay decision drops private draw details', () => {
+  const draw: ChangeStep = {
+    step: 8, turn: 1, mode: 'live',
+    rows: [{ side: 'corp', label: 'Draws 1 card', deltas: [], drawn: [{ uid: 'mine', id: 'ping' }] }],
+  }
+  const publicDraw: ChangeStep = { ...draw, mode: 'history', rows: [{ ...draw.rows[0], drawn: undefined }] }
+  assert.deepEqual(changeHistory([draw], publicDraw), [publicDraw])
+  assert.deepEqual(changeHistory([draw], { step: 1, turn: 1, mode: 'replay', rows: [] }), [])
 })
