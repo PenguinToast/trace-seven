@@ -163,7 +163,7 @@ export const operationCards: Record<string, Definition> = {
         'Remove a chip or virtual card',
         g.rig.filter((t) => g.subtype(t, 'chip') || g.subtype(t, 'virtual')),
       )
-      if (q) yield* g.uninstall(q, 'other')
+      if (q) yield* g.uninstall(q, 'removed')
     },
   },
   hyoubu_precog_manifold: {

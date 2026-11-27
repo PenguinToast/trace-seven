@@ -543,7 +543,10 @@ export class Match implements Game {
     const addedToScore = zone === 'scored' ? this.abilitiesOf(p).addedToScore : undefined
     if (p.zone === 'installed' && def(p).suppressHost && p.host?.marks.suppressHost)
       p.host.marks.suppressHost--
-    if (p.zone === 'installed' && p.faceup && def(p).removeOnUninstall) zone = 'other'
+    const removed = p.zone === 'installed' && p.faceup && def(p).removeOnUninstall
+    if (removed) zone = 'other'
+    if (zone === 'discard' && p.marks.resolving)
+      this.transcript.movement({ kind: 'resolve', side, id: p.id, uid: p.uid, destination: 'discard' })
     this.detach(p)
     p.faceup =
       zone === 'scored' ||
@@ -556,15 +559,28 @@ export class Match implements Game {
     // CR 1.13.13 preserves hosted counters between score areas.
     if (origin !== 'scored' || zone !== 'scored') p.counters = bag()
     p.marks = bag()
+    if (removed) p.marks.removed = 1
     if (zone === 'deck') this[side].deck.unshift(p)
     else this[side][zone].push(p)
     if (zone === 'discard' && side === 'corp') this.flags.addedArchives = 1
     addedToScore?.(this, p, side, origin)
     this.disclosure++
   }
-  *uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side = p.owner): Flow {
+  removeFromGame(p: Piece, text?: string) {
+    const { owner: side, id, zone, marks } = p
+    const from = side === 'corp' ? accessOrigin(p) : undefined
+    this.move(p, 'other')
+    p.marks.removed = 1
+    const uid = p.uid
+    this.transcript.movement(marks.resolving
+      ? { kind: 'resolve', side, id, uid, destination: 'removed' }
+      : { kind: 'remove', side, id, uid, zone, from }, text)
+  }
+  *uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side = p.owner): Flow {
     const children = p.zone === 'scored' && zone === 'scored' ? [] : this.hosted(p)
-    this.move(p, zone, side)
+    if (zone === 'removed' || (p.zone === 'installed' && p.faceup && def(p).removeOnUninstall))
+      this.removeFromGame(p)
+    else this.move(p, zone, side)
     if (children.length) yield* this.trashMany(children, 'game')
     if (def(p).mod?.mu) yield* enforceMemory(this)
     if (this.payments.pending) yield* this.payments.settle(this)
@@ -905,7 +921,7 @@ export class Match implements Game {
     yield* this.operation(p, this.playCost(p), removeAfter)
   }
   *operation(p: Piece, cost: number, removeAfter = false): Flow {
-    const replay = p.zone !== 'hand'
+    const origin = p.zone
     const d = def(p)
     let x = 0
     if (d.variableCost) {
@@ -916,22 +932,23 @@ export class Match implements Game {
     // CR 8.6.7a–c. The incoming card has left the hand but is still
     // inactive when resolving reactions to the entire play cost.
     this.move(p, 'other')
+    p.marks.playing = 1
     yield* this.fund(p.owner, cost, 'play', p, !!d.payExtra)
     if (d.variableCost) p.marks.x = x
     if (d.payExtra) yield* this.resources.from(p, () => d.payExtra!(this, p))
     yield* this.payments.finishPlayCost(this)
     p.marks.resolving = 1
     if (d.blanksIdentities) this.flags.blank = 1
-    if (replay) p.marks.replay = 1
+    if (origin !== 'hand') p.marks.replay = 1
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
-    this.report({ kind: 'play', side: p.owner, id: p.id }, p.owner + ' plays ' + title(p))
+    this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin }, p.owner + ' plays ' + title(p))
     if (sub(p, 'double')) this.flags.double = 1
     this.flags['played:' + p.card.type] = (this.flags['played:' + p.card.type] || 0) + 1
     yield* this.emit('played', p)
     yield* this.resources.from(p, () => (def(p).play ?? noop)(this, p))
     if (p.marks.untilEndOfTurn) this.delayed.push({ ...p })
     if (p.zone === 'other' && p.marks.resolving && !sub(p, 'lockdown')) {
-      if (removeAfter) this.move(p, 'other')
+      if (removeAfter) this.removeFromGame(p)
       else yield* this.trashMany([p], 'game')
     }
     yield* this.emit('play', p)

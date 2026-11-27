@@ -301,7 +301,8 @@ export interface Game {
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool'): void
   damage(n: number, type: DamageType, source: Piece, cost?: boolean): Flow<Piece[]>
   tag(n: number, asCost?: boolean, source?: Piece): Flow
-  uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): Flow
+  uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
+  removeFromGame(p: Piece, text?: string): void
   trash(p: Piece, faceup?: boolean): Flow
   move(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'scored', side?: Side): void
   trashMany(cards: Piece[], actor?: TrashActor, faceup?: boolean): Flow

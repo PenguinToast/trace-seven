@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Following played cards and moving servers
+
+In a two-player match, followed Petty Cash from HQ to Archives, then from Archives out of the game. Checked Hedge Fund, Sure Gamble, Harmony AR Therapy, Jailbreak and Spin Doctor. Opened Removed from both seats and rejoined without replaying the animation. Checked consecutive operations at Quick and Steady. Rapid input can cut a reveal short. The source and destination stay in Recent changes. A picker can cover the board, so Spin Doctor’s picker also shows that the card has already left the game.
+
+Created remotes with ice and with a root card, cancelled and reopened the install target, overlapped two root cards, and trashed the last card in a remote. Across 18 rapid installs the animated endpoint was within one CSS pixel of the settled card. An offscreen installation skips the flight. Browser checks used Chromium on desktop, portrait and landscape phone layouts, with emulated touch and reduced motion. Also checked rapid plays on a tablet layout.
+
+Five new tests cover the timing and visibility of payments, discards, removals and temporary set-asides. They include the next-turn expiration of SYNC Rerouting and a client missing the choice during Harmony AR Therapy. The build, TypeScript, campaign voice checks and 1,068 application tests passed.
+
 ## Changing turns
 
 Checked 40 turn changes from both seats in Chromium at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1440 × 1000. The identity and filled clicks lit up for the player whose turn began, even when the opponent had priority. Checked the immediate and deferred Corp draw, Sable’s mark, acting during the cue, rejoining and reduced motion. On a short screen the divider can scroll out of view. The identity and clicks remain visible.

@@ -1,7 +1,30 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { changeHistory, seatSummary, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
-import { fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+test('A pending play shows its payment now and its destination only after the choice', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const therapy = add(g, 'harmony_ar_therapy')
+  add(g, 'sure_gamble', 'discard').faceup = true
+  start(g)
+  const before = g.frame()
+  step(g, 'play', therapy)
+  const waiting = g.frame()
+  step(g, 'choice')
+  for (const side of ['runner', 'corp'] as const) {
+    const after = g.project(side)
+    const paid = summarizeChanges(before[side], waiting[side]).rows.find(r => r.label === therapy.card.title)!
+    assert.equal(paid.deltas[0].amount, -2)
+    assert.equal(paid.destination, undefined)
+    const finished = summarizeChanges(waiting[side], after).rows.filter(r => r.destination)
+    assert.deepEqual(finished.map(r => [r.label, r.destination, r.deltas]), [[therapy.card.title, 'removed', []]])
+    const missed = summarizeChanges(before[side], after).rows.filter(r => r.label === therapy.card.title)
+    assert.equal(missed.length, 1)
+    assert.equal(missed[0].destination, 'removed')
+  }
+})
 
 test('Tag removal keeps the basic payment separate from a refund, even across a missed decision', () => {
   const g = fixture()

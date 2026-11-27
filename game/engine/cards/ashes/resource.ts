@@ -52,7 +52,7 @@ const nihilist = firstVirus(orderAs('fixed', function* (g, p) {
 export const resourceCards: Record<string, Definition> = {
   climactic_showdown: {
     ...onStart(function* (g, p) {
-      g.move(p, 'other')
+      g.removeFromGame(p)
       const servers = g.servers.filter((s) => s.ice.length)
       if (!servers.length) return
       const s =
@@ -224,7 +224,7 @@ export const resourceCards: Record<string, Definition> = {
       'Spend 1 click and remove to recover cards',
       function* (g, p) {
         const n = 2 * power(p)
-        g.move(p, 'other')
+        g.removeFromGame(p)
         for (let i = 0; i < n; i++) {
           const q = yield* g.pick(
             R,

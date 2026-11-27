@@ -6,8 +6,9 @@ import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
 import type { Advancement, Face, RunOutcome, Server, Side, SubroutineBreak, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
+import { extraPile, type extraPiles } from './piles.ts'
 
-type Pile = 'hand' | 'score' | 'discard' | 'other'
+type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
 type Target = Pile | 'card' | 'server' | 'mark' | 'deck' | 'clicks' | 'memory' | 'badPub' | 'purge' | 'turn' | 'run' | 'mission'
 export type CounterDelta = { kind: string; amount: number }
 export type BoardChange = {
@@ -18,6 +19,7 @@ export type BoardChange = {
   label?: string
   compactLabel?: string
   played?: string
+  destination?: 'discard' | 'removed'
   break?: SubroutineBreak
   outcome?: RunOutcome
   award?: Award
@@ -64,7 +66,7 @@ function locations(v: View) {
     if (v.side === side) add(side, 'hand', p.hand)
     add(side, 'score', p.scored)
     add(side, 'discard', p.discard)
-    add(side, 'other', p.other)
+    for (const face of p.other) put({ side, face, area: extraPile(face), surface: face.uid })
     add(side, 'identity', [p.identity])
   }
   add('runner', 'rig', v.rig)
@@ -119,7 +121,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
     }
     changes.push(card)
     if (moved && site) changes.push({ side: 'corp', target: 'server', server: site.id })
-    if (area === 'score' || area === 'hand' || area === 'discard' || area === 'other')
+    if (area !== 'identity' && area !== 'rig' && area !== 'root' && area !== 'ice')
       changes.push({ side, target: area })
     return card
   }
@@ -193,6 +195,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
 // resolved events for these, even when the pile sizes end up unchanged.
 function resolvedChanges(previous: View, current: View, changes: BoardChange[]) {
   const draws = { corp: 0, runner: 0 }
+  const plays = new Map<string, BoardChange>()
   for (const event of groupBreaks(boardEvents(previous, current))) {
     const pulse = (target: Target, label?: string) =>
       changes.push({ side: 'side' in event ? event.side : 'runner', target, label })
@@ -220,10 +223,27 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
         changes.push({ side: event.side, target: 'score', label, award: event })
         break
       }
-      case 'forfeit': pulse('score', 'Forfeits ' + cards[event.id].title); break
-      case 'play':
-        changes.push({ side: event.side, target: 'other', label: 'Plays ' + cards[event.id].title, played: event.id })
+      case 'forfeit':
+        changes.push({ side: event.side, target: 'score', label: 'Forfeits ' + cards[event.id].title, destination: 'removed' })
         break
+      case 'play': {
+        const play: BoardChange = { side: event.side, target: 'resolving', label: 'Plays ' + cards[event.id].title, played: event.id }
+        if (event.uid) plays.set(event.uid, play)
+        changes.push(play)
+        break
+      }
+      case 'resolve': {
+        const { side, id, uid, destination } = event
+        // A play can finish immediately or resume after several decisions.
+        // Only combine the two receipts for the same physical copy.
+        const play = plays.get(uid)
+        if (play) {
+          play.destination = destination
+          play.target = destination
+          plays.delete(uid)
+        } else changes.push({ side, target: destination, label: cards[id].title, destination })
+        break
+      }
       case 'install':
         // Corp installs already have a destination and a seat-visible
         // caption in cardChanges. Don't repeat them as a play.
@@ -233,12 +253,18 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
       case 'discard': pulse('discard', 'Discards ' + event.count); break
       case 'trash': {
         const label = event.id ? 'Trashed ' + cards[event.id].title : eventCaption(current, event)
-        pulse(event.removed ? 'other' : 'discard', event.removed ? label + ' · Removed from game' : label)
+        pulse(event.removed ? 'removed' : 'discard', event.removed ? label + ' · Removed from game' : label)
         break
       }
       case 'shuffle': pulse('deck', eventCaption(current, event)); break
       case 'purge': pulse('purge', eventCaption(current, event)); break
       case 'remove':
+        if (event.id) changes.push({
+          side: event.side, target: 'removed', label: cards[event.id].title, destination: 'removed',
+        })
+        else pulse('removed', eventCaption(current, event) ?? 'Card removed from game')
+        break
+      case 'aside': pulse('aside', eventCaption(current, event)); break
       case 'reveal': pulse('other', eventCaption(current, event)); break
       case 'successfulRun':
       case 'run':

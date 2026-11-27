@@ -8,7 +8,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
 import { Details, Modal, text, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { changeHistory, compactDeltas, describeChange, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { changeHistory, compactDeltas, describeChange, destinationName, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -105,6 +105,10 @@ export function SeatChanges({ side, self, changes, open }: { side: Side; self: b
               {visible.map((row, i) => (
                 <span className="changeLine" key={i}>
                   <span className="changeCause" data-advance-source={row.advanceSource}>{text(row.compactLabel ?? row.label)}</span>
+                  {row.destination && <span className="changeDestination" data-destination={row.destination}>
+                    <Glyph name={row.destination === 'removed' ? 'removed' : 'archive'} />
+                    <span>{row.destination === 'removed' ? 'Removed' : destinationName(row)}</span>
+                  </span>}
                   <Deltas row={row} compact />
                 </span>
               ))}
@@ -123,7 +127,7 @@ export function SeatChanges({ side, self, changes, open }: { side: Side; self: b
 }
 
 function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart) => void }) {
-  const cause = row.deltas.length && inspect ? namedCard(row.label) : undefined
+  const cause = (row.deltas.length || row.destination) && inspect ? namedCard(row.label) : undefined
   return <div className={'fullChange ' + row.side}>
     <small>{row.side}</small>
     <div>
@@ -141,6 +145,7 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
         </button>
       ))}
       <Deltas row={row} />
+      {row.destination && <span className="changeDestination" data-destination={row.destination}>→ {destinationName(row)}</span>}
     </div>
   </div>
 }

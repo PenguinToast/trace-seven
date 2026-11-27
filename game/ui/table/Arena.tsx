@@ -146,6 +146,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                   </div>
                 )}
               </div>
+              <span className="serverDivider" aria-hidden="true" />
               <div className={ice.length > 1 ? 'icebank iceStack' : 'icebank'}>
                 {ice.length ? (
                   ice.map((f, i) => (

@@ -35,6 +35,8 @@ export type SubEffect = Readonly<{
 export type Face = {
   uid: string
   id?: string
+  // Unhosted cards outside the usual piles. Older views omit the distinction.
+  otherZone?: 'resolving' | 'removed' | 'aside'
   rezzed?: boolean
   // Disclosed Corp card still lying facedown on the table or in Archives.
   facedown?: boolean
@@ -215,17 +217,21 @@ export type InstallEvent = {
   handUid?: string
 }
 export type PlayEvent =
-  | { kind: 'play' | 'forfeit'; side: Side; id: string }
+  | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string }
+  | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed' }
+  | { kind: 'forfeit'; side: Side; id: string; uid?: string }
+  | { kind: 'remove'; side: Side; id?: string; uid?: string; zone?: string; from?: string }
   // The now-public handle, source server and value on entry. Older
   // recordings identify only the side and card title.
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'discard'; side: Side; count: number }
-  | { kind: 'mulligan' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
+  | { kind: 'mulligan' | 'reveal' | 'aside' | 'shuffle' | 'purge'; side: Side }
   | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; access?: CardAccess }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent
-// Ordinals count only this viewer's log entries, starting at one.
-export type BoardEvent = Readonly<SeatEvent & { at: number }>
+// Ordinals count only this viewer's log entries. An offset orders silent
+// movements after that line. They have no caption, even across decisions.
+export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number }>
 export type ResourceChange = {
   side: Side
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'

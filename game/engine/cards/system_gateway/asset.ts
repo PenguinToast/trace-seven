@@ -40,7 +40,7 @@ export const assetCards: Record<string, Definition> = {
               kind: 'ability',
               label: 'Remove from game · recycle up to 2 cards',
               exec: function* () {
-                g.move(p, 'other')
+                g.removeFromGame(p)
                 yield* toDeck('discard', 2)(g, p)
               },
             },

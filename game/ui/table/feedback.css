@@ -138,67 +138,6 @@ dialog.touchPreview[open] {
   }
 }
 
-.flash {
-  position: fixed;
-  left: 49%;
-  top: 46%;
-  translate: -50% -50%;
-  pointer-events: none;
-  display: grid;
-  justify-items: center;
-  z-index: 4;
-  animation: resolve calc(1.08s * var(--play-duration, 1)) both;
-}
-.flash img {
-  height: clamp(150px, 26vh, 280px);
-  border-radius: 6%;
-  box-shadow:
-    0 12px 32px #0008,
-    0 0 45px #7affe68a;
-}
-.flash strong {
-  font: 1.33rem cond;
-  text-align: center;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  background: linear-gradient(90deg, transparent, #102431 15% 85%, transparent);
-  padding: 10px 38px;
-  color: white;
-  text-shadow: 0 0 12px var(--c);
-}
-.flash[data-compact] {
-  top: calc(var(--nav) + 18px);
-  max-width: 96vw;
-  transform: none !important;
-}
-.flash[data-compact] img { display: none; }
-.flash[data-compact] strong { font-size: 1rem; padding: 5px 22px; }
-@media (max-height: 650px) and (min-width: 500px) and (orientation: landscape) {
-  .flash[data-compact] { left: 80%; width: 38%; }
-  .flash[data-compact] strong { padding-inline: 7px; }
-}
-@keyframes resolve {
-  0% {
-    opacity: 0;
-    transform: translate(var(--startX, 0px), var(--startY, 38px)) scale(0.8) rotate(-5deg);
-  }
-  22% {
-    opacity: 1;
-    transform: scale(1.035);
-  }
-  31%,
-  77% {
-    opacity: 1;
-    transform: none;
-  }
-  100% {
-    opacity: 0;
-    transform: translateY(-12px) scale(0.93);
-  }
-}
-.still .flash {
-  display: none;
-}
 .rig.drops {
   box-shadow: inset 0 0 28px #64ffca50;
   outline: 1px solid var(--mint);

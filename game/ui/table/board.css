@@ -238,6 +238,16 @@
 }
 .table.corp :is(.siteFrame, .siteRim) { transform-origin: bottom; }
 .siteFrame { z-index: -1; }
+.serverDeparture {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  border: 1px solid #a4b3b342;
+  border-radius: 6px;
+  background: linear-gradient(#102230ed, #0a1525c9);
+}
+.serverDeparture[data-placeholder] { border: 1px dashed var(--c); }
+.still .serverDeparture { display: none; }
 .siteRim { z-index: 8; }
 .siteFrame, .addSite {
   border: 1px solid var(--edge);
@@ -333,7 +343,7 @@
   place-items: center;
   width: calc(var(--h) * 0.35);
   aspect-ratio: 1;
-  transform: rotate(45deg);
+  rotate: 45deg;
   border: 1px solid;
   outline: 1px solid color-mix(in srgb, var(--zone) 30%, transparent);
   outline-offset: clamp(3px, calc(var(--h) * 0.04), 6px);
@@ -409,18 +419,16 @@ button.aimed {
     0 0 0 3px #ffdd8d,
     0 0 20px #ffb147;
 }
+.serverDivider { flex: none; height: 1px; background: var(--line); }
 .icebank {
   flex: 1;
   display: grid;
   place-items: center;
   align-content: start;
-  border-top: 1px solid var(--line);
   padding: 6px;
 }
 .table.corp .icebank {
   align-content: end;
-  border-top: 0;
-  border-bottom: 1px solid var(--line);
 }
 .table .site .icebank:has(> small) {
   align-content: center;

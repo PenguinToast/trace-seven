@@ -34,9 +34,12 @@ export function collectLog(views: Iterable<Window>): string[] {
 export function boardEvents(previous: View, current: View): BoardEvent[] {
   const since = previous.logCount
   if (previous.side !== current.side || since === undefined || !current.events) return []
-  return current.events.filter(e => e.at > since)
+  const last = previous.events?.at(-1)
+  const offset = last?.at === since ? last.offset ?? 0 : 0
+  return current.events.filter(e => e.at > since || (e.at === since && (e.offset ?? 0) > offset))
 }
 
 export function eventCaption(view: View, event: BoardEvent) {
+  if (event.offset) return
   if (view.logCount !== undefined) return view.log[event.at - view.logCount + view.log.length - 1]
 }

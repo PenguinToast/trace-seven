@@ -1,3 +1,42 @@
+.seatInfo {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+.extraPiles {
+  grid-column: 2;
+  display: flex;
+  justify-content: end;
+  flex-wrap: wrap;
+  gap: 3px;
+  container: extra / inline-size;
+}
+.pilot .extraPiles button {
+  color: #b3ddf9;
+  background-color: #86d8ef12;
+  border: 1px solid #86d8ef52;
+  border-radius: 5px;
+  padding: 1px 5px;
+  min-height: 26px;
+  gap: 3px;
+  font: 15px cond;
+  font-variant-numeric: tabular-nums;
+}
+.pilot .extraPiles [data-pile=removed] {
+  color: #d0b1ff;
+  background-color: #b99cff14;
+  border-color: #b99cff56;
+}
+.pilot .extraPiles button:is(:hover, :focus-visible) {
+  border-color: currentColor;
+}
+.extraPiles button svg { width: 16px; height: 16px; }
+@container extra (max-width: 100px) {
+  .extraPiles button span { display: none; }
+}
+@container extra (max-width: 200px) {
+  .extraPiles:has(button ~ button) button span { display: none; }
+}
 .seatStats {
   display: flex;
   align-items: center;

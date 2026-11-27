@@ -222,8 +222,7 @@ export const tokenPump = (type: 'virus' | 'power', n: number): Definition => ({
 
 export const expel: Effect = function* (g, p) {
   for (const t of g.hosted(p)) yield* g.trash(t)
-  g.move(p, 'other')
-  g.report({ kind: 'remove', side: p.owner }, 'Removed ' + p.card.title + ' from the game')
+  g.removeFromGame(p, 'Removed ' + p.card.title + ' from the game')
 }
 
 export const expend = (fx: Effect): Definition => ({

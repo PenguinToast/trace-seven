@@ -8,7 +8,10 @@ const local = {
   hand: '.seatHand, [data-pile=hand]',
   deck: '[data-pile=deck]',
   discard: '[data-discard]',
-  other: '.seatOther',
+  aside: '[data-pile=aside]',
+  resolving: '[data-pile=resolving]',
+  removed: '[data-pile=removed]',
+  other: '[data-pile=other]',
   score: '.track',
   clicks: '.clicks',
   badPub: '.seatStat[data-stat=badPub]',
@@ -44,7 +47,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     else if (target === 'run') add(mat, '.divider > small')
     else if (target === 'mission') add(mat, '.objectiveTrack')
     else if (target !== 'card' && target !== 'server') {
-      add(seat[side], local[target])
+      add(seat[side], local[target], target === 'removed' ? '#d0b1ff' : undefined)
       if (side === 'corp' && (target === 'hand' || target === 'deck' || target === 'discard'))
         add(mat, '[data-central="' + central[target] + '"] .sitename small')
     }

@@ -36,8 +36,7 @@ export const oneCard: Effect = orderAs('runnerDraw', function* (g) {
 })
 
 export const remove = (g: Game, p: Piece) => {
-  g.move(p, 'other')
-  g.report({ kind: 'remove', side: p.owner }, 'Removed ' + p.card.title + ' from the game')
+  g.removeFromGame(p, 'Removed ' + p.card.title + ' from the game')
 }
 
 export const extra = (max: number): Effect =>
@@ -141,5 +140,5 @@ export const alone = (g: Game, p: Piece) => p.marks.used !== g.serial
 export const faced = (g: Game, q: Piece) => {
   g.move(q, 'other')
   q.zone = 'aside'
-  g.report({ kind: 'remove', side: q.owner }, 'Set aside ' + q.card.title)
+  g.report({ kind: 'aside', side: q.owner }, 'Set aside ' + q.card.title)
 }

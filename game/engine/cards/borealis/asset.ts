@@ -38,7 +38,7 @@ export const assetCards: Record<string, Definition> = {
     },
 
     abilities: ability('Remove · recycle cards and advance', 0, function* (g, p) {
-      g.move(p, 'other')
+      g.removeFromGame(p)
       for (let i = 0; i < 2; ++i) {
         const c = yield* g.pick(C, 'Trash a card from HQ?', g.corp.hand, true, p, { purpose: 'trash' })
         if (!c) break
@@ -130,7 +130,7 @@ export const assetCards: Record<string, Definition> = {
           'mode',
         )
       ) {
-        g.move(p, 'other')
+        g.removeFromGame(p)
         yield* g.damage(1, 'core', p)
       } else {
         g.move(p, 'scored', R)
