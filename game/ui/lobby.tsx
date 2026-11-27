@@ -4,7 +4,8 @@ import { tab, sameJson, useStored } from './storage.ts'
 import { sides, rival, type RoomInfo } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { formats, validate, fixedList } from '../catalog.ts'
-import { Icon, Modal } from './shared.tsx'
+import { Glyph, Icon } from './icons.tsx'
+import { Modal } from './shared.tsx'
 import { Selector, type Library } from './deckPicker.tsx'
 import { sparring } from '../lists.ts'
 import { FormatRules } from './formatRules.tsx'
@@ -154,7 +155,7 @@ export function Lobby({
             </>
           )}
           <button className="bare" onClick={() => choose('')}>
-            ← All rooms
+            <Glyph name="back" /> All rooms
           </button>
         </>
       ) : (
@@ -207,9 +208,9 @@ export function Lobby({
           )}
           {fixedList(format) && <p>For faction sparring, choose Standard.</p>}
           <FormatRules format={format} />
-          <button onClick={() => switchSide(rival(side))}>
+          <button aria-label={side + ', switch to ' + rival(side)} onClick={() => switchSide(rival(side))}>
             <Icon name={side} />
-            {side} ⇄
+            {side} <Glyph name="swap" />
           </button>
           <label>
             <input type="checkbox" checked={pub} onChange={(e) => setPub(e.target.checked)} />

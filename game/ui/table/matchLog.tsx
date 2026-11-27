@@ -6,6 +6,7 @@ import { collectLog } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, text } from '../shared.tsx'
+import { Glyph } from '../icons.tsx'
 import { fullArt } from '../cards/cardArt.ts'
 import './matchLog.css'
 
@@ -69,7 +70,7 @@ const Entries = memo(function Entries({
           {turn ? 'Turn ' + turn + ' · ' + side : puzzle ? 'Puzzle' : 'Opening hands'}
           {showTurn && turn > 0 && (
             <button className="bare" onClick={() => showTurn(turn)} aria-label={'Show all of turn ' + turn}>
-              Full turn ↗
+              Full turn <Glyph name="launch" />
             </button>
           )}
         </h3>
@@ -130,7 +131,7 @@ export function RecentLog({ view, open }: { view: View; open: () => void }) {
   return (
     <section className="tape">
       <button className="bare logLink" onClick={open} aria-haspopup="dialog">
-        <Icon name="log" /> Match log <span aria-hidden="true">↗</span>
+        <Icon name="log" /> Match log <span aria-hidden="true"><Glyph name="launch" /></span>
       </button>
       <div className="recentStream">
         <div>
@@ -269,7 +270,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
             onClick={() => highlight(!only)}
             title="Show scores, damage, tags and results"
           >
-            ◆ Highlights
+            <Glyph name="diamond" /> Highlights
           </button>
         </div>
         {partial && (
@@ -316,7 +317,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
             </div>
             {away && !turn && (
               <button className="latestEvent" onClick={bottom}>
-                Latest ↓
+                Latest <Glyph name="down" />
               </button>
             )}
           </div>
@@ -329,7 +330,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
                 aria-haspopup="dialog"
               >
                 <img src={art(showing)} alt={showing.text} />
-                <span>{hover ? 'Card preview' : 'Latest card'} · Inspect ↗</span>
+                <span>{hover ? 'Card preview' : 'Latest card'} · Inspect <Glyph name="launch" /></span>
               </button>
             </aside>
           )}

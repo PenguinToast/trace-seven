@@ -2,10 +2,11 @@ import { useMemo, useState } from 'react'
 import { getChapter, chapterCount, storyVersion } from '../../story/index.ts'
 import { library as decks } from '../../lists.ts'
 import type { Brief } from '../../protocol.ts'
+import { Glyph } from '../icons.tsx'
 import { two, Modal } from '../shared.tsx'
 import { DeckList, type Library } from '../deckPicker.tsx'
 import type { Navigation, StartSolo } from '../navigation.ts'
-import { introduction, pendingLesson } from './learning.tsx'
+import { introduction, pendingLesson } from '../../story/course.ts'
 import { Briefing } from './briefing.tsx'
 import { sceneAt, SceneReader } from './dialogue.tsx'
 import { Journal } from './journal.tsx'
@@ -102,7 +103,7 @@ export function Campaign({
               </button>
               {o.deck && (
                 <button className="bare" onClick={() => setReview(o.deck!)}>
-                  Preview {decks[o.deck].name} ↗
+                  Preview {decks[o.deck].name} <Glyph name="launch" />
                 </button>
               )}
             </div>

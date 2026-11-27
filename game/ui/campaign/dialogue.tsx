@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { cast, storyVersion, type Chapter, type Line } from '../../story/index.ts'
-import { Icon, two } from '../shared.tsx'
+import { Glyph, Icon } from '../icons.tsx'
+import { two } from '../shared.tsx'
 import { Listen, Speech } from './speech.tsx'
 import type { Save } from './save.ts'
 
@@ -88,7 +89,7 @@ export function Voice({
               el.scrollTop = next + el.clientHeight >= el.scrollHeight - 12 ? el.scrollHeight : next
             }}
           >
-            ↓
+            <Glyph name="down" />
           </button>
         )}
       </div>
@@ -193,7 +194,7 @@ export function SceneReader({
                 disabled={!line}
                 onClick={() => turnPage(line - 1)}
               >
-                ‹
+                <Glyph name="previous" />
               </button>
               <small>
                 {two(line + 1)} / {two(total)}

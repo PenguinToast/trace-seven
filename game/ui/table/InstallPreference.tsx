@@ -1,4 +1,5 @@
 import type { Action, View } from '../../types.ts'
+import { Glyph } from '../icons.tsx'
 import { canKeepAll, isCardPick } from './board.ts'
 
 function serverName(view: View, id: string) {
@@ -55,7 +56,7 @@ export function InstallPreference({ view, actions, editInstall, setEditInstall }
   const optional = incoming.some(canKeepAll)
   return (
     <div className="installPreference">
-      <strong>↳ {serverName(view, server)}</strong>
+      <strong><Glyph name="branch" /> {serverName(view, server)}</strong>
       {optional && (
         <label>
           <input type="checkbox" checked={editInstall} onChange={e => setEditInstall(e.target.checked)} />

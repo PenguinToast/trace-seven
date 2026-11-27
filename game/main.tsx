@@ -13,7 +13,8 @@ import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
 import { PuzzleLibrary } from './ui/puzzles.tsx'
-import { Icon, two } from './ui/shared.tsx'
+import { Glyph, Icon } from './ui/icons.tsx'
+import { two } from './ui/shared.tsx'
 import { destinations, matchTitle, useNavigation } from './ui/navigation.ts'
 import { Frame } from './ui/Frame.tsx'
 import { MatchScreen } from './ui/MatchScreen.tsx'
@@ -87,11 +88,11 @@ function App({ account }: { account: SessionControl }) {
             )}
           </div>
           <footer>
-            {Object.entries(destinations).map(([k, t]) => (
-              <button key={k} onClick={() => go(k as keyof typeof destinations)}>
+            {(Object.keys(destinations) as (keyof typeof destinations)[]).map(k => (
+              <button key={k} onClick={() => go(k)}>
                 <Icon name={k} />
-                {t}
-                <span>↗</span>
+                {destinations[k]}
+                <span><Glyph name="launch" /></span>
               </button>
             ))}
           </footer>

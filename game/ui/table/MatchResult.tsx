@@ -5,7 +5,7 @@ import type { Navigation } from '../navigation.ts'
 import { Voice } from '../campaign/dialogue.tsx'
 import { Replays } from '../campaign/speech.tsx'
 import { Modal } from '../shared.tsx'
-import { nextLesson } from '../campaign/learning.tsx'
+import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
 import { rpc } from '../client.ts'
 import { tab } from '../storage.ts'
@@ -31,7 +31,9 @@ export function MatchResult({
   const { brief: b } = snap
   const match = b.id
   const win = b.winner === b.side
-  const next = b.runId === 'lessons' ? nextLesson(b) : undefined
+  const lesson = exercise(b)
+  const complete = lesson && completedLesson(b)
+  const next = complete && nextLesson(b, nav.games)
   const outcome = b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
   const { go, open, watch, startLesson } = nav
   const { finalBoard, replay } = review
@@ -55,15 +57,23 @@ export function MatchResult({
         {win && chapter && b.mission && b.runId !== 'lessons' ? (
           <h1 className="milestone">{milestone(b.mission, snap.view.reason)}</h1>
         ) : (
-          <h1>{win ? b.runId === 'lessons' ? 'Lesson complete' : 'Victory' : 'Defeat'}</h1>
+          <h1>{complete ? (next ? 'Lesson complete' : 'Course complete') : win ? 'Victory' : 'Defeat'}</h1>
         )}
         <Ending view={snap.view} />
-        {win && b.runId === 'lessons' && <p>{fromBriefing
-          ? 'Your briefing is saved. In the story, you and your opponent choose every move.'
-          : next
-          ? 'Up next · ' + next.learns
-          : 'Play both sides in Second Shift, try the other side’s lessons or choose a deck in Skirmish.'}</p>}
-        <CurrentResources view={snap.view} />
+        {complete && <section className="lessonNext">
+          {fromBriefing && <button className="primary" onClick={() => go('camp')}>Return to briefing</button>}
+          {next ? <>
+            <button className={fromBriefing ? '' : 'primary ' + next.side}
+              onClick={() => startLesson(next.side, next.chapter)}>
+              {next.side === b.side ? 'Next' : next.side === 'corp' ? 'Switch to Corp' : 'Switch to Runner'} · {next.name}
+            </button>
+            <p>{next.learns}</p>
+          </> : <>
+            {!fromBriefing && <button className="primary" onClick={() => go('camp')}>Second Shift campaign</button>}
+            <p>You’ve played both sides. Try Second Shift or choose a deck in Skirmish.</p>
+          </>}
+        </section>}
+        {!complete && <CurrentResources view={snap.view} />}
         {outcome && (
           <div className="resolution" data-voice={outcome.speaker}>
             {reviewed ? (
@@ -83,14 +93,10 @@ export function MatchResult({
         <div className="resultActions">
           {b.runId === 'lessons' ? (
             <>
-              {(fromBriefing || !next) && (
-                <button className={win ? 'primary' : ''} onClick={() => go('camp')}>
-                  {fromBriefing ? 'Return to briefing' : 'Second Shift campaign'}
-                </button>
-              )}
-              {next && (
-                <button className={fromBriefing && win ? '' : 'primary'} onClick={() => startLesson(b.side, next.chapter)}>
-                  {win ? 'Next · ' + next.name : 'Retry lesson'}
+              {fromBriefing && !complete && <button onClick={() => go('camp')}>Return to briefing</button>}
+              {!win && lesson && (
+                <button className={complete ? '' : 'primary'} onClick={() => startLesson(b.side, b.chapter)}>
+                  Retry lesson
                 </button>
               )}
               <button onClick={() => open('learn')}>

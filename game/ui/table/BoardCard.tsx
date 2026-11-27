@@ -5,6 +5,7 @@ import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
+import { Glyph } from '../icons.tsx'
 import { Mark, title } from '../shared.tsx'
 import { cardActionLabel, faceArt, fullBreakLabel, here, spec } from './presentation.ts'
 import { installIntent } from './InstallPreference.tsx'
@@ -71,27 +72,27 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
     ? install?.label ?? (selectable.pickPurpose === 'access' ? 'Access' : selectable.installCost != null ? 'Install ' + selectable.installCost + '₡' : 'Select')
     : partial
     ? 'Break ' + count + ' · ' + breakPrice(partial.breakQuote, count)
-    : matching.length ? 'Break ' + count + ' ↗'
+    : matching.length ? 'Break ' + count
     : breakAll
     ? fullBreakLabel(breakAll)
     : activation
-    ? '◆ ' + activation
+    ? activation
     : instant && quick
     ? cardActionLabel(instant)
     : (inHand || fromPile) && plays.some((a) => a.kind === 'play')
     ? plays.some((a) => a.server)
-      ? 'Place ↗'
-      : 'Play ↗'
+      ? 'Place'
+      : 'Play'
     : plays.some((a) => a.kind === 'score')
-    ? 'Score ↗'
+    ? 'Score'
     : canRez
-    ? 'Rez ↗'
+    ? 'Rez'
     : plays.some((a) => a.kind === 'advance')
-    ? 'Advance ↗'
+    ? 'Advance'
     : scored && plays.length
     ? direct ? 'Use' : 'More'
     : plays.some((a) => menu.cards.has(a))
-    ? 'Use ↗'
+    ? 'Use'
     : ''
   const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
   const stats = cardStats(f, {
@@ -183,10 +184,13 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         {chip && actionable && !dest && chosen?.uid !== f.uid && (
           <span data-trash={partial && breakPrice(partial.breakQuote, count) === 'Trash' || undefined}
             className={activation || breakAll || partial || only?.clickCost || selectable?.installCost != null ? 'cardChip activation' : 'cardChip'}>
-            {only?.clickCost && only.clickCost > 1 ? only.clickCost + '◆ ' : ''}{chip}
+            {only?.clickCost && only.clickCost > 1
+              ? <>{only.clickCost}<Glyph name="diamond" /> </>
+              : activation && <><Glyph name="diamond" /> </>}
+            {chip}{!direct && !scored && <> <Glyph name="launch" /></>}
           </span>
         )}
-        {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip">✓ Chosen</span>}
+        {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> Chosen</span>}
         <CardTokens stats={stats} />
       </button>
       {!scoreRow && (direct || fromPile || (zone && plays.length > 0)) && (art || stats.length > 0) && (
@@ -201,7 +205,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
             if (taught?.card === f.uid) open('detail')
           }}
         >
-          ⓘ
+          <Glyph name="info" />
         </button>
       )}
     </span>

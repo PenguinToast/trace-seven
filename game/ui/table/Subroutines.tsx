@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
+import { Glyph } from '../icons.tsx'
 import { text } from '../shared.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './subroutines.css'
@@ -27,10 +28,10 @@ export function breakPrice(q: BreakQuote, n: number) {
   return clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + '₡'
 }
 
-function SubLabel({ mark, label }: { mark: string | number; label: string }) {
+function SubLabel({ mark, label }: { mark: 'close' | 'check' | number; label: string }) {
   return <>
     <span aria-hidden="true" className="subSheen" />
-    <span aria-hidden="true" className="subNumber">{mark}</span>
+    <span aria-hidden="true" className="subNumber">{typeof mark === 'number' ? mark : <Glyph name={mark} />}</span>
     <span className="subText">{label}</span>
   </>
 }
@@ -43,7 +44,7 @@ export function SubStatus({ sub, index }: {
   return (
     <div className={'subRow ' + (sub.broken ? 'wasBroken' : sub.fired ? 'wasFired' : 'sub')} data-sub={index}>
       <span className="sr-only">{status} subroutine {index + 1}. </span>
-      <SubLabel mark={sub.broken ? '×' : sub.fired ? '✓' : index + 1} label={text(sub.label)} />
+      <SubLabel mark={sub.broken ? 'close' : sub.fired ? 'check' : index + 1} label={text(sub.label)} />
     </div>
   )
 }
@@ -99,7 +100,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
               else toggle(i)
             }}
           >
-            <SubLabel mark={selected ? '✓' : i + 1} label={label} />
+            <SubLabel mark={selected ? 'check' : i + 1} label={label} />
           </button>
         )
       })}

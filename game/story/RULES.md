@@ -2,11 +2,19 @@
 
 ## The lessons
 
-New players can try **Your first run** and **Protect an agenda** before starting Second Shift. Learn to play has six lessons. Each uses a fixed deal and guides you through legal moves from the opening hand. Gold shows what to select. Blue marks a live readout such as your credits or score. Select **Free play** to take over early. Lessons save separately and never advance the story.
+Learn to play is one seven-lesson course. Gold shows what to select on the table. Blue marks information to watch. Switch sides at the end of each lesson, or choose any exercise directly. **Free play** lets you take over early.
 
-In **Build your toolkit**, install two programs, check your memory and make your first run on R&D. Plan two more runs on your own. In **Cover your tracks**, spend the Corp’s bad publicity credit and clear two tags after stealing from HQ. Each side’s final lesson hands you control in a starter game to 6 points.
+1. **Your first run** · Runner. Earn credits, steal Offworld Office from HQ, then break through ice to reach Archives.
+2. **Protect an agenda** · Corp. Keep Offworld Office out of reach, rez ice and score the agenda.
+3. **Build your toolkit** · Runner. Get past Whitespace with Unity and Conduit. Check your memory, then plan two further runs without the script.
+4. **Catch a tagged Runner** · Corp. Rez Ping on the Runner’s last click. Practice trashing a resource, then deal 4 damage to a Runner with 3 cards. With 4 cards, they would survive.
+5. **Cover your tracks** · Runner. Face Ping again. Use a credit from bad publicity and leave enough clicks and money to clear both tags.
+6. **First Corp game** · Guard a server, score and decide where to invest next.
+7. **First Runner game** · Weigh the risk of a trap and hunt for agendas.
 
-Four exercises borrow the positions and objectives of chapters 1–4. Only **Cover your tracks** swaps a copy of End of the Line for Vulture Fund in the Corp deck. In the campaign, you choose every move and each attempt shuffles the remaining cards afresh. Existing guided saves keep their original deal and place in the sequence.
+Win the short exercises. Finish both 6-point starter games, win or lose. Concessions don’t count. Progress comes from lesson match history. Existing saves keep their seat, deal and place in the script. The next lesson skips completed exercises and returns to gaps in the course.
+
+Four exercises borrow the opening positions and objectives of chapters 1–4. **Cover your tracks** swaps one End of the Line for Vulture Fund. **Catch a tagged Runner** uses chapter 7’s default decks with a fresh starting board and no story objective. Lessons never advance the campaign. In Second Shift you choose every move and each attempt shuffles the remaining cards afresh.
 
 ## In the Netrunner world
 

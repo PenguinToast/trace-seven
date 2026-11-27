@@ -18,7 +18,7 @@ export const runnerIntro: Lesson = {
     corp('end-turn'),
     spotlight('turn', runner(
       'Your first action',
-      'Each ◆ is a click you can spend on an action. You get 4 each turn. Credits (₡) are money. Select Sure Gamble. You pay 5 credits and get 9 back.',
+      'The 4 filled diamonds are your clicks for this turn. Each buys an action. Credits are money. Play Sure Gamble for 1 click and 5 credits to get 9 credits back.',
       'play',
       'sure_gamble',
     )),
@@ -55,7 +55,7 @@ export const runnerIntro: Lesson = {
     corp('rez', 'palisade'),
     runner(
       'Break “End the run”',
-      'The Corp paid 3 to rez Palisade. It’s now faceup and active. Cleaver breaks barriers like this one. Use Break all to cancel its instruction (subroutine) for 1 credit.',
+      'The Corp paid 3 credits to rez Palisade. It’s now faceup and active. Cleaver breaks barriers like this one. Use Break all to cancel its instruction (subroutine) for 1 credit.',
       'dynamic-ability',
       'cleaver',
     ),
@@ -100,14 +100,14 @@ export const runnerTerms: Lesson = {
     )),
     runner(
       'Run from Conduit',
-      'Select Conduit in your rig. Its ◆ ability spends your last click to run R&D. Each virus counter on Conduit lets you access 1 extra card on runs you start this way.',
+      'Select Conduit in your rig. Its ability spends your last click to run R&D. Each virus counter on Conduit lets you access 1 extra card on runs you start this way.',
       'ability',
       'conduit',
     ),
     corp('rez', 'whitespace'),
     runner(
       'Read the ice from top to bottom',
-      'Whitespace is a code gate. If both lines fire, you lose your last 2 credits, then the run ends. Use Break all on Unity for 1 credit per line.',
+      'Here’s Whitespace again. This time you have a decoder. If both lines fire, you lose your last 2 credits and the run ends. Break both for 1 credit each.',
       'dynamic-ability',
       'unity',
     ),
@@ -147,7 +147,7 @@ export const runnerTerms: Lesson = {
     )),
     runner(
       'Take over the next two runs',
-      'Choose +1 credit again. Then you’re in charge. Try Conduit, break both lines and add a counter. Repeat next turn to see 3 cards. Select Hint if you need help.',
+      'Choose +1 credit again. Then you’re in charge. Run from Conduit, break both lines and add a counter. Next turn, earn 2 credits and repeat. Select Hint for help.',
       'credit',
     ),
   ],

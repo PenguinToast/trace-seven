@@ -38,7 +38,7 @@ test('The full Runner lesson leaves two clicks for a safe, affordable attack on 
   const s = v.servers.find((t) => t.id === 'remote1')!
   assert.equal(s.root[0].id, undefined)
   assert.equal(s.root[0].counters?.advancement, 1)
-  assert.match(coach(v, 0)!, /3 cards/)
+  assert.match(coach(v)!, /3 cards/)
   assert.equal(s.ice[0].id, 'palisade')
   assert.equal(v.servers.find((t) => t.id === 'rd')!.ice.length, 0)
   assert.ok(v.corp.discard.some((f) => f.id === 'nico_campaign'))
@@ -74,7 +74,7 @@ test('The coach distinguishes agendas from traps only for the Corp and budgets f
     function advice(side: 'runner' | 'corp') {
       g.active = side
       g['current'] = { side, phase: 'action', options: g['basics'](side) }
-      return coach(g.project(side), 0)
+      return coach(g.project(side))
     }
     const runner = advice('runner')
     add(g, 'sure_gamble')

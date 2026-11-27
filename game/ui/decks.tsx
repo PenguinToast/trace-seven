@@ -6,6 +6,7 @@ import { useDeckDraft } from './deckDraft.ts'
 import { DeckOptions, InspectDeck, type Library } from './deckPicker.tsx'
 import { parseList, exportList } from './deckText.ts'
 import { FormatRules, LegalityBadge } from './formatRules.tsx'
+import { Glyph } from './icons.tsx'
 import { Modal, Details } from './shared.tsx'
 
 function DeckTextModal({ deck, load, close }: { deck: Deck; load: (d: Deck) => void; close: () => void }) {
@@ -78,7 +79,7 @@ export function Editor({
       <div className="workshop-nav segments" role="group" aria-label="Deck workshop">
         <button aria-pressed={pane === 'deck'} onClick={() => setPane('deck')}>
           My deck · {stats.size}
-          {!!errors.length && <span aria-label="Deck needs edits">!</span>}
+          {!!errors.length && <span role="img" aria-label="Deck needs edits"><Glyph name="badPub" /></span>}
         </button>
         <button aria-pressed={pane === 'catalog'} onClick={() => setPane('catalog')}>Catalog</button>
       </div>
@@ -154,14 +155,14 @@ export function Editor({
                 {!isFixed && (
                   <>
                     <button aria-label={'Remove ' + cards[k].title} onClick={() => setCount(k, n - 1)}>
-                      −
+                      <Glyph name="minus" />
                     </button>
                     <button
                       disabled={!playable.has(cards[k])}
                       aria-label={'Add ' + cards[k].title}
                       onClick={() => setCount(k, n + 1)}
                     >
-                      +
+                      <Glyph name="plus" />
                     </button>
                   </>
                 )}
@@ -177,7 +178,7 @@ export function Editor({
         {errors.length ? (
           <button className="workshop-issue" aria-haspopup="dialog" onClick={() => showIssues(true)}>
             <span>{errors[0]}</span>
-            <b>{errors.length > 1 ? '+' + (errors.length - 1) : '↗'}</b>
+            <b>{errors.length > 1 ? '+' + (errors.length - 1) : <Glyph name="launch" />}</b>
           </button>
         ) : (
           <div className="row">

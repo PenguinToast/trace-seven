@@ -1,6 +1,7 @@
 import type { Chapter } from '../../story/index.ts'
 import type { MissionId, MissionView } from '../../types.ts'
 import { goal as g } from '../../story/setup.ts'
+import { Glyph } from '../icons.tsx'
 
 const milestones: Record<MissionId, string> = {
   receipt: 'Beto’s call recovered',
@@ -83,7 +84,7 @@ export function FullGame({ turn, details, chapter }: { turn: number; details: ()
   return (
     <button className="objectiveTrack" onClick={details} aria-haspopup="dialog" title={chapter.objective}>
       <span className="objectiveHead">
-        <span>◆ Full game</span>
+        <span><Glyph name="diamond" /> Full game</span>
         <span>{turn ? 'Turn ' + turn : 'Setup'}</span>
       </span>
       <span className="objectiveBody">
@@ -93,10 +94,11 @@ export function FullGame({ turn, details, chapter }: { turn: number; details: ()
   )
 }
 
-type Check = { text: string; state?: 'met' | 'danger' }
+type Check = { text: string; checked?: boolean; state?: 'met' | 'danger' }
 function progress({ id, progress: [a, b, c, d] }: MissionView): { title: string; checks: Check[] } {
   const flag = (text: string, done: number | boolean): Check => ({
-    text: (done ? '✓ ' : '◇ ') + text,
+    text,
+    checked: !!done,
     state: done ? 'met' : undefined,
   })
   const count = (text: string, n: number, to: number): Check => ({
@@ -172,7 +174,7 @@ export function Tracker({
       title={instructions[mission.id]}
     >
       <span className="objectiveHead">
-        <span>◆ Objective</span>
+        <span><Glyph name="diamond" /> Objective</span>
         <span className={limit && turn >= limit - 1 ? 'danger' : ''}>
           {turn ? 'Turn ' + turn + (limit ? '/' + limit : '') : 'Setup'}
         </span>
@@ -180,8 +182,13 @@ export function Tracker({
       <span className="objectiveBody" aria-live="polite" aria-atomic="true">
         <strong>{title}</strong>
         <span className="checks">
-          {checks.map(({ text, state }) => (
-            <span key={text} className={state}>
+          {checks.map(({ text, checked, state }) => (
+            <span key={text + (state ?? '')} className={state}>
+              {checked !== undefined && (
+                <span role="img" aria-label={checked ? 'Complete' : 'Incomplete'}>
+                  <Glyph name={checked ? 'check' : 'outlineDiamond'} />{' '}
+                </span>
+              )}
               {text}
             </span>
           ))}

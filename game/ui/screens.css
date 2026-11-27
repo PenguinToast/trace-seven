@@ -120,7 +120,7 @@ nav {
 .home footer button:hover {
   transform: translateY(-4px);
 }
-.home footer svg {
+.home footer button > svg {
   color: var(--mint);
   width: 29px;
   height: 29px;

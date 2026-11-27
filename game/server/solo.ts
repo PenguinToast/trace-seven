@@ -3,7 +3,8 @@ import { campaignId, difficulty, rival, sides } from '../protocol.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
-import { chapterLessons, lessons } from '../story/lessons.ts'
+import { lessonFor } from '../story/course.ts'
+import { lessons } from '../story/lessons.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
@@ -57,17 +58,25 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
     enemy = library[c.enemyDeck]
     title = c.title
     if (p.runId === 'lessons') {
-      options.lesson = chapterLessons[chapter]
-      check(options.lesson, 'No lesson for this chapter')
+      const exercise = lessonFor(side, chapter)
+      check(exercise, 'No lesson for this chapter')
+      title = exercise.name
+      options.lesson = exercise.key
+      const lesson = lessons[exercise.key]
       deck = library[c.deck]
-      enemy = lessons[options.lesson].opponent?.(library[c.enemyDeck]) ?? enemy
+      enemy = lesson.opponent?.(library[c.enemyDeck]) ?? enemy
+      if (lesson.decksOnly) {
+        options.mission = undefined
+        options.fullGame = undefined
+      }
     }
   } else if (p.runId === 'lessons') {
     options.runId = 'lessons'
-    options.lesson = side === 'corp' ? 'corpGame' : 'runnerGame'
+    const exercise = lessonFor(side)!
+    options.lesson = exercise.key
     deck = library['starter-' + side]
     enemy = library['starter-' + rival(side)]
-    title = side === 'corp' ? 'First Corp game' : 'First Runner game'
+    title = exercise.name
   }
 
   check(isRecord(enemy) && enemy.side === rival(side), 'Choose an opponent deck for the other side')

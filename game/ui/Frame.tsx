@@ -10,7 +10,8 @@ import type { Navigation } from './navigation.ts'
 import { Learn } from './campaign/learning.tsx'
 import { BoardJumps } from './table/BoardJumps.tsx'
 import { Guide } from './table/Guide.tsx'
-import { Modal, Icon, Mark, Settings } from './shared.tsx'
+import { Glyph, Icon } from './icons.tsx'
+import { Modal, Mark, Settings } from './shared.tsx'
 
 export type SessionFrame = {
   account: SessionControl
@@ -40,7 +41,7 @@ function AppTools({ account, profile, conn, audio, nav, close }: SessionFrame & 
       {/* The persistent account control already opens a dialog on a save conflict. */}
       {(!close || !profile.conflicts.length) && <AccountButton account={account} profile={profile} online={conn.online} />}
       <button className="bare" aria-label="Field guide" title="Field guide" aria-haspopup="dialog" onClick={() => open('help')}>
-        {close ? <><Icon name="camp" />Field guide</> : '?'}
+        <Icon name="guide" />{close && 'Field guide'}
       </button>
       <button className="bare" aria-label={sound} onClick={() => mute(!muted)}>
         <Icon name={muted ? 'mute' : 'sound'} />{close && sound}
@@ -123,8 +124,8 @@ export function Frame({
         </Modal>
       )}
       {conn.error && (
-        <button className="error" role="alert" onClick={() => conn.report('')}>
-          {conn.error} ×
+        <button className="error" role="alert" title="Dismiss error" onClick={() => conn.report('')}>
+          {conn.error} <Glyph name="close" />
         </button>
       )}
     </div>

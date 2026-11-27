@@ -42,7 +42,7 @@
   color: #aac1d4;
 }
 .table .pilot .changes:is(:hover,:focus-visible) { background-color: #85cfff1a; color: #e6f3fc; }
-.changeIdle { display: flex; justify-content: space-between; width: 100%; animation: change-settles calc(.22s * var(--play-duration)) ease-out; }
+.changeIdle { display: flex; align-items: center; justify-content: space-between; width: 100%; animation: change-settles calc(.22s * var(--play-duration)) ease-out; }
 @keyframes change-settles { from { opacity: .3; } }
 .changeLine { display: flex; align-items: center; gap: 4px; min-width: 0; line-height: 23px; }
 .changeCause { flex: auto; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

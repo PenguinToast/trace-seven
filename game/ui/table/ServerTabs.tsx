@@ -1,16 +1,21 @@
 import type { Action } from '../../types.ts'
+import { Glyph } from '../icons.tsx'
 import type { installIntent } from './InstallPreference.tsx'
 import { priceLabel } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
 function destinationLabel(a: Action) {
-  const verb = a.kind === 'run' ? '↑ Run'
+  const verb = a.kind === 'run' ? 'Run'
     : a.replaces?.length ? 'Replace'
     : a.kind === 'play' || a.installCost != null ? 'Install'
     : 'Select'
-  const clicks = a.kind === 'run' && a.clickCost ? a.clickCost + '◆' : ''
-  return [verb, priceLabel(a), clicks].filter(Boolean).join(' · ')
+  const price = priceLabel(a)
+  return <span>
+    {a.kind === 'run' && <><Glyph name="up" /> </>}{verb}
+    {price && ' · ' + price}
+    {a.kind === 'run' && !!a.clickCost && <> · {a.clickCost}<Glyph name="diamond" /></>}
+  </span>
 }
 
 type Props = {
@@ -62,7 +67,9 @@ export function ServerTabs({ controls, name, dest, install, pile, running }: Pro
   return <div className="siteEdge" aria-hidden="true">
     {dest ? <span className="siteVerb">{destinationLabel(dest)}</span>
       : pile ? <span className="siteVerb discardCue">
-          {zone?.discard === 'corp' ? 'Choosing' : v.phase === 'choice' ? 'Choose ↗' : 'Plays ↗'}
+          {zone?.discard === 'corp' ? 'Choosing' : (
+            <span>{v.phase === 'choice' ? 'Choose' : 'Plays'} <Glyph name="launch" /></span>
+          )}
         </span>
       : <span className="siteVerb runningTab">Running</span>}
   </div>

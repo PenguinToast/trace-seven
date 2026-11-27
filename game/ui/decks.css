@@ -235,6 +235,7 @@
 .gallery > p { grid-column: 1 / -1; }
 .gallery > div { display: grid; text-align: center; }
 .gallery button { padding-inline: 4px; }
+.gallery button:not(.bare) { gap: 4px; }
 .gallery button.bare { padding: 0; }
 .gallery img { display: block; width: 100%; aspect-ratio: 5/7; border-radius: 8px; }
 @media (hover: hover) {

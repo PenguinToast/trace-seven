@@ -19,7 +19,7 @@
   font: 1.04rem cond;
   border-block: 1px solid var(--line);
 }
-.eventTurn svg {
+.eventTurn > svg {
   width: 17px;
   height: 18px;
 }
@@ -167,7 +167,7 @@ button.eventCard:is(:hover, :focus-visible) {
   min-height: 36px;
   font: 1rem cond;
 }
-.logLink svg,
+.logLink > svg,
 .compactLog svg {
   width: 18px;
   height: 18px;
@@ -210,7 +210,7 @@ button.eventCard:is(:hover, :focus-visible) {
   font-size: 0.9rem;
   gap: 4px;
 }
-.recentStream .eventTurn svg {
+.recentStream .eventTurn > svg {
   width: 14px;
 }
 .recentStream .eventGroup + .eventGroup {

@@ -100,7 +100,15 @@
   background: var(--c);
   box-shadow: 0 0 10px var(--c);
 }
+.pilot :is(.money,.clicks).bare {
+  border: none;
+  border-radius: 5px;
+  min-height: 25px;
+  gap: 0;
+  padding: 0;
+}
 .money {
+  font-family: cond;
   display: flex;
   align-items: center;
   font-size: 2.3rem;
@@ -109,8 +117,16 @@
 }
 .clicks {
   color: var(--c);
-  letter-spacing: 2px;
-  text-shadow: 0 0 12px var(--c);
+  font-size: 16px;
+}
+.clickPips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.clickPips svg { width: .84em; height: .84em; }
+.clickPips svg[fill=currentColor] {
+  filter: drop-shadow(0 0 4px currentColor);
 }
 .zones {
   display: flex;

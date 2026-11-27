@@ -27,8 +27,8 @@ function starterCorp(v: View) {
 
 // Only consult the viewing seat's snapshot. The advice follows mission
 // progress after a rewind and also works with a substituted deck.
-export function coach(v: View, n: number): string | undefined {
-  if (v.winner || v.decision !== v.side || (!v.mission && n > 5)) return
+export function coach(v: View): string | undefined {
+  if (v.winner || v.decision !== v.side) return
   const runner = v.side === 'runner'
   const player = v[v.side]
   const can = (kind: string, id?: string) => v.actions.some((a) => a.kind === kind && (!id || a.id === id))
@@ -99,9 +99,9 @@ export function coach(v: View, n: number): string | undefined {
       return 'Brân lets you break a subroutine for 1 click. Both copies of “End the run” need to be broken to get past it.'
     if (ice?.subs && ice.subs.length > 1 && v.actions.some(a => a.breakQuote))
       return 'Select the lines you want to break. Check the price and confirm. Unbroken lines take effect from top to bottom.'
-    if (ice?.id === 'palisade' && n === 1)
+    if (ice?.id === 'palisade' && mission === 'receipt')
       return 'Palisade’s subroutine ends the run. For your next run here, have Cleaver installed and a credit ready to break it.'
-    if (ice?.id === 'whitespace' && n === 2)
+    if (ice?.id === 'whitespace' && mission === 'terms')
       return 'Whitespace can take 3 credits and end the run. Have Unity installed and 2 credits ready for Break all.'
     return 'Unbroken subroutines fire from top to bottom. Match your breaker to the ice type.'
   }
@@ -121,11 +121,11 @@ export function coach(v: View, n: number): string | undefined {
     return 'Rez Nico Campaign to turn it faceup. It starts paying 3 credits at the beginning of your turns.'
   if (!mission && !runner && can('rez', 'regolith_mining_license'))
     return 'Rez Regolith Mining License to turn it faceup. On your turn, select it to spend 1 click and take 3 credits.'
-  if (v.phase === 'start-window' && n <= 4)
+  if (v.phase === 'start-window' && (!mission || ['receipt', 'terms', 'license', 'line'].includes(mission)))
     return 'Pass priority skips your chance to use an ability right now. It costs no click.'
   if (v.phase !== 'action' || v.active !== v.side) return
   if (mission === 'license' && second && player.points >= 2 && !player.tags)
-    return 'End your turn with no tags to reach Dr. Vale without exposing the voice.'
+    return 'You got into HQ, have enough points and cleared your tags. End your turn now to win.'
   if (!player.clicks)
     return 'Out of clicks. End your turn when ready. Your credits carry over and you’ll get fresh clicks next turn.'
   if (v.turn === 1 && can('play', economy))
@@ -143,6 +143,8 @@ export function coach(v: View, n: number): string | undefined {
   if (runner && player.hand.length <= 1 && can('draw'))
     return 'Draw before running. Damage trashes cards at random. If it exceeds the cards in your grip, you flatline and lose.'
   if (!mission) {
+    if (!runner && can('play', 'end_of_the_line') && v.runner.hand.length < 4)
+      return 'The Runner is tagged and has fewer than 4 cards. Play End of the Line for 4 damage.'
     if (!runner) return starterCorp(v)
     const target = v.servers.find(s => ambushDamage(s) > 2 && v.actions.some(a => a.kind === 'run' && a.server === s.id))
     if (target)

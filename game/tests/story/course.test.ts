@@ -1,0 +1,39 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { campaignId, rival, type Brief } from '../../protocol.ts'
+import { course, courseProgress, nextLesson, pendingLesson } from '../../story/course.ts'
+
+function attempt(lesson: NonNullable<Brief['lesson']>, changes: Partial<Brief> = {}): Brief {
+  const { side, chapter, name } = course.find(e => e.key === lesson)!
+  return {
+    runId: 'lessons', campaign: campaignId, chapter, lesson, side, winner: side,
+    title: name, id: lesson, at: 0, revision: 1, branch: 0,
+    share: false, shared: false, rematch: false, ...changes,
+  }
+}
+
+test('A seat switch resumes the right save and skips exercises already won in the separate tracks', () => {
+  const first = attempt('runnerIntro')
+  const saves = [
+    first, attempt('runnerTerms'), attempt('corpIntro', { winner: undefined }),
+    attempt('corpIntro', { runId: 'story' }), attempt('corpFlatline', { campaign: undefined }),
+  ]
+  const next = nextLesson(first, saves)!
+  assert.equal(next.side, 'corp')
+  assert.equal(pendingLesson(saves, next.side, next.chapter)?.id, 'corpIntro')
+  assert.equal(nextLesson(attempt('corpIntro'), saves)?.key, 'corpFlatline')
+  assert.equal(nextLesson(attempt('corpFlatline'), saves)?.key, 'runnerTrace')
+  assert.equal(courseProgress(saves).size, 2)
+})
+
+test('Both starter games count on a normal loss. A concession or a failed objective still needs a retry', () => {
+  const exercises = course.filter(e => e.chapter).map(e => attempt(e.key))
+  const games = course.filter(e => !e.chapter).map(e =>
+    attempt(e.key, { winner: rival(e.side), reason: 'Agenda points' }))
+  assert.equal(nextLesson(games[0], exercises)?.key, 'runnerGame')
+  assert.equal(nextLesson(games[1], [...exercises, ...games]), undefined)
+  assert.equal(nextLesson(games[1], [...exercises.slice(1), ...games])?.key, 'runnerIntro')
+  assert.equal(courseProgress([
+    { ...games[0], reason: 'Concession' }, attempt('runnerTerms', { winner: 'corp', reason: 'Agenda points' }),
+  ]).size, 0)
+})

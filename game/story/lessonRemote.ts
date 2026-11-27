@@ -78,13 +78,13 @@ export const runnerGame: Lesson = {
     corp('end-turn'),
     runner(
       'An agenda or a trap?',
-      'You see 1 advancement counter. The card could be Urtica Cipher, a trap that would deal 3 damage on access even while facedown. Install Telework Contract for 1 credit.',
+      'That facedown card could be Urtica Cipher. With 1 counter it deals 3 damage on access, even if you have no tags. Install Telework Contract, a resource, for 1 credit.',
       'play',
       'telework_contract',
     ),
     spotlight('hand', runner(
-      'Your grip keeps you alive',
-      'Damage trashes random cards from your hand. With 2 cards, 3 damage makes you flatline (lose). Take 3 credits from Telework. Then it’s your call. Draw before risking Server 1, or try R&D.',
+      'Your next run is up to you',
+      'Damage trashes 1 random card per point. With 2 cards, 3 damage means you flatline (lose). Take 3 credits from Telework. Then draw 1 before risking Server 1, or run R&D.',
       'ability',
       'telework_contract',
     )),

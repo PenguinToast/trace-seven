@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Face } from '../../types.ts'
+import { Glyph } from '../icons.tsx'
 import { Details, Modal, title } from '../shared.tsx'
 import { cards } from '../../catalog.ts'
 import { faceArt } from './presentation.ts'
@@ -45,7 +46,7 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
           <small>Keep {keep} · {corp ? 'Facedown to Archives' : 'Faceup to heap'}</small>
         </div>
         <button className="bare resetDiscards" aria-label="Clear discard selection" title="Clear selection (Esc)"
-          disabled={disabled || !keep || !marked.length} onClick={() => mark([])}>↺</button>
+          disabled={disabled || !keep || !marked.length} onClick={() => mark([])}><Glyph name="retry" /></button>
         <button className="commitDiscards" disabled={disabled || !!left} onClick={confirm}>
           <span aria-live="polite">{label}</span>
         </button>
@@ -68,11 +69,11 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
                   aria-label={'Discard ' + name + ' · card ' + (i + 1)}
                   onClick={e => e.shiftKey ? inspect(face) : toggle()}>
                   <img alt="" src={faceArt(face)} draggable={false} />
-                  {selected && <span className="discardMark">{fixed ? '✓ Chosen' : '✓ Discard'}</span>}
+                  {selected && <span className="discardMark"><Glyph name="check" /> {fixed ? 'Chosen' : 'Discard'}</span>}
                   <b>{name}</b>
                 </button>
                 <button className="inspectDiscard" aria-label={'Inspect ' + name} aria-haspopup="dialog"
-                  onClick={() => inspect(face)}>ⓘ</button>
+                  onClick={() => inspect(face)}><Glyph name="info" /></button>
               </div>
             )
           })}

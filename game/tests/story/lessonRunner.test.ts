@@ -26,7 +26,7 @@ function learn(n: number, lesson: Lesson) {
       // The free-play coach must recognize real installation options from hand.
       if (action.kind === 'play' && ['cleaver', 'unity', 'conduit'].includes(action.id!))
         assert.ok(
-          coach(v, n)
+          coach(v)
             ?.toLowerCase()
             .includes('install ' + action.id),
         )
@@ -68,7 +68,7 @@ test('The R&D lesson hands over a playable second run and the coach budgets for 
     if (d.phase === 'access') accesses[d.turn - 2]++
     const by = (kind: string) => d.actions.find((a) => a.kind === kind)
     const run = d.actions.find((a) => a.id === 'conduit' && a.kind === 'ability')
-    if (run && d.runner.credits < 2) assert.match(coach(d, 2)!, /Gain 1 credit/)
+    if (run && d.runner.credits < 2) assert.match(coach(d)!, /Gain 1 credit/)
     const a =
       by('dynamic-ability') ??
       by('continue') ??

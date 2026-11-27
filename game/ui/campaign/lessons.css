@@ -57,13 +57,14 @@
   color: #ffda8e;
 }
 .site[data-objective] .sitename:before {
-  content: '◆';
-  color: #ffda8e;
-  font-size: 11px;
-  line-height: 1;
+  content: '';
+  width: 9px;
+  height: 9px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: #ffda8e;
   position: absolute;
   left: -4px;
-  top: 10px;
+  top: calc(50% - 4.5px);
 }
 .orders {
   padding: 13px 16px;
@@ -269,38 +270,57 @@ dialog .chapter-label + .mission-story {
     margin: 3px 0;
   }
 }
-.courses {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
+.courseKey { color: var(--dim); font-size: .95rem; }
+.courseKey b:first-child { color: #ffe194; }
+.courseKey b:last-child { color: #92cdff; }
+.courses { margin: 0; padding: 0; list-style: none; }
 .courses h3 {
-  color: var(--c);
-  margin-bottom: 10px;
+  font: 1rem cond;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin: 18px 0 7px;
 }
 .courses button {
   display: grid;
-  gap: 4px;
+  grid-template-columns: 1.6em 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
   text-align: left;
-  justify-content: stretch;
   width: 100%;
-  margin-bottom: 10px;
-  border-left: 2px solid var(--c);
-  padding: 13px 18px;
+  margin-bottom: 4px;
+  padding: 9px 12px;
+  background: #102331;
 }
-.courses button[data-first] {
+.courses button[aria-current] {
   border-color: var(--c);
-  background: linear-gradient(110deg, #144342, #10202c);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--c) 14%, #102331), #102331);
 }
-.courses strong {
-  font-size: 1.28rem;
-}
-.courses span {
+.courseNumber {
+  text-align: center;
+  font: 1.35rem cond;
   color: var(--dim);
-  line-height: 1.32;
 }
-.courses small {
-  margin-top: 4px;
+.courseTitle { display: grid; gap: 2px; }
+.courseTitle strong { font: 1.18rem/1.15 cond; }
+.courseTitle small { color: var(--c); font: .86rem cond; letter-spacing: .06em; }
+.courseState { color: var(--c); font: 1rem cond; }
+.courseState .srOnly { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+.courseGoal {
+  grid-column: 2 / -1;
+  font: 1rem/1.3 bar;
+  color: #d5e6ef;
+}
+@media (min-width: 600px) {
+  .courses button { padding-block: 7px; }
+  .courses h3 { margin-top: 12px; }
+  dialog:has(.courses) { padding-block: 20px; }
+  dialog:has(.courses) p { margin-block: 8px; }
+}
+@media (max-width: 480px) {
+  .courses button { grid-template-columns: 1.1em 1fr auto; padding: 8px; gap: 5px; }
+  .courses button[aria-current] .courseState { grid-row: 3; grid-column: 2 / -1; }
+  .courses button[aria-current] .courseTitle { grid-column: 2 / -1; }
 }
 .lessonText {
   font-size: 1rem;
@@ -354,11 +374,6 @@ dialog .chapter-label + .mission-story {
   .lessonText {
     font-size: 16px;
     margin: 0.4em 0 0.55em;
-  }
-}
-@media (max-width: 600px) {
-  .courses {
-    grid-template-columns: 1fr;
   }
 }
 .overlay .milestone {

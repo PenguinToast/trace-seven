@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { Details, Modal, text } from '../shared.tsx'
+import { Glyph } from '../icons.tsx'
 import type { MissionView, View } from '../../types.ts'
 import { goal } from '../../story/setup.ts'
 import './ending.css'
@@ -133,7 +134,7 @@ export function Ending({ view }: { view: View }) {
           <img src={card.art} alt="" />
           <span>
             <strong>
-              {card.title} <span aria-hidden="true">↗</span>
+              {card.title} <span aria-hidden="true"><Glyph name="launch" /></span>
             </strong>
             {message}
           </span>

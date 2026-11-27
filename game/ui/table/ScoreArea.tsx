@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Face, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
+import { Readout } from './Readout.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './scoreArea.css'
@@ -59,12 +60,13 @@ export function ScoreArea({ side, controls, scores }: Props) {
   const hint = 'Open ' + label + (hasPlay ? ' · Play available' : '')
   return (
     <>
-      <button
+      <Readout
         className={'track bare' + (hasPlay ? ' scoreReady' : '')}
         aria-label={hint + ' · ' + p.points + ' of ' + p.goal + ' agenda points'}
-        title={hint}
-        aria-haspopup="dialog"
-        onClick={() => controls.inspect({ title: label, faces: p.scored })}
+        label={p.points + ' of ' + p.goal + ' agenda points'}
+        help={'The ' + (side === 'corp' ? 'Corp scores' : 'Runner steals') +
+          ' agendas. Reach ' + p.goal + ' points to win. Open the score area to read these cards and use any available abilities.'}
+        open={() => controls.inspect({ title: label, faces: p.scored })}
       >
         <span>
           {Array.from({ length: p.goal }, (_, i) => (
@@ -73,7 +75,7 @@ export function ScoreArea({ side, controls, scores }: Props) {
         </span>
         {p.points}/{p.goal} AP
         {hasPlay ? <b>Ready</b> : more > 0 && rows.length > 0 ? <b>{more} more</b> : null}
-      </button>
+      </Readout>
       {!!rows.length && (
         <div className="scoreTray" role="group" aria-label={label}>
           {rows.map((f) => (
