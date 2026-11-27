@@ -34,6 +34,11 @@ function resolve(flow: Flow, decision: (d: Decision) => number = () => 0) {
     step = flow.next(n)
   }
 }
+function awards(g: Match, side: 'corp' | 'runner') {
+  return (g.project(side).events ?? []).flatMap(e =>
+    e.kind === 'score' || e.kind === 'steal' ? [[e.kind, e.uid, e.from, e.points]] : [])
+}
+
 test('NRDB 425, 424 · delayed agenda points do not award an early win', () => {
   const g = game()
   g.runner.extraPoints = 4
@@ -41,16 +46,19 @@ test('NRDB 425, 424 · delayed agenda points do not award an early win', () => {
   resolve(g.access(t))
   assert.equal(g.runner.points, 4)
   assert.equal(t.counters.agenda, 4)
+  assert.deepEqual(awards(g, 'corp'), [['steal', t.uid, 'rd', 0]])
   g.active = 'runner'
   for (let i = 0; i < 3; i++) resolve(g.emit('turnStart'))
   assert.equal(g.winner, undefined)
   assert.throws(() => resolve(g.emit('turnStart')))
   assert.equal(g.winner, 'runner')
+  assert.deepEqual(awards(g, 'runner'), [['steal', t.uid, 'rd', 0]])
 
   const h = game()
   const immediate = make(h, 'project_vacheron', 'discard')
   resolve(h.access(immediate))
   assert.equal(h.runner.points, 3)
+  assert.deepEqual(awards(h, 'runner'), [['steal', immediate.uid, 'archives', 3]])
   const qualifier = make(h, 'megaprix_qualifier')
   resolve(h.access(qualifier))
   qualifier.counters.agenda = 1
@@ -62,10 +70,49 @@ test('NRDB 1331 · an optional agenda cost preserves the R&D secret on decline',
   g.runner.clicks = 1
   resolve(g.access(q), (d) => d.options.findIndex((o) => o.label === 'Leave card'))
   assert(!g.project('corp').log.join(' ').includes(q.card.title))
+  assert.deepEqual(awards(g, 'corp'), [])
   assert.equal(g.runner.clicks, 1)
   resolve(g.access(q))
   assert.equal(g.runner.clicks, 0)
   assert.equal(g.runner.points, 3)
+})
+
+test('Stealing Let Them Dream from HQ publishes its reduced value but no other HQ cards', () => {
+  const g = game()
+  const hidden = make(g, 'offworld_office')
+  const stolen = make(g, 'let_them_dream')
+  resolve(g.access(stolen))
+  for (const side of ['corp', 'runner'] as const) {
+    const view = g.project(side)
+    assert.equal(view.runner.points, 1)
+    assert.deepEqual(awards(g, side), [['steal', view.runner.scored[0].uid, 'hq', 1]])
+    assert.ok(view.log.includes('Runner steals Let Them Dream · 1 point'))
+  }
+  const runner = g.project('runner')
+  assert.ok(!JSON.stringify(runner.events).includes(hidden.uid))
+  assert.ok(!runner.corp.hand.some(f => f.uid === hidden.uid))
+})
+
+test('Each copy has its own score event, including the winning agenda before score abilities fire', () => {
+  const g = game()
+  g.corp.extraPoints = 3
+  const agendas = [0, 1].map(() => {
+    const p = make(g, 'offworld_office')
+    resolve(g.install(p, 'new'))
+    p.counters.advancement = g.advancement(p)
+    return { p, source: p.server }
+  })
+  const credits = g.corp.credits
+  resolve(g.score(agendas[0].p))
+  assert.throws(() => resolve(g.score(agendas[1].p)))
+  assert.equal(g.winner, 'corp')
+  assert.equal(g.corp.points, 7)
+  assert.equal(g.corp.credits, credits + 7)
+  for (const side of ['corp', 'runner'] as const) {
+    const scored = g.project(side).corp.scored
+    assert.notEqual(scored[0].uid, scored[1].uid)
+    assert.deepEqual(awards(g, side), scored.map((f, i) => ['score', f.uid, agendas[i].source, 2]))
+  }
 })
 test('NRDB 1043, 1042 · reveal an unrezzable agenda or ice installed through Eminent Domain', () => {
   const g = game(),

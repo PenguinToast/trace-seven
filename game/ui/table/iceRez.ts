@@ -1,6 +1,6 @@
 import type { Face, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { faceArt } from './presentation.ts'
+import { previousFace } from './motionElements.ts'
 
 export function animateHalo(el: Element, color: string, delay: number, moves: Animation[]) {
   const halo = document.createElement('span')
@@ -17,26 +17,9 @@ export function animateHalo(el: Element, color: string, delay: number, moves: An
   moves.push(glow)
 }
 
-// Recreate only what this seat saw before the rez: usually striped art
-// for the Corp, and the plain Corp back for the Runner.
-function reverseSide(old: Face) {
-  const art = faceArt(old)
-  if (art) {
-    const back = document.createElement('img')
-    back.className = 'cardart iceReverse'
-    back.src = art
-    if (old.facedown) back.dataset.facedown = 'true'
-    return back
-  }
-  const back = document.createElement('span')
-  back.className = 'cardback iceReverse'
-  const mark = document.querySelector('[data-ice-back] svg')
-  if (mark) back.append(mark.cloneNode(true))
-  return back
-}
-
 function flip(el: Element, front: Element, old: Face, moves: Animation[]) {
-  const back = reverseSide(old)
+  const back = previousFace(old)
+  back.classList.add('iceReverse')
   back.setAttribute('aria-hidden', 'true')
   front.after(back)
 

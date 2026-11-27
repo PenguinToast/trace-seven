@@ -23,7 +23,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
-      <span hidden data-ice-back><Mark /></span>
+      <span hidden data-corp-back><Mark /></span>
       <div className="sites" style={layout}>
         {sites.map((s) => {
           const missionTarget = v.mission?.targets.includes(s.id)

@@ -1,25 +1,7 @@
 import type { SubroutineBreak } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { animateHalo } from './iceRez.ts'
-
-const svgNS = 'http://www.w3.org/2000/svg'
-const midX = (r: DOMRect) => r.left + r.width / 2
-const midY = (r: DOMRect) => r.top + r.height / 2
-
-// On small boards either end can be in a scrolled-away part of the
-// rig, server or decision panel. Never draw a line to a different card.
-function visibleBox(el: Element | null) {
-  if (!el) return
-  const box = el.getBoundingClientRect()
-  const inside = (r: DOMRect) => midX(box) >= r.left && midX(box) < r.right &&
-    midY(box) >= r.top && midY(box) < r.bottom
-  if (!box.width || !inside(new DOMRect(0, 0, innerWidth, innerHeight))) return
-  for (const selector of ['.rig, .serverrow, .task', '.arena, .desk']) {
-    const parent = el.closest(selector)
-    if (parent && !inside(parent.getBoundingClientRect())) return
-  }
-  return box
-}
+import { svgNS, midX, midY, visibleBox, trace, clearOnInteraction } from './motionElements.ts'
 
 function wash(row: Element, delay: number, moves: Animation[]) {
   moves.push(row.querySelector('.subSheen')!.animate([
@@ -30,23 +12,6 @@ function wash(row: Element, delay: number, moves: Animation[]) {
 export function lightSubs(ice: string, delay: number, moves: Animation[]) {
   const rows = document.querySelectorAll('.task[data-ice="' + CSS.escape(ice) + '"] .subRow:not(.wasBroken, .wasFired)')
   rows.forEach((row, i) => wash(row, delay + Math.min(i, 4) * 31, moves))
-}
-
-function trace(svg: SVGSVGElement, moves: Animation[], d: string, delay: number, ms: number) {
-  for (const width of [7, 2]) {
-    const path = document.createElementNS(svgNS, 'path')
-    path.setAttribute('d', d)
-    path.setAttribute('pathLength', '100')
-    path.setAttribute('stroke-width', String(width))
-    svg.append(path)
-    const opacity = width > 2 ? .24 : 1
-    moves.push(path.animate([
-      { strokeDashoffset: 100, opacity: 0 },
-      { strokeDashoffset: 75, opacity, offset: .15 },
-      { strokeDashoffset: 0, opacity, offset: .57 },
-      { strokeDashoffset: -100, opacity: 0 },
-    ], { duration: duration(ms), delay: duration(delay) }))
-  }
 }
 
 export function animateBreak(hit: SubroutineBreak, moves: Animation[]) {
@@ -97,15 +62,5 @@ export function animateBreak(hit: SubroutineBreak, moves: Animation[]) {
     trace(svg, moves, `M${badge.right + 8} ${box.bottom - 2}h14 l5 -4 3 5 6 -1 H${box.right - 6}`, impact + 10, 165)
   })
 
-  // Coordinates last only for this layout. Release the overlay when
-  // the last stroke finishes or the player moves on; no input waits.
-  const listeners = new AbortController()
-  const clear = () => {
-    listeners.abort()
-    svg.remove()
-  }
-  const last = moves.at(-1)!
-  last.oncancel = last.onfinish = clear
-  for (const name of ['scroll', 'resize', 'pointerdown', 'keydown'])
-    window.addEventListener(name, clear, { signal: listeners.signal, capture: true })
+  clearOnInteraction(moves.at(-1)!, () => svg.remove())
 }

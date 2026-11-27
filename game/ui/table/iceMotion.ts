@@ -60,8 +60,8 @@ export function useIceMotion(view: View, timeline: string, review: boolean) {
     if (hits.length) frame.current = requestAnimationFrame(() => {
       if (document.documentElement.classList.contains('still')) return
       for (const hit of hits) animateBreak(hit, signal)
-      for (const move of signal) move.id = 'iceMotion'
+      for (const move of signal) move.id = 'boardMotion'
     })
-    for (const move of [...rez, ...signal]) move.id = 'iceMotion'
+    for (const move of [...rez, ...signal]) move.id = 'boardMotion'
   }, [timeline, view, review])
 }

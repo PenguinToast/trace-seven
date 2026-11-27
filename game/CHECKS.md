@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Agenda scoring and theft
+
+In isolated Chromium and PostgreSQL games, followed both seats through Standard wins as Corp and Runner, remote scores and steals, R&D access and multiple steals from Archives. Checked the exact score tray row, compact AP button, immediate card picker and winning agenda thumbnail. Completed both introductory lessons at 1440 × 1000, 768 × 1024, 390 × 844, 734 × 390 and 320 × 568. Checked rapid follow-up input and reduced motion. Rechecked partial breaks on desktop and both phone orientations. Mobile checks used simulated touch.
+
+[Agenda tests](tests/engine/agendas.test.ts) cover duplicate copies, delayed and reduced point values, private R&D declines and the winning Offworld Office. [Change feedback tests](tests/ui/boardChanges.test.ts) separate individual steals from later points in the same update. The latest award animates when multiple awards arrive together. Damage takes precedence over the flight. Older recordings may lack the individual point values.
+
+All 1,025 application tests, TypeScript, 462 voice checks and the production build passed. Rules fingerprint `2-3d42b503adbe2d95`. The database and replay schemas are unchanged.
+
 ## Ice reveals and breaks
 
 Played both introductory lessons in Chromium with isolated PostgreSQL games. Checked the plain back for the Runner and striped art for the Corp. In Build your toolkit, used Unity on Whitespace’s second subroutine, then the first. Checked the signal, exact cost, remaining live count, full break and immediate movement at 1280 × 800, 390 × 844 and 734 × 390. Repeated with reduced motion and rapid input. The board accepts the next decision while the first signal is still playing. These checks used simulated touch and desktop input.

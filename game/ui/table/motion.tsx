@@ -4,6 +4,8 @@ import type { View, Action } from '../../types.ts'
 import { sides, type Snapshot } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { cards } from '../../catalog.ts'
+import { isAward } from './agendaFeedback.ts'
+import { animateAgenda } from './agendaArc.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { cue } from '../audio.ts'
 import { capitalize, faceArt } from './presentation.ts'
@@ -38,6 +40,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   const timeline = b.id + '/' + b.branch + '/' + v.side + '/' + review
   const branch = useRef(timeline)
   const damage = useDamageCue()
+  const stopArc = useRef<(() => void) | undefined>(undefined)
+  useLayoutEffect(() => () => stopArc.current?.(), [timeline])
   const finished = useRef(!!b.winner)
   const [flash, setFlash] = useState<{ id?: string; caption: string; key: number; from?: DOMRect }>()
   function rememberPlay(a?: Action) {
@@ -49,6 +53,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   useLayoutEffect(() => {
     const p = prev.current
     const rewound = branch.current !== timeline
+    const events = review || rewound || finished.current ? [] : boardEvents(p, v)
+    const awards = events.filter(isAward)
     if (review || rewound) damage.reset()
     if (rewound) {
       // Restoring an agenda or returning to an encounter is not a new
@@ -59,8 +65,18 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       prev.current = v
       finished.current = !!b.winner
     } else if (p !== v) {
-      const events = review || finished.current ? [] : boardEvents(p, v)
       const hits = events.filter(e => e.kind === 'damage')
+      if (awards.length || hits.length || v.winner || events.some(e => e.kind === 'play')) stopArc.current?.()
+      // The latest award flies. All awards stay in Recent changes. Let
+      // the rail allocate space for newly scored cards before measuring.
+      if (awards.length && !hits.length) {
+        setFlash(undefined)
+        const origins = positions.current
+        const id = requestAnimationFrame(() => {
+          stopArc.current = animateAgenda(awards.at(-1)!, p, origins)
+        })
+        stopArc.current = () => cancelAnimationFrame(id)
+      }
       if (hits.length) {
         damage.show(b.revision, hits, p, v, positions.current)
         // The last card lost to damage wasn't a play. Don't flash it.
@@ -73,7 +89,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             ? 'damage'
             : v.winner
             ? 'win'
-            : sides.some((s) => p[s].points !== v[s].points)
+            : awards.length || sides.some((s) => p[s].points !== v[s].points)
             ? 'score'
             : !p.run && v.run
             ? 'run'
@@ -81,16 +97,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             ? 'reveal'
             : 'play',
         )
-      if (!review && !hits.length && !v.winner && !document.documentElement.classList.contains('still')) {
-        const scored = sides.find((s) => v[s].points > p[s].points)
-        if (scored) {
-          const score = events.findLast(e => (e.kind === 'score' || e.kind === 'steal') && e.side === scored)
-          setFlash({
-            key: b.revision,
-            id: score && 'id' in score ? score.id : undefined,
-            caption: capitalize(scored) + ' · +' + (v[scored].points - p[scored].points) + ' AP',
-          })
-        } else if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
+      if (!review && !awards.length && !hits.length && !v.winner && !document.documentElement.classList.contains('still')) {
+        if (v.run?.phase === 'encounter-ice' && p.run?.phase !== 'encounter-ice') {
           setFlash(undefined) // Keep the actual ice and subroutines in view.
         } else {
           const play = events.findLast(e => e.kind === 'play')
@@ -104,7 +112,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
             setFlash({ key: b.revision, id: pending.id, caption: cards[pending.id].title, from: pending.box })
             flight.current = undefined
           } else if (played) setFlash({ key: b.revision, id: played, caption: cards[played].title })
-          else if (!v.run && p.run) setFlash({ key: b.revision, caption: 'Run ends' })
+          else if (!v.run && p.run && !document.querySelector('.agendaArc')) setFlash({ key: b.revision, caption: 'Run ends' })
           else if (v.active !== p.active)
             setFlash({ key: b.revision, caption: capitalize(v.active) + ' turn' })
         }
@@ -145,6 +153,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     if (v !== p && !v.winner) {
       const surfaces = [...v.rig, ...v.servers.flatMap(s => [...s.root, ...s.ice])]
       const remaining = new Set(surfaces.map(f => f.uid))
+      for (const award of awards) if (award.uid) remaining.add(award.uid)
       const departed = [...p.rig, ...p.servers.flatMap(s => [...s.root, ...s.ice])]
         .filter(f => !remaining.has(f.uid) && !m.has(f.uid))
       if (departed.length) animateDepartures(departed, positions.current, movements)

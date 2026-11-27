@@ -26,7 +26,11 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     for (const el of root?.querySelectorAll(selector) ?? []) elements.set(el, color)
   }
   const seat = { runner: mat.querySelector('.pilot.runner'), corp: mat.querySelector('.pilot.corp') }
+  // The agenda flight has its own arrival pulse. Avoid a competing
+  // outline on the same score row and point meter.
+  const award = targets.findLast(t => t.award)?.award
   for (const { side, target, server, uid } of targets) {
+    if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
     if (target === 'card' && uid) add(mat, '[data-uid="' + CSS.escape(uid) + '"]')
     else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
     else if (target === 'turn' || target === 'run') add(mat, '.divider > small')

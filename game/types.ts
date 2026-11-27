@@ -162,7 +162,10 @@ export type SubroutineBreak = Readonly<{
   full: boolean
 }>
 export type PlayEvent =
-  | { kind: 'play' | 'score' | 'steal' | 'forfeit' | 'install'; side: Side; id: string }
+  | { kind: 'play' | 'forfeit' | 'install'; side: Side; id: string }
+  // The now-public handle, source server and value on entry. Older
+  // recordings identify only the side and card title.
+  | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'draw' | 'discard'; side: Side; count: number }
   | { kind: 'mulligan' | 'trash' | 'reveal' | 'remove' | 'shuffle' | 'purge'; side: Side }
   | { kind: 'run'; side: Side; break?: SubroutineBreak }

@@ -1,10 +1,11 @@
 import type { ResourceChange, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
+import { awardCaption, type Award } from './agendaFeedback.ts'
 import { breakCaption } from './breakFeedback.ts'
 import { boardChanges } from './boardChanges.ts'
 
-export type ChangeRow = { side: Side; label: string; deltas: ResourceChange[]; break?: SubroutineBreak }
+export type ChangeRow = { side: Side; label: string; deltas: ResourceChange[]; break?: SubroutineBreak; award?: Award }
 export type ChangeStep = {
   step: number
   turn: number
@@ -46,11 +47,11 @@ function resourceRows(previous: View | undefined, current: View) {
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current)
-  for (const { side, label, played, break: hit } of targets) {
+  for (const { side, label, played, break: hit, award } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     if (played && rows.some(r => r.side === side && r.deltas.length && r.label === cards[played].title)) continue
-    rows.push({ side, label, deltas: [], break: hit })
+    rows.push({ side, label, deltas: [], break: hit, award })
   }
   return { rows, targets }
 }
@@ -82,10 +83,16 @@ export function seatSummary(history: ChangeStep[], side: Side) {
   const rows = batch?.rows.filter(r => r.side === side) ?? []
   const named = rows.filter(r => r.label !== 'Balance change')
   const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named[0] ?? rows[0]
-  const resolved = named.findLast(r => r.break && r !== primary)
+  const resolved = named.findLast(r => (r.break || r.award) && r !== primary)
   const second = resolved ?? named.find(r => r !== primary && r.deltas.length) ?? rows.find(r => r !== primary)
   const visible = second ? [primary, second] : primary ? [primary] : []
   if (second?.break && primary.label === cards[second.break.source.id].title)
     visible[1] = { ...second, label: breakCaption(second.break, true) }
+  for (const [i, row] of visible.entries()) {
+    if (row.award?.points === undefined) continue
+    const title = cards[row.award.id].title
+    const paid = visible.some(r => r.deltas.length && r.label === title)
+    visible[i] = { ...row, label: awardCaption(row.award) + (paid ? '' : ' · ' + title) }
+  }
   return { batch, rows, visible, extra: rows.length - visible.length }
 }

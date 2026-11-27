@@ -348,14 +348,11 @@ export class Match implements Game {
     this.log(winner + ' wins · ' + reason)
     throw Halt
   }
+  private pointValue(p: Piece) {
+    return (p.card.points ?? 0) + (p.marks.bonusPoints || 0) + this.mod('points', p)
+  }
   private pointTotal(pl: PlayerState) {
-    return (
-      pl.extraPoints +
-      pl.scored.reduce(
-        (n, p) => n + (p.card.points ?? 0) + (p.marks.bonusPoints || 0) + this.mod('points', p),
-        0,
-      )
-    )
+    return pl.scored.reduce((n, p) => n + this.pointValue(p), pl.extraPoints)
   }
   check(scored?: { side: Side; id: string; from?: string; previous: number }) {
     for (const side of sides) {
@@ -850,7 +847,11 @@ export class Match implements Game {
     if (!score) this.flags.stolenPoints = (this.flags.stolenPoints || 0) + (p.card.points || 0)
     if (score) this.flags.scoredPoints = (this.flags.scoredPoints || 0) + (p.card.points ?? 0)
     if (!score && this.run) this.run.stolen++
-    this.report({ kind: score ? 'score' : 'steal', side, id: p.id }, (score ? 'Corp scores ' : 'Runner steals ') + title(p) + ' · ' + p.card.points + ' points')
+    const points = this.pointValue(p)
+    this.report(
+      { kind: event, side, id: p.id, uid: p.uid, from: source, points },
+      (score ? 'Corp scores ' : 'Runner steals ') + title(p) + ' · ' + points + (points === 1 ? ' point' : ' points'),
+    )
     this.check({ side, id: p.id, from: source, previous })
     yield* this.triggers({ event, target: p, extra: def(p)[event] })
     this.mission?.resolve(this)
