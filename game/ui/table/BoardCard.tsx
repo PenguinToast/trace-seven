@@ -144,7 +144,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
           'face ' +
           (plays.length && !destinationHint ? 'available ' : '') +
           (highlight === f.uid ? 'aimedCard ' : '') +
-          (f.uid === v.run?.ice ? 'encounter ' : '') +
+          (f.uid === v.run?.ice && (v.run.phase === 'approach-ice' || v.run.phase === 'encounter-ice') ? 'encounter ' : '') +
           (f.uid === chosen?.uid ? 'lit' : '')
         }
         onClick={(e) => {

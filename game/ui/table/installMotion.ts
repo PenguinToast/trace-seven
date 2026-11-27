@@ -4,8 +4,6 @@ import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import './installMotion.css'
 
-type Style = 'slide' | 'build' | 'place'
-
 // Only the installing seat receives a previous hand handle. Otherwise
 // use a public pile, never a guessed position inside either hand.
 function origin(table: Element, event: InstallEvent, hand?: DOMRect) {
@@ -24,9 +22,6 @@ function origin(table: Element, event: InstallEvent, hand?: DOMRect) {
 }
 
 export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DOMRect) {
-  const style: Style = card.closest('.icebank') ? 'slide'
-    : event.id && cards[event.id].type === 'program' ? 'build' : 'place'
-  if (style === 'place' && !hand) return
   const art = card.querySelector<HTMLElement>(':scope > :is(.cardart, .cardback)')
   if (!art) return
   // The install replaces the ordinary new-card flip. The button and
@@ -37,20 +32,23 @@ export function animateInstall(card: HTMLElement, event: InstallEvent, hand?: DO
     if (!end || art.parentElement !== card) return
     const table = card.closest('.table')!
     const start = origin(table, event, hand)
-    return land(card, art, style, end, start, !!hand && hand === start)
+    return land(card, art, event, end, start, !!hand && hand === start)
   })
 }
 
-function land(card: HTMLElement, art: HTMLElement, style: Style, end: DOMRect, start?: DOMRect, fromHand = false) {
-  const ice = style === 'slide'
+function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOMRect, start?: DOMRect, fromHand = false) {
+  // All Corp roots behave alike. Orientation follows the public board
+  // slot, never a hidden card's identity or type.
+  const ice = event.side === 'corp' && !!card.closest('.icebank')
+  const build = event.side === 'runner' && event.id && cards[event.id].type === 'program'
   const width = ice ? end.height : end.width
   const tx = midX(end), ty = midY(end)
   const x = start ? midX(start) : tx, y = start ? midY(start) : ty
   const size = start && fromHand ? Math.min(2.2, start.width / width) : .45
-  const bend = style === 'place' ? 0 : -Math.min(60, Math.abs(tx - x) * .24)
+  const bend = -Math.min(60, Math.abs(tx - x) * .24)
   const moves: Animation[] = []
   const layer = document.createElement('div')
-  layer.className = 'installFlight ' + (ice ? 'installSlide corp' : 'runner')
+  layer.className = 'installFlight ' + (build ? '' : 'installSlide ') + event.side
   layer.setAttribute('aria-hidden', 'true')
   card.closest('.table')!.append(layer)
 
@@ -68,15 +66,15 @@ function land(card: HTMLElement, art: HTMLElement, style: Style, end: DOMRect, s
   }
   const pose = (x: number, y: number, z: number, roll: number, tilt = 0) =>
     `translate(${x}px,${y}px) translate(-50%,-50%) perspective(660px) rotate(${roll}deg) rotateY(${tilt}deg) scale(${z})`
-  if (start && style !== 'place') {
+  if (start) {
     const svg = document.createElementNS(svgNS, 'svg')
     layer.append(svg)
     trace(svg, moves, `M${x} ${y} Q${(x + tx) / 2} ${(y + ty) / 2 + 2 * bend} ${tx} ${ty}`,
-      22, ice ? 368 : 200)
+      22, build ? 200 : 368)
   }
   let wire: HTMLElement | undefined
   let landing: number
-  if (style === 'build') {
+  if (build) {
     if (fromHand) fx(tile(), [
       { opacity: 1, transform: pose(x, y, size, -4) },
       { opacity: .9, filter: 'brightness(1.4)', offset: .5 },
@@ -105,8 +103,8 @@ function land(card: HTMLElement, art: HTMLElement, style: Style, end: DOMRect, s
       return {
         offset: t, opacity: Math.min(1, (1 - t) * 15),
         transform: pose(x + (tx - x) * u, y + (ty - y) * u + bend * bow,
-          size + (1 - size) * u + (ice ? .13 * bow : 0),
-          -4 * (1 - u) + (ice ? 90 * u + 7 * bow : 0), ice ? 13 * bow : 0),
+          size + (1 - size) * u + .13 * bow,
+          -4 * (1 - u) + (ice ? 90 * u : 0) + 7 * bow, 13 * bow),
       }
     })
     fx(tile(), frames, landing, 0, 'linear')
@@ -116,8 +114,8 @@ function land(card: HTMLElement, art: HTMLElement, style: Style, end: DOMRect, s
   // up the action immediately, before the animation reaches the edge.
   for (const el of card.querySelectorAll('.cardChip, .tokens, .counterCircuit'))
     fx(el, [{ opacity: 0 }, { opacity: 1 }], 96, landing - 95)
-  const color = ice ? '#ffb879' : '#73f5d7'
-  if (style !== 'place') fx(card, [{}, {
+  const color = event.side === 'corp' ? '#ffb879' : '#73f5d7'
+  fx(card, [{}, {
     boxShadow: `0 0 0 2px ${color}, 0 0 19px ${color}99`, offset: .24,
   }, {}], 230, landing - 36)
   for (const a of moves) a.id = 'boardMotion'

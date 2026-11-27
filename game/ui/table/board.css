@@ -404,9 +404,6 @@
   border-radius: inherit;
   box-shadow: 0 0 0 2px currentColor, 0 0 17px currentColor;
 }
-.icebank:has(div:nth-child(2)) .encounter {
-  z-index: 2;
-}
 @media (min-width: 851px) {
   .serverrow {
     container-type: size;

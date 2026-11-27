@@ -100,9 +100,17 @@ export function runView(g: Game, r: Run): View['run'] {
   const eventCredits = source?.card.type === 'event' && duringRun(g) && def(source).creditFor?.(g, source, '')
     ? source.counters.credit || 0
     : 0
+  // Redirection changes the target and position even if a nested
+  // encounter at the old server still has instructions left to resolve.
+  const past = r.pastIce && !r.flags.redirected && !r.flags.redirectAfterEncounter
+  const depth = g.servers.find(s => s.id === r.server)?.ice.length ?? 0
   return {
     server: r.server, position: r.position, ice: r.ice?.uid,
     phase: r.phase, credits: r.credits + eventCredits,
+    traversal: r.flags.offRun ? null : {
+      iceAhead: Math.max(0, Math.min(depth, r.position - (past ? 1 : 0))),
+      reached: !!r.flags.reachedServer,
+    },
   }
 }
 

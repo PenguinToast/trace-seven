@@ -45,6 +45,9 @@ export type Run = {
   server: string
   phase: RunPhase
   position: number
+  // Movement keeps the old position until the Runner continues inward.
+  // A forced encounter can replace phase and ice while still at this gap.
+  pastIce?: boolean
   ice?: Piece
   replacementIce?: Piece
   subs: (Subroutine & { broken: boolean; fired: boolean; by?: Piece })[]

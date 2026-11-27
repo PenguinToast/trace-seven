@@ -1,0 +1,91 @@
+.runTracer {
+  --run-time: calc(195ms * var(--play-duration, 1));
+  --glide: var(--run-time) cubic-bezier(.25,.55,.17,1);
+  --size: clamp(13px, calc(var(--h) * .13), 18px);
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  z-index: 9;
+  color: #73f5d7;
+  pointer-events: none;
+}
+.sites:has(> .site:first-child .runTracer) { padding-left: 12px; }
+/* Don't animate from the top of the server on the first measurement. */
+.runTracer:not([style]) > * { display: none; }
+.runTrack {
+  position: absolute;
+  top: var(--track-top);
+  height: var(--track-length);
+  width: 3px;
+  left: -1.5px;
+  background: repeating-linear-gradient(transparent 0 4px, #84dfefaa 4px 8px);
+}
+.runTrack::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: currentColor;
+  box-shadow: 0 0 9px #73f5d796;
+  transform-origin: bottom;
+  transform: scaleY(var(--run-fill));
+  transition: transform var(--glide);
+}
+.corp .runTrack::after { transform-origin: top; }
+.runTracer b {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #8ac9e9;
+  background: #142938;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.runTracer b[data-lit] { border-color: currentColor; background: currentColor; }
+.runMarker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  transform: translate(-50%, -50%) translateY(var(--marker-y));
+  transition: transform var(--glide);
+}
+.runMarker::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: rotate(45deg);
+  border-radius: 22%;
+  background: currentColor;
+  box-shadow: 0 0 0 2px #10323e, 0 0 16px #5effd8;
+}
+.runMarker::after {
+  content: '';
+  position: absolute;
+  left: 119%;
+  width: calc(var(--h) * .5);
+  height: 2px;
+  background: linear-gradient(90deg, currentColor, transparent);
+}
+.runMarker svg {
+  position: relative;
+  width: 100%;
+  fill: none;
+  stroke: #04202a;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.corp .runMarker svg { transform: rotate(180deg); }
+[data-run-ice=current] .cardWrap:not(:hover, :focus-within, .picked) { z-index: 2; }
+/* A forced encounter can be with ice behind the marker. */
+.icebank .cardWrap:has(.encounter):not(:hover, :focus-within, .picked) { z-index: 3; }
+.icebank [data-run-ice=current] .face:not(.lit, [data-guide], :has(.iceReverse)) {
+  box-shadow: 0 0 0 2px #73f5d7, 0 0 13px #00ffaa68;
+}
+[data-run-ice=behind] .cardWrap:not(:hover, :focus-within) .face:not(.encounter, .available) > :is(.cardart, .cardback) {
+  opacity: .66;
+}
+.site:has(.runTracer[data-reached]) .roots {
+  background: radial-gradient(ellipse, #73f5d745, transparent 72%);
+}
+:is(.still, .replay) .runTracer { --run-time: 0ms; }

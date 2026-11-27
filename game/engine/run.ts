@@ -61,6 +61,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
 
 function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
   while (!r.ended) {
+    r.pastIce = false
     if (r.flags.redirected) {
       r.ice = undefined
       r.flags.redirected = 0
@@ -92,6 +93,7 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
       if (r.ended) break
       if (r.flags.redirected) continue
       r.phase = 'movement'
+      r.pastIce = true
       // CR 6.2.7c, 6.6.2: a swap to HQ ends the encounter with
       // the old ice, but the Runner passes the new ice in its position.
       if (r.replacementIce && site.ice[r.position - 1] === r.replacementIce) {
@@ -132,6 +134,7 @@ function* traverse(g: Match, r: Run, site: Site): Flow<Site> {
     }
     r.ice = undefined
     r.subs = []
+    r.pastIce = false
     r.position = Math.max(0, r.position - 1)
     r.phase = r.position ? 'movement' : 'approach-server'
     yield* g.window(r.position ? 'inward' : 'approach-server')
