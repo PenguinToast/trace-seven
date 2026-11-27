@@ -72,7 +72,7 @@ Scored and stolen agendas flip and fly into the recipient’s score tray. On com
 
 Cards, piles, stats and objectives highlight as they change. You can act immediately or use **Reduce motion** to read the same changes without animation. See [the feedback audit](CHECKS.md#following-a-play) for coverage and limits.
 
-Drawing one card flips it straight into your hand. A larger draw briefly spreads out the new cards together. Look for a short mark along each new card’s top edge or select its name in **Recent changes** to read it again. These cues also work with reduced motion. Your opponent sees the count and card backs.
+Drawing one card flips it straight into your hand. A larger draw shows the full cards together, with their names underneath. They form two rows when there’s room for larger cards that way. A crowded hand shifts sideways to show the new cards. Look for the short mark along each new card’s top edge or select its name in **Recent changes** to read it again. These cues also work with reduced motion. Your opponent sees the count and card backs.
 
 When the Runner takes damage, both players see the amount after prevention, the damage type, the source when disclosed, and cards trashed from the grip. Core damage also shows the reduction to the hand limit. Rapid hits appear together. Play can continue immediately. **Settings → Reduce motion** keeps the summary still, and **Match log** keeps the individual hits after it fades. The Runner can try it in **Puzzles → Scar Tissue** by playing Finality.
 

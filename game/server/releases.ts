@@ -8,7 +8,7 @@ import { releaseNumber } from '../version.ts'
 const notes: ReleaseNotes = {
   title: 'Follow draws and accesses',
   changes: [
-    'A single card flips into your hand. Multiple cards briefly spread out together. Your opponent sees only backs. You can act immediately.',
+    'When you draw several cards, see the full faces and titles together as they settle into your hand. Your opponent sees only backs. You can act immediately.',
     'Look for a mark above each new card, or open Recent changes to inspect the cards you drew.',
     'A scan links the server to the card you access. Read its abilities beneath the art or tap it to inspect the full card. You can act as soon as it appears.',
     'Track your progress through multiple accesses, even when two cards in a row have the same title.',
