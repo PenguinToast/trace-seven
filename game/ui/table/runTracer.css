@@ -75,9 +75,9 @@
   stroke-linecap: round;
 }
 .corp .runMarker svg { transform: rotate(180deg); }
-[data-run-ice=current] .cardWrap:not(:hover, :focus-within, .picked) { z-index: 2; }
+:where([data-run-ice=current]) .cardWrap { z-index: 2; }
 /* A forced encounter can be with ice behind the marker. */
-.icebank .cardWrap:has(.encounter):not(:hover, :focus-within, .picked) { z-index: 3; }
+.cardWrap:where(:has(.encounter)) { z-index: 3; }
 .icebank [data-run-ice=current] .face:not(.lit, [data-guide], :has(.iceReverse)) {
   box-shadow: 0 0 0 2px #73f5d7, 0 0 13px #00ffaa68;
 }

@@ -29,7 +29,17 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
   return (
     <div className="serverrow" ref={siteRow}>
       <span hidden data-corp-back><Mark /></span>
-      <div className="sites" style={layout}>
+      <div
+        className="sites"
+        style={layout}
+        // A parked cursor or touch-generated :hover must yield to Tab and taps.
+        onPointerMove={e => {
+          if (e.pointerType === 'mouse' && e.currentTarget.dataset.lift !== 'hover')
+            e.currentTarget.dataset.lift = 'hover'
+        }}
+        onPointerDown={e => { if (e.pointerType !== 'mouse') delete e.currentTarget.dataset.lift }}
+        onFocus={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
+      >
         {sites.map((s) => {
           const missionTarget = v.mission?.targets.includes(s.id)
           const dest = menu.targets.get(s.id)
@@ -139,7 +149,7 @@ function Servers({ controls, tour }: Pick<Props, 'controls' | 'tour'>) {
                   </div>
                 )}
               </div>
-              <div className="icebank" inert={!!tour}>
+              <div className={ice.length > 1 ? 'icebank iceStack' : 'icebank'} inert={!!tour}>
                 {ice.length ? (
                   ice.map((f, i) => (
                     <div key={f.uid} data-run-ice={iceState(i)}>

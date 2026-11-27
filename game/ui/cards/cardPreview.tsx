@@ -29,8 +29,8 @@ function updateSummary(preview: HTMLElement, source: HTMLElement) {
 // Prefer the left rail on the table. In dialogs take the roomier side,
 // or the space above/below a full-width row. Never cover the source.
 function place(preview: HTMLElement, source: HTMLElement) {
-  // Ice is rotated; its visible edges can extend past the wrapper.
-  const card = source.querySelector(':scope > .face') ?? source
+  // Rotated ice and overlapping root art extend beyond their wrappers.
+  const card = source.querySelector(source.closest('.rootStack') ? '.cardart, .cardback' : ':scope > .face') ?? source
   const { left, right, top, bottom } = card.getBoundingClientRect()
   const w = document.documentElement.clientWidth, h = window.innerHeight
   const gap = 12, ratio = 5 / 7

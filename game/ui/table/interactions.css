@@ -12,7 +12,10 @@ label.timingOption:has(select) {
   position: relative;
   transition: scale 0.19s, transform 0.24s;
 }
-.cardWrap:is(:hover, :focus-within, .picked) {
+.cardWrap:where(:not(.iceStack *)):is(:focus-within, .picked) {
+  z-index: 5;
+}
+.cardWrap:where(:not(.iceStack *)):hover {
   z-index: 6;
 }
 /* Lift the card and its inspect button as one piece. Compact list rows
@@ -33,6 +36,40 @@ label.timingOption:has(select) {
 }
 .icebank .cardWrap > button {
   pointer-events: auto;
+}
+/* Raise the whole card without moving its exposed strip. */
+.table :is(.iceStack, .rootStack) .cardWrap { scale: 1; }
+.sites[data-lift=focus] :is(.iceStack, .rootStack) .cardWrap:has(:focus-visible) {
+  z-index: 5;
+  --ring-width: var(--card-width);
+}
+.sites[data-lift=hover] :is(.iceStack, .rootStack) .cardWrap:hover {
+  z-index: 6;
+  --ring-width: var(--card-width);
+}
+.sites[data-lift=hover] .iceStack .cardWrap:hover .face {
+  outline: 2px solid var(--c);
+}
+/* Rotation turns the left edge of the button into the exposed top edge.
+   On touch, the current encounter keeps its full visible tap target. */
+.icebank > div:not(:last-child) .face { pointer-events: none; }
+.sites:not([data-lift=hover]) .icebank :is([data-run-ice=current] .face, .encounter) { pointer-events: auto; }
+.icebank > div:not(:last-child) .face::before {
+  content: '';
+  position: absolute;
+  inset: 0 max(0px, var(--ice-overlap)) 0 0;
+  pointer-events: auto;
+}
+.icebank .cardChip { pointer-events: auto; }
+.icebank > div:not(:last-child) .cardWrap:not(:has(.cardChip)) .peek {
+  top: calc(50% - var(--ice-overlap) / 2);
+  bottom: auto;
+  left: calc(-.1425 * var(--h) + clamp(19px, .19 * var(--h), 27px) + 3px);
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  line-height: 1;
+  translate: 0 -50%;
 }
 .face.aimedCard {
   box-shadow:

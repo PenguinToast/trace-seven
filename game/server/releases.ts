@@ -8,7 +8,7 @@ import { releaseNumber } from '../version.ts'
 const notes: ReleaseNotes = {
   title: 'Read and play overlapping server cards',
   changes: [
-    'Cards in a server root overlap in installation order. Use the visible part of each card to advance, rez or choose an access.',
+    'Hover or Tab through overlapping ice and root cards to bring each one to the front. Each card keeps its own place to click.',
     'Run, Plays and install prices sit on the edge facing the Runner. Servers keep their size as actions become available or disappear.',
     'Click the server or its price to install. Use the separate trash button to choose which installed cards to remove.',
     'See which subroutines fired, broke or were skipped. Revisit the outcome in Recent changes.',

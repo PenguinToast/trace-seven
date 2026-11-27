@@ -404,12 +404,16 @@ button.aimed {
   display: grid;
   place-content: center;
 }
-.icebank > div + div {
-  margin-top: calc(-0.46 * var(--h));
+.icebank > div:where(:not(:last-child)) {
+  --ice-overlap: min(.46 * var(--h), .715 * var(--h) - 24px);
+  margin-bottom: calc(-1 * var(--ice-overlap));
 }
 /* Keep every target's label and center exposed during a choice. */
-.icebank > div:has(.face.available) + div {
-  margin-top: calc(-0.12 * var(--h));
+.icebank > div:has(.face.available, .token:nth-child(3)) {
+  --ice-overlap: calc(0.12 * var(--h));
+}
+.icebank > div:has(.tokens):has(.cardChip) {
+  --ice-overlap: -4px;
 }
 .icebank .face {
   transform: rotate(90deg);
