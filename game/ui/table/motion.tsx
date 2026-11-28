@@ -1,4 +1,4 @@
-import { duration } from '../animationSpeed.ts'
+import { duration, stopBoardAnimations } from '../animationSpeed.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { View, Action } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
@@ -16,7 +16,8 @@ import { animateRunStart } from './runUplink.ts'
 import { animateRunOutcome } from './runOutcome.ts'
 import { runCaption } from './boardChanges.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
-import { reveal, runTarget } from './focus.ts'
+import { followReplay, reveal, runTarget, stopPan } from './focus.ts'
+import type { Review } from './Review.tsx'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
 import { flightTile } from './motionElements.ts'
@@ -24,14 +25,15 @@ import { holdGlides } from './glide.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
-export function useTableMotion(snap: Snapshot, review: boolean) {
+export function useTableMotion(snap: Snapshot, review?: Review) {
   const { view: v, brief: b } = snap
+  const playback = review?.playback
   const [plays] = useState(() => new PlayMotion())
   const flight = useRef<{ uid: string; box: DOMRect } | undefined>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
   const [rows] = useState(() => new CardRows())
-  const timeline = b.id + '/' + b.branch + '/' + v.side + '/' + review
+  const timeline = [b.id, b.branch, v.side, playback?.segment ?? (review ? 'final' : 'live')].join('/')
   const branch = useRef(timeline)
   const damage = useDamageCue()
   const [counters] = useState(() => new CounterMotion())
@@ -52,7 +54,9 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       rows.clear()
     }
   }, [rows, timeline])
-  const finished = useRef(!!b.winner)
+  useLayoutEffect(() => {
+    if (playback) return () => { stopPan(); stopBoardAnimations() }
+  }, [timeline])
   function rememberPlay(a?: Action, trashInstalled?: string[]) {
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(trashInstalled ?? a?.replaces ?? [])]) {
@@ -68,7 +72,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
   useLayoutEffect(() => {
     const p = prev.current
     const rewound = branch.current !== timeline
-    const events = review || rewound || finished.current ? [] : boardEvents(p, v)
+    const events = rewound || p.winner ? [] : boardEvents(p, v)
     const runEvent = events.findLast(e =>
       e.kind === 'run' ? e.start || e.outcome : e.kind === 'successfulRun' && e.outcome)
     const start = runEvent?.kind === 'run' ? runEvent.start : undefined
@@ -83,7 +87,7 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       stopPileFlight.current = undefined
       markDrawn(draw)
     }
-    if (review || rewound) damage.reset()
+    if (rewound || (playback && !hits.length)) damage.reset()
     if (rewound) {
       // Restoring an agenda or returning to an encounter is not a new
       // score or run. Leave the rewind notice and restored cards in view.
@@ -91,7 +95,6 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       flight.current = undefined
       plays.clear()
       prev.current = v
-      finished.current = !!b.winner
     } else if (p !== v) {
       if (awards.length || hits.length || v.winner || events.some(e => e.kind === 'play')) stopArc.current?.()
       // The latest award flies. All awards stay in Recent changes. Let
@@ -107,13 +110,12 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         stopArc.current = () => cancelAnimationFrame(id)
       }
       if (hits.length) {
-        damage.show(b.revision, hits, p, v, positions.current)
+        damage.show(playback?.index ?? b.revision, hits, p, v, positions.current)
         // The last card lost to damage wasn't a play. Don't flash it.
         plays.clear()
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
       prev.current = v
-      finished.current = !!b.winner
     }
     const moved = v.run?.server !== p.run?.server ||
       v.run?.traversal?.iceAhead !== p.run?.traversal?.iceAhead ||
@@ -121,7 +123,10 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || moved || start)) {
       const target = runTarget()
       // Lessons frame the run and next control in one pan, after scripted replies.
-      if (target && !target.closest('[data-lesson]')) reveal(target)
+      if (target && !target.closest('[data-lesson]')) {
+        if (!playback) reveal(target)
+        else if (playback.forward && !rewound) followReplay(target, review.speed)
+      }
     }
     if (runEvent || moved || v.run?.phase === 'run-end' || v.winner) {
       stopUplink.current?.()
@@ -133,11 +138,14 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       stopOutcome.current = undefined
     }
     const installs = events.filter(e => e.kind === 'install')
-    const own = installs.findLast(e => e.side === v.side)
-    if (own?.uid && !v.prompt && !v.run && !v.winner &&
+    const installed = installs.findLast(e => playback || e.side === v.side)
+    if (installed?.uid && !v.prompt && !v.run && !v.winner &&
         !document.querySelector('dialog[open], .table.guided, .arena [data-hint]')) {
-      const slot = document.querySelector<HTMLElement>('.arena :is(.serverrow, .rig) [data-uid="' + CSS.escape(own.uid) + '"]')
-      if (slot) reveal(slot)
+      const slot = document.querySelector<HTMLElement>('.arena :is(.serverrow, .rig) [data-uid="' + CSS.escape(installed.uid) + '"]')
+      if (slot) {
+        if (playback) followReplay(slot, review.speed)
+        else reveal(slot)
+      }
     }
     if (document.documentElement.classList.contains('still')) {
       plays.clear()
@@ -149,8 +157,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     // Finish measuring the board before any new animation invalidates layout.
     const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
     const m = new Map(elements.map((el) => [el.dataset.uid!, flightTile(el).getBoundingClientRect()] as const))
-    const handled = rows.update(elements, !rewound && !review)
-    if (rewound || review) {
+    const handled = rows.update(elements, !rewound)
+    if (rewound) {
       positions.current = m
       return
     }
@@ -233,6 +241,6 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
     }
   }, [v, timeline])
 
-  useIceMotion(v, timeline, review)
+  useIceMotion(v, timeline)
   return { timeline, rememberPlay, counters, plays, impact: damage.impact }
 }

@@ -88,7 +88,7 @@
 .site:has(.runTracer[data-reached]) .roots {
   background: radial-gradient(ellipse, #73f5d745, transparent 72%);
 }
-:is(.still, .replay) .runTracer { --run-time: 0ms; }
+:is(.still, [data-seek]) .runTracer { --run-time: 0ms; }
 
 .runUplink, .runOutcome {
   position: fixed;

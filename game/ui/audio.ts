@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Snapshot } from '../protocol.ts'
+import type { View } from '../types.ts'
+import type { Review } from './table/Review.tsx'
 import { boardEvents } from '../logEvents.ts'
 import { createEffects, type Cue } from './audio/effects.ts'
 import { createMix } from './audio/mix.ts'
@@ -8,6 +10,7 @@ import { tableSounds } from './audio/table.ts'
 import { useStored } from './storage.ts'
 
 let scene: Scene = 'home'
+let replayScene: Scene | undefined
 let scoreLevel = 0, fxLevel = 0
 let clicks = true, speaking = false
 let engine: ReturnType<typeof createEngine> | undefined
@@ -17,7 +20,7 @@ function createEngine(ctx: AudioContext) {
   const score = createScore(ctx, mix.music)
   const fx = createEffects(ctx, mix.effects)
   let timer: number | undefined
-  const tick = () => score.tick(scene)
+  const tick = () => score.tick(replayScene ?? scene)
   function sync() {
     const live = !document.hidden && ctx.state === 'running'
     mix.levels(live ? scoreLevel : 0, live ? fxLevel : 0)
@@ -70,12 +73,16 @@ export function duckForSpeech(active: boolean) {
   engine?.mix.speaking(active)
 }
 
+function tableScene(view?: View): Scene {
+  if (view?.winner) return 'result'
+  const run = view?.run
+  return run && run.traversal !== null && run.phase !== 'run-end' ? 'run' : 'table'
+}
+
 function arrangement(page: string, snap?: Snapshot): Scene {
   if (page === 'camp') return 'story'
   if (page !== 'table') return 'home'
-  if (snap?.brief.winner) return 'result'
-  const run = snap?.view.run
-  return run && run.traversal !== null && run.phase !== 'run-end' ? 'run' : 'table'
+  return snap?.brief.winner ? 'result' : tableScene(snap?.view)
 }
 
 export function useAudioSettings(page: string, snap?: Snapshot) {
@@ -110,24 +117,38 @@ export function useAudioSettings(page: string, snap?: Snapshot) {
     voices, setVoices, voiceLevel: muted ? 0 : voices }
 }
 
-// Use the live seat even when the player is scrubbing a recording. A new
-// tab, a duplicate snapshot or a seek should never replay a result sting.
-export function useTableAudio(snap: Snapshot, reviewing: boolean) {
-  const previous = useRef(snap)
-  useLayoutEffect(() => () => engine?.fx.stop(), [reviewing])
+export function useTableAudio(snap: Snapshot, review?: Review) {
+  const playback = review?.playback
+  const reviewing = !!review
+  const view = review?.shown ?? snap.view
+  const previous = useRef({ snap, view, playback })
+  useLayoutEffect(() => () => {
+    engine?.fx.stop()
+    replayScene = undefined
+  }, [reviewing, playback?.tape, playback?.segment, view.side, snap.perspective])
   useLayoutEffect(() => {
     const old = previous.current
-    previous.current = snap
-    const { brief: b, view, rewind } = snap
-    if (b.branch !== old.brief.branch) {
+    previous.current = { snap, view, playback }
+    replayScene = playback ? tableScene(view) : undefined
+    const { brief: b, rewind } = snap
+    if (b.branch !== old.snap.brief.branch) {
       engine?.fx.stop()
       cue('rewind')
-    } else if (rewind && rewind.by !== b.side && rewind.proposal !== old.rewind?.proposal) {
-      cue('request')
-    } else if (!reviewing && !old.brief.winner && b.revision > old.brief.revision && fxLevel) {
-      for (const sound of tableSounds(old.view, view, boardEvents(old.view, view))) {
-        cue(sound.cue, sound.count, sound.delay)
-      }
+      return
     }
-  }, [snap, reviewing])
+    if (rewind && rewind.by !== b.side && rewind.proposal !== old.snap.rewind?.proposal) {
+      cue('request')
+      return
+    }
+    // Opening a tape, jumping to a position or switching seats is silent.
+    const forward = playback
+      ? playback.forward && playback.tape === old.playback?.tape &&
+        playback.segment === old.playback.segment && playback.index === old.playback.index + 1
+      : !reviewing && !old.snap.brief.winner && b.revision > old.snap.brief.revision
+    if (!forward || !fxLevel || snap.perspective !== old.snap.perspective) return
+    const sounds = tableSounds(old.view, view, boardEvents(old.view, view))
+    // Fade the previous move's notes when fast playback would layer cues.
+    if (playback && sounds.length) engine?.fx.stop()
+    for (const sound of sounds) cue(sound.cue, sound.count, sound.delay)
+  }, [snap, reviewing, playback, view])
 }

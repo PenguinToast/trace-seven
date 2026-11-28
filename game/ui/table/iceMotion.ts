@@ -14,7 +14,7 @@ function cancel(moves: Animation[]) {
 
 // Automatic priority passes can arrive during a flip. Keep the effect
 // until another play supersedes it, independently of the decision clock.
-export function useIceMotion(view: View, timeline: string, review: boolean) {
+export function useIceMotion(view: View, timeline: string) {
   const previous = useRef(view)
   const frame = useRef(0)
   const effects = useRef({ rez: [] as Animation[], signal: [] as Animation[] })
@@ -30,7 +30,7 @@ export function useIceMotion(view: View, timeline: string, review: boolean) {
   useLayoutEffect(() => {
     const p = previous.current
     previous.current = view
-    if (review || view === p) return
+    if (view === p) return
     const { rez, signal } = effects.current
     if (view.winner || document.documentElement.classList.contains('still') ||
         (view.logCount ?? 0) < (p.logCount ?? 0)) {
@@ -63,5 +63,5 @@ export function useIceMotion(view: View, timeline: string, review: boolean) {
       for (const move of signal) move.id = 'boardMotion'
     })
     for (const move of [...rez, ...signal]) move.id = 'boardMotion'
-  }, [timeline, view, review])
+  }, [timeline, view])
 }

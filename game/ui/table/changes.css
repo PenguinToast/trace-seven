@@ -87,9 +87,9 @@
 .changeDelta[data-loss] { color: #ffc28f; }
 .changeDelta[data-kind=tags] { color: #ffa7ae; }
 .changeDelta[data-kind=tags][data-loss] { color: #76f0c5; }
-.changeBatch[data-live] { animation: change-arrives calc(1.25s * var(--play-duration, 1)) ease-out; }
-.changeBatch[data-live] .changeDelta { animation: amount-arrives calc(.65s * var(--play-duration, 1)) ease-out; }
-.changeBatch[data-live] .changeDelta[data-loss] { --offset: -5px; }
+.changeBatch[data-animate] { animation: change-arrives calc(1.25s * var(--play-duration, 1)) ease-out; }
+.changeBatch[data-animate] .changeDelta { animation: amount-arrives calc(.65s * var(--play-duration, 1)) ease-out; }
+.changeBatch[data-animate] .changeDelta[data-loss] { --offset: -5px; }
 @keyframes change-arrives {
   0%, 20% { background-color: #a2e5ff24; color: white; }
 }

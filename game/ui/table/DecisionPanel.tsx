@@ -46,7 +46,7 @@ export function DecisionPanel({ match, controls }: Props) {
     v, chosen, guide, taught, menu, preview, control,
     pressed, select, cancel, open,
   } = controls.board
-  const desk = useIceCascade(v, controls.board.timeline, !!review)
+  const desk = useIceCascade(v, controls.board.timeline)
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
@@ -65,7 +65,7 @@ export function DecisionPanel({ match, controls }: Props) {
   const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
   const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
   const access = v.phase === 'access' && !chosen && !!focus?.id && focus.uid === v.focus?.uid
-  const reveal = useAccessScan(snap, !!review, access)
+  const reveal = useAccessScan(snap, controls.board.timeline, access)
   const cascadeFocus = cascade && focus?.uid === cascade.ice.uid && !access
   const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
@@ -180,7 +180,7 @@ export function DecisionPanel({ match, controls }: Props) {
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
-      {!focus && !puzzle && (!snap.openHands || review) && <RecentLog view={v} open={() => open('log')} />}
+      {!review?.playback && !focus && !puzzle && (!snap.openHands || review) && <RecentLog view={v} open={() => open('log')} />}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
@@ -375,6 +375,7 @@ export function DecisionPanel({ match, controls }: Props) {
       </div>
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
+        {review.playback && <RecentLog view={v} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} prose={prose} />
       </>}

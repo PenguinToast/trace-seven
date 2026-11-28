@@ -42,13 +42,13 @@ export function IceCascade({ cascade: c, inspect }: { cascade: Cascade; inspect?
 
 // Only newly resolved rows sweep. All outcomes and the next decision
 // are readable from the first frame, even if input interrupts the glow.
-export function useIceCascade(view: View, timeline: string, review: boolean) {
+export function useIceCascade(view: View, timeline: string) {
   const desk = useRef<HTMLElement>(null)
   const previous = useRef<{ timeline: string; view: View } | undefined>(undefined)
   useLayoutEffect(() => {
     const before = previous.current
     previous.current = { timeline, view }
-    if (review || before?.timeline !== timeline || document.documentElement.classList.contains('still')) return
+    if (before?.timeline !== timeline || document.documentElement.classList.contains('still')) return
     let step = 0
     for (const c of view.cascades ?? []) {
       const old = before.view.cascades?.find(x => x.seq === c.seq)
@@ -64,6 +64,6 @@ export function useIceCascade(view: View, timeline: string, review: boolean) {
         ], { duration: duration(330), delay: duration(Math.min(480, step++ * 155)), easing: 'ease-out' }).id = 'boardMotion'
       })
     }
-  }, [timeline, view, review])
+  }, [timeline, view])
   return desk
 }

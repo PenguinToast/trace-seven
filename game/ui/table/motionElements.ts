@@ -1,6 +1,6 @@
 import { duration } from '../animationSpeed.ts'
 import type { Face } from '../../types.ts'
-import { lessonPanning } from './focus.ts'
+import { boardPanning } from './focus.ts'
 import { faceArt } from './presentation.ts'
 
 export const svgNS = 'http://www.w3.org/2000/svg'
@@ -30,12 +30,12 @@ export function afterBoardScroll(el: HTMLElement, start: () => (() => void) | un
   for (const name of ['pointerdown', 'keydown'])
     window.addEventListener(name, stop, { capture: true, signal: preparing.signal })
   function settled() {
-    if (lessonPanning()) {
+    if (boardPanning()) {
       frame = requestAnimationFrame(settled)
       return
     }
     frame = requestAnimationFrame(() => {
-      if (lessonPanning()) return settled()
+      if (boardPanning()) return settled()
       preparing.abort()
       delete el.dataset.preparing
       if (!still() && el.isConnected) clear = start()

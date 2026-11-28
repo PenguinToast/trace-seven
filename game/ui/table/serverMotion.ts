@@ -144,7 +144,7 @@ export function useServerMotion({ siteRow, menu, timeline, v }: BoardControls) {
     let skip = false
     queueMicrotask(() => {
       if (skip) return
-      const still = !!row.closest('.still, .replay')
+      const still = !!row.closest('.still')
       const key = timeline + '/' + row.clientWidth + '/' + innerHeight + '/' + still
       const old = last.current
       const next: Mat = { key, emptyRig: !v.rig.length, scroll: row.scrollLeft, sites: new Map(), rows: new Map() }

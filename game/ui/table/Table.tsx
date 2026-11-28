@@ -21,9 +21,9 @@ export function Table(match: TableProps) {
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel } = board
   const side = v.side
-  const changes = useChangeFeedback(match.snap, motion.counters, match.logReplay)
+  const changes = useChangeFeedback(match.snap, motion.counters, motion.timeline, match.logReplay)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
-  const impact = !review && motion.impact?.visible ? motion.impact : undefined
+  const impact = motion.impact?.visible ? motion.impact : undefined
   useLayoutEffect(() => {
     reframeBoard()
     window.addEventListener('resize', reframeBoard)
@@ -34,6 +34,8 @@ export function Table(match: TableProps) {
       data-lesson={controls.lesson.scripted && !review && !v.winner ? b.lesson : undefined}
       data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}
       data-revision={b.revision}
+      data-playback={!!review?.playback || undefined}
+      data-seek={review && !review.playback?.forward || undefined}
       data-viewing={match.snap.perspective}
       data-phase={v.phase}
       data-damage={impact?.hits.at(-1)?.type}
@@ -45,7 +47,7 @@ export function Table(match: TableProps) {
         if (!(e.target as Element).closest('button,aside,dialog,.overlay,input,select')) cancel()
       }}
     >
-      <VictoryPulse view={v} />
+      <VictoryPulse view={v} timeline={motion.timeline} />
       {!covered && <DamageFeedback impact={impact} />}
       <Players changes={changes} controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
       <Arena controls={board} stage={decision.stage} covered={covered} />

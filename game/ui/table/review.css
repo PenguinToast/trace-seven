@@ -1,4 +1,14 @@
-/* Keep the transport anchored below the scrolling log or encounter. */
+/* Prompts take space from the oldest end of the log. Keep its latest
+   entry anchored to the transport, which has its own Match log button. */
+.table[data-playback] .desk .tape {
+  display: flex;
+  flex: 1 1 0;
+  max-height: none;
+  min-height: min(120px, 18%);
+}
+[data-playback] .tape .recentStream { flex: 1; }
+[data-playback] .tape .logLink { display: none; }
+.table[data-playback] .arena { overflow-anchor: none; }
 .table.replay .desk .task {
   flex: 0 1 auto;
   min-height: 0;
@@ -53,10 +63,11 @@
   border: 0;
   cursor: pointer;
 }
+.replayTrack input:focus-visible { outline-offset: -2px; }
 .replayTrack input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; background: white; border: 3px solid var(--c); border-radius: 50%; }
 .replayTrack input::-moz-range-thumb { width: 10px; height: 10px; background: white; border: 3px solid var(--c); border-radius: 50%; }
 .replayTransport { justify-content: space-between; padding-bottom: 6px; }
-.replayTransport > :is(select, span) { width: 22%; font-size: .9rem; }
+.replayTransport > :is(select, span) { flex: 0 0 22%; min-width: 0; font-size: .9rem; }
 .replayTransport select {
   background: transparent;
   border: none;
@@ -67,6 +78,7 @@
 .replayTransport > span { text-align: right; font-variant-numeric: tabular-nums; }
 .replayTransport > button { width: 40px; min-height: 40px; padding: 3px; }
 .scrub .playMove { background: var(--c); color: #102232; border-radius: 50%; }
+.scrub .playMove:hover:not(:disabled) { background: white; color: #102232; }
 .reviewTools {
   margin-inline: -9px;
   border-top: 1px solid var(--line);
@@ -114,6 +126,49 @@
   .replayTrack input { min-height: 25px; }
   .replayCaption .bare { min-height: 29px; }
 }
+/* On a stacked mat the log and prompt share one viewport. Changing
+   its contents must not resize the arena or move the seek bar. */
+@media (max-width: 679px) and (orientation: portrait), (max-width: 499px) {
+  .table[data-playback] .arena { --h: clamp(60px, 8dvh, 90px); }
+  .table[data-playback] .sites { --card-size: var(--h); }
+  .tablePage .table[data-playback] .sites section.site { min-width: max(88px, calc(var(--h) + 10px)); }
+  .table[data-playback] .desk { height: clamp(218px, 30dvh, 300px); }
+  [data-playback] .scrub {
+    display: grid;
+    grid-template-columns: 5em minmax(0, 1fr);
+    grid-template-areas: 'turn move' 'track track' 'transport transport' 'moves tools';
+  }
+  .replayCaption { display: contents; }
+  .replayCaption small { grid-area: turn; align-self: center; }
+  .replayCaption .bare {
+    grid-area: moves;
+    margin-left: -9px;
+    border-top: 1px solid var(--line);
+    background: #0b1a27;
+  }
+  .replayMove { grid-area: move; align-content: safe center; margin-top: 4px; }
+  .replayTrack { grid-area: track; }
+  .replayTransport { grid-area: transport; }
+  .replayTransport + .reviewTools { grid-area: tools; margin-left: 0; }
+}
+@media (max-width: 679px) and (orientation: portrait), (max-width: 499px), (max-height: 510px) {
+  [data-playback] .desk:has(.task:not([hidden])) .tape { display: none; }
+  .table[data-playback] .desk .task {
+    flex: 1 1 0;
+    align-content: safe center;
+    padding: 4px 8px;
+  }
+  .table[data-playback] .accessFace { margin: 0; }
+  .table[data-playback] .accessCard { min-height: 48px; padding: 4px 8px; }
+}
+/* Reserve the same space before the first install and after the last card
+   leaves the hand. Scores open from the rail without growing a new row. */
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait) {
+  .table[data-playback] .divider small { letter-spacing: 0; }
+  .table[data-playback] .rig { min-height: calc(var(--h) + 16px); }
+  .table[data-playback] .hand { min-height: calc(var(--h) * 1.34 + 28px); }
+  .table[data-playback] .players { --tablet-scores: 0; }
+}
 @media (min-width: 680px), (orientation: landscape) and (min-width: 500px),
     (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
   .tablePage .table.replay .desk { max-height: 100%; }
@@ -121,6 +176,7 @@
 @media (max-height: 430px) {
   .tablePage .table.replay .desk .task { padding-block: 4px; }
   .replayTransport > button, .reviewTools > :is(button,select,span) { min-height: 34px; }
+  .replayTransport .playMove { width: 34px; }
   .reviewTools > :is(button,select,span) { padding-inline: 3px; }
   .moveList { max-height: 35dvh; }
 }

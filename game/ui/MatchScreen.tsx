@@ -26,7 +26,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   const title = 'Spectating · ' + snap.brief.title
   const back = () => nav.go('lobby')
   const warning = connectionWarning(conn.online, false)
-  useTableAudio(shown, false)
+  useTableAudio(shown)
   return <Frame {...frame} title={title} back={back} shown={shown.view}>
     <Table key={perspective + side} snap={shown} result={null} waiting={!conn.online}
       retry={() => nav.spectate(snap.brief.id, fullKey, perspective)}
@@ -69,7 +69,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const { brief: b, view } = snap
   const fromHistory = nav.route.page === 'table' && nav.route.fromHistory
   const review = useReview(b, markReviewed, fromHistory === 'replay', conn.report)
-  useTableAudio(snap, review.active)
+  useTableAudio(snap, review.active ? review : undefined)
   const { playback } = review
   const shown = review.shown ?? view
 

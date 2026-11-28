@@ -6,7 +6,7 @@ import { fullArt } from './cards/cardArt.ts'
 import { supported } from '../registry.ts'
 import type { Face } from '../types.ts'
 import { playSpeeds } from '../playSpeed.ts'
-import type { useAnimationSpeed } from './animationSpeed.ts'
+import { stopBoardAnimations, type useAnimationSpeed } from './animationSpeed.ts'
 import { useStored } from './storage.ts'
 import { AudioSettings } from './audio/Settings.tsx'
 import type { useAudioSettings } from './audio.ts'
@@ -172,7 +172,7 @@ export function Settings({ audio, animation }: {
   const [reduce, setR] = useStored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
     document.documentElement.classList.toggle('still', reduce)
-    if (reduce) for (const a of document.getAnimations()) if (a.id === 'boardMotion') a.cancel()
+    if (reduce) stopBoardAnimations()
   }, [reduce])
   return (
     <>

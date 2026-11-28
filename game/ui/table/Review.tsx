@@ -1,13 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { rival, type Brief } from '../../protocol.ts'
+import { boardEvents } from '../../logEvents.ts'
 import { rpc } from '../client.ts'
+import { boardAnimations, duration, usePlaybackRate } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { text } from '../shared.tsx'
 import { replayMoves, ReplayMoves, type Tape } from './ReplayMoves.tsx'
 import './review.css'
 
-type Selection = 'live' | 'final' | { tape: Tape; index: number }
+// Only consecutive steps share a motion timeline. Scrubs, even one notch
+// forward, restore a position and cancel flights from the abandoned one.
+type Selection = 'live' | 'final' | { tape: Tape; index: number; segment: number; forward: boolean }
 
 export function useReview(b: Brief, markReviewed: () => void, direct: boolean, report: (message: string) => void) {
   const [selection, select] = useState<Selection>('live')
@@ -46,7 +50,7 @@ export function useReview(b: Brief, markReviewed: () => void, direct: boolean, r
         const index = typeof current === 'object'
           ? Math.min(current.index, last)
           : previous ? Math.max(0, last - 1) : 0
-        return { tape, index }
+        return { tape, index, segment: serial, forward: false }
       })
     } catch (error) {
       if (serial === request.current) report((error as Error).message)
@@ -54,8 +58,12 @@ export function useReview(b: Brief, markReviewed: () => void, direct: boolean, r
       if (serial === request.current) load(false)
     }
   }
-  function seek(index: number) {
-    select(current => typeof current === 'object' && current.tape.views[index] ? { ...current, index } : current)
+  function seek(index: number, advance = false) {
+    select(current => {
+      if (typeof current !== 'object' || !current.tape.views[index]) return current
+      const forward = advance && index === current.index + 1
+      return { ...current, index, forward, segment: forward ? current.segment : current.segment + 1 }
+    })
   }
   const playback = typeof selection === 'object' && selection.tape.branch === b.branch ? selection : undefined
   const tape = playback?.tape
@@ -63,6 +71,7 @@ export function useReview(b: Brief, markReviewed: () => void, direct: boolean, r
   const shown = useMemo(() => tape?.perspective === 'omni' && view && view.side !== near
     ? { ...view, side: near } : view, [tape, view, near])
   const moves = useMemo(() => tape ? replayMoves(tape, !!b.puzzle) : [], [tape, b.puzzle])
+  usePlaybackRate(playback ? speed : 1)
   return { active: !!b.winner && selection !== 'live', loading, playback, shown, moves, closeReview, finalBoard, replay, seek, near, flip, speed, setSpeed }
 }
 
@@ -80,13 +89,25 @@ export function ReviewControls({ b, online, review, log, prose }: {
   useEffect(() => {
     if (!playing) return
     if (index === last) return play(false)
-    const t = setTimeout(() => {
-      if (document.hidden || document.querySelector('dialog[open]')) play(false)
-      else seek(index + 1)
-    }, 1150 / speed)
-    return () => clearTimeout(t)
+    // Let longer effects (including an event landing after its reveal)
+    // finish. Ignore decorative loops and bound the wait for interrupted
+    // effects. Pause and manual navigation never wait for an animation.
+    const deadline = performance.now() + duration(1700) + 260
+    // Damage uses CSS for the cards lost from the grip. Leave time to
+    // see where they land and read the source before clearing the cue.
+    const views = playback?.tape.views
+    const hit = playback?.forward && views && boardEvents(views[index - 1], views[index]).some(e => e.kind === 'damage')
+    const hold = hit ? duration(1100) + 550 / speed : 1150 / speed
+    let timer = setTimeout(next, hold)
+    function next() {
+      if (document.hidden || document.querySelector('dialog[open]')) return play(false)
+      if (performance.now() < deadline && boardAnimations().some(a => a.playState === 'running')) {
+        timer = setTimeout(next, 65)
+      } else seek(index + 1, true)
+    }
+    return () => clearTimeout(timer)
   }, [playing, moves, index, speed])
-  function step(i: number) { play(false); seek(i) }
+  function step(i: number, advance = false) { play(false); seek(i, advance) }
   function toggle() {
     if (!playing && index === last) seek(0)
     play(!playing)
@@ -99,7 +120,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
       if (el.closest('select, textarea, input:not([type=range]), [contenteditable]')) return
       if (e.key === ' ' && !el.closest('button, a') && !e.repeat) toggle()
       else if (e.key === 'ArrowLeft') step(index - 1)
-      else if (e.key === 'ArrowRight') step(index + 1)
+      else if (e.key === 'ArrowRight') step(index + 1, true)
       else if (e.key === 'Home') step(0)
       else if (e.key === 'End') step(last)
       else return
@@ -157,7 +178,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
         <Glyph name={playing ? 'pause' : index === last ? 'replay' : 'play'} />
       </button>
       <button className="bare" title="Next move (→)" aria-label="Next move" disabled={index === last}
-        onClick={() => step(index + 1)}><Glyph name="arrow" /></button>
+        onClick={() => step(index + 1, true)}><Glyph name="arrow" /></button>
       <span>{index}/{last}</span>
     </div>
     <div className="reviewTools">
