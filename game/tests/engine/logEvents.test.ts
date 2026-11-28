@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { decks } from '../../catalog.ts'
-import { collectLog } from '../../logEvents.ts'
+import { collectLog, replayLogTail } from '../../logEvents.ts'
 
 test('Large bursts and identical consecutive windows retain every event visible to the seat', () => {
   const g = new Match('logs', decks['starter-corp'], decks['starter-runner'])
@@ -40,4 +40,16 @@ test('Older recordings merge the overlap in consecutive windows up to the replay
   ]
   assert.deepEqual(collectLog(views.slice(0, 2)), ['Install', 'Advance', 'Advance'])
   assert.deepEqual(collectLog(views), ['Install', 'Advance', 'Advance', 'Score'])
+  assert.deepEqual(replayLogTail(views, 1, 2), { lines: ['Install', 'Advance', 'Advance'], more: false })
+})
+
+test('Replay history spans rolling windows, keeps complete repeats and excludes later reveals on seek', () => {
+  const lines = ['Install ice', ...Array(25).fill('Gain 1 credit'), 'Run on HQ', 'Rez Whitespace']
+  const views = lines.map((_, i) => ({ logCount: i + 1, log: lines.slice(Math.max(0, i - 17), i + 1) }))
+  views.splice(15, 0, views[14]) // A decision that added no visible event.
+  const approach = views.length - 2
+  assert.deepEqual(replayLogTail(views, approach + 1, 2), { lines: ['Run on HQ', 'Rez Whitespace'], more: true })
+  assert.deepEqual(replayLogTail(views, approach, 2), { lines: lines.slice(1, -1), more: true })
+  assert.deepEqual(replayLogTail(views, approach, 3), { lines: lines.slice(0, -1), more: false })
+  assert.deepEqual(replayLogTail(views, 0, 3), { lines: ['Install ice'], more: false })
 })

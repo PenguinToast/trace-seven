@@ -6,7 +6,9 @@
   max-height: none;
   min-height: min(120px, 18%);
 }
-[data-playback] .tape .recentStream { flex: 1; }
+[data-playback] .tape .recentStream { flex: 1; overflow-anchor: none; }
+[data-playback] .recentStream > div { padding-top: 20px; }
+.earlierEvents { display: block; height: 1px; }
 [data-playback] .tape .logLink { display: none; }
 .table[data-playback] .arena { overflow-anchor: none; }
 .table.replay .desk .task {

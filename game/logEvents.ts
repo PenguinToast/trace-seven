@@ -29,6 +29,21 @@ export function collectLog(views: Iterable<Window>): string[] {
   return events
 }
 
+// Read back from the selected position. Repeats take one row in the log,
+// so include the entire run even when it spans several recorded windows.
+export function replayLogTail(views: readonly Window[], index: number, rows: number) {
+  const lines: string[] = []
+  for (let i = index; i >= 0; i--) {
+    const added = newEvents(views[i - 1], views[i])
+    for (let j = added.length - 1; j >= 0; j--) {
+      const line = added[j]
+      if (line !== lines.at(-1) && --rows < 0) return { lines: lines.reverse(), more: true }
+      lines.push(line)
+    }
+  }
+  return { lines: lines.reverse(), more: false }
+}
+
 // Recover events across a missed frame while they are still in the window.
 // An older recording without structured events can still display the log.
 export function boardEvents(previous: View, current: View): BoardEvent[] {

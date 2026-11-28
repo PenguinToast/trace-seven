@@ -375,7 +375,7 @@ export function DecisionPanel({ match, controls }: Props) {
       </div>
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog view={v} open={() => open('log')} />}
+        {review.playback && <RecentLog view={v} replay={match.logReplay} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} prose={prose} />
       </>}
