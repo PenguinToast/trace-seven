@@ -7,7 +7,7 @@ import { sides, type HistoryPoint } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
 import { scopedPoint, seatView, sharedReplay, type Match } from './model.ts'
 import { decode, moveFrom, type Step } from './recording.ts'
-import { check } from './validation.ts'
+import { check, Invalid } from './validation.ts'
 
 type Decision = Omit<Step, 'frame'> & { turn: number; phase: string; label: string | null }
 type EventLog = {
@@ -167,11 +167,21 @@ export function matchHistory(db: Client) {
       // Only the acting seat may see its private menu. Never reconstruct
       // the opponent's input from a privileged frame for a limited tape.
       if (side !== perspective && perspective !== 'omni') return side + ' decision'
-      const { key: original, input } = moveFrom(key)
+      // A retired recovery format must not make the recorded board
+      // unreadable. Use the saved caption and never echo an opaque key.
+      let move: ReturnType<typeof moveFrom>
+      try {
+        move = moveFrom(key)
+      } catch (error) {
+        if (!(error instanceof Invalid || error instanceof SyntaxError)) throw error
+        return label ? side + ' · ' + label : side + ' decision'
+      }
+      const { key: original, input } = move
       const action = previous.actions.find((a) => a.key === original)
       if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards || action?.subIndex !== undefined))
         return side + ' · ' + label
-      return side + ' · ' + (action?.label ?? original)
+      const caption = action?.label ?? (original === 'concede' ? 'Concede' : label)
+      return caption ? side + ' · ' + caption : side + ' decision'
     }
     // Limit the requested perspective only. Private menu size must not
     // affect the other player's export. Reserve room for the RPC envelope.
