@@ -171,7 +171,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
   const { focus } = controls.decision
   const reading = controls.lesson.instruction?.reading
   const example = lesson && (reading?.card === focus?.id ? reading : examples.find(e => e.card === focus?.id))
-  const card = (f: Face) => <BoardCard key={f.uid} face={f} controls={controls.board} />
+  const card = (f: Face) => <BoardCard key={f.uid} face={f} controls={controls.board} inZone />
   return (
     <>
       {popup === 'changes' && <RecentChanges changes={changes} close={() => open('')} />}

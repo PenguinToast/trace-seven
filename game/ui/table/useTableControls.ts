@@ -81,7 +81,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
   const taught = instruction ? actions[0] : undefined
   const breaks = useBreakSelection(instruction ? [] : actions, chosen)
+  const [returnZone, setReturnZone] = useState<typeof zone>()
   const cancel = () => {
+    setReturnZone(undefined)
     breaks.clear()
     setChosen(undefined)
     setMore(false)
@@ -96,6 +98,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       origin?.focus()
     }
     cancel()
+    if (returnZone) inspect(returnZone)
   }
   const chooseInstall = (action: Action) => {
     if (!command || busy || waiting || snap.rewind || !action.serverInstall || !actions.includes(action)) return
@@ -131,6 +134,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const select = (f: Face) => {
     inspect(undefined)
     cancel()
+    if (zone) setReturnZone(zone)
     if (breaks.sources.some(a => a.card === f.uid)) breaks.pick(breaks.picked)
     setChosen(f)
   }

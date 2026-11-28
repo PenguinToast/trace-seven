@@ -32,6 +32,10 @@ export function clickAbility(v: View, a: Action, rules: string): string | undefi
   const lines = rules.split('\n').filter((line) => line.includes(':'))
   if (lines.length !== 1 || !/(^|→\s*)\[click\]:/.test(lines[0]) || /suffer .*damage/i.test(lines[0])) return
 
+  return abilityLabel(a)
+}
+
+export function abilityLabel(a: Action) {
   // Fit the verb and target or amount on a small card. The hover and
   // accessible labels retain the full action and its click cost.
   const label = a.label.replace(/^Spend 1 click to /, '')
@@ -41,7 +45,10 @@ export function clickAbility(v: View, a: Action, rules: string): string | undefi
   if (amount) return amount[1] + ' ' + amount[2] + (amount[3] ? '₡' : '')
   if (label.startsWith('Load 1 and take')) return 'Cash out'
   if (label === 'add a power counter') return '+1 power'
-  const verb = label.split(' ')[0]
+  if (label.startsWith('Trash the top') || label.startsWith('Trash top')) return 'Trash top'
+  if (label.startsWith('Remove a tag to recover')) return 'Recover'
+  if (label.endsWith('· tag the Runner')) return 'Tag'
+  const verb = label.split(/[ ,]/)[0] || 'Ability'
   return verb[0].toUpperCase() + verb.slice(1)
 }
 
@@ -106,7 +113,7 @@ function cardTargets(v: View, targets: Map<string, Action>) {
 export function board(v: View, actions: Action[], chosen?: Face) {
   const targets = serverTargets(v, actions, chosen)
   const routed = new Set(targets.values())
-  const direct = !chosen && v.phase !== 'access' && actions.length ? cardTargets(v, targets) : undefined
+  const direct = v.phase !== 'access' && actions.length ? cardTargets(v, targets) : undefined
   const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
   const cards = new Map<Action, Face>()
   const plays = new Map<string, Action[]>()
@@ -122,12 +129,13 @@ export function board(v: View, actions: Action[], chosen?: Face) {
     }
     if (routed.has(a)) continue
     const face = a.card && direct?.faces.get(a.card)
+    const onCard = face && (cardMoves.has(a.kind) || a.cardPick)
+    const discard = onCard && direct?.discards.get(face.uid)
+    if (discard) piles[discard].add(face)
     if (chosen) {
       if (a.card === chosen.uid) primary.push(a)
-    } else if (face && (cardMoves.has(a.kind) || a.cardPick)) {
+    } else if (onCard) {
       cards.set(a, face)
-      const discard = direct?.discards.get(face.uid)
-      if (discard) piles[discard].add(face)
     } else if (a.secondary) {
       extra.push(a)
     } else {

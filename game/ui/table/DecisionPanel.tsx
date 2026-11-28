@@ -6,7 +6,8 @@ import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { choiceLabels } from './choiceLabels.ts'
-import { InstallPreference, installIntent } from './InstallPreference.tsx'
+import { InstallPreference } from './InstallPreference.tsx'
+import { installIntent } from './installIntent.ts'
 import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sameJson } from '../storage.ts'
@@ -106,6 +107,8 @@ export function DecisionPanel({ match, controls }: Props) {
     if (a.kind === 'credit' && a.label === 'Gain 1 credit') return '+1 credit'
     if (a.kind === 'draw' && /^Draw \d+ cards?$/.test(a.label)) return a.label.replace(/ cards?$/, '')
     if (access && focus && a.access === 'steal') return a.label.replace(title(focus), 'agenda')
+    if (a.kind === 'expend' && chosen?.uid === a.card)
+      return 'Reveal and trash · 1 click · ' + (a.creditCost ?? 1) + '₡'
     if (a.kind === 'trash-resource' && a.card === chosen?.uid)
       return resourceTrashLabel(a)
     if (
@@ -124,7 +127,7 @@ export function DecisionPanel({ match, controls }: Props) {
       : a.dynamic === 'auto-pump-and-break' ? fullBreakLabel(a) : short ?? a.label
     const clicks = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? a.clickCost + ' clicks' : undefined
     const label = [source, move, notes.get(a), clicks].filter(Boolean).join(' · ')
-    const spoken = a.kind === 'trash-resource' && chosen && a.card === chosen.uid
+    const spoken = a.kind === 'expend' && short ? short : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
       ? resourceTrashLabel(a, chosen)
       : short && !notes.has(a) && short !== 'Done'
         ? [isCardPick(a) ? short : undefined, a.label, clicks].filter(Boolean).join(' · ')
@@ -193,7 +196,7 @@ export function DecisionPanel({ match, controls }: Props) {
               {b.room && waiting ? 'Reconnecting…' : instruction
                 ? capitalize(v.side) + ' · Step ' + instruction.number + ' / ' + instruction.total
                 : chosen
-                ? choosingSite ? 'Install' : 'Card'
+                ? choosingSite && !menu.primary.length ? 'Install' : 'Card'
                 : v.winner
                 ? 'Final board'
                 : review

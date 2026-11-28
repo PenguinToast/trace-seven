@@ -19,6 +19,7 @@ define('Identity', 'The character or organization you play. Select their portrai
 define('Priority', 'Your chance to use an ability, even during the other player’s turn. Passing skips this chance and costs no click.', 'pass priority')
 define('Mulligan', 'Before play starts, you can shuffle your whole hand back into your deck and draw a new hand once.', 'redraw')
 
+define('Expend', 'Reveal and trash this card from HQ to use its printed ability. You still pay the click and credit shown on the card.')
 define('HQ', 'The Corp’s hand. When the Runner gets into HQ, they normally see 1 random card from that hand.')
 define('R&D', 'The Corp’s deck. When the Runner gets into R&D, they normally see the top card.')
 define('Archives', 'The Corp’s discard pile. When the Runner gets in, even facedown discards turn faceup. Agendas here can still be stolen.')

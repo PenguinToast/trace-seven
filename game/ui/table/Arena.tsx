@@ -5,7 +5,7 @@ import { capitalize, centrals, serverOrder, here, priceLabel } from './presentat
 import { keywordText } from './keywordText.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
-import { installIntent } from './InstallPreference.tsx'
+import { installIntent } from './installIntent.ts'
 import { DiscardHand } from './DiscardHand.tsx'
 import { RunTracer } from './RunTracer.tsx'
 import { ServerMark } from './ServerMark.tsx'
@@ -130,7 +130,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
               </button>
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>
                 {s.root.length ? (
-                  s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} destinationHint={installHint} />)
+                  s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} />)
                 ) : (
                   <div aria-hidden="true" className="node">
                     <span>
@@ -145,7 +145,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                 {ice.length ? (
                   ice.map((f, i) => (
                     <div key={f.uid} data-run-ice={iceState(i)}>
-                      <BoardCard face={f} controls={controls} destination={dest} destinationHint={installHint} />
+                      <BoardCard face={f} controls={controls} destination={dest} />
                     </div>
                   ))
                 ) : (

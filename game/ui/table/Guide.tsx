@@ -60,6 +60,10 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           For the score, hand, deck and discard pile, hover or press and hold for help.
           A quick tap opens that area.
         </p>
+        <p>
+          A solid badge tells you what tapping the card will do. An outlined badge with <Glyph name="launch" /> opens a choice.
+          Tap <Glyph name="info" /> to read the card and see its other plays without spending anything.
+        </p>
         <p>Hover, focus or tap a word with a dotted underline to read its definition.</p>
         <Topics />
         <p><a href="/rules" target="_blank">Browse the complete rules <Glyph name="launch" /></a></p>

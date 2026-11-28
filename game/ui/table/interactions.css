@@ -13,20 +13,19 @@ label.timingOption:has(select) {
   position: relative;
   transition: scale 0.19s, transform 0.24s;
 }
-.cardWrap:where(:not(.iceStack *)):is(:focus-within, .picked) {
+.cardWrap.picked:where(:not(.iceStack *)),
+.cardWrap:focus-within:where(:not(.iceStack *, .hand *)) {
   z-index: 5;
 }
-.cardWrap:where(:not(.iceStack *)):hover {
+.cardWrap:where(:not(.iceStack *, .hand *)):hover {
   z-index: 6;
 }
 /* An explicit inspection can rise above a guided or hinted card. */
 .table .hand .cardWrap:has(:focus-visible) { z-index: 8; }
-@media (hover: hover) {
-  .table .hand .cardWrap:hover { z-index: 9; }
-}
 /* Lift the card and its inspect button as one piece. Compact list rows
    stay still, and ice rotates inside the piece so ⓘ stays upright. */
-.cardWrap:where(:not(.eligible *, .scoreTray *)):is(:hover, :focus-within, :has(> [data-guide])) {
+.cardWrap:where(:not(.eligible *, .scoreTray *, .hand *)):is(:hover, :focus-within, :has(> [data-guide])),
+.hand .cardWrap:is(.picked, :has(:focus-visible, > [data-guide])) {
   scale: 1.07;
 }
 .cardWrap > .face:active:not(:disabled) { scale: none; }
@@ -116,10 +115,17 @@ label.timingOption:has(select) {
   right: 2px;
 }
 @media (hover: hover) and (not (any-pointer: coarse)) {
-  :is(.site, .hand) .peek {
+  /* A synthetic touch hover can move a fanned card between tap and click. */
+  .table .hand .cardWrap:hover {
+    z-index: 9;
+    transform: translateY(var(--hand-lift));
+    scale: 1.07;
+  }
+  :is(.site, .hand, .rig, .pile:not(.eligible)) .peek {
     transition: opacity 0.14s;
   }
-  :is(.site, .hand) .cardWrap:not(:hover, :focus-within, :has(> [data-guide])) .peek {
+  /* Keep the route to other plays visible when a shortcut claims the face. */
+  :is(.site, .hand, .rig, .pile:not(.eligible)) .cardWrap:not([data-alternatives], :hover, :focus-within, :has(> [data-guide])) .peek {
     opacity: 0;
     pointer-events: none;
   }
@@ -137,6 +143,13 @@ label.timingOption:has(select) {
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
+.cardChip[data-menu] {
+  color: var(--c);
+  background: #102333;
+  clip-path: none;
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px currentColor, 0 2px 6px #0007;
+}
 .cardChip .glyph, .siteVerb .glyph { font-size: .86em; }
 .roots .cardChip,
 .rig .cardChip {
@@ -151,7 +164,14 @@ label.timingOption:has(select) {
   padding: 3px 4px;
   white-space: normal;
 }
-.cardChip.activation[data-trash] { text-wrap: balance; }
+.hand .cardWrap:not(:last-child) .cardChip {
+  max-width: calc(100% - var(--fan-overlap));
+  text-wrap: balance;
+}
+.cardChip[data-trash] {
+  --c: var(--ember);
+  text-wrap: balance;
+}
 .rig .cardChip.activation,
 .roots .cardChip.activation {
   top: 50%;
@@ -211,10 +231,7 @@ label.timingOption:has(select) {
   .table:not(.guided) .focusCard img {
     height: 50px;
   }
-  .table .hand { --fan-overlap: 12px; }
-  .hand .cardWrap:is(.picked, :hover, :focus-within) {
-    transform: translateY(-9px);
-  }
+  .table .hand { --fan-overlap: 12px; --hand-lift: -9px; }
   .cardChip {
     font-size: 0.85rem;
     padding: 2px 6px;

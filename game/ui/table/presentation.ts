@@ -1,8 +1,10 @@
 import { board, isCardPick } from './board.ts'
 import { cards } from '../../catalog.ts'
-import type { Action, Face, Side, View } from '../../types.ts'
+import type { Action, BreakQuote, Face, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
-import { title, text } from '../shared.tsx'
+import { title } from '../cards/names.ts'
+import { text } from '../symbols.ts'
+import { breakCost } from '../../engine/breakPlan.ts'
 import { stops } from '../../engine/timing.ts'
 import { discardName } from './piles.ts'
 
@@ -20,6 +22,12 @@ export { discardName }
 export function priceLabel(action: Action) {
   const cost = action.installCost ?? action.creditCost
   return cost === undefined ? '' : (cost ?? 'X') + '₡'
+}
+
+export function breakPrice(q: BreakQuote, n: number) {
+  if (q.otherCost) return q.otherCost.replace(/^trash .+/i, 'Trash').replace(/ counter$/, '')
+  const { credits, clicks } = breakCost(q, n)
+  return clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + '₡'
 }
 
 export function fullBreakLabel(action: Action) {
@@ -122,7 +130,9 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const onlyPiles = ready.length && ready.every((a) => !!pileOf(menu, a))
   const pointer = choosingSite
     ? chosen || !v.prompt
-      ? 'Choose a highlighted server'
+      ? chosen && menu.primary.some(a => a.kind === 'expend')
+        ? 'Install at a server or expend from HQ.'
+        : 'Choose a highlighted server'
       : ''
     : attention?.kind === 'score'
     ? 'Ready to score · ' + title(menu.cards.get(attention)!)
@@ -134,7 +144,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ? 'Rez available on the ice'
     : attention?.dynamic === 'auto-pump-and-break'
     ? 'Break with ' + title(menu.cards.get(attention)!)
-    : piles
+    : piles && !chosen
     ? 'Card available in ' + piles
     : priority && attention
     ? 'Abilities on highlighted cards'

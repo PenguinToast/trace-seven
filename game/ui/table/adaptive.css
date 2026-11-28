@@ -88,6 +88,9 @@
   .desk .task:has(.cue) { max-height: none; }
   .table .tools { padding: 4px; gap: 3px; }
   .table .tools button { min-height: 36px; flex: 1 0 auto; }
+  @media (max-width: 365px) {
+    .table .tools button { padding-inline: 2px; }
+  }
   .task .commands button { overflow-wrap: anywhere; }
   .table.replay .scrub {
     position: static;

@@ -574,6 +574,7 @@ button[data-aimed] {
 }
 .hand {
   --fan-overlap: calc(var(--h) * .23);
+  --hand-lift: -16px;
   overflow-y: hidden;
   margin-bottom: -2.4vh;
 }
@@ -591,6 +592,6 @@ button[data-aimed] {
 .hand .cardWrap + .cardWrap {
   margin-left: calc(-1 * var(--fan-overlap));
 }
-.hand .cardWrap:is(.picked, :hover, :focus-within) {
-  transform: translateY(-16px);
+.hand .cardWrap:is(.picked, :has(:focus-visible)) {
+  transform: translateY(var(--hand-lift));
 }

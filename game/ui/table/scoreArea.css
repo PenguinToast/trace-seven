@@ -26,15 +26,15 @@
   flex-direction: column;
   gap: 6px;
   padding-bottom: 6px;
-  --thumb: 41px;
 }
 .scoreTray .face {
-  display: flex;
+  display: grid;
+  grid-template: minmax(0, 1fr) / auto minmax(0, 1fr) auto;
   width: 100%;
   height: calc(var(--score-step) - 6px);
   aspect-ratio: auto;
   min-height: 0;
-  gap: 7px;
+  gap: 4px;
   padding: 0 4px 0 0;
   justify-content: start;
   text-align: left;
@@ -44,16 +44,23 @@
   color: #e3edf7;
   box-shadow: none;
 }
+.scoreTray .face:has(+ .peek) {
+  padding-right: calc(var(--peek-size) + 9px);
+}
+.scoreTray .peek {
+  inset: 50% 4px auto auto;
+  translate: 0 -50%;
+}
 .scoreTray :is(.cardart, .cardback) {
+  grid-area: 1 / 1;
   border-radius: 5px 0 0 5px;
-  width: var(--thumb);
-  flex: none;
+  min-width: 50px;
   object-fit: cover;
   object-position: center 16%;
   animation: none;
 }
 .scoreName {
-  font: 15px/1 cond;
+  font: clamp(14px, 2vw, 15px)/1 cond;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -77,12 +84,17 @@
   border-color: var(--c);
 }
 .scoreTray .face .cardChip {
+  /* Reserve enough thumbnail width for the action at either click setting. */
+  grid-area: 1 / 1;
+  align-self: end;
+  position: relative;
   font: 13px/15px cond;
-  width: var(--thumb);
+  width: auto;
   text-align: center;
-  inset: auto auto 0 0;
+  inset: auto;
   clip-path: none;
-  padding: 0;
+  padding: 0 2px;
+  white-space: nowrap;
   border-bottom-left-radius: 4px;
 }
 .hoverPreview .previewAction {
