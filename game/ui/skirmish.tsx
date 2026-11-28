@@ -114,7 +114,7 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
       )}
       {spar && (
         <p><FormatLabel format={deck.format} /> · Play to 7 <LessonText>agenda points</LessonText>. {spar === 'faction'
-          ? 'These decks are also legal in Core Sets and Startup.'
+          ? 'Built from System Gateway and Elevation. Also legal in Startup.'
           : 'Practice timing and card combinations. Use All decks to mix sets.'}</p>
       )}
       {fixedList(deck.format) && (

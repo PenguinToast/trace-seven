@@ -15,6 +15,8 @@ Checked against [Null Signal Games](https://nullsignal.games/players/supported-f
 | Standard | Startup sets plus Ashes, Borealis and Liberation | [26.08](https://nullsignal.games/blog/standard-balance-update-26-09/), effective August 1, 2026. 32 bans. |
 | Open NSG | All constructed cards in the game | None |
 
+The workshop and multiplayer room setup default to **Standard**. Choose **Startup** for the smaller tournament pool. For play with only the introductory boxes, choose **Boxed sets** and select **System Gateway** or **Gateway + Elevation** (Core Sets). The latter includes all seven faction sparring decks. Boxed sets have no tournament bans or Startup agenda cap. The saved format IDs remain `system_gateway` and `core`. Preset teaching games have their own entries.
+
 In Startup, a Corp deck may include up to four agendas with a printed value of three or more points. Count each copy. NBN: Reality Plus is legal in both Startup and Standard.
 
 A ban applies to all printings of a card, including identities. A card from a set outside the selected pool is ineligible even if absent from the ban list. The two teaching identities are exclusive to the fixed decks. Open NSG still enforces deck size, copy, influence, faction and agenda requirements. It is a house format. Eternal and formats that need the original FFG catalog are outside the scope of the game.

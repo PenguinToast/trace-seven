@@ -11,6 +11,7 @@
   grid-template-columns: minmax(0, 1fr) 42px;
 }
 .formatSelectRow select { padding-inline: 10px 4px; }
+.formatSelect > select { min-width: 0; padding-inline: 10px 4px; }
 button.formatInfo {
   padding: 0;
   margin-left: -1px;
@@ -53,6 +54,11 @@ button.bare.formatLabel {
   min-height: 36px;
   padding-inline: 0;
 }
+.formatGuide details { border-top: 1px solid var(--line); }
+.formatGuide summary { cursor: pointer; padding: 12px; }
+.formatGuide summary:hover, .formatGuide details[open] summary { color: var(--mint); }
+.formatGuide details > p { margin: 0 12px 8px; }
+.formatGuide details > section { border: none; padding-block: 6px; }
 @media (pointer: coarse) {
   button.bare.formatLabel { min-height: 36px; }
 }

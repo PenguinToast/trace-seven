@@ -1,6 +1,6 @@
 # Faction sparring
 
-After the teaching games, open **Skirmish → Faction sparring**. Pick a faction on each side and use **Guide & decklist** to inspect the cards and plan your opening. Switch seats to try the same matchup from the other side. In multiplayer, choose Core Sets, Startup or Standard and select a faction deck. The workshop can export a list or save your own version.
+After the teaching games, open **Skirmish → Faction sparring**. Pick a faction on each side and use **Guide & decklist** to inspect the cards and plan your opening. Switch seats to try the same matchup from the other side. In multiplayer, choose Standard, Startup or **Boxed sets → Gateway + Elevation** and select a faction deck. The workshop can export a list or save your own version.
 
 The seven **Faction sparring** decks use System Gateway and Elevation and meet both [competitive ban lists](FORMATS.md). They play to seven agenda points, with normal flatline and R&D exhaustion rules. Each Runner has 40 cards, each Corp 44 cards and 18 agenda points. These are original teaching lists for the seven main factions. The neutral identities with singleton deck rules are outside this set.
 

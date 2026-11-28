@@ -45,7 +45,7 @@ export const formats: Record<string, string> = {
   starter: 'First game',
   boosted: 'Boosted starter',
   system_gateway: 'System Gateway',
-  core: 'Core Sets',
+  core: 'Gateway + Elevation',
   startup: 'Startup',
   standard: 'Standard',
   open: 'Open NSG',
