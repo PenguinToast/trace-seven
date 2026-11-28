@@ -1,6 +1,7 @@
 import { cards } from '../../catalog.ts'
+import { symbolParts } from '../symbols.ts'
 
-type Term = { label: string; help: string }
+export type Term = { label: string; help: string }
 type Part = { text: string; term?: Term }
 
 const forms = new Map<string, Term>()
@@ -35,30 +36,36 @@ define('Install', 'Put a card on the board where it can stay for later turns. Th
 define('Event', 'A Runner card you play for its effect. Once it finishes, it usually goes to the heap.', 'events')
 define('Operation', 'A Corp card you play for its effect. Once it finishes, it usually goes to Archives.', 'operations')
 define('Asset', 'A Corp card installed inside a remote. Some assets earn money. Others are traps.', 'assets')
-define('Trap', 'A card that can hurt the Runner when they access it. Some traps can be advanced facedown, just like agendas.', 'traps')
+define('Trap', 'A hidden danger. Ambush cards can hurt the Runner during access. Ice with the Trap subtype often trashes itself after its subroutines fire.', 'traps')
 define('Upgrade', 'A Corp card installed inside a server. It can share the space with an agenda or asset.', 'upgrades')
 define('Program', 'Software the Runner installs in the rig. Most programs take up memory. Icebreakers are programs.', 'programs')
 define('Hardware', 'Equipment the Runner installs in the rig. Some hardware adds memory so the Runner can install more programs.')
-define('Memory unit', 'A measure of space for programs. The Runner starts with 4 units and can trash installed programs to make room.', 'memory units')
+define('Memory unit', 'A measure of space for programs. The Runner starts with 4 units and can trash installed programs to make room.', 'memory units', 'memory')
 define('Resource', 'An installed source of help for the Runner. While the Runner is tagged, the Corp can pay to trash their resources.', 'resources')
 define('Counter', 'A marker on a card. Its type tells you what it tracks, such as progress toward scoring an agenda.', 'counters')
-define('Virus counter', 'A marker on a card. The card explains its effect. The Corp can purge virus counters.', 'virus counters')
+define('Virus counter', 'A marker on a card. The card explains its effect. The Corp can spend 3 clicks to purge them all.', 'virus counters')
 define('Trash', 'Send a card to its owner’s discard pile. When accessing a Corp card, the Runner can often pay its trash cost to do this.', 'trashes', 'trashed', 'trashing')
 
 define('Facedown', 'The other player sees the card back. The Corp can read its own installed cards even while they’re facedown.')
 define('Faceup', 'Both players can see the card. The Corp turns ice faceup to activate it and agendas faceup to score them.')
+define('Expose', 'Show a facedown installed card to both players. It stays unrezzed and facedown afterward.', 'exposes', 'exposed', 'exposing')
+define('Reveal', 'Show the card to both players. Unless the ability says to move it, the card stays where it is.', 'reveals', 'revealed', 'revealing')
+define('Set aside', 'Keep these cards separate until the effect tells you what happens to them.')
+define('Unique', 'A diamond before the card title means you can have only one active copy of that card at a time.')
 define('Rez', 'The Corp pays the rez cost to turn an installed card faceup and activate it. This takes no click. Agendas are scored instead.', 'rezzes', 'rezzed', 'rezzing')
 define('Unrezzed', 'Still switched off. The Runner passes unrezzed ice. Some traps can work even while unrezzed.')
 define('Derez', 'Switch a Corp card off and turn it facedown again. It stays installed and can be rezzed later.', 'derezzes', 'derezzed', 'derezzing')
 define('Advance', 'The Corp spends 1 click and 1 credit to put a counter on an agenda or another card that allows it.', 'advances', 'advanced', 'advancing', 'advancement')
 define('Advancement counter', 'A marker both players can see, even on a facedown card. An agenda needs enough of these for the Corp to score it.', 'advancement counters')
-define('Score', 'Once an agenda has enough counters, the Corp can reveal it on their turn and claim its points. Scoring costs no click.', 'scores', 'scored', 'scoring')
+define('Score', 'Once an installed agenda has enough advancement counters, the Corp can reveal it on their turn and claim its points. Scoring costs no click.', 'scores', 'scored', 'scoring')
 define('Steal', 'The Runner claims an agenda they access and gets its points, even if the Corp never advanced it.', 'steals', 'stealing', 'stole', 'stolen')
 
 define('Run', 'An attack on a Corp server. The Runner can spend 1 click to start a run or use a card that starts one.', 'runs', 'running')
 define('Ice', 'A defense installed in front of a server. The Runner meets the outermost ice first. The Corp can rez it as the Runner approaches.')
 define('Approach', 'Move up to the next piece of ice, or to the server if no ice is left ahead. The Corp still has a chance to act.', 'approaches', 'approaching')
 define('Encounter', 'The Runner is facing active ice. They can use a breaker before the ice’s unbroken instructions take effect.', 'encounters')
+define('Movement', 'The Runner moves closer to the server. They can usually choose to jack out or keep going.')
+define('Pass ice', 'Move past this piece of ice toward the server. You can pass unrezzed ice, or active ice if its unbroken subroutines didn’t end the run.', 'pass a piece of ice', 'passing ice')
 define('Subroutine', 'An instruction on ice. Unbroken instructions take effect from top to bottom. Breaking one stops it for this encounter.', 'subroutines')
 define('Icebreaker', 'A Runner program that can stop instructions on ice. Check its type and strength against the ice.', 'icebreakers', 'breaker', 'breakers')
 define('Barrier', 'A type of ice. A breaker called a fracter, such as Cleaver, can break its subroutines.', 'barriers')
@@ -81,6 +88,71 @@ define('Net damage', 'Harm to the Runner through the network. Each point trashes
 define('Core damage', 'Each point trashes 1 random card from the Runner’s hand and reduces their hand limit by 1 for the rest of the game.')
 define('Flatline', 'The Corp wins immediately. With 3 cards in hand, the Runner can survive 3 damage. Taking 4 would flatline them.', 'flatlines', 'flatlined')
 
+define('Successful run', 'The Runner has reached the server. This usually leads to a breach. The run can succeed even if the Runner finds no agenda.', 'successful runs')
+define('End the run', 'The Runner stops here. If this happens on ice, the run is unsuccessful and the Runner won’t access the server.', 'ends the run')
+define('Break', 'Stop a subroutine from firing this encounter. Breaking every subroutine lets you pass the ice without any of them firing.', 'breaks', 'breaking', 'broken', 'unbroken')
+define('Bypass', 'Pass the ice immediately. Its remaining subroutines don’t fire or count as broken.', 'bypasses', 'bypassed')
+define('Interface', 'You can use this ability during an encounter if the breaker’s strength matches or exceeds the ice’s. Check which types of ice the ability works on.')
+define('AP', 'An ice subtype. These defenses often harm the Runner directly. Some cards specifically work against AP ice.')
+define('Destroyer', 'A subtype of ice that often trashes the Runner’s installed cards.')
+define('Observer', 'A subtype of ice that often gives the Runner tags.')
+define('Harmonic', 'A subtype of ice. Cards with this subtype often refer to other pieces of harmonic ice.')
+define('Trojan', 'A Runner program installed on another card, often a piece of ice. Losing the host can trash the program.')
+define('Virus', 'A Runner program subtype. Many viruses collect counters. Each card tells you what they do.')
+define('AI icebreaker', 'An icebreaker that often works on multiple types of ice. Check for limits on which subroutines it can break.')
+define('Bioroid', 'Many pieces of bioroid ice let the Runner lose clicks to break subroutines without a breaker. Read the ice for the cost.')
+define('Console', 'A type of Runner hardware. You can have only one console installed at a time.')
+define('Ambush', 'A Corp card that can hurt the Runner when accessed. Read its text to see where it works and whether the Corp must pay.')
+define('Hosted', 'A card or counter sits on another card called its host. “Hosted counters” on an ability usually means the counters on that copy.', 'host', 'hosts', 'hosting')
+define('Power counter', 'A marker whose use is printed on the card. Some cards spend one per use. Others count how many are left.', 'power counters')
+define('Agenda counter', 'A marker on an agenda. The card explains how to use it. Spending a counter normally leaves the agenda in your score area.', 'agenda counters')
+define('Purge', 'Remove all virus counters from cards. The Corp can spend 3 clicks to do this. The programs usually stay installed.', 'purges', 'purged', 'purging')
+define('Charge', 'Add 1 power counter to a card that already holds at least 1 power counter.', 'charging')
+define('Load', 'Put the indicated credits or counters on the card. It becomes empty when the last of those counters is gone.', 'loaded')
+define('Recurring credit', 'A credit on a card. Spend it as the card allows. At the start of your turn the card refills up to the printed amount.', 'recurring credits')
+define('Hosted credit', 'Money held on a card. Its text tells you when you can spend or take those credits.', 'hosted credits', 'credits on this card')
+define('Stealth', 'Some abilities require credits from cards with the Stealth subtype. Credits in your ordinary pool can’t pay that part of the cost.')
+define('Trash cost', 'The Runner can usually pay this price when accessing the card to send it to Archives.')
+define('Play cost', 'Pay this many credits when you play an operation or event. Playing one from your hand normally takes a click too.')
+define('Advancement requirement', 'How many advancement counters an agenda needs before the Corp can score it.')
+define('Removed from the game', 'This card goes to a separate pile. Abilities that retrieve cards from the discard pile cannot find it there.', 'remove from the game')
+define('Forfeit', 'Remove an agenda in your score area from the game. You lose the points it was worth.', 'forfeits', 'forfeiting', 'forfeited')
+define('Dividends', 'When scoring, count the advancement counters beyond the requirement. Gain the listed number of agenda counters for each extra one.')
+define('Threat', 'This ability is active if either player has at least the listed number of agenda points.')
+define('Persistent', 'If the Runner trashes this rezzed card while accessing it, the ability stays active for the rest of the run.')
+define('Interrupt', 'An ability you use just before an effect happens. It may change or prevent that effect.', 'interrupts')
+define('Paid ability window', 'Both players get a chance to use abilities here, starting with the player whose turn it is. Some windows also let the Corp rez a card or score an agenda.', 'paid ability windows')
+define('Paid ability', 'Pay the cost before the colon to use the effect after it. If the cost includes spending a click, use it as an action on your turn.', 'paid abilities')
+define('Once per turn', 'Each copy can use this ability only once this turn. Declining an optional effect usually leaves it available for later.')
+define('Expendable', 'The Corp can use an ability on this card in HQ by revealing and trashing it. Pay any other listed costs too.')
+define('Trace', 'The Corp spends credits first to raise the trace. Then the Runner can spend credits to raise their link. The trace succeeds only if the Corp’s total is higher.', 'traces')
+define('Link', 'The Runner’s starting strength in a trace. Each credit spent adds 1 for that trace. The Runner wins ties.')
+define('Psi game', 'Both players secretly choose 0, 1 or 2 credits, then reveal and pay. The card checks whether the bids match.', 'psi')
+define('Your mark', 'Identifying your mark picks a random central server. It stays your mark for the rest of the turn. Your cards tell you what you gain by attacking it.', 'the mark', 'their mark')
+define('Sabotage', 'The Corp trashes the indicated number of cards facedown. They choose how many to take from HQ and how many from the top of R&D.', 'sabotages')
+define('Terminal operation', 'Your action phase ends when this operation resolves. Any clicks you had left are lost.')
+define('Priority event', 'Play this Runner event as your first click of the turn.')
+define('Double subtype', 'Playing this card normally takes 2 clicks in total.')
+define('Triple subtype', 'Playing this card normally takes 3 clicks in total.')
+define('Lockdown', 'A Corp operation that stays active until the start of the Corp’s next turn. Only one lockdown can be active at a time.')
+
+// The cost symbol means specifically trashing the card with the ability.
+const trashCost = { label: 'Trash this card', help: 'This card goes to its owner’s discard pile as part of paying for the ability. You still get the effect after the colon.' }
+
+// Some subtype names have a different meaning in ordinary play instructions.
+const subtypes = new Map([
+  ['priority', 'priority event'], ['terminal', 'terminal operation'],
+  ['double', 'double subtype'], ['triple', 'triple subtype'], ['ai', 'ai icebreaker'],
+])
+
+export function glossaryEntry(label: string) {
+  return forms.get(label.toLowerCase())
+}
+
+export function subtypeEntry(subtype: string) {
+  return glossaryEntry(subtypes.get(subtype) ?? subtype)
+}
+
 // Match whole phrases before individual words. Skip card titles containing
 // a keyword, such as Cohort Guidance Program, including in generated advice.
 function alternatives(words: string[]) {
@@ -93,18 +165,26 @@ const names = Object.values(cards).map(c => c.title).filter(name => keyword.test
 const pattern = new RegExp('\\b(?:' + alternatives(names) + '|' + words + ')\\b', 'gi')
 
 // Each paragraph keeps its original text and offers help once per concept.
-export function lessonTerms(text: string): Part[] {
+// Share the set across inline emphasis spans. Keep quantities with symbols.
+export function lessonTerms(text: string, seen = new Set<Term>()): Part[] {
   const parts: Part[] = []
-  const seen = new Set<Term>()
-  let start = 0
-  for (const match of text.matchAll(pattern)) {
-    const term = forms.get(match[0].toLowerCase())
-    if (!term || seen.has(term)) continue
-    if (match.index > start) parts.push({ text: text.slice(start, match.index) })
-    parts.push({ text: match[0], term })
-    seen.add(term)
-    start = match.index + match[0].length
+  for (const part of symbolParts(text) ?? [text]) {
+    if (typeof part !== 'string') {
+      const term = part.icon === 'trash' ? trashCost : forms.get(part.unit)
+      parts.push({ text: part.raw, term: term && !seen.has(term) ? term : undefined })
+      if (term) seen.add(term)
+      continue
+    }
+    let start = 0
+    for (const match of part.matchAll(pattern)) {
+      const term = forms.get(match[0].toLowerCase())
+      if (!term || seen.has(term)) continue
+      if (match.index > start) parts.push({ text: part.slice(start, match.index) })
+      parts.push({ text: match[0], term })
+      seen.add(term)
+      start = match.index + match[0].length
+    }
+    if (start < part.length) parts.push({ text: part.slice(start) })
   }
-  if (start < text.length) parts.push({ text: text.slice(start) })
   return parts
 }

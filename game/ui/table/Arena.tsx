@@ -2,6 +2,7 @@ import { useMemo, type CSSProperties } from 'react'
 import { Glyph } from '../icons.tsx'
 import { Icon, Mark, text } from '../shared.tsx'
 import { capitalize, centrals, serverOrder, here, priceLabel } from './presentation.ts'
+import { keywordText } from './keywordText.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import { installIntent } from './InstallPreference.tsx'
@@ -237,7 +238,7 @@ export function Arena({ controls, covered, stage }: Props) {
         <span className="turnRail" aria-hidden />
         <small className={v.run ? 'runphase' : ''}>
           {v.run
-            ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> Run　/　</>}{stage}</>
+            ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> Run　/　</>}{keywordText(stage)}</>
             : <span className="turnTitle">{turn + (showStage ? '　/　' + stage : '')}</span>}
         </small>
         <span className="turnRail" aria-hidden />

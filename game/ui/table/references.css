@@ -1,0 +1,35 @@
+/* Definitions use a dotted underline, references a solid one. Neither
+   changes the line height or the gold outline for the next lesson move. */
+.table button.boardRef {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  text-decoration: underline #84ccff;
+  text-underline-offset: .17em;
+  cursor: pointer;
+}
+.table .desk button[data-locating] {
+  color: #cfecff;
+  background-color: #83cbff28;
+}
+.table .arena .cardWrap:has(> [data-located], > .aimedCard) {
+  z-index: 11;
+  --ring-width: var(--card-width);
+}
+.table .hand .cardWrap:has(> [data-located]) { transform: translateY(-11px); }
+/* In a stack only the exposed strip is a button. Outline the full art,
+   including sideways ice, while keeping the existing hit areas intact. */
+.table [data-located]:not(.face),
+.table .face[data-located] > .cardart {
+  outline: 3px solid #8ad1ff;
+  outline-offset: -2px;
+  box-shadow: 0 0 14px 3px #6dbfffbd;
+}

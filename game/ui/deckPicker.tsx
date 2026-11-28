@@ -6,6 +6,7 @@ import { cards, formats, fixedList, deckStats, validate, type Deck } from '../ca
 import { library, sparring } from '../lists.ts'
 import { Glyph } from './icons.tsx'
 import { Details, identityName, Modal } from './shared.tsx'
+import { LessonText } from './table/LessonText.tsx'
 
 export type Library = Record<string, Deck>
 
@@ -23,7 +24,7 @@ const faction = (deck: Deck) => factions[cards[deck.identity].faction]
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
   const [info, set] = useState('')
   const guide = guideKey ? sparring[guideKey] : undefined
-  const mention = guide ? cardMentions(Object.keys(d.cards), set) : (text: string) => text
+  const mention = cardMentions(Object.keys(d.cards), set)
   return (
     <div className={'deck-list ' + d.side}>
       {guide && <small>Faction sparring · {faction(d)}</small>}
@@ -174,7 +175,7 @@ export function SparringSeat({
         <div>
           <small>{identityName(identity.title)}</small>
           <h2>{deck.name}</h2>
-          <p>{opponent ? sparring[id].counter : deck.plan}</p>
+          <p><LessonText>{opponent ? sparring[id].counter : deck.plan ?? ''}</LessonText></p>
           <InspectDeck id={id} deck={deck} />
         </div>
       </div>

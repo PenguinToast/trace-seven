@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Cascade, CascadeEffect, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { richText } from '../shared.tsx'
+import { SubroutineNumber } from './Subroutines.tsx'
+import { keywordText } from './keywordText.tsx'
 import { Glyph } from '../icons.tsx'
 import './cascade.css'
 
@@ -31,9 +32,9 @@ export function IceCascade({ cascade: c, inspect }: { cascade: Cascade; inspect?
     {c.rows.map(({ status, label, effects }, i) => (
       <div key={i} data-status={status}>
         <i aria-hidden="true" />
-        <b>{c.standalone ? <Glyph name="branch" /> : i + 1}</b>
-        <span>{richText(label)}</span>
-        <strong>{effects?.length ? richText(effects.map(outcome).join(' · ')) : statuses[status]}</strong>
+        <SubroutineNumber index={c.standalone ? undefined : i} status={statuses[status]} />
+        <span className="subText">{keywordText(label)}</span>
+        <strong>{effects?.length ? keywordText(effects.map(outcome).join(' · ')) : statuses[status]}</strong>
       </div>
     ))}
   </section>

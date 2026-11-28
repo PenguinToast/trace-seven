@@ -3,7 +3,10 @@ import { cards } from '../../catalog.ts'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { richText, text } from '../shared.tsx'
+import { text } from '../symbols.ts'
+import { Readout } from './Readout.tsx'
+import { keywordText } from './keywordText.tsx'
+import { glossaryEntry, type Term } from './lessonTerms.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './subroutines.css'
 
@@ -28,12 +31,20 @@ export function breakPrice(q: BreakQuote, n: number) {
   return clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + '₡'
 }
 
-function SubLabel({ mark, label }: { mark: 'close' | 'check' | number; label: string }) {
-  return <>
-    <span aria-hidden="true" className="subSheen" />
-    <span aria-hidden="true" className="subNumber">{typeof mark === 'number' ? mark : <Glyph name={mark} />}</span>
-    <span className="subText">{richText(label)}</span>
-  </>
+const subroutine = glossaryEntry('Subroutine')!
+export function SubroutineNumber({ index, status, icon }: {
+  index?: number; status: string; icon?: 'close' | 'check'
+}) {
+  const number = index === undefined ? undefined : index + 1
+  return <Readout className="subNumber" label={status + ' subroutine' + (number ? ' ' + number : '')} help={subroutine.help}>
+    {icon ? <Glyph name={icon} /> : number ?? <Glyph name="branch" />}
+  </Readout>
+}
+
+export function IceStats({ ice }: { ice: Face }) {
+  return keywordText(ice.rezzed
+    ? (ice.iceTypes?.join(' · ') || 'Ice') + ' · Strength ' + ice.strength
+    : 'Unrezzed · Subroutines off')
 }
 
 export function SubStatus({ sub, index }: {
@@ -43,8 +54,9 @@ export function SubStatus({ sub, index }: {
   const status = sub.broken ? 'Broken' : sub.fired ? 'Fired' : 'Unbroken'
   return (
     <div className={'subRow ' + (sub.broken ? 'wasBroken' : sub.fired ? 'wasFired' : 'sub')} data-sub={index}>
-      <span className="sr-only">{status} subroutine {index + 1}. </span>
-      <SubLabel mark={sub.broken ? 'close' : sub.fired ? 'check' : index + 1} label={sub.label} />
+      <span aria-hidden="true" className="subSheen" />
+      <SubroutineNumber index={index} status={status} icon={sub.broken ? 'close' : sub.fired ? 'check' : undefined} />
+      <span className="subText">{keywordText(sub.label)}</span>
     </div>
   )
 }
@@ -71,7 +83,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
     <fieldset className="breakPicker" disabled={disabled} aria-label="Ice subroutines">
       {!manual.length && (
         <div className="breakHeading">
-          <span>{heading}</span>
+          <span>{keywordText(heading)}</span>
           {n ? <button className="bare" onClick={clear}>Clear</button>
             : markAll && <button className="bare" onClick={() => breaks.pick(remaining)}>Select all</button>}
         </div>
@@ -82,26 +94,37 @@ export function Subroutines({ controls, ice, manual, disabled }: {
         const available = manual.length
           ? !!action
           : selected || offers.some(a => canBreak(a.breakQuote, max === 1 ? [i] : [...picked, i]))
-        const label = text(sub.label)
         if (sub.broken || sub.fired) return <SubStatus sub={sub} index={i} key={i} />
+        const terms = new Set<Term>()
+        const line = keywordText(sub.label, terms, true)
         return (
-          <button
-            key={i}
-            className="subRow"
-            data-sub={i}
-            {...control(action)}
-            aria-label={(action ? 'Break' : 'Select') + ' subroutine ' + (i + 1) + ' · ' + label}
-            aria-pressed={manual.length ? undefined : selected}
-            disabled={!available}
-            title={available ? undefined : n ? 'No single ability can break these together' : 'Cannot break with this ability'}
-            onClick={() => {
-              if (action) pressed(action.key)
-              else if (max === 1 && !selected) breaks.pick([i])
-              else toggle(i)
-            }}
-          >
-            <SubLabel mark={selected ? 'check' : i + 1} label={sub.label} />
-          </button>
+          <div className="subChoice" key={i}>
+            <button
+              className="subRow"
+              data-sub={i}
+              {...control(action)}
+              aria-label={(action ? 'Break' : 'Select') + ' subroutine ' + (i + 1) + ' · ' + text(sub.label)}
+              aria-pressed={manual.length ? undefined : selected}
+              disabled={!available}
+              title={available ? undefined : n ? 'No single ability can break these together' : 'Cannot break with this ability'}
+              onClick={() => {
+                if (action) pressed(action.key)
+                else if (max === 1 && !selected) breaks.pick([i])
+                else toggle(i)
+              }}
+            >
+              <span aria-hidden="true" className="subSheen" />
+              <span aria-hidden="true" className="subNumber">{selected ? <Glyph name="check" /> : i + 1}</span>
+              <span className="subText">{line}</span>
+            </button>
+            <Readout className="subExplain bare" aria-label={'Explain subroutine ' + (i + 1)}
+              label={'Subroutine ' + (i + 1)}
+              help={<>{subroutine.help}{[...terms].filter(t => t !== subroutine).map(t => (
+                <span className="subDefinition" key={t.label}><b>{t.label}</b> {t.help}</span>
+              ))}</>}>
+              <Glyph name="info" />
+            </Readout>
+          </div>
         )
       })}
       {!!n && (

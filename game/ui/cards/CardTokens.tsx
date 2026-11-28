@@ -1,3 +1,4 @@
+import { keywordText } from '../table/keywordText.tsx'
 import type { CardStat } from './cardStats.ts'
 import creditPath from '../../data/creditPath.json' with { type: 'json' }
 
@@ -64,7 +65,7 @@ export function TokenSummary({ stats }: { stats: Pick<CardStat, 'kind' | 'descri
     <div className="tokenSummary">
       {stats.map(({ kind, description }) => (
         <span className="tokenSummaryItem" key={kind} data-stat={kind}>
-          <Glyph kind={kind} /> {description}
+          <Glyph kind={kind} /><span>{keywordText(description)}</span>
         </span>
       ))}
     </div>

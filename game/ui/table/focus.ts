@@ -72,7 +72,7 @@ export const focusServer = (button?: HTMLElement | null) => {
 export function reframeBoard() {
   const table = document.querySelector<HTMLElement>('.table')
   if (!table || document.querySelector('dialog[open]') || table.querySelector('.arena[inert]')) return
-  stopPan?.()
+  pan?.stop()
   frameDecision(table, table.querySelector('button[data-guide], button[data-hint]'))
 }
 
@@ -99,21 +99,43 @@ function frameDecision(table: HTMLElement, mark: HTMLElement | null) {
 
 // Pan the real scrollports together so hit testing stays with the cards.
 // The next step retargets from the current frame. Manual input always wins.
-let stopPan: (() => void) | undefined
-export const lessonPanning = () => !!stopPan
+let pan: { stop: () => void; destination: ReturnType<typeof scrollPorts> } | undefined
+export const lessonPanning = () => !!pan
 
 export function followLesson(button: HTMLElement) {
   const table = button.closest<HTMLElement>('.table')!
-  stopPan?.()
-  if (table.closest('.still')) return frameDecision(table, button)
-  const ports = [...table.querySelectorAll<HTMLElement>('.arena, .serverrow, .hand, .rig')]
+  panBoard(table, () => frameDecision(table, button))
+}
+
+// A reference can point away from the next action. Pan without moving
+// keyboard focus, and remember the previous framing for dismissal.
+export function peekBoard(button: HTMLElement) {
+  const table = button.closest<HTMLElement>('.table')!
+  // Moving quickly between names may interrupt the return glide.
+  // Remember its destination, never a frame halfway back.
+  const ports = pan?.destination ?? scrollPorts(table)
+  panBoard(table, () => reveal(button))
+  return () => panBoard(table, () => {
+    for (const { el, x, y } of ports) el.scrollTo(x, y)
+  })
+}
+
+function scrollPorts(table: HTMLElement) {
+  return [...table.querySelectorAll<HTMLElement>('.arena, .serverrow, .hand, .rig')]
     .map(el => ({ el, x: el.scrollLeft, y: el.scrollTop }))
+}
+
+function panBoard(table: HTMLElement, position: () => void) {
+  pan?.stop()
+  if (table.closest('.still')) return position()
+  const ports = scrollPorts(table)
   // Measure the clamped destination with sticky titles and nested rows in
   // their final positions. Restore the previous view before the first paint.
-  frameDecision(table, button)
+  position()
   const moves = ports.map(p => ({ ...p, dx: p.el.scrollLeft - p.x, dy: p.el.scrollTop - p.y }))
     .filter(p => Math.max(Math.abs(p.dx), Math.abs(p.dy)) > 4)
   if (!moves.length) return
+  const destination = scrollPorts(table)
   const place = (t: number) => {
     for (const { el, x, y, dx, dy } of moves) el.scrollTo(x + dx * t, y + dy * t)
   }
@@ -122,15 +144,15 @@ export function followLesson(button: HTMLElement) {
   const stop = () => {
     input.abort()
     cancelAnimationFrame(frame)
-    stopPan = undefined
+    pan = undefined
   }
-  stopPan = stop
+  pan = { stop, destination }
   for (const event of ['pointerdown', 'keydown', 'wheel', 'resize'])
     window.addEventListener(event, stop, { capture: true, passive: true, signal: input.signal })
   const start = performance.now()
   const ms = Math.min(260, 125 + Math.max(...moves.map(p => Math.hypot(p.dx, p.dy))) / 2)
   function step() {
-    if (!table.isConnected || !table.matches('.guided')) return stop()
+    if (!table.isConnected) return stop()
     const t = table.closest('.still') ? 1 : Math.min(1, (performance.now() - start) / ms)
     place(t * (2 - t))
     if (t === 1) stop()

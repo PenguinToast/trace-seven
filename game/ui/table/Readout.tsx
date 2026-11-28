@@ -1,32 +1,44 @@
-import { useEffect, useId, useRef, type ComponentProps } from 'react'
+import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Icon, type IconName } from '../icons.tsx'
 
 type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-label' | 'aria-describedby'> & {
   icon?: IconName
   label: string
-  help: string
+  help: ReactNode
   open?: () => void
+  passive?: boolean
 }
 
 // The top layer escapes clipped, scrolling panels. Keep the
 // tip touching the button so the pointer can move onto it to read.
 function place(tip: HTMLElement, anchor: HTMLElement) {
-  const { top, bottom, right } = anchor.getBoundingClientRect()
+  const { top, bottom, left, right } = anchor.getBoundingClientRect()
   const { width, height } = tip.getBoundingClientRect()
   const below = innerHeight - bottom
   // Keep a lesson definition over the reading column. On a landscape
   // phone a right-aligned tip could cover the very ice it describes.
   const desk = anchor.closest('.desk')?.getBoundingClientRect()
   const above = (desk && top - desk.top >= height + 8) || (below < height + 8 && below < top)
-  const y = above ? top - height : bottom
-  const x = Math.max(desk?.left ?? 0, right - width)
+  // On a short screen a longer definition can cover its own button.
+  // If it fits alongside, keep the button clear and tappable to close.
+  const beside = Math.max(top, below) < height + 8 && Math.max(left, innerWidth - right) >= width + 8
+  let y = beside ? (top + bottom - height) / 2 : above ? top - height : bottom
+  // Touch needs no pointer path to the tip. Use spare space above the
+  // lesson so the player can tap a second name without closing this one.
+  if (desk && above && matchMedia('(hover: none)').matches) {
+    const lessonTop = anchor.closest('.lessonText')?.getBoundingClientRect().top
+    if (lessonTop !== undefined && lessonTop - desk.top >= height + 8) y = lessonTop - height
+  }
+  const x = beside ? (left >= width + 8 ? left - width : right) : Math.max(desk?.left ?? 0, right - width)
   tip.style.left = Math.max(8, Math.min(innerWidth - width - 8, x)) + 'px'
   tip.style.top = Math.max(8, Math.min(innerHeight - height - 8, y)) + 'px'
 }
 
 // A counter opens its tip by default. A pile keeps its usual action on
 // click or Enter. A stationary hold reads it without opening the pile.
-export function Readout({ icon, label, help, open, children, ...button }: Props) {
+// Inside an action, a passive span supports hover and hold. A sibling
+// help button offers the same definitions by keyboard or a single tap.
+export function Readout({ icon, label, help, open, passive, children, ...button }: Props) {
   const id = useId()
   const tip = useRef<HTMLSpanElement>(null)
   const tracking = useRef<AbortController | undefined>(undefined)
@@ -48,14 +60,23 @@ export function Readout({ icon, label, help, open, children, ...button }: Props)
     const el = tip.current
     if (el?.previousElementSibling?.getClientRects().length) el.showPopover()
   }
+  const Anchor = passive ? 'span' : 'button'
   return <>
-    <button type="button" aria-label={label} {...button} aria-describedby={[button['aria-describedby'], id + '-help'].filter(Boolean).join(' ')}
-      popoverTarget={id} aria-haspopup={open ? 'dialog' : undefined}
+    <Anchor type={passive ? undefined : 'button'} aria-label={label} {...button} aria-describedby={[button['aria-describedby'], id + '-help'].filter(Boolean).join(' ')}
+      popoverTarget={passive ? undefined : id} aria-haspopup={open ? 'dialog' : undefined}
       onPointerLeave={e => {
         if (e.pointerType === 'mouse' && !(e.relatedTarget instanceof Node && tip.current?.contains(e.relatedTarget))) hide()
       }}
       onFocus={e => { if (e.target.matches(':focus-visible')) show() }}
       onBlur={hide}
+      onKeyDown={e => {
+        const el = tip.current
+        if (!el?.matches(':popover-open') || el.scrollHeight <= el.clientHeight) return
+        if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
+        e.preventDefault()
+        e.stopPropagation()
+        el.scrollTop += e.key === 'ArrowDown' ? 40 : -40
+      }}
       onPointerDown={e => {
         cancel()
         press.current = { x: e.clientX, y: e.clientY, held: false }
@@ -80,7 +101,11 @@ export function Readout({ icon, label, help, open, children, ...button }: Props)
       onClick={e => {
         if (press.current.held && e.detail) {
           e.preventDefault()
+          e.stopPropagation()
           press.current.held = false
+          // A span isn't a native popover invoker. Touch release can
+          // light-dismiss the definition we opened during the hold.
+          if (passive) show()
         } else if (open) {
           e.preventDefault()
           hide()
@@ -88,8 +113,9 @@ export function Readout({ icon, label, help, open, children, ...button }: Props)
         }
       }}>
       {children}
-    </button>
+    </Anchor>
     <span className="statTip" role="tooltip" ref={tip} id={id} popover="auto"
+      onClick={e => e.stopPropagation()}
       onPointerLeave={e => {
         if (e.pointerType === 'mouse' && !(e.relatedTarget instanceof Node &&
           e.currentTarget.previousElementSibling?.contains(e.relatedTarget))) hide()

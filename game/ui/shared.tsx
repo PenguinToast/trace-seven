@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { cards, type Card } from '../catalog.ts'
+import type { Card } from '../catalog.ts'
 import { cardStats } from './cards/cardStats.ts'
 import { TokenSummary } from './cards/CardTokens.tsx'
 import { fullArt } from './cards/cardArt.ts'
@@ -11,18 +11,12 @@ import { useStored } from './storage.ts'
 import { volume } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
 import { richText } from './richText.tsx'
+import { keywordText, statText, subtypeText } from './table/keywordText.tsx'
 import { Glyph, Icon } from './icons.tsx'
 export { Icon, richText }
 export { text } from './symbols.ts'
 
-export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedown'
-// A parent corporation's name identifies the faction. Its subtitle
-// distinguishes the identity. Divisions and Runners go by name.
-const parentCorporations = new Set(['Haas-Bioroid', 'Jinteki', 'NBN', 'Weyland Consortium'])
-export function identityName(printed: string) {
-  const [name, subtitle] = printed.split(': ')
-  return subtitle && parentCorporations.has(name) ? subtitle : name
-}
+export { title, identityName } from './cards/names.ts'
 export const two = (n: number) => String(n).padStart(2, '0')
 export function Mark() {
   return (
@@ -83,6 +77,7 @@ type Rulings = Record<
 let rulingData: Promise<Rulings> | undefined
 function RulingList({ id }: { id: string }) {
   const [rows, setRows] = useState<Rulings[string]>([])
+  const [open, setOpen] = useState(false)
   useEffect(() => {
     rulingData ??= fetch('/rulings.json').then((r) => r.json())
     void rulingData
@@ -92,14 +87,14 @@ function RulingList({ id }: { id: string }) {
       })
   }, [id])
   return rows.length ? (
-    <details>
+    <details onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>NetrunnerDB rulings ({rows.length})</summary>
-      {rows.map((r) => (
+      {open && rows.map((r) => (
         <div key={r.row}>
           <small>
             {r.verified ? 'NSG verified' : 'Unverified ruling'} · {r.row}
           </small>
-          <p className="rulesText">{richText(r.value)}</p>
+          <p className="rulesText">{keywordText(r.value)}</p>
           {r.tests && (
             <details>
               <summary>
@@ -122,12 +117,15 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
   const requirement = face?.advancement ?? card.advancement
   return (
     <div className="numbers">
-      {card.type !== 'identity' && card.type !== 'agenda' && <b>{costLabel} {richText((card.cost ?? 'X') + '₡')}</b>}
-      {face?.strength === undefined && card.strength != null && <b>Strength {card.strength}</b>}
-      {card.memory != null && <b>Memory {richText(card.memory + '[mu]')}</b>}
-      {requirement != null && <b>{requirement} {requirement === 1 ? 'advancement' : 'advancements'} to score</b>}
-      {card.points != null && <b>{card.points} agenda {card.points === 1 ? 'point' : 'points'}</b>}
-      {card.trash != null && <b>Trash {richText(card.trash + '₡')}</b>}
+      {card.type !== 'identity' && card.type !== 'agenda' &&
+        <b>{statText(costLabel + ' ' + (card.cost ?? 'X') + '₡', costLabel === 'Play' ? 'Play cost' : costLabel)}</b>}
+      {face?.strength === undefined && card.strength != null && <b>{statText('Strength ' + card.strength, 'Strength')}</b>}
+      {card.memory != null && <b>{statText('Memory ' + card.memory + '[mu]', 'Memory unit')}</b>}
+      {requirement != null &&
+        <b>{statText(requirement + (requirement === 1 ? ' advancement' : ' advancements') + ' to score', 'Advancement requirement')}</b>}
+      {card.points != null &&
+        <b>{statText(card.points + (card.points === 1 ? ' agenda point' : ' agenda points'), 'Agenda points')}</b>}
+      {card.trash != null && <b>{statText('Trash ' + card.trash + '₡', 'Trash cost')}</b>}
     </div>
   )
 }
@@ -138,7 +136,7 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
     <div className="details">
       {c && <img src={fullArt(c.art)} alt={c.title} />}
       <div>
-        <small>{c ? c.type + (c.subtypes.length ? ' / ' + c.subtypes.join(' • ') : '') : 'Encrypted'}</small>
+        <small>{c ? <>{keywordText(c.type)}{subtypeText(c.subtypes)}</> : 'Encrypted'}</small>
         <h2>{c?.title || 'Facedown'}</h2>
         {c && <PrintedStats card={c} face={face} />}
         {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}

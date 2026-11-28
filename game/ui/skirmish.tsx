@@ -7,6 +7,7 @@ import { filterDecks, Level, Selector, SparringSeat, type Library } from './deck
 import type { StartSolo } from './navigation.ts'
 import { Icon } from './icons.tsx'
 import { identityName } from './shared.tsx'
+import { LessonText } from './table/LessonText.tsx'
 
 const firstSparringDeck = (side: Side) => Object.keys(sparring).find((k) => sparring[k].side === side)!
 
@@ -90,13 +91,13 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
                 caption={i ? 'AI opponent' : 'Your deck'}
                 showIdentity={false}
               />
-              {d.plan && <p>{d.plan}</p>}
+              {d.plan && <p><LessonText>{d.plan}</LessonText></p>}
             </article>
           ))}
         </div>
       )}
       {spar && (
-        <p>Play to 7 agenda points. These Core Sets decks are legal in Startup and Standard. Customize a copy in the Deck workshop.</p>
+        <p>Play to 7 <LessonText>agenda points</LessonText>. These Core Sets decks are legal in Startup and Standard. Customize a copy in the Deck workshop.</p>
       )}
       {fixedList(deck.format) && (
         <p>Teaching decks come in pairs. Try Faction sparring to learn each faction in a full match.</p>

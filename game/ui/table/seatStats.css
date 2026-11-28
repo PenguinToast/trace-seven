@@ -81,6 +81,13 @@
   box-shadow: 0 6px 24px #02071199;
   color: #e4f0fa;
   font: 15px/1.3 bar;
+  /* The top layer still inherits styles from card headings and ice lines. */
+  white-space: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
+  text-indent: 0;
+  text-shadow: none;
 }
 .statTip strong {
   display: flex;

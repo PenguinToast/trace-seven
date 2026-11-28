@@ -39,6 +39,7 @@ dialog.wide[open]:has(> div > .cardReading) {
   pointer-events: none;
   box-shadow: 0 5px 16px #02091488;
 }
+.readingExcerpt :is(.lessonTerm, .statTip) { pointer-events: auto; }
 .readingArt svg.readingExcerpt { width: min(78%, 165px); padding: 0; }
 .readingArt[data-type=ice] .readingExcerpt { top: 66%; }
 .readingArt[data-type=agenda] .readingExcerpt { top: 25%; }
