@@ -7,7 +7,7 @@ import { parseStop } from '../engine/timing.ts'
 import { newEvents } from '../logEvents.ts'
 import { maxReplayBytes, sides, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
-import { scopedPoint, seatView, sharedReplay, type Match } from './model.ts'
+import { matchBacks, scopedPoint, seatView, sharedReplay, type Match } from './model.ts'
 import { decode, moveFrom, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
 
@@ -173,7 +173,7 @@ export function matchHistory(db: Client) {
     const path = await timeline(m)
     const views: View[] = []
     const decisions: string[] = []
-    const result = { version: m.version, perspective, branch: m.branch, views, decisions }
+    const result: Tape = { version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m), views, decisions }
     function describe({ side, key, label }: Decision) {
       const previous = views.at(-1)
       if (!previous) return 'Opening deal'

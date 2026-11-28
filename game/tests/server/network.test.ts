@@ -217,7 +217,7 @@ test(
     const { peer, restart, db } = await localServer(t)
     let a = await peer('a')
     const flags = { contact: 'beto', route: 'conduit', custody: 'decoy', body: 'clinic', tape: 'commission' }
-    const match = await a.send('solo', { side: 'corp', chapter: 10, runId: 'campaign', flags, level: 1 })
+    const match = await a.send('solo', { side: 'corp', chapter: 10, runId: 'campaign', flags, level: 1, cardBack: 'Koi' })
     await session(match).move(a, 'concede')
     await restart()
     a = await peer('a')
@@ -226,8 +226,9 @@ test(
     assert.deepEqual(archived.storyFlags, flags)
     assert.equal(archived.mission, 'seal')
     assert.equal(getChapter(archived.chapter!, archived.storyFlags).side, 'corp')
-    const replay = await a.send('rematch', { match })
-    const practice = (await session(replay).watch(a)).brief
+    const replay = await a.send('rematch', { match, cardBack: 'Orbit' })
+    const { brief: practice, cardBacks } = await session(replay).watch(a)
+    assert.deepEqual(cardBacks, { corp: 'Orbit', runner: 'Classic' })
     assert.deepEqual(practice.storyFlags, flags)
     assert.equal(practice.campaign, campaignId)
     assert.equal(practice.chapter, 10)
@@ -235,6 +236,7 @@ test(
     assert.equal(practice.mission, 'seal')
     const tape = await a.send('replay', { match, perspective: 'omni' })
     assert.equal(tape.views[0].mission.id, 'seal')
+    assert.deepEqual(tape.cardBacks, { corp: 'Koi', runner: 'Classic' })
     const early = await a.send('solo', { side: 'corp', chapter: 4, runId: 'practice', flags, level: 0 })
     assert.deepEqual((await session(early).watch(a)).brief.storyFlags, { contact: 'beto', route: 'conduit' })
 
@@ -242,8 +244,11 @@ test(
     const stored = JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data)
     delete stored.campaign
     delete stored.storyFlags
+    delete stored.seats.corp.cardBack
     await db.query('UPDATE matches SET data=$2 WHERE id=$1', [match, JSON.stringify(stored)])
-    const legacy = (await session(match).watch(a)).brief
+    const { brief: legacy, cardBacks: legacyBacks } = await session(match).watch(a)
+    assert.deepEqual(legacyBacks, { corp: 'Classic', runner: 'Classic' })
+    assert.deepEqual((await a.send('replay', { match, perspective: 'corp' })).cardBacks, legacyBacks)
     assert.ok(retiredChapter(legacy))
     assert.deepEqual(legacy.storyFlags, { address: 'seal', route: 'conduit', custody: 'decoy' })
   },

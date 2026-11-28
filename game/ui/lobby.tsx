@@ -5,6 +5,7 @@ import type { Side } from '../types.ts'
 import { rpc, type Connection } from './client.ts'
 import type { Navigation } from './navigation.ts'
 import type { Library } from './deckPicker.tsx'
+import type { BackChoice } from './cards/CardBackSettings.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { playerName, sideName } from './playerName.ts'
 import { parseInvite, validRoom, watchLink } from './lobby/invite.ts'
@@ -12,7 +13,7 @@ import { CreateRoom } from './lobby/setup.tsx'
 import { WaitingRoom } from './lobby/room.tsx'
 import './lobby/style.css'
 
-type Props = { conn: Connection; all: Library; nav: Navigation; target?: string }
+type Props = { conn: Connection; all: Library; nav: Navigation; backs: BackChoice; target?: string }
 
 function RoomRow({ title, side, detail, action, open }: {
   title: string; side: Side | 'watch'; detail: string; action: string; open: () => void

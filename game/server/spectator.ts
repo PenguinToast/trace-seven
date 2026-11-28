@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto'
 import { playerName, type Perspective, type Snapshot } from '../protocol.ts'
-import { seatView, type Head, type Match } from './model.ts'
+import { matchBacks, seatView, type Head, type Match } from './model.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
 export type Subscription = { match: string; revision: number; perspective: Perspective; fullKey?: string }
@@ -32,6 +32,7 @@ export function spectatorSnapshot(m: Match, head: Head): Snapshot {
     !view.corp.deckOrder && !view.runner.deckOrder, 'Spectating unavailable')
   return {
     spectator: { corp: playerName(m.seats.corp), runner: playerName(m.seats.runner) },
+    cardBacks: matchBacks(m),
     step: head.rev,
     view,
     undo: false,

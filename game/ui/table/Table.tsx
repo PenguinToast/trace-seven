@@ -1,4 +1,6 @@
 import { useLayoutEffect } from 'react'
+import { sides } from '../../protocol.ts'
+import { Sleeve } from '../cards/Sleeve.tsx'
 import { VictoryPulse } from './effects.tsx'
 import { reframeBoard } from './focus.ts'
 import { Arena } from './Arena.tsx'
@@ -47,6 +49,9 @@ export function Table(match: TableProps) {
         if (!(e.target as Element).closest('button,aside,dialog,.overlay,input,select')) cancel()
       }}
     >
+      <span hidden data-motion-backs>
+        {sides.map(side => <Sleeve key={side} side={side} back={board.cardBacks?.[side]} />)}
+      </span>
       <VictoryPulse view={v} timeline={motion.timeline} />
       {!covered && <DamageFeedback impact={impact} />}
       <Players changes={changes} controls={board} match={match} hitRevision={impact?.revision} covered={covered} />

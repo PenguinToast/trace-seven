@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Glyph } from '../icons.tsx'
-import { Icon, Mark, text } from '../shared.tsx'
+import { Icon, text } from '../shared.tsx'
 import { capitalize, centrals, drawOrder, serverOrder, here, priceLabel } from './presentation.ts'
 import { keywordText } from './keywordText.tsx'
 import { BoardCard } from './BoardCard.tsx'
@@ -30,7 +30,6 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
-      <span hidden data-corp-back><Mark /></span>
       <div
         className="sites"
         style={layout}
@@ -217,7 +216,7 @@ export function Arena({ controls, covered, stage }: Props) {
       }}
     >
       {v.rig.length ? (
-        <div>{v.rig.map((f) => <BoardCard key={f.uid} face={f} controls={controls} />)}</div>
+        <div>{v.rig.map((f) => <BoardCard key={f.uid} face={f} controls={controls} owner="runner" />)}</div>
       ) : (
         <small>—　Runner rig　—</small>
       )}
@@ -237,7 +236,7 @@ export function Arena({ controls, covered, stage }: Props) {
       </div>
       {side === 'runner' ? rig : corp}
       {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand">
-        <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} />)}</div>
+        <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} owner={side} />)}</div>
       </div>}
     </main>
   )

@@ -3,6 +3,23 @@
 .inventorySummary { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.2rem; }
 .inventorySummary > button { font-size:.92rem; color:var(--c); }
 .inventorySummary p { color:var(--dim); font-size:.9rem; margin:0; }
+.privateDeck {
+  display: flex;
+  align-items: center;
+  gap: clamp(16px, 3vw, 36px);
+}
+.privateDeck .cardback {
+  width: min(154px, 40dvh);
+  height: auto;
+  flex: none;
+  aspect-ratio: 5/7;
+  border-radius: 6%;
+  animation: none;
+  box-shadow: 0 7px 16px #0008;
+}
+@media (max-width: 480px) {
+  .privateDeck { flex-direction: column-reverse; }
+}
 .inventoryGroups { columns: 2 260px; column-gap: 1.5rem; margin-top:1rem; }
 .inventoryGroups section { break-inside: avoid; padding-bottom: .95rem; }
 .inventoryGroups h3 { color: var(--dim); font:1rem cond; text-transform: uppercase; letter-spacing: .055em; padding:.2rem .5rem .4rem; border-bottom: 1px solid var(--line); }

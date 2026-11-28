@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cardStats } from '../cards/cardStats.ts'
-import { Mark } from '../shared.tsx'
+import { Sleeve } from '../cards/Sleeve.tsx'
 import './iceExample.css'
 
 // A fixed public example, independent of the cards in the live game.
@@ -22,7 +22,7 @@ export function IceExample({ rezzed }: { rezzed: boolean }) {
                 {seat === 'Corp' || rezzed ? <>
                   <img className="cardart" src={card.art} alt={card.title} data-facedown={!rezzed || undefined} />
                   <CardTokens stats={stats} />
-                </> : <div className="cardback" role="img" aria-label="Card back"><Mark /></div>}
+                </> : <><Sleeve /><span className="srOnly">Card back</span></>}
               </div>
             </div>
           </div>

@@ -55,7 +55,8 @@ test(
     const before = await guest.send('watch', { match })
 
     const closed = once(guest.ws, 'close')
-    const account = await call('register', { username: 'Medic', password, token, data })
+    const claimed = { ...data, cardBack: 'Koi' }
+    const account = await call('register', { username: 'Medic', password, token, data: claimed })
     assert.equal(account.status, 200)
     assert.equal((await closed)[0], 4001)
     const returning = await peer('a')
@@ -68,7 +69,7 @@ test(
     assert.deepEqual((await call('account', undefined, account.cookie)).value, {
       user: username,
       version: 1,
-      data,
+      data: claimed,
     })
 
     const other = await call('register', { username: 'other', password, token: 'b'.repeat(64), data: {} })
@@ -101,7 +102,7 @@ test(
     })
     const ready = () => Promise.all(devices.map((d) => d.send('inspect', { room })))
     await ready()
-    const updates = [2, 3].map((line) => ({ ...data, campaign: { ...data.campaign, line } }))
+    const updates = ['Koi', 'Orbit'].map((cardBack, i) => ({ ...data, cardBack, campaign: { ...data.campaign, line: 2 + i } }))
     const save = (cookie: string, version: number, data: object) =>
       call('profile', { user: username, version, data }, cookie)
     const results = await Promise.all([save(one.cookie, 1, updates[0]), save(two.cookie, 1, updates[1])])
@@ -111,6 +112,9 @@ test(
     assert.deepEqual(conflict.data, accepted)
     assert.equal(conflict.version, 2)
     assert.equal((await save(one.cookie, 2, accepted)).value.version, 2)
+    // A tab without a card back picker cannot erase the other device's choice.
+    assert.equal((await save(one.cookie, 2, { ...accepted, cardBack: undefined })).value.version, 2)
+    assert.equal((await save(one.cookie, 2, { ...accepted, cardBack: '/custom.webp' })).status, 400)
     assert.equal((await save(one.cookie, 2, { campaign: { ...data.campaign, number: 0 } })).status, 400)
     const custom = { ['d'.repeat(64)]: { ...decks['starter-runner'], identity: 'cleaver' } }
     assert.equal((await save(one.cookie, 2, { custom })).status, 400)

@@ -100,10 +100,32 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.mpSeat span, .mpFootnote { font-size: .9rem; color: var(--dim); }
+.mpSeat > span, .mpFootnote { font-size: .9rem; color: var(--dim); }
 .mpSeat[data-ready] { box-shadow: inset 0 0 0 1px var(--c); }
-.mpSeat[data-ready] span { color: var(--c); }
-.mpSeat span svg { margin-right: .3em; }
+.mpSeat[data-ready] > span { color: var(--c); }
+.mpSeat > span svg { margin-right: .3em; }
+.mpSeat:has(.seatBack) { padding-right: 78px; min-height: 96px; }
+.mpSeat .seatBack {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  right: 14px;
+  width: 50px;
+  padding: 0;
+}
+.seatBack .cardback::before { border-width: 1px; outline-offset: 3px; }
+.seatBack > svg {
+  position: absolute;
+  bottom: -4px;
+  right: -6px;
+  background: var(--c);
+  color: #071520;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: 50%;
+}
+.seatBack:is(button:hover, button:focus-visible) .cardback { outline: 2px solid var(--c); }
 .mpInvite { justify-content: end; margin-top: -12px; }
 .mpRoom footer { justify-content: start; border-top: 1px solid var(--line); padding-top: 8px; }
 .mpLeave { color: var(--dim); margin-left: auto; }
@@ -131,6 +153,10 @@
   .mpRoom footer button { gap: 5px; padding-inline: 6px; }
 }
 @media (max-width: 540px), (horizontal-viewport-segments: 2) {
+  .mpSeat:has(.seatBack) { padding-right: 10px; }
+  .mpSeat .seatBack { top: auto; bottom: 9px; transform: none; width: 35px; right: 10px; }
+  .mpSeat:has(.seatBack) > span { margin-top: auto; min-height: 50px; padding-right: 39px; align-content: center; }
+  .seatBack > svg { width: 20px; height: 20px; }
   .mpViewers button { font-family: cond; }
   .mpReady button, .mpHead .primary, .mpChoose, .mpEnter button { width: 100%; }
   .mpReady { flex-direction: column; font-size: .9rem; text-align: center; }

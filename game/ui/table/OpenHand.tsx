@@ -22,7 +22,7 @@ export function OpenHand({ controls, compact }: { controls: BoardControls; compa
     ? agendas + (agendas === 1 ? ' agenda' : ' agendas')
     : faces.length + (faces.length === 1 ? ' card' : ' cards')
   const heading = name + ' · ' + summary
-  const peek = (detail?: Face) => inspect({ title: heading, faces, detail })
+  const peek = (detail?: Face) => inspect({ title: heading, faces, detail, side: opponent })
   const button = (
     <button className={compact ? 'peekHand bare' : 'bare'} aria-haspopup="dialog" onClick={() => peek()}
       aria-label={'View ' + heading}>

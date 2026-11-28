@@ -1,5 +1,6 @@
 import { DatabaseError } from 'pg'
 import { cards, formats, validate, type Deck } from '../catalog.ts'
+import { isCardBack } from '../protocol.ts'
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
 import { publicOrigin } from './network.ts'
@@ -23,6 +24,11 @@ export function isRecord(value: unknown): value is Fields {
 export function selectSide(s: unknown): Side {
   check(s === 'corp' || s === 'runner')
   return s
+}
+
+export function selectCardBack(value: unknown) {
+  check(value === undefined || isCardBack(value), 'Unknown card back')
+  return value
 }
 
 // Values persisted in JSON must survive PostgreSQL field extraction. Public

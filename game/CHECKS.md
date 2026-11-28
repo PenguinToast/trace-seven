@@ -1,6 +1,12 @@
 # Trace Seven · Beta test results
 
-## Branding and card backs
+## Account card backs
+
+Played a multiplayer match in separate Chromium sessions with a signed-in Corp using Orbit and a guest Runner using Koi. Verified the original N default, room previews, hidden hands, deck popups and animation templates from both seats. Signed in to the same account in a fresh browser context and changed the preference. The first session picked it up, and the active match retained its original designs. Reviewed the room and picker from 320 × 568 to 1440 × 900, including landscape and tablet sizes.
+
+The build, type and voice checks and all 1,178 tests passed. The [account](tests/server/auth.test.ts) and [profile](tests/ui/profile.test.ts) checks cover claiming guest data, synchronization and older saves. The [network](tests/server/network.test.ts) and [spectator](tests/server/spectating.test.ts) checks cover validation, seat ownership, recovery, swaps, rewinds and replays. No database migration or rules change was needed.
+
+## Initial branding and browser-only card backs
 
 Checked the home screen and Settings in Chromium at 320 × 568, 390 × 844, 568 × 320, 844 × 390, 768 × 1024 and 1440 × 900. Used emulated taps, keyboard selection and reload. In the first full Runner lesson, switched from Orbit to Koi while both a facedown root card and sideways ice were on the table. An unrecognized preference from another tab restored Trace. A separate fixture checked both orientations at small card sizes.
 

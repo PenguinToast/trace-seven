@@ -66,7 +66,7 @@ function reveal(table: Element, play: Play, from: DOMRect | undefined, compact: 
   ], duration(830))
   moves.push(hold)
   if (hidden && !tile.hasAttribute('data-compact')) {
-    const back = previousFace()
+    const back = previousFace(play.side)
     card.prepend(back)
     moves.push(
       back.animate([{ opacity: 1 }, { transform: 'perspective(620px) rotateY(-90deg)', opacity: 1 }],

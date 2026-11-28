@@ -9,7 +9,7 @@ import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
 import { matchChoices, priorChoices, type Match, type Seat } from './model.ts'
-import { check, cleanDeck, identifier, isRecord, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, identifier, isRecord, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 function seatsFor(side: Side, player: Seat, bot: Seat) {
   return side === 'corp' ? { corp: player, runner: bot } : { corp: bot, runner: player }
@@ -33,6 +33,7 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: u
 }
 
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
+  player.cardBack = selectCardBack(p.cardBack)
   if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle)
 
   const { level, chapter } = p
@@ -91,10 +92,11 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   return { match, value: match.id }
 }
 
-export async function soloRematch(store: MatchStore, quota: Limits, owner: string, m: Match) {
+export async function soloRematch(store: MatchStore, quota: Limits, m: Match, side: Side, cardBack: unknown) {
   // Replays keep the original lists. A retry of an old six-point chapter
   // needs the current lists to match its opening position and win condition.
   const seats = { ...m.seats }
+  if (cardBack !== undefined) seats[side] = { ...seats[side], cardBack: selectCardBack(cardBack) }
   const storyFlags = matchChoices(m)
   const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined
   if (c && seats.corp.deck?.format === 'starter') {
@@ -102,7 +104,7 @@ export async function soloRematch(store: MatchStore, quota: Limits, owner: strin
       seats[side] = { ...seats[side], deck: library[side === c.side ? c.deck : c.enemyDeck] }
   }
   for (const side of sides) cleanDeck(seats[side].deck, side)
-  await quota.start(owner)
+  await quota.start(seats[side].owner)
   const match = await store.create(seats, m.title, {
     level: m.level,
     chapter: m.chapter,

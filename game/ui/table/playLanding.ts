@@ -9,13 +9,13 @@ type End = ReturnType<typeof pileDestination>
 
 function fly(
   layer: HTMLElement, svg: SVGSVGElement, moves: Animation[],
-  box: DOMRect, face: Face, end: End, removed: boolean,
+  box: DOMRect, face: Face, side: Side, end: End, removed: boolean,
 ) {
   const piece = document.createElement('div')
   piece.className = 'landingCard'
   Object.assign(piece.style, { left: box.x + 'px', top: box.y + 'px', width: box.width + 'px', height: box.height + 'px' })
   const sheet = document.createElement('div')
-  const art = previousFace(face)
+  const art = previousFace(side, face)
   if (box.width > box.height) {
     art.classList.add('sideways')
     Object.assign(art.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })
@@ -73,7 +73,7 @@ export function landCards(table: Element, side: Side, zone: 'discard' | 'removed
     const slot = box.x + ',' + box.y
     if (shown.has(slot)) continue
     shown.add(slot)
-    fly(layer, svg, moves, box, face, end, removed)
+    fly(layer, svg, moves, box, face, side, end, removed)
   }
   const arrival = shown.size ? (removed ? 325 : 282) : 0
   if (end.el) {

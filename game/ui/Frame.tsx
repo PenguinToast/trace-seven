@@ -12,7 +12,7 @@ import { BoardJumps } from './table/BoardJumps.tsx'
 import { Guide } from './table/Guide.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { Mark, Wordmark } from './Brand.tsx'
-import { useCardBack } from './cards/CardBackSettings.tsx'
+import type { BackChoice } from './cards/CardBackSettings.tsx'
 import { Modal, Settings } from './shared.tsx'
 
 export type SessionFrame = {
@@ -21,6 +21,7 @@ export type SessionFrame = {
   profile: ReturnType<typeof useProfile>
   nav: Navigation
   audio: ReturnType<typeof useAudioSettings>
+  backs: BackChoice
 }
 
 export function connectionWarning(online: boolean, opponentOffline?: boolean) {
@@ -31,7 +32,7 @@ function Signal({ warning }: { warning?: string }) {
   return <small className={'signal' + (warning ? ' off' : '')}>{warning || 'Connected'}</small>
 }
 
-function AppTools({ account, profile, conn, audio, nav, close }: SessionFrame & { close?: () => void }) {
+function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFrame, 'backs'> & { close?: () => void }) {
   const { muted, mute } = audio
   const sound = muted ? 'Unmute' : 'Mute'
   function open(popup: 'help' | 'settings') {
@@ -80,7 +81,7 @@ export function PlayNavigation({ frame, title, side, back, destination, warning,
 }
 
 export function Frame({
-  account, conn, profile, nav, audio, title, children, shown, guideChapter, opponentOffline,
+  account, conn, profile, nav, audio, backs, title, children, shown, guideChapter, opponentOffline,
   back = () => nav.go('home'),
 }: SessionFrame & {
   title: string
@@ -92,7 +93,6 @@ export function Frame({
 }) {
   const { route, popup, open, go, games, startLesson } = nav
   const { page } = route
-  const backs = useCardBack()
   return (
     <div className={'screen ' + page + 'Page'}>
       <div className="rain" />

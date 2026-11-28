@@ -1,5 +1,5 @@
 import { duration } from '../animationSpeed.ts'
-import type { Face } from '../../types.ts'
+import type { Face, Side } from '../../types.ts'
 import { boardPanning } from './focus.ts'
 import { faceArt } from './presentation.ts'
 
@@ -76,9 +76,9 @@ export function trace(svg: SVGSVGElement, moves: Animation[], d: string, delay: 
   }
 }
 
-// Recreate only what this seat saw before the reveal: usually striped art
-// for the Corp, and the plain Corp back for the Runner.
-export function previousFace(old?: Face) {
+// Recreate only what this seat saw before the reveal. The back belongs
+// to the source deck, even when an agenda flies to the Runner's score area.
+export function previousFace(owner: Side, old?: Face) {
   const art = old && faceArt(old)
   if (art) {
     const back = document.createElement('img')
@@ -87,11 +87,8 @@ export function previousFace(old?: Face) {
     if (old.facedown) back.dataset.facedown = 'true'
     return back
   }
-  const back = document.createElement('span')
-  back.className = 'cardback'
-  const mark = document.querySelector('[data-corp-back] svg')
-  if (mark) back.append(mark.cloneNode(true))
-  return back
+  const sleeve = document.querySelector(`[data-motion-backs] [data-side="${owner}"]`)!
+  return sleeve.cloneNode(true) as HTMLElement
 }
 
 // Screen coordinates expire as soon as the layout or decision changes.

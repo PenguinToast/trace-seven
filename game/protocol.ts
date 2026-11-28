@@ -18,9 +18,22 @@ export type ReleaseNotes = { title: string; changes: string[] }
 export type Release = { number: number; commit: string; notes: ReleaseNotes; firstLive?: number }
 export type ReleaseInfo = { live: Release; earlier: Release[]; started: number; browser?: string }
 export const maxReplayBytes = 32 * 1024 * 1024
-export type Tape = { decisions: string[]; version: string; views: View[]; perspective: Side | 'omni'; branch: number }
+// Public cosmetics are chosen once per seat, never per hidden card.
+export const cardBacks = ['Classic', 'Trace', 'Orbit', 'Koi'] as const
+export type CardBack = typeof cardBacks[number]
+export const defaultCardBack = cardBacks[0]
+export const isCardBack = (value: unknown): value is CardBack => cardBacks.some(back => back === value)
+export type TableBacks = Record<Side, CardBack>
+export type Tape = {
+  decisions: string[]
+  version: string
+  views: View[]
+  perspective: Side | 'omni'
+  branch: number
+  cardBacks?: TableBacks
+}
 export type ReplayResponse = Tape | { encoding: 'gzip'; data: string }
-export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean }
+export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack }
 export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
   if (seat.account) return '@' + seat.name
   return seat.name === 'Guest' ? 'Guest' : 'Guest · ' + seat.name
@@ -92,6 +105,7 @@ export type ChatLine = { side: Side; text: string; n: number }
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
 export type Perspective = 'public' | Side | 'omni'
 export type Snapshot = {
+  cardBacks?: TableBacks
   botTier?: number
   spectator?: Record<Side, string>
   perspective?: Perspective

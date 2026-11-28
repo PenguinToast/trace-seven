@@ -16,7 +16,7 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: BoardCont
       if (!faces.length) return null
       return <Readout key={key} className="bare" data-pile={key} icon={icon} help={help}
         label={title + ' · ' + count(faces.length, 'card')}
-        open={() => controls.inspect({ title, faces })}>
+        open={() => controls.inspect({ title, faces, side })}>
         <Icon name={icon} /><span>{short}</span>{faces.length}
       </Readout>
     })}
@@ -43,7 +43,7 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
       help={runner
         ? 'The Runner’s hand. Discard down to the limit at turn’s end. Taking more damage than cards in the grip causes a flatline.'
         : 'The Corp’s hand. Discard down to the limit at turn’s end. A breach of HQ normally gives the Runner access to one random card from this hand.'}
-      icon={handIcon} open={() => inspect({ title: hand, faces: p.hand })}>
+      icon={handIcon} open={() => inspect({ title: hand, faces: p.hand, side })}>
       <Icon name={handIcon} />{p.hand.length}/{p.handSize}
     </Readout>
   }

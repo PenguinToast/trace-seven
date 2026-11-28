@@ -18,7 +18,7 @@ function fragment(layer: Element, svg: SVGSVGElement, moves: Animation[], box: D
   const card = document.createElement('div')
   card.className = 'fragmentCard ' + side
   Object.assign(card.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' })
-  const image = previousFace(face)
+  const image = previousFace(side, face)
   if (box.width > box.height) {
     image.classList.add('sideways')
     Object.assign(image.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })

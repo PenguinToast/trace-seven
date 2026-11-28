@@ -336,7 +336,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
             res.statusCode = 409
             return { error: 'Your save changed on another device.', ...present(signed, identity) }
           }
-          const data = serializeProfile(p.data)
+          const data = serializeProfile(p.data, signed.profile)
           if (data === signed.profile) return { version: signed.version }
           if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
             throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')

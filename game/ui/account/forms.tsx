@@ -186,7 +186,7 @@ export function AccountForm({ form, options, busy, choose, submit }: FormProps &
       )}
       {creating && (
         <p>
-          {!standalone && 'Your guest matches, saved decks and story move to this account. '}
+          {!standalone && 'Your guest matches, decks, card back and story move to this account. '}
           {displayName ? 'Your display name is visible in multiplayer.' : 'Your username is visible in multiplayer.'}
         </p>
       )}

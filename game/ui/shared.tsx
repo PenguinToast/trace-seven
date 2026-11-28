@@ -9,7 +9,7 @@ import { playSpeeds } from '../playSpeed.ts'
 import { stopBoardAnimations, type useAnimationSpeed } from './animationSpeed.ts'
 import { useStored } from './storage.ts'
 import { AudioSettings } from './audio/Settings.tsx'
-import { CardBackSettings, type useCardBack } from './cards/CardBackSettings.tsx'
+import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
 import type { useAudioSettings } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
 import { richText } from './richText.tsx'
@@ -162,7 +162,7 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
 export function Settings({ audio, animation, backs }: {
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
-  backs: ReturnType<typeof useCardBack>
+  backs: BackChoice
 }) {
   const [reduce, setR] = useStored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {

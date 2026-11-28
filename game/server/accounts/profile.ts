@@ -1,4 +1,5 @@
 import { cards, formats } from '../../catalog.ts'
+import { isCardBack } from '../../protocol.ts'
 import { chapterCount } from '../../story/index.ts'
 import { isRecord, plain, type Fields } from '../validation.ts'
 import { AccountError, maxSaveBytes, saveTooLarge, tokenOK } from './input.ts'
@@ -56,9 +57,13 @@ function validCampaign(c: unknown) {
 }
 
 // Serialize only client-owned fields safe to render on a second device.
-export function serializeProfile(data: unknown) {
+export function serializeProfile(data: unknown, previous?: string) {
   if (!isRecord(data)) throw new AccountError(400, 'Missing save data.')
-  const { custom, campaign } = data
+  // A tab opened before card backs synced can omit the selection when
+  // saving a deck. Switching back to Classic is always an explicit choice.
+  const { custom, campaign, cardBack = previous && JSON.parse(previous).cardBack } = data
+  if (cardBack !== undefined && !isCardBack(cardBack))
+    throw new AccountError(400, 'Unknown card back.')
   if (custom !== undefined) {
     if (!isRecord(custom) || Object.keys(custom).length > 500)
       throw new AccountError(400, 'Invalid deck library.')
@@ -69,7 +74,7 @@ export function serializeProfile(data: unknown) {
   }
   if (campaign !== undefined && !validCampaign(campaign))
     throw new AccountError(400, 'Invalid campaign progress.')
-  const json = JSON.stringify({ custom, campaign })
+  const json = JSON.stringify({ custom, campaign, cardBack })
   if (Buffer.byteLength(json) > maxSaveBytes) throw new AccountError(413, saveTooLarge)
   return json
 }

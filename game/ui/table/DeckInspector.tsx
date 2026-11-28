@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
+import { Sleeve } from '../cards/Sleeve.tsx'
 import { Details, Modal } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { remainingCards } from './deckInventory.ts'
@@ -53,17 +54,22 @@ export function DeckInspector({ side, snap, controls }: {
   const installed = rd ? [...rd.root, ...rd.ice] : []
   const close = () => open('')
   return <Modal label={name} wide={!!counts && Object.keys(counts).length > 7} close={close}>
-    <h2 className="inventoryHeading">{name}
-      <span>{size} {size === 1 ? 'card' : 'cards'} left</span>
-    </h2>
-    <div className="inventorySummary">
-      {size > 0 && <p>{counts ? 'From the decklist · Draw order hidden'
-        : own ? 'The visible cards don’t account for the whole deck here.'
-        : 'Only the owner can see which cards remain.'}</p>}
-      {installed.length > 0 && <button className="bare" aria-haspopup="dialog" onClick={() => {
-        close()
-        inspect({ title: 'Installed at R&D', faces: installed })
-      }}>Inspect ice &amp; root · {installed.length} <Glyph name="launch" /></button>}
+    <div className={!own && size > 0 ? 'privateDeck ' + side : undefined}>
+      {!own && size > 0 && <Sleeve side={side} back={snap.cardBacks?.[side]} />}
+      <div>
+        <h2 className="inventoryHeading">{name}
+          <span>{size} {size === 1 ? 'card' : 'cards'} left</span>
+        </h2>
+        <div className="inventorySummary">
+          {size > 0 && <p>{counts ? 'From the decklist · Draw order hidden'
+            : own ? 'The visible cards don’t account for the whole deck here.'
+            : 'Only the owner can see which cards remain.'}</p>}
+          {installed.length > 0 && <button className="bare" aria-haspopup="dialog" onClick={() => {
+            close()
+            inspect({ title: 'Installed at R&D', faces: installed })
+          }}>Inspect ice &amp; root · {installed.length} <Glyph name="launch" /></button>}
+        </div>
+      </div>
     </div>
     {size > 0 && counts && <Inventory counts={counts} />}
   </Modal>
