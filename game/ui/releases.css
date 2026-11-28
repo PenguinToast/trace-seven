@@ -17,10 +17,7 @@
   .homePage .releaseLink { gap: .28em; padding: 0 .45em; }
   .releaseLink .releaseFull { display: none; }
 }
-@media (max-width: 470px) {
-  .homePage > nav .brand { font-size: 0; gap: 0; }
-}
-@media (max-width: 365px) {
+@media (max-width: 380px) {
   .homePage .releaseLink { flex-direction: column; gap: 0; line-height: 1.1; }
 }
 .homePage > nav .accountButton { flex-shrink: 1; }

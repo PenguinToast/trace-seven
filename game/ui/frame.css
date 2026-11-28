@@ -15,13 +15,12 @@
 .screen > nav .signal { flex-shrink: 0; }
 @media (max-height: 730px) and (min-width: 851px) {
   :root { --bar-height: 52px; }
+  .homePage .wordmark { gap: 2px; padding-top: 3px; }
 }
 @media (max-width: 850px) {
   :root { --bar-height: 56px; }
   nav { gap: 3px; }
   .context, .accountButton span { display: none; }
-  .brand.bare { font-size: 1.3rem; }
-  .brand svg { width: 27px; }
   .signal { font-size: 0; margin: 0; }
   .signal.off { font-size: .6rem; letter-spacing: 0; }
 }
@@ -31,22 +30,19 @@
 @media (max-height: 650px) and (orientation: landscape) {
   .screen > nav { gap: 2px; padding-inline: 8px; }
   .screen > nav .context, .screen > nav .accountButton span { display: none; }
-  .screen > nav .brand { font-size: 1.2rem; }
-  .screen > nav .brand svg { width: 25px; }
+  .screen > nav .brand { width: 125px; }
 }
 @media (max-width: 440px), (max-height: 650px) and (max-width: 740px) and (orientation: landscape) {
   .screen > nav { gap: 1px; padding-inline: 5px; }
-  .screen:not(.homePage) > nav .brand,
   .screen > nav .signal { font-size: 0; gap: 0; margin-right: 4px; }
-  .screen:not(.homePage) > nav .brand { padding: 0; }
-  .homePage > nav .brand { font-size: 1.14rem; gap: 5px; padding-inline: 4px; }
-}
-@media (max-width: 360px) {
-  .homePage > nav .brand { font-size: 0; gap: 0; }
+  .screen > nav .brand { padding: 0 3px; width: 118px; }
 }
 @media (max-width: 550px) and (orientation: landscape) {
   .screen nav .boardJumps { margin-left: 0; }
   .screen nav .boardJumps button { padding-inline: 5px; }
+}
+@media (max-width: 360px) {
+  .homePage > nav .signal:not(.off) { display: none; }
 }
 
 /* Fold navigation into the match controls only while those controls

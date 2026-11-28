@@ -15,14 +15,33 @@ nav {
   position: relative;
   z-index: 6;
 }
-.brand.bare {
-  font: 1.65rem slant;
-  letter-spacing: 0.04em;
-  padding-left: 0;
+.wordmark {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  white-space: nowrap;
 }
-.brand svg {
-  color: var(--mint);
-  width: 35px;
+.wordmark svg { width: 100%; }
+.wordmark > span {
+  color: var(--dim);
+  font: 12px/1 cond;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.brand.bare {
+  container: brand / inline-size;
+  width: 156px;
+  flex-shrink: 1;
+  padding: 0 5px;
+}
+.brand > svg { display: none; width: 29px; }
+@container brand (max-width: 139px) {
+  .wordmark > span { display: none; }
+}
+@container brand (max-width: 73px) {
+  .brand > .wordmark { display: none; }
+  .brand > svg { display: block; }
 }
 .context {
   color: var(--dim);

@@ -1,6 +1,6 @@
-# Netrunner · Second Shift
+# Trace Seven
 
-An unofficial offline implementation of Null Signal Games’ Netrunner with an original rules engine, a campaign, AI opponents and local multiplayer.
+An unofficial implementation of Null Signal Games’ Netrunner with an original rules engine, the Second Shift campaign, AI opponents and multiplayer.
 
 Run `./play` here and open [the game](http://127.0.0.1:4310). You need Bun 1.4.4, Node 22.13+, npm 10+ and PostgreSQL. On first launch, npm downloads the locked dependencies from your configured registry. Artwork and voice clips are included, and the game runs offline after setup. Local saves and generated builds are ignored by Git.
 

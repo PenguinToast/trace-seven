@@ -239,7 +239,7 @@
   .tablePage:has(.arena:not([inert])) .boardJumps { display: flex; gap: 3px; margin-left: 8px; }
   .boardJumps button { font: 16px cond; min-height: 34px; border-radius: 5px; padding: 4px 10px; }
   @media (max-width: 660px) {
-    .tablePage nav .brand.bare { font-size: 0; gap: 0; }
+    .tablePage nav .brand { width: 42px; }
   }
 }
 /* A reported physical hinge separates the board and controls. */

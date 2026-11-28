@@ -1,0 +1,57 @@
+.backSettings {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #06132066;
+}
+.backSettings summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 14px;
+  color: inherit;
+}
+.backSettings summary::-webkit-details-marker { display: none; }
+.backSettings .cardback {
+  height: auto;
+  aspect-ratio: 5/7;
+  border-radius: 6%;
+  animation: none;
+}
+.backSettings summary .cardback { width: 30px; transform: rotate(-6deg); }
+.backSettings summary .cardback::before { border-width: 1px; outline: none; }
+.backSettings summary .cardback::after { box-shadow: inset 0 0 0 1px var(--ember); }
+.backName { margin-left: auto; color: var(--c); }
+.backSettings summary > svg { color: var(--c); transform: rotate(90deg); }
+.backSettings[open] summary > svg { transform: rotate(-90deg); }
+.backSettings fieldset { margin: 0; padding: 0 12px 12px; border-top: 1px solid var(--line); }
+.backSettings p { margin: 10px 0 14px; font-size: .9rem; color: var(--dim); }
+.backGallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, min(30%, 25dvh)));
+  justify-content: space-evenly;
+  gap: 12px;
+}
+.backGallery label {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  text-align: center;
+  cursor: pointer;
+}
+.backGallery input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.backGallery input:checked ~ span:last-child { color: var(--c); }
+.backGallery input:checked + .cardback { outline: 2px solid var(--c); outline-offset: 2px; }
+.backGallery input:focus-visible + .cardback { outline: 3px solid #ffdf84; outline-offset: 2px; }
+.backGallery label > span:last-child { display: flex; align-items: center; justify-content: center; gap: 3px; }
+@media (max-height: 400px) {
+  .backSettings { margin-top: 6px; }
+  .backSettings summary { padding-block: 5px; }
+  .backSettings p { margin-block: 5px 10px; }
+}
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  :root:not(.still) .backGallery .cardback { transition: transform 160ms ease-out; }
+  :root:not(.still) .backGallery label:hover .cardback { transform: translateY(-3px); }
+}

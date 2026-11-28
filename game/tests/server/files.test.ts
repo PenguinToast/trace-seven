@@ -51,14 +51,14 @@ test('Only game assets are exposed, and only the game page can run scripts', asy
 test('Mutable files revalidate, while catalog image hashes cache across games', async t => {
   const get = await host(t)
   const f = Object.values(cards)[0]
-  for (const path of ['/', f.art, fullArt(f.art)]) {
+  for (const path of ['/', '/back-orbit.webp', '/back-koi.webp', f.art, fullArt(f.art)]) {
     const first = await get(path)
-    assert.equal(first.status, 200)
+    assert.equal(first.status, 200, path)
     const hash = createHash('sha256').update(Buffer.from(await first.arrayBuffer())).digest('hex')
     assert.equal(first.headers.get('etag'), `W/"${hash}"`)
     const cached = await get(path, { headers: { 'If-None-Match': first.headers.get('etag')! } })
     assert.equal(cached.status, 304)
-    assert.match(cached.headers.get('cache-control')!, path === '/' ? /no-cache/ : /immutable/)
+    assert.match(cached.headers.get('cache-control')!, path.startsWith('/art/') ? /immutable/ : /no-cache/)
     assert.equal(cached.headers.get('content-security-policy'), first.headers.get('content-security-policy'))
   }
 })

@@ -17,6 +17,7 @@ function fly(
   const sheet = document.createElement('div')
   const art = previousFace(face)
   if (box.width > box.height) {
+    art.classList.add('sideways')
     Object.assign(art.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })
   }
   sheet.append(art)

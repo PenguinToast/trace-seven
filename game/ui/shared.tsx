@@ -9,6 +9,7 @@ import { playSpeeds } from '../playSpeed.ts'
 import { stopBoardAnimations, type useAnimationSpeed } from './animationSpeed.ts'
 import { useStored } from './storage.ts'
 import { AudioSettings } from './audio/Settings.tsx'
+import { CardBackSettings, type useCardBack } from './cards/CardBackSettings.tsx'
 import type { useAudioSettings } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
 import { richText } from './richText.tsx'
@@ -19,14 +20,7 @@ export { text } from './symbols.ts'
 
 export { title, identityName } from './cards/names.ts'
 export const two = (n: number) => String(n).padStart(2, '0')
-export function Mark() {
-  return (
-    <svg viewBox="0 0 48 44" width="43" aria-hidden="true">
-      <path fill="currentColor" d="M2 39 13 5h7l12 21 6-21h8L35 39h-7L16 18l-6 21z" />
-      <path fill="#ff9d66" d="M23 5h10l-3 11z" />
-    </svg>
-  )
-}
+export { Mark } from './Brand.tsx'
 export function Modal({
   close,
   children,
@@ -165,9 +159,10 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
     </div>
   )
 }
-export function Settings({ audio, animation }: {
+export function Settings({ audio, animation, backs }: {
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
+  backs: ReturnType<typeof useCardBack>
 }) {
   const [reduce, setR] = useStored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
@@ -177,6 +172,7 @@ export function Settings({ audio, animation }: {
   return (
     <>
       <h2>Settings</h2>
+      <CardBackSettings {...backs} />
       <fieldset className="playSpeed" aria-describedby="speed-note">
         <legend>Animation speed</legend>
         <p id="speed-note">Also sets the pace of your solo opponent.</p>
@@ -195,7 +191,7 @@ export function Settings({ audio, animation }: {
       </label>
       <AudioSettings audio={audio} />
       <p>
-        Unofficial local game. Card design and illustrations belong to their respective creators. Rules and
+        Trace Seven is an unofficial Netrunner game. Card design and illustrations belong to their respective creators. Rules and
         card data from Null Signal Games and NetrunnerDB.
       </p>
       <a href="/rules" target="_blank">

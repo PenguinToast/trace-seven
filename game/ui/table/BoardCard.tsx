@@ -118,7 +118,9 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         {art ? (
           <img className="cardart" data-facedown={f.facedown || undefined} key={art} draggable={false} src={art} decoding="async" alt="" />
         ) : (
-          <div className="cardback">
+          <div className="cardback" data-side={
+            v.runner.hand.includes(f) || v.runner.other.includes(f) || v.rig.includes(f) ? 'runner' : 'corp'
+          }>
             <Mark />
           </div>
         )}

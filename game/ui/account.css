@@ -21,11 +21,12 @@
   background: linear-gradient(145deg, #122636, #0a1521);
   box-shadow: 0 16px 45px #0006;
 }
-.signInBrand {
-  display: flex;
-  align-items: center;
-  gap: 0.75em;
-  color: var(--mint);
+.signInPage .wordmark {
+  width: min(100%, 182px);
+  gap: 7px;
+}
+.signInPage .wordmark > span {
+  font-size: 15px;
 }
 nav .accountButton {
   border-left: 1px solid var(--line);

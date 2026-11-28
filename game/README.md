@@ -1,6 +1,8 @@
-# Netrunner · Second Shift
+# Trace Seven
 
-An unofficial, local-first two-player and single-player game. Choose **Learn to play** for guided practice or **Begin campaign** to play Second Shift. A solid badge tells you what clicking the card will do. An outlined badge with ↗ opens a choice. Use ⓘ to read the card and see its other plays first.
+Trace Seven is an unofficial, local-first Netrunner game for one or two players. The name refers to the strength-seven trace on Scapenet and the seven agenda points needed to win a standard game. Choose **Learn to play** for guided practice or **Begin campaign** to play Second Shift. A solid badge tells you what clicking the card will do. An outlined badge with ↗ opens a choice. Use ⓘ to read the card and see its other plays first.
+
+**Settings → Card back** lets you keep the patterned **Trace** design or choose one of two AI-generated illustrations, **Orbit** and **Koi**. Tap an image to switch instantly, even during a match. The preference is saved in this browser and applies to hidden cards on both sides, including in lessons, spectator views and replays. Other players see their own choice. When you play Corp, your unrezzed cards still show their faces with a striped border.
 
 New to Netrunner? Choose **Learn to play → Your first run**. Find a project in the Corp’s hand and steal it for points. Earn money, install a tool and use it to reach a second project. Switch sides in **Protect an agenda** and defend Offworld Office yourself. Both hands are visible during these two guided lessons. Hands become private in lesson 3 or as soon as you switch to **Free play**. The optional **What do facedown and rez mean?** example in the field guide shows how the same defense looks to each player.
 

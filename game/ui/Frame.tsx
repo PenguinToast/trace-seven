@@ -11,7 +11,9 @@ import { Learn } from './campaign/learning.tsx'
 import { BoardJumps } from './table/BoardJumps.tsx'
 import { Guide } from './table/Guide.tsx'
 import { Glyph, Icon } from './icons.tsx'
-import { Modal, Mark, Settings } from './shared.tsx'
+import { Mark, Wordmark } from './Brand.tsx'
+import { useCardBack } from './cards/CardBackSettings.tsx'
+import { Modal, Settings } from './shared.tsx'
 
 export type SessionFrame = {
   account: SessionControl
@@ -90,6 +92,7 @@ export function Frame({
 }) {
   const { route, popup, open, go, games, startLesson } = nav
   const { page } = route
+  const backs = useCardBack()
   return (
     <div className={'screen ' + page + 'Page'}>
       <div className="rain" />
@@ -99,9 +102,9 @@ export function Frame({
             <Icon name="back" />
           </button>
         )}
-        <button className="brand bare" onClick={() => go('home')}>
+        <button className="brand bare" aria-label="Trace Seven home" onClick={() => go('home')}>
+          <Wordmark caption={page === 'home'} />
           <Mark />
-          NETRUNNER
         </button>
         {page === 'home' && conn.release
           ? <BuildBadge info={conn.release} online={conn.online} />
@@ -118,7 +121,7 @@ export function Frame({
           {popup === 'help' ? (
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} />
           ) : (
-            <Settings animation={conn.animation} audio={audio} />
+            <Settings animation={conn.animation} audio={audio} backs={backs} />
           )}
         </Modal>
       )}
