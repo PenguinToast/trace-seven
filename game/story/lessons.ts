@@ -2,6 +2,7 @@ import type { Action, View } from '../types.ts'
 import type { Deck } from '../catalog.ts'
 import type { Reading } from './cardReadings.ts'
 import { runnerIntro, runnerTerms } from './lessonRunner.ts'
+import { runnerBreakers } from './lessonBreakers.ts'
 import { runnerTrace } from './lessonTrace.ts'
 import { runnerGame } from './lessonRemote.ts'
 import { corpFlatline } from './lessonFlatline.ts'
@@ -12,10 +13,10 @@ export type Lesson = {
   seed: string
   decksOnly?: boolean
   opponent?: (base: Deck) => Deck
-  steps: { pick: (v: View) => Action | undefined; title?: string; text?: string; topic?: LessonTopic; reading?: Reading }[]
+  steps: { pick: (v: View) => Action | undefined; title?: string; text?: string; topic?: LessonTopic; reading?: Reading; keep?: string[] }[]
 }
 
 // Match decisions from both seats share one position. Only instructions for
 // the human seat are sent to the client. All inputs use the ordinary engine.
-export const lessons = { runnerIntro, runnerTerms, runnerTrace, runnerGame, corpIntro, corpFlatline, corpGame }
+export const lessons = { runnerIntro, runnerTerms, runnerBreakers, runnerTrace, runnerGame, corpIntro, corpFlatline, corpGame }
 export type LessonKey = keyof typeof lessons

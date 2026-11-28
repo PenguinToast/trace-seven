@@ -43,6 +43,19 @@
   color: #c3d4e5;
   opacity: 1;
 }
+.discardHand:has(.discardAdvice) {
+  /* Scroll the cards below the advice and confirm button on a short mat. */
+  max-height: max(154px, 100%);
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.discardAdvice {
+  padding: 0 6px 6px;
+  text-align: center;
+  color: #b7cadd;
+  font: 15px/1.25 cond;
+}
+.discardAdvice[data-warning] { color: var(--discard); }
+.guided :is(.discardHand, .commitDiscards)[data-guide] { position: relative; }
 .discardScroll {
   container-type: size;
   overflow: auto;
@@ -135,4 +148,15 @@
 @media (max-width: 380px) {
   .discardBar small { letter-spacing: 0; }
   .discardSlot { width: min(76px, 25% - 6px); }
+}
+@media (max-height: 365px) and (orientation: landscape) {
+  .discardHand:has(.discardAdvice) {
+    .discardBar { padding: 5px; }
+    .discardBar small { font: 13px cond; text-transform: none; letter-spacing: 0; }
+    .discardBar button { min-height: 34px; }
+    .discardAdvice { padding-bottom: 3px; }
+    .discardSpread { flex-wrap: nowrap; justify-content: safe center; }
+    .discardSlot { flex: none; }
+    .markDiscard { max-height: 79px; }
+  }
 }

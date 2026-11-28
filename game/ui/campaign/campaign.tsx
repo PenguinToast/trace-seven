@@ -85,8 +85,8 @@ export function Campaign({
       ) : phase === 'brief' ? (
         <Briefing {...{ chapter, save, attempt, all, solo, go, watch, update, voiceLevel }}
           lesson={offerLesson ? {
-            play: () => startLesson(side, intro.chapter),
-            resume: !!pendingLesson(games, side, intro.chapter),
+            play: () => startLesson(intro),
+            resume: !!pendingLesson(games, intro.key),
           } : undefined}
         />
       ) : phase === 'choice' && choice ? (

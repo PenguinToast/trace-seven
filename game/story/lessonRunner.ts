@@ -55,7 +55,7 @@ export const runnerIntro: Lesson = {
     corp('rez', 'palisade'),
     read({ card: 'cleaver', part: 'break' }, runner(
       'Pay to break',
-      'The Corp paid to rez Palisade. It’s a barrier. Cleaver’s first ability costs 1 credit before the colon. Use Break all to pay it and stop the “End the run” subroutine.',
+      'The Corp rezzed Palisade, a barrier. Cleaver is a fracter, the breaker for barriers. Use Break all to pay 1 credit and stop “End the run.” That instruction is a subroutine.',
       'dynamic-ability',
       'cleaver',
     )),
@@ -106,7 +106,7 @@ export const runnerTerms: Lesson = {
     corp('rez', 'whitespace'),
     read({ card: 'whitespace', part: 'lines' }, runner(
       'Break both lines',
-      'Here’s Whitespace again. This time you have a decoder. If both lines fire, you lose your last 2 credits and the run ends. Break both for 1 credit each.',
+      'Whitespace is a code gate. Cleaver couldn’t break it, but Unity can. If both lines fire, you lose your last 2 credits and the run ends. Break both for 1 credit each.',
       'dynamic-ability',
       'unity',
     )),

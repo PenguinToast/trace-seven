@@ -46,17 +46,38 @@ export const cardReadings = {
   cleaver: {
     install: {
       label: 'Install', boxes: [programCost, [8, 54, 61, 6]],
-      help: 'Program means it stays in your rig. Pay the circled 3 in credits once to install it. The chip below says it takes up 1 memory unit.',
+      help: 'Cleaver is a program. Pay 3 credits to install it in your rig. The chip below the 3 means it uses 1 memory unit. “Fracter” is your clue to look for barriers.',
     },
     strength: {
       label: 'Strength', boxes: [[0, 89, 22, 11], [8, 70.5, 33, 5]],
       excerpt: { line: 1 },
-      help: 'The bottom-left 3 is Cleaver’s strength. Against strength 4 ice, pay 2 credits for +1 this encounter. Against strength 2, skip the boost.',
+      help: 'The bottom-left 3 is Cleaver’s strength. Against a strength 4 barrier, pay 2 credits for +1 this encounter. Against a strength 2 barrier, skip the boost.',
     },
     break: {
       label: 'Break', boxes: [[8, 62, 71, 8]],
       excerpt: { line: 0 },
       help: '“Interface” requires strength at least equal to the ice. Pay the cost before the colon (1 credit) to break up to 2 subroutines on a barrier.',
+    },
+  },
+  carmen: {
+    type: {
+      label: 'Type', boxes: [[8, 54, 56, 6]],
+      help: 'Read the line under the art. “Program” tells you Carmen stays in your rig. “Icebreaker – Killer” is your clue to look for “Sentry” on the ice.',
+    },
+    install: {
+      label: 'Install', boxes: [programCost, [8, 62, 80, 8]],
+      excerpt: { line: 0 },
+      help: 'The circled 5 is the install cost in credits. Make a successful run first and pay just 3 credits to install Carmen that turn. It uses 1 memory unit either way.',
+    },
+    strength: {
+      label: 'Strength', boxes: [[0, 89, 22, 11], [8, 74.5, 33, 5]],
+      excerpt: { line: 2 },
+      help: 'Carmen starts at strength 2. Pay 2 credits to reach 5 for this encounter. That’s enough for a strength 4 sentry. You still pay to break its subroutines.',
+    },
+    break: {
+      label: 'Break', boxes: [[8, 70, 81, 4.5]],
+      excerpt: { line: 1 },
+      help: '“Interface” means Carmen must be at least as strong as the ice. If it’s a sentry, pay 1 credit per subroutine you want to break. Two cost 2 credits.',
     },
   },
   whitespace: {

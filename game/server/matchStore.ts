@@ -3,6 +3,7 @@ import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
 import type { Brief } from '../protocol.ts'
+import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
 import type { MovePlan, Side } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
@@ -285,11 +286,18 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       const game = await restore(m)
       const before = refresh ? game.project(s, false) : v
-      if (m.lesson && !m.unguided && key !== 'concede' && (m.lessonPos ?? 0) < lessons[m.lesson].steps.length) {
-        if (key !== lessonStep(m, before)?.key) m.unguided = true
-        else m.lessonPos = (m.lessonPos ?? 0) + 1
-      }
+      const pos = m.lessonPos ?? 0
+      const guided = m.lesson && !m.unguided && key !== 'concede' && pos < lessons[m.lesson].steps.length
+      const step = guided ? lessonStep(m, before) : undefined
+      if (step?.key === key && step.keep) check(
+        plan.discards && !missingKeeps(before[s].hand, plan.discards, step.keep).length,
+        'Keep at least one of each breaker named in this lesson',
+      )
       const input = game.record(s, key, plan)
+      if (guided) {
+        if (key === step?.key) m.lessonPos = pos + 1
+        else m.unguided = true
+      }
       m.revision++
       await db.query('INSERT INTO decisions VALUES ($1,$2,$3,$4,$5,$6)', [
         m.id,

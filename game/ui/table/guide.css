@@ -91,7 +91,7 @@
   .track span { display: flex; width: auto; flex: 1; }
 }
 .table[data-lesson=corpFlatline] .players:not([data-expanded]) .statBadge:has([data-stat=badPub]:not([data-warning])),
-.table[data-lesson=runnerTerms] .players:not([data-expanded]) .statBadge:has(:is([data-stat=tags],[data-stat=badPub]):not([data-warning])) {
+.table:is([data-lesson=runnerTerms], [data-lesson=runnerBreakers]) .players:not([data-expanded]) .statBadge:has(:is([data-stat=tags],[data-stat=badPub]):not([data-warning])) {
   display: none;
 }
 .guided .guideHint {

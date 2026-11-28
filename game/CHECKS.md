@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Match breakers to ice
+
+Played lesson 4 in Chromium with the game engine and simulated transport. Checked the desktop with one-click play on and off and six smaller layouts with emulated touch. Checked the printed regions on Carmen and hover and tap on the examples in the field guide. At 320 × 568 and 568 × 320 the advice and confirmation stay visible when scrolling to the second copy. In coached free play the same warning leaves confirmation enabled.
+
+Tried [all 21 discard pairs](tests/story/lessonBreakers.test.ts). The 19 pairs that keep a decoder and a killer all led to a win after breaking Tithe and Palisade. The [network test](tests/server/network.test.ts) verifies that a rejected pair leaves the lesson at the same step and a new selection can still win. [Coaching tests](tests/ui/discardAdvice.test.ts) check copies in the grip, heap, rig and stack and withhold advice for an incomplete list. [Course tests](tests/story/course.test.ts) distinguish existing progress from the new lesson. Build, type and voice checks and all 1,097 tests passed. Game rules and the replay fingerprint are unchanged.
+
 ## Corp pile icons
 
 Compared the board, pile controls and tooltips in Chromium from both seats. Checked compact and expanded panels, including a playable card in Archives and two-digit counts. At 568 × 320 the full row is readable, and at 320 × 568 all six pile names fit beside their icons in the field guide. Opening Archives as the Runner still conceals facedown cards. Touch was emulated. Build, type and voice checks and all 1,092 tests passed.

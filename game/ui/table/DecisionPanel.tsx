@@ -47,7 +47,7 @@ export function DecisionPanel({ match, controls }: Props) {
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
-  const discardOnly = !!controls.board.discard && !controls.board.actions.length && !chosen
+  const discardOnly = !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
   const our = v[v.side]
   const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && !b.room && snap.decklist
     ? Object.values(sparring).find(d => d.identity === our.identity.id && sameJson(d.cards, snap.decklist))

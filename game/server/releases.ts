@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'See your choices before you play',
+  title: 'Match breakers to ice',
   changes: [
+    'Try lesson 4 in Learn to play. Choose what to discard, then face a sentry and a barrier on the same run. Open the field guide for examples of all three common ice types and their breakers.',
+    'With coaching on in Runner lessons, the discard tray warns when you’re about to lose your last fracter, decoder or killer. In free play, the choice is yours.',
     'Find HQ, R&D and Archives in the Corp panel by the same icons and colors you see on the board. The field guide shows each pile beside its Runner counterpart.',
     'Solid badges take the named action. Outlined badges with an arrow open a choice, such as Score or Advance. Use the info button to read a card and see its other plays without paying.',
     'Scored agendas now say what their abilities do. Forfeiting an agenda takes an explicit choice. Back from a card in Archives, the Heap or a score area returns to that pile.',

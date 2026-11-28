@@ -3,37 +3,51 @@ import type { Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, title } from '../shared.tsx'
 import { cards } from '../../catalog.ts'
-import { faceArt } from './presentation.ts'
+import { missingKeeps } from '../../story/keep.ts'
+import { discardAdvice } from './discardAdvice.ts'
+import { keywordText } from './keywordText.tsx'
+import { faceArt, here } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './turnDiscard.css'
 
 // Marks are local to this decision. Only confirmation sends a move.
 export function DiscardHand({ controls }: { controls: BoardControls }) {
   const { v, pressed, disabled } = controls
-  const { end, count, choices } = controls.discard!
+  const { end, count, choices, coachingDeck, required } = controls.discard!
   const corp = v.side === 'corp'
   const hand = v[v.side].hand
   const available = new Set(end ? hand.map(f => f.uid) : choices.map(a => a.card!))
   const keep = available.size - count
   const locked = hand.length - available.size
   const [marked, mark] = useState<string[]>(() => keep ? [] : [...available])
+  const missing = required ? missingKeeps(hand, marked, required) : []
+  const advice = required
+    ? {
+        warning: !!missing.length,
+        text: 'Keep one ' + (missing.length ? missing : required).map(id => cards[id].title).join(' and one ') +
+          (missing.length === 1 ? '. Unmark a copy.' : '.'),
+      }
+    : discardAdvice(v, coachingDeck, available, count, marked)
   const [detail, inspect] = useState<Face>()
   const left = count - marked.length
+  const ready = !left && !missing.length
+  const guided = !!required && !controls.chosen
   const label = left > 0 ? 'Select ' + left + (marked.length ? ' more' : '')
     : left < 0 ? 'Deselect ' + Math.abs(left)
     : end ? 'Discard & end turn'
     : 'Discard ' + (count + locked)
   const confirm = () => {
     const a = end ? choices[0] : choices.find(a => a.card === marked[0])
-    if (a && !left) pressed(a.key, false, { discards: marked })
+    if (a && ready) pressed(a.key, false, { discards: marked })
   }
   const tray = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
-    tray.current?.scrollIntoView({ block: 'nearest' })
+    if (!required) tray.current?.scrollIntoView({ block: 'nearest' })
   }, [])
 
   return (
     <section ref={tray} className="discardHand" aria-label="End of turn discard" tabIndex={-1}
+      {...here(guided && !ready)}
       onKeyDown={e => {
         if (e.key === 'Escape' && !detail && keep) {
           mark([])
@@ -47,10 +61,13 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
         </div>
         <button className="bare resetDiscards" aria-label="Clear discard selection" title="Clear selection (Esc)"
           disabled={disabled || !keep || !marked.length} onClick={() => mark([])}><Glyph name="retry" /></button>
-        <button className="commitDiscards" disabled={disabled || !!left} onClick={confirm}>
+        <button className="commitDiscards" {...here(guided && ready)} disabled={disabled || !ready} onClick={confirm}>
           <span aria-live="polite">{label}</span>
         </button>
       </div>
+      {advice && <div className="discardAdvice" role="status" data-warning={advice.warning || undefined}>
+        {keywordText(advice.text)}
+      </div>}
       <div className="discardScroll">
         <div className="discardSpread" style={{ '--hand-count': hand.length } as CSSProperties}>
           {hand.map((face, i) => {
