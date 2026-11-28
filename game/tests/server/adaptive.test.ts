@@ -3,7 +3,7 @@ import test from 'node:test'
 import { choose } from '../../ai.ts'
 import { nextSkill } from '../../ai/adaptive.ts'
 import { decks } from '../../catalog.ts'
-import { adaptiveLevel, levels } from '../../protocol.ts'
+import { adaptiveLevel } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { seatView, snapshot } from '../../server/model.ts'
 import { gameSchema } from '../../server/schema.ts'
@@ -26,7 +26,7 @@ test('Adaptive saves separate seat memories and learns only from an eligible fin
     const side = frame.corp.decision
     const v = { ...seatView(frame, side), decklist: m.seats[side].deck!.cards }
     const key = side === 'corp'
-      ? choose(v, levels[m.adaptive!.tier], m.memory)
+      ? choose(v, m.adaptive!.tier, m.memory)
       : choose(v, 'hard', playerMemory)
     await store.move(m, side, key)
     if (!checkpoint && m.adaptive!.observer.runs && Object.keys(m.adaptive!.observer.runs).length)
@@ -41,7 +41,7 @@ test('Adaptive saves separate seat memories and learns only from an eligible fin
   assert.equal((await start('runner', 1)).adaptive, undefined)
   assert.equal((await start('corp')).initialSkill, undefined)
   const rematch = await start('runner')
-  assert.deepEqual(rematch.initialSkill, nextSkill(m.adaptive, m.winner === 'runner'))
+  assert.deepEqual(rematch.initialSkill, nextSkill(m.adaptive, m.winner === 'runner', 'runner'))
   await store.move(rematch, 'runner', 'concede')
   assert.ok(!rematch.adaptiveFinished)
 

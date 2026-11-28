@@ -7,7 +7,7 @@ import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
-import { rival, levels, type ReleaseInfo } from './protocol.ts'
+import { rival, type ReleaseInfo } from './protocol.ts'
 import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
@@ -145,7 +145,7 @@ async function playBot(scheduled: Match, side: Side) {
       quota.revision(current.revision)
       const view = { ...seatView(state.frame, side), decklist: current.seats[side].deck?.cards }
       const tier = current.adaptive?.tier ?? current.level!
-      const key = lessonStep(current, view)?.key ?? choose(view, levels[tier], current.memory)
+      const key = lessonStep(current, view)?.key ?? choose(view, tier, current.memory)
       await store.move(current, side, key)
       await cluster.changed(db, current)
       return current

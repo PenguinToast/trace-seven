@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import { nextSkill, observePlayer, startAdaptive, startOpponentTurn, type Skill } from '../ai/adaptive.ts'
-import { adaptiveLevel } from '../protocol.ts'
+import { adaptiveLevel, rival } from '../protocol.ts'
 import type { MovePlan, Side, View } from '../types.ts'
 import { privateBoard, type Match } from './model.ts'
 
@@ -17,8 +17,8 @@ export async function initializeAdaptive(m: Match, db: Client) {
     [m.seats[side].owner],
   )
   const last = rows[0]
-  if (last) m.initialSkill = nextSkill(last, last.winner === side)
-  m.adaptive = startAdaptive(m.initialSkill)
+  if (last) m.initialSkill = nextSkill(last, last.winner === side, side)
+  m.adaptive = startAdaptive(m.initialSkill, side)
 }
 
 export function trackAdaptive(m: Match, before: View, key: string, plan: MovePlan, active: Side, reason?: string) {
@@ -29,7 +29,7 @@ export function trackAdaptive(m: Match, before: View, key: string, plan: MovePla
     observePlayer(m.adaptive, view, key, !plan.trashInstalled?.length && !plan.breakPlan && !plan.discards)
   }
   if (before.active !== active && m.seats[active].owner === 'AI')
-    startOpponentTurn(m.adaptive)
+    startOpponentTurn(m.adaptive, rival(active))
   if (!m.branch && !m.chapter && reason && ['Flatline', 'Agenda points', 'R&D exhausted'].includes(reason))
     m.adaptiveFinished = Date.now()
 }
@@ -43,7 +43,7 @@ export function restoreCheckpoint(m: Match, data?: string) {
   const saved = data ? JSON.parse(data) : {}
   if (m.adaptive) {
     delete m.adaptiveFinished
-    m.adaptive = saved.adaptive ?? startAdaptive(m.initialSkill)
+    m.adaptive = saved.adaptive ?? startAdaptive(m.initialSkill, m.seats.corp.owner === 'AI' ? 'runner' : 'corp')
     m.memory = saved.bot ?? {}
   } else m.memory = saved
 }

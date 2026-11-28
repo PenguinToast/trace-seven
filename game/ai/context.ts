@@ -1,3 +1,4 @@
+import { levels } from '../protocol.ts'
 import type { Face, Server, View } from '../types.ts'
 import { runnerStyle } from './decks.ts'
 import { activeBreakers } from './encounters.ts'
@@ -28,15 +29,22 @@ function indexFaces(v: View) {
 
 // Build lookups only when needed. Hypothetical plays can vary the rig,
 // hand and budget, but share reads of the original seat's observation.
-export function context(v: View, difficulty: Difficulty, m: Readonly<Memory>) {
+export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>) {
+  const tier = typeof difficulty === 'number' ? difficulty : levels.indexOf(difficulty)
+  // Half steps alternate planning depth for complete bot turns. Reactions
+  // during the following human turn belong to the same plan. The engine
+  // increments the round when the Corp starts, before the Runner's turn.
+  const turn = v.turn - Number(v.side === 'runner' && v.active === 'corp')
+  const depth = turn % 2 ? Math.floor(tier) : Math.ceil(tier)
   let faces: Map<string, Face> | undefined
   let style: ReturnType<typeof runnerStyle> | undefined
   let estimates: Map<string, number> | undefined
   return {
     v,
     m,
-    easy: difficulty === 'easy',
-    hard: difficulty === 'hard',
+    easy: depth <= 0,
+    hard: depth === 2,
+    intro: Math.max(0, -tier),
     face: (uid?: string) => (uid ? (faces ??= indexFaces(v)).get(uid) : undefined),
     breakers: activeBreakers(v),
     runnerStyle: () => (style ??= runnerStyle(v)),

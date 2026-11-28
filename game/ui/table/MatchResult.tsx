@@ -1,4 +1,4 @@
-import { rival, skillLabels, type RoomInfo, type Snapshot } from '../../protocol.ts'
+import { rival, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
 import { Voice } from '../campaign/dialogue.tsx'
@@ -6,7 +6,7 @@ import { Replays } from '../campaign/speech.tsx'
 import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
 import { boardCommand } from '../client.ts'
-import { playerName } from '../playerName.ts'
+import { adaptiveSkill, playerName } from '../playerName.ts'
 import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Ending } from './ending.tsx'
@@ -53,7 +53,7 @@ export function MatchResult({
         )}
         {b.opponent && <p className="resultOpponent">vs <bdi>{playerName(b.opponent)}</bdi></p>}
         {snap.botTier !== undefined && <p className="resultOpponent">
-          Adaptive · Finished on {skillLabels[snap.botTier]}
+          Adaptive · Finished on {adaptiveSkill(snap.botTier)}
         </p>}
         <Ending view={snap.view} />
         {complete && <section className="lessonNext">

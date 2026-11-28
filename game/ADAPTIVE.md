@@ -4,17 +4,29 @@ Choose **Opponent skill → Adaptive** in Skirmish or under **Deck, strategy & d
 
 ## What changes during play
 
-The opponent plays as Apprentice, Operator or Architect for a whole turn. It can change by one level at the start of its own turn. There are no free credits, altered draws or deliberate concessions. Taking the lead doesn’t make the opponent stronger. Losing an agenda to a lucky access doesn’t make it weaker.
+The Corp can play at **Intro, Intro+, Easy, Easy+, Medium, Medium+ or Hard**. The Runner has the same steps from Easy through Hard. Easy, Medium and Hard are the usual Apprentice, Operator and Architect. During play, Adaptive can move by half a level at the start of its own turn. There are no free credits, altered draws or deliberate concessions. Taking the lead doesn’t make the opponent stronger. Losing an agenda to a lucky access doesn’t make it weaker.
+
+[Intro](ai/corp/intro.ts) favors affordable ice on a scoring remote, then protects agendas in HQ. Utility assets and upgrades take lower priority. It still scores, rezzes ice and takes available damage opportunities. Intro+ gives equal weight to the Intro and Apprentice install priorities. Story objectives keep their special defenses.
+
+Easy+ and Medium+ [alternate planning depth](ai/context.ts) between the neighboring fixed levels on successive bot turns. Reactions on the following human turn use the same depth. A multi-click plan or a run can finish without switching policies. This costs one policy evaluation per decision and is deterministic on rewind. A half step describes an intermediate strategy. The win rate needn’t fall exactly halfway between those of its neighbors.
 
 The [observer](ai/adaptive.ts) sees the same pre-move board, legal plays and starting decklist as the human seat. It remembers the player’s actual choices, including private accesses, in a separate memory. All three policies rank the position using those observations. Only the tier number is passed to the opponent. It decides what to play using its own seat and its own memory. No model calls or external services are involved.
 
 - Only ordinary action-phase plays can influence the estimate. Timing prompts, payment choices, scripted exercises, detailed trash and break selections and forced plays provide no skill signal.
 - At least one policy must recommend the chosen play. The observer also accepts alternatives within 0.5 of a policy’s best score. It compares scores within each policy. If multiple tiers are plausible, the whole range between them is plausible. It withholds judgment on a line none of them suggested.
-- For each informative decision, the signal is the distance and direction from the current estimate to the nearest plausible tier. Signals can cancel. Their combined effect is capped at 0.35 tier per turn. Switching requires a distance of 0.55 from the present tier. A first-time player needs at least two informative turns to move away from Medium.
+- For each informative decision, the signal is the distance and direction from the current estimate to the nearest plausible tier. Signals can cancel. Their combined effect is capped at 0.45 level per turn. Switching requires a distance of 0.35 from the present level. The gap between the thresholds for moving up and down helps prevent oscillation.
+
+A player who resembles a particular policy needn’t face the same policy on the opposite side. We calibrated the mappings below on the two sparring sets. Only the observer uses the player's starting list. It counts copies of cards outside Gateway and Elevation, excluding the identity. Between 0 and 40% it interpolates linearly so changing one card has little effect. This is a rough proxy for how demanding the lists are. A simple deck full of expansion cards or a complex boxed deck can be misjudged. The learning from game results can still move the opponent across the full range.
+
+| Player | Apprentice-like plays | Operator-like plays | Architect-like plays |
+| --- | --- | --- | --- |
+| Corp | Easy | Medium | Hard |
+| Runner, boxed cards only | Intro+ | Medium | Hard |
+| Runner, 40% or more outside the boxes | Intro | Easy | Hard |
 
 ## Learning between games
 
-Results correct for imperfect move estimates. The [server](server/adaptive.ts) reads two numbers from the most recently finished eligible Adaptive Skirmish on the same side. It carries forward the move estimate, keeps 90% of the result adjustment and adds 0.32 for a win or subtracts 0.32 for a loss. Their sum stays within the three available levels. If the plays give no signal, two consecutive wins or losses from Medium can still change the starting tier.
+Results correct for imperfect move estimates. The [server](server/adaptive.ts) reads two numbers from the most recently finished eligible Adaptive Skirmish on the same side. It carries forward the move estimate, keeps 90% of the result adjustment and adds 0.38 for a win or subtracts 0.38 for a loss. The starting level is the nearest available half step to their sum. At the extremes the correction can remember one win or loss beyond the limit. One reversal after a streak can leave the opponent at the same level. If the moves give no signal, results alone can move the opponent through the full range.
 
 Eligibility requires an agenda win, flatline or R&D exhaustion with no rewind. Fixed levels, campaign results, concessions, puzzles, guided lessons and multiplayer don’t train Adaptive. Starting a new game resets both seat memories. The campaign can use the Skirmish starting estimate and adjust within a chapter. Selecting Adaptive carries the preference through the same story. There’s no separate account rating.
 
@@ -26,7 +38,60 @@ Each recorded decision checkpoints the two memories separately. Rewinding restor
 
 Our design draws on these findings but uses its own heuristic. Architect has blind spots, and a single hidden card can turn a sound decision into a loss. We restrict the observer to the player’s information at decision time, abstain on ambiguous plays and check the result over multiple games. The policy scores are not win probabilities. We chose the thresholds for this game.
 
-## Does the observer help?
+## Why weaker Runners struggled
+
+We replayed the original six-game series from `d8f89c4` with Apprentice and Operator Runners from `5966ae1`. Each of the following rows combines 288 deals per pilot.
+
+| Opposing Corp | Runner wins | Flatlines | Corp agenda wins |
+| --- | ---: | ---: | ---: |
+| Adaptive at `d8f89c4` | 219 | 134 | 223 |
+| Apprentice throughout | 220 | 138 | 218 |
+
+In 137 of the weakest Runner’s 180 losses, the Corp used Apprentice throughout. Dropping to Easy sooner offered little help. Bangun and AU Co. accounted for 113 of the 134 flatlines. NBN won 87 of its 144 games on points. Substituting the safer Runner policies at `d8f89c4` reduced flatlines to 95, but the Corp took 250 games on points. The Runner needed more chances to contest agendas as well as survive.
+
+## Current evaluation
+
+**Advanced Runners got better odds. We haven’t established that individual games end closer.** On the original deals the two Runners won 143 and 130 of 288 games with the new controller, up from 108 and 111. The larger comparison below uses separate shuffles.
+
+For each sparring set and player group we played 12 matchups × 16 independent series × six games. Each series starts at Medium with no history. Both controllers see the same deals, with the same decks and simulated players. [Counts by matchup](bench/adaptive-finer.csv) include changes in who won, flatlines, final levels below Easy, both sides reaching four points, and the sum of final point gaps with scores capped at seven. The table shows **simulated player wins** out of 1,152 games per cell, 27,648 games total.
+
+| Player | Advanced, previous | Advanced, now | Faction, previous | Faction, now |
+| --- | ---: | ---: | ---: | ---: |
+| Runner · Apprentice | 37.6% | 46.2% | 43.0% | 54.7% |
+| Runner · Operator | 37.4% | 46.7% | 47.7% | 49.5% |
+| Runner · Architect | 52.3% | 54.3% | 53.5% | 54.1% |
+| Corp · Apprentice | 58.8% | 56.2% | 53.9% | 55.6% |
+| Corp · Operator | 54.3% | 54.5% | 47.7% | 46.5% |
+| Corp · Architect | 50.5% | 51.4% | 55.3% | 56.4% |
+| Mean absolute gap from 50% | 6.80 pp | 3.92 pp | 4.05 pp | 4.12 pp |
+
+The gains for the weaker Advanced Runners were 8.6 ± 3.4 and 9.3 ± 3.0 percentage points. Each approximate 95% interval treats a whole six-game series as a paired observation and stratifies by matchup. With the two players combined, their win rate rose from 39.3% to 41.1% on the first game and from 37.1% to 47.5% on games two through six. The early moves and the first result matter. The weakest Runner finished 91.8% of games against Intro or Intro+.
+
+| Opposing Corp | Weaker Runner wins before | Now | Flatlines now |
+| --- | ---: | ---: | ---: |
+| Mirrormorph | 44.3% | 53.1% | 15.3% |
+| AU Co. | 30.7% | 40.5% | 34.9% |
+| Epiphany Analytica | 46.2% | 53.5% | 0% |
+| Bangun | 28.8% | 38.7% | 47.6% |
+
+Across these 2,304 deals, flatlines fell from 25.8% to 24.4%. Both sides reached four points in 34.3% of games before and 32.8% afterward (difference −1.6 ± 2.3 points). The average final point gap rose slightly from 3.36 to 3.42. Neither measure captures how close a Runner came to flatlining or stealing on the last run.
+
+We also tried shorter tag-combo plans against Bangun in a separate 384-game experiment per policy. Favoring income when searching with Malapert Data Vault added one Runner win. Also deprioritizing tags without an immediate follow-up raised Runner wins from 121 to 130, but games where both reached four points went from 113 to 112. In 158 of the 192 initial flatlines the Corp made no Malapert choice. We kept the normal tag and damage tactics.
+
+The Advanced series were held out from tuning. We also used the Faction series to adjust the interpretation of weaker moves on boxed lists. Applying the Advanced calibration to all decks had given the two weaker Faction Runners a combined 57.6% win rate. The separate calibration brought it to 52.1%. The simulated players share code with the observer. Games against people, changing deck pairs and the interpolation on mixed lists still need evaluation.
+
+### Independent check with safer Runners
+
+We then compared both controllers using the current fixed Runner policies as players, with fresh shuffles and five series per pairing (360 games per cell). These players know more about damage avoidance than the earlier pilots. The figures also check the boxed calibration on a separate sample.
+
+| Simulated Runner | Previous wins | Wins now | Both reached four, previous → now |
+| --- | ---: | ---: | ---: |
+| Advanced · Apprentice | 35.0% | 48.9% | 36.4% → 36.7% |
+| Advanced · Operator | 38.1% | 51.1% | 42.2% → 34.7% |
+| Faction · Apprentice | 41.4% | 53.9% | 41.7% → 47.8% |
+| Faction · Operator | 48.6% | 46.7% | 48.9% → 45.3% |
+
+## Original three-level observer at `d8f89c4`
 
 We compared Adaptive with a fixed Operator and a bot that only adjusts between games based on results. The simulated players were the three fixed policies from `5966ae1`. Each played both sides of all 12 matchups in each sparring set. For each pairing, side and skill we ran four independent series of six consecutive games, starting each series at Medium. All three opponents got the same deals. That's 1,728 games per opponent per set and 10,368 in total.
 
@@ -84,7 +149,22 @@ export BASELINE="$prev/pilot.js"
 WORLDS=1 OUTCOMES=1 LEVEL=hard ./with-bun bun policyEval.ts 200 worlds-dyn-01
 WORLDS=1 OUTCOMES=1 LEVEL=medium ./with-bun bun policyEval.ts 100 worlds-dyn-01
 WORLDS=1 OUTCOMES=1 LEVEL=easy ./with-bun bun policyEval.ts 100 worlds-dyn-02
-SPARRING_SET=faction ./with-bun bun adaptiveEval.ts 4 adaptive-release-02
-SPARRING_SET=advanced ./with-bun bun adaptiveEval.ts 4 adaptive-release-02
 SPARRING=all SPARRING_SET=advanced ./with-bun bun selfplay.ts 32 dyn-cross-02
 ```
+
+To compare Adaptive versions on the same deals, keep the `BASELINE` simulated player above. Build the previous controller separately. Its three fixed policies are unchanged. `adaptiveEval.ts` prints one CSV row per game. Match `pool,player,level,corp,runner,series,game` across files before counting changes. Set `SIDE=runner` or `LEVEL='easy medium'` to narrow the sample. Set `GAMES` to change the series length. The available `MODES` are `adaptive`, `results`, `medium` and numeric fixed levels.
+
+```sh
+ctl=$(mktemp -d)
+git archive d8f89c4 ai.ts ai/ protocol.ts | tar xf - -C "$ctl"
+for f in catalog.ts registry.ts story data; do ln -s "$PWD/$f" "$ctl/$f"; done
+./with-bun bun build "$ctl/ai/adaptive.ts" --target bun --outfile "$ctl/old.js"
+for pool in advanced faction; do
+  export SPARRING_SET=$pool
+  CONTROL="$ctl/old.js" ./with-bun bun adaptiveEval.ts 4 adaptive-release-02 > "$ctl/original-$pool.csv"
+  MODES=adaptive CONTROL="$ctl/old.js" ./with-bun bun adaptiveEval.ts 16 finer-holdout-01 > "$ctl/before-$pool.csv"
+  MODES=adaptive ./with-bun bun adaptiveEval.ts 16 finer-holdout-01 > "$ctl/after-$pool.csv"
+done
+```
+
+For the independent check, unset `BASELINE`, set `MODES=adaptive SIDE=runner LEVEL='easy medium'` and run both versions with `5 finer-release-02` in each pool. For the fixed Easy comparison on the original deals, restore `BASELINE` and use `MODES=0` with `4 adaptive-release-02`.

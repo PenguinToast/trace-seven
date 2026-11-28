@@ -16,7 +16,7 @@ export function recommend(view: View): { action: Action; reason: string } | unde
 }
 
 /** The caller persists this seat's memory with the match and restores it on rewind. */
-export function choose(view: View, difficulty: Difficulty, memory: Memory): string {
+export function choose(view: View, difficulty: Difficulty | number, memory: Memory): string {
   const x = observeDecision(view, difficulty, memory)
   const selected = rank(x)
   if (!selected) throw Error('No legal decision for this seat')

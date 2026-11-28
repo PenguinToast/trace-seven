@@ -77,7 +77,7 @@ function observeRun(x: Context, m: Memory) {
   }
 }
 
-export function observeDecision(view: View, difficulty: Difficulty, m: Memory): Context {
+export function observeDecision(view: View, difficulty: Difficulty | number, m: Memory): Context {
   if (view.side === 'runner' && view.phase === 'action') m.seen = observe(view, m.seen)
   if (m.turn !== view.turn) beginTurn(view, m)
   if (view.side === 'corp') m.corpStyle ??= corpStyle(view)

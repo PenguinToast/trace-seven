@@ -68,6 +68,10 @@
   white-space: nowrap;
 }
 .ident small bdi { text-transform: none; }
+.table .players[data-adaptive] .seatHead small {
+  font: clamp(12px, 1vw, 16px) / 1.1 cond;
+  letter-spacing: 0;
+}
 .seatPresence {
   display: inline-block;
   width: 7px;

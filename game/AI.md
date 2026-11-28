@@ -4,7 +4,7 @@ Architect combines short tactical searches, estimates based on card text and dec
 
 ## What changes with the deck
 
-The three fixed levels are also the policies used by [Adaptive](ADAPTIVE.md). A separate observer reviews the human seat’s decisions. The opponent receives a tier and plays from its own seat as usual.
+[Adaptive](ADAPTIVE.md) adds half steps between the three fixed levels and two easier approaches to Corp play. A separate observer reviews the human seat’s decisions. The opponent receives a tier and plays from its own seat as usual.
 
 The Corp looks for a way to score this turn, a remote it can defend next turn, or a damage win. It checks the costs of the plan, including clicks, once-per-turn discounts and credits reserved to rez ice. Asset-heavy lists can place a short agenda among fresh, unadvanced assets in several remotes. The Corp varies the agenda’s position using its private hand order. It avoids making that bluff for a game-winning steal or after getting caught. It can also change its plan when the Runner checks several remotes, or when a better acceleration or damage line is available.
 

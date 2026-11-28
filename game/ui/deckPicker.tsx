@@ -216,8 +216,9 @@ export function Level({
 
 export function SkillNote({ value }: { value: number }) {
   return value === adaptiveLevel && <p className="skillNote" role="status">
-    Starts at Medium. A separate AI reviews your choices and adjusts the opponent between turns.
-    It never shares your cards. Your results in Adaptive Skirmish carry over on this side.
+    Your first game on each side starts at Medium. A separate AI reviews your moves without sharing your cards.
+    Difficulty can change between turns. A + marks a half step up.
+    Adaptive Skirmish remembers your Corp and Runner results separately.
   </p>
 }
 

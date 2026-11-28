@@ -1,6 +1,7 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { serverDefense, trap } from './defense.ts'
+import { introductoryInstall } from './intro.ts'
 import { corpInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
@@ -83,11 +84,13 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
     }
     case 'trash-resource':
       return plan(hard && money > 5 ? 5.2 : 0, 'Remove the Runner’s income while they are tagged.')
-    case 'play':
+    case 'play': {
       if (!f?.id) return skip
-      return a.server
-        ? corpInstall(x, x.server(a.server) ?? defaultServer, f)
-        : playOperation(x, f, installed)
+      if (!a.server) return playOperation(x, f, installed)
+      const site = x.server(a.server) ?? defaultServer
+      const install = corpInstall(x, site, f)
+      return x.intro ? introductoryInstall(x, site, f, install) : install
+    }
     default:
       return skip
   }
