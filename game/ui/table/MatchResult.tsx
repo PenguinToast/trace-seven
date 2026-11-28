@@ -11,7 +11,7 @@ import { CurrentResources } from './ChangeFeedback.tsx'
 import { Ending } from './ending.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import { ViewingLinks } from './ViewingLinks.tsx'
-import type { Review } from './Review.tsx'
+import type { MatchReview } from './Review.tsx'
 
 export function MatchResult({
   snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room,
@@ -23,7 +23,7 @@ export function MatchResult({
   nav: Navigation
   voiceLevel: number
   reviewed: boolean
-  review: Review
+  review: MatchReview
   room?: RoomInfo
   online: boolean
 }) {

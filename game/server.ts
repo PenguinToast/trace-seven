@@ -7,7 +7,7 @@ import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
-import { rival, type ReleaseInfo } from './protocol.ts'
+import { replayExpired, rival, type ReleaseInfo } from './protocol.ts'
 import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
@@ -18,6 +18,7 @@ import { budget, listen, send } from './server/transport.ts'
 import { limits } from './server/limits.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
+import { sweepReplays } from './server/replayRetention.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { archivedBundles } from './server/bundles.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
@@ -61,6 +62,7 @@ function online(owner: string) {
 async function publish(matchId: string) {
   await store.read(async () => {
     const m = await store.get('matches', matchId)
+    if (replayExpired(m)) return
     const interested = [...connections].filter(([, c]) => seat(m, c.owner) || c.following?.match === m.id)
     const recipients = await auth.authorizedSockets(interested.map(([ws]) => ws), db)
     if (recipients.size) {
@@ -278,8 +280,20 @@ const stopListening = await listen(port, {
   },
 })
 
+// Share the serialized game connection but let live decisions run between
+// batches. Cleanup must also work when the public storage quota is full.
+function sweep(after?: string) {
+  enqueue(async () => {
+    const next = await store.write(() => sweepReplays(db, after))
+    if (next) sweep(next)
+  })
+}
+sweep()
+const replayCheck = setInterval(() => sweep(), 86400000).unref()
+
 stopRuntime = async () => {
   clearInterval(presenceCheck)
+  clearInterval(replayCheck)
   await stopListening(tail)
   await assetPool?.end()
   await cluster.close()

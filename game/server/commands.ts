@@ -1,4 +1,4 @@
-import { movePrefix, rewindBlock, rival, type Tape } from '../protocol.ts'
+import { movePrefix, replayExpired, rewindBlock, rival, type Tape } from '../protocol.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { MovePlan, Side } from '../types.ts'
 import type { Limits } from './limits.ts'
@@ -197,6 +197,9 @@ export async function handleCommand(
   check(identifier(p.match))
   const m = await store.get('matches', p.match)
   const side = seat(m, owner)
+  // Deny all board, log, sharing and recovery paths at the deadline,
+  // independently of the background purge or any cached frames.
+  check(!replayExpired(m), side ? 'The recording expired. The result is still in Match history.' : 'Table unavailable')
   if (op === 'spectate' || op === 'spectatorLog') {
     check(m.room && m.spectators === true, 'Table unavailable')
     check(!side, 'You have a seat at this table. Select Resume to play.')

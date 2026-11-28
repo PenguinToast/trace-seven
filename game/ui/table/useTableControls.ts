@@ -25,7 +25,7 @@ export type TableProps = {
   opponentOnline?: boolean
   waiting?: boolean
   command?: (key: string, plan?: MovePlan) => Promise<unknown>
-  retry: () => void
+  retry?: () => void
   review?: Review
   result: ReactNode
 }

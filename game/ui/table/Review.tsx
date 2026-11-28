@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { rival, type Brief, type ReplayResponse, type Tape } from '../../protocol.ts'
+import { rival, type Brief, type Tape } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
-import { rpc } from '../client.ts'
 import { boardAnimations, duration, usePlaybackRate } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { text } from '../shared.tsx'
 import { replayMoves, ReplayMoves } from './ReplayMoves.tsx'
-import { openReplay, type ReplayFile } from './replayFile.ts'
+import type { ReplayFile } from './replayFile.ts'
+import { fetchReplay } from './replayExport.tsx'
 import { Perspectives } from './Perspectives.tsx'
 import './review.css'
 
@@ -15,11 +15,35 @@ import './review.css'
 // forward, restore a position and cancel flights from the abandoned one.
 type Selection = 'live' | 'final' | (ReplayFile & { index: number; segment: number; forward: boolean })
 
-export function useReview(b: Brief, markReviewed: () => void, direct: boolean, report: (message: string) => void) {
-  const [selection, select] = useState<Selection>('live')
-  const [loading, load] = useState(direct && !!b.winner)
+function usePlayback(b: Brief, initial: Selection) {
+  const [selection, select] = useState(initial)
   const [near, flip] = useState(b.side)
   const [speed, setSpeed] = useState(1)
+  function seek(index: number, advance = false) {
+    select(current => {
+      if (typeof current !== 'object' || !current.tape.views[index]) return current
+      const forward = advance && index === current.index + 1
+      return { ...current, index, forward, segment: forward ? current.segment : current.segment + 1 }
+    })
+  }
+  const playback = typeof selection === 'object' && selection.tape.branch === b.branch ? selection : undefined
+  const tape = playback?.tape
+  const view = playback?.tape.views[playback.index]
+  const shown = useMemo(() => tape?.perspective === 'omni' && view && view.side !== near
+    ? { ...view, side: near } : view, [tape, view, near])
+  const moves = useMemo(() => tape ? replayMoves(tape, !!b.puzzle) : [], [tape, b.puzzle])
+  usePlaybackRate(playback ? speed : 1)
+  return { selection, select, player: { playback, shown, moves, seek, near, flip, speed, setSpeed } }
+}
+
+export function useFileReview(b: Brief, file: ReplayFile, closeReview: () => void) {
+  const { player } = usePlayback(b, { ...file, index: 0, segment: 0, forward: false })
+  return { ...player, loading: false, active: true, closeReview, replay: undefined }
+}
+
+export function useReview(b: Brief, markReviewed: () => void, direct: boolean, report: (message: string) => void) {
+  const { player, selection, select } = usePlayback(b, 'live')
+  const [loading, load] = useState(direct && !!b.winner)
   const request = useRef(0)
   // A rewind invalidates the result and any download in flight.
   useLayoutEffect(() => {
@@ -43,13 +67,10 @@ export function useReview(b: Brief, markReviewed: () => void, direct: boolean, r
     const serial = ++request.current
     load(true)
     try {
-      const compression = typeof DecompressionStream === 'function' ? 'gzip' : undefined
-      const response = await rpc<ReplayResponse>('replay', { match: b.id, perspective, compression })
+      const { tape, gzip } = await fetchReplay(b, perspective)
       if (serial !== request.current) return
-      const { tape, gzip } = await openReplay(response)
-      if (serial !== request.current || tape.branch !== b.branch) return
       markReviewed()
-      if (perspective !== 'omni') flip(perspective)
+      if (perspective !== 'omni') player.flip(perspective)
       select(current => {
         const last = tape.views.length - 1
         const index = typeof current === 'object'
@@ -63,24 +84,11 @@ export function useReview(b: Brief, markReviewed: () => void, direct: boolean, r
       if (serial === request.current) load(false)
     }
   }
-  function seek(index: number, advance = false) {
-    select(current => {
-      if (typeof current !== 'object' || !current.tape.views[index]) return current
-      const forward = advance && index === current.index + 1
-      return { ...current, index, forward, segment: forward ? current.segment : current.segment + 1 }
-    })
-  }
-  const playback = typeof selection === 'object' && selection.tape.branch === b.branch ? selection : undefined
-  const tape = playback?.tape
-  const view = playback?.tape.views[playback.index]
-  const shown = useMemo(() => tape?.perspective === 'omni' && view && view.side !== near
-    ? { ...view, side: near } : view, [tape, view, near])
-  const moves = useMemo(() => tape ? replayMoves(tape, !!b.puzzle) : [], [tape, b.puzzle])
-  usePlaybackRate(playback ? speed : 1)
-  return { active: !!b.winner && selection !== 'live', loading, playback, shown, moves, closeReview, finalBoard, replay, seek, near, flip, speed, setSpeed }
+  return { ...player, active: !!b.winner && selection !== 'live', loading, closeReview, finalBoard, replay }
 }
 
-export type Review = ReturnType<typeof useReview>
+export type MatchReview = ReturnType<typeof useReview>
+export type Review = MatchReview | ReturnType<typeof useFileReview>
 
 export function ReviewControls({ b, online, review, log, prose }: {
   b: Brief; online: boolean; review: Review; log: () => void; prose: (label: string) => ReactNode
@@ -136,7 +144,9 @@ export function ReviewControls({ b, online, review, log, prose }: {
   }, [playback, playing])
   const offer = b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
     b.opponent?.share && !b.shared ? 'Full replay offered' : undefined
-  const result = <button onClick={closeReview} title={offer} aria-description={offer} data-offer={offer}>Result</button>
+  const result = <button onClick={closeReview} title={offer} aria-description={offer} data-offer={offer}>
+    {replay ? 'Result' : 'Close file'}
+  </button>
   const events = <button aria-label="Match log" title="Match log" aria-haspopup="dialog" onClick={() => {
     play(false)
     log()
@@ -144,7 +154,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
   if (!playback) return <div className="scrub" role="group" aria-label="Final board">
     <div className="reviewTools">
       {result}
-      <button autoFocus disabled={!online || loading} onClick={() => replay(b.side, true)}>
+      <button autoFocus disabled={!online || loading} onClick={() => replay?.(b.side, true)}>
         {loading ? 'Loading…' : 'Previous move'}
       </button>
       {events}
@@ -188,7 +198,8 @@ export function ReviewControls({ b, online, review, log, prose }: {
     </div>
     <div className="reviewTools">
       {result}
-      {b.shared ? <Perspectives value={tape.perspective} disabled={!online || loading}
+      {!replay ? <span title="Perspective saved in this file">{both ? 'Both sides' : sideName(b.side) + ' view'}</span>
+        : b.shared ? <Perspectives value={tape.perspective} disabled={!online || loading}
         choose={view => { play(false); replay(view) }} />
         : <span title="Both players must agree to share other views"><Glyph name="lock" /> {sideName(b.side)} view</span>}
       {both && <button title="Flip board" aria-label="Flip board" onClick={() => flip(rival(near))}><Glyph name="swap" /></button>}

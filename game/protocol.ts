@@ -24,8 +24,11 @@ export type CardBack = typeof cardBacks[number]
 export const defaultCardBack = cardBacks[0]
 export const isCardBack = (value: unknown): value is CardBack => cardBacks.some(back => back === value)
 export type TableBacks = Record<Side, CardBack>
+export const replayFormatVersion = 1
 export type Tape = {
+  formatVersion: typeof replayFormatVersion
   decisions: string[]
+  // The engine fingerprint that produced the recording.
   version: string
   views: View[]
   perspective: Side | 'omni'
@@ -58,6 +61,8 @@ export type Brief = {
   side: Side
   identities?: Record<Side, string>
   score?: { turn: number; corp: number; runner: number }
+  replayExpiresAt?: number
+  replayExpired?: boolean
   opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean }
   revision: number
   branch: number
@@ -80,9 +85,13 @@ export type Brief = {
   rematched?: boolean
   swapSides?: boolean
 }
+export function replayExpired(b: Pick<Brief, 'winner' | 'replayExpiresAt' | 'replayExpired'>, now = Date.now()) {
+  return !!b.winner && (b.replayExpired === true || (b.replayExpiresAt !== undefined && b.replayExpiresAt <= now))
+}
 // Solo players can inspect every perspective. At a human table the deal
 // closes permanently once both seats reveal their cards or leave for a rematch.
 export function rewindBlock(b: Brief) {
+  if (replayExpired(b)) return 'The recording expired. The result is still in Match history.'
   if (!b.winner || !b.room) return
   if (b.rematched) return 'Rewind is closed because both players agreed to a rematch.'
   if (b.shared) return 'Rewind is closed because both players shared the full replay.'

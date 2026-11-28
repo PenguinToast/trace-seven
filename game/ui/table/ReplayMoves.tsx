@@ -7,7 +7,8 @@ import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Modal, richText } from '../shared.tsx'
 import { capitalize } from './presentation.ts'
-import { downloadReplay, type ReplayFile } from './replayFile.ts'
+import type { ReplayFile } from './replayFile.ts'
+import { ReplayDownloads } from './replayExport.tsx'
 
 function moveLabel(before: View, view: View, actor: Side, recorded: string) {
   const events = boardEvents(before, view)
@@ -48,7 +49,7 @@ export function replayMoves(tape: Tape, puzzle: boolean) {
   })
 }
 
-export function ReplayMoves({ moves, index, seek, close, file: { tape, gzip } }: {
+export function ReplayMoves({ moves, index, seek, close, file }: {
   moves: ReturnType<typeof replayMoves>
   index: number
   seek: (index: number) => void
@@ -102,12 +103,7 @@ export function ReplayMoves({ moves, index, seek, close, file: { tape, gzip } }:
       </div>
       <details>
         <summary>Export replay</summary>
-        <p>{tape.perspective === 'omni' ? 'Includes both players’ private cards, decisions and deck order.'
-          : 'Includes the ' + sideName(tape.perspective) + '’s private cards and decisions.'}</p>
-        <div className="replayDownloads">
-          {gzip && <button onClick={() => downloadReplay(tape, gzip)}>Download .json.gz</button>}
-          <button onClick={() => downloadReplay(tape)}>Download JSON</button>
-        </div>
+        <ReplayDownloads {...file} />
       </details>
     </div>
   </Modal>

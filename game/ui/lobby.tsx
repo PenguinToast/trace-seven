@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { rival, sides, type RoomInfo } from '../protocol.ts'
+import { replayExpired, rival, sides, type RoomInfo } from '../protocol.ts'
 import { formats } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { rpc, type Connection } from './client.ts'
@@ -33,7 +33,7 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
   const { rooms } = conn.lobby
   const waiting = rooms.filter(r => r.side && !r.match)
   const playing = nav.games.filter(b => b.room && !b.winner)
-  const offers = nav.games.filter(b => b.room && b.winner && !b.rematched && (b.rematch || b.opponent?.rematch))
+  const offers = nav.games.filter(b => b.room && b.winner && !replayExpired(b) && !b.rematched && (b.rematch || b.opponent?.rematch))
   const open = rooms.filter(r => !r.side && !r.private && !r.match && sides.some(s => !r.seats[s]))
   const live = rooms.filter(r => !r.side && !r.private && r.spectators && r.match)
   return (

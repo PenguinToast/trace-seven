@@ -6,6 +6,8 @@ const paths = {
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   edit: 'M3 21l1-5L17 3l4 4L8 20zM14 6l4 4',
   copy: 'M8 8h13v13H8zM16 5V3H3v13h2',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  folder: 'M3 19V5h7l2 3h8v3M3 19h16l3-8H6z',
   more: 'M4 11a1 1 0 1 0 .01 0M12 11a1 1 0 1 0 .01 0M20 11a1 1 0 1 0 .01 0',
   delete: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
   lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',

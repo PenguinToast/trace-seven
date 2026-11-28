@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { localServer, session } from './testServer.ts'
+import { matchStore } from '../../server/matchStore.ts'
+import { sweepReplays } from '../../server/replayRetention.ts'
 
 test('A player can revisit a solved puzzle, change the line and retain the solve across restarts', async (t) => {
-  const { peer, restart } = await localServer(t)
+  const { peer, restart, db } = await localServer(t)
   let player = await peer('a')
   const puzzle = 'pocket-change'
   await assert.rejects(player.send('solo', { puzzle: 'unknown' }), /Unknown puzzle/)
@@ -43,6 +45,16 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.equal(resumed.view.corp.credits, opening.view.corp.credits + 1)
   assert.equal(resumed.brief.solved, true)
   assert.ok(player.lobby().games.some((g: typeof resumed.brief) => g.puzzle === puzzle && g.solved))
+
+  await game.move(player, 'concede')
+  const end = (await game.watch(player)).brief.replayExpiresAt!
+  const store = matchStore(db)
+  await store.write(() => sweepReplays(db, '', end))
+  assert.ok((await store.get('matches', match)).solved)
+  const retry = await player.send('solo', { puzzle })
+  assert.notEqual(retry, match)
+  assert.deepEqual((await session(retry).watch(player)).view, opening.view)
+  assert.equal(await player.send('solo', { puzzle }), retry)
 })
 
 test('Puzzle undo returns to the last player decision even across a bot rez or defeat', async (t) => {

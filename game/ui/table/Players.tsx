@@ -81,7 +81,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
             />
             <div>
               <small>
-                {s}{presence ? <i className="seatPresence" data-status={presence} /> : ' · '}
+                {s}{presence ? <i className="seatPresence" data-status={presence} /> : pilotName && ' · '}
                 {presence === 'Offline' && 'Offline · '}<bdi>{pilotName}</bdi>
               </small>
               <h3>{name}</h3>

@@ -7,6 +7,8 @@ import { exercise, pendingLesson, type Exercise } from '../story/course.ts'
 import { boardCommand, rpc, type Connection } from './client.ts'
 import { invitedRoom, validRoom, watchLink, watchPath } from './lobby/invite.ts'
 import { tab } from './storage.ts'
+import { importReplay } from './table/importReplay.ts'
+import type { ReplayFile } from './table/replayFile.ts'
 
 export const destinations = {
   practice: 'Skirmish',
@@ -16,8 +18,10 @@ export const destinations = {
   archive: 'Match history',
 }
 type Menu = keyof typeof destinations | 'home' | 'camp'
-type ArchivePosition = { query: string; status: number; count: number; top: number }
+export type ArchivePosition = { query: string; status: number; count: number; top: number }
 type Route = { page: Menu; room?: string; archive?: ArchivePosition } | {
+  page: 'file'; file: ReplayFile; archive: ArchivePosition
+} | {
   page: 'table'; match: string; fromBriefing: boolean
   fromHistory?: 'board' | 'replay'
   archive?: ArchivePosition
@@ -86,6 +90,11 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     window.scrollTo(0, 0)
     navigate({ page: 'table', match, fromBriefing: false, fromHistory, archive })
   }
+  async function historyFile(input: File, archive: ArchivePosition) {
+    const file = await importReplay(input)
+    // Ignore a decode that finishes after the player has left history.
+    navigate(current => current === route ? { page: 'file', file, archive } : current)
+  }
   function spectate(match: string, fullKey?: string, perspective?: Perspective) {
     open(undefined)
     navigate(spectatorRoute(match, fullKey, perspective))
@@ -111,8 +120,8 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
 
   useEffect(() => {
     const viewing = route.page === 'table' && route.viewing
-    tab.set('page', viewing ? 'lobby' : route.page)
-    const id = route.page !== 'table' && route.room
+    tab.set('page', viewing ? 'lobby' : route.page === 'file' ? 'archive' : route.page)
+    const id = 'room' in route && route.room
     tab.set('room', id && validRoom(id) ? id : null)
     if (viewing && route.page === 'table') {
       const path = watchPath(route.match, viewing.fullKey, viewing.perspective)
@@ -164,7 +173,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, popup, open, games, go, room, watch, historyMatch, spectate, solo, soloRematch, startLesson }
+  return { route, popup, open, games, go, room, watch, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

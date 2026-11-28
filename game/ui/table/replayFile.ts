@@ -1,14 +1,16 @@
-import { maxReplayBytes, type ReplayResponse, type Tape } from '../../protocol.ts'
+import { maxReplayBytes, replayFormatVersion, type ReplayResponse, type Tape } from '../../protocol.ts'
 
 export type ReplayFile = { tape: Tape; gzip?: Blob }
 
-export async function openReplay(response: ReplayResponse): Promise<ReplayFile> {
-  if (!('encoding' in response)) return { tape: response }
-  if (response.data.length > maxReplayBytes) throw Error('Replay exceeds 32 MiB.')
-  const binary = atob(response.data)
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i)
-  const gzip = new Blob([bytes], { type: 'application/gzip' })
+export function checkReplayVersion(version: unknown) {
+  // Unversioned exports already used the v1 snapshot layout.
+  if (version !== undefined && version !== replayFormatVersion)
+    throw Error('This replay format version is unsupported. Try a newer version of Trace Seven.')
+}
+
+export async function expandReplay(gzip: Blob): Promise<string> {
+  if (typeof DecompressionStream !== 'function')
+    throw Error('This browser cannot open gzip files. Uncompress the replay and open the JSON file.')
   let expanded = 0
   const json = gzip.stream().pipeThrough(new DecompressionStream('gzip')).pipeThrough(new TransformStream({
     transform(chunk: Uint8Array, out) {
@@ -17,13 +19,37 @@ export async function openReplay(response: ReplayResponse): Promise<ReplayFile> 
       out.enqueue(chunk)
     },
   }))
-  // Keep these exact bytes with the decoded perspective for instant export.
-  return { tape: await new Response(json).json(), gzip }
+  try {
+    return await new Response(json).text()
+  } catch {
+    if (expanded > maxReplayBytes) throw Error('Replay exceeds 32 MiB.')
+    throw Error('The compressed replay is damaged or incomplete.')
+  }
+}
+
+export async function openReplay(response: ReplayResponse): Promise<ReplayFile> {
+  let gzip: Blob | undefined
+  let tape: Tape
+  if ('encoding' in response) {
+    if (response.data.length > maxReplayBytes) throw Error('Replay exceeds 32 MiB.')
+    const binary = atob(response.data)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i)
+    gzip = new Blob([bytes], { type: 'application/gzip' })
+    tape = JSON.parse(await expandReplay(gzip))
+  } else tape = response
+  checkReplayVersion(tape.formatVersion)
+  // Keep exact bytes from current servers for instant export. Upgrade older
+  // replies before offering them for download.
+  if (!tape.formatVersion) return { tape: { ...tape, formatVersion: replayFormatVersion } }
+  return { tape, gzip }
 }
 
 export function downloadReplay(tape: Tape, gzip?: Blob) {
   const link = document.createElement('a')
-  link.download = 'trace-seven-' + tape.perspective + (gzip ? '.json.gz' : '.json')
+  const { corp, runner } = tape.views[0]
+  const matchup = [corp.identity.id ?? 'corp', runner.identity.id ?? 'runner'].join('-vs-')
+  link.download = 'trace-seven-' + matchup + '-' + tape.perspective + (gzip ? '.json.gz' : '.json')
   link.href = URL.createObjectURL(gzip ?? new Blob([JSON.stringify(tape)], { type: 'application/json' }))
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 2000)

@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Welcome to Trace Seven',
+  title: 'Keep your favorite replays',
   changes: [
+    'In Match history, download a finished match or choose Import replay to watch a file on this device. Each file contains the private cards and decisions visible in the view you chose.',
+    'Recordings are available for 90 days after a match ends. Your results and scores stay in Match history. Unfinished games have no time limit.',
     'The game has a new name and logo. Your matches, decks and Second Shift campaign progress are right where you left them.',
     'The original N card back returns as Classic. Choose Classic, Trace, Orbit or Koi under Settings → Your card back, or tap the card beside your name before you ready up. Your choice syncs to your account. Opponents and spectators see it on your cards.',
     'Corp opponents now wait to reveal income assets until their first payout and keep defenses hidden until they can affect the run. Learn to play shows why leaving Nico Campaign facedown can save two credits.',

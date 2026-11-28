@@ -3,7 +3,7 @@ import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Side, Face, Frame, View } from '../types.ts'
-import { defaultCardBack, isCardBack, rival, sides, retiredChapter } from '../protocol.ts'
+import { defaultCardBack, isCardBack, rival, sides, retiredChapter, replayExpired } from '../protocol.ts'
 import type { Brief, CardBack, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
@@ -149,6 +149,7 @@ export function matchChoices(m: Match): Flags | undefined {
 export function brief(m: Match, s: Side): Brief {
   const { id, room, title, at, revision, branch, winner, chapter, runId, level } = m
   const other = rival(s)
+  const expired = replayExpired(m)
   return {
     id,
     room,
@@ -160,8 +161,10 @@ export function brief(m: Match, s: Side): Brief {
     reason: m.reason,
     identities: m.seats.corp.deck && m.seats.runner.deck ? {
       corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,
-    } : undefined,
+    } : m.identities,
     score: m.score,
+    replayExpiresAt: winner ? m.replayExpiresAt : undefined,
+    replayExpired: expired || undefined,
     puzzle: m.puzzle,
     solved: m.solved,
     chapter,
@@ -171,18 +174,18 @@ export function brief(m: Match, s: Side): Brief {
     mission: m.mission,
     fullGame: m.fullGame,
     lesson: m.lesson,
-    olderLessonDeal: m.lesson && m.seed !== lessons[m.lesson].seed ? true : undefined,
+    olderLessonDeal: m.replayExpired ? m.olderLessonDeal : m.lesson && m.seed !== lessons[m.lesson]?.seed ? true : undefined,
     level,
     side: s,
     opponent: room ? {
       name: m.seats[other].name,
       account: m.seats[other].account,
-      share: m.shares.includes(other),
-      rematch: m.votes.includes(other),
+      share: !expired && m.shares.includes(other),
+      rematch: !expired && m.votes.includes(other),
     } : undefined,
-    shared: sharedReplay(m),
-    share: m.shares.includes(s),
-    rematch: m.votes.includes(s),
+    shared: !expired && sharedReplay(m),
+    share: !expired && m.shares.includes(s),
+    rematch: !expired && m.votes.includes(s),
     rematched: sides.every((s) => m.votes.includes(s)),
     swapSides: m.swapSides,
   }
