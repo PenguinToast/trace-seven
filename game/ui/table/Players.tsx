@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import type { Side } from '../../types.ts'
-import { difficulty, rival, skillLabels } from '../../protocol.ts'
+import { difficulty, rival } from '../../protocol.ts'
 import { cast } from '../../story/index.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { identityName, title, two } from '../shared.tsx'
-import { playerName } from '../playerName.ts'
+import { adaptiveSkill, playerName } from '../playerName.ts'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { faceArt } from './presentation.ts'
 import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
@@ -41,7 +41,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     const name = identityName(printed)
     const tier = !player && !match.review ? match.snap.botTier : undefined
     const aiName = tier === undefined ? chapter?.opponent || difficulty[b.level || 0]
-      : (chapter?.opponent || 'Auto') + ' · ' + skillLabels[tier]
+      : chapter ? adaptiveSkill(tier) + ' · ' + chapter.opponent : 'Auto · ' + adaptiveSkill(tier)
     const pilotName = match.snap.spectator?.[s] ?? (player
       ? chapter ? 'You · ' + cast[runner ? 'Iara' : 'Celia'].name : 'You'
       : b.opponent ? playerName(b.opponent) : b.room || match.snap.openHands ? 'Opponent' : aiName)
@@ -106,7 +106,8 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     )
   }
   return (
-    <aside className="players" inert={covered} ref={scores.rail} data-expanded={expanded || undefined}>
+    <aside className="players" inert={covered} ref={scores.rail} data-expanded={expanded || undefined}
+      data-adaptive={match.snap.botTier !== undefined || undefined}>
       {pilot(them)}
       {b.puzzle ? (
         <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>

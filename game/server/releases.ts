@@ -6,9 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Adaptive opponents and closer advanced sparring matchups',
+  title: 'Finer Adaptive difficulty and simpler deck formats',
   changes: [
-    'Choose Adaptive in Skirmish or a campaign briefing. Your opponent can change skill between turns. Check the opponent’s name to see the current level.',
+    'Adaptive now moves in half steps. As Runner you can also face an Intro Corp that favors cheap ice and protects its scoring server first. Check the opponent’s name for the current level.',
+    'In the workshop and multiplayer, find System Gateway and Gateway + Elevation under Boxed sets. Standard and Startup remain tournament choices.',
     'Architect now combines scoring operations, saves tags to recover stolen agendas and plans for damage on a successful run. Choose a Worlds list under All decks to try these tactics.',
     'In Advanced sparring, Mercury now gets a click back with Swift. AU Co. protects its servers with Byte and Manegarm Skunkworks.',
     'Invite spectators to a multiplayer room. Both players choose whether to share just the public board or also allow a private link with Corp, Runner and both-sides views.',

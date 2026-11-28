@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Finer Adaptive difficulty and boxed formats
+
+Verified Adaptive Skirmish creation and reload in Chromium at 1440 × 900, 390 × 844, 320 × 568 and 568 × 320. Checked intermediate and Intro labels with simulated snapshots and the longest label on 19 layouts. Verified the format comparison, changing the included boxes, saving and reloading a workshop draft, and creating multiplayer rooms with both boxed pools and a teaching preset. The rules fingerprint is unchanged.
+
+Type checking, the voice check, the build and all 947 isolated Bun AI, engine and ruling tests passed. Under heavy load, several account and network tests timed out. A rerun exposed a campaign test sending a concession while the bot was deciding its opening hand. It now waits for the bot to return control. After self-play finished, all 1,139 application tests passed serially with the original timeouts. See [Adaptive](ADAPTIVE.md#current-evaluation) for the 27,648-game paired comparison and the separate check with safer Runner pilots.
+
 ## Adaptive opponents and advanced sparring balance
 
 Started an Adaptive Skirmish and reloaded the live table in Chromium at 1440 × 900, 390 × 844, 320 × 568 and 568 × 320 with a disposable PostgreSQL schema. The current level stayed visible. [Decision tests](tests/ai/adaptive.test.ts) and [server tests](tests/server/adaptive.test.ts) cover adjustment, side-specific learning and rewind.
