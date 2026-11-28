@@ -19,7 +19,7 @@ const factions: Record<string, string> = {
   nbn: 'NBN',
   weyland_consortium: 'Weyland',
 }
-const faction = (deck: Deck) => factions[cards[deck.identity].faction]
+export const faction = (deck: Deck) => factions[cards[deck.identity].faction]
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
   const [info, set] = useState('')
@@ -58,12 +58,14 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
   )
 }
 
-export function InspectDeck({ id, deck }: { id: string; deck: Deck }) {
+export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; compact?: boolean }) {
   const [open, set] = useState(false)
+  const action = sparring[id] ? 'Guide & decklist' : 'Inspect ' + deckStats(deck).size + ' cards'
   return (
     <>
-      <button className="bare deck-inspect" onClick={() => set(true)}>
-        {sparring[id] ? 'Guide & decklist' : 'Inspect ' + deckStats(deck).size + ' cards'} <Glyph name="launch" />
+      <button className="bare deck-inspect" onClick={() => set(true)} aria-haspopup="dialog"
+        aria-label={compact ? action + ' · ' + deck.name : undefined} title={compact ? action : undefined}>
+        {compact ? <Glyph name="guide" /> : <>{action} <Glyph name="launch" /></>}
       </button>
       {open && (
         <Modal label={deck.name} close={() => set(false)}>

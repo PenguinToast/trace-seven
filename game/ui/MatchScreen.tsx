@@ -44,12 +44,12 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const puzzle = b.puzzle ? findPuzzle(b.puzzle) : undefined
   const following = puzzle && nextPuzzle(puzzle.id, conn.lobby.games)
   const room = conn.lobby.rooms.find((r) => r.id === b.room)
-  const opponent = room?.seats[rival(b.side)]
-  const opponentOffline = opponent && !opponent.online
+  const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
+  const opponentOffline = opponentOnline === false
   const warning = connectionWarning(conn.online, opponentOffline)
-  const backPage = fromBriefing ? 'camp' : puzzle ? 'puzzles' : isStory ? 'camp' : 'home'
+  const backPage = b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : isStory ? 'camp' : 'home'
   const toLessons = !fromBriefing && b.runId === 'lessons'
-  const destination = toLessons ? 'Lessons' : { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home' }[backPage]
+  const destination = toLessons ? 'Lessons' : { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer' }[backPage]
   const title = (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
 
   function back() {
@@ -86,7 +86,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
           library: () => nav.go('puzzles'),
           review: () => review.replay(b.side),
         }}
-        opponent={opponent && (opponent.account ? '@' + opponent.name : 'Guest · ' + opponent.name)}
+        opponentOnline={opponentOnline}
         waiting={!conn.online}
         recorded={recorded}
         logReplay={playback && { views: playback.tape.views, index: playback.index }}
@@ -98,7 +98,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         </>}
         result={b.winner && !puzzle && (
           <MatchResult
-            {...{ snap, chapter, nav, review, reviewed }}
+            {...{ snap, chapter, nav, review, reviewed, room }}
             fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
             voiceLevel={audio.voiceLevel}

@@ -3,25 +3,32 @@ import { createPortal } from 'react-dom'
 import { boardCommand, rpc } from '../client.ts'
 import { rewindBlock, type Snapshot } from '../../protocol.ts'
 import { Modal } from '../shared.tsx'
+import { Glyph } from '../icons.tsx'
+import { tab } from '../storage.ts'
+import { Conversation } from './Conversation.tsx'
 import { RewindControls } from './rewind.tsx'
 import './tableTalk.css'
 
 // One place to agree on a correction, even while the table is paused.
 // Every label comes from this player's own historical perspective.
-export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean }) {
+export function TableTalk({ snap, offline, opponentOnline }: {
+  snap: Snapshot
+  offline?: boolean
+  opponentOnline?: boolean
+}) {
   const { brief: b, chat, rewind: r } = snap
   const blocked = rewindBlock(b)
   const [page, open] = useState<'chat' | 'history' | ''>('')
   const [draft, edit] = useState('')
-  const [read, seen] = useState(0)
+  const readKey = 'read.' + b.id + '.' + b.side
+  const [read, seen] = useState(() => b.room ? Number(tab.get(readKey)) : 0)
   const [error, report] = useState('')
   const [sending, send] = useState(false)
   const [notice, setNotice] = useState('')
   const prev = useRef(snap)
   const historyRevision = useRef(b.revision)
-  const log = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
   const proposal = r?.proposal
-  const last = chat?.at(-1)?.n || 0
   const unread = chat?.filter((m) => m.n > read && m.side !== b.side) || []
   const close = () => {
     open('')
@@ -66,11 +73,11 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
     return () => clearTimeout(t)
   }, [notice])
   useEffect(() => {
-    if (page === 'chat') {
-      seen(last)
-      if (log.current) log.current.scrollTop = log.current.scrollHeight
-    }
-  }, [page, last])
+    if (read) tab.set(readKey, String(read))
+  }, [readKey, read])
+  useEffect(() => {
+    if (page === 'chat' && !r && matchMedia('(hover: hover)').matches) input.current?.focus()
+  }, [page])
   const disabled = offline || sending
   const answer = (agree: boolean) => submit(() => boardCommand(b, 'answer', { proposal, agree }))
   const opponent = b.side === 'corp' ? 'Runner' : 'Corp'
@@ -88,36 +95,34 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
           Rewind
         </button>
       )}
-      {!b.winner && b.room && (
+      {!r && b.room && !b.rematched && (
         <button
           aria-haspopup="dialog"
-          className={unread.length ? 'incoming' : ''}
+          className={'chatButton' + (unread.length ? ' incoming' : '')}
+          aria-label="Chat"
+          aria-description={unread.length ? unread.length + ' unread' : undefined}
+          title={unread.at(-1)?.text}
           onClick={() => open('chat')}
         >
-          Chat{unread.length ? ' · ' + unread.length : ''}
+          <Glyph name="chat" /> Chat
+          {!!unread.length && <b className="unreadBadge" aria-live="polite">{unread.length}</b>}
         </button>
       )}
       {r ? (
         <button aria-haspopup="dialog" className="incoming tableNote" onClick={() => open('chat')}>
           {b.winner ? 'Review rewind' : 'Paused · Review rewind'}
         </button>
-      ) : notice ? (
+      ) : notice && (
         <small role="status" className="tableNote">
           {notice}
         </small>
-      ) : (
-        !b.winner && unread.length > 0 && (
-          <button className="tableNote latestLine" aria-live="polite" onClick={() => open('chat')}>
-            {unread.at(-1)!.text}
-          </button>
-        )
       )}
       {page &&
         createPortal(
           <Modal close={close} label={title}>
             <div className={'talk ' + b.side}>
               <h2>{title}</h2>
-              {blocked ? <p role="status">{blocked}</p> : (page === 'history' || r) && (
+              {(page === 'history' || r) && (blocked ? <p role="status">{blocked}</p> : (
                 <RewindControls
                   key={[b.id, b.branch, b.revision, proposal].join('/')}
                   brief={b}
@@ -127,21 +132,15 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
                   answer={answer}
                   rewind={(to) => submit(() => boardCommand(b, 'rewind', { to }))}
                 />
-              )}
+              ))}
               {page === 'chat' && (
                 <>
-                  {!r && <small>Private chat · Last 64 messages kept through rewinds</small>}
-                  <div className="chatLines" role="log" aria-label="Table messages" ref={log}>
-                    {chat?.map((m) => (
-                      <div key={m.n} className={m.side}>
-                        <small>{m.side === b.side ? 'You' : m.side}</small> {m.text}
-                      </div>
-                    ))}
-                  </div>
+                  <Conversation snap={snap} offline={offline} opponentOnline={opponentOnline}
+                    unread={unread.length} read={seen} />
                   <form
                     onSubmit={(e) => {
                       e.preventDefault()
-                      if (!draft.trim()) return
+                      if (!draft.trim() || disabled || b.rematched) return
                       submit(async () => {
                         await rpc('chat', { match: b.id, text: draft.trim() })
                         edit((current) => (current === draft ? '' : current))
@@ -149,18 +148,24 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
                     }}
                   >
                     <input
+                      ref={input}
+                      autoComplete="off"
+                      enterKeyHint="send"
                       maxLength={500}
                       aria-label="Table message"
                       placeholder={'Message the ' + opponent}
                       value={draft}
                       onChange={(e) => edit(e.currentTarget.value)}
                     />
-                    <button disabled={!draft.trim() || disabled}>Send</button>
+                    <button disabled={!draft.trim() || disabled || b.rematched}>Send</button>
                   </form>
-                  {!r && b.revision > 0 && (
-                    <button className="bare" disabled={disabled} onClick={openHistory}>
-                      Rewind…
-                    </button>
+                  {!r && (
+                    <div className="chatFoot">
+                      <span>{b.rematched ? 'Chat closed for the rematch.' : 'The last 64 messages stay through rewinds.'}</span>
+                      {!blocked && b.revision > 0 && (
+                        <button className="bare" disabled={disabled} onClick={openHistory}>Rewind…</button>
+                      )}
+                    </div>
                   )}
                 </>
               )}

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { choose } from '../ai.ts'
 import type { Side, Face, Frame, View } from '../types.ts'
-import { sides, retiredChapter } from '../protocol.ts'
+import { rival, sides, retiredChapter } from '../protocol.ts'
 import type { Brief, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
@@ -20,7 +20,7 @@ export type Room = {
   seats: Partial<Record<Side, Seat>>
   match?: string
 }
-export type Match = Omit<Brief, 'side' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
+export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
   seats: Record<Side, Seat>
   head: number
   lessonPos?: number
@@ -122,6 +122,7 @@ export function matchChoices(m: Match): Flags | undefined {
 }
 export function brief(m: Match, s: Side): Brief {
   const { id, room, title, at, revision, branch, winner, chapter, runId, level } = m
+  const other = rival(s)
   return {
     id,
     room,
@@ -142,10 +143,17 @@ export function brief(m: Match, s: Side): Brief {
     lesson: m.lesson,
     level,
     side: s,
+    opponent: room ? {
+      name: m.seats[other].name,
+      account: m.seats[other].account,
+      share: m.shares.includes(other),
+      rematch: m.votes.includes(other),
+    } : undefined,
     shared: sharedReplay(m),
     share: m.shares.includes(s),
     rematch: m.votes.includes(s),
     rematched: sides.every((s) => m.votes.includes(s)),
+    swapSides: m.swapSides,
   }
 }
 export function roomInfo(r: Room, o: string, online: (owner: string) => boolean): RoomInfo {
@@ -166,7 +174,8 @@ export function roomInfo(r: Room, o: string, online: (owner: string) => boolean)
     side,
     seats,
     match: side ? r.match : undefined,
-    deck: side ? r.seats[side]?.deck : undefined,
+    // In play, the seat already receives its decklist on the match snapshot.
+    deck: side && !r.match ? r.seats[side]?.deck : undefined,
   }
 }
 export function lessonStep(m: Match, v: View) {

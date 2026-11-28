@@ -10,6 +10,7 @@ import { InstallPreference, installIntent } from './InstallPreference.tsx'
 import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sameJson } from '../storage.ts'
+import { playerName } from '../playerName.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
 import { Glyph } from '../icons.tsx'
@@ -183,11 +184,13 @@ export function DecisionPanel({ match, controls }: Props) {
             <OpponentStatus
               view={v}
               phase={phase}
+              name={b.opponent && playerName(b.opponent)}
+              offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
           ) : (
             <small>
-              {instruction
+              {b.room && waiting ? 'Reconnecting…' : instruction
                 ? capitalize(v.side) + ' · Step ' + instruction.number + ' / ' + instruction.total
                 : chosen
                 ? choosingSite ? 'Install' : 'Card'
@@ -367,7 +370,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 <Glyph name="undo" /> Undo
               </button>
             )}
-            <TableTalk snap={snap} offline={waiting} />
+            <TableTalk snap={snap} offline={waiting} opponentOnline={match.opponentOnline} />
             {scripted && (
               <button disabled={!!waiting || busy} onClick={() => open('free')}>
                 Free play

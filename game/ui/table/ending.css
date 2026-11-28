@@ -98,3 +98,69 @@
 .table .overlay .panel:has(.ending) { animation-name: showResult; }
 .decisive img { aspect-ratio: .715; }
 @keyframes showResult { from { opacity: 0; } }
+
+.resultOpponent {
+  margin: -6px 0 10px;
+  line-height: 1.24;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.panel:has(.resultOffers) .resultActions > button {
+  flex: 1 1 auto;
+  padding-inline: 8px;
+}
+.overlay .resultActions small.tableNote { flex-basis: 100%; order: 1; margin: 0; }
+.panel:has(.rematchStatus) .resultActions small.tableNote { display: none; }
+.replayAccess, .resultFooter, .offerChoices {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.replayAccess {
+  text-align: left;
+  justify-content: space-between;
+  color: var(--dim);
+  font-size: 0.92rem;
+  line-height: 1.2;
+  min-height: 42px;
+  border-bottom: 1px solid var(--line);
+}
+.overlay .replayAccess :is(.glyph, button) { color: var(--c); flex: none; }
+.resultOffers .rematchStatus { margin: 12px 0 0; line-height: 1.28; text-wrap: balance; }
+.rematchStatus span { display: block; margin-top: 3px; font-size: 0.92rem; }
+.resultFooter { margin-top: 14px; justify-content: center; flex-wrap: wrap; }
+.overlay .resultOffers button:not(.exit) { margin: 0; }
+.resultFooter button { padding-inline: 12px; }
+.resultFooter button:first-child { flex-grow: 1; }
+.resultOffers dialog { text-align: left; max-width: min(94%, 490px); }
+.resultOffers dialog h2 { margin-right: 42px; }
+.offerChoices { flex-wrap: wrap; }
+.offerChoices button { flex: auto; }
+.offerChoices .glyph { color: var(--c); }
+.scrub button[data-offer] { position: relative; }
+.scrub button[data-offer]::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 2px #081724;
+}
+@media (max-width: 480px) {
+  .panel:has(.resultOffers) .resultActions > button { flex-basis: calc(50% - 8px); }
+  .panel:has(.resultOffers) .resultActions:has(> .chatButton:first-child) > button {
+    flex-basis: auto;
+    padding-inline: 5px;
+  }
+  .resultFooter:has(> :nth-child(3)) .primary { flex-basis: 100%; }
+  .resultFooter:has(> :nth-child(3)) button { flex-grow: 1; }
+}
+@media (max-height: 620px) {
+  .table .overlay .panel:has(.resultOffers) { padding: 10px 12px; }
+  .panel:has(.resultOffers) .ending .decisive { margin-block: 8px; }
+  .panel:has(.resultOffers) :is(.resultActions, .resultFooter) { margin-top: 8px; }
+  .resultOffers .rematchStatus { margin-top: 6px; }
+}

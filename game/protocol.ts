@@ -32,6 +32,7 @@ export type Brief = {
   title: string
   at: number
   side: Side
+  opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean }
   revision: number
   branch: number
   winner?: Side
@@ -50,6 +51,7 @@ export type Brief = {
   share: boolean
   rematch: boolean
   rematched?: boolean
+  swapSides?: boolean
 }
 // Solo players can inspect every perspective. At a human table the deal
 // closes permanently once both seats reveal their cards or leave for a rematch.

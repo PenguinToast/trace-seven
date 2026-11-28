@@ -81,15 +81,20 @@ export function ReviewControls({ b, online, review }: { b: Brief; online: boolea
     tick(0)
     seek(i)
   }
+  const offer = b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
+    b.opponent?.share && !b.shared ? 'Full replay offered' : undefined
+  const result = (
+    <button onClick={closeReview} title={offer} aria-description={offer} data-offer={offer}>Result</button>
+  )
   if (!tape) return (
     <>
-      <button onClick={closeReview}>Result</button>
+      {result}
       <button autoFocus disabled={!online} onClick={() => replay(b.side, true)}>Previous move</button>
     </>
   )
   return (
     <>
-      <button onClick={closeReview}>Result</button>
+      {result}
       <select
         aria-label="Perspective"
         value={tape.perspective}

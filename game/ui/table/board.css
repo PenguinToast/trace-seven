@@ -67,6 +67,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ident small bdi { text-transform: none; }
+.seatPresence {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--mint);
+  vertical-align: 0.08em;
+}
+.seatPresence[data-status='Offline'] { background: transparent; border: 1px solid var(--ember); }
 .avatar {
   display: block;
   flex: none;

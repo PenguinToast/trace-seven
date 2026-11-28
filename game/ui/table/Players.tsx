@@ -5,6 +5,7 @@ import { cast } from '../../story/index.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { identityName, title, two } from '../shared.tsx'
+import { playerName } from '../playerName.ts'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { faceArt } from './presentation.ts'
 import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
@@ -15,7 +16,7 @@ import type { BoardControls, TableProps } from './useTableControls.ts'
 
 type Props = {
   controls: BoardControls
-  match: Pick<TableProps, 'snap' | 'chapter' | 'opponent'>
+  match: Pick<TableProps, 'snap' | 'chapter' | 'opponentOnline' | 'waiting'>
   covered: boolean
   hitRevision?: number
   changes: Feedback
@@ -23,7 +24,7 @@ type Props = {
 
 export function Players({ controls, match, covered, changes, hitRevision }: Props) {
   const { v, select, open } = controls
-  const { snap: { brief: b }, chapter, opponent } = match
+  const { snap: { brief: b }, chapter, opponentOnline, waiting } = match
   const scores = useScoreSpace(controls)
   const [expanded, expand] = useState(false)
   const side = v.side
@@ -39,7 +40,11 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     const name = identityName(printed)
     const pilotName = player
       ? chapter ? 'You · ' + cast[runner ? 'Iara' : 'Celia'].name : 'You'
-      : chapter?.opponent || opponent || difficulty[b.level || 0]
+      : b.opponent ? playerName(b.opponent) : b.room ? 'Opponent' : chapter?.opponent || difficulty[b.level || 0]
+    const presence = !player && !b.winner && !waiting && opponentOnline !== undefined
+      ? opponentOnline ? 'Online' : 'Offline'
+      : undefined
+    const identification = [s, pilotName, presence, printed].filter(Boolean).join(' · ')
     const details = (expanded ? 'Hide' : 'Show') + ' player details and piles'
     return (
       <section className={'pilot ' + s + (active ? ' active' : '')}>
@@ -53,8 +58,8 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
             data-uid={p.identity.uid}
             onClick={() => select(p.identity)}
             aria-description={stats.map(s => s.description).join('. ') || undefined}
-            title={printed}
-            aria-label={s + ' · ' + pilotName + ' · ' + printed + (ready ? ' · Play available' : '')}
+            title={b.room ? identification : printed}
+            aria-label={identification + (ready ? ' · Play available' : '')}
           >
             <span
               className={'avatar ' + s}
@@ -70,7 +75,10 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
               }
             />
             <div>
-              <small>{s} · {pilotName}</small>
+              <small>
+                {s}{presence ? <i className="seatPresence" data-status={presence} /> : ' · '}
+                {presence === 'Offline' && 'Offline · '}{b.room ? <bdi>{pilotName}</bdi> : pilotName}
+              </small>
               <h3>{name}</h3>
               <CardTokens stats={stats} />
             </div>

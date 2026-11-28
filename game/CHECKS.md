@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Multiplayer rooms, live play and results
+
+Exercised private invites and public seats with separate Chromium profiles and temporary PostgreSQL games. Checked 1440 × 900 desktop and emulated touch at 320 × 568, 390 × 844, 568 × 320, 844 × 390 and 768 × 1024. Tried guest and account seats, denied clipboard access, same-tab invite links, invalid and closed rooms, competing joins, preset and constructed decks, deck inspection, workshop return and reserved seats across reconnects. Long names can be shortened on the board and room tiles. Chat shows the opponent’s full name.
+
+Checked unread messages, scrolling while receiving chat, offline status, accepting a rewind, declining and withdrawing offers, sharing a replay and swapping sides. Both seats returned to the room. An old result stayed open when reviewed after the next game began. The [network tests](tests/server/network.test.ts) cover private presence after restart, rejected stale offers, side agreement and deck privacy. Build, type and voice checks and all 1,080 tests passed.
+
 ## Music, action sounds and dialogue
 
 Rendered all 33 synthesized cues in Chromium separately, in a burst at 45 ms intervals and with a queued ending cancelled. Each music arrangement ran for 170 seconds. The five arrangements lost less than 0.6 dB RMS in mono. A 43-second stereo sample at the default slider levels with dialogue and a run peaked at −3.9 dBTP after MP3 encoding. These were signal measurements. The mix still needs a listening check on speakers and headphones.

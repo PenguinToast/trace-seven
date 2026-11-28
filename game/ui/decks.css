@@ -257,11 +257,8 @@
 }
 
 /* Match setup and saved games */
-.lobbyJoin input { flex: 1; }
-.lobbyPage :is(h1, h2, code, .list), .archivePage .list { overflow-wrap: anywhere; }
-.lobbyPage select { text-overflow: ellipsis; }
-.lobbyPage .duel article { padding-bottom: 10px; }
-:is(.archivePage, .lobbyPage) .sheet > h1 { font-size: clamp(2rem, 7vw, 3.45rem); }
+.archivePage .list { overflow-wrap: anywhere; }
+.archivePage .sheet > h1 { font-size: clamp(2rem, 7vw, 3.45rem); }
 .archivePage .list > button {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -270,21 +267,12 @@
   .sparring { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 599px), (horizontal-viewport-segments: 2) {
-  .lobbyPage .duel { grid-template-columns: 1fr 1fr; }
-  .lobbyPage .duel h2 { margin: 8px 0; font-size: 1.3rem; }
-  .lobbyPage .duel p { margin: 0; }
-  .lobbyPage .duel button { padding-inline: 6px; }
-  .lobbyActions { display: grid; grid-template-columns: 1fr auto; }
-  .lobbyActions button { padding-inline: 8px; }
-  .lobbyActions .primary { grid-column: 1 / -1; }
-  .lobbyJoin .primary { width: 100%; }
-  .lobbyPage .list button { flex-direction: column; align-items: start; gap: 4px; }
   .archivePage .list > button {
     grid-template-columns: auto minmax(0, 1fr);
     row-gap: 4px;
   }
   .archivePage .list svg { grid-row: span 2; }
-  :is(.lobbyPage, .archivePage) .list button small { margin-left: 0; }
+  .archivePage .list button small { margin-left: 0; }
 }
 .practice :is(.duel, .duel article, .spar-intro, .practice-start) > * { min-width: 0; }
 .practice .duel select { text-overflow: ellipsis; }
@@ -377,12 +365,12 @@
   .practice > p { grid-column: 1; }
   .practice .practice-start { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); }
   .practice-start label { display: grid; }
-  :is(.lobbyPage, .archivePage) .sheet {
+  .archivePage .sheet {
     width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px);
     margin: 4px 8px 14px;
     padding: 12px;
   }
-  :is(.lobbyPage, .archivePage) .sheet > h1 { font-size: 2rem; }
+  .archivePage .sheet > h1 { font-size: 2rem; }
 }
 @media (vertical-viewport-segments: 2) {
   .editor.page {

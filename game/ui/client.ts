@@ -16,7 +16,7 @@ export function rpc<T = unknown>(op: string, body: object = {}): Promise<T> {
   })
 }
 // A move or vote applies only to the board or result the player saw.
-export function boardCommand<T = unknown>(b: Brief, op: 'move' | 'rewind' | 'answer' | 'share' | 'rematch', body: object = {}) {
+export function boardCommand<T = unknown>(b: Brief, op: 'move' | 'rewind' | 'answer' | 'share' | 'rematch' | 'swapRematch' | 'dismissOffer', body: object = {}) {
   return rpc<T>(op, { ...body, match: b.id, revision: b.revision, branch: b.branch })
 }
 
