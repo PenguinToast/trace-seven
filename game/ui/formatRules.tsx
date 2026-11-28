@@ -13,20 +13,25 @@ export const points = (format: string) => format === 'starter' ? '6 agenda point
 // Pools match the shipped catalog. Ban counts and restrictions come from
 // the same balance updates that the deck validator uses.
 const summaries: Record<string, string> = {
-  standard: 'Tournament play with a broad card pool and the Standard ban list.',
-  startup: 'A smaller tournament pool with its own bans and a limit on high-value agendas.',
-  core: 'Combine System Gateway and Elevation. No ban list.',
-  system_gateway: 'Build your first faction deck using just System Gateway. No ban list.',
-  open: 'A house format with every constructed card in the game. No bans. Normal deckbuilding limits still apply.',
+  standard: 'The main tournament format. A broad card pool with the Standard ban list.',
+  startup: 'Smaller tournament pool. System Gateway, Elevation and Vantage Point, with Startup bans and an agenda limit.',
+  core: 'Build with System Gateway and Elevation. No bans.',
+  system_gateway: 'Build with System Gateway alone. No bans.',
+  open: 'All cards for constructed play in this game. No bans. Normal deckbuilding limits apply.',
   starter: 'Learn with two short, preset System Gateway decks. The first to 6 agenda points wins.',
   boosted: 'Add the System Gateway boosters to the First game decks. Both decks are preset. Play to 7 agenda points.',
 }
 
+const boxes = ['system_gateway', 'core']
+const teaching = Object.keys(summaries).filter(fixedList)
+const boxLabel = 'Boxed sets'
+const boxGuide = 'Build with System Gateway alone or add Elevation. No bans.'
+
 function rules(format: string) {
   const pool = format === 'standard'
-    ? 'The main tournament pool includes System Gateway, Elevation, Vantage Point, Ashes, Borealis and Liberation.'
+    ? 'The main tournament format. Includes the Startup sets plus Ashes, Borealis and Liberation.'
     : format === 'startup'
-    ? 'A smaller tournament pool of System Gateway, Elevation and Vantage Point.'
+    ? 'The smaller tournament pool includes System Gateway, Elevation and Vantage Point.'
     : summaries[format]
   return [pool, ...(banLists[format]?.restrictions ?? [])].join(' ')
 }
@@ -39,14 +44,27 @@ type FormatChoice = {
   describe?: boolean
 }
 
-function FormatHelp({ format, options, onChange }: {
+function FormatHelp({ format, presets = teaching, onChange }: {
   format: string
-  options: string[]
+  presets?: string[]
   onChange?: FormatChoice['onChange']
 }) {
   const [open, show] = useState(false)
   const list = banLists[format]
   const label = formats[format]
+
+  function choice(id: string, grouped = false) {
+    return <section key={id} data-current={id === format || undefined}>
+      <h3>{formats[id]}</h3>
+      {id === format ? <small><Glyph name="check" /> Current</small> :
+        onChange && <button aria-label={'Use ' + formats[id]} onClick={() => {
+          onChange(id)
+          show(false)
+        }}>Use</button>}
+      {!grouped && <p>{rules(id)}</p>}
+      <FormatRules format={id} />
+    </section>
+  }
   return <>
     <Readout className={onChange ? 'formatInfo' : 'bare formatLabel'}
       label={label + ' · ' + points(format)}
@@ -60,41 +78,55 @@ function FormatHelp({ format, options, onChange }: {
       <Modal label="Game formats" close={() => show(false)}>
         <div className="formatGuide">
           <h2>Game formats</h2>
-          <p>The format determines which cards you can use. Play to 7 agenda points{options.includes('starter') && ', or 6 in First game'}.</p>
-          {[format, ...options.filter(id => id !== format)].map(id =>
-            <section key={id} data-current={id === format || undefined}>
-              <h3>{formats[id]}</h3>
-              {id === format ? <small><Glyph name="check" /> Current</small> :
-                onChange && <button aria-label={'Use ' + formats[id]} onClick={() => {
-                  onChange(id)
-                  show(false)
-                }}>Use</button>}
-              <p>{rules(id)}</p>
-              <FormatRules format={id} />
-            </section>)}
+          <p>The format determines which cards you can use. Play to 7 agenda points{presets.includes('starter') && ', or 6 in First game'}.</p>
+          {choice('standard')}
+          {choice('startup')}
+          {choice('open')}
+          <details open={boxes.includes(format)}>
+            <summary>{boxLabel}</summary>
+            <p>{boxGuide}</p>
+            {boxes.map(id => choice(id, true))}
+          </details>
+          {presets.length > 0 && <details open={fixedList(format)}>
+            <summary>Preset decks</summary>
+            {presets.map(id => choice(id))}
+          </details>}
         </div>
       </Modal>, document.body)}
   </>
 }
 
 export function FormatLabel({ format }: { format: string }) {
-  return <FormatHelp format={format} options={Object.keys(summaries)} />
+  return <FormatHelp format={format} />
 }
 
 export function FormatSelect({ format, onChange, includeFixed, original, describe }: FormatChoice) {
   const id = useId()
-  const options = Object.keys(summaries).filter(k => includeFixed || !fixedList(k) || k === format || k === original)
+  const presets = teaching.filter(k => includeFixed || k === format || k === original)
+  const boxed = boxes.includes(format)
+  const option = (k: string) => <option key={k} value={k}>{formats[k]}</option>
   return (
     <div className="formatSelect">
       {describe && <label htmlFor={id}>Format</label>}
       <div className="formatSelectRow">
         <select id={id} aria-label="Format" aria-describedby={describe ? id + '-help' : undefined}
-          value={format} onChange={e => onChange(e.target.value)}>
-          {options.map(k => <option key={k} value={k}>{formats[k]}</option>)}
+          value={boxed ? 'core' : format} onChange={e => onChange(e.target.value)}>
+          <optgroup label="Tournament">
+            {option('standard')}
+            {option('startup')}
+          </optgroup>
+          <optgroup label="No bans">
+            {option('open')}
+            <option value="core">{boxLabel}</option>
+          </optgroup>
+          {presets.length > 0 && <optgroup label="Preset decks">{presets.map(option)}</optgroup>}
         </select>
-        <FormatHelp format={format} options={options} onChange={onChange} />
+        <FormatHelp format={format} presets={presets} onChange={onChange} />
       </div>
-      {describe && <span id={id + '-help'}>{summaries[format]}</span>}
+      {boxed && <select aria-label="Included sets" value={format} onChange={e => onChange(e.target.value)}>
+        {boxes.map(option)}
+      </select>}
+      {describe && <span id={id + '-help'}>{boxed ? boxGuide : summaries[format]}</span>}
     </div>
   )
 }
