@@ -18,7 +18,7 @@ export const runnerIntro: Lesson = {
     corp('end-turn'),
     spotlight('turn', runner(
       'Your first action',
-      'The 4 filled diamonds are your clicks for this turn. Each buys an action. Credits are money. Play Sure Gamble for 1 click and 5 credits to get 9 credits back.',
+      'Each filled diamond is a click you can spend on an action. The gold gem marks your money, called credits. Play Sure Gamble for 1 click and 5 credits to gain 9.',
       'play',
       'sure_gamble',
     )),

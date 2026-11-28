@@ -36,7 +36,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           <dd><b>Agenda points</b> are your score. Here you have 2 of the {goal} you need.</dd>
           <dt><ClickPips remaining={2} total={3} /></dt>
           <dd><b>Clicks</b> are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</dd>
-          <dt className="guideCredits"><Icon name="credits" />5</dt>
+          <dt className="guideCredits" aria-label="5 credits">5₡</dt>
           <dd><b>Credits (₡)</b> are money. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</dd>
           <dt><Icon name="tags" /> 1</dt>
           <dd>The Runner has <b>1 tag</b>. Even one lets the Corp pay to trash a resource the Runner has installed.</dd>

@@ -62,6 +62,7 @@ function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number) {
 
 type Mat = {
   key: string
+  emptyRig: boolean
   scroll: number
   sites: Map<HTMLElement, Server>
   rows: Map<HTMLElement, { y: number; glide?: Glide }>
@@ -92,7 +93,10 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
   // whole row, hand, rig and turn divider. Keep their spacing in sync.
   for (const [el, part] of next.rows) {
     const prior = old.rows.get(el)
-    if (prior) part.glide = glide(el, prior.glide, 0, resized ? prior.y - part.y : 0, ms)
+    // Installing the Runner's first card can push the hand down a full
+    // card height, even when no server has changed size.
+    const moved = resized || (!corp && el.matches('.hand') && old.emptyRig !== next.emptyRig)
+    if (prior) part.glide = glide(el, prior.glide, 0, moved ? prior.y - part.y : 0, ms)
   }
   for (const [, site] of gone)
     if (site !== placeholder) depart(row, site, corp, scroll)
@@ -143,7 +147,7 @@ export function useServerMotion({ siteRow, menu, timeline, v }: BoardControls) {
       const still = !!row.closest('.still, .replay')
       const key = timeline + '/' + row.clientWidth + '/' + innerHeight + '/' + still
       const old = last.current
-      const next: Mat = { key, scroll: row.scrollLeft, sites: new Map(), rows: new Map() }
+      const next: Mat = { key, emptyRig: !v.rig.length, scroll: row.scrollLeft, sites: new Map(), rows: new Map() }
       last.current = next
       if (!still) {
         for (const el of row.querySelectorAll<HTMLElement>('.sites > .site'))

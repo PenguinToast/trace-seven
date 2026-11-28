@@ -6,15 +6,15 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Follow a card from play to its pile',
+  title: 'Follow each move in Learn to play',
   changes: [
+    'Hover or tap an underlined word like rez to read its meaning without leaving the lesson.',
+    'Gold gently pulses around your next move. Blue draws attention to what’s changing. On a small screen the board glides to your next control. Reduce motion keeps the highlights steady.',
+    'The inspect button stays at the card’s edge as it lifts. Balances, costs and credit counters use the gem printed on the cards.',
     'Your opponent’s events and operations flip faceup. Follow the card to Archives or the Heap when it resolves, or watch it close between two violet lines when it leaves the game.',
     'Open Removed, Resolving or Set aside on a player’s panel to inspect those cards. Recent changes keeps the destination even when you skip the animation.',
     'New remotes open where you install them. Nearby servers and your hand glide into place while you keep playing.',
     'At the start of a turn, two lights meet at the turn label and the active player’s identity and available clicks light up. You can play right away.',
-    'When a card identifies the mark, a crosshair settles into a pink MARK tab. Both players can see which central is marked for the rest of the turn.',
-    'The trail lights up the server on success, returns to the Runner on jack-out, and breaks apart when ice stops the run. Last change names the stopping card when it’s public.',
-    'A trail connects the Runner or the card that started a run to the position marker on the attacked server. You can act immediately.',
   ],
 }
 

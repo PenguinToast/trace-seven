@@ -10,7 +10,7 @@ import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { LogReplay } from './matchLog.tsx'
 import { describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, focusServer, reframeBoard, reveal } from './focus.ts'
+import { discardButton, focusServer, followLesson, reveal } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
@@ -257,7 +257,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (!guide || drag || busy || waiting || document.querySelector('dialog[open]')) return
     const button = document.querySelector<HTMLElement>('.table button[data-guide]')
     if (!button) return
-    reframeBoard()
+    followLesson(button)
     if (document.activeElement === document.body || document.activeElement?.closest('.table'))
       button.focus({ preventScroll: true })
   }, [instruction?.number, taught?.key, chosen, busy, waiting, drag])

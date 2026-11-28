@@ -1,6 +1,7 @@
 import type { Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
+import { creditWords } from '../symbols.ts'
 import { awardCaption, type Award } from './agendaFeedback.ts'
 import { breakCaption } from './breakFeedback.ts'
 import { boardChanges, type BoardChange } from './boardChanges.ts'
@@ -123,7 +124,7 @@ export function compactDeltas({ deltas }: ChangeRow) {
 
 export function describeChange(row: ChangeRow) {
   const names = row.drawn?.map(f => f.title ?? cards[f.id!].title) ?? []
-  const parts = [row.label, ...names, ...row.deltas.map(d => signedResource(d))]
+  const parts = [creditWords(row.label), ...names, ...row.deltas.map(d => signedResource(d))]
   if (row.destination) parts.push(destinationName(row))
   return parts.join(' · ')
 }

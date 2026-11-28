@@ -13,6 +13,8 @@ import { sameJson } from '../storage.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
 import { Glyph } from '../icons.tsx'
+import { creditWords } from '../symbols.ts'
+import { LessonText } from './LessonText.tsx'
 import { Icon, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
@@ -77,7 +79,8 @@ export function DecisionPanel({ match, controls }: Props) {
     : []
   const picker = encountered?.subs && (manual.length || (encountered.subs.length > 1 && breaks.offers.length))
     ? encountered : undefined
-  const coach = tip && !chosen && !advice && <p className="cue">{tip}</p>
+  const coaching = tip && <p className="cue"><LessonText>{tip}</LessonText></p>
+  const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const selecting = !!picker && !!breaks.picked.length
   const disabled = !!waiting || busy || !!snap.rewind
@@ -131,7 +134,7 @@ export function DecisionPanel({ match, controls }: Props) {
       data-kind={a.kind}
       data-access={a.access}
       data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
-      aria-label={shortLabel(a) && !notes.has(a) && shortLabel(a) !== 'Done' ? text(a.label) : undefined}
+      aria-label={shortLabel(a) && !notes.has(a) && shortLabel(a) !== 'Done' ? creditWords(text(a.label)) : undefined}
       {...here(guide?.action === a.key)}
       disabled={!!guide && a !== taught}
       onFocus={() => pointTo(a)}
@@ -283,7 +286,7 @@ export function DecisionPanel({ match, controls }: Props) {
           {opening && <p className="boardCue">{opening.opening}</p>}
           {instruction && !guide?.back && (
             <p className="lessonText" id="lesson-instruction">
-              {instruction.text}
+              <LessonText>{instruction.text}</LessonText>
             </p>
           )}
           {guide?.hint && (
@@ -360,7 +363,7 @@ export function DecisionPanel({ match, controls }: Props) {
           </div>
         )}
       </div>
-      {discardOnly && tip && <div className="task" role="status"><p className="cue">{tip}</p></div>}
+      {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       <div className="tools" hidden={!!review}>
         {discardOnly &&
           <button className="bare compactLog" aria-label="Match log" onClick={() => open('log')}><Icon name="log" /></button>}

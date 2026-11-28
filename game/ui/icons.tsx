@@ -1,3 +1,5 @@
+import creditPath from '../data/creditPath.json' with { type: 'json' }
+
 // Inline glyphs share a 24-unit grid with the larger control icons.
 const paths = {
   camp: 'M3 18V6l6-3 6 3 6-3v15l-6 3-6-3-6 3v-3m6-15v15m6-12v15',
@@ -19,7 +21,7 @@ const paths = {
   arrow: 'M4 12h16m-6-6 6 6-6 6',
   back: 'M20 12H4m6-6-6 6 6 6',
   close: 'M5 5l14 14M19 5 5 19',
-  credits: 'M16 6H9L6 9v6l3 3h7M11 3v18m3-18v18',
+  credits: creditPath,
   tags: 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 0 .01 0M12 11a1 1 0 1 0 .01 0',
   badPub: 'M12 3 2 20h20ZM12 9v4m0 3v.2',
   memory: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
@@ -52,11 +54,17 @@ const paths = {
 
 export type IconName = keyof typeof paths
 
+function Shape({ name }: { name: IconName }) {
+  return name === 'credits'
+    ? <path d={paths[name]} fill="currentColor" stroke="none" />
+    : <path d={paths[name]} />
+}
+
 export function Icon({ name }: { name: IconName }) {
   return (
     <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
       fill={name === 'diamond' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
-      <path d={paths[name]} />
+      <Shape name={name} />
     </svg>
   )
 }
@@ -67,7 +75,7 @@ export function Glyph({ name }: { name: IconName }) {
     <svg className="glyph" aria-hidden="true" width="1em" height="1em" viewBox="0 0 24 24"
       fill={solid ? 'currentColor' : 'none'} stroke="currentColor"
       strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round">
-      <path d={paths[name]} />
+      <Shape name={name} />
     </svg>
   )
 }

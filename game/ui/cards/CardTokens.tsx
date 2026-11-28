@@ -1,11 +1,12 @@
 import type { CardStat } from './cardStats.ts'
+import creditPath from '../../data/creditPath.json' with { type: 'json' }
 
 // Use the same silhouettes on the miniature and its full-text summary.
 const glyphs: Record<string, string> = {
   strength: 'M12 2 21 5v6q0 7-9 11-9-4-9-11V5Z',
   power: 'M14 2 4 14h7l-1 8 10-13h-7Z',
   virus: 'M12 6 17 9v6l-5 3-5-3V9Z M12 6V2m0 16v4M7 9 3 6m14 9 4 3M7 15l-4 3M17 9l4-3',
-  credit: 'M19 5H8L4 9v6l4 4h11M11 2v20m5-20v20',
+  credit: creditPath,
   advancement: 'm4 12 8-8 8 8M4 20l8-8 8 8',
   agenda: 'M5 21V4h15l-4 5 4 5H5',
   badPub: 'M12 3 2 20h20ZM12 9v4m0 3v.2',
