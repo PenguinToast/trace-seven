@@ -26,6 +26,8 @@
 .mp h2, .mpSetup h2 { margin: 0 0 8px; }
 .mpJoin { display: flex; gap: 8px; }
 .mpJoin button { flex: none; }
+.mpViewing { display: flex; align-items: baseline; gap: 10px; color: var(--dim); }
+.mpViewing svg { flex: none; color: var(--mint); }
 .mp [role=alert], .mpSetup [role=alert] { margin: 0; color: #ffc49e; }
 .mpEmpty, .mpRow { display: flex; align-items: center; gap: 14px; padding: 16px; width: 100%; }
 .mpEmpty { background: #1126379c; border: 1px dashed var(--line); color: var(--dim); }

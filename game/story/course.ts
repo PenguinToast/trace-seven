@@ -18,20 +18,21 @@ export type Exercise = {
 // Pair the same agenda and the same ice across the table before free play.
 export const course: Exercise[] = [
   {
-    section: 'The race for agendas',
+    section: 'Open hands',
     key: 'runnerIntro', side: 'runner', chapter: 1,
     name: 'Your first run',
-    learns: 'Earn credits and steal Offworld Office from the Corp’s hand.',
+    learns: 'You can see the Corp’s hand. Steal its two agendas.',
   },
   {
     key: 'corpIntro', side: 'corp', chapter: 4,
     name: 'Protect an agenda',
-    learns: 'Now Offworld Office is yours. Defend it behind ice and score it.',
+    learns: 'Now you can see the Runner’s hand. Keep them out long enough to finish Offworld Office.',
   },
   {
+    section: 'Private hands',
     key: 'runnerTerms', side: 'runner', chapter: 2,
     name: 'Build your toolkit',
-    learns: 'Read Conduit’s two abilities. Try both ways to run R&D and see how many cards you can access.',
+    learns: 'Hands are private now. Use a program called Conduit to see more of the Corp’s deck.',
   },
   {
     key: 'runnerBreakers', side: 'runner',
@@ -75,7 +76,7 @@ export function exercise(b: Brief) {
 }
 
 export function pendingLesson(games: Brief[], key: LessonKey) {
-  return games.find(b => !b.winner && exercise(b)?.key === key)
+  return games.find(b => !b.winner && !b.olderLessonDeal && exercise(b)?.key === key)
 }
 
 // The short exercises have objectives. In the last two games, learning

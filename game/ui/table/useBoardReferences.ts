@@ -9,15 +9,18 @@ function targets(table: HTMLElement, refs: References, name: string) {
   const find = (selector: string) => table.querySelector<HTMLElement>(selector)
   if (!ref) return []
   if (ref.server) return [find('[data-site="' + CSS.escape(ref.server) + '"]')]
-  return ref.copies.map(({ uid, score }) =>
-    find(':is(.arena, .pilot) [data-uid="' + CSS.escape(uid) + '"]') ??
-    (score ? find('.pilot.' + score + ' .track') : find('.accessCard[data-uid="' + CSS.escape(uid) + '"]')))
+  return ref.copies.map(({ uid, score }) => {
+    const id = '[data-uid="' + CSS.escape(uid) + '"]'
+    const card = find(':is(.arena, .pilot, .openHand) ' + id)
+    if (card?.closest('.openHand') && !card.offsetWidth) return find('.peekHand')
+    return card ?? (score ? find('.pilot.' + score + ' .track') : find('.accessCard' + id))
+  })
 }
 
 // This is a visual preview only. Never focus or click the board control,
 // or use the selection/drag state to lift a referenced card.
-export function useBoardReferences(desk: RefObject<HTMLElement | null>, view: View, selected?: string) {
-  const refs = useMemo(() => boardReferences(view, selected), [view, selected])
+export function useBoardReferences(desk: RefObject<HTMLElement | null>, view: View, selected?: string, openHands?: boolean) {
+  const refs = useMemo(() => boardReferences(view, selected, openHands), [view, selected, openHands])
   useLayoutEffect(() => {
     const panel = desk.current
     const table = panel?.closest<HTMLElement>('.table')

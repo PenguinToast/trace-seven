@@ -6,8 +6,12 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Match breakers to ice',
+  title: 'Watch live, learn with open hands and try advanced decks',
   changes: [
+    'Invite spectators to a multiplayer room. Both players choose whether to share just the public board or also allow a private link with Corp, Runner and both-sides views.',
+    'Start Learn to play with both hands visible. Steal Offworld Office as the Runner, then defend it as the Corp. From lesson 3, hands are private.',
+    'Try Advanced sparring in Skirmish, Standard multiplayer or the deck workshop. Each faction has a second deck with an opening plan and combinations to practice.',
+    'Architect plans mid-run installs, holds back lethal self-damage and looks for ways to score an agenda from hand or recover one from Archives.',
     'Purge dims and shows 0 when there are no virus counters to clear and no card would react. You can still select it.',
     'Try lesson 4 in Learn to play. Choose what to discard, then face a sentry and a barrier on the same run. Open the field guide for examples of all three common ice types and their breakers.',
     'With coaching on in Runner lessons, the discard tray warns when you’re about to lose your last fracter, decoder or killer. In free play, the choice is yours.',

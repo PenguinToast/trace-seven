@@ -12,11 +12,12 @@ import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
 import { ExtraPiles, SeatResources } from './SeatResources.tsx'
 import { SeatStats } from './SeatStats.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
+import { OpenHand } from './OpenHand.tsx'
 import type { BoardControls, TableProps } from './useTableControls.ts'
 
 type Props = {
   controls: BoardControls
-  match: Pick<TableProps, 'snap' | 'chapter' | 'opponentOnline' | 'waiting'>
+  match: Pick<TableProps, 'snap' | 'chapter' | 'opponentOnline' | 'waiting' | 'review'>
   covered: boolean
   hitRevision?: number
   changes: Feedback
@@ -32,15 +33,15 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
   function pilot(s: Side) {
     const p = v[s],
       runner = s === 'runner',
-      player = s === b.side
+      player = !match.snap.spectator && s === b.side
     const stats = cardStats(p.identity, { hosted: true })
     const active = v.active === s && v.phase !== 'mulligan' && !v.winner
     const ready = controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
     const printed = title(p.identity)
     const name = identityName(printed)
-    const pilotName = player
+    const pilotName = match.snap.spectator?.[s] ?? (player
       ? chapter ? 'You · ' + cast[runner ? 'Iara' : 'Celia'].name : 'You'
-      : b.opponent ? playerName(b.opponent) : b.room ? 'Opponent' : chapter?.opponent || difficulty[b.level || 0]
+      : b.opponent ? playerName(b.opponent) : b.room || match.snap.openHands ? 'Opponent' : chapter?.opponent || difficulty[b.level || 0])
     const presence = !player && !b.winner && !waiting && opponentOnline !== undefined
       ? opponentOnline ? 'Online' : 'Offline'
       : undefined
@@ -59,7 +60,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
             data-uid={p.identity.uid}
             onClick={() => select(p.identity)}
             aria-description={stats.map(s => s.description).join('. ') || undefined}
-            title={b.room ? identification : printed}
+            title={b.room || match.snap.spectator ? identification : printed}
             aria-label={identification + (ready ? ' · Review identity abilities' : '')}
           >
             <span
@@ -78,7 +79,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
             <div>
               <small>
                 {s}{presence ? <i className="seatPresence" data-status={presence} /> : ' · '}
-                {presence === 'Offline' && 'Offline · '}{b.room ? <bdi>{pilotName}</bdi> : pilotName}
+                {presence === 'Offline' && 'Offline · '}<bdi>{pilotName}</bdi>
               </small>
               <h3>{name}</h3>
               <CardTokens stats={stats} />
@@ -106,6 +107,8 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
       {pilot(them)}
       {b.puzzle ? (
         <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>
+      ) : (match.snap.openHands || match.snap.perspective === 'omni') && !match.review ? (
+        <OpenHand controls={controls} />
       ) : v.mission ? (
         <Tracker mission={v.mission} campaign={!!chapter} turn={v.turn} details={() => open('mission')} />
       ) : b.fullGame && chapter ? (

@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { movePrefix, retiredChapter, rival, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
-import type { MovePlan } from '../types.ts'
+import type { MovePlan, Side } from '../types.ts'
+import { Glyph } from './icons.tsx'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
 import { useTableAudio } from './audio.ts'
 import { boardCommand } from './client.ts'
@@ -14,6 +15,43 @@ import { Table } from './table/Table.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
 import { useReview, ReviewControls } from './table/Review.tsx'
 import { TableTalk } from './table/tableTalk.tsx'
+
+export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapshot }) {
+  const { nav, conn } = frame
+  const [near, flip] = useState<Side>('runner')
+  const perspective = snap.perspective!
+  const both = perspective === 'omni'
+  const side = both || perspective === 'public' ? near : perspective
+  const shown = useMemo(() => ({ ...snap, view: { ...snap.view, side } }), [snap, side])
+  const fullKey = nav.route.page === 'table' ? nav.route.viewing?.fullKey : undefined
+  const title = 'Spectating · ' + snap.brief.title
+  const back = () => nav.go('lobby')
+  const warning = connectionWarning(conn.online, false)
+  useTableAudio(shown, false)
+  return <Frame {...frame} title={title} back={back} shown={shown.view}>
+    <Table key={perspective + side} snap={shown} result={null} waiting={!conn.online}
+      retry={() => nav.spectate(snap.brief.id, fullKey, perspective)}
+      navigation={{ warning, render: (close, log) => <PlayNavigation
+        {...{ frame, title, side, back, warning, close, log }} destination="Multiplayer"
+      /> }}
+      viewingControls={<>
+        <div className="watchMode">
+          <Glyph name="watch" />
+          {fullKey ? <select aria-label="Spectator perspective" value={perspective} disabled={!conn.online}
+            onChange={e => nav.spectate(snap.brief.id, fullKey, e.target.value as typeof perspective)}>
+            <option value="omni">Both sides</option>
+            <option value="corp">Corp view</option>
+            <option value="runner">Runner view</option>
+          </select> : <span>Public cards</span>}
+        </div>
+        {(both || perspective === 'public') && <button onClick={() => flip(rival(side))} title="Flip the board" aria-label="Flip">
+          <Glyph name="swap" /><span className="flipLabel">Flip</span>
+        </button>}
+        <button className="bare" onClick={back}>Leave</button>
+      </>}
+    />
+  </Frame>
+}
 
 function sendMove(b: Brief, key: string, plan: MovePlan = {}) {
   if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0 })

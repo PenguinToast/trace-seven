@@ -1,7 +1,7 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Glyph } from '../icons.tsx'
 import { Icon, Mark, text } from '../shared.tsx'
-import { capitalize, centrals, serverOrder, here, priceLabel } from './presentation.ts'
+import { capitalize, centrals, drawOrder, serverOrder, here, priceLabel } from './presentation.ts'
 import { keywordText } from './keywordText.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -63,9 +63,9 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
             if (depth === progress.iceAhead) return 'current'
             if (depth > progress.iceAhead) return 'behind'
           }
-          const showDeck = s.id === 'rd' && side === 'corp' && !v.corp.deckOrder
+          const showDeck = s.id === 'rd' && (side === 'corp' || !!v.corp.deckOrder)
           const inspectSite = () => {
-            if (showDeck) return controls.open('rd')
+            if (showDeck) return v.corp.deckOrder ? inspect(drawOrder('R&D', v.corp.deckOrder)) : controls.open('rd')
             inspect({
               title: s.label,
               faces: [...s.root, ...s.ice, ...(publicZone || [])],

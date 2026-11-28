@@ -8,7 +8,7 @@ import { lessons } from '../story/lessons.ts'
 import type { MovePlan, Side } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  id, seat, brief, lessonStep,
+  id, seat, brief, guidedLesson, lessonStep,
   type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, encode, restoreGame, type Move, type Step } from './recording.ts'
@@ -17,7 +17,7 @@ import { check, Invalid } from './validation.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 export type MatchOptions = Partial<Pick<Match,
-  'room' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle'
+  'room' | 'spectators' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle'
 >>
 
 // Each process serializes work on its own connection. Row locks serialize
@@ -64,7 +64,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
          SELECT 1 FROM matches m WHERE m.id=rooms.data::json->>'match'
            AND m.data::json->>'winner' IS NULL
        ))
-         AND ((data::json->>'private' = 'false' AND data::json->>'match' IS NULL)
+         AND ((data::json->>'private' = 'false' AND (data::json->>'match' IS NULL OR data::json->>'spectators' = 'true'))
            OR data::json#>>'{seats,corp,owner}' = ANY($1::text[])
            OR data::json#>>'{seats,runner,owner}' = ANY($1::text[]))`,
       [owners, starting ?? null],
@@ -179,6 +179,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   async function resumeCached(m: Match) {
     const cached = live.get(m.id)
     if (!cached || cached.branch !== m.branch || cached.head > m.head || m.version !== version) return
+    if (!!m.spectators !== cached.game.spectators) return
     if (cached.head === m.head) return cached.game
     // Opposing WebSockets often land on different replicas. Fetch only the
     // intervening moves and confirm this exact cached board is an ancestor.
@@ -287,7 +288,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       const game = await restore(m)
       const before = refresh ? game.project(s, false) : v
       const pos = m.lessonPos ?? 0
-      const guided = m.lesson && !m.unguided && key !== 'concede' && pos < lessons[m.lesson].steps.length
+      const guided = key !== 'concede' && guidedLesson(m)
       const step = guided ? lessonStep(m, before) : undefined
       if (step?.key === key && step.keep) check(
         plan.discards && !missingKeeps(before[s].hand, plan.discards, step.keep).length,

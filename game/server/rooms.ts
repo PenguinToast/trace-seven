@@ -15,6 +15,9 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
   check(typeof p.format === 'string' && Object.hasOwn(formats, p.format))
   check(p.title === undefined || plain(p.title, 64))
   check(p.private === undefined || typeof p.private === 'boolean')
+  check(p.spectators === undefined || typeof p.spectators === 'boolean')
+  check(p.fullInfo === undefined || typeof p.fullInfo === 'boolean')
+  check(!p.fullInfo || p.spectators)
   await quota.table([player.owner])
   const side = selectSide(p.side)
   const room: Room = {
@@ -23,28 +26,40 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
     title: p.title?.trim() || player.name + '’s table',
     format: p.format,
     private: p.private ?? true,
+    spectators: p.spectators === true,
+    fullInfo: p.fullInfo === true,
   }
   await store.saveRoom(room)
   return { value: room.id, rooms: true }
 }
 
-async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side, ready: unknown) {
+async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side, p: Fields) {
+  const { ready } = p
   const us = room.seats[side]!
   if (!us.deck && fixedList(room.format)) us.deck = newSeat(us, side, room.format).deck
   check(us.deck, 'Choose a legal deck first')
   check(typeof ready === 'boolean')
+  const consent = room.fullInfo ? 'full' : room.spectators ? 'board' : undefined
+  check(!ready || !room.spectators || p.spectators === true, 'This room allows spectators. Refresh and review before you ready up.')
+  check(!ready || !room.fullInfo || p.fullInfo === true, 'Both players must agree to the full-information link.')
   // A waiting table (or a rematch) can outlive a ban-list update.
   if (ready) cleanDeck(us.deck, side, room.format)
   us.ready = ready
+  us.viewingConsent = ready ? consent : undefined
   const opponent = room.seats[rival(side)]
   if (!us.ready || !opponent?.ready) return
+  // A seat can ready up on an older replica during a rolling deployment.
+  check(!consent || opponent.viewingConsent === consent, 'Your opponent must review the viewing policy and ready up again.')
   // Do not expose the opposing deck or banned card in the reply.
   check(
     opponent.deck?.format === room.format && !validate(opponent.deck).length,
     'Your opponent needs to choose a legal deck again.',
   )
   await quota.start(us.owner, opponent.owner)
-  const match = await store.create(room.seats as Record<Side, Seat>, room.title, { room: room.id })
+  const match = await store.create(room.seats as Record<Side, Seat>, room.title, {
+    room: room.id, spectators: room.spectators, listed: !room.private,
+    fullKey: room.fullInfo ? id() : undefined,
+  })
   room.match = match.id
   return match
 }
@@ -71,7 +86,7 @@ export async function changeRoom(
         us.ready = false
         break
       case 'ready':
-        match = await setReady(store, quota, room, side, p.ready)
+        match = await setReady(store, quota, room, side, p)
         break
       case 'leave':
       case 'switch': {
@@ -96,6 +111,8 @@ export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
   check(room.match === m.id, 'Return to the lobby for the current match')
   const accepted = m.votes.length === 2
   if (accepted) {
+    m.spectators = false
+    delete m.fullKey
     await quota.table([m.seats.corp.owner, m.seats.runner.owner])
     delete room.match
     if (m.swapSides) {
@@ -104,7 +121,11 @@ export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
         corp: newSeat(room.seats.runner!, 'corp', room.format),
         runner: newSeat(room.seats.corp!, 'runner', room.format),
       }
-    } else for (const seat of Object.values(room.seats)) seat.ready = false
+    }
+    for (const seat of Object.values(room.seats)) {
+      seat.ready = false
+      delete seat.viewingConsent
+    }
     await store.saveRoom(room)
   }
   await store.save(m)

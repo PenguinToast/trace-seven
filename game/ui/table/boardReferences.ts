@@ -6,7 +6,7 @@ type Reference = { copies: Copy[]; server?: string }
 
 // Only the current seat's readable cards can supply a name. Never resolve a
 // guess about a facedown card from the lesson script, decklist or old log.
-export function boardReferences(view: View, selected?: string) {
+export function boardReferences(view: View, selected?: string, openHands?: boolean) {
   const names = new Map<string, Reference>()
   const add = (face: Face, location: string, score?: Side, name = title(face)) => {
     if (!face.id) return
@@ -32,6 +32,10 @@ export function boardReferences(view: View, selected?: string) {
   }
   for (const f of view.rig) add(f, 'Runner’s rig')
   for (const f of view[view.side].hand) add(f, 'Your hand')
+  if (openHands) {
+    const opponent = view.side === 'runner' ? 'corp' : 'runner'
+    for (const f of view[opponent].hand) add(f, 'Opponent’s hand')
+  }
   if (view.phase === 'access' && view.focus) add(view.focus, 'Card being accessed')
 
   // Prefer an exact lesson/action target or the ice being encountered.

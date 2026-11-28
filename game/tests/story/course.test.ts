@@ -14,6 +14,9 @@ function attempt(lesson: NonNullable<Brief['lesson']>, changes: Partial<Brief> =
 
 test('A seat switch resumes the right save and skips exercises already won in the separate tracks', () => {
   const first = attempt('runnerIntro')
+  const priorDeal = attempt('runnerIntro', { olderLessonDeal: true })
+  assert.equal(pendingLesson([{ ...priorDeal, winner: undefined }], 'runnerIntro'), undefined)
+  assert.equal(nextLesson(priorDeal, [])?.key, 'corpIntro')
   const saves = [
     first, attempt('runnerTerms'), attempt('corpIntro', { winner: undefined }),
     attempt('corpIntro', { runId: 'story' }), attempt('corpFlatline', { campaign: undefined }),

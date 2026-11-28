@@ -313,4 +313,4 @@ export type View = {
     | { kind: 'damage'; source?: string; amount: number; type: DamageType; grip: number; tags: number }
     | { kind: 'handSize'; limit: number }
 }
-export type Frame = { corp: View; runner: View; omni?: View; reversible: boolean }
+export type Frame = { corp: View; runner: View; omni?: View; spectator?: View; reversible: boolean }

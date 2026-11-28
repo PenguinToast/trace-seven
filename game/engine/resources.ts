@@ -1,5 +1,6 @@
 import type { Advancement, ResourceChange, Side } from '../types.ts'
 import type { Flow, Piece } from './api.ts'
+import type { Viewer } from './projection.ts'
 import { title } from './pieces.ts'
 
 type HiddenCost = 'Access' | 'Install' | 'Score' | 'Rez' | 'Expend'
@@ -8,7 +9,7 @@ type Name = string | { card: Piece; title: string; audience?: Seat; fallback: st
 type Cause = Name | Name[]
 type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: Name }
 
-function label(name: Name, viewer: Seat) {
+function label(name: Name, viewer: Viewer) {
   if (typeof name === 'string') return name
   return viewer === 'omni' || !name.audience || name.audience === viewer ? name.title : name.fallback
 }
@@ -44,7 +45,7 @@ export class Resources {
     else this.placements.push({ uid, amount })
   }
 
-  advancements(viewer: Seat): Advancement[] | undefined {
+  advancements(viewer: Viewer): Advancement[] | undefined {
     if (!this.placements.length) return
     return this.placements.map(({ uid, amount, source, audience }) => {
       if (!source) return { uid, amount }
@@ -109,7 +110,7 @@ export class Resources {
     return this.current ?? this.card(target)
   }
 
-  project(viewer: Seat): ResourceChange[] | undefined {
+  project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return
     return this.entries.map(({ side, kind, amount, source, bank }) => ({
       side, kind, amount,

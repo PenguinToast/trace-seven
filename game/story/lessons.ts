@@ -8,9 +8,10 @@ import { runnerGame } from './lessonRemote.ts'
 import { corpFlatline } from './lessonFlatline.ts'
 import { corpIntro, corpGame } from './lessonCorp.ts'
 
-export type LessonTopic = 'turn' | 'points' | 'hand' | 'runnerHand' | 'memory' | 'tags' | 'badPub'
+export type LessonTopic = 'turn' | 'clicks' | 'credits' | 'points' | 'hand' | 'runnerHand' | 'memory' | 'tags' | 'badPub'
 export type Lesson = {
   seed: string
+  openHands?: boolean
   decksOnly?: boolean
   opponent?: (base: Deck) => Deck
   steps: { pick: (v: View) => Action | undefined; title?: string; text?: string; topic?: LessonTopic; reading?: Reading; keep?: string[] }[]

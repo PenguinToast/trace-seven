@@ -66,6 +66,7 @@ const paths = {
   chevron: 'M9 5l7 7-7 7',
   previous: 'M15 5l-7 7 7 7',
   swap: 'M3 8h18l-5-5M21 16H3l5 5',
+  watch: 'M2 12q10-15 20 0-10 15-20 0Zm13 0a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
 }
 
 export type IconName = keyof typeof paths

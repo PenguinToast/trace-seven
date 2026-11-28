@@ -37,12 +37,13 @@ function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
   return game
 }
 
-test('The first guided run steals a real agenda, breaks Palisade and wins on the receipt', () => {
+test('The first lesson steals one agenda from HQ and breaks Palisade to steal the discard', () => {
   const g = learn(1, runnerIntro)
   const v = g.project('runner')
   assert.equal(v.winner, 'runner')
   assert.equal(v.reason, 'Mission complete')
-  assert.equal(v.runner.scored[0].id, 'offworld_office')
+  assert.deepEqual(v.runner.scored.map(f => f.id), ['offworld_office', 'superconducting_hub'])
+  assert.equal(v.runner.points, 3)
   assert.equal(v.runner.credits, 5)
   assert.deepEqual(v.mission?.progress, [2])
 })

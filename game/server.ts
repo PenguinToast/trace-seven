@@ -20,6 +20,8 @@ import { matchStore } from './server/matchStore.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { archivedBundles } from './server/bundles.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
+import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
+import type { Perspective, Snapshot } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
 import { seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
@@ -58,14 +60,27 @@ function online(owner: string) {
 async function publish(matchId: string) {
   await store.read(async () => {
     const m = await store.get('matches', matchId)
-    const seats = new Map([...connections].flatMap(([ws, { owner }]) => {
-      const s = seat(m, owner)
-      return s ? [[ws, s] as const] : []
-    }))
-    const recipients = await auth.authorizedSockets([...seats.keys()], db)
+    const interested = [...connections].filter(([, c]) => seat(m, c.owner) || c.following?.match === m.id)
+    const recipients = await auth.authorizedSockets(interested.map(([ws]) => ws), db)
     if (recipients.size) {
       const prev = await store.displayHead(m)
-      for (const ws of recipients) send(ws, { snapshot: snapshot(m, seats.get(ws)!, prev, store.botErrors.get(m.id)) })
+      const boards = new Map<Perspective, Snapshot>()
+      for (const ws of recipients) {
+        const c = connections.get(ws)
+        if (!c) continue
+        const s = seat(m, c.owner)
+        if (s) send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id)) })
+        if (c.following?.match !== m.id) continue
+        if (!permitsViewing(m, c.following) || !prev.frame.spectator || s) {
+          delete c.following
+          send(ws, { viewingClosed: m.id })
+        } else if (c.following.revision !== m.revision) {
+          const { perspective } = c.following
+          if (!boards.has(perspective)) boards.set(perspective, viewingSnapshot(m, prev, c.following))
+          send(ws, { snapshot: boards.get(perspective) })
+          c.following.revision = m.revision
+        }
+      }
       if (!m.winner) schedule(m, prev)
     }
     if (m.winner) store.release(m.id)
@@ -92,7 +107,8 @@ async function roomsChanged(initial?: WebSocket, starting?: string) {
     for (const ws of recipients) {
       const o = connections.get(ws)?.owner
       if (!o) continue
-      const rooms = all.filter((r) => seat(r, o) || (!r.private && !r.match)).map((r) => roomInfo(r, o, present))
+      const rooms = all.filter((r) => seat(r, o) || (!r.private && (!r.match || r.spectators)))
+        .map((r) => roomInfo(r, o, present))
       send(ws, ws === initial ? { lobby: { games, rooms } } : { rooms })
     }
   })
@@ -204,7 +220,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     }, ws)
     if (!result) return
     const { reply, response } = result
-    if (reply?.rooms) await roomsChanged(undefined, reply.match?.room)
+    if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room)
     if (reply?.match) await publish(reply.match.id)
     send(ws, response)
   } catch (e) {
@@ -223,11 +239,11 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
 
 const cluster = await clusterEvents(db, change => {
   if (!connections.size) return
-  const match = change.seats?.some(owner => owner !== 'AI' && online(owner)) && change.match
-  if (!change.rooms && !match) return
   enqueue(async () => {
     if (change.rooms) await roomsChanged(undefined, change.starting)
-    if (match) await publish(match)
+    // Recheck subscriptions after any in-flight spectate request on this pod.
+    if (change.match && [...connections.values()].some(c =>
+      c.following?.match === change.match || change.seats?.includes(c.owner))) await publish(change.match)
   })
 })
 // PostgreSQL releases the presence locks of a crashed pod, even though the

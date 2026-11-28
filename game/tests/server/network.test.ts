@@ -6,8 +6,14 @@ import { localServer, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
-import { campaignId, movePrefix, retiredChapter, type Snapshot } from '../../protocol.ts'
+import { campaignId, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
+
+function withHandClosed({ view }: Snapshot) {
+  const other = rival(view.side)
+  const hand = view[other].hand.map((_, i) => ({ uid: 'hidden-' + i }))
+  return { ...view, [other]: { ...view[other], hand } }
+}
 
 // Bot moves advance the revision, including the opening mulligan.
 async function afterBot(watch: () => Promise<Snapshot>) {
@@ -272,7 +278,8 @@ test(
     a = await peer('a')
     const saved = await watch(a)
     assert.ok(retiredChapter(saved.brief))
-    assert.deepEqual(saved.view, first.view)
+    assert.ok(first.openHands && !saved.openHands)
+    assert.deepEqual(saved.view, withHandClosed(first))
     assert.equal(saved.independent, true)
     assert.equal(saved.instruction, undefined)
     await move(a, 'keep')
@@ -365,35 +372,39 @@ test(
     const first = await runnerDecision(match)
     assert.equal(first.brief.lesson, 'runnerIntro')
     assert.equal(first.instruction?.number, 1)
+    assert.equal(first.openHands, true)
+    assert.ok(first.view.corp.hand.some(f => f.id === 'superconducting_hub'))
+    assert.equal(first.view.corp.deckOrder, undefined)
+    assert.equal(first.view.servers.find(s => s.id === 'archives')!.ice[0].id, undefined)
     await follow(first)
-    const gamble = await runnerDecision(match)
-    assert.equal(gamble.instruction?.number, 2)
-    await follow(gamble)
+    const attack = await runnerDecision(match)
+    assert.equal(attack.instruction?.number, 2)
+    assert.ok(attack.view.corp.hand.every(f => f.id && f.id !== 'superconducting_hub'))
+    assert.equal(attack.view.corp.discard[0].id, undefined)
+    await follow(attack)
     const hq = await watch(a)
     assert.equal(hq.instruction?.number, 3)
-    assert.equal(hq.view.runner.credits, 9)
+    assert.equal(hq.view.runner.clicks, 3)
 
     await move(a, 'concede')
     const loss = await watch(a)
     assert.equal(loss.brief.winner, 'corp')
-    await a.send('rewind', { ...stamp(loss), to: gamble.brief.revision })
+    await a.send('rewind', { ...stamp(loss), to: attack.brief.revision })
     const back = await watch(a)
-    assert.deepEqual(back.instruction, gamble.instruction)
-    await assert.rejects(follow(gamble))
+    assert.deepEqual(back.instruction, attack.instruction)
+    await assert.rejects(follow(attack))
     await follow(back)
     await restart()
     a = await peer('a')
     const resumed = await watch(a)
     assert.deepEqual(resumed.instruction, hq.instruction)
     assert.deepEqual(resumed.view, hq.view)
-    await follow(resumed)
-    const approach = await watch(a)
-    assert.equal(approach.instruction?.number, 4)
     await move(a, 'free-play')
     const free = await watch(a)
     assert.equal(free.independent, true)
     assert.equal(free.instruction, undefined)
-    assert.deepEqual(free.view, approach.view)
+    assert.ok(!free.openHands)
+    assert.deepEqual(free.view, withHandClosed(resumed))
     await move(a, 'jack-out')
     assert.deepEqual((await watch(a)).view.mission?.progress, [0])
 
@@ -402,6 +413,7 @@ test(
     const opening = await runnerDecision(normal)
     assert.equal(opening.brief.lesson, undefined)
     assert.equal(opening.instruction, undefined)
+    assert.ok(!opening.openHands && opening.view.corp.hand.every(f => !f.id))
     await session(normal).move(a, 'mulligan')
     const next = await runnerDecision(normal)
     assert.equal(next.view.mission?.id, 'receipt')
@@ -463,7 +475,8 @@ test('An existing guided campaign resumes its script, but a practice rematch get
   a = await peer('a')
   const resumed = await watch(a)
   assert.equal(resumed.brief.runId, saved.runId)
-  assert.deepEqual(resumed.view, ready.view)
+  assert.ok(ready.openHands && !resumed.openHands)
+  assert.deepEqual(resumed.view, withHandClosed(ready))
   assert.deepEqual(resumed.instruction, ready.instruction)
 
   await move(a, 'concede')

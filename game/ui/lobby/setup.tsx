@@ -35,13 +35,15 @@ export function CreateRoom({ user, close, enter, online }: {
   const [side, choose] = useState<Side>('runner')
   const [format, select] = useState(defaultFormat)
   const [listed, list] = useState(false)
+  const [viewers, allow] = useState('off')
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   async function create() {
     if (busy) return
     wait(true)
     try {
-      enter(await rpc<string>('room', { name, format, side, private: !listed }))
+      enter(await rpc<string>('room', { name, format, side, private: !listed,
+        spectators: viewers !== 'off', fullInfo: viewers === 'full' }))
     } catch (e) {
       report((e as Error).message)
       wait(false)
@@ -64,6 +66,14 @@ export function CreateRoom({ user, close, enter, online }: {
           <button aria-pressed={listed} onClick={() => list(true)}><Glyph name="lobby" />Public</button>
         </div>
         {listed && <span>Anyone on this server can take the open seat.</span>}
+        <label>Spectators
+          <select value={viewers} onChange={e => allow(e.target.value)}>
+            <option value="off">No spectators</option>
+            <option value="board">Public cards only</option>
+            <option value="full">Public cards + separate full-info link</option>
+          </select>
+        </label>
+        {viewers !== 'off' && <span>{viewingNotice(!listed, viewers === 'full')}</span>}
         {error && <span role="alert">{error}</span>}
         <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
           {busy ? 'Creating room…' : 'Create as ' + sideName(side)} <Glyph name="arrow" />
@@ -71,4 +81,9 @@ export function CreateRoom({ user, close, enter, online }: {
       </div>
     </Modal>
   )
+}
+
+export function viewingNotice(inviteOnly: boolean, full?: boolean) {
+  return (inviteOnly ? 'Invite holders' : 'Anyone in the lobby') + ' can watch public cards.' +
+    (full ? ' Either player can share a full-info link. It reveals both hands, facedown cards and draw order, even to a player using a second account. Use it only with people you trust.' : '')
 }

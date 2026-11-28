@@ -41,7 +41,7 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup } from './rez.ts'
-import { accessAudience, boardView, decisionView, isVisible, runView } from './projection.ts'
+import { accessAudience, boardView, decisionView, isVisible, runView, type Viewer } from './projection.ts'
 import { accessOrigin, def, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
@@ -71,7 +71,8 @@ export class Match implements Game {
   private effectSource?: Piece
   private transitions = 0
   disclosure = 0
-  readonly transcript = new Transcript()
+  readonly spectators: boolean
+  readonly transcript: Transcript
   readonly manualFunding = { corp: false, runner: false }
   readonly manualWindows = { corp: false, runner: false }
   private policies: Record<Side, Policies> = { corp: {}, runner: {} }
@@ -112,8 +113,10 @@ export class Match implements Game {
   rig: Piece[] = []
   winner?: Side
   reason?: string
-  constructor(seed: string, corp: Deck, runner: Deck, mission?: MissionId, puzzle?: Puzzle) {
+  constructor(seed: string, corp: Deck, runner: Deck, mission?: MissionId, puzzle?: Puzzle, spectators = false) {
     this.seed = seed
+    this.spectators = spectators
+    this.transcript = new Transcript(spectators)
     this.lists = { corp: Object.freeze({ ...corp.cards }), runner: Object.freeze({ ...runner.cards }) }
     this.goal = corp.format === 'starter' && runner.format === 'starter' ? 6 : 7
     this.corp = this.player(corp)
@@ -1539,9 +1542,9 @@ export class Match implements Game {
   get actingSeat(): Side {
     return this.current.side
   }
-  project(viewer: Side | 'omni', includeDeck = true): View {
+  project(viewer: Viewer, includeDeck = true): View {
     const d = this.current,
-      side = viewer === 'omni' ? d.side : viewer,
+      side = viewer === 'spectator' ? 'runner' : viewer === 'omni' ? d.side : viewer,
       r = this.run
     const { face, pile, player } = boardView(this, viewer)
     const { log, logCount, events, flatline } = this.transcript.project(viewer)
@@ -1557,16 +1560,18 @@ export class Match implements Game {
       ...(this.mission ? { mission: this.mission.view(this) } : {}),
       ...(this.agendaWin ? { agendaWin: { ...this.agendaWin } } : {}),
       ...(this.failedDraw ? { failedDraw: this.failedDraw } : {}),
-      ...(includeDeck && viewer !== 'omni' ? { decklist: this.lists[viewer] } : {}),
+      ...(includeDeck && viewer === side ? { decklist: this.lists[viewer] } : {}),
       turn: this.turn,
       active: this.active,
       decision: d.side,
       phase: d.phase,
-      holding: this.holds[side],
-      manualFunding: this.manualFunding[side],
-      manualWindows: this.manualWindows[side],
-      stops: { ...this.policies[side] },
-      window: d.window,
+      ...(viewer !== 'spectator' && {
+        holding: this.holds[side],
+        manualFunding: this.manualFunding[side],
+        manualWindows: this.manualWindows[side],
+        stops: { ...this.policies[side] },
+        window: d.window,
+      }),
       corp: player('corp'),
       runner: player('runner'),
       rig: pile(this.rig.filter((p) => !p.host)),
@@ -1580,7 +1585,7 @@ export class Match implements Game {
       log, logCount, events,
       ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),
-      ...decisionView(this, d, side, face, this.reveal, this.generation, this.order),
+      ...(viewer === 'spectator' ? { actions: [] } : decisionView(this, d, side, face, this.reveal, this.generation, this.order)),
     }
   }
   frame(): Frame {
@@ -1589,6 +1594,7 @@ export class Match implements Game {
       corp: this.project('corp', false),
       runner: this.project('runner', false),
       omni: this.project('omni'),
+      ...(this.spectators && { spectator: this.project('spectator') }),
       reversible: this.reversible,
     }
   }

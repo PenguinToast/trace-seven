@@ -3,67 +3,69 @@ import { stepsFor, access, approach, accept, read, spotlight } from './lessonSte
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
 
+// The Corp draws to six, spends its turn gaining credits and discards
+// an agenda behind Palisade. Both runs pay off with a real theft.
 export const runnerIntro: Lesson = {
-  seed: 'receipt-1211',
+  seed: 'first-301',
+  openHands: true,
   steps: [
     corp('keep'),
     spotlight('hand', runner(
-      'You’re the Runner',
-      'Your job is to hack the Corporation and steal its secret projects, called agendas. These 5 cards are your hand (grip). Choose Keep hand. The Corp goes first.',
+      'Steal two agendas',
+      'Agendas are Corp projects worth points. Peek at the Corp’s hand to see two. Keep your own hand. The Corp goes first.',
       'keep',
     )),
-    corp('play', 'hedge_fund'),
-    corp('play', 'hedge_fund'),
-    corp('play', 'tithe', 'rd'),
+    corp('credit'),
+    corp('credit'),
+    corp('credit'),
     corp('end-turn'),
-    spotlight('turn', read({ card: 'sure_gamble', part: 'cost' }, runner(
-      'Cost first, then effect',
-      'Each lit diamond is a click to spend on an action. The gold gem marks your credits (money). Select Explain to read Sure Gamble. Spend 1 click. Pay 5, then gain 9.',
-      'play',
-      'sure_gamble',
-    ))),
+    corp('select', 'superconducting_hub'),
+    spotlight('clicks', runner(
+      'Attack the Corp’s hand',
+      'One agenda is still in HQ, the Corp’s hand. Each lit diamond is an action called a click. Spend one to attack HQ. That’s a run.',
+      'run', undefined, 'hq',
+    )),
     runner(
-      'Run the open server',
-      'You have 9 credits and 3 clicks left. A run is an attack on a Corp server. HQ holds the Corp’s hand. It’s unguarded. Select HQ to run it for 1 click.',
-      'run',
-      undefined,
-      'hq',
-    ),
-    runner(
-      'Get into HQ',
-      'Jack out means retreat. Choose Approach HQ to get inside. That’s a breach. Here you get to access (look at) 1 random card from the Corp’s hand.',
+      'Which card will you get?',
+      'Nothing guards HQ. Choose Approach HQ to get in. You’ll get one card at random, even though you can see the whole hand.',
       approach('hq'),
     ),
     spotlight('points', read({ card: 'offworld_office', part: 'points' }, runner(
-      'Score or steal?',
-      'Three hexagons mark agenda points. Steal this card to gain 2 points. “When you score” gives credits only to the Corp. In a standard game, the first to 7 points wins.',
+      'Your first points',
+      'You found Offworld Office! Steal it for 2 points. Look for the same three hexagons on the card and your score bar.',
       access('offworld_office', 'steal'),
     ))),
+    spotlight('credits', read({ card: 'sure_gamble', part: 'cost' }, runner(
+      'Make some money',
+      'Credits are money. Spend your second click on Sure Gamble. Pay the 5 in the top left, then collect 9.',
+      'play', 'sure_gamble',
+    ))),
     read({ card: 'cleaver', part: 'install' }, runner(
-      'Read the card type',
-      'Sure Gamble was an event. You used it once. Cleaver says Program below the art. Install it for 1 click and 3 credits. It stays in your rig, ready to use on a run.',
-      'play',
-      'cleaver',
+      'Get a tool ready',
+      'Sure Gamble was a one-use card. Cleaver is a program. Pay 3 credits to install it. It stays on the table, ready to use.',
+      'play', 'cleaver',
     )),
     runner(
-      'What guards Archives?',
-      'To win, run Archives, the Corp’s discard pile. The sideways card is ice. It’s facedown and switched off. Only the Corp can see it and decide whether to pay to turn it on.',
-      'run',
-      undefined,
-      'archives',
+      'Find the missing agenda',
+      'The Corp had too many cards and discarded it. Run Archives, the discard pile. A sideways defense card called ice guards it.',
+      'run', undefined, 'archives',
     ),
     corp('rez', 'palisade'),
     read({ card: 'cleaver', part: 'break' }, runner(
-      'Pay to break',
-      'The Corp rezzed Palisade, a barrier. Cleaver is a fracter, the breaker for barriers. Use Break all to pay 1 credit and stop “End the run.” That instruction is a subroutine.',
-      'dynamic-ability',
-      'cleaver',
+      'Get past the ice',
+      'The Corp turned on Palisade. It’s a barrier, the kind Cleaver can break. Use Break all for 1 credit to cancel “End the run.”',
+      'dynamic-ability', 'cleaver',
     )),
     runner(
-      'Finish your run',
-      'Breaking stops a subroutine for one encounter. Palisade stays active. You’re out of clicks, but you can finish your run. Choose Approach Archives to win this lesson.',
+      'You’re past Palisade',
+      'Palisade stays there, but it can’t stop you this time. Choose Approach Archives to see what the Corp discarded.',
       approach('archives'),
     ),
+    spotlight('points', runner(
+      'There it is!',
+      'Steal this agenda for 1 more point. That finishes this lesson. In a standard game, you’d keep playing until someone reached 7 points.',
+      access('superconducting_hub', 'steal'),
+    )),
   ],
 }
 
@@ -72,8 +74,8 @@ export const runnerTerms: Lesson = {
   steps: [
     corp('keep'),
     runner(
-      'Get into the Corp’s deck',
-      'Breach R&D, the Corp’s deck, on 3 different turns to win. Keep this hand. You’ll try two ways to run the same server and see why one gets you more cards.',
+      'Hands are private now',
+      'From now on, you only see your own hand. Keep it. Your goal is to get into R&D, the Corp’s deck, on 3 different turns.',
       'keep',
     ),
     corp('play', 'hedge_fund'),
@@ -82,19 +84,19 @@ export const runnerTerms: Lesson = {
     corp('end-turn'),
     runner(
       'Pay for two programs',
-      'Play Sure Gamble to reach 9 credits. It’s a one-use card called an event. After you play it, it goes to your heap (discard pile).',
+      'Play Sure Gamble to reach 9 credits. One-use Runner cards like this are called events. They go to your discard pile, the heap.',
       'play',
       'sure_gamble',
     ),
     runner(
       'Try a different icebreaker',
-      'Fracters like Cleaver break barriers. Decoders like Unity break code gates. You don’t know what guards R&D yet. Install Unity for 3 credits.',
+      'Cleaver breaks barriers. Unity breaks another type of ice called a code gate. Install Unity for 3 credits.',
       'play',
       'unity',
     ),
     spotlight('memory', read({ card: 'conduit', part: 'install' }, runner(
       'Install Conduit',
-      'Read the top left. Pay 4 credits once to install Conduit. The chip below the 4 means it uses 1 memory unit. With Unity, that’s 2 of your 4 units.',
+      'Conduit costs 4 credits. The chip below the 4 shows it uses 1 memory unit. Install it beside Unity in your rig.',
       'play',
       'conduit',
     ))),
@@ -106,18 +108,18 @@ export const runnerTerms: Lesson = {
     corp('rez', 'whitespace'),
     read({ card: 'whitespace', part: 'lines' }, runner(
       'Break both lines',
-      'Whitespace is a code gate. Cleaver couldn’t break it, but Unity can. If both lines fire, you lose your last 2 credits and the run ends. Break both for 1 credit each.',
+      'Whitespace is a code gate. Each arrow starts an instruction, or subroutine. Unity can break both. Pay 1 credit for each.',
       'dynamic-ability',
       'unity',
     )),
     runner(
       'Look at the top card',
-      'Choose Approach R&D. A basic run normally lets you access 1 card from the top of the deck. Even the Corp doesn’t see it.',
+      'Jack out means retreat. Choose Approach R&D to get in, or breach it. You’ll access (look at) the top card.',
       approach('rd'),
     ),
     runner(
       'You know what’s coming',
-      'Seamless Launch is an operation, a one-use Corp card. Choose Leave card. It stays on top of R&D. Now you know what the Corp will draw next.',
+      'Seamless Launch is a one-use Corp card called an operation. Leave it on top of R&D. Now you know what the Corp will draw next.',
       access('seamless_launch', 'leave'),
     ),
     read({ card: 'conduit', part: 'counter' }, runner(
@@ -136,7 +138,7 @@ export const runnerTerms: Lesson = {
     corp('end-turn'),
     spotlight('hand', runner(
       'Draw from your stack',
-      'Your deck is called the stack. Choose Draw 1 to add its top card to your grip for 1 click. You discard down to your hand limit of 5 at turn’s end.',
+      'Choose Draw 1. For 1 click you move the top card of your stack (deck) into your grip (hand).',
       'draw',
     )),
     spotlight('turn', runner(

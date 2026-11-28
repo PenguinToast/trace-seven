@@ -149,7 +149,7 @@ export type LogReplay = { views: View[]; index: number }
 
 // History is loaded only when opened. During play use the seat's event count
 // to append new messages without fetching the entire match on each action.
-function useEvents({ brief, view }: Snapshot, replay?: LogReplay) {
+function useEvents({ brief, view, perspective }: Snapshot, replay?: LogReplay) {
   const { id: match, branch, revision } = brief
   const [history, save] = useState<{ lines: string[]; revision: number }>()
   const [failed, fail] = useState(false)
@@ -169,7 +169,7 @@ function useEvents({ brief, view }: Snapshot, replay?: LogReplay) {
       }
     }
     let live = true
-    rpc<string[]>('log', { match, branch, revision })
+    rpc<string[]>(perspective ? 'spectatorLog' : 'log', { match, branch, revision, perspective })
       .then((lines) => {
         if (live) save({ revision, lines })
       })

@@ -7,7 +7,7 @@ import type { Navigation } from './navigation.ts'
 import type { Library } from './deckPicker.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { playerName, sideName } from './playerName.ts'
-import { parseInvite, validRoom } from './lobby/invite.ts'
+import { parseInvite, validRoom, watchLink } from './lobby/invite.ts'
 import { CreateRoom } from './lobby/setup.tsx'
 import { WaitingRoom } from './lobby/room.tsx'
 import './lobby/style.css'
@@ -15,7 +15,7 @@ import './lobby/style.css'
 type Props = { conn: Connection; all: Library; nav: Navigation; target?: string }
 
 function RoomRow({ title, side, detail, action, open }: {
-  title: string; side: Side; detail: string; action: string; open: () => void
+  title: string; side: Side | 'watch'; detail: string; action: string; open: () => void
 }) {
   return (
     <button className={'mpRow ' + side} onClick={open}>
@@ -34,6 +34,7 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
   const playing = nav.games.filter(b => b.room && !b.winner)
   const offers = nav.games.filter(b => b.room && b.winner && !b.rematched && (b.rematch || b.opponent?.rematch))
   const open = rooms.filter(r => !r.side && !r.private && !r.match && sides.some(s => !r.seats[s]))
+  const live = rooms.filter(r => !r.side && !r.private && r.spectators && r.match)
   return (
     <main className="mp sheet">
       <header className="mpHead">
@@ -44,13 +45,18 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
       </header>
       <form className="mpJoin" onSubmit={e => {
         e.preventDefault()
-        try { nav.room(parseInvite(code, location.origin)) }
+        try {
+          const url = new URL(code.trim(), location.origin)
+          const watch = url.origin === location.origin && watchLink(url)
+          if (watch) nav.spectate(watch.match, watch.fullKey, watch.perspective)
+          else nav.room(parseInvite(code, location.origin))
+        }
         catch (e) { report((e as Error).message) }
       }}>
-        <input aria-label="Invite code or link" placeholder="Invite code or link"
+        <input aria-label="Invite code or link" placeholder="Room code, invite or watch link"
           autoComplete="off" autoCapitalize="off" spellCheck={false} value={code}
           onChange={e => { setCode(e.target.value); report('') }} />
-        <button disabled={!code.trim() || !conn.online}>View room</button>
+        <button disabled={!code.trim() || !conn.online}>Open</button>
       </form>
       {error && <p role="alert">{error}</p>}
       {!conn.online && <p role="status">Connecting to the lobby…</p>}
@@ -90,6 +96,12 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
             open={() => nav.room(r.id)} />
         })}
       </section>
+      {!!live.length && <section>
+        <h2>Watch live</h2>
+        {live.map(r => <RoomRow key={r.id} title={r.title} side="watch" action="Watch"
+          detail={formats[r.format] + ' · ' + playerName(r.seats.corp!) + ' vs ' + playerName(r.seats.runner!)}
+          open={() => nav.spectate(r.match!)} />)}
+      </section>}
       {creating && <CreateRoom user={conn.user} online={conn.online}
         enter={nav.room} close={() => create(false)} />}
     </main>
@@ -128,6 +140,7 @@ export function Lobby(props: Props) {
   }, [target, !!live, conn.online, retry])
   useEffect(() => {
     if (room?.side && room.match) nav.watch(room.match)
+    else if (room?.match && room.spectators) nav.spectate(room.match)
   }, [room?.match, room?.side])
   if (target === undefined) return <Directory {...props} error={error} report={report} />
   if (!room || room.match) return (

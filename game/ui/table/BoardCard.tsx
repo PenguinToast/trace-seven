@@ -7,6 +7,7 @@ import type { Action, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { Mark, title } from '../shared.tsx'
 import { faceArt, here } from './presentation.ts'
+import { AgendaValue } from './OpenHand.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './facedown.css'
 
@@ -122,6 +123,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
           </div>
         )}
         {fromPile && <span className="pileTitle">{title(f)}</span>}
+        {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{title(f)}</strong>}
         {intent?.badge && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>

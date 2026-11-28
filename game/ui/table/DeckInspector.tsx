@@ -47,7 +47,7 @@ export function DeckInspector({ side, snap, controls }: {
   const size = v[side].deck
   // A shared replay can change perspective. The snapshot list always
   // belongs to the original seat, regardless of the displayed board.
-  const own = side === snap.brief.side && side === v.side
+  const own = snap.perspective !== 'public' && side === snap.brief.side && side === v.side
   const counts = own ? remainingCards(v, side, snap.decklist) : undefined
   const rd = side === 'corp' && v.servers.find(s => s.id === 'rd')
   const installed = rd ? [...rd.root, ...rd.ice] : []
@@ -57,7 +57,7 @@ export function DeckInspector({ side, snap, controls }: {
       <span>{size} {size === 1 ? 'card' : 'cards'} left</span>
     </h2>
     <div className="inventorySummary">
-      {size > 0 && <p>{counts ? 'From your decklist · Draw order hidden'
+      {size > 0 && <p>{counts ? 'From the decklist · Draw order hidden'
         : own ? 'The visible cards don’t account for the whole deck here.'
         : 'Only the owner can see which cards remain.'}</p>}
       {installed.length > 0 && <button className="bare" aria-haspopup="dialog" onClick={() => {

@@ -11,11 +11,16 @@ import { check } from './validation.ts'
 // Room and Match are serialized verbatim. Return only the requesting seat's
 // fields when preparing lobby, history and board views.
 export const id = () => randomBytes(18).toString('base64url')
-export type Seat = { owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck }
+export type Seat = {
+  owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
+  viewingConsent?: 'board' | 'full'
+}
 export type Room = {
   id: string
   title: string
   private: boolean
+  spectators?: boolean
+  fullInfo?: boolean
   format: string
   seats: Partial<Record<Side, Seat>>
   match?: string
@@ -23,6 +28,9 @@ export type Room = {
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
   seats: Record<Side, Seat>
   head: number
+  spectators?: boolean
+  listed?: boolean
+  fullKey?: string
   lessonPos?: number
   unguided?: boolean
   shares: Side[]
@@ -141,6 +149,7 @@ export function brief(m: Match, s: Side): Brief {
     mission: m.mission,
     fullGame: m.fullGame,
     lesson: m.lesson,
+    olderLessonDeal: m.lesson && m.seed !== lessons[m.lesson].seed ? true : undefined,
     level,
     side: s,
     opponent: room ? {
@@ -171,16 +180,25 @@ export function roomInfo(r: Room, o: string, online: (owner: string) => boolean)
     title: r.title,
     format: r.format,
     private: r.private,
+    spectators: r.spectators,
+    fullInfo: r.fullInfo,
     side,
     seats,
-    match: side ? r.match : undefined,
+    match: side || r.spectators ? r.match : undefined,
     // In play, the seat already receives its decklist on the match snapshot.
     deck: side && !r.match ? r.seats[side]?.deck : undefined,
   }
 }
+export function guidedLesson(m: Match) {
+  if (m.room || !m.lesson || m.unguided || retiredChapter(m)) return
+  const lesson = lessons[m.lesson]
+  if (m.seed === lesson.seed && (m.lessonPos ?? 0) < lesson.steps.length) return lesson
+}
+
 export function lessonStep(m: Match, v: View) {
-  if (!m.lesson || m.unguided || retiredChapter(m) || v.winner || v.decision !== v.side) return
-  const steps = lessons[m.lesson].steps,
+  const lesson = guidedLesson(m)
+  if (!lesson || v.winner || v.decision !== v.side) return
+  const steps = lesson.steps,
     pos = m.lessonPos ?? 0
   const cue = steps[pos]
   if (!cue || !!cue.title !== (m.seats[v.side].owner !== 'AI')) return
@@ -198,15 +216,26 @@ export function lessonStep(m: Match, v: View) {
   }
 }
 export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snapshot {
-  const view = seatView(prev.frame, s)
+  const lesson = guidedLesson(m)
+  const other = rival(s)
+  const openHands = lesson?.openHands && m.runId === 'lessons' && !m.winner && m.seats[other].owner === 'AI'
+  let view = seatView(prev.frame, s)
+  // Only the learner sees the bot's hand. Leave the saved frame, bot view,
+  // other hidden zones, and the ordinary replay untouched.
+  if (openHands) {
+    const hand = seatView(prev.frame, other)[other].hand
+    view = { ...view, [other]: { ...view[other], hand } }
+  }
   const r = m.rewind
   return {
     brief: brief(m, s),
+    viewing: m.spectators ? (m.listed ? 'public' : 'invite') : undefined,
+    fullKey: m.spectators ? m.fullKey : undefined,
     step: prev.rev,
     view,
     instruction: lessonStep(m, view),
-    independent:
-      m.lesson && (m.unguided || retiredChapter(m) || (m.lessonPos ?? 0) >= lessons[m.lesson].steps.length),
+    independent: m.lesson && !lesson,
+    openHands,
     decklist: m.seats[s].deck?.cards,
     undo: m.puzzle ? m.head > 0 : !m.winner && !r && prev.side === s && prev.frame.reversible,
     chat: m.chat,

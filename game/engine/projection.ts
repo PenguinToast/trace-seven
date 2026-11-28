@@ -3,6 +3,8 @@ import { hasPurgeEffect } from './purge.ts'
 import type { Action, Face, Player, Side, View } from '../types.ts'
 import { choiceValue, duringRun, sourcePiece, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
+export type Viewer = Side | 'omni' | 'spectator'
+
 // An access is public except for unrevealed cards in R&D. Apply the same
 // visibility to the log and to effects such as damage from the accessed card.
 export function accessAudience(p: Piece): 'runner' | undefined {
@@ -15,7 +17,7 @@ type Board = Game & {
   handSize(side: Side): number
 }
 
-export function isVisible(viewer: Side | 'omni', p: Piece) {
+export function isVisible(viewer: Viewer, p: Piece) {
   return (
     viewer === 'omni' ||
     p.owner === viewer ||
@@ -39,7 +41,7 @@ export function hqVisible(g: Game, p: Piece): boolean {
 
 // Never expose a stable handle for a hidden hand card. A revealed HQ
 // card is only visible to the Runner for the breach that exposed it.
-export function boardView(g: Board, viewer: Side | 'omni') {
+export function boardView(g: Board, viewer: Viewer) {
   const r = g.run
   const face = (p: Piece, force = false): Face => {
     const f: Face = { uid: p.uid }
@@ -79,7 +81,9 @@ export function boardView(g: Board, viewer: Side | 'omni') {
       hand:
         viewer === s || viewer === 'omni'
           ? pile(p.hand)
-          : p.hand.map((t, index) => (hqVisible(g, t) ? face(t, true) : { uid: 'hidden-' + index })),
+          : p.hand.map((t, index) => viewer === 'runner' && hqVisible(g, t)
+              ? face(t, true)
+              : { uid: viewer === 'spectator' ? 'hidden-' + s + '-' + index : 'hidden-' + index }),
       deck: p.deck.length,
       ...(viewer === 'omni' ? { deckOrder: p.deck.map((q) => q.id) } : {}),
       discard: pile(p.discard),
