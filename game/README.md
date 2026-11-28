@@ -96,6 +96,8 @@ On touchscreens, press and hold a card or a linked title to read the full card a
 
 The Corp panel uses the same symbols and colors as the central servers. The orange skyline marks **HQ** (hand), the blue flask **R&D** (deck), and the violet drawers **Archives** (discard pile).
 
+**Purge** dims and shows 0 when no installed card has virus counters and no active ability would trigger. It stays selectable. The basic action still costs 3 clicks and counts as a purge that turn. The same cue applies when Mavirus or Cyberdex Sandbox offers a free purge.
+
 Select **R&D** on the Corp board or the deck count in your player details to see what’s left in R&D or the Runner’s stack. Hover over a title to preview it, or tap to read its rules. While choosing a server, Shift-click R&D or use the deck count to inspect without making a play. **Inspect ice & root** shows the cards installed at R&D separately.
 
 Watch the lines below each player for the source and amount of credit and tag changes. For example, Sure Gamble shows **−5₡ +9₡**. **Held** means credits on a card. **Run** means temporary bad publicity credits. A tag removal can appear under the Runner even when a Corp card paid for an ability with the tag. Tap either readout for **Recent changes** from both sides, including the card that supplied a payment. Hover over or select a linked source for its rules.

@@ -1580,7 +1580,7 @@ export class Match implements Game {
       log, logCount, events,
       ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),
-      ...decisionView(d, side, face, this.reveal, this.generation, this.order),
+      ...decisionView(this, d, side, face, this.reveal, this.generation, this.order),
     }
   }
   frame(): Frame {

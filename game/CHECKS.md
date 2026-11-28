@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Empty purges
+
+The [engine tests](tests/engine/corpTiming.test.ts) spend three clicks on an empty purge and then score Cyberdex Sandbox. Its free purge is still legal but can no longer pay 4 credits that turn. Also checked counters on either side, the first Sandbox payout and a hosted Physarum Entangler with no counters.
+
+Checked the basic purge and Mavirus access choices in Chromium on desktop and three phone layouts with simulated transport and emulated touch. Empty purges stayed selectable. The dimmed text had 7:1 contrast. Build, type and voice checks and all 1,100 tests passed.
+
 ## Match breakers to ice
 
 Played lesson 4 in Chromium with the game engine and simulated transport. Checked the desktop with one-click play on and off and six smaller layouts with emulated touch. Checked the printed regions on Carmen and hover and tap on the examples in the field guide. At 320 × 568 and 568 × 320 the advice and confirmation stay visible when scrolling to the second copy. In coached free play the same warning leaves confirmation enabled.

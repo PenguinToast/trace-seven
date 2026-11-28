@@ -96,7 +96,7 @@ type ChoicePurpose =
   | 'access' | 'markIce' | 'hostOnIce' | 'install' | 'replace' | 'trash' | 'discard'
   | 'recover' | 'order' | 'run' | 'targetServer' | 'mode' | 'jackOut'
   | 'playOperation' | 'moveUpgrade' | 'advance' | 'removeAdvancement' | 'derez'
-  | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'removeTags' | 'recoverAgenda'
+  | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'removeTags' | 'recoverAgenda' | 'purge'
 
 export type Action = {
   key: string
@@ -107,6 +107,7 @@ export type Action = {
   target?: string
   dynamic?: string
   secondary?: boolean
+  emptyPurge?: boolean
   breakQuote?: BreakQuote
   subIndex?: number
   subEffect?: SubEffect
