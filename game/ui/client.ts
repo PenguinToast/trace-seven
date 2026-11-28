@@ -15,9 +15,9 @@ export function rpc<T = unknown>(op: string, body: object = {}): Promise<T> {
     socket.send(raw)
   })
 }
-// Moves and rewind votes must identify the precise board the player saw.
-export function boardCommand(b: Brief, op: 'move' | 'rewind' | 'answer', body: object) {
-  return rpc(op, { ...body, match: b.id, revision: b.revision, branch: b.branch })
+// A move or vote applies only to the board or result the player saw.
+export function boardCommand<T = unknown>(b: Brief, op: 'move' | 'rewind' | 'answer' | 'share' | 'rematch', body: object = {}) {
+  return rpc<T>(op, { ...body, match: b.id, revision: b.revision, branch: b.branch })
 }
 
 export function useConnection(changed: () => void) {

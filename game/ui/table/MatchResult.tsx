@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Snapshot, RoomInfo } from '../../protocol.ts'
+import { rewindBlock, type Snapshot } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
 import { Voice } from '../campaign/dialogue.tsx'
@@ -7,18 +7,18 @@ import { Replays } from '../campaign/speech.tsx'
 import { Modal } from '../shared.tsx'
 import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
-import { rpc } from '../client.ts'
+import { boardCommand } from '../client.ts'
 import { tab } from '../storage.ts'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Ending } from './ending.tsx'
+import { TableTalk } from './tableTalk.tsx'
 import type { Review } from './Review.tsx'
 
 export function MatchResult({
-  snap, chapter, room, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online,
+  snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online,
 }: {
   snap: Snapshot
   chapter?: Chapter
-  room?: RoomInfo
   continueStory?: () => void
   fromBriefing: boolean
   nav: Navigation
@@ -27,9 +27,9 @@ export function MatchResult({
   review: Review
   online: boolean
 }) {
-  const [sharing, setSharing] = useState(false)
+  const [shareRevision, setShareRevision] = useState<number>()
   const { brief: b } = snap
-  const match = b.id
+  const blocked = rewindBlock(b)
   const win = b.winner === b.side
   const lesson = exercise(b)
   const complete = lesson && completedLesson(b)
@@ -37,14 +37,14 @@ export function MatchResult({
   const outcome = b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
   const { go, open, watch, startLesson } = nav
   const { finalBoard, replay } = review
-  const returnTo = b.room && room?.match !== match ? b.room : undefined
+  const returnTo = b.rematched && b.room
   async function rematch() {
     if (returnTo) {
       tab.set('room', returnTo)
       go('lobby')
       return
     }
-    const id = await rpc<string | undefined>('rematch', { match })
+    const id = await boardCommand<string | undefined>(b, 'rematch')
     if (id) watch(id)
   }
 
@@ -87,7 +87,7 @@ export function MatchResult({
         )}
         {continueStory && !win && (
           <p className="retryNote">
-            Retry from the start of this match. Your story choices stand. You can lower the difficulty.
+            Rewind to an earlier decision or retry from the briefing, where you can lower the difficulty.
           </p>
         )}
         <div className="resultActions">
@@ -108,30 +108,33 @@ export function MatchResult({
               {win ? 'Continue story' : 'Back to briefing'}
             </button>
           ) : (
-            <button className="primary" onClick={rematch}>
+            <button className="primary" disabled={!online || !!snap.rewind} onClick={rematch}
+              title={b.room && !returnTo ? 'Rewind closes once both players agree to a rematch.' : undefined}>
               {returnTo ? 'Return to room' : b.rematch ? 'Rematch requested' : 'Rematch'}
             </button>
           )}
+          <TableTalk snap={snap} offline={!online} />
           <button onClick={finalBoard}>Final board</button>
           <button disabled={!online} onClick={() => replay(b.side)}>Replay</button>
           {!b.shared && (
-            <button disabled={b.share} onClick={() => setSharing(true)}>
+            <button disabled={!online || b.share || !!snap.rewind} onClick={() => setShareRevision(b.revision)}>
               {b.share ? 'Sharing enabled' : 'Share all views'}
             </button>
           )}
         </div>
+        {blocked && <p className="retryNote">{blocked}</p>}
       </article>
-      {sharing && (
-        <Modal close={() => setSharing(false)}>
+      {shareRevision === b.revision && !b.share && !snap.rewind && (
+        <Modal close={() => setShareRevision(undefined)}>
           <h2>Share full replay?</h2>
           <p>
             Once both players agree, either can see and export all hidden cards and decisions from this
-            match. This cannot be withdrawn.
+            match. Sharing is permanent and closes rewind for this match.
           </p>
           <button
             onClick={() => {
-              rpc('share', { match })
-              setSharing(false)
+              boardCommand(b, 'share')
+              setShareRevision(undefined)
             }}
           >
             I agree

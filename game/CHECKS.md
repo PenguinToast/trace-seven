@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Rewind after a result
+
+In isolated Chromium games, rewound the same flatline from Victory as the Corp and Defeat as the Runner. The earlier board matched exactly. Both seats chose a different move and resumed after refresh. Checked 1440 × 900, 390 × 844, 320 × 568 and 568 × 320. On a short landscape screen the result actions can sit below the fold. In chapter 1, rewinding and winning again preserved both story choices into chapter 2.
+
+With two players, declined a rewind, chatted during a pending request, reconnected on a phone and accepted from Replay. Both players returned to live play. Sharing the full replay then closed rewind. The [server tests](tests/server/recording.test.ts) also cover stale votes and rematches. The build, type and voice checks and all 1,074 tests passed.
+
 ## Second Shift · fourth edition
 
 Played both opening chapters with isolated PostgreSQL games in Chromium. At 320 × 568 with emulated touch and 1440 × 900 with a mouse, completed four missions in 101 board actions. Tried both people answering the call and both decks for chapter 3. All 140 lines and choice responses checked in those sequences started the expected recording. All 24 opening lines fit the smaller phone without scrolling. The optional call-log document and briefing details can scroll. Also checked scene boundaries and objective trackers at 568 × 320, 390 × 844 and 768 × 1024.

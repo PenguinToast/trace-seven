@@ -1,9 +1,9 @@
-import { movePrefix } from '../protocol.ts'
+import { movePrefix, rewindBlock } from '../protocol.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { MovePlan, Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
-import { roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
+import { brief, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, voteRematch } from './rooms.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { check, identifier, isRecord, plain, type Fields } from './validation.ts'
@@ -68,16 +68,38 @@ function parseMove(side: Side, p: Fields) {
   return { key, plan }
 }
 
+function checkBoard(m: Match, p: Fields) {
+  check(
+    p.revision === m.revision && p.branch === m.branch,
+    'The board changed. Select the action again.',
+  )
+}
+
+// A vote to publish hidden cards or leave the room applies to this result
+// only. An older tab may still show the end of a different branch.
+function checkResult(m: Match, p: Fields) {
+  check(m.winner, 'Complete the match first')
+  if (m.room) checkBoard(m, p)
+  check(!m.rewind, 'Resolve the pending rewind first')
+}
+
 async function decide(
   { store, quota }: CommandContext, m: Match, side: Side, op: 'move' | 'rewind' | 'answer', p: Fields,
 ) {
-  const retry = m.puzzle && (op === 'rewind' || (op === 'move' && p.key === 'undo'))
-  check(
-    (!m.winner || retry) && p.revision === m.revision && p.branch === m.branch,
-    'The board changed. Select the action again.',
-  )
-  if (m.winner) await quota.reopen(m.seats[side].owner)
-  if (op === 'rewind' || (op === 'move' && p.key !== 'concede')) quota.revision(m.revision)
+  checkBoard(m, p)
+  if (m.winner) {
+    check(op !== 'move' || (m.puzzle && p.key === 'undo'), 'The match is over')
+    if (op !== 'answer' || p.agree === true) {
+      const block = rewindBlock(brief(m, side))
+      check(!block, block)
+      if (m.room) check((await store.get('rooms', m.room)).match === m.id, 'This room has moved on')
+      // Leave space for a playable move after the proposal and acceptance.
+      // The result stands until acceptance, when both players need an open slot.
+      const proposing = op === 'rewind' && !!m.room
+      quota.revision(m.revision + (proposing ? 2 : 1))
+      if (!proposing) await quota.reopen(...Object.values(m.seats).map(s => s.owner).filter(o => o !== 'AI'))
+    }
+  } else if (op === 'rewind' || (op === 'move' && p.key !== 'concede')) quota.revision(m.revision)
   switch (op) {
     case 'move': {
       const { key, plan } = parseMove(side, p)
@@ -167,7 +189,7 @@ export async function handleCommand(
     case 'history':
       return { value: await store.history(m, side) }
     case 'chat': {
-      check(m.room && !m.winner, 'Table chat is available during multiplayer games')
+      check(m.room && (!m.winner || m.rewind), 'Table chat is available during multiplayer games and pending rewinds')
       check(typeof p.text === 'string')
       const text = p.text.trim()
       check(text.length && plain(text, 500, true), 'Enter a message of 1 to 500 characters')
@@ -186,12 +208,12 @@ export async function handleCommand(
       check(p.perspective === 'omni' || p.perspective === 'corp' || p.perspective === 'runner')
       return { value: await store.replay(m, side, p.perspective) }
     case 'share':
-      check(m.winner, 'Complete the match first')
+      checkResult(m, p)
       if (!m.shares.includes(side)) m.shares.push(side)
       await store.save(m)
       return { match: m }
     case 'rematch':
-      check(m.winner, 'Complete the match first')
+      checkResult(m, p)
       check(!m.puzzle, 'Restart this puzzle on its current board.')
       return m.room ? voteRematch(store, quota, m, side) : soloRematch(store, quota, owner, m)
   }

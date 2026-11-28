@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { newEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import type { Brief } from '../../protocol.ts'
@@ -20,9 +20,12 @@ type Selection = 'live' | 'final' | { tape: Tape; index: number }
 export function useReview(b: Brief, markReviewed: () => void) {
   const [selection, select] = useState<Selection>('live')
   const request = useRef(0)
-  // Ignore a download if the player left this table, changed perspective
-  // again, or decided to inspect the final board instead.
-  useEffect(() => () => { request.current++ }, [])
+  // A rewind in another tab or by the other seat invalidates both the
+  // displayed result and any replay download still on its way.
+  useLayoutEffect(() => {
+    select('live')
+    return () => { request.current++ }
+  }, [b.branch])
   function closeReview() {
     request.current++
     select('live')
@@ -35,7 +38,7 @@ export function useReview(b: Brief, markReviewed: () => void) {
   async function replay(perspective: string, previous = false) {
     const serial = ++request.current
     const tape = await rpc<Tape>('replay', { match: b.id, perspective })
-    if (serial !== request.current) return
+    if (serial !== request.current || tape.branch !== b.branch) return
     markReviewed()
     select(current => {
       const last = tape.views.length - 1
@@ -48,11 +51,11 @@ export function useReview(b: Brief, markReviewed: () => void) {
   function seek(index: number) {
     select(current => typeof current === 'object' ? { ...current, index } : current)
   }
-  const playback = typeof selection === 'object' ? selection : undefined
+  const playback = typeof selection === 'object' && selection.tape.branch === b.branch ? selection : undefined
   const recorded = playback && (b.puzzle && !playback.index
     ? 'Starting position'
     : reviewLabel(playback.tape, playback.index))
-  return { active: selection !== 'live', recorded, playback, closeReview, finalBoard, replay, seek }
+  return { active: !!b.winner && selection !== 'live', recorded, playback, closeReview, finalBoard, replay, seek }
 }
 
 export type Review = ReturnType<typeof useReview>

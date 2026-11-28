@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { boardCommand, rpc } from '../client.ts'
-import type { Snapshot } from '../../protocol.ts'
+import { rewindBlock, type Snapshot } from '../../protocol.ts'
 import { Modal } from '../shared.tsx'
 import { RewindControls } from './rewind.tsx'
 import './tableTalk.css'
@@ -10,6 +10,7 @@ import './tableTalk.css'
 // Every label comes from this player's own historical perspective.
 export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean }) {
   const { brief: b, chat, rewind: r } = snap
+  const blocked = rewindBlock(b)
   const [page, open] = useState<'chat' | 'history' | ''>('')
   const [draft, edit] = useState('')
   const [read, seen] = useState(0)
@@ -82,12 +83,12 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
     : 'Table chat'
   return (
     <>
-      {!r && (
+      {!r && !blocked && (
         <button aria-haspopup="dialog" disabled={!b.revision || offline} onClick={openHistory}>
           Rewind
         </button>
       )}
-      {b.room && (
+      {!b.winner && b.room && (
         <button
           aria-haspopup="dialog"
           className={unread.length ? 'incoming' : ''}
@@ -98,14 +99,14 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
       )}
       {r ? (
         <button aria-haspopup="dialog" className="incoming tableNote" onClick={() => open('chat')}>
-          Paused · Review rewind
+          {b.winner ? 'Review rewind' : 'Paused · Review rewind'}
         </button>
       ) : notice ? (
         <small role="status" className="tableNote">
           {notice}
         </small>
       ) : (
-        unread.length > 0 && (
+        !b.winner && unread.length > 0 && (
           <button className="tableNote latestLine" aria-live="polite" onClick={() => open('chat')}>
             {unread.at(-1)!.text}
           </button>
@@ -116,7 +117,7 @@ export function TableTalk({ snap, offline }: { snap: Snapshot; offline?: boolean
           <Modal close={close} label={title}>
             <div className={'talk ' + b.side}>
               <h2>{title}</h2>
-              {(page === 'history' || r) && (
+              {blocked ? <p role="status">{blocked}</p> : (page === 'history' || r) && (
                 <RewindControls
                   key={[b.id, b.branch, b.revision, proposal].join('/')}
                   brief={b}

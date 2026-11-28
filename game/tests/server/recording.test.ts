@@ -85,6 +85,55 @@ test('recorded seats keep their own decisions private until each side shares', (
   assert.equal(brief(m, 'runner').shared, true)
 })
 
+test('both seats must approve reopening a result and consent to sharing the new ending separately', async t => {
+  const { peer } = await localServer(t)
+  const corp = await peer('a'), runner = await peer('b')
+  const match = await starterTable(corp, runner)
+  const { watch, stamp, move, history } = session(match)
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  const before = await watch(corp)
+  await move(corp, 'concede')
+  const result = await watch(runner)
+  const last = (await history(runner)).at(-1)!
+  assert.equal(last.label, 'Corp decision')
+  assert.equal(last.rev, before.brief.revision)
+  await corp.send('share', stamp(result))
+  await runner.send('rematch', stamp(await watch(runner)))
+
+  async function propose(by: Peer) {
+    await by.send('rewind', { ...stamp(await watch(by)), to: last.rev })
+    const pending = await watch(runner)
+    assert.equal(pending.brief.winner, 'runner')
+    assert.equal(pending.rewind!.point.label, last.label)
+    return { ...stamp(pending), proposal: pending.rewind!.proposal }
+  }
+  const request = await propose(corp)
+  await assert.rejects(corp.send('answer', { ...request, agree: true }))
+  await assert.rejects(runner.send('share', request), /pending rewind/)
+  await assert.rejects(corp.send('rematch', request), /pending rewind/)
+  await runner.send('chat', { match, text: 'Only the concession?' })
+  await runner.send('answer', { ...request, agree: false })
+  assert.deepEqual((await watch(runner)).view, result.view)
+  assert.ok((await watch(corp)).brief.share)
+
+  await corp.send('answer', { ...await propose(runner), agree: true })
+  const resumed = await watch(corp)
+  assert.deepEqual(resumed.view, before.view)
+  assert.equal(resumed.brief.winner, undefined)
+  assert.equal(resumed.brief.share, false)
+  assert.equal((await watch(runner)).brief.rematch, false)
+  assert.equal(resumed.chat!.at(-1)!.text, 'Only the concession?')
+  await move(corp, 'credit')
+  await move(runner, 'concede')
+  await assert.rejects(corp.send('share', stamp(result)), /board changed/)
+  await assert.rejects(runner.send('rematch', stamp(result)), /board changed/)
+  await runner.send('share', stamp(await watch(runner)))
+  await assert.rejects(runner.send('replay', { match, perspective: 'omni' }))
+  for (const player of [corp, runner]) await player.send('rematch', stamp(await watch(player)))
+  await assert.rejects(corp.send('rewind', { ...stamp(await watch(corp)), to: 0 }), /rematch/)
+})
+
 test('a resumed Corp can layer ice, rewind and replace it without exposing either private choice', async (t) => {
   const { url } = await testDB(t)
   const db = await openStorage(url)

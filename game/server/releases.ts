@@ -6,8 +6,9 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'A new opening for Second Shift',
+  title: 'Rewind after Victory or Defeat',
   changes: [
+    'Select Rewind on the result screen to try a different move. In multiplayer, both players must agree. Rewind closes once you both share the full replay or agree to a rematch.',
     'Follow Iara and Beto from the accident to the voice on the line. All ten chapters have revised dialogue, voices and briefings. The first two matches now track the clues you recover.',
     'Your campaign keeps its chapter, choices and matches. If you were partway through a scene, it starts from the first line of the revised version.',
     'Server and icebreaker highlights respond faster on crowded boards. Your chosen animation speed stays the same.',

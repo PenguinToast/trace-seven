@@ -56,7 +56,7 @@ export function limits(db: Client) {
   return {
     write,
     start: (...owners: string[]) => admit(owners, true),
-    reopen: (owner: string) => admit([owner], false),
+    reopen: (...owners: string[]) => admit(owners, false),
     table,
     revision,
   }

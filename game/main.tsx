@@ -37,13 +37,14 @@ function App({ account }: { account: SessionControl }) {
     const { match } = route
     const snap = conn.snaps[match]
     if (!snap) return <Frame {...frame} title="Restoring table" />
+    const result = match + ':' + snap.brief.branch
     return (
       <MatchScreen
         key={match}
         frame={frame}
         snap={snap}
-        reviewed={reviewed === match}
-        markReviewed={() => markReviewed(match)}
+        reviewed={reviewed === result}
+        markReviewed={() => markReviewed(result)}
       />
     )
   }

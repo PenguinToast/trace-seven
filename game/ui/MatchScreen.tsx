@@ -12,6 +12,7 @@ import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
 import { useReview, ReviewControls } from './table/Review.tsx'
+import { TableTalk } from './table/tableTalk.tsx'
 
 function sendMove(b: Brief, key: string, plan: MovePlan = {}) {
   if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0 })
@@ -89,10 +90,13 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         logReplay={playback && { views: playback.tape.views, index: playback.index }}
         command={review.active || (b.winner && !puzzle) ? undefined : (key, plan) => sendMove(b, key, plan)}
         retry={() => conn.watch(b.id)}
-        review={review.active && <ReviewControls b={b} online={conn.online} review={review} />}
+        review={review.active && <>
+          <ReviewControls b={b} online={conn.online} review={review} />
+          {snap.rewind && <TableTalk snap={snap} offline={!conn.online} />}
+        </>}
         result={b.winner && !puzzle && (
           <MatchResult
-            {...{ snap, chapter, room, nav, review, reviewed }}
+            {...{ snap, chapter, nav, review, reviewed }}
             fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
             voiceLevel={audio.voiceLevel}

@@ -244,7 +244,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     // Old steps remain on disk, unreachable via history and replays.
     release(m.id)
     const game = await restore(m)
-    // A puzzle can reopen a finished board. Its solve record survives.
+    // Reopening invalidates votes on the abandoned result. A puzzle's
+    // solve record survives, as does chat at a human table.
+    if (m.winner) {
+      m.votes = []
+      m.shares = []
+    }
     m.winner = game.winner
     m.reason = game.reason
     botErrors.delete(m.id)
@@ -276,7 +281,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       const game = await restore(m)
       const before = refresh ? game.project(s, false) : v
-      if (m.lesson && !m.unguided && (m.lessonPos ?? 0) < lessons[m.lesson].steps.length) {
+      if (m.lesson && !m.unguided && key !== 'concede' && (m.lessonPos ?? 0) < lessons[m.lesson].steps.length) {
         if (key !== lessonStep(m, before)?.key) m.unguided = true
         else m.lessonPos = (m.lessonPos ?? 0) + 1
       }
