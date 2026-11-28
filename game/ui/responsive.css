@@ -8,9 +8,6 @@
   .clock {
     padding: 0;
   }
-  .duel img {
-    height: 85px;
-  }
   .sheet {
     padding: 16px 28px;
   }
@@ -48,9 +45,6 @@
   }
   .duel {
     gap: 12px;
-  }
-  .duel img {
-    height: 110px;
   }
   .details {
     display: block;
