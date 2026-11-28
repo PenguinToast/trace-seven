@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## Replay decoder in the integration image
+
+Reproduced the missing module in [the network test](tests/server/network.test.ts) using a local copy of the integration stage’s files. The [Dockerfile](deploy/Dockerfile) now copies the browser’s replay decoder into that stage only. With PostgreSQL, all 71 Node server tests and 16 Bun checks passed in the revised layout. The production runtime is unchanged. This check ran outside Docker.
+
 ## Selection controls
 
 Reviewed all 14 native dropdowns. Skill, viewing permissions and perspectives now show their choices directly. The room's format and included sets use the workshop's comparison dialog. Native menus remain for long turn lists, precise credit bids, replay speed, per-window timing policies, catalog sorting and card types when space is limited or both sides are shown.
