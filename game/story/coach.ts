@@ -39,7 +39,7 @@ export function coach(v: View): string | undefined {
   const mission = v.mission?.id
   const optional = (id: string) => v.focus?.id === id && v.actions.some(a => a.answer === true)
   if (mission === 'license' && optional('zahya_sadeghi_versatile_smuggler'))
-    return 'Zahya pays 1 credit per card accessed on an HQ or R&D run, once per turn. Choose Yes unless you expect a bigger run this turn.'
+    return 'Zahya Sadeghi pays 1 credit per card accessed on an HQ or R&D run, once per turn. Choose Yes unless you expect a bigger run this turn.'
   const [count, second] = v.mission?.progress ?? []
   const targets = v.servers.filter((s) => v.mission?.targets.includes(s.id))
   const site = v.servers.find(s => s.id === v.run?.server)

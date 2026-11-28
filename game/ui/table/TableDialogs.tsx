@@ -13,6 +13,7 @@ import { BoardCard } from './BoardCard.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
+import { LessonText } from './LessonText.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
 
 type Props = {
@@ -27,25 +28,25 @@ function TimingDialog({ match, controls }: Props) {
   return (
     <Modal close={() => open('')}>
       <small>Private settings · this match</small>
-      <h2>Paid ability windows</h2>
+      <h2><LessonText>Paid ability windows</LessonText></h2>
       <p>
-        Smart waits until a play is likely to matter, such as before an encounter or access.
+        Smart waits until a play is likely to matter, such as before an <LessonText>encounter or access</LessonText>.
         To act earlier, press Hold (H) before continuing.
       </p>
       <p>
         If able pauses for any legal play. Always pauses even with no plays. Pass skips the window,
-        including rezzing, scoring and breaking ice.
+        including <LessonText>rezzing, scoring and breaking ice</LessonText>.
       </p>
       <details>
         <summary>What does Smart skip?</summary>
         <p>
-          Strength boosts and stack setup rarely need their own stop. Select a card at an open window
+          <LessonText>Strength boosts and stack setup</LessonText> rarely need their own stop. Select a card at an open window
           to see its other plays. Smart remembers passes between opposing clicks until your plays
           change. During a full break it skips repeats of effects you decline.
         </p>
         <p>
-          Facedown ice and cards in the attacked root get a Corp stop even when nothing can be rezzed.
-          For an early rez or a special combo, set that window to If able before the run.
+          <LessonText>Facedown ice and cards in the attacked root get a Corp stop even when nothing can be rezzed.
+          For an early rez or a special combo, set that window to If able before the run.</LessonText>
         </p>
         <p>
           Smart orders simultaneous abilities when the order can’t affect play. You still choose
@@ -79,8 +80,8 @@ function TimingDialog({ match, controls }: Props) {
         ))}
       </fieldset>
       <p>
-        Both players must pass in succession to close a window. A click action closes the combined menu.
-        Interrupts, access decisions and jack out have separate prompts.
+        Both players must pass in succession to close a window. A <LessonText>click action</LessonText> closes the combined menu.
+        <LessonText> Interrupts, access decisions and jack out</LessonText> have separate prompts.
       </p>
       <button className="primary" onClick={() => open('')}>
         Return to table
@@ -284,7 +285,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
             <h2>{lesson?.name ?? 'The Last Address'}</h2>
           )}
           <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} />
-          {chapter && <p><b>Chapter deck</b> · {chapter.strategy}</p>}
+          {chapter && <p><b>Chapter deck</b> · <LessonText>{chapter.strategy}</LessonText></p>}
           {!chapter && !lesson && <p>This saved match from the previous campaign is available in free play.</p>}
           {v.mission && <p>A gold diamond marks a server that matters to this objective.</p>}
           {chapter && b.runId !== 'lessons' && (

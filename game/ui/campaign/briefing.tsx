@@ -10,6 +10,7 @@ import { Voice } from './dialogue.tsx'
 import { MissionStory, Orders, milestone } from './mission.tsx'
 import { finishChapter, type Save } from './save.ts'
 import { Replays } from './speech.tsx'
+import { LessonText } from '../table/LessonText.tsx'
 
 type BriefingProps = {
   chapter: Chapter
@@ -72,9 +73,10 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
   const stale = all[deck] && validate(all[deck]).length > 0
   const key = !fixed && all[deck]?.side === chapter.side && !stale ? deck : chapter.deck
   const skill = level < 0 ? chapter.level : level
+  const plan = key === chapter.deck ? chapter.strategy : all[key].plan
   return (
     <>
-      {result && <p>{chapter.debrief}</p>}
+      {result && <p><LessonText>{chapter.debrief}</LessonText></p>}
       {stale && <p>{all[deck].name} needs edits in the Deck workshop. The chapter deck is selected.</p>}
       {!chapter.fullGame && key !== chapter.deck && (
         <p className="substitution">
@@ -87,7 +89,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
           Deck, strategy &amp; difficulty
           <span>{all[key].name} · {difficulty[skill]}</span>
         </summary>
-        <p>{key === chapter.deck ? chapter.strategy : all[key].plan}</p>
+        {plan && <p><LessonText>{plan}</LessonText></p>}
         <div className="duel">
           <div>
             {fixed ? (
@@ -106,7 +108,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
             <details className="enemy-plan">
               <summary>Opponent strategy</summary>
               <small>{decks[chapter.enemyDeck].name}</small>
-              <p>{decks[chapter.enemyDeck].plan}</p>
+              <p><LessonText>{decks[chapter.enemyDeck].plan ?? ''}</LessonText></p>
             </details>
           </div>
         </div>

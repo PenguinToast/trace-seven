@@ -2,7 +2,7 @@ import { useId, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { cardReadings, type Note, type Reading } from '../../story/cardReadings.ts'
 import { fullArt } from '../cards/cardArt.ts'
-import { richText } from '../shared.tsx'
+import { keywordText } from './keywordText.tsx'
 import { LessonText } from './LessonText.tsx'
 import './cardReading.css'
 
@@ -22,7 +22,7 @@ function Excerpt({ note, art, rules }: { note: Note; art: string; rules: string 
     </svg>
   }
   const quote = excerpt === 'all' ? rules : 'line' in excerpt ? rules.split('\n')[excerpt.line] : excerpt.quote
-  return <div className="readingExcerpt">{richText(quote)}</div>
+  return <div className="readingExcerpt">{keywordText(quote)}</div>
 }
 
 export function CardReading({ lesson }: { lesson: Reading }) {

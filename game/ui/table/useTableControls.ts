@@ -212,7 +212,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
         focusServer(sites[index < 0 ? 0 : (index + next + sites.length) % sites.length])
       }
       if (['ArrowUp', 'ArrowDown'].includes(e.key) && (e.target as HTMLElement)?.closest('.task')) {
-        const options = [...document.querySelectorAll<HTMLButtonElement>('.breakPicker button:enabled, .commands [data-action]:enabled')]
+        const options = [...document.querySelectorAll<HTMLButtonElement>('.breakPicker button:enabled:not([popovertarget]), .commands [data-action]:enabled')]
         if (!options.length) return
         e.preventDefault()
         const index = options.indexOf(document.activeElement as HTMLButtonElement)

@@ -7,6 +7,11 @@ import { TokenSummary } from '../cards/CardTokens.tsx'
 import { Orders } from '../campaign/mission.tsx'
 import { ClickPips, Glyph, Icon } from '../icons.tsx'
 import { richText } from '../shared.tsx'
+import { LessonText } from './LessonText.tsx'
+
+function Term({ children }: { children: string }) {
+  return <b><LessonText>{children}</LessonText></b>
+}
 
 export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; chapter?: Chapter; goal?: number }) {
   return (
@@ -16,7 +21,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
       <section className="guidePages" tabIndex={0} aria-label="Guide topics">
         <h3>How to win</h3>
         <p>
-          <b>Agenda cards</b> are secret projects worth points. One player, the Corp, tries to complete and score them.
+          <Term>Agenda cards</Term> are secret projects worth points. One player, the Corp, tries to complete and score them.
           The other, the Runner, tries to break in and steal them first. In a standard game, the first to 7 points wins.
           {goal !== 7 && <> Your target here is {goal}.</>}
           {chapter && !chapter.fullGame && <> You can also win by completing the chapter goal below.</>}
@@ -29,23 +34,23 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           <details>
             <summary>{chapter.objective}</summary>
             <Orders chapter={chapter} points={goal} />
-            <p><b>Chapter deck</b> · {chapter.strategy}</p>
+            <p><b>Chapter deck</b> · <LessonText>{chapter.strategy}</LessonText></p>
           </details>
         )}
         <h3>Example player panel</h3>
         <dl>
           <dt><Icon name="points" /> 2/{goal}</dt>
-          <dd>The three hexagons mark <b>agenda points</b>. Here you have 2 of the {goal} you need.</dd>
+          <dd>The three hexagons mark <Term>agenda points</Term>. Here you have 2 of the {goal} you need.</dd>
           <dt><ClickPips remaining={2} total={3} /></dt>
-          <dd><b>Clicks</b> are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</dd>
+          <dd><Term>Clicks</Term> are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</dd>
           <dt className="guideCredits">{richText('5₡')}</dt>
-          <dd>The gem marks <b>credits</b>. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</dd>
+          <dd>The gem marks <Term>credits</Term>. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</dd>
           <dt><Icon name="tags" /> 1</dt>
-          <dd>The Runner has <b>1 tag</b>. Even one lets the Corp pay to trash a resource the Runner has installed.</dd>
+          <dd>The Runner has <Term>1 tag</Term>. Even one lets the Corp pay to trash a resource the Runner has installed.</dd>
           <dt><Icon name="badPub" /> 2</dt>
-          <dd>The Corp has 2 points of <b>bad publicity</b>. The Runner gets 2 extra credits each run. Any left over expire when the run ends.</dd>
+          <dd>The Corp has 2 points of <Term>bad publicity</Term>. The Runner gets 2 extra credits each run. Any left over expire when the run ends.</dd>
           <dt><Icon name="memory" /> 1/4</dt>
-          <dd>The Runner’s programs use 1 of 4 <b>memory units</b>. That leaves 3 free for new programs.</dd>
+          <dd>The Runner’s programs use 1 of 4 <Term>memory units</Term>. That leaves 3 free for new programs.</dd>
         </dl>
         <p>
           Tap either player’s credits, click tracker or status badges to see what they mean.
@@ -55,6 +60,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           For the score, hand, deck and discard pile, hover or press and hold for help.
           A quick tap opens that area.
         </p>
+        <p>Hover, focus or tap a word with a dotted underline to read its definition.</p>
         <Topics />
         <p><a href="/rules" target="_blank">Browse the complete rules <Glyph name="launch" /></a></p>
       </section>
@@ -68,10 +74,10 @@ function Topics() {
     <>
       <details>
         <summary>How do I read a card?</summary>
-        <p>Start with the type. An event happens once. A program stays in your rig. The number at the
-          top left pays for playing or installing a Runner card. On ice, it’s what the Corp pays to rez it.</p>
+        <p><LessonText>Start with the type. An event happens once. A program stays in your rig. The number at the
+          top left pays for playing or installing a Runner card. On ice, it’s what the Corp pays to rez it.</LessonText></p>
         <p>Read each ability separately. <b>When</b> or <b>whenever</b> tells you what makes it happen.
-          <b> May</b> gives you a choice. In a paid ability, the cost comes before the colon and the effect follows it.</p>
+          <b> May</b> gives you a choice. In a <LessonText>paid ability</LessonText>, the cost comes before the colon and the effect follows it.</p>
         <p>Select a card, then a label or a spot on the card to see what it means.</p>
         <div className="readingExamples">
           {examples.map(lesson => <ReadingButton key={lesson.card} lesson={lesson} named />)}
@@ -80,22 +86,22 @@ function Topics() {
       <details>
         <summary>What do facedown and rez mean?</summary>
         <p>
-          <b>Facedown</b> means hidden from the other player. The Corp can read its own installed cards.
+          <Term>Facedown</Term> means hidden from the other player. The Corp can read its own installed cards.
           A striped edge and crossed-out eye show which ones the Runner sees only from the back.
         </p>
         <IceExample rezzed={rezzed} />
         <button className="exampleSwitch" onClick={() => rez(!rezzed)}>
           {rezzed ? 'Show facedown' : 'Show rez'}
         </button>
-        <p aria-live="polite">{rezzed
+        <p aria-live="polite"><LessonText>{rezzed
           ? 'The Corp paid 2 credits and no clicks to rez Whitespace. Now it’s faceup and active. It guards this server on future runs too.'
-          : 'This ice is unrezzed (switched off). As the Runner approaches it, the Corp can pay to rez it. Otherwise the Runner passes it.'}</p>
+          : 'This ice is unrezzed (switched off). As the Runner approaches it, the Corp can pay to rez it. Otherwise the Runner passes it.'}</LessonText></p>
         <p>
-          The Corp can also rez <b>assets and upgrades</b> inside servers, even outside a run.
-          Some traps work on access while still unrezzed.
+          The Corp can also rez <Term>assets and upgrades</Term> inside servers, even outside a run.
+          <LessonText> Some traps work on access while still unrezzed.</LessonText>
         </p>
         <p>
-          <b>Agendas</b> never rez. The Corp advances them facedown, then scores them faceup.
+          <Term>Agendas</Term> never rez. The Corp advances them facedown, then scores them faceup.
           The Runner can see the counters. Some traps can be advanced too.
         </p>
       </details>
@@ -105,9 +111,9 @@ function Topics() {
         <table aria-label="Card piles">
           <thead><tr><th scope="col">Pile</th><th scope="col">Corp</th><th scope="col">Runner</th></tr></thead>
           <tbody>
-            <tr><th scope="row"><Icon name="hand" /> Hand</th><td>HQ</td><td>Grip</td></tr>
-            <tr><th scope="row"><Icon name="deck" /> Deck</th><td>R&amp;D</td><td>Stack</td></tr>
-            <tr><th scope="row"><Icon name="archive" /> Discard</th><td>Archives</td><td>Heap</td></tr>
+            <tr><th scope="row"><Icon name="hand" /> Hand</th><td><LessonText>HQ</LessonText></td><td><LessonText>Grip</LessonText></td></tr>
+            <tr><th scope="row"><Icon name="deck" /> Deck</th><td><LessonText>R&amp;D</LessonText></td><td><LessonText>Stack</LessonText></td></tr>
+            <tr><th scope="row"><Icon name="archive" /> Discard</th><td><LessonText>Archives</LessonText></td><td><LessonText>Heap</LessonText></td></tr>
           </tbody>
         </table>
         <p>
@@ -116,12 +122,12 @@ function Topics() {
           Open a pile from your player panel. On a small screen, tap the arrow beside either identity to show the piles.
         </p>
         <p>
-          Cards you <b>install</b> stay on the board. The Runner’s installed cards form the <b>rig</b>.
-          The Corp installs cards in and around <b>servers</b>. Each player also has an <b>identity</b> with
+          Cards you <Term>install</Term> stay on the board. The Runner’s installed cards form the <Term>rig</Term>.
+          The Corp installs cards in and around <Term>servers</Term>. Each player also has an <Term>identity</Term> with
           a special ability. Select the portrait to read it.
         </p>
         <p>
-          Select a points bar to open that player’s <b>score area</b>. Some agendas there have abilities.
+          Select a points bar to open that player’s <Term>score area</Term>. Some agendas there have abilities.
           <b> Ready</b> means there’s a card you can use or select out of view.
         </p>
       </details>
@@ -129,7 +135,7 @@ function Topics() {
         <summary>What can I do on my turn?</summary>
         <p>
           Both players usually start with 5 cards and 5 credits. Keep your hand or take a
-          <b> mulligan</b> to shuffle it back and draw a new one once. The Corp goes first.
+          <Term> mulligan</Term> to shuffle it back and draw a new one once. The Corp goes first.
         </p>
         <p>
           As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks.
@@ -137,70 +143,71 @@ function Topics() {
         </p>
         <p>
           Select a card in your hand to play or install it. This usually costs one click
-          plus the price on the button. Events and operations have a one-time effect.
+          plus the price on the button. <LessonText>Events and operations</LessonText> have a one-time effect.
           A clock <Glyph name="click" /> before the colon on a card costs one click. Select the installed card to spend a diamond <Glyph name="diamond" /> on that ability.
         </p>
         <p>
-          <b>Priority</b> is a chance to act, even on your opponent’s turn.
+          <Term>Priority</Term> is a chance to act, even on your opponent’s turn.
           <b> Pass priority</b> skips that chance. You keep your clicks.
         </p>
         <p>
-          At the end of your turn, discard down to your hand limit, usually 5 cards.
+          At the end of your turn, discard down to your <LessonText>hand limit</LessonText>, usually 5 cards.
           A hand count of 6/5 means you must choose one card to discard.
         </p>
       </details>
       <details>
         <summary>How does the Corp score and defend?</summary>
         <p>
-          All the agenda cards start in the Corp’s deck. To install one, select it in HQ,
+          All the agenda cards start in the Corp’s deck. To install one, select it in <LessonText>HQ</LessonText>,
           then a numbered server or <b>New remote</b>. Numbered servers are
-          <b> remotes</b>. The agenda goes facedown inside the server, in its <b>root</b>.
+          <Term> remotes</Term>. The agenda goes facedown inside the server, in its <Term>root</Term>.
           The Runner can see a card there but doesn’t know if it’s an agenda or, say, an asset that earns money.
         </p>
         <p>
-          <b>Advance</b> the agenda for one click and one credit per counter. Once it has enough counters,
-          <b> Score</b> it for free on your turn. Offworld Office needs 4 counters and awards 2 points.
+          <Term>Advance</Term> the agenda for one click and one credit per counter. Once it has enough counters,
+          <Term> Score</Term> it for free on your turn. Offworld Office needs 4 counters and awards 2 points.
         </p>
         <p>
-          <b>Ice</b> guards a server. Drag ice onto a server or select it, then select the server.
+          <Term>Ice</Term> guards a server. Drag ice onto a server or select it, then select the server.
           The first layer costs no credits to install. Each layer already there adds 1 credit to the cost.
           New ice goes on the outside.
         </p>
         <p>
           Installed ice starts facedown and switched off. When the Runner approaches it, pay its
-          <b> rez</b> cost to turn it on. It stays on for future runs. Agendas never rez.
+          <Term> rez</Term> cost to turn it on. It stays on for future runs. Agendas never rez.
         </p>
       </details>
       <details>
         <summary>How does the Runner steal an agenda?</summary>
         <p>
-          Spend a click on a <b>run</b> by selecting a Corp server marked Run. Get past the ice
-          and continue to <b>breach</b> the server. Then you <b>access</b> cards, looking at one at a time.
+          Spend a click on a <Term>run</Term> by selecting a Corp server marked Run. Get past the ice
+          and continue to <Term>breach</Term> the server. Then you <Term>access</Term> cards, looking at one at a time.
           Steal an agenda for its points. You can pay to trash some other cards.
         </p>
         <p>
-          At <b>HQ</b>, you normally see one random card from the Corp’s hand. At <b>R&amp;D</b>, you
-          see the top card of its deck. At <b>Archives</b>, you see the discards. You can also access
+          At <Term>HQ</Term>, you normally see one random card from the Corp’s hand. At <Term>R&amp;D</Term>, you
+          see the top card of its deck. At <Term>Archives</Term>, you see the discards. You can also access
           cards installed inside any server. Check a new remote before the Corp has time to score.
         </p>
       </details>
       <details>
         <summary>How do I get past ice?</summary>
         <p>
-          You meet the outermost ice first. Each numbered instruction on active ice is a <b>subroutine</b>.
-          Unbroken ones take effect in order. Some end your run. You can <b>jack out</b> between
+          You meet the outermost ice first. Each numbered instruction on active ice is a <Term>subroutine</Term>.
+          Unbroken ones take effect in order. Some end your run. You can <Term>jack out</Term> between
           encounters to retreat.
         </p>
         <p>
-          Install an <b>icebreaker</b> program that matches the ice. Fracters break barriers, decoders
-          break code gates and killers break sentries. Programs take space in your rig, measured in
-          <b> memory units</b>.
+          Install an <Term>icebreaker</Term> program that matches the ice. <LessonText>Fracters break barriers, decoders
+          break code gates and killers break sentries.</LessonText> Programs take space in your rig, measured in
+          <Term> memory units</Term>.
         </p>
         <p>
-          Your breaker needs at least as much strength as the ice. <b>Break all</b> on the breaker
+          Your breaker needs at least as much <LessonText>strength</LessonText> as the ice. <Term>Break all</Term> on the breaker
           pays for any needed strength boost and breaks all remaining subroutines for this encounter.
         </p>
         <p>
+          To read a subroutine’s keywords without selecting it, use <Glyph name="info" /> beside the line.
           To break only some, select the numbered instructions you want to stop. Choose a breaker
           at the displayed price. <b>Clear</b> or Escape cancels the selection. Use the info button <Glyph name="info" /> on a breaker
           to boost strength or break subroutines individually.
@@ -209,20 +216,20 @@ function Topics() {
       <details>
         <summary>Damage, tags and other ways to win</summary>
         <p>
-          Each point of <b>damage</b> trashes a random card from the Runner’s grip. Core damage also
-          lowers the hand limit. With 2 cards, you survive 2 damage. Take 3 and you <b>flatline</b>.
+          Each point of <Term>damage</Term> trashes a random card from the Runner’s <LessonText>grip</LessonText>. <LessonText>Core damage</LessonText> also
+          lowers the hand limit. With 2 cards, you survive 2 damage. Take 3 and you <Term>flatline</Term>.
           The Corp wins immediately.
         </p>
         <p>
           The Runner wins if the Corp has to draw from an empty deck. An empty Runner deck is safe.
         </p>
         <p>
-          Even one <b>tag</b> opens the Runner to attacks. As the Corp, select an installed resource in
+          Even one <Term>tag</Term> opens the Runner to attacks. As the Corp, select an installed <LessonText>resource</LessonText> in
           the Runner’s rig and choose <b>Trash</b> for 1 click and 2 credits. The tag stays.
           As the Runner, choose <b>Remove a tag</b> to spend 1 click and 2 credits to clear one.
         </p>
         <p>
-          Each point of Corp <b>bad publicity</b> gives the Runner 1 extra credit to spend during each run.
+          Each point of Corp <Term>bad publicity</Term> gives the Runner 1 extra credit to spend during each run.
         </p>
       </details>
       <details>
@@ -255,7 +262,7 @@ function Topics() {
         </p>
         <p>
           Open Archives when it shows <b>Plays</b> to play an eligible discard.
-          Use the discard icon on a player panel to look through Archives or the heap without starting a run.
+          Use the discard icon on a player panel to look through <LessonText>Archives or the heap</LessonText> without starting a run.
           On a small screen, tap the arrow beside either identity to show the piles.
         </p>
       </details>

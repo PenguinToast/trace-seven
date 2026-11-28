@@ -11,7 +11,7 @@ const symbols = {
   trash: ['trash', 'trash this card'],
 } as const satisfies Record<string, readonly [IconName, string, string?]>
 
-type GameSymbol = { icon: IconName; amount: string; repeat: number; words: string }
+type GameSymbol = { raw: string; unit: string; icon: IconName; amount: string; repeat: number; words: string }
 
 // Only recognized card markup, the credit gem, and prices from older match
 // histories. Leave literal brackets (e.g. card numbers) and prose intact.
@@ -32,7 +32,7 @@ export function symbolParts(s: string) {
       ? count + ' ' + (/^[+−-]?1$/.test(count) ? unit : plural)
       : key === 'credit' ? 'credits' : key === 'mu' ? 'memory' : unit
     if (match.index > end) parts.push(s.slice(end, match.index))
-    parts.push({ icon, amount, repeat, words })
+    parts.push({ raw, unit, icon, amount, repeat, words })
     end = match.index + raw.length
   }
   if (!parts.length) return

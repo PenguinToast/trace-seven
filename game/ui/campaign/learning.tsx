@@ -23,7 +23,7 @@ export function Learn({
       <p>The Corporation (Corp) earns points by finishing secret projects called <LessonText>agendas</LessonText>.
         The Runner, a hacker, steals them. You’ll switch sides each lesson.</p>
       <p className="courseKey"><b>Gold</b> shows what to select. <b>Blue</b> shows what to watch.
-        Hover or tap an underlined word for its meaning.</p>
+        Hover, focus or tap a dotted underline to learn a term. A solid underline on a card name helps you find it on the board.</p>
       <ol className="courses">
         {course.map((e, i) => {
           const pending = pendingLesson(games, e.side, e.chapter)

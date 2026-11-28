@@ -245,6 +245,12 @@ dialog::backdrop,
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* Dense rules and labels get a quieter underline than tutorial prose.
+   Let the keyword handle hover instead of an inner symbol's native title. */
+:root :is(.details, .rulesText, .printedRules, .readingExcerpt, .tokenSummary) button.lessonTerm {
+  text-decoration-color: #92cdff84;
+}
+.lessonTerm .rulesSymbol { pointer-events: none; }
 .rulesText {
   white-space: pre-line;
 }

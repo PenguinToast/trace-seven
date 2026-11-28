@@ -78,7 +78,7 @@
   line-height: 1.3;
   font-size: 1.08rem;
 }
-.orders span,
+.orders > span,
 .substitution {
   font-size: 0.92rem;
   color: #d7c49e;

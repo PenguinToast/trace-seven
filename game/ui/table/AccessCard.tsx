@@ -105,7 +105,7 @@ export function AccessCard({ face, access, inspect }: { face: Face; access: Acce
   const kind = card.type + (info ? ' · ' + info : '')
   return (
     <div className="accessFace" data-type={card.type}>
-      <button className="accessCard" data-preview={art} aria-haspopup="dialog"
+      <button className="accessCard" data-uid={face.uid} data-preview={art} aria-haspopup="dialog"
         aria-label={'View full card · ' + title} aria-description={kind} onClick={inspect}
         style={{ '--illustration': 'url(' + fullArt(art) + ')' } as CSSProperties}>
         <span className="scanImage" aria-hidden="true" />

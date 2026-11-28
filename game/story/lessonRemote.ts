@@ -84,7 +84,7 @@ export const runnerGame: Lesson = {
     ),
     spotlight('hand', runner(
       'Your next run is up to you',
-      'Damage trashes 1 random card per point. With 2 cards, 3 damage means you flatline (lose). Take 3 credits from Telework. Then draw 1 before risking Server 1, or run R&D.',
+      'Damage trashes 1 random card per point. With 2 cards, 3 damage means you flatline (lose). Take 3 credits from Telework Contract. Then draw 1 before risking Server 1, or run R&D.',
       'ability',
       'telework_contract',
     )),

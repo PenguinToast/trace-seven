@@ -17,20 +17,24 @@
   .task h3 .explainCard { min-height: 27px; font-size: 14px; padding-inline: 5px; }
 }
 /* Definitions read as part of the sentence. Gold is reserved for moves. */
-:is(.task, dialog) button.lessonTerm {
+:root button.lessonTerm {
   display: inline;
+  max-width: 100%;
   padding: 0;
   min-height: 0;
   border: 0;
   border-radius: 2px;
   font: inherit;
+  text-align: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
   color: inherit;
   background: none;
   text-decoration: underline dotted #92cdff;
   text-underline-offset: .17em;
   cursor: help;
 }
-:is(.task, dialog) button.lessonTerm:is(:hover, :focus-visible, :has(+ :popover-open)) {
+:root button.lessonTerm:is(:hover, :focus-visible, :has(+ :popover-open)) {
   color: #ceebff;
   background: #87ceff1c;
   text-decoration-style: solid;

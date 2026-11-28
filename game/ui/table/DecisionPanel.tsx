@@ -1,6 +1,6 @@
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { AccessCard, accessLabel, useAccessScan } from './AccessCard.tsx'
-import { Subroutines, SubStatus } from './Subroutines.tsx'
+import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { board, isCardPick } from './board.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
@@ -13,6 +13,7 @@ import { sameJson } from '../storage.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
 import { Glyph } from '../icons.tsx'
+import { useBoardReferences } from './useBoardReferences.ts'
 import { LessonText } from './LessonText.tsx'
 import { ReadingButton } from './ReadingButton.tsx'
 import { Icon, richText, text, title } from '../shared.tsx'
@@ -41,6 +42,8 @@ export function DecisionPanel({ match, controls }: Props) {
     pressed, select, cancel, open, setTarget, setHighlight,
   } = controls.board
   const desk = useIceCascade(v, controls.board.timeline, !!review)
+  const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card)
+  const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
   const discardOnly = !!controls.board.discard && !controls.board.actions.length && !chosen
   const our = v[v.side]
@@ -79,7 +82,7 @@ export function DecisionPanel({ match, controls }: Props) {
     : []
   const picker = encountered?.subs && (manual.length || (encountered.subs.length > 1 && breaks.offers.length))
     ? encountered : undefined
-  const coaching = tip && <p className="cue"><LessonText>{tip}</LessonText></p>
+  const coaching = tip && <p className="cue">{prose(tip)}</p>
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const selecting = !!picker && !!breaks.picked.length
@@ -203,7 +206,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 : access
                 ? accessLabel(reveal)
                 : priority
-                ? 'Priority · ' + step(priority, v.active)
+                ? <><LessonText>Priority</LessonText> · {step(priority, v.active)}</>
                 : snap.independent || b.runId === 'lessons'
                 ? 'Free play'
                 : v.phase === 'action'
@@ -212,8 +215,8 @@ export function DecisionPanel({ match, controls }: Props) {
             </small>
           )}
           {inlineHeader && (
-            <div className="inlineIce"><strong>{title(picker)}</strong>
-              <small>{picker.iceTypes?.join(' · ') || 'Ice'} · Strength {picker.strength}</small>
+            <div className="inlineIce"><strong>{prose(title(picker), true)}</strong>
+              <small><IceStats ice={picker} /></small>
             </div>
           )}
           {basicTurn && (
@@ -239,7 +242,7 @@ export function DecisionPanel({ match, controls }: Props) {
           )}
         </div>
         {review && recorded && !chosen && (
-          <p className="recorded" aria-live="polite">{richText(capitalize(recorded))}</p>
+          <p className="recorded" aria-live="polite">{prose(capitalize(recorded))}</p>
         )}
         {focus && (
           <>
@@ -270,13 +273,13 @@ export function DecisionPanel({ match, controls }: Props) {
               {v.winner
                 ? capitalize(v.winner) + ' wins · ' + (v.reason || 'Finished')
                 : instruction
-                ? instruction.title
+                ? <span>{prose(instruction.title, true)}</span>
                 : v.prompt
-                ? richText(v.prompt)
+                ? prose(v.prompt)
                 : encountered?.id
-                ? title(encountered)
+                ? prose(title(encountered), true)
                 : v.run || priority
-                ? phase
+                ? prose(phase)
                 : onMove && !review
                 ? our.clicks
                   ? our.clicks + (our.clicks === 1 ? ' click left' : ' clicks left')
@@ -285,23 +288,19 @@ export function DecisionPanel({ match, controls }: Props) {
               {instruction?.reading && <ReadingButton lesson={instruction.reading} />}
             </h3>
           )}
-          {opening && <p className="boardCue">{opening.opening}</p>}
+          {opening && <p className="boardCue">{prose(opening.opening)}</p>}
           {instruction && !guide?.back && (
             <p className="lessonText" id="lesson-instruction">
-              <LessonText>{instruction.text}</LessonText>
+              {prose(instruction.text)}
             </p>
           )}
           {guide?.hint && (
             <div className="guideHint">
-              <Glyph name="arrow" /> {guide.hint}
+              <Glyph name="arrow" /> <span>{prose(guide.hint, true)}</span>
             </div>
           )}
           {!chosen && encountered?.id && (
-            <small className="iceStats">
-              {encountered.rezzed
-                ? <>{encountered.iceTypes?.join(' · ') || 'Ice'} · Strength {encountered.strength}</>
-                : 'Unrezzed · Subroutines off'}
-            </small>
+            <small className="iceStats"><IceStats ice={encountered} /></small>
           )}
           {!picker && !chosen && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>
@@ -313,7 +312,7 @@ export function DecisionPanel({ match, controls }: Props) {
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
         {pointer && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
-            {pointer}
+            {prose(pointer)}
           </p>
         )}
         {snap.botError && (
@@ -324,7 +323,7 @@ export function DecisionPanel({ match, controls }: Props) {
         {!picker && !access && coach}
         {advice && (
           <div className="hint">
-            <b>{richText(advice.action.label)}</b> {richText(advice.reason)}
+            <b>{prose(advice.action.label, true)}</b> {prose(advice.reason)}
           </div>
         )}
         {basicTurn && resolution}

@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Keyword help and locating cards
+
+In temporary PostgreSQL games, followed five guided sequences at 320 × 568, 568 × 320 and 1440 × 1000 in Chromium. Checked 252 live references across 180 steps. Dismissing a highlight restored the previous view and left the pending action reachable. Also checked focus, Escape, repeated taps, a quick switch between Conduit and R&D and the different apostrophes in Tomorrow’s Headline on phone and tablet. On touchscreens with room above the lesson, a definition opens there to keep adjacent references tappable.
+
+In Pressure Test, checked hover, long press, keyboard navigation and the info button next to Pharos’s subroutines. Reading help kept the same selected lines. Broke the second and third subroutines, took a tag from the first and read the help in the recap. Checked the card inspector and guides on desktop and emulated mobile. Splitting text into terms preserved the wording of all 1,484 printed faces and rulings.
+
+The [reference tests](tests/ui/boardReferences.test.ts) check that a facedown card cannot be located by guessing its name, and distinguish the current encounter and a selected copy from duplicates. The build, type check, voice check and all 1,071 tests passed.
+
 ## Card symbols and prices
 
 Played the first four guided sequences in Chromium at 320 × 568, 568 × 320 and 1440 × 1000 with temporary PostgreSQL games. Checked 150 steps for shorthand in visible text, accessible labels and native tooltips. Reviewed score and access layouts at eight sizes, including a tablet. Mobile checks used emulated touch.

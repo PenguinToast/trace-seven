@@ -26,6 +26,20 @@
   overflow-wrap: anywhere;
 }
 .breakPicker .subRow { padding: 6px 9px; min-height: 38px; }
+.subChoice { position: relative; }
+.subChoice .subRow { width: 100%; padding-inline: 6px 33px; gap: 6px; }
+.subText span.lessonTerm:hover { text-decoration: underline dotted #92cdff; text-underline-offset: .17em; }
+.subChoice button.subExplain {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  width: 32px;
+  min-height: 0;
+  cursor: help;
+  color: #92cdff;
+}
+.subExplain + .statTip { max-height: min(320px, 68dvh); overflow-y: auto; }
+.subDefinition { display: block; margin-top: 7px; }
+.subDefinition b { color: #a7d7ff; margin-right: .15em; }
 .task [aria-live] .subRow { margin-block: 4px; }
 .subSheen {
   position: absolute;
@@ -62,6 +76,12 @@
   color: var(--c);
   border: 1px solid currentColor;
   border-radius: 3px;
+}
+button.subNumber {
+  background: none;
+  min-height: 0;
+  padding: 0;
+  cursor: help;
 }
 .subRow[aria-pressed=true] .subNumber { background: var(--c); color: #071721; border-color: var(--c); }
 .subRow[aria-pressed=true] { background: #174546; }

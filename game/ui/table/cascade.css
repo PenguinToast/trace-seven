@@ -45,12 +45,11 @@
   opacity: 0;
   pointer-events: none;
 }
-.cascade :is(b,span,strong) { position: relative; }
-.cascade b, .cascade strong { color: var(--ink); font-size: .89em; }
-.cascade strong { text-align: right; }
-.cascade b { text-align: center; border: 1px solid; border-radius: 3px; }
+.cascade [data-status] > :is(.subNumber,.subText,strong) { position: relative; }
+.cascade [data-status] > :is(.subNumber,strong) { color: var(--ink); font-size: .89em; }
+.cascade [data-status] > strong { text-align: right; }
 .cascade [data-status="broken"] { --ink: #75dcc8; color: var(--ink); background: #36cfb116; }
-.cascade [data-status="broken"] span { text-decoration: line-through; }
+.cascade [data-status="broken"] > .subText { text-decoration: line-through; }
 .cascade :is([data-status="skipped"], [data-status="live"]) {
   --ink: #a2b4c1;
   color: var(--ink);

@@ -2,6 +2,7 @@ import type { Chapter } from '../../story/index.ts'
 import type { MissionId, MissionView } from '../../types.ts'
 import { goal as g } from '../../story/setup.ts'
 import { Glyph } from '../icons.tsx'
+import { LessonText } from '../table/LessonText.tsx'
 
 const milestones: Record<MissionId, string> = {
   receipt: 'Beto’s call recovered',
@@ -66,16 +67,16 @@ export function Orders({
   if (chapter.fullGame)
     return (
       <div className="orders">
-        <p>Full game · {chapter.side === 'runner' ? 'Steal' : 'Score'} {points} agenda points before your opponent.</p>
+        <p>Full game · <LessonText>{(chapter.side === 'runner' ? 'Steal' : 'Score') + ' ' + points + ' agenda points before your opponent.'}</LessonText></p>
         <span>
-          No story cutoff. The Corp also wins on a flatline. The Runner wins if the Corp must draw from an empty R&amp;D.
+          <LessonText>No story cutoff. The Corp also wins on a flatline. The Runner wins if the Corp must draw from an empty R&amp;D.</LessonText>
         </span>
       </div>
     )
   return (
     <div className="orders">
-      <p>{instructions[chapter.mission]}</p>
-      <span>Usual win conditions apply, including {points} agenda points.</span>
+      <p><LessonText>{instructions[chapter.mission]}</LessonText></p>
+      <span>Usual win conditions apply, including {points} <LessonText>agenda points</LessonText>.</span>
     </div>
   )
 }
