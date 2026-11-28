@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## Deck names in the browser build
+
+Reproduced a missing server module by running the UI test in a temporary source tree with the browser image’s file exclusions. The [workshop test](tests/ui/deckDraft.test.ts) now checks the exact duplicate names at a Unicode boundary. The [account test](tests/server/auth.test.ts) checks that profile serialization accepts a complete emoji at the name limit and rejects half of one. Both checks passed separately.
+
 ## Empty purges
 
 The [engine tests](tests/engine/corpTiming.test.ts) spend three clicks on an empty purge and then score Cyberdex Sandbox. Its free purge is still legal but can no longer pay 4 credits that turn. Also checked counters on either side, the first Sandbox payout and a hosted Physarum Entangler with no counters.
