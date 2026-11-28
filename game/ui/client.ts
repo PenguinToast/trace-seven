@@ -1,6 +1,7 @@
-import { useState, useEffect, useContext, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useAnimationSpeed } from './animationSpeed.ts'
-import { guestToken, User, local, uid } from './storage.ts'
+import { guestToken, local, uid } from './storage.ts'
+import type { SessionControl } from './profile.ts'
 import type { Brief, Lobby, Perspective, ReleaseInfo, Snapshot } from '../protocol.ts'
 
 let socket: WebSocket,
@@ -20,8 +21,9 @@ export function boardCommand<T = unknown>(b: Brief, op: 'move' | 'rewind' | 'ans
   return rpc<T>(op, { ...body, match: b.id, revision: b.revision, branch: b.branch })
 }
 
-export function useConnection(changed: () => void) {
-  const user = useContext(User)
+export function useConnection({ session, check: changed }: SessionControl) {
+  const { user } = session
+  const accountId = session.user !== null ? session.accountId : undefined
   const animation = useAnimationSpeed()
   const speed = useRef(animation.speed)
   const sentSpeed = useRef(animation.speed)
@@ -72,7 +74,7 @@ export function useConnection(changed: () => void) {
       ws.onopen = () => {
         if (stopped) return
         sentSpeed.current = speed.current
-        ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token, playSpeed: speed.current }))
+        ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, accountId, token, playSpeed: speed.current }))
       }
       ws.onclose = (e) => {
         if (stopped) return

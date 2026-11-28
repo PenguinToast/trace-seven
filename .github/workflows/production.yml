@@ -9,6 +9,7 @@ on:
       - '!game/**/*.md'
       - 'library/art/objects/**'
       - 'library/rules/offline.html'
+      - 'library/raw/netrunnerdb-cards.json'
       - 'library/raw/netrunnerdb-rulings.json'
       - 'reference/rulings-index.json'
   workflow_dispatch:
@@ -29,6 +30,8 @@ jobs:
       packages: write
     env:
       IMAGE: ghcr.io/penguintoast/netrunner
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -41,6 +44,9 @@ jobs:
             /library/raw/netrunnerdb-cards.json
             /library/raw/netrunnerdb-rulings.json
             /reference/rulings-index.json
+
+      - name: Test Kubernetes release client
+        run: python3 -B -m unittest discover -s game/deploy -p 'test_*.py'
 
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
 
@@ -78,7 +84,7 @@ jobs:
           docker run --rm --network game-tests \
             -e TEST_DATABASE_URL=postgresql://game@game-db/game \
             netrunner-integration:ci bun test --no-env-file --no-install --isolate \
-            ./tests/server/{accessIdentity,files,concurrentMatches,clusterEvents,initialize}.test.ts
+            ./tests/server/{accessIdentity,googleOAuth,files,concurrentMatches,clusterEvents,initialize}.test.ts
           docker exec game-db createuser -U postgres player
           docker run --rm --network game-tests --read-only --cap-drop=ALL \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
@@ -139,3 +145,25 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/PenguinToast/netrunner
           cache-from: type=gha,scope=netrunner-linux-amd64
           cache-to: type=gha,scope=netrunner-linux-amd64,mode=max
+
+  deploy-trace7:
+    needs: release
+    if: github.ref == 'refs/heads/main' && vars.TRACE7_DEPLOY_ENABLED == 'true'
+    runs-on: netrunner-k3s
+    environment: trace7-production
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: /game/deploy/
+      - name: Deploy tested image to Trace Seven
+        env:
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+          RELEASE_DIGEST: ${{ needs.release.outputs.digest }}
+        run: python3 -B game/deploy/push_release.py

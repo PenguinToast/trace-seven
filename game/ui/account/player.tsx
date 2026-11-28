@@ -52,10 +52,13 @@ export function ProfilePanel({
         </>
       )}
       {dirty && <p>Keep this tab open until your changes sync.</p>}
-      {linkedEmail && <p>Google sign-in · {linkedEmail}</p>}
+      {linkedEmail && <p>Sign-in email · {linkedEmail}</p>}
+      <button onClick={() => choose('display-name')}>Change display name</button>
       {!linkedEmail && verifiedEmail && hasPassword && (
         <button onClick={() => choose('link-email')}>Link Google sign-in</button>
       )}
+      {!linkedEmail && !verifiedEmail && options.emailVerification &&
+        <button onClick={() => choose('request-verification')}>Add a sign-in email</button>}
       <button onClick={() => choose('password')}>{passwordAction}</button>
       {hasPassword && <button onClick={() => choose('code')}>Replace recovery key</button>}
       <button

@@ -31,13 +31,13 @@ test('Only game assets are exposed, and only the game page can run scripts', asy
     assert.match(r.headers.get('content-security-policy')!, /default-src 'none'/)
   }
   assert.equal((await get('/', { method: 'POST' })).status, 405)
-  for (const path of ['/', '/index.html', '/rules']) {
+  for (const path of ['/', '/index.html', '/rules', '/privacy']) {
     const r = await get(path, { method: 'HEAD' })
     assert.equal(r.status, 200)
     const csp = r.headers.get('content-security-policy')!
     assert.match(csp, /frame-ancestors 'none'/)
     assert.equal(r.headers.get('cross-origin-resource-policy'), 'same-origin')
-    if (path === '/rules') {
+    if (path === '/rules' || path === '/privacy') {
       assert.match(csp, /default-src 'none'/)
       assert.doesNotMatch(csp, /script-src/)
     } else {

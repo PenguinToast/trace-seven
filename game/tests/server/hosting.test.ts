@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { request } from 'node:http'
 import test from 'node:test'
 import { WebSocket } from 'ws'
-import { localServer } from './testServer.ts'
+import { localServer, verifiedSignup } from './testServer.ts'
 
 const origin = 'https://table.example.org'
 const proxy = {
@@ -51,7 +51,7 @@ test('public table quotas follow an account and preserve valid receipts and open
   const created = await call(
     url() + '/api/register',
     { ...proxy, origin, 'content-type': 'application/json' },
-    { username: 'tester', password: 'a table by the fire' },
+    { ...await verifiedSignup(db, 'tester'), password: 'a table by the fire' },
   )
   assert.equal(created.status, 200)
   const cookie = created.headers['set-cookie'][0].split(';')[0]

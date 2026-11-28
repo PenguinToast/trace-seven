@@ -1,0 +1,135 @@
+"""Push a tested digest from the home runner to the Trace Seven cluster."""
+
+import http.client
+import json
+import os
+import re
+import ssl
+import time
+from urllib.parse import urlsplit
+
+
+NAMESPACE = "/api/v1/namespaces/trace7"
+TOKEN = NAMESPACE + "/serviceaccounts/trace7-release/token"
+INTENT = NAMESPACE + "/configmaps/trace7-release-intent"
+DEPLOYMENT = "/apis/apps/v1/namespaces/trace7/deployments/trace7"
+IMAGE = "ghcr.io/penguintoast/netrunner@"
+
+
+class ApiError(RuntimeError):
+    def __init__(self, status):
+        super().__init__(f"Kubernetes API returned HTTP {status}")
+        self.status = status
+
+
+def api_client(endpoint, ca):
+    url = urlsplit(endpoint)
+    if (url.scheme != "https" or not url.hostname or url.username is not None
+            or url.password is not None or url.path not in ("", "/") or url.query or url.fragment):
+        raise ValueError("Configure an HTTPS Kubernetes API origin.")
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.load_verify_locations(cadata=ca)
+
+    def request(method, path, token, data=None):
+        # A fixed endpoint, dedicated CA and no redirects/proxies. Treat response
+        # bodies as data from the public cluster, including on errors.
+        conn = http.client.HTTPSConnection(url.hostname, url.port or 443, context=tls, timeout=12)
+        headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+        if data is not None:
+            headers["Content-Type"] = ("application/merge-patch+json" if method == "PATCH"
+                                       else "application/json")
+        try:
+            conn.request(method, path, json.dumps(data) if data is not None else None, headers)
+            response = conn.getresponse()
+            if not 200 <= response.status < 300:
+                raise ApiError(response.status)
+            body = response.read(1_048_577)
+            if len(body) > 1_048_576:
+                raise ValueError("Oversized Kubernetes response")
+            return json.loads(body)
+        finally:
+            conn.close()
+
+    return request
+
+
+def run_number(value):
+    if not isinstance(value, str) or not re.fullmatch(r"0|[1-9][0-9]{0,17}", value):
+        raise ValueError("Invalid release number")
+    return int(value)
+
+
+def record(request, token, run, digest):
+    for _ in range(8):
+        current = request("GET", INTENT, token)
+        previous = run_number(current["data"]["run"])
+        if previous > run:
+            return False
+        if previous == run:
+            if current["data"]["digest"] != digest:
+                raise ValueError("This run already selected a different digest.")
+            return True
+        patch = {
+            "metadata": {"resourceVersion": current["metadata"]["resourceVersion"]},
+            "data": {"digest": digest, "run": str(run)},
+        }
+        try:
+            request("PATCH", INTENT, token, patch)
+            return True
+        except ApiError as error:
+            if error.status != 409:
+                raise
+    raise RuntimeError("Release intent kept changing. Retry this run.")
+
+
+def receipt(deployment, run, digest):
+    meta = deployment["metadata"]
+    selected = run_number(meta.get("annotations", {}).get("trace7.net/release-run", "0"))
+    if selected > run:
+        return "superseded"
+    if selected != run:
+        return None
+    spec = deployment["spec"]
+    pod = spec["template"]["spec"]
+    for group, name in (("initContainers", "init-schema"), ("containers", "game")):
+        if [c["image"] for c in pod[group] if c["name"] == name] != [IMAGE + digest]:
+            raise ValueError("The selected release has an unexpected init or game image.")
+    status = deployment.get("status", {})
+    if (status.get("observedGeneration", 0) >= meta["generation"] and spec["replicas"] == 1
+            and all(status.get(key) == 1 for key in
+                    ("replicas", "updatedReplicas", "readyReplicas", "availableReplicas"))):
+        return "ready"
+    return None
+
+
+def deploy():
+    run = run_number(os.environ["GITHUB_RUN_NUMBER"])
+    digest = os.environ["RELEASE_DIGEST"]
+    if not run or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+        raise ValueError("Missing a tested image digest or positive workflow run number.")
+    request = api_client(os.environ["TRACE7_API_SERVER"], os.environ["TRACE7_CA_PEM"])
+    issuer = os.environ.pop("TRACE7_ISSUER_TOKEN")
+    reply = request("POST", TOKEN, issuer, {
+        "apiVersion": "authentication.k8s.io/v1", "kind": "TokenRequest",
+        "spec": {"expirationSeconds": 600},
+    })
+    token = reply["status"]["token"]
+    # Never put either credential or any server-provided message in Actions logs.
+    if not record(request, token, run, digest):
+        return "superseded"
+    deadline = time.monotonic() + 480
+    while time.monotonic() < deadline:
+        result = receipt(request("GET", DEPLOYMENT, token), run, digest)
+        if result:
+            return result
+        time.sleep(3)
+    raise TimeoutError("Timed out waiting for the tested image to become Ready.")
+
+
+if __name__ == "__main__":
+    try:
+        print("Trace Seven release:", deploy())
+    except (ApiError, TimeoutError) as error:
+        raise SystemExit(str(error)) from None
+    except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException):
+        raise SystemExit("Unable to verify the release. Check the cluster, credentials and intent.") from None

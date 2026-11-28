@@ -24,7 +24,7 @@ import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
 import './ui/style.css'
 
 function App({ account }: { account: SessionControl }) {
-  const conn = useConnection(account.check)
+  const conn = useConnection(account)
   const profile = useProfile(account, conn)
   const nav = useNavigation(conn, profile.cardBack)
   const { route, go, watch, open, solo, games } = nav

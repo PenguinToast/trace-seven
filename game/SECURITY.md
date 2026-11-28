@@ -31,7 +31,8 @@ GRANT CONNECT ON DATABASE netrunner TO netrunner;
 GRANT USAGE ON SCHEMA public TO netrunner;
 GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.rooms, public.matches, public.steps, public.decisions,
-     public.receipts, public.accounts, public.sessions, public.account_attempts TO netrunner;
+     public.receipts, public.accounts, public.sessions, public.account_attempts,
+     public.email_verifications TO netrunner;
 GRANT SELECT ON public.netrunner_migrations, public.release_bundles TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases TO netrunner;
 ```
@@ -40,13 +41,15 @@ Public mode refuses root on Unix and PostgreSQL roles with selected administrati
 
 ## Player and service limits
 
-The production Google gateway forwards the Cloudflare Access application assertion to the game through its dedicated connector. The game checks the RS256 signature, signing key ID, issuer, app audience, expiry and user claims before using the verified email. Configure `CLOUDFLARE_ACCESS_ISSUER` and `CLOUDFLARE_ACCESS_AUDIENCE` together. `CLOUDFLARE_ACCESS_JWKS_URL` can point to the private signing-key relay when the game pod has restricted egress. Keep the relay endpoint and its response under infrastructure control. The ordinary tailnet route strips identity headers and continues to support password sign-in. [Cloudflare application token format](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/)
+The private home deployment can authenticate an invitee using its dedicated Cloudflare Access connector. The game checks the assertion's RS256 signature, signing key ID, issuer, audience, expiry and user claims. Configure `CLOUDFLARE_ACCESS_ISSUER` and `CLOUDFLARE_ACCESS_AUDIENCE` together. `CLOUDFLARE_ACCESS_JWKS_URL` can point to the private signing-key relay there. The ordinary tailnet route strips identity headers and supports password sign-in. [Cloudflare application token format](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/application-token/)
 
-In Kubernetes each game pod accepts HTTP and WebSockets only from its own loopback proxy. Replicas coordinate through the private PostgreSQL Service. Permit game pods to reach the database and the configured signing-key relay, and keep the runtime database role separate from the schema owner used by the init container.
+Each game pod accepts HTTP and WebSockets from its own loopback proxy. Replicas coordinate through the private PostgreSQL Service. Keep the runtime database role separate from the schema owner used by the init container. In the public cluster, allow the mail and Google destinations below through the egress policy. The home cluster's private key relay belongs to the home deployment.
 
-Each verified email belongs to one player across Google and password signup. Email-and-password signup binds the address verified by the gateway. A player can set or reset their password from a signed-in session when the gateway verifies the email linked to that player. Linking a preexisting password account requires its current password.
+For email verification, set `RESEND_API_KEY` to a sending key scoped to the verified sender domain, and `EMAIL_FROM` to an address on that domain. The game sends plain text through `api.resend.com`. A link lasts 30 minutes, carries a random 256-bit token in its URL fragment, and requires an explicit form submission to redeem. PostgreSQL stores its digest and consumes it in the transaction that creates or links the account. An address already in use receives a sign-in reminder. Requests for both new and existing addresses return the same acknowledgement. Email rate limits apply by sender IP, destination address and across the service. [Resend sending API](https://resend.com/docs/api-reference/emails/send-email)
 
-Set `CLOUDFLARE_ACCESS_ORIGIN` to the public gateway's canonical HTTPS origin to offer email-and-password signup on the private game. The browser completes email verification at that origin before collecting the new password.
+For direct Google sign-in, configure `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and an independent `GOOGLE_COOKIE_SECRET` shared by all replicas. Use a 32-byte random base64url cookie secret. Register `PUBLIC_ORIGIN` plus `/api/account/google/callback` as the exact redirect URI. The game exchanges authorization codes at `oauth2.googleapis.com` and fetches signing keys from `www.googleapis.com`. It verifies the ID token, issuer, audience, expiry, nonce and verified-email claim, and pins the stable Google subject on first successful use. A third-party mailbox outside Google Workspace also requires current mailbox verification before linking. OAuth-only players can set an initial password from their session. Linking an older password account requires the existing password and proof of the target mailbox. [Google identity guidance](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token)
+
+The private game can also set `CLOUDFLARE_ACCESS_ORIGIN` to its invite-only gateway to offer password signup with gateway verification.
 
 Account creation, password changes and recovery accept passwords of 8–128 Unicode characters after NFC normalization. The server also checks for common passwords and predictable patterns.
 
@@ -74,4 +77,4 @@ There is no built-in MFA, extensive compromised-password database, account moder
 
 Keep the OS, proxy, runtime, PostgreSQL and locked dependencies patched. Monitor error rates, sign-in refusals, memory, disk space and restarts. Use access logs that omit request URLs, headers and bodies. Never log cookies, invite links, credentials, raw messages or snapshots. Review [WebSocket security guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) when changing the proxy or protocol.
 
-Private hands, chat, account data and abandoned rewind branches remain in the database. Protect and encrypt backups, exclude session rows, and restrict restore access. If compromise is suspected, disconnect the proxy, stop the game server to close live sockets, preserve evidence privately, invalidate sessions and rotate affected credentials before reopening. Restoring an old backup can also restore old passwords, recovery keys and revoked watch links.
+Private hands, chat, account data and abandoned rewind branches remain in the database. Protect and encrypt backups, exclude session and email-verification rows, and restrict restore access. Rotate the Google cookie-signing secret before reopening a restored database. If compromise is suspected, disconnect the proxy, stop the game server to close live sockets, preserve evidence privately, invalidate sessions and rotate affected credentials before reopening. Restoring an old backup can also restore old passwords, recovery keys and revoked watch links.

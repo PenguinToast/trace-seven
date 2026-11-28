@@ -6,10 +6,11 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { decks } from '../../catalog.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
-import { localServer } from './testServer.ts'
+import { localServer, verifiedSignup } from './testServer.ts'
 import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
 
 const username = 'medic'
+const email = 'medic@example.org'
 const password = 'station nineteen'
 const token = 'a'.repeat(64)
 test('Saved deck names allow complete emoji at the workshop length limit and reject split characters', () => {
@@ -48,7 +49,7 @@ test(
   'registration claims a guest’s matches and retires open and returning guest seats',
   { timeout },
   async (t) => {
-    const { url, peer, signed, restart } = await localServer(t)
+    const { url, peer, signed, restart, db } = await localServer(t)
     const call = api(url)
     const guest = await peer('a')
     const match = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
@@ -56,23 +57,23 @@ test(
 
     const closed = once(guest.ws, 'close')
     const claimed = { ...data, cardBack: 'Koi' }
-    const account = await call('register', { username: 'Medic', password, token, data: claimed })
+    const account = await call('register', { ...await verifiedSignup(db, username), password, token, data: claimed })
     assert.equal(account.status, 200)
     assert.equal((await closed)[0], 4001)
     const returning = await peer('a')
     assert.equal((await once(returning.ws, 'close'))[0], 4001)
-    assert.equal((await call('register', { username: 'other', password, token, data })).status, 409)
+    assert.equal((await call('register', { ...await verifiedSignup(db, 'other'), password, token, data })).status, 409)
 
     await restart()
     const owner = await signed(username, account.cookie)
     assert.deepEqual((await owner.send('watch', { match })).view, before.view)
     assert.deepEqual((await call('account', undefined, account.cookie)).value, {
-      user: username,
+      user: username, email, hasPassword: true, accountId: account.value.accountId,
       version: 1,
       data: claimed,
     })
 
-    const other = await call('register', { username: 'other', password, token: 'b'.repeat(64), data: {} })
+    const other = await call('register', { ...await verifiedSignup(db, 'other'), password, token: 'b'.repeat(64), data: {} })
     const stranger = await signed('other', other.cookie)
     await assert.rejects(stranger.send('watch', { match }))
     const staleTab = await signed(username, other.cookie)
@@ -86,10 +87,10 @@ test(
   'concurrent saves preserve one revision and notify only the account’s devices',
   { timeout },
   async (t) => {
-    const { url, peer, signed } = await localServer(t)
+    const { url, peer, signed, db } = await localServer(t)
     const call = api(url)
-    const one = await call('register', { username, password, token, data })
-    const two = await call('login', { username, password })
+    const one = await call('register', { ...await verifiedSignup(db, username), password, token, data })
+    const two = await call('login', { email, password })
     const devices = [await signed(username, one.cookie), await signed(username, two.cookie), await peer('b')]
     const room = await devices[0].send('room', { side: 'corp', format: 'starter' })
     const notifications = devices.map(({ ws }) => {
@@ -135,10 +136,10 @@ test(
   'logout revokes one session and password changes or recovery revoke all sessions',
   { timeout },
   async (t) => {
-    const { url, signed } = await localServer(t)
+    const { url, signed, db } = await localServer(t)
     const call = api(url)
-    const one = await call('register', { username, password, token, data })
-    const two = await call('login', { username, password })
+    const one = await call('register', { ...await verifiedSignup(db, username), password, token, data })
+    const two = await call('login', { email, password })
     const first = await signed(username, one.cookie)
     const second = await signed(username, two.cookie)
     const room = await first.send('room', { side: 'runner', format: 'starter' })
@@ -151,7 +152,7 @@ test(
 
     const renewed = await call('code', { user: username, password }, two.cookie)
     const recover = (code: string) =>
-      call('recover', { username, code, newPassword: 'new station passphrase' })
+      call('recover', { email, code, newPassword: 'new station passphrase' })
     assert.equal((await recover(one.value.code)).status, 401)
     const closed = once(second.ws, 'close')
     const newPassword = 'night shift nineteen'
@@ -159,8 +160,8 @@ test(
     assert.equal(change.status, 200)
     assert.equal((await closed)[0], 4001)
     assert.equal((await call('account', undefined, two.cookie)).value.user, null)
-    assert.equal((await call('login', { username, password })).status, 401)
-    const another = await call('login', { username, password: newPassword })
+    assert.equal((await call('login', { email, password })).status, 401)
+    const another = await call('login', { email, password: newPassword })
     assert.equal(another.status, 200)
     assert.equal((await recover(renewed.value.code)).status, 401)
     const reset = await recover(change.value.code)
@@ -174,8 +175,8 @@ test(
 )
 
 test('peers serialize profile revisions and one-time recovery, then revoke remote sockets', { timeout: 45000 }, async t => {
-  const { a, b, right } = await accountNodes(t)
-  const account = await a('register', { username, password })
+  const { a, b, right, db } = await accountNodes(t)
+  const account = await a('register', { ...await verifiedSignup(db, username), password })
   assert.equal(account.status, 200)
   const device = await right.signed(username, account.cookie)
   await device.send('room', { side: 'runner', format: 'starter' })
@@ -199,7 +200,7 @@ test('peers serialize profile revisions and one-time recovery, then revoke remot
   assert.equal((await a('profile', { ...save(7), version: 2 }, account.cookie)).status, 200)
   assert.equal(await remoteSave, 3)
   const closed = once(device.ws, 'close')
-  const proof = { username, code: account.value.code, newPassword: 'another station lantern' }
+  const proof = { email, code: account.value.code, newPassword: 'another station lantern' }
   const results = await Promise.all([a('recover', proof), b('recover', proof)])
   assert.deepEqual(results.map(r => r.status).sort(), [200, 401])
   assert.equal((await closed)[0], 4001)
@@ -208,21 +209,21 @@ test('peers serialize profile revisions and one-time recovery, then revoke remot
 
 test('concurrent sign-ins preserve the global session cap and share the recovery attempt budget', { timeout: 45000 }, async t => {
   const { a, b, db, right } = await accountNodes(t)
-  const original = await a('register', { username, password })
+  const original = await a('register', { ...await verifiedSignup(db, username), password })
   const player = await right.signed(username, original.cookie)
   await player.send('room', { side: 'runner', format: 'starter' })
   await db.query(`INSERT INTO sessions SELECT 'seed-' || n, owner, expires + n * interval '1 microsecond'
     FROM sessions CROSS JOIN generate_series(1, 7) n`)
   const closed = once(player.ws, 'close')
-  const results = await Promise.all([a('login', { username, password }), b('login', { username, password })])
+  const results = await Promise.all([a('login', { email, password }), b('login', { email, password })])
   assert.deepEqual(results.map(r => r.status), [200, 200])
   assert.equal((await closed)[0], 4001)
   assert.equal((await db.query('SELECT count(*)::integer AS n FROM sessions')).rows[0].n, 8)
   for (let i = 0; i < 12; i++) {
     const node = i % 2 ? a : b
-    assert.equal((await node('recover', { username, code: '' })).status, 401)
+    assert.equal((await node('recover', { email, code: '' })).status, 401)
   }
-  assert.equal((await b('recover', { username, code: '' })).status, 429)
+  assert.equal((await b('recover', { email, code: '' })).status, 429)
 })
 
 async function emailServer(t: TestContext) {
@@ -277,7 +278,8 @@ test('verified email creates a player without a password and can set one for tai
   const email = 'pilot@example.org'
   const gateway = gatewayClient(email)
   const otherGateway = gatewayClient('second@example.org')
-  assert.equal((await tailnet('register', { username: 'existing', password })).status, 200)
+  assert.equal((await tailnet('register', { ...await verifiedSignup(db, 'existing'), password })).status, 200)
+  await db.query("UPDATE accounts SET email=NULL WHERE username='existing'")
   assert.equal((await gateway('account')).value.emailRegistered, false)
   assert.equal((await gateway('email', { username: 'existing' })).status, 409)
   const created = await gateway('email', { username: 'pilot' })
@@ -295,7 +297,7 @@ test('verified email creates a player without a password and can set one for tai
   assert.equal(returning.value.user, 'pilot')
   const updated = await gateway('password', { user: 'pilot', newPassword: password }, returning.cookie)
   assert.equal(updated.status, 200)
-  assert.equal((await tailnet('login', { username: 'pilot', password })).status, 200)
+  assert.equal((await tailnet('login', { email: 'pilot@example.org', password })).status, 200)
   const existing = await gateway('login', { username: 'existing', password })
   assert.equal((await gateway('link-email', { user: 'existing', password }, existing.cookie)).status, 409)
   const existingElsewhere = await otherGateway('login', { username: 'existing', password })
@@ -321,7 +323,7 @@ test('public mode requires a signed account and defaults to closed registration'
   const open = { ...closed, registration: true }
   assert.deepEqual((await call('account')).value, open)
   assert.equal((await call('register', { username, password, data: { draft: 'a'.repeat(8192) } })).status, 413)
-  const account = await call('register', { username, password, token })
+  const account = await call('register', { ...await verifiedSignup(db, username), password, token })
   assert.equal(account.status, 200)
   const owner = (await db.query('SELECT owner FROM accounts WHERE username=$1', [username])).rows[0].owner
   assert.notEqual(owner, createHash('sha256').update(token).digest('hex'))
@@ -334,51 +336,51 @@ test('public mode requires a signed account and defaults to closed registration'
 
   env.PUBLIC_REGISTRATION = ''
   await restart()
-  assert.equal((await call('login', { username, password })).status, 200)
+  assert.equal((await call('login', { email, password })).status, 200)
 })
 
-test('the recovery attempt budget follows the username without blocking password sign-in', { timeout }, async (t) => {
-  const { url } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1' })
+test('the recovery attempt budget follows the email address without blocking password sign-in', { timeout }, async (t) => {
+  const { url, db } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1' })
   const call = proxy(url)
-  const account = await call('register', { username, password })
+  const account = await call('register', { ...await verifiedSignup(db, username), password })
   assert.equal(account.status, 200)
   for (let i = 0; i < 12; i++) {
-    const reply = await call('recover', { username, code: '' })
+    const reply = await call('recover', { email, code: '' })
     assert.equal(reply.status, 401)
   }
-  const limited = await call('recover', { username: 'Medic', code: '' }, '', '192.0.2.2')
+  const limited = await call('recover', { email: 'Medic@Example.org', code: '' }, '', '192.0.2.2')
   assert.equal(limited.status, 429)
-  assert.equal((await call('login', { username, password })).status, 200)
+  assert.equal((await call('login', { email, password })).status, 200)
 })
 
 test('new passphrases use Unicode character counts while legacy credentials retain their original bytes', { timeout }, async (t) => {
   const { url, db } = await localServer(t)
   const call = api(url)
-  const register = (password: string) => call('register', { username, token, password })
+  const register = async (password: string) => call('register', { ...await verifiedSignup(db, username), token, password })
   // Seven Unicode code points, eight UTF-16 code units.
   assert.equal((await register('soleil🐈')).status, 400)
   assert.equal((await register('Netrunner1234567')).status, 400)
   const phrase = 'rêvebleu'
   assert.equal((await register(phrase.normalize('NFD'))).status, 200)
-  assert.equal((await call('login', { username, password: phrase })).status, 200)
+  assert.equal((await call('login', { email, password: phrase })).status, 200)
 
   const old = 'rêves oubliés'.normalize('NFD')
   const hash = scryptSync(old, 'salt', 64, { N: 131072, r: 8, p: 1, maxmem: 160 * 1024 * 1024 })
   await db.query('UPDATE accounts SET password=$1 WHERE username=$2', ['s1.salt.' + hash.toString('hex'), username])
-  assert.equal((await call('login', { username, password: old })).status, 200)
-  assert.equal((await call('login', { username, password: old.normalize('NFC') })).status, 401)
+  assert.equal((await call('login', { email, password: old })).status, 200)
+  assert.equal((await call('login', { email, password: old.normalize('NFC') })).status, 401)
 })
 
 test('a ninth session revokes the oldest browser and its open socket', { timeout }, async (t) => {
   const { url, db, signed } = await localServer(t)
   const call = api(url)
-  const oldest = await call('register', { username, token, password })
+  const oldest = await call('register', { ...await verifiedSignup(db, username), token, password })
   const player = await signed(username, oldest.cookie)
   await player.send('room', { side: 'runner', format: 'starter' })
   await db.query(`INSERT INTO sessions SELECT 'other-' || i, owner, expires + i * interval '1 microsecond'
     FROM sessions CROSS JOIN generate_series(1, 7) AS i`)
   const revoked = once(player.ws, 'close')
-  const latest = await call('login', { username, password })
+  const latest = await call('login', { email, password })
   assert.equal((await revoked)[0], 4001)
   assert.equal((await db.query('SELECT token FROM sessions')).rowCount, 8)
   assert.equal((await call('account', undefined, oldest.cookie)).value.user, null)
@@ -388,7 +390,7 @@ test('a ninth session revokes the oldest browser and its open socket', { timeout
 test('30-day sign-in keeps its socket open and a returning socket closes at the stored expiry', { timeout }, async t => {
   const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1' })
   const call = proxy(url)
-  const account = await call('register', { username, password })
+  const account = await call('register', { ...await verifiedSignup(db, username), password })
   assert.match(account.setCookie, /; Max-Age=2592000(?:;|$)/)
   const lifetime = await db.query('SELECT extract(epoch FROM (expires - created))::integer AS seconds FROM sessions JOIN accounts USING (owner)')
   assert.equal(lifetime.rows[0].seconds, 30 * 86400)
@@ -411,15 +413,15 @@ test('30-day sign-in keeps its socket open and a returning socket closes at the 
 
 test('public storage limits block new saves and registrations without blocking account access', { timeout }, async (t) => {
   const env = { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1', GAME_STORAGE_MIB: '4096' }
-  const { url, restart } = await localServer(t, env)
+  const { url, restart, db } = await localServer(t, env)
   const call = proxy(url)
-  const account = await call('register', { username, password })
+  const account = await call('register', { ...await verifiedSignup(db, username), password })
   assert.equal(account.status, 200)
   env.GAME_STORAGE_MIB = '1'
   await restart()
   assert.equal((await call('profile', { user: username, data, version: 1 }, account.cookie)).status, 507)
-  assert.equal((await call('register', { username: 'pilot', password })).status, 507)
+  assert.equal((await call('register', { ...await verifiedSignup(db, 'pilot'), password })).status, 507)
   assert.equal((await call('logout', { user: username }, account.cookie)).status, 200)
-  const signed = await call('login', { username, password })
+  const signed = await call('login', { email, password })
   assert.deepEqual(signed.value.data, {})
 })

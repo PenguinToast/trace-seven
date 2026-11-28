@@ -31,6 +31,7 @@ function add(url: string, file: string) {
   assets.set(url, resolve(import.meta.dirname, '..', file))
 }
 add('/', 'public/index.html')
+add('/privacy', 'public/privacy.html')
 add('/rules', '../library/rules/offline.html')
 for (const file of [
   'index.html', 'game.js', 'game.css', 'manifest.json', 'rulings.json', 'rain.svg',

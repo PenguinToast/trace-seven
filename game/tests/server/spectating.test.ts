@@ -3,7 +3,7 @@ import test from 'node:test'
 import type { RawData } from 'ws'
 import type { RoomInfo, Snapshot } from '../../protocol.ts'
 import { accountNodes } from './publicServer.ts'
-import { localServer, nextRevision, session, type Peer } from './testServer.ts'
+import { localServer, nextRevision, session, type Peer, verifiedSignup } from './testServer.ts'
 
 type Policy = { private: boolean; spectators?: boolean; fullInfo?: boolean }
 async function create(corp: Peer, runner: Peer, policy: Policy): Promise<string> {
@@ -149,9 +149,9 @@ test('a private full-information link authorizes each perspective of one match o
 })
 
 test('a spectator-only replica isolates per-socket views and honors revocation by either seat', { timeout: 45000 }, async t => {
-  const { left, right, a } = await accountNodes(t)
+  const { left, right, a, db } = await accountNodes(t)
   const register = async (username: string) => {
-    const r = await a('register', { username, password: 'Northern test station' })
+    const r = await a('register', { ...await verifiedSignup(db, username), password: 'Northern test station' })
     assert.equal(r.status, 200)
     return r.cookie
   }

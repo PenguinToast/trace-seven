@@ -216,11 +216,13 @@ For an unusual play, such as trashing a grip card to Audrey before access or rez
 
 ### Saving and privacy
 
-Guest play works on the local server. In the same browser profile and at the same address, choose **Sign in → Create account** to carry over matches, decks, card back and campaign progress. This retires the old guest credential. Signing in to an existing account leaves the guest profile separate. Guest seats have no recovery if you clear site data. Remote play requires a signed-in account.
+Guest play works on the local server. When the server offers email signup, finish registration in the guest's browser at the same server address to carry over matches, decks, card back and campaign progress. This retires the old guest credential. Signing in to an existing account leaves the guest profile separate. Guest seats have no recovery if you clear site data. Remote play requires a signed-in account.
 
-On the [Google sign-in gateway](https://netrunner.penguintoast.net), sign in with your allowed Google account. On your first visit, choose the display name other players will see. Returning players sign in to the same Netrunner account through their verified email. To use a password too, open **Player profile → Set password**. You can reset it from your profile when you return through Google.
+To create an account, enter your email and open the verification message within 30 minutes. Confirm the address in the game, then choose a password and display name. Sign in with your email and password afterward. Display names are visible to other players, unique across the server without regard to case, and editable in **Player profile**. Renaming preserves your matches and saves.
 
-For an account with both email and password, choose email-and-password signup. Google verifies your email before the game saves it. Your password and Google sign-in then open the same player profile. If you already play under a username without an email, choose password sign-in on the gateway, then **Player profile → Link Google sign-in** to keep your saves and matches.
+You can also choose **Continue with Google**. A new player chooses a display name and can set a password later in **Player profile**. Signing in with Google for an existing verified email opens the same account. Google accounts using a third-party mailbox outside Google Workspace also need a fresh email verification on first use. The invite-only home gateway continues to accept its approved Google identities.
+
+If your existing account has no email, sign in using your old name and password and link your email in **Player profile**. Open the confirmation message while signed in and enter your current password to finish. You can then use email or Google on deployments where it is enabled.
 
 Save your recovery key somewhere private. Password changes and recovery replace the key and sign out other devices. Saved decks and campaign choices sync to the same server. Non-conflicting edits merge. Review conflicting changes in **Player profile**. Unfinished drafts and pending edits stay local to the tab. Wait for **Synced** before closing it. Audio and accessibility settings stay on the device.
 
@@ -243,10 +245,11 @@ For a private backup of the launcher-managed cluster, use the following commands
 
 ```sh
 umask 077
-./postgres run pg_dump -Fc --exclude-table-data=public.sessions -f "netrunner-$(date +%Y%m%d-%H%M%S).dump"
+./postgres run pg_dump -Fc --exclude-table-data=public.sessions \
+  --exclude-table-data=public.email_verifications -f "netrunner-$(date +%Y%m%d-%H%M%S).dump"
 ```
 
-Restore to an empty database with `pg_restore --single-transaction --no-owner --dbname="$DATABASE_URL" backup.dump` before launching. Sessions are omitted so players must sign in again. A restored password or recovery key may predate a change. Accounts and guest ownership also revert to the backup date.
+Restore to an empty database with `pg_restore --single-transaction --no-owner --dbname="$DATABASE_URL" backup.dump` before launching. Players sign in again and request fresh verification links. Rotate `GOOGLE_COOKIE_SECRET` before serving a restored database to invalidate outstanding Google proofs. A restored password or recovery key may predate a change. Accounts and guest ownership also revert to the backup date.
 
 ### Hosting
 
@@ -312,6 +315,14 @@ The [build manifest](public/manifest.json) identifies the release, deck IDs, car
 **This is a playable beta.** Having a module for every card does not establish conformance with every interaction. Four identities have no in-game ability and use deck or game setup rules. Remaining risks include simultaneous triggers and replacement effects, nesting and changes of position during runs, trigger ownership, attachment movement, and deductions from skipped priority windows. Fast play is intentionally selective. The bots plan around their own lists. Architect also uses an offline model, trained on simulated games, to estimate whether a remote contains an agenda. [AI results](AI.md) compare strategies, difficulties and unfamiliar decks. Unfamiliar combinations can produce poor recommendations. See [campaign and card notes](story/RULES.md) and [acceptance results](CHECKS.md).
 
 Card text, illustrations, frames and proper names remain the property of their respective owners. See the [asset provenance](../library/art/README.md). The local card library does not grant redistribution rights. Campaign illustrations were generated for this project. Barlow font licenses are in `public`. Dependency notices are in the [toolchain](../toolchain/NOTICES.md).
+
+## Public Kubernetes deployment
+
+The public deployment targets `https://traceseven.net`, with `trace7.net` as a redirect. The home infrastructure Terraform project defines DigitalOcean Kubernetes, its network, storage, release controller and workload settings. Each environment has its own database, credentials and tunnel. The public connector reaches the game through its in-cluster proxy.
+
+The [production workflow](../.github/workflows/production.yml) builds and tests the image on the home runner, publishes it to GHCR, then pushes the exact digest to the public cluster when the repository variable `TRACE7_DEPLOY_ENABLED` is `true`. Configure the `trace7-production` GitHub Environment for the protected main branch. It supplies `TRACE7_API_SERVER` and `TRACE7_CA_PEM` as variables, and `TRACE7_ISSUER_TOKEN` as an expiring secret. Rotate the issuer token from the operator environment before it expires.
+
+The [release client](deploy/push_release.py) exchanges the issuer credential for a ten-minute namespace token. It updates the single `trace7-release-intent` ConfigMap with the digest and workflow run number using the current resource version. A retried run can confirm the same digest, and a newer run takes precedence. The release controller applies that digest to the game and its schema init container. CI reports readiness once the controller has applied the requested run and Kubernetes reports one updated, Ready and available replica.
 
 ## Tailnet deployment
 

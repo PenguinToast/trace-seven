@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { tab, local, sameJson as same, stored } from './storage.ts'
+import { accountStorageKey, tab, local, sameJson as same, stored } from './storage.ts'
 import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
@@ -11,9 +11,9 @@ export const campaignKey = 'campaign.' + campaignId
 type Data = { custom?: Library; campaign?: Save; cardBack?: CardBack }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
-  | (Profile & { email?: string; hasPassword?: boolean })
+  | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
   | { user: null; requiresAccount?: boolean; registration?: boolean; emailRegistered?: boolean; emailSignupOrigin?: string }
-) & { verifiedEmail?: string }
+) & { verifiedEmail?: string; emailVerification?: boolean; googleLogin?: boolean; needsGoogleEmailVerification?: boolean }
 export type Result = Session & { code?: string }
 type Changes = { base: Profile; data: Data }
 export type SessionControl = {
@@ -101,13 +101,14 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
 
 export function useProfile({ session, check }: SessionControl, conn: Connection) {
   const { user } = session
-  const key = 'user.' + user + '.pending'
+  const key = session.user !== null ? accountStorageKey(session) + '.pending' : ''
   const [initial] = useState(fresh)
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
       return { data: { custom: stored('custom', {}), campaign: stored(campaignKey, initial), cardBack: guestCardBack() } }
     const local = stored<Changes | null>(key, null, tab)
-    if (local?.base.user === session.user) return { ...local, remote: session }
+    if (local && (session.accountId || local.base.user === session.user))
+      return { ...local, base: { ...local.base, user: session.user }, remote: session }
     return { base: session, data: session.data }
   })
   const { data, base, remote } = dataState
@@ -179,7 +180,9 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     const timer = setTimeout(async () => {
       send(true)
       try {
-        const result = await request<{ version: number }>('profile', { user, version: base.version, data })
+        const result = await request<{ version: number }>('profile', {
+          user, ...(session.user !== null && { accountId: session.accountId }), version: base.version, data,
+        })
         set((s) => ({ ...s, base: { user: base.user, version: result.version, data } }))
       } catch (e: any) {
         if (e.status === 409 && e.result.user === user) set((s) => ({ ...s, remote: e.result }))
@@ -206,7 +209,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     request<Session>('account')
       .then((next) => {
         if (!alive) return
-        if (!next.user || next.user !== user) return check()
+        if (!next.user || next.user !== user || session.user !== null && next.accountId !== session.accountId) return check()
         recheck.current = false
         set((s) =>
           s.base && next.version > s.base.version && s.data === s.base.data
