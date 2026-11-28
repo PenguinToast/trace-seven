@@ -4,6 +4,7 @@ import { getChapter } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import type { MovePlan } from '../types.ts'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
+import { useTableAudio } from './audio.ts'
 import { boardCommand } from './client.ts'
 import { matchTitle } from './navigation.ts'
 import { nextPuzzle } from './puzzles.tsx'
@@ -30,6 +31,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const { save, update } = profile
   const { brief: b, view } = snap
   const review = useReview(b, markReviewed)
+  useTableAudio(snap, review.active)
   const { playback, recorded } = review
   const shown = playback ? playback.tape.views[playback.index] : view
 

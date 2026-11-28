@@ -1,7 +1,7 @@
 import { duration } from '../animationSpeed.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { View, Action } from '../../types.ts'
-import { sides, type Snapshot } from '../../protocol.ts'
+import type { Snapshot } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { PlayMotion } from './playMotion.ts'
 import { isAward } from './agendaFeedback.ts'
@@ -15,7 +15,6 @@ import { useIceMotion } from './iceMotion.ts'
 import { animateRunStart } from './runUplink.ts'
 import { animateRunOutcome } from './runOutcome.ts'
 import { runCaption } from './boardChanges.ts'
-import { cue } from '../audio.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { reveal, runTarget } from './focus.ts'
 import { animateDepartures } from './changeMotion.ts'
@@ -113,20 +112,6 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
         plays.clear()
         flight.current = undefined
       } else if (v.winner && !p.winner) damage.reset()
-      if (!review && !finished.current)
-        cue(
-          hits.length
-            ? 'damage'
-            : v.winner
-            ? 'win'
-            : awards.length || sides.some((s) => p[s].points !== v[s].points)
-            ? 'score'
-            : start
-            ? 'run'
-            : v.focus?.id !== p.focus?.id && v.focus?.id
-            ? 'reveal'
-            : 'play',
-        )
       prev.current = v
       finished.current = !!b.winner
     }

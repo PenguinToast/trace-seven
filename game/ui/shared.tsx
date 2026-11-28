@@ -8,7 +8,8 @@ import type { Face } from '../types.ts'
 import { playSpeeds } from '../playSpeed.ts'
 import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useStored } from './storage.ts'
-import { volume } from './audio.ts'
+import { AudioSettings } from './audio/Settings.tsx'
+import type { useAudioSettings } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
 import { richText } from './richText.tsx'
 import { keywordText, statText, subtypeText } from './table/keywordText.tsx'
@@ -164,19 +165,15 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
     </div>
   )
 }
-export function Settings({ voices, setVoices, animation }: {
-  voices: number
-  setVoices: (value: number) => void
+export function Settings({ audio, animation }: {
+  audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
 }) {
-  const [music, setM] = useStored('music', 0.27),
-    [fx, setF] = useStored('effects', 0.55)
   const [reduce, setR] = useStored('reduced', matchMedia('(prefers-reduced-motion: reduce)').matches)
   useEffect(() => {
-    volume()
     document.documentElement.classList.toggle('still', reduce)
     if (reduce) for (const a of document.getAnimations()) if (a.id === 'boardMotion') a.cancel()
-  }, [music, fx, reduce])
+  }, [reduce])
   return (
     <>
       <h2>Settings</h2>
@@ -194,27 +191,9 @@ export function Settings({ voices, setVoices, animation }: {
         </div>
       </fieldset>
       <label>
-        Music
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step=".01"
-          value={music}
-          onChange={(e) => setM(+e.target.value)}
-        />
-      </label>
-      <label>
-        Effects
-        <input type="range" min="0" max="1" step=".01" value={fx} onChange={(e) => setF(+e.target.value)} />
-      </label>
-      <label>
-        Campaign voices · {voices === 0 ? 'Off' : 'AI-generated'}
-        <input type="range" min="0" max="1" step=".01" value={voices} onChange={(e) => setVoices(+e.target.value)} />
-      </label>
-      <label>
         <input type="checkbox" checked={reduce} onChange={(e) => setR(e.target.checked)} /> Reduce motion
       </label>
+      <AudioSettings audio={audio} />
       <p>
         Unofficial local game. Card design and illustrations belong to their respective creators. Rules and
         card data from Null Signal Games and NetrunnerDB.

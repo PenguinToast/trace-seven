@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Music, action sounds and dialogue
+
+Rendered all 33 synthesized cues in Chromium separately, in a burst at 45 ms intervals and with a queued ending cancelled. Each music arrangement ran for 170 seconds. The five arrangements lost less than 0.6 dB RMS in mono. A 43-second stereo sample at the default slider levels with dialogue and a run peaked at −3.9 dBTP after MP3 encoding. These were signal measurements. The mix still needs a listening check on speakers and headphones.
+
+Traced a flatline, the different endings for both seats and an accepted solo rewind in disposable Chromium games. Checked audio activation, mute, settings persistence, playback under dialogue and simulated tab visibility at 320 × 568 with touch and 1440 × 900 with a mouse. [Engine-backed tests](tests/ui/tableSounds.test.ts) cover private accesses, run endings, rez and derez, combined breaks, advances and flatline. Build, type and voice checks and all 1,079 tests passed.
+
 ## Rewind after a result
 
 In isolated Chromium games, rewound the same flatline from Victory as the Corp and Defeat as the Runner. The earlier board matched exactly. Both seats chose a different move and resumed after refresh. Checked 1440 × 900, 390 × 844, 320 × 568 and 568 × 320. On a short landscape screen the result actions can sit below the fold. In chapter 1, rewinding and winning again preserved both story choices into chapter 2.

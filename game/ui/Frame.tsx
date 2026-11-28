@@ -4,7 +4,7 @@ import type { Chapter } from '../story/index.ts'
 import { BuildBadge } from './ReleaseNotes.tsx'
 import { AccountButton } from './account.tsx'
 import type { SessionControl, useProfile } from './profile.ts'
-import type { useVoiceSettings } from './audio.ts'
+import type { useAudioSettings } from './audio.ts'
 import type { Connection } from './client.ts'
 import type { Navigation } from './navigation.ts'
 import { Learn } from './campaign/learning.tsx'
@@ -18,7 +18,7 @@ export type SessionFrame = {
   conn: Connection
   profile: ReturnType<typeof useProfile>
   nav: Navigation
-  audio: ReturnType<typeof useVoiceSettings>
+  audio: ReturnType<typeof useAudioSettings>
 }
 
 export function connectionWarning(online: boolean, opponentOffline?: boolean) {
@@ -43,7 +43,7 @@ function AppTools({ account, profile, conn, audio, nav, close }: SessionFrame & 
       <button className="bare" aria-label="Field guide" title="Field guide" aria-haspopup="dialog" onClick={() => open('help')}>
         <Icon name="guide" />{close && 'Field guide'}
       </button>
-      <button className="bare" aria-label={sound} onClick={() => mute(!muted)}>
+      <button className="bare" aria-label={sound} title={sound} onClick={() => mute(!muted)}>
         <Icon name={muted ? 'mute' : 'sound'} />{close && sound}
       </button>
       <button className="bare" aria-label="Settings" aria-haspopup="dialog" onClick={() => open('settings')}>
@@ -90,7 +90,6 @@ export function Frame({
 }) {
   const { route, popup, open, go, games, startLesson } = nav
   const { page } = route
-  const { voices, setVoices } = audio
   return (
     <div className={'screen ' + page + 'Page'}>
       <div className="rain" />
@@ -119,7 +118,7 @@ export function Frame({
           {popup === 'help' ? (
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} />
           ) : (
-            <Settings animation={conn.animation} voices={voices} setVoices={setVoices} />
+            <Settings animation={conn.animation} audio={audio} />
           )}
         </Modal>
       )}
