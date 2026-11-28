@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Reading cards and trashing a tagged Runner’s resource
+
+Checked all 13 Explain prompts in the first three lessons at 320 × 568, 568 × 320, 390 × 844 and 1440 × 1000 in Chromium with temporary PostgreSQL games. Explored all five printed cards in the field guide and opened the reader from Sure Gamble’s details. Closing it preserved the pending move. Checked the enlarged click symbol on Conduit, keyboard access and tapping a printed region. Mobile checks used emulated touch.
+
+In Catch a tagged Runner, selected Trash on Telework Contract, cancelled, then confirmed the action. The [Corp lesson test](tests/story/lessonFlatline.test.ts) checks the click, credit balance and remaining tag.
+
+The [Runner lesson test](tests/story/lessonRunner.test.ts) checks 1, 2 and 3 cards accessed on consecutive turns. A separate [Conduit test](tests/engine/runTraversal.test.ts) checks the exact cards seen with an existing counter on a basic run and a run started with Conduit. Declining the next counter leaves the existing ones in place. The build, TypeScript checks, checks on 462 voice files and all 1,069 application tests passed.
+
 ## Following a lesson and looking up a term
 
 Played the seven guided sequences in Chromium with isolated PostgreSQL games. All 88 moves were tappable before browser auto-scroll at each of 320 × 568, 390 × 844, 568 × 320 and 734 × 390. Checked the first rig install, the pan from Conduit to Unity, a wheel interruption, rotation and both introductory lessons with reduced motion. On tight screens the next control takes priority over an offscreen run or install effect.

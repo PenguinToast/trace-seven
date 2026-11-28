@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, exercise, fixture, install, live, pass, pick, run, scored, use } from '../rulings/corpRulingsHelpers.ts'
+import type { Decision } from '../../engine/api.ts'
 import type { View } from '../../types.ts'
 
 const starts = (v: View) => v.events?.flatMap(e => e.kind === 'run' && e.start ? [e.start] : []) ?? []
@@ -62,6 +63,33 @@ test('Conduit only starts a run after accepting the Cold Site Server cost', () =
   for (const seat of ['corp', 'runner'] as const) {
     assert.deepEqual(starts(g.project(seat)), [{ server: 'rd', sourceUid: conduit.uid, sourceId: conduit.id }])
   }
+})
+
+test('Basic R&D runs build Conduit counters, but only its click ability accesses extra cards', () => {
+  const g = fixture()
+  g.active = 'runner'
+  g.runner.clicks = 4
+  const conduit = install(g, 'conduit')
+  for (let i = 0; i < 3; i++) add(g, 'hedge_fund', 'deck')
+  const top = g.corp.deck.slice(0, 3).map(p => p.uid)
+  const breaches: string[][] = []
+  let seen: string[] = []
+  const choose = (d: Decision) => {
+    if (d.phase === 'access') seen.push(d.focus!.uid)
+    if (d.focus !== conduit) return pass(d)
+    assert.equal(g.run?.phase, 'run-end')
+    breaches.push(seen)
+    seen = []
+    // Accept both basic-run counters. Decline the third to check that using them costs none.
+    return d.options.findIndex(o => o.answer === (breaches.length <= 2))
+  }
+  exercise(g.makeRun('rd'), choose)
+  assert.equal(conduit.counters.virus, 1)
+  exercise(g.makeRun('rd'), choose)
+  assert.equal(conduit.counters.virus, 2)
+  use(g, conduit, choose)
+  assert.deepEqual(breaches, [[top[0]], [top[0]], top])
+  assert.equal(conduit.counters.virus, 2)
 })
 
 test('A played run event is public, but a source in a hidden zone exposes neither title nor handle', () => {

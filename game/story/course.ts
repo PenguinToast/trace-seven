@@ -28,7 +28,7 @@ export const course: Exercise[] = [
   {
     key: 'runnerTerms', side: 'runner', chapter: 2,
     name: 'Build your toolkit',
-    learns: 'Get past Whitespace with two programs. Plan your next two runs.',
+    learns: 'Read Conduit’s two abilities. Try both ways to run R&D and see how many cards you can access.',
   },
   {
     section: 'Tags and damage',

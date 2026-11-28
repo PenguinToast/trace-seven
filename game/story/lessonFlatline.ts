@@ -51,7 +51,7 @@ export const corpFlatline: Lesson = {
     runner('end-turn'),
     spotlight('tags', corp(
       'Try trashing a resource',
-      'You could win now. First, select Telework Contract, then Trash. Any Corp can spend 1 click and 2 credits to trash a tagged Runner’s resource. They keep the tag.',
+      'Select Trash on Telework Contract, then confirm. Any Corp can spend 1 click and 2 credits to trash a tagged Runner’s resource. The Runner keeps the tag.',
       'trash-resource', 'telework_contract',
     )),
     spotlight('runnerHand', corp(

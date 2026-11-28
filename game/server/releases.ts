@@ -6,15 +6,15 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Follow each move in Learn to play',
+  title: 'Learn to read a Netrunner card',
   changes: [
+    'Select Explain to highlight the cost, type or ability on a printed card. In Build your toolkit, try both ways of running R&D to see why Conduit reveals extra cards.',
+    'When the Runner is tagged, the Corp sees Trash and the credit cost on the resource. Select it to review the cost before confirming.',
     'Hover or tap an underlined word like rez to read its meaning without leaving the lesson.',
     'Gold gently pulses around your next move. Blue draws attention to what’s changing. On a small screen the board glides to your next control. Reduce motion keeps the highlights steady.',
     'The inspect button stays at the card’s edge as it lifts. Balances, costs and credit counters use the gem printed on the cards.',
     'Your opponent’s events and operations flip faceup. Follow the card to Archives or the Heap when it resolves, or watch it close between two violet lines when it leaves the game.',
     'Open Removed, Resolving or Set aside on a player’s panel to inspect those cards. Recent changes keeps the destination even when you skip the animation.',
-    'New remotes open where you install them. Nearby servers and your hand glide into place while you keep playing.',
-    'At the start of a turn, two lights meet at the turn label and the active player’s identity and available clicks light up. You can play right away.',
   ],
 }
 

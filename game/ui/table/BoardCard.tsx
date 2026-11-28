@@ -8,7 +8,7 @@ import type { Action, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { creditWords } from '../symbols.ts'
 import { Mark, title } from '../shared.tsx'
-import { cardActionLabel, faceArt, fullBreakLabel, here, spec } from './presentation.ts'
+import { cardActionLabel, faceArt, fullBreakLabel, here, resourceTrashLabel, spec } from './presentation.ts'
 import { installIntent } from './InstallPreference.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './facedown.css'
@@ -68,6 +68,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
       ? dest || selectable || scoreAbility || partial || breakAll || (activation ? only : quick ? instant : undefined)
       : undefined
   const canRez = plays.some(a => a.kind === 'rez')
+  const trashResource = plays.find(a => a.kind === 'trash-resource')
   const canDrag = i !== undefined && plays.some((a) => a.kind === 'play')
   const chip = selectable
     ? install?.label ?? (selectable.pickPurpose === 'access' ? 'Access' : selectable.installCost != null ? 'Install ' + selectable.installCost + '₡' : 'Select')
@@ -90,6 +91,8 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
     ? 'Rez'
     : plays.some((a) => a.kind === 'advance')
     ? 'Advance'
+    : trashResource
+    ? cardActionLabel(trashResource)
     : scored && plays.length
     ? direct ? 'Use' : 'More'
     : plays.some((a) => menu.cards.has(a))
@@ -108,7 +111,8 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
   const scoreHint = scored && direct ? (selectable ? 'Select' : direct.label) + ' · Shift-click to inspect' : undefined
   const breakHint = partial ? title(f) + ' · ' + creditWords(chip) + ' · Selected subroutines only'
     : breakAll && !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1) ? 'Break all · Select individual subroutines in the encounter panel' : undefined
-  const actionHint = destinationHint ?? (direct && install?.hint) ?? scoreHint ?? breakHint
+  const trashHint = trashResource && creditWords(resourceTrashLabel(trashResource, f)) + ' · Review before paying'
+  const actionHint = destinationHint ?? (direct && install?.hint) ?? scoreHint ?? breakHint ?? trashHint
   return (
     <span
       className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')}
@@ -127,7 +131,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         title={actionHint || activationLabel}
         aria-haspopup={direct && install?.dialog ? 'dialog' : undefined}
         aria-label={
-          (partial && breakHint) || activationLabel ||
+          (partial && breakHint) || activationLabel || trashHint ||
           (direct ? (dest || breakAll || scored ? title(f) + ' · ' + direct.label : direct.label) : title(f))
         }
         aria-description={[...stats.map(s => s.description), destinationHint || install?.hint, hint].filter(Boolean).join('. ') || undefined}
@@ -183,8 +187,8 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         {fromPile && <span className="pileTitle">{title(f)}</span>}
         {scoreRow && <strong className="scoreName">{title(f)}</strong>}
         {chip && actionable && !dest && chosen?.uid !== f.uid && (
-          <span data-trash={partial && breakPrice(partial.breakQuote, count) === 'Trash' || undefined}
-            className={activation || breakAll || partial || only?.clickCost || selectable?.installCost != null ? 'cardChip activation' : 'cardChip'}>
+          <span data-trash={!!trashResource || partial && breakPrice(partial.breakQuote, count) === 'Trash' || undefined}
+            className={activation || breakAll || partial || trashResource || only?.clickCost || selectable?.installCost != null ? 'cardChip activation' : 'cardChip'}>
             {only?.clickCost && only.clickCost > 1
               ? <>{only.clickCost}<Glyph name="diamond" /> </>
               : activation && <><Glyph name="diamond" /> </>}

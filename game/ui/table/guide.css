@@ -1,6 +1,21 @@
 .table.guided {
   --guide: #ffe194;
 }
+.readingExamples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.explainCard {
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px 8px;
+  color: #b6dfff;
+  background: #162c40;
+  font: 1rem/1 cond;
+  border-radius: 5px;
+}
+.task h3:has(.explainCard) { display: flex; align-items: center; gap: 6px; }
+.task h3 .explainCard { flex: none; margin-left: auto; }
+@media (max-width: 850px) {
+  .task h3 .explainCard { min-height: 27px; font-size: 14px; padding-inline: 5px; }
+}
 /* Definitions read as part of the sentence. Gold is reserved for moves. */
 :is(.task, dialog) button.lessonTerm {
   display: inline;

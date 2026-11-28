@@ -27,10 +27,14 @@ export function fullBreakLabel(action: Action) {
   return price ? 'Break all · ' + price : 'Break all'
 }
 
+export function resourceTrashLabel(action: Action, face?: Face) {
+  return 'Trash' + (face ? ' ' + title(face) : '') + ' · 1 click · ' + priceLabel(action)
+}
+
 export function cardActionLabel(action: Action) {
   const type = action.id && cards[action.id]?.type
   const install = action.kind === 'play' && type !== 'operation' && type !== 'event'
-  const verb = install ? 'Install' : capitalize(action.kind)
+  const verb = install ? 'Install' : action.kind === 'trash-resource' ? 'Trash' : capitalize(action.kind)
   const cost = priceLabel(action)
   return cost ? verb + ' ' + cost : verb
 }
