@@ -10,7 +10,7 @@ const notes: ReleaseNotes = {
   changes: [
     'Hover, focus or tap a solid-underlined card name in a lesson to highlight it on the board. Server names also point to the server.',
     'Dotted underlines explain terms in card text, ice encounters and guides. When choosing which subroutines to break, use the info button beside a line to read it without selecting it.',
-    'Prices use the credit gem. Look for three hexagons by your score and a chip by your memory count. Hover or tap each to learn what it means.',
+    'Your memory tracker uses the chip printed on programs and consoles. Hover or tap it to see how many units you’ve used. Prices and scores also use the symbols on the cards.',
     'Select Explain to highlight the cost, type or ability on a printed card. In Build your toolkit, try both ways of running R&D to see why Conduit reveals extra cards.',
     'When the Runner is tagged, the Corp sees Trash and the credit cost on the resource. Select it to review the cost before confirming.',
     'Gold gently pulses around your next move. Blue draws attention to what’s changing. On a small screen the board glides to your next control. Reduce motion keeps the highlights steady.',
