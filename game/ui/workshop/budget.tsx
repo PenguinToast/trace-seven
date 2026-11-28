@@ -30,7 +30,7 @@ export function Budget({ deck, errors }: { deck: Deck; errors: string[] }) {
       </> : <p>This deck is ready to play in {formats[deck.format]}.</p>}
       {fixed ? <p>Both decks are preset. Choose a constructed format to edit the cards.</p> : <>
         <p>Your identity requires at least {minimum} cards and {limit === null ? 'has unlimited influence' : 'allows ' + limit + ' influence'}.
-          {' '}Every copy of a card from outside your faction counts its printed influence.</p>
+          {' '}Each colored dot beside an out-of-faction card costs one influence per copy.</p>
         {corp && <p>At {Math.max(size, minimum)} cards, your deck needs {required} or {required + 1} agenda points.
           {' '}The requirement rises by two points every five cards.</p>}
       </>}

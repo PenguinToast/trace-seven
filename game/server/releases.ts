@@ -8,6 +8,7 @@ import { releaseNumber } from '../version.ts'
 const notes: ReleaseNotes = {
   title: 'Build your next deck',
   changes: [
+    'Open the three-dot menu beside any saved deck to rename, duplicate or delete it. In the workshop, more of your deck fits on screen. Each colored dot is one influence per copy.',
     'Start with a blank deck, edit a copy or return to an unfinished list. Adjust quantities in the catalog and see cards, influence and agenda points update as you build. Select the totals to see what needs fixing.',
     'Try “criminal decoder” or “agenda points=2” in the new workshop search. Filter by faction, subtype, set and cost, or switch to a gallery of full cards.',
     'New decks, multiplayer rooms and Skirmish default to Standard. Select the format info icon to compare card pools, point targets and ban lists.',

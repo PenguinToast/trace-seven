@@ -58,8 +58,8 @@ export function storyPlace(s?: Save, other?: Save) {
   }
   return parts.join(' · ')
 }
-function deckInfo(d?: Deck, other?: Deck) {
-  if (!d) return 'No deck'
+function deckInfo(d?: Deck, other?: Deck, before?: Deck) {
+  if (!d) return 'Deleted · ' + (before?.name || 'Untitled deck')
   const parts = [d.name, cards[d.identity].title, formats[d.format]]
   if (other) {
     const ids = Object.keys({ ...d.cards, ...other.cards })
@@ -73,17 +73,19 @@ function deckInfo(d?: Deck, other?: Deck) {
 
 // A story run is one indivisible save. Decks are independent. Keep changes
 // on either side unless both changed the same item since the last sync.
-function reconcile({ base, data }: Changes, remote: Profile, keepLocal = false) {
+export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = false) {
   const conflicts: { local: string; remote: string }[] = []
-  const merge = <T,>(before: T, here: T, there: T, describe: (t: T, other: T) => string): T => {
+  const merge = <T,>(before: T, here: T, there: T, describe: (t: T, other: T, before: T) => string): T => {
     if (same(here, before) || same(here, there)) return there
     if (same(there, before)) return here
-    conflicts.push({ local: describe(here, there), remote: describe(there, here) })
+    conflicts.push({ local: describe(here, there, before), remote: describe(there, here, before) })
     return keepLocal ? here : there
   }
-  const custom: Library = { ...remote.data.custom }
-  for (const [id, deck] of Object.entries(data.custom || {})) {
-    const pick = merge(base.data.custom?.[id], deck, custom[id], deckInfo)
+  // A missing ID on either side can represent a deletion. IDs missing
+  // from both have already been deleted and need no decision.
+  const custom: Library = {}
+  for (const id of Object.keys({ ...remote.data.custom, ...data.custom })) {
+    const pick = merge(base.data.custom?.[id], data.custom?.[id], remote.data.custom?.[id], deckInfo)
     if (pick) custom[id] = pick
   }
   const campaign = merge(base.data.campaign, data.campaign, remote.data.campaign, storyPlace)
@@ -119,10 +121,24 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     report('')
     set((s) => ({ ...s, data: { ...s.data, ...patch } }))
   }
-  useLayoutEffect(() => {
-    if (!user && !local.set('custom', JSON.stringify(data.custom)))
+  function put(id: string, deck?: Deck) {
+    // A storage event may still be queued in a background guest tab.
+    // Apply just this deck's change to the latest library at write time.
+    const custom: Library = user ? { ...data.custom } : stored('custom', {})
+    if (deck) custom[id] = deck
+    else delete custom[id]
+    if (!user && !local.set('custom', JSON.stringify(custom)))
       conn.report('Browser storage unavailable. Guest decks may be lost when you leave.')
-  }, [data.custom])
+    change({ custom })
+  }
+  useLayoutEffect(() => {
+    if (user) return
+    function refresh(e: StorageEvent) {
+      if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
+    }
+    window.addEventListener('storage', refresh)
+    return () => window.removeEventListener('storage', refresh)
+  }, [user])
   useLayoutEffect(() => {
     if (!user && !local.set(campaignKey, JSON.stringify(data.campaign)))
       conn.report('Browser storage unavailable. Guest progress may be lost when you leave.')
@@ -195,7 +211,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
   return {
     custom: data.custom || {},
     save: data.campaign || initial,
-    put: (custom: Library) => change({ custom }),
+    put,
     update: (campaign: Save) => change({ campaign }),
     data,
     dirty,
