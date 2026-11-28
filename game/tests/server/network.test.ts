@@ -250,7 +250,7 @@ test(
     await restart()
     a = await peer('a')
     await move(a, 'keep')
-    assert.equal((await watch(a)).view.mission, undefined)
+    assert.equal((await afterBot(() => watch(a))).view.mission, undefined)
     await move(a, 'concede')
     const again = await session(await a.send('rematch', { match })).watch(a)
     assert.equal(again.brief.runId, 'practice')
