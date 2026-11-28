@@ -177,7 +177,7 @@ dialog .chapter-label + .mission-story {
     background: #0b1b29;
     border-top: 1px solid var(--line);
   }
-  .briefing :is(select, summary, input, button) {
+  .briefing :is(summary, input, button) {
     scroll-margin-bottom: 90px;
   }
 }

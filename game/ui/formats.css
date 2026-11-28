@@ -1,23 +1,3 @@
-.formatSelect {
-  display: grid;
-  min-width: 0;
-  gap: 8px;
-  align-content: start;
-}
-.formatSelect > label { margin: 0; }
-.formatSelect > span, .formatHint { color: var(--dim); }
-.formatSelectRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 42px;
-}
-.formatSelectRow select { padding-inline: 10px 4px; }
-.formatSelect > select { min-width: 0; padding-inline: 10px 4px; }
-button.formatInfo {
-  padding: 0;
-  margin-left: -1px;
-  color: var(--dim);
-  background: #142632;
-}
 button.bare.formatLabel {
   gap: .35em;
   min-height: 28px;
@@ -28,7 +8,7 @@ button.bare.formatLabel {
   white-space: nowrap;
 }
 .formatLabel svg { width: 16px; height: 16px; }
-.formatHint { display: block; margin-top: 6px; }
+.formatHint { display: block; margin-top: 6px; color: var(--dim); }
 .formatGuide section {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -63,4 +43,6 @@ button.bare.formatLabel {
   button.bare.formatLabel { min-height: 36px; }
 }
 button.formatPicker { justify-content: space-between; gap: 6px; padding-inline: 10px; text-align: left; }
-.formatPicker svg { width: 14px; rotate: 90deg; }
+.formatPicker svg { width: 14px; }
+.formatPicker strong { margin-left: 4px; font-size: 1.2rem; }
+.formatSummary { display: block; margin-top: 4px; color: var(--dim); font-size: .94rem; }

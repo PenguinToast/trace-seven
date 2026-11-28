@@ -21,12 +21,16 @@ type Props = {
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
 }
 
+const windows = Object.keys(stops) as Stop[]
+const runStart = windows.indexOf('initiation')
+const windowGroups = { Turn: windows.slice(0, runStart), Run: windows.slice(runStart) }
+
 function TimingDialog({ match, controls }: Props) {
   const { waiting } = match
   const { busy } = controls
   const { v, open, pressed } = controls.board
   return (
-    <Modal close={() => open('')}>
+    <Modal label="Paid ability windows" close={() => open('')}>
       <small>Private settings · this match</small>
       <h2><LessonText>Paid ability windows</LessonText></h2>
       <p>
@@ -62,23 +66,24 @@ function TimingDialog({ match, controls }: Props) {
         />{' '}
         Stop at all windows
       </label>
-      <fieldset disabled={busy || waiting || v.manualWindows}>
-        {(Object.keys(stops) as Stop[]).map((id) => (
-          <label key={id} className="timingOption">
-            <span>{stops[id]}</span>
-            <select
-              aria-label={stops[id]}
-              value={v.stops?.[id] || 'smart'}
-              onChange={(e) => pressed('stop/' + id + '/' + e.target.value)}
-            >
-              <option value="smart">Smart</option>
-              <option value="able">If able</option>
-              <option value="always">Always</option>
-              <option value="pass">Pass</option>
-            </select>
-          </label>
-        ))}
-      </fieldset>
+      {v.manualWindows && <p>Turn this off to use your saved settings below.</p>}
+      {Object.entries(windowGroups).map(([group, ids]) =>
+        <fieldset key={group} className="timingGroup" disabled={busy || waiting || v.manualWindows}>
+          <legend>{group} windows</legend>
+          {ids.map(id => {
+            const mode = v.stops?.[id] ?? 'smart'
+            return <label key={id} className="timingOption" data-mode={mode}>
+              <span>{stops[id]}</span>
+              <select aria-label={stops[id]} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
+                <option value="smart">Smart</option>
+                <option value="able">If able</option>
+                <option value="always">Always</option>
+                <option value="pass">Pass</option>
+              </select>
+            </label>
+          })}
+        </fieldset>
+      )}
       <p>
         Both players must pass in succession to close a window. A <LessonText>click action</LessonText> closes the combined menu.
         <LessonText> Interrupts, access decisions and jack out</LessonText> have separate prompts.

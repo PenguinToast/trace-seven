@@ -13,7 +13,7 @@ export const points = (format: string) => format === 'starter' ? '6 agenda point
 // Pools match the shipped catalog. Ban counts and restrictions come from
 // the same balance updates that the deck validator uses.
 const summaries: Record<string, string> = {
-  standard: 'The main tournament format. A broad card pool with the Standard ban list.',
+  standard: 'Broad tournament pool with the Standard ban list.',
   startup: 'Smaller tournament pool. System Gateway, Elevation and Vantage Point, with Startup bans and an agenda limit.',
   core: 'Build with System Gateway and Elevation. No bans.',
   system_gateway: 'Build with System Gateway alone. No bans.',
@@ -24,8 +24,6 @@ const summaries: Record<string, string> = {
 
 const boxes = ['system_gateway', 'core']
 const teaching = Object.keys(summaries).filter(fixedList)
-const boxLabel = 'Boxed sets'
-const boxGuide = 'Build with System Gateway alone or add Elevation. No bans.'
 
 function rules(format: string) {
   const pool = format === 'standard'
@@ -38,18 +36,15 @@ function rules(format: string) {
 
 type FormatChoice = {
   format: string
-  onChange: (format: string) => void
+  onChange?: (format: string) => void
   includeFixed?: boolean
   original?: string
   describe?: boolean
 }
 
-function FormatHelp({ format, presets = teaching, onChange, picker }: {
-  picker?: boolean
-  format: string
-  presets?: string[]
-  onChange?: FormatChoice['onChange']
-}) {
+export function FormatPicker({ format, original, includeFixed, onChange, describe }: FormatChoice) {
+  const id = useId()
+  const presets = teaching.filter(k => includeFixed || k === format || k === original)
   const [open, show] = useState(false)
   const list = banLists[format]
   const label = formats[format]
@@ -67,14 +62,20 @@ function FormatHelp({ format, presets = teaching, onChange, picker }: {
     </section>
   }
   return <>
-    <Readout className={picker ? 'formatPicker' : onChange ? 'formatInfo' : 'bare formatLabel'}
+    {describe ? <button type="button" className="formatPicker" aria-haspopup="dialog"
+      aria-label={'Change format · ' + label} aria-describedby={id} onClick={() => show(true)}>
+      <span><small>Format</small> <strong>{label}</strong>
+        <span className="formatSummary" id={id}>{summaries[format]}</span>
+      </span>
+      <Glyph name="chevron" />
+    </button> : <Readout className={onChange ? 'formatPicker' : 'bare formatLabel'}
       label={label + ' · ' + points(format)}
-      aria-label={picker ? 'Change format · ' + label : label + ' · Compare formats'}
+      aria-label={onChange ? 'Change format · ' + label : label + ' · Compare formats'}
       help={<>{rules(format)} {list && `${list.banned.length} cards banned.`}
         <span className="formatHint">Select to compare formats.</span></>}
       open={() => show(true)}>
-      {picker ? <><span>{label}</span><Glyph name="chevron" /></> : <>{!onChange && label}<Glyph name="info" /></>}
-    </Readout>
+      {onChange ? <><span>{label}</span><Glyph name="chevron" /></> : <>{label}<Glyph name="info" /></>}
+    </Readout>}
     {open && createPortal(
       <Modal label="Game formats" close={() => show(false)}>
         <div className="formatGuide">
@@ -84,8 +85,8 @@ function FormatHelp({ format, presets = teaching, onChange, picker }: {
           {choice('startup')}
           {choice('open')}
           <details open={boxes.includes(format)}>
-            <summary>{boxLabel}</summary>
-            <p>{boxGuide}</p>
+            <summary>Boxed sets</summary>
+            <p>Build with System Gateway alone or add Elevation. No bans.</p>
             {boxes.map(id => choice(id, true))}
           </details>
           {presets.length > 0 && <details open={fixedList(format)}>
@@ -98,44 +99,7 @@ function FormatHelp({ format, presets = teaching, onChange, picker }: {
 }
 
 export function FormatLabel({ format }: { format: string }) {
-  return <FormatHelp format={format} />
-}
-
-// In the workshop, show the rules of each pool before asking the player to choose.
-export function WorkshopFormat({ format, original, onChange }: FormatChoice) {
-  return <FormatHelp picker format={format} onChange={onChange}
-    presets={teaching.filter(k => k === format || k === original)} />
-}
-
-export function FormatSelect({ format, onChange, includeFixed, original, describe }: FormatChoice) {
-  const id = useId()
-  const presets = teaching.filter(k => includeFixed || k === format || k === original)
-  const boxed = boxes.includes(format)
-  const option = (k: string) => <option key={k} value={k}>{formats[k]}</option>
-  return (
-    <div className="formatSelect">
-      {describe && <label htmlFor={id}>Format</label>}
-      <div className="formatSelectRow">
-        <select id={id} aria-label="Format" aria-describedby={describe ? id + '-help' : undefined}
-          value={boxed ? 'core' : format} onChange={e => onChange(e.target.value)}>
-          <optgroup label="Tournament">
-            {option('standard')}
-            {option('startup')}
-          </optgroup>
-          <optgroup label="No bans">
-            {option('open')}
-            <option value="core">{boxLabel}</option>
-          </optgroup>
-          {presets.length > 0 && <optgroup label="Preset decks">{presets.map(option)}</optgroup>}
-        </select>
-        <FormatHelp format={format} presets={presets} onChange={onChange} />
-      </div>
-      {boxed && <select aria-label="Included sets" value={format} onChange={e => onChange(e.target.value)}>
-        {boxes.map(option)}
-      </select>}
-      {describe && <span id={id + '-help'}>{boxed ? boxGuide : summaries[format]}</span>}
-    </div>
-  )
+  return <FormatPicker format={format} includeFixed />
 }
 
 export function LegalityBadge({ card, format }: { card: Card; format: string }) {

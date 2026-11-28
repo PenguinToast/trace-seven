@@ -23,6 +23,9 @@ dialog:has(.talk) {
 .historyNav {
   margin: 12px 0;
 }
+.talk > p + .rewindList {
+  margin-top: 12px;
+}
 .historyNav :is(button, select) {
   padding: 6px 10px;
   width: auto;

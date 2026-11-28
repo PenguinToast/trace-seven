@@ -3,7 +3,7 @@ import { cards, fixedList, validate } from '../catalog.ts'
 import { library, skirmishOpponents, sparringSets } from '../lists.ts'
 import { adaptiveLevel, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
-import { faction, filterDecks, Level, SkillNote, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
+import { faction, filterDecks, Level, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
 import type { StartSolo } from './navigation.ts'
 import { Icon } from './icons.tsx'
 import { points } from './formatRules.tsx'
@@ -111,7 +111,6 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
         <p>Teaching decks come in pairs. Play to <LessonText>{points(deck.format)}</LessonText>.</p>
       )}
       {deck.format !== bots[against].format && <p>Skirmish checks each deck against its own format. Play to 7 agenda points.</p>}
-      <SkillNote value={level} />
       <div className="row practice-start">
         <Level value={level} change={setLevel} />
         <button

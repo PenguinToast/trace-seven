@@ -1,8 +1,8 @@
 import { cards, fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
-import { adaptiveLevel, campaignId, difficulty, type Brief } from '../../protocol.ts'
+import { adaptiveLevel, campaignId, type Brief } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
-import { InspectDeck, Level, SkillNote, filterDecks, type Library } from '../deckPicker.tsx'
+import { InspectDeck, Level, filterDecks, skillName, type Library } from '../deckPicker.tsx'
 import { ChangeDeck } from '../playDecks.tsx'
 import { identityName } from '../cards/names.ts'
 import type { StartSolo } from '../navigation.ts'
@@ -93,7 +93,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
       <details className="loadout" open={!!result}>
         <summary>
           Deck, strategy &amp; difficulty
-          <span>{all[key].name} · {difficulty[skill]}</span>
+          <span>{all[key].name} · {skillName(skill)}</span>
           {number === 1 && <span>
             {identityName(cards[all[key].identity].title)} is Iara’s identity card.
             {' '}{identityName(cards[decks[chapter.enemyDeck].identity].title)} is {chapter.opponent}’s.
@@ -107,8 +107,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
             <InspectDeck id={key} deck={all[key]} />
           </div>
           <div>
-            <Level value={skill} change={setLevel} caption="Opponent skill" />
-            <SkillNote value={skill} />
+            <Level value={skill} change={setLevel} />
             <details className="enemy-plan">
               <summary>Opponent strategy</summary>
               <small>{decks[chapter.enemyDeck].name}</small>

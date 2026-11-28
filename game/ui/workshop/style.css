@@ -29,7 +29,7 @@
 .ws-name svg { color: var(--c); font-size: 1rem; flex: none; }
 .ws-format { margin-top: 8px; }
 .ws-format .formatPicker { flex: 1; }
-.ws-format :is(select,button) { min-height: 36px; padding-block: 4px; }
+.ws-format button { min-height: 36px; padding-block: 4px; }
 .workshop-save {
   grid-area: save; min-width: 0; background: #102432; border: 1px solid var(--line);
   border-top: none; padding: 4px var(--pad) 10px;
@@ -80,15 +80,16 @@
 .ws-filters > button { margin-left: auto; flex: none; }
 .ws-types { display: none; }
 .ws-filters select { width: min(60%, 205px); }
-@container (min-width: 730px) {
+@container (min-width: 590px) {
   .ws-types[data-all=false] { display: flex; gap: 4px; }
   .ws-types[data-all=false] + select { display: none; }
-  .ws-types button { font-size: .94rem; }
+  .ws-types button { font-size: .94rem; padding-inline: clamp(5px, 1cqw, 10px); }
 }
 .ws-chips { overflow: auto; }
 .ws-chips button { flex: none; font-size: .89rem; color: var(--c); min-height: 32px; padding: 4px 8px; }
 .ws-count { gap: 0; font-size: .9rem; color: var(--dim); }
-.ws-count select { width: 8em; margin-inline: auto 8px; height: 36px; padding: 0 4px; background-color: #112634; }
+.ws-count .ws-sort { display: flex; flex: none; gap: 6px; padding-left: 6px; margin: 0 8px 0 auto; }
+.ws-count select { width: 7.6em; height: 36px; padding: 0 4px; font-size: max(16px, .94rem); background-color: #112634; }
 .ws-count button { width: 38px; min-height: 36px; padding: 0; }
 
 .ws-results {
@@ -165,6 +166,8 @@
 
 @container (max-width: 535px) {
   .ws-count > span span { display: none; }
+  .ws-count select { font-family: cond; width: 6.5em; }
+  .ws-count .ws-sort { margin-right: 4px; gap: 4px; }
   .ws-tools { gap: 6px; }
   .ws-results { padding: 7px; gap: 6px; }
 }
@@ -172,7 +175,6 @@
   .ws-inspect img { width: 41px; }
   .ws-inspect.bare { gap: 7px; padding: 3px; }
   .ws-qty button { width: 32px; }
-  .ws-count select { width: 7.5em; }
   .ws-card { padding-right: 4px; }
   .ws-subtype { display: none; }
 }
@@ -209,7 +211,8 @@
     }
     .ws-tools .ws-search { grid-area: search; }
     .ws-filters { display: contents; }
-    .ws-filters select { grid-area: type; width: 100%; }
+    .ws-filters .ws-types { display: none; }
+    .ws-filters .ws-types + select { display: block; grid-area: type; width: 100%; }
     .ws-filters > button { grid-area: filters; }
     .ws-count { grid-area: count; padding-left: 4px; }
     .ws-count > span span { display: none; }

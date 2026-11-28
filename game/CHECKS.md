@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Selection controls
+
+Reviewed all 14 native dropdowns. Skill, viewing permissions and perspectives now show their choices directly. The room's format and included sets use the workshop's comparison dialog. Native menus remain for long turn lists, precise credit bids, replay speed, per-window timing policies, catalog sorting and card types when space is limited or both sides are shown.
+
+The build, type and voice checks and all 1,148 tests passed. In Chromium with disposable PostgreSQL matches, checked replay perspective changes, Points, stable controls while seeking, public and full-info spectators, timing overrides and catalog selection. Checked layouts from 320 × 568 to 1440 × 900 including landscape phones. Used simulated requests for room and difficulty setup and synthetic histories for single-turn and partial logs. Checked keyboard selection and saved skill preferences.
+
 ## Trace decisions and results
 
 Type checking, the build and all 1,148 tests passed. Checked both seats in Chromium with real engine decisions and a simulated connection at six sizes from 320 × 568 to 1440 × 900. Exercised one-click ties, free evasion, insufficient credits, custom bids, rapid consecutive traces, reduced motion and replay seeking. On the smallest phone, keeping the bid buttons visible leaves about 100 pixels of scrollable board height.

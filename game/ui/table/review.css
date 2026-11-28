@@ -36,6 +36,7 @@
 }
 .replayCaption { justify-content: space-between; }
 .replayCaption > small, .replayMoves small { color: var(--c); letter-spacing: .05em; }
+.replayCaption small span::before { content: ' · '; }
 .replayCaption .bare { min-height: 33px; font-size: .93rem; padding: 2px; }
 .replayMove {
   height: 2.5em;
@@ -71,6 +72,7 @@
 .replayTransport { justify-content: space-between; padding-bottom: 6px; }
 .replayTransport > :is(select, span) { flex: 0 0 22%; min-width: 0; font-size: .9rem; }
 .replayTransport select {
+  font: max(16px, 1rem) cond;
   background: transparent;
   border: none;
   min-height: 36px;
@@ -86,7 +88,7 @@
   border-top: 1px solid var(--line);
   background: #0b1a27;
 }
-.reviewTools > :is(button, select, span) {
+.reviewTools > :is(button, span) {
   width: auto;
   padding: 3px 6px;
   min-height: 39px;
@@ -97,10 +99,22 @@
 .reviewTools > :nth-child(2) { flex: 1; min-width: 0; text-align: center; }
 .reviewTools > button:first-child { color: var(--c); }
 .reviewTools > span { display: flex; justify-content: center; gap: 4px; align-items: center; color: var(--dim); }
+.reviewTools:has(.perspectives) { gap: 0; }
+.reviewTools:has(.perspectives) > button {
+  min-width: 32px;
+  font-family: cond;
+  padding-inline: 4px;
+}
 .scrub option { color: white; background: #132632; }
 .replayMoves h2 { padding-right: 36px; }
-.moveFilter { gap: 6px; }
-.moveFilter select { flex: 1; min-width: 0; }
+.moveFilter { gap: 6px; container-type: inline-size; }
+.moveFilter > :is(select, span) { flex: 1; }
+.moveFilter > span { color: var(--dim); text-align: center; }
+.moveFilter > :is(select, button) { min-height: 42px; padding: 6px 12px; }
+.moveFilter > button[aria-pressed] { --c: #ffdc90; gap: 5px; }
+@container (max-width: 360px) {
+  .moveFilter > :is(select, button) { padding-inline: 6px; font: 16px cond; }
+}
 .moveList {
   margin: 12px 0;
   max-height: min(53dvh, 480px);
@@ -142,7 +156,9 @@
     grid-template-areas: 'turn move' 'track track' 'transport transport' 'moves tools';
   }
   .replayCaption { display: contents; }
-  .replayCaption small { grid-area: turn; align-self: center; }
+  .replayCaption small { grid-area: turn; align-self: center; letter-spacing: 0; }
+  .replayCaption small span { display: block; }
+  .replayCaption small span::before { content: none; }
   .replayCaption .bare {
     grid-area: moves;
     margin-left: -9px;
@@ -153,6 +169,10 @@
   .replayTrack { grid-area: track; }
   .replayTransport { grid-area: transport; }
   .replayTransport + .reviewTools { grid-area: tools; margin-left: 0; }
+}
+@media (max-width: 359px) {
+  [data-playback] .scrub { grid-template-columns: 3.8em minmax(0, 1fr); }
+  .replayCaption .bare svg { display: none; }
 }
 @media (max-width: 679px) and (orientation: portrait), (max-width: 499px), (max-height: 510px) {
   [data-playback] .desk:has(.task:not([hidden])) .tape { display: none; }
@@ -178,8 +198,8 @@
 }
 @media (max-height: 430px) {
   .tablePage .table.replay .desk .task { padding-block: 4px; }
-  .replayTransport > button, .reviewTools > :is(button,select,span) { min-height: 34px; }
+  .replayTransport > button, .reviewTools > :is(button,span) { min-height: 34px; }
   .replayTransport .playMove { width: 34px; }
-  .reviewTools > :is(button,select,span) { padding-inline: 3px; }
+  .reviewTools > :is(button,span) { padding-inline: 3px; }
   .moveList { max-height: 35dvh; }
 }

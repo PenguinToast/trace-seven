@@ -1,12 +1,13 @@
 import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { cards, deckStats, type Deck } from '../catalog.ts'
 import { sparring, sparringSets } from '../lists.ts'
 import { Glyph } from './icons.tsx'
 import { FormatLabel } from './formatRules.tsx'
 import { Details, Modal } from './shared.tsx'
+import { Readout } from './table/Readout.tsx'
 
 export type Library = Record<string, Deck>
 export type SparringSet = keyof typeof sparringSets
@@ -82,35 +83,31 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
   )
 }
 
-export function Level({
-  value,
-  change,
-  caption = 'Opponent skill',
-}: {
-  value: number
-  change: (n: number) => void
-  caption?: string
-}) {
-  return (
-    <label>
-      <span>{caption}</span>
-      <select aria-label={caption} value={value} onChange={(e) => change(+e.target.value)}>
-        {difficulty.map((t, i) => (
-          <option key={i} value={i}>
-            {t} · {skillLabels[i]}
-          </option>
-        ))}
-      </select>
-    </label>
-  )
-}
+export const skillName = (i: number) => i === adaptiveLevel ? difficulty[i] : skillLabels[i]
+const plans = ['reacts', 'sets up plays', 'plans ahead']
 
-export function SkillNote({ value }: { value: number }) {
-  return value === adaptiveLevel && <p className="skillNote" role="status">
-    Your first game on each side starts at Medium. A separate AI reviews your moves without sharing your cards.
-    Difficulty can change between turns. A + marks a half step up.
-    Adaptive Skirmish remembers your Corp and Runner results separately.
-  </p>
+export function Level({ value, change }: { value: number; change: (n: number) => void }) {
+  const id = useId()
+  return <div className="skillPicker">
+    <div className="skillHeading">
+      <strong id={id}>Opponent skill</strong>
+      <span role="status">
+        {value === adaptiveLevel
+          ? <Readout className="bare skillHelp" label="How Adaptive works"
+              aria-label="Adjusts to your moves. How Adaptive works"
+              help="Your first game on each side starts at Medium. Your moves can change the difficulty between turns. A + marks a half step up. Adaptive Skirmish results shape your starting level for Corp and Runner separately. The opponent can’t see your hidden cards.">
+              Adjusts to your moves <Glyph name="info" />
+            </Readout>
+          : difficulty[value] + ' ' + plans[value]}
+      </span>
+    </div>
+    <div className="skillOptions" role="radiogroup" aria-labelledby={id}>
+      {difficulty.map((name, i) => <label key={name}>
+        <input type="radio" name={id} value={i} checked={value === i} onChange={() => change(i)} />
+        {skillName(i)}
+      </label>)}
+    </div>
+  </div>
 }
 
 export const filterDecks = (lists: Library, side: Side, test: (d: Deck) => boolean = () => true) =>

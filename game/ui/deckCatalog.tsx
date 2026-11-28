@@ -108,7 +108,7 @@ export function DeckCatalog({ actions, input, focus }: {
           {['', ...types].map(t => <button key={t} aria-pressed={filters.type === t}
             onClick={() => type(t)}>{t ? prettify(t) : 'All'}</button>)}
         </div>
-        <select aria-label="Type" value={filters.type} onChange={e => type(e.target.value)}>
+        <select aria-label="Card type" value={filters.type} onChange={e => type(e.target.value)}>
           <option value="">All types</option>
           {types.map(t => <option key={t} value={t}>{prettify(t)}</option>)}
         </select>
@@ -125,10 +125,12 @@ export function DeckCatalog({ actions, input, focus }: {
         <span aria-live="polite" aria-atomic="true">{matches.length} {matches.length === 1 ? 'card' : 'cards'}
           {!filters.all && <span> · {prettify(deck.side)} · {formats[deck.format]}</span>}
         </span>
-        <select aria-label="Sort cards" value={sort} onChange={e => order(e.target.value)}>
-          <option value="best">{query ? 'Best match' : 'My faction'}</option>
-          <option value="name">Name</option><option value="cost">Cost</option>
-        </select>
+        <label className="ws-sort">Sort
+          <select aria-label="Sort cards" value={sort} onChange={e => order(e.target.value)}>
+            <option value="best">{query.trim() ? 'Best match' : 'Faction first'}</option>
+            <option value="name">Name A–Z</option><option value="cost">Lowest cost</option>
+          </select>
+        </label>
         {[false, true].map(g => <button key={String(g)} aria-pressed={gallery === g}
           title={g ? 'Gallery view' : 'List view'} aria-label={g ? 'Gallery view' : 'List view'}
           onClick={() => view(g)}><Glyph name={g ? 'grid' : 'log'} /></button>)}

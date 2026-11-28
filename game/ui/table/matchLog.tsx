@@ -216,7 +216,7 @@ function useEvents({ brief, view, perspective }: Snapshot, replay?: LogReplay) {
 
 export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: LogReplay; close: () => void }) {
   const { lines, partial, failed, retry } = useEvents(snap, replay)
-  const [turn, select] = useState('')
+  const [chosenTurn, select] = useState('')
   const [query, search] = useState('')
   const [only, highlight] = useState(false)
   const [hover, preview] = useState<LogPart>()
@@ -225,6 +225,9 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
   const stream = useRef<HTMLDivElement>(null)
   const groups = useMemo(() => groupsOf(lines, partial), [lines, partial])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
+  // A partial log can also contain events from an unidentified earlier turn.
+  const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)
+  const turn = canFilter && turns.includes(+chosenTurn) ? chosenTurn : ''
   const term = fold(text(query.trim()))
   const filtered = useMemo(() => {
     const result = turn ? groups.filter((g) => g.turn === +turn) : groups
@@ -282,19 +285,21 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
         <div className="eventFilters">
           <input
             type="search"
-            placeholder="Find a card or event"
+            placeholder="Card or event"
             aria-label="Search match log"
             value={query}
             onChange={(e) => search(e.target.value)}
           />
-          <select aria-label="Filter by turn" value={turn} onChange={(e) => select(e.target.value)}>
-            <option value="">All turns</option>
-            {turns.map((n) => (
-              <option key={n} value={n}>
-                {n ? 'Turn ' + n : snap.brief.puzzle ? 'Puzzle' : 'Setup'}
-              </option>
-            ))}
-          </select>
+          {canFilter && (
+            <select aria-label="Filter by turn" value={turn} onChange={(e) => select(e.target.value)}>
+              <option value="">All turns</option>
+              {turns.map((n) => (
+                <option key={n} value={n}>
+                  {n ? 'Turn ' + n : snap.brief.puzzle ? 'Puzzle' : 'Setup'}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             aria-pressed={only}
             onClick={() => highlight(!only)}

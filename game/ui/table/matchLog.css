@@ -265,6 +265,9 @@ dialog:has(.matchEvents) {
   grid-template-columns: 1fr minmax(140px, 20%) auto;
   gap: 8px;
 }
+.eventFilters:not(:has(select)) {
+  grid-template-columns: 1fr auto;
+}
 .eventFilters input,
 .eventFilters select,
 .eventFilters button {
@@ -383,7 +386,7 @@ dialog:has(.matchEvents) {
     padding-inline: 12px;
     grid-template-columns: 1fr 1fr;
   }
-  .eventFilters input {
+  .eventFilters:has(select) input {
     grid-column: 1/-1;
   }
   .eventLine {
