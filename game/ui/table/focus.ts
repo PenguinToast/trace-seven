@@ -9,10 +9,10 @@ export const runTarget = () =>
   document.querySelector<HTMLElement>('[data-run-ice=current] .face') ??
   document.querySelector<HTMLElement>('.site.invasion .roots')
 
-export function reveal(button: HTMLElement) {
+export function reveal(button: HTMLElement, localOnly = false) {
   const row = button.closest<HTMLElement>('.hand, .rig, .serverrow')
   if (!row) {
-    button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (!localOnly) button.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     return
   }
   // Use the wrapper for hand cards, whose faces tilt and slide as they enter.
@@ -55,7 +55,7 @@ export function reveal(button: HTMLElement) {
   if (top < ceiling || bottom > floor) {
     const delta = Math.min(top - ceiling, bottom > floor ? bottom - floor : 0)
     if (scroller) arena.scrollTop += delta
-    else window.scrollBy(0, delta)
+    else if (!localOnly) window.scrollBy(0, delta)
   }
 }
 
@@ -100,7 +100,22 @@ function frameDecision(table: HTMLElement, mark: HTMLElement | null) {
 // Pan the real scrollports together so hit testing stays with the cards.
 // The next step retargets from the current frame. Manual input always wins.
 let pan: { stop: () => void; destination: ReturnType<typeof scrollPorts> } | undefined
-export const lessonPanning = () => !!pan
+export const boardPanning = () => !!pan
+export const stopPan = () => pan?.stop()
+
+// Replays have no next action to focus. Only pan if the event's actual
+// card or server is out of sight, and never move the page or transport.
+export function followReplay(target: HTMLElement, speed: number) {
+  const table = target.closest<HTMLElement>('.table')!
+  const tile = target.getBoundingClientRect()
+  const x = tile.left + tile.width / 2, y = tile.top + tile.height / 2
+  const ports = [target.closest('.rig, .serverrow'), target.closest('.arena')]
+  if (ports.every(port => {
+    const r = port?.getBoundingClientRect()
+    return !r || (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+  })) return
+  panBoard(table, () => reveal(target, true), speed)
+}
 
 export function followLesson(button: HTMLElement) {
   const table = button.closest<HTMLElement>('.table')!
@@ -125,7 +140,7 @@ function scrollPorts(table: HTMLElement) {
     .map(el => ({ el, x: el.scrollLeft, y: el.scrollTop }))
 }
 
-function panBoard(table: HTMLElement, position: () => void) {
+function panBoard(table: HTMLElement, position: () => void, speed = 1) {
   pan?.stop()
   if (table.closest('.still')) return position()
   const ports = scrollPorts(table)
@@ -150,7 +165,7 @@ function panBoard(table: HTMLElement, position: () => void) {
   for (const event of ['pointerdown', 'keydown', 'wheel', 'resize'])
     window.addEventListener(event, stop, { capture: true, passive: true, signal: input.signal })
   const start = performance.now()
-  const ms = Math.min(260, 125 + Math.max(...moves.map(p => Math.hypot(p.dx, p.dy))) / 2)
+  const ms = Math.min(260, 125 + Math.max(...moves.map(p => Math.hypot(p.dx, p.dy))) / 2) / speed
   function step() {
     if (!table.isConnected) return stop()
     const t = table.closest('.still') ? 1 : Math.min(1, (performance.now() - start) / ms)

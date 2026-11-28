@@ -9,15 +9,39 @@ const read = () => playSpeed(stored(key, null))
 // The CSS and Web Animations APIs share the same scale. Keep interactive
 // transitions (hover, drag, focus) and game commands outside this clock.
 let factor = factors[playSpeed(null)]
+let playbackRate = 1
 export function duration(ms: number) {
-  return ms * factor
+  return ms * factor / playbackRate
+}
+
+function syncDuration() {
+  document.documentElement.style.setProperty('--play-duration', String(duration(1)))
+}
+
+export const boardAnimations = () => document.getAnimations().filter(a => a.id === 'boardMotion')
+
+export function stopBoardAnimations() {
+  for (const a of boardAnimations()) a.cancel()
+}
+
+// Leave the saved animation preference and the live opponent's clock alone.
+export function usePlaybackRate(rate: number) {
+  useLayoutEffect(() => {
+    if (rate === 1) return
+    playbackRate = rate
+    syncDuration()
+    return () => {
+      playbackRate = 1
+      syncDuration()
+    }
+  }, [rate])
 }
 
 export function useAnimationSpeed() {
   const [speed, set] = useState(read)
   useLayoutEffect(() => {
     factor = factors[speed]
-    document.documentElement.style.setProperty('--play-duration', String(factor))
+    syncDuration()
   }, [speed])
   useEffect(() => {
     function sync(event: StorageEvent) {

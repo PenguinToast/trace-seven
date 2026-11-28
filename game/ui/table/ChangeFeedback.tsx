@@ -16,12 +16,11 @@ import { showShift } from './turnShift.ts'
 import type { CounterMotion } from './counterCircuit.ts'
 import './changes.css'
 
-export type Feedback = { history: ChangeStep[] }
+export type Feedback = { history: ChangeStep[]; replayMotion?: boolean }
 
-export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, replay?: LogReplay) {
+export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope: string, replay?: LogReplay) {
   const { brief: b, view } = snap
-  const scope = [b.id, b.branch, view.side].join('/')
-  const step = snap.step ?? b.revision
+  const step = replay?.index ?? snap.step ?? b.revision
   const last = useRef<{ step: number; view: View } | undefined>(undefined)
   const pulses = useRef(new Map<Element, Animation>())
   const stopMark = useRef<(() => void) | undefined>(undefined)
@@ -46,29 +45,31 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, repla
   }, [scope, tape])
   useLayoutEffect(() => {
     const before = last.current
-    if (!replay && before?.step === step) return
+    if (before?.step === step) return
     last.current = { step, view }
-    const live = !replay && before && step > before.step
-    const previous = replay ? replay.views[replay.index - 1] : live ? before.view : undefined
+    const advancing = before && step > before.step
+    let previous = advancing ? before.view : tape?.[step - 1]
+    if (previous && snap.perspective === 'omni' && previous.side !== view.side)
+      previous = { ...previous, side: view.side }
     const { rows, targets } = summarizeChanges(previous, view)
-    if (live) {
+    if (advancing) {
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current)
       if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)
       const mark = targets.find(t => t.target === 'mark')
-      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !view.run && !view.prompt)
+      if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !replay && !view.run && !view.prompt)
     } else counters.clear()
     const cascades = view.cascades?.filter(c => c.complete)
     const batch: ChangeStep = {
       cascades,
-      step: replay?.index ?? step, turn: view.turn, rows,
-      mode: live ? 'live' : replay ? 'replay' : 'history',
+      step, turn: view.turn, rows,
+      mode: replay ? 'replay' : advancing ? 'live' : 'history',
     }
     setFeedback(old => {
       const history = changeHistory(old.history, batch)
-      return history === old.history ? old : { history }
+      return history === old.history ? old : { history, replayMotion: !!(replay && advancing) }
     })
-  }, [scope, step, tape, replay?.index, view])
+  }, [scope, step, tape, view])
   return feedback
 }
 
@@ -99,7 +100,7 @@ export function SeatChanges({ side, self, changes, open }: { side: Side; self: b
         <button className="changes" aria-haspopup="dialog" aria-label={side + ' recent changes'}
           data-idle={!batch || undefined} title={description && description + '\nShow recent changes'}
           aria-description={description} onClick={open}>
-          {batch ? <span className="changeBatch" key={batch.step} data-live={live || undefined}>
+          {batch ? <span className="changeBatch" key={batch.step} data-animate={live || changes.replayMotion || undefined}>
             <span className="changeLabel">{label}</span>
             <span className="changeItems">
               {visible.map((row, i) => (

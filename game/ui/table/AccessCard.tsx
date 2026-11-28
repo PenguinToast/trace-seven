@@ -73,20 +73,19 @@ function scan(card: Element, uid: string, from?: string) {
 
 // Track the actual access independently of panel remounts or selected
 // cards. Inspecting, rejoining or rewinding must not replay a scan.
-export function useAccessScan({ view, brief }: Snapshot, review: boolean, shown: boolean) {
+export function useAccessScan({ view }: Snapshot, timeline: string, shown: boolean) {
   const access = currentAccess(view)
-  const timeline = [brief.id, brief.branch, view.side, review].join('/')
   const last = useRef({ timeline, at: access?.at })
   useLayoutEffect(() => {
     if (last.current.timeline !== timeline) {
       last.current = { timeline, at: access?.at }
       return
     }
-    if (!access || !shown || review || last.current.at === access.at) return
+    if (!access || !shown || last.current.at === access.at) return
     last.current.at = access.at
     const card = document.querySelector<HTMLElement>('.task .accessCard')
     if (card) return afterBoardScroll(card, () => scan(card, view.focus!.uid, access.from))
-  }, [access?.at, timeline, shown, review])
+  }, [access?.at, timeline, shown])
   return access
 }
 

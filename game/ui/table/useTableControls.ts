@@ -159,7 +159,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     cancel()
     inspect(undefined)
   }
-  const motion = useTableMotion(snap, !!review)
+  const motion = useTableMotion(snap, review)
   const siteRow = useRef<HTMLDivElement>(null)
 
   useEffect(() => {

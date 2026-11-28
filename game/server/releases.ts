@@ -6,8 +6,9 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Compare decks and revisit key moves',
+  title: 'Watch a match unfold in Replay',
   changes: [
+    'Play a replay or step forward to see and hear moves as you would at the table. The controls stay in place during runs and accesses. Scrub or step back to see the board immediately.',
     'In Skirmish and multiplayer, compare identity abilities and game plans before choosing a deck. Search for a card you want to play or a tactic you want to face.',
     'Find a game in Match history by identity, opponent or mode. Resume it, see the result or go straight to Replay.',
     'In Replay, open Moves to browse a turn or jump to a gain in agenda points. Set the playback speed and switch available perspectives without losing your place.',
