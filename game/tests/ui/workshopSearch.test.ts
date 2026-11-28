@@ -27,6 +27,13 @@ test('Subtype, faction, printed stats and phrases combine without treating missi
   assert(!names('"run R&D" virus').includes('Spin Doctor'))
 })
 
+test('Identity discovery uses abilities and deckbuilding limits, including singular tags in plural searches', () => {
+  assert(names('tags size=40').includes('NBN: Reality Plus'))
+  assert(!names('"tags" size=40').includes('NBN: Reality Plus'))
+  assert(names('influence=17').includes('GameNET: Where Dreams are Real'))
+  assert(!names('size=45 influence=0').includes('Ampère: Cybernetics For Anyone'))
+})
+
 test('Out-of-pool matches require card names, not matches on a symbol, faction or number', () => {
   const outside = [cards.offworld_office, cards.sure_gamble]
   assert.deepEqual(searchTitles('offworld', outside), [cards.offworld_office])

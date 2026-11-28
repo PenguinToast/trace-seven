@@ -41,7 +41,7 @@ function lookup(card: Card) {
 
 const stats = {
   cost: 'cost', strength: 'strength', influence: 'influence', points: 'points',
-  advancement: 'advancement', trash: 'trash', mu: 'memory', memory: 'memory',
+  advancement: 'advancement', trash: 'trash', mu: 'memory', memory: 'memory', size: 'minSize',
 } as const
 type Stat = keyof typeof stats
 type Test = { field: Stat; operator: string; value: number }
@@ -65,7 +65,8 @@ function parse(query: string) {
 }
 
 function matches(card: Card, { field, operator, value }: Test) {
-  const n = card[stats[field]]
+  if (field === 'size' && card.type !== 'identity') return false
+  const n = field === 'influence' && card.type === 'identity' ? card.limit : card[stats[field]]
   if (n === null) return false
   switch (operator) {
     case '<': return n < value
@@ -79,6 +80,16 @@ function matches(card: Card, { field, operator, value }: Test) {
 function wordStart(fields: string[], { words, quoted }: Term) {
   const needle = ' ' + words + (quoted ? ' ' : '')
   return fields.some(value => (' ' + value + ' ').includes(needle))
+}
+
+// A search for "tags" should also find abilities that give a single tag.
+// Quoted rules text stays literal.
+function abilityMatch(rules: string[], term: Term) {
+  if (wordStart(rules, term)) return true
+  if (term.quoted || term.words.length < 4 || !term.words.endsWith('s')) return false
+  const singular = term.words.slice(0, -1)
+  return plural(singular) === term.words &&
+    wordStart(rules, { words: singular, quoted: true })
 }
 
 function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean) {
@@ -99,7 +110,7 @@ function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean)
       else if (!titlesOnly && fields.includes(term.words)) score += 4
       else if (!titlesOnly && wordStart(fields, term)) score += 3
       else if (!term.quoted && term.words.length >= 4 && joined.some(t => t.includes(compact(term.words)))) score += 2
-      else if (!titlesOnly && wordStart(rules, term)) score++
+      else if (!titlesOnly && abilityMatch(rules, term)) score++
       else return 0
     }
     // Prefer a complete ability, then adjacent words over scattered ones.

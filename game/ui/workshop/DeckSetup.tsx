@@ -1,24 +1,14 @@
 import { useState } from 'react'
-import { cardLegality, cards, decks, fixedList, type Deck } from '../../catalog.ts'
+import { cardLegality, cards, fixedList, type Deck } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sides, type RoomInfo } from '../../protocol.ts'
-import { supported } from '../../registry.ts'
 import type { Side } from '../../types.ts'
-import { PrintedRules } from '../cards/PrintedRules.tsx'
-import { defaultFormat, FormatSelect, LegalityBadge } from '../formatRules.tsx'
+import { defaultFormat, WorkshopFormat, LegalityBadge } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Details, identityName, Modal } from '../shared.tsx'
-import { factionName } from './cards.tsx'
+import { IdentityGallery, legalIdentities } from './IdentityGallery.tsx'
 import './setup.css'
-
-const identities = Object.values(cards).filter(c => c.type === 'identity' && supported.has(c.id))
-
-function legalIdentities(side: Side, format: string) {
-  return fixedList(format)
-    ? [cards[decks[format + '-' + side].identity]]
-    : identities.filter(c => c.side === side && cardLegality(c, format) === 'legal')
-}
 
 function firstIdentity(side: Side, format: string) {
   const preferred = sparring[side === 'runner' ? 'spar-anarch' : 'spar-hb'].identity
@@ -41,7 +31,6 @@ export function DeckSetup({ deck, room, apply, close }: {
   const fixed = fixedList(format)
   const legal = legalIdentities(side, format)
   const invalid = !legal.includes(card)
-  const groups = [...new Set(legal.map(c => c.faction))].sort()
   const deckName = name.trim() || identityName(card.title)
   const unchanged = deck?.name === deckName && deck.identity === card.id && deck.format === format
 
@@ -57,7 +46,7 @@ export function DeckSetup({ deck, room, apply, close }: {
 
   return (
     <Modal label={title} close={close}>
-      <div className={'deckSetup ' + side}>
+      <div className={'deckSetup ' + side} data-fixed={fixed || undefined}>
         <header>
           <h2>{title}</h2>
           {!deck && <div className="segments" role="group" aria-label="Deck side">
@@ -68,47 +57,28 @@ export function DeckSetup({ deck, room, apply, close }: {
                 pick(firstIdentity(s, format))
               }}><Icon name={s} />{sideName(s)}</button>)}
           </div>}
+          <WorkshopFormat format={format} onChange={changeFormat} original={deck?.format} />
         </header>
-        <FormatSelect format={format} onChange={changeFormat} original={deck?.format} describe />
-        <div className="setupPicker">
-          <label>Identity
-            <select value={card.id} disabled={fixed && !invalid} aria-invalid={invalid || undefined}
-              onChange={e => pick(cards[e.target.value])}>
-              {invalid && <option value={card.id}>{identityName(card.title)} · Ineligible</option>}
-              {groups.map(f => <optgroup key={f} label={factionName(f)}>
-                {legal.filter(c => c.faction === f).map(c =>
-                  <option key={c.id} value={c.id}>{identityName(c.title)}</option>)}
-              </optgroup>)}
-            </select>
-          </label>
-          {invalid && <div className="identityIssue" role="status">
-            <LegalityBadge card={card} format={format} /> Choose a legal identity to play.
-          </div>}
-          <div className="setupIdentity">
-            <button aria-label={'Inspect ' + card.title} aria-haspopup="dialog"
-              data-preview={card.art} onClick={() => inspect(true)}>
-              <img src={card.art} alt="" />
+        <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={pick} />
+        <footer>
+          <div className="identityChosen" aria-live="polite">
+            <button className="bare" data-preview={card.art} aria-label={'Inspect selected identity · ' + card.title}
+              aria-haspopup="dialog" onClick={() => inspect(true)}>
+              <Glyph name={invalid ? 'info' : 'check'} /><strong>{identityName(card.title)}</strong>
             </button>
-            <div>
-              <small>{factionName(card.faction)} · {sideName(side)}</small>
-              {!fixed && <div>{card.minSize}+ cards · {card.limit === null ? 'No influence limit' : card.limit + ' influence'}</div>}
-              <div className="rulesText printedRules"><PrintedRules id={card.id} rules={card.text} /></div>
-              {fixed && <span>Change the format to customize this preset.</span>}
-            </div>
+            {invalid && <span className="identityIssue"><LegalityBadge card={card} format={format} /> Replace to play.</span>}
           </div>
-        </div>
-        <label>Name
-          <input value={name} maxLength={120} placeholder={identityName(card.title)}
+          <input aria-label="Name" value={name} maxLength={120} placeholder="Deck name" aria-description="Optional. Defaults to the identity name."
             onChange={e => setName(e.target.value)} onKeyDown={e => {
               if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
                 e.preventDefault()
                 submit()
               }
             }} />
-        </label>
-        <button className="primary" disabled={unchanged} onClick={submit}>
-          {deck ? 'Apply changes' : 'Start building'} <Glyph name={deck ? 'check' : 'arrow'} />
-        </button>
+          <button className="primary" disabled={unchanged} onClick={submit}>
+            {deck ? 'Apply changes' : 'Start building'} <Glyph name={deck ? 'check' : 'arrow'} />
+          </button>
+        </footer>
       </div>
       {detail && <Modal close={() => inspect(false)} label={card.title} wide>
         <Details card={card}><LegalityBadge card={card} format={format} /></Details>
