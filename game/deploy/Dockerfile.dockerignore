@@ -22,6 +22,9 @@
 !game/bench/previous.ts
 !game/index.html
 !game/public/rain.svg
+!game/public/favicon.svg
+!game/public/favicon.ico
+!game/public/apple-touch-icon.png
 !game/public/cel-*.webp
 !game/public/barlow*.ttf
 !game/public/credit.ttf
