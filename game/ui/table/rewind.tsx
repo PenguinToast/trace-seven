@@ -79,6 +79,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     )
   const note = (
     <p className="rewindNote">
+      {b.winner && 'Rewinding clears this result and reopens the match. '}
       {b.room && !r && 'Both players must agree. '}
       Timing changes roll back too.{' '}
       {b.room
@@ -94,7 +95,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     const context = at >= 0 ? r.context?.replace(/^\d+ decisions? back · /, '') : r.context
     return (
       <section className="proposal">
-        <p>{own ? 'Play paused · Waiting for your opponent' : 'Play paused · Your approval is needed'}</p>
+        <p>{!b.winner && 'Play paused · '}{own ? 'Waiting for your opponent' : 'Your approval is needed'}</p>
         {at > 0 && (
           <div className="reviewPoint">
             <Step p={points[at - 1]} side={side} tag="Last kept" />

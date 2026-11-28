@@ -9,16 +9,16 @@ import { getChapter } from '../../story/index.ts'
 import { campaignId, retiredChapter, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
 
-// The Runner bot's mulligan also advances the revision. Wait for it
-// before sending another Corp move, even one legal out of turn.
-async function afterMulligan(watch: () => Promise<Snapshot>) {
-  for (let i = 0; i < 80; i++) {
+// Bot moves advance the revision, including the opening mulligan.
+async function afterBot(watch: () => Promise<Snapshot>) {
+  for (let i = 0; i < 160; i++) {
     const state = await watch()
     assert.equal(state.botError, undefined)
-    if (state.view.decision === 'corp') return state
+    if (state.brief.winner || state.view.decision === state.brief.side) return state
+    assert.equal(state.instruction, undefined) // Never expose the bot's planned action.
     await new Promise((resolve) => setTimeout(resolve, 25))
   }
-  throw Error('Bot did not decide mulligan')
+  throw Error('Bot did not pass control to the player')
 }
 
 test('A waiting Standard table rechecks both decks without revealing private cards', async (t) => {
@@ -74,15 +74,10 @@ test(
     assert.equal(b.lobby().rooms.find((r: { id: string }) => r.id === room)?.match, match)
     await assert.rejects(stranger.send('inspect', { room }), /Table unavailable/)
     await assert.rejects(stranger.send('watch', { match }))
-    const watch = (p: typeof a): Promise<Snapshot> => p.send('watch', { match })
+    const { watch, stamp } = session(match)
     const first = (await watch(a)).view
     assert(first.runner.hand.every((f) => !f.id))
-    const body = (s: Snapshot, key: string) => ({
-      match,
-      key,
-      revision: s.brief.revision,
-      branch: s.brief.branch,
-    })
+    const body = (s: Snapshot, key: string) => ({ ...stamp(s), key })
     const move = async (p: typeof a, kind: string, server?: string) => {
       const s = await watch(p)
       const key = s.view.actions.find((t) => t.kind === kind && (!server || t.server === server))?.key || kind
@@ -133,12 +128,13 @@ test(
     assert.deepEqual(recorded.views[0], first)
     assert(!JSON.stringify(recorded).includes('deckOrder'))
     assert(recorded.views.every((v: any) => v.runner.hand.every((f: any) => !f.id)))
-    await a.send('share', { match })
+    await a.send('share', stamp(await watch(a)))
     await assert.rejects(replay(a, 'omni'))
-    await b.send('share', { match })
+    await b.send('share', stamp(await watch(b)))
     assert((await replay(a, 'omni')).views[0].runner.deckOrder.length)
+    await assert.rejects(a.send('rewind', { ...stamp(await watch(a)), to: 0 }), /shared/)
     await assert.rejects(replay(stranger, 'corp'))
-    for (const p of [a, b]) await p.send('rematch', { match })
+    for (const p of [a, b]) await p.send('rematch', stamp(await watch(p)))
     await ready()
     assert.notEqual((await b.send('inspect', { room })).match, match)
     assert.deepEqual(await replay(a, 'corp'), recorded)
@@ -232,7 +228,7 @@ test(
     assert.equal(saved.independent, true)
     assert.equal(saved.instruction, undefined)
     await move(a, 'keep')
-    await afterMulligan(() => watch(a))
+    await afterBot(() => watch(a))
     await move(a, 'concede')
     const tape = await a.send('replay', { match, perspective: 'corp' })
     assert.deepEqual(tape.views[0].mission, first.view.mission)
@@ -313,17 +309,7 @@ test(
     const setup = { side: 'runner', chapter: 1, level: 0 }
     const match = await a.send('solo', { ...setup, runId: 'lessons' })
     const { watch, stamp, move } = session(match)
-    async function runnerDecision(id: string) {
-      for (let i = 0; i < 160; i++) {
-        const snap = await session(id).watch(a)
-        assert.equal(snap.botError, undefined)
-        if (snap.view.decision === 'runner') return snap
-        // The other seat's planned action must never reach the player.
-        assert.equal(snap.instruction, undefined)
-        await new Promise((resolve) => setTimeout(resolve, 25))
-      }
-      assert.fail('Bot did not pass control to the Runner')
-    }
+    const runnerDecision = (id: string) => afterBot(() => session(id).watch(a))
     const follow = (snap: Snapshot) => {
       assert.ok(snap.instruction)
       return a.send('move', { ...stamp(snap), key: snap.instruction.key })
@@ -339,7 +325,10 @@ test(
     assert.equal(hq.instruction?.number, 3)
     assert.equal(hq.view.runner.credits, 9)
 
-    await a.send('rewind', { ...stamp(hq), to: gamble.brief.revision })
+    await move(a, 'concede')
+    const loss = await watch(a)
+    assert.equal(loss.brief.winner, 'corp')
+    await a.send('rewind', { ...stamp(loss), to: gamble.brief.revision })
     const back = await watch(a)
     assert.deepEqual(back.instruction, gamble.instruction)
     await assert.rejects(follow(gamble))
@@ -380,7 +369,7 @@ test('An existing guided campaign resumes its script, but a practice rematch get
   const match = await a.send('solo', { ...setup, chapter: 4 })
   const { watch, move } = session(match)
   await move(a, 'keep')
-  const ready = await afterMulligan(() => watch(a))
+  const ready = await afterBot(() => watch(a))
   assert.ok(ready.instruction)
 
   // Before the mode split, a story save could carry the same lesson and seed.
@@ -504,15 +493,44 @@ test(
     )
     await assert.rejects(a.send('rewind', { ...stamp(await watch(a)), to: discard.brief.revision }))
     await move(b, 'concede')
-    await assert.rejects(a.send('rewind', { ...stamp(await watch(a)), to: 0 }))
     await assert.rejects(a.send('chat', { match, text: 'too late' }))
     const replay = await b.send('replay', { match, perspective: 'runner' })
     assert.equal(replay.views.length, 3)
   },
 )
 
+test('a flatline victory can resume before the damage and play out again', { timeout: 15000 }, async t => {
+  const { peer } = await localServer(t)
+  const player = await peer('a')
+  const match = await player.send('solo', { side: 'corp', chapter: 7, runId: 'lessons', level: 0 })
+  const { watch, stamp, history } = session(match)
+  const next = () => afterBot(() => watch(player))
+  const follow = (state: Snapshot) => {
+    assert.ok(state.instruction)
+    return player.send('move', { ...stamp(state), key: state.instruction.key })
+  }
+  let state = await next(), before = state
+  while (!state.brief.winner) {
+    before = state
+    await follow(state)
+    state = await next()
+  }
+  assert.equal(state.brief.winner, 'corp')
+  assert.equal(state.brief.reason, 'Flatline')
+  const to = (await history(player)).at(-1)!.rev
+  assert.equal(to, before.brief.revision)
+  await player.send('rewind', { ...stamp(state), to })
+  const restored = await watch(player)
+  assert.equal(restored.brief.winner, undefined)
+  assert.equal(restored.brief.reason, undefined)
+  assert.deepEqual(restored.view, before.view)
+  assert.deepEqual(restored.instruction, before.instruction)
+  await follow(restored)
+  assert.deepEqual((await watch(player)).view, state.view)
+})
+
 test(
-  'solo rewind restores the bot observations and opening game without a proposal',
+  'solo rewind after defeat restores the bot observations and opening game without a proposal',
   { timeout: 10000 },
   async (t) => {
     const { peer, db } = await localServer(t)
@@ -529,14 +547,17 @@ test(
       JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [match])).rows[0].data).memory
     const deal = async () => {
       await move(a, 'keep')
-      return afterMulligan(() => watch(a))
+      return afterBot(() => watch(a))
     }
     const state = await deal(),
       before = await memory()
     assert.notDeepEqual(before, {})
     assert.equal((await history(a)).at(-1)!.label, 'Runner decision')
     await move(a, 'credit')
-    await a.send('rewind', { ...stamp(await watch(a)), to: state.brief.revision })
+    await move(a, 'concede')
+    const loss = await watch(a)
+    assert.equal(loss.brief.winner, 'runner')
+    await a.send('rewind', { ...stamp(loss), to: state.brief.revision })
     assert.deepEqual(await memory(), before)
     assert.deepEqual((await watch(a)).view, state.view)
     await a.send('rewind', { ...stamp(await watch(a)), to: 0 })

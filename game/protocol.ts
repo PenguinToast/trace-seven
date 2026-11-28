@@ -49,6 +49,14 @@ export type Brief = {
   shared: boolean
   share: boolean
   rematch: boolean
+  rematched?: boolean
+}
+// Solo players can inspect every perspective. At a human table the deal
+// closes permanently once both seats reveal their cards or leave for a rematch.
+export function rewindBlock(b: Brief) {
+  if (!b.winner || !b.room) return
+  if (b.rematched) return 'Rewind is closed because both players agreed to a rematch.'
+  if (b.shared) return 'Rewind is closed because both players shared the full replay.'
 }
 // Shared chapter numbers and mission setups can belong to different stories.
 // Older matches have no campaign field, including journal practice and lessons.

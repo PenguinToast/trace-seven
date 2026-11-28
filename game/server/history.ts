@@ -46,6 +46,7 @@ export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, d
     return `Install ${incoming} → ${site.label} · ${plan}`
   }
   if (a) return v.prompt ? v.prompt + ' · ' + a.label : a.label
+  if (key === 'concede') return 'Concede'
   if (key === 'windows') return 'Change priority stops'
   if (key === 'funding') return 'Change credit sources'
   if (key === 'hold') return 'Change next priority stop'
@@ -56,6 +57,7 @@ export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, d
 // its parent, never its own revision. Older saves have no decision index.
 export function historyPoint(d: Decision, before?: Frame): HistoryPoint {
   const { parent: rev, side, turn, phase, label } = d
+  if (label === 'Decision' && moveFrom(d.key).key === 'concede') return { rev, side, turn, phase, label: 'Concede' }
   if (label !== null) return { rev, side, turn, phase, label }
   const v = seatView(before!, side)
   return { rev, side, turn: v.turn, phase: v.phase, label: actionLabel(v, moveFrom(d.key).key) }
@@ -129,7 +131,6 @@ export function matchHistory(db: Client) {
   }
 
   async function history(m: Match, s: Side) {
-    check(!m.winner || m.puzzle, 'The match is over')
     const fullPath = await timeline(m)
     const { firstEvent } = await eventLog(m, s, m.head, fullPath)
     const path = fullPath.slice(1)

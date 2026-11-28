@@ -20,7 +20,7 @@ export type Room = {
   seats: Partial<Record<Side, Seat>>
   match?: string
 }
-export type Match = Omit<Brief, 'side' | 'rematch' | 'share' | 'shared'> & {
+export type Match = Omit<Brief, 'side' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
   seats: Record<Side, Seat>
   head: number
   lessonPos?: number
@@ -145,6 +145,7 @@ export function brief(m: Match, s: Side): Brief {
     shared: sharedReplay(m),
     share: m.shares.includes(s),
     rematch: m.votes.includes(s),
+    rematched: sides.every((s) => m.votes.includes(s)),
   }
 }
 export function roomInfo(r: Room, o: string, online: (owner: string) => boolean): RoomInfo {
