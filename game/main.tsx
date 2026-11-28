@@ -5,7 +5,7 @@ import { retiredChapter } from './protocol.ts'
 import { CardPreview } from './ui/cards/cardPreview.tsx'
 import { useConnection } from './ui/client.ts'
 import { stored } from './ui/storage.ts'
-import { useVoiceSettings } from './ui/audio.ts'
+import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
 import { Campaign } from './ui/campaign/campaign.tsx'
@@ -24,7 +24,9 @@ function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account.check)
   const profile = useProfile(account, conn)
   const nav = useNavigation(conn)
-  const audio = useVoiceSettings()
+  const { route, go, watch, open, solo, games } = nav
+  const snap = route.page === 'table' ? conn.snaps[route.match] : undefined
+  const audio = useAudioSettings(route.page, snap)
   const [expert, setExpert] = useState(false)
   const [deck, pick] = useState('')
   const [reviewed, markReviewed] = useState('')
@@ -32,10 +34,8 @@ function App({ account }: { account: SessionControl }) {
 
   // A match owns its review and table controls. Changing matches or leaving
   // the table drops any pending replay, selection and playback timer together.
-  const { route, go, watch, open, solo, games } = nav
   if (route.page === 'table') {
     const { match } = route
-    const snap = conn.snaps[match]
     if (!snap) return <Frame {...frame} title="Restoring table" />
     const result = match + ':' + snap.brief.branch
     return (

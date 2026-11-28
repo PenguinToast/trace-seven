@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { duckMusic } from '../audio.ts'
+import { duckForSpeech } from '../audio.ts'
 import { Icon } from '../icons.tsx'
 import type { Line } from '../../story/index.ts'
 import { voiceKey } from '../../story/voiceKey.ts'
@@ -114,7 +114,7 @@ export function Speech({
       setState('missing')
     }
     audio.onended = () => setState('ended')
-    audio.onplaying = () => duckMusic(true)
+    audio.onplaying = () => duckForSpeech(true)
     audio.onerror = failed
     audio.onpause = () => {
       if (audio.paused && !audio.ended && !audio.error && !obscured(audio)) setState('pause')
@@ -128,7 +128,7 @@ export function Speech({
       current = false
       audio.onended = audio.onplaying = audio.onerror = audio.onpause = null
       audio.pause()
-      duckMusic(false)
+      duckForSpeech(false)
     }
   }, [file, index, playing])
 
