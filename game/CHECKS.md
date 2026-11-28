@@ -1,5 +1,25 @@
 # Netrunner · Beta test results
 
+## Board responsiveness and self-play performance
+
+Compared with `52a2cba` on an Apple Silicon Mac. The engine builds one fresh list of active cards in trigger order. The AI builds its card index and estimates on demand within each decision. The engine can see changes between effects without invalidating a cache.
+
+| Local benchmark | Previous | Revised |
+| --- | ---: | ---: |
+| Master self-play, decisions per second | 12,596 | 16,731 |
+| Elapsed time for 288 games | 5.45 s | 4.10 s |
+| Card renders from 24 pointer crossings between servers | 456 | 0 |
+| Time for 256 keyboard focus changes between servers | 249 ms | 91 ms |
+| Lesson and printed card text update with a changing hand | 0.38 ms | 0.03 ms |
+
+Self-play medians use four fresh Bun 1.4.4 processes per build, in ABBAABBA order. Each process played all 12 sparring pairs and made 68,676 decisions. Run from this directory with `SPARRING=hard AI_STATS=json bun --no-env-file selfplay.ts 24 perf25`. Separate runs with `AI_DIGEST=1` matched every recorded input and final frame across the 288 Master games, 108 games covering all difficulty pairings and 168 Master games from the deck library. Some deals overlap. Across 2,532 fixed seat views, all 7,596 choices and memory updates at the three difficulty levels matched. All 2,532 hints matched as well.
+
+Chromium measurements used production React. The board had eight reachable servers and 19 cards. Focus timing includes a layout read after each move and uses the median of three runs. A separate 300-update fixture displayed one lesson paragraph and Conduit’s rules with a different six-card hand on each update. These measure work in the browser, excluding paint and animation duration. Highlighting a target now changes only its visual markers. Legal plays are grouped by card once per menu, and unchanged printed rules and keyword help can skip rendering.
+
+Verified dragging ice to a new remote, starting a run, highlighting the right copy of a breaker and clearing previews. Followed 120 steps across five lessons at 320 × 568 with emulated touch and 1440 × 1000 with a mouse. Checked 170 live references and keyboard dismissal. Compared title matching on all 620 printed faces. [Board tests](tests/ui/board.test.ts) check independent plays from HQ and Archives. [Reference tests](tests/ui/boardReferences.test.ts) check hidden cards, full names, apostrophes and server numbers.
+
+Resumed 12 synthetic matches from the previous rules fingerprint, checked all 912 historical frames and confirmed the same next input and board. The build, TypeScript, 462 voice checks, 1,072 application tests and 914 isolated Bun AI and rules tests passed. Rules fingerprint `2-9684444a0bd060b6`. No schema change.
+
 ## Keyword help and locating cards
 
 In temporary PostgreSQL games, followed five guided sequences at 320 × 568, 568 × 320 and 1440 × 1000 in Chromium. Checked 252 live references across 180 steps. Dismissing a highlight restored the previous view and left the pending action reachable. Also checked focus, Escape, repeated taps, a quick switch between Conduit and R&D and the different apostrophes in Tomorrow’s Headline on phone and tablet. On touchscreens with room above the lesson, a definition opens there to keep adjacent references tappable.

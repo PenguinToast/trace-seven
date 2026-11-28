@@ -38,8 +38,8 @@ export function DecisionPanel({ match, controls }: Props) {
   const { picks, showPicks } = controls.picker
   const { priority, phase, stage, focus, attention, choosingSite, pointer } = controls.decision
   const {
-    v, chosen, guide, taught, menu, target, control,
-    pressed, select, cancel, open, setTarget, setHighlight,
+    v, chosen, guide, taught, menu, preview, control,
+    pressed, select, cancel, open,
   } = controls.board
   const desk = useIceCascade(v, controls.board.timeline, !!review)
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card)
@@ -50,13 +50,9 @@ export function DecisionPanel({ match, controls }: Props) {
   const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && !b.room && snap.decklist
     ? Object.values(sparring).find(d => d.identity === our.identity.id && sameJson(d.cards, snap.decklist))
     : undefined
-  const link = (a: Action) =>
+  const targetSite = (a: Action) =>
     a.server ||
     (v.phase === 'choice' && a.kind === 'choice' ? v.servers.find((s) => s.label === a.label)?.id : undefined)
-  const pointTo = (a?: Action) => {
-    setTarget((a && link(a)) || '')
-    setHighlight(a?.card || '')
-  }
   const encountered =
     v.run?.ice && ['encounter-ice', 'approach-ice'].includes(v.run.phase)
       ? v.servers.flatMap((s) => s.ice).find((f) => f.uid === v.run?.ice)
@@ -135,16 +131,15 @@ export function DecisionPanel({ match, controls }: Props) {
     return (
       <button
         className={
-          (link(a) && link(a) === target ? 'aimed ' : '') +
-          (fires(a)
-            ? 'warn '
+          fires(a)
+            ? 'warn'
             : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
               (!pointer && !choosingSite && list.length === 1) ||
               (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
-            ? 'primary '
-            : '')
+            ? 'primary'
+            : ''
         }
         key={a.key}
         {...control(a)}
@@ -154,10 +149,7 @@ export function DecisionPanel({ match, controls }: Props) {
         aria-label={text(spoken)}
         {...here(guide?.action === a.key)}
         disabled={!!guide && a !== taught}
-        onFocus={() => pointTo(a)}
-        onBlur={() => pointTo()}
-        onPointerEnter={() => pointTo(a)}
-        onPointerLeave={() => pointTo()}
+        {...preview.link(targetSite(a), a.card)}
         onClick={(e) => { if (e.detail < 2 || !fires(a)) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}

@@ -18,7 +18,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   if (!v.run) return skip
   if (hard && a.kind === 'jack-out' && hand < ambushBuffer(x, x.server(v.run.server)))
     return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush.')
-  const blocker = x.faces.get(v.run.ice ?? '')
+  const blocker = x.face(v.run.ice)
   if (!blocker || !f) return skip
   if (hard && blocker.id === 'envelopment' && supports(id, blocker) && classes[id]) {
     // Leave the final self-trash subroutine intact.
@@ -88,7 +88,7 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
           v.rig.find((t) => t.id === 'leech'),
           'virus',
         ) ||
-      x.style.tags)
+      x.runnerStyle().tags)
   )
     return plan(19, lower)
   if (id === 'leech' && has(v.rig, 'arruaceiras_crew') && strength(ice) > 0) return plan(20, lower)

@@ -12,7 +12,7 @@ type ScorePlay = (a: Action, f?: Face) => Plan
 
 function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   const { v } = x
-  const f = x.faces.get(a.card ?? '') ?? (a.id ? { uid: '', id: a.id } : undefined)
+  const f = x.face(a.card) ?? (a.id ? { uid: '', id: a.id } : undefined)
   switch (a.kind) {
     case 'end-turn':
       if (

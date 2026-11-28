@@ -30,7 +30,7 @@ type Props = {
 // The section handles primary clicks and drops. Its name button provides
 // the same action to keyboard users. Only optional trash is a second target.
 export function ServerTabs({ controls, name, dest, install, pile, running }: Props) {
-  const { drag, setDrag, setTarget, chooseInstall, zone, v } = controls
+  const { drag, setDrag, chooseInstall, zone, v } = controls
   if (dest && install) {
     return <div className="siteEdge installActions" title={install.hint}>
       <span className="siteVerb" aria-hidden="true">{install.label}</span>
@@ -55,7 +55,6 @@ export function ServerTabs({ controls, name, dest, install, pile, running }: Pro
             e.stopPropagation()
             e.currentTarget.classList.remove('dragOver')
             setDrag('')
-            setTarget('')
             chooseInstall(dest)
           }}
         >{install.secondary}</button>

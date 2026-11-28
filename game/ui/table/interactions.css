@@ -76,7 +76,7 @@ label.timingOption:has(select) {
   line-height: 1;
   translate: 0 -50%;
 }
-.face.aimedCard {
+.face[data-aimed-card] {
   box-shadow:
     0 0 0 3px white,
     0 0 26px var(--c);
@@ -181,10 +181,10 @@ label.timingOption:has(select) {
 .site.reachable small {
   cursor: pointer;
 }
-.site.aimed .siteFrame,
+.site:is(.aimed, [data-aimed]) .siteFrame,
 .site.reachable:focus-within .siteFrame,
-.addSite.aimed,
-.commands button.aimed {
+.addSite[data-aimed],
+.commands button[data-aimed] {
   box-shadow:
     0 0 0 2px var(--c),
     inset 0 0 20px color-mix(in srgb, var(--c) 28%, transparent);

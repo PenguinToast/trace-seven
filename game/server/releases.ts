@@ -8,6 +8,7 @@ import { releaseNumber } from '../version.ts'
 const notes: ReleaseNotes = {
   title: 'Find cards and learn the rules during play',
   changes: [
+    'Server and icebreaker highlights respond faster on crowded boards. Your chosen animation speed stays the same.',
     'Hover, focus or tap a solid-underlined card name in a lesson to highlight it on the board. Server names also point to the server.',
     'Dotted underlines explain terms in card text, ice encounters and guides. When choosing which subroutines to break, use the info button beside a line to read it without selecting it.',
     'Your memory tracker uses the chip printed on programs and consoles. Hover or tap it to see how many units you’ve used. Prices and scores also use the symbols on the cards.',

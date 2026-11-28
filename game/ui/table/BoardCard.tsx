@@ -22,16 +22,18 @@ type Props = {
   scoreRow?: boolean
 }
 
+const noPlays: readonly Action[] = []
+
 export function BoardCard({ controls, face: f, handIndex: i, destination: dest, destinationHint, scoreRow }: Props) {
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
-    v, actions, menu, chosen, zone, quick, highlight, guide, taught, control,
-    pressed, select, cancel, inspect, open, setTarget, setDrag,
+    v, menu, chosen, zone, quick, guide, taught, control,
+    pressed, select, cancel, inspect, open, setDrag,
   } = controls
   const our = v[v.side]
   const art = faceArt(f)
   const fromPile = zone?.discard && menu.piles[zone.discard].has(f)
-  const plays = zone?.discard && !fromPile ? [] : actions.filter((a) => a.card === f.uid && !a.secondary)
+  const plays = zone?.discard && !fromPile ? noPlays : menu.plays.get(f.uid) ?? noPlays
   // Lesson filtering mustn't turn a normal two-step choice into an instant play.
   const only =
     plays.length === 1 &&
@@ -142,14 +144,10 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
           setDrag(f.uid)
           select(f)
         }}
-        onDragEnd={() => {
-          setDrag('')
-          setTarget('')
-        }}
+        onDragEnd={() => setDrag('')}
         className={
           'face ' +
           (plays.length && !destinationHint ? 'available ' : '') +
-          (highlight === f.uid ? 'aimedCard ' : '') +
           (f.uid === v.run?.ice && (v.run.phase === 'approach-ice' || v.run.phase === 'encounter-ice') ? 'encounter ' : '') +
           (f.uid === chosen?.uid ? 'lit' : '')
         }

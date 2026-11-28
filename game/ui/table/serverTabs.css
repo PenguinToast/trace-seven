@@ -41,7 +41,7 @@
   transition: background-color .14s, color .14s;
 }
 .siteEdge .runningTab { color: var(--mint); border-color: var(--mint); pointer-events: none; }
-.site:is(.aimed, .target, .pileReady) .siteVerb,
+.site:is(.aimed, [data-aimed], .target, .pileReady) .siteVerb,
 .site.reachable:focus-within .siteVerb {
   color: #051723;
   background: var(--c);

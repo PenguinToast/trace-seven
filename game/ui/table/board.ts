@@ -43,13 +43,10 @@ const cardMoves = new Set([
   'trash-resource',
 ])
 
-export function board(v: View, actions: Action[], chosen?: Face) {
-  const faces = new Map(
-    [...v[v.side].hand, ...v.rig, ...v.servers.flatMap((s) => [...s.root, ...s.ice])].map((f) => [f.uid, f]),
-  )
+function serverTargets(v: View, actions: Action[], chosen?: Face) {
   // Check the *whole* legal menu for ambiguity, even during a guided match.
   const targets = new Map<string, Action>()
-  const routed = new Set<Action>()
+  if (!actions.length) return targets
   for (const s of [...v.servers, { id: 'new', label: 'New remote' }]) {
     const matches = v.actions.filter((a) =>
       chosen
@@ -59,16 +56,27 @@ export function board(v: View, actions: Action[], chosen?: Face) {
     )
     if (matches.length !== 1 || !actions.includes(matches[0])) continue
     targets.set(s.id, matches[0])
-    routed.add(matches[0])
   }
+  return targets
+}
 
+function cardTargets(v: View, targets: Map<string, Action>) {
+  const faces = new Map<string, Face>()
+  const add = (zone: Face[]) => {
+    for (const f of zone) faces.set(f.uid, f)
+  }
+  add(v[v.side].hand)
+  add(v.rig)
   // On a highlighted server the cards themselves are buttons for the
   // destination. Keep any *other* decisions about those cards in the panel.
-  for (const s of v.servers) if (targets.has(s.id)) for (const f of [...s.root, ...s.ice]) faces.delete(f.uid)
+  for (const s of v.servers) {
+    if (targets.has(s.id)) continue
+    add(s.root)
+    add(s.ice)
+  }
   // Discard cards have their own controls even if Archives is a run target.
   // Never mark a concealed or unknown copy based on a title or list position.
   const discards = new Map<string, Side>()
-  const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
   for (const side of ['corp', 'runner'] as const) {
     for (const f of v[side].discard) {
       if (!f.id) continue
@@ -76,17 +84,33 @@ export function board(v: View, actions: Action[], chosen?: Face) {
       discards.set(f.uid, side)
     }
   }
+  return { faces, discards }
+}
+
+export function board(v: View, actions: Action[], chosen?: Face) {
+  const targets = serverTargets(v, actions, chosen)
+  const routed = new Set(targets.values())
+  const direct = !chosen && v.phase !== 'access' && actions.length ? cardTargets(v, targets) : undefined
+  const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
   const cards = new Map<Action, Face>()
+  const plays = new Map<string, Action[]>()
   const primary: Action[] = [],
     extra: Action[] = []
   for (const a of actions) {
+    // Card affordances need all visible actions on this copy, including
+    // installs routed to a server and actions shown in the panel.
+    if (a.card && !a.secondary) {
+      const options = plays.get(a.card)
+      if (options) options.push(a)
+      else plays.set(a.card, [a])
+    }
     if (routed.has(a)) continue
-    const face = a.card && faces.get(a.card)
+    const face = a.card && direct?.faces.get(a.card)
     if (chosen) {
       if (a.card === chosen.uid) primary.push(a)
-    } else if (face && v.phase !== 'access' && (cardMoves.has(a.kind) || a.cardPick)) {
+    } else if (face && (cardMoves.has(a.kind) || a.cardPick)) {
       cards.set(a, face)
-      const discard = discards.get(face.uid)
+      const discard = direct?.discards.get(face.uid)
       if (discard) piles[discard].add(face)
     } else if (a.secondary) {
       extra.push(a)
@@ -95,7 +119,7 @@ export function board(v: View, actions: Action[], chosen?: Face) {
       primary.push(a)
     }
   }
-  return { targets, cards, piles, primary, extra }
+  return { targets, cards, plays, piles, primary, extra }
 }
 
 export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick

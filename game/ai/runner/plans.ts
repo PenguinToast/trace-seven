@@ -50,7 +50,7 @@ function preparationSteps(x: Context) {
   type Step = { a: Action; income: number; draw?: boolean; use?: Face; install?: Face }
   const steps: Step[] = []
   for (const a of v.actions) {
-    const f = x.faces.get(a.card ?? '')
+    const f = x.face(a.card)
     if (a.kind === 'credit') steps.push({ a, income: 1 })
     if (a.kind === 'draw') steps.push({ a, income: 0, draw: true })
     if (!f?.id) continue

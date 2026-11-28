@@ -1,5 +1,5 @@
 import type { Face, Side, View } from '../../types.ts'
-import { identityName, nameKey, namePattern, title } from '../cards/names.ts'
+import { identityName, nameKey, nameMatcher, title } from '../cards/names.ts'
 
 type Copy = { uid: string; location: string; score?: Side }
 type Reference = { copies: Copy[]; server?: string }
@@ -42,6 +42,6 @@ export function boardReferences(view: View, selected?: string) {
     const uid = priority.find(id => ref.copies.some(c => c.uid === id))
     if (uid) ref.copies = ref.copies.filter(c => c.uid === uid)
   }
-  return { find: (name: string) => names.get(nameKey(name)), pattern: namePattern(names.keys()) }
+  return { find: (name: string) => names.get(nameKey(name)), split: nameMatcher(names) }
 }
 export type References = ReturnType<typeof boardReferences>

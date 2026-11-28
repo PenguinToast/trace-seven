@@ -365,8 +365,8 @@
 .site.target .siteFrame {
   border-color: var(--c);
 }
-.site:is(.invasion, .aimed) .siteFrame,
-button.aimed {
+.site:is(.invasion, .aimed, [data-aimed]) .siteFrame,
+button[data-aimed] {
   border-color: var(--mint);
   box-shadow: inset 0 0 22px #00ffdf48;
 }

@@ -28,3 +28,20 @@ test('a reference distinguishes the encountered and selected copies from other v
   assert.deepEqual(copies(), [a.uid])
   assert.deepEqual(copies(b.uid), [b.uid])
 })
+
+test('a lesson links full names and server numbers only where the seat can see them', () => {
+  const g = fixture()
+  const agenda = install(g, 'tomorrows_headline', 'new')
+  const prose = 'The Catalyst: Convention Breaker runs Server 1, not Server 10. Access Tomorrow’s Headline.'
+  const mentions = (side: 'corp' | 'runner') => {
+    const parts = boardReferences(g.project(side)).split(prose)
+    assert.equal(parts.map(p => p.text).join(''), prose)
+    return parts.flatMap(({ text, ref }) => ref ? [[text, ref.server ?? ref.copies[0].uid]] : [])
+  }
+  const publicNames = [
+    ['The Catalyst: Convention Breaker', g.runner.identity.uid],
+    ['Server 1', g.servers.at(-1)!.id],
+  ]
+  assert.deepEqual(mentions('runner'), publicNames)
+  assert.deepEqual(mentions('corp'), [...publicNames, ['Tomorrow’s Headline', agenda.uid]])
+})

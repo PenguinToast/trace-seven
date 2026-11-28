@@ -17,8 +17,8 @@ import './rootStack.css'
 function Servers({ controls }: Pick<Props, 'controls'>) {
   useServerMotion(controls)
   const {
-    v, menu, siteRow, target, drag, guide, guidedPile, zone,
-    control, pressed, inspect, setTarget, setDrag,
+    v, menu, siteRow, preview, drag, guide, guidedPile, zone,
+    control, pressed, inspect, setDrag,
   } = controls
   const side = v.side
   const sites = useMemo(() => serverOrder(v.servers, side), [v.servers, side])
@@ -86,20 +86,13 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                 (dest ? 'reachable ' : '') +
                 (available ? 'pileReady ' : '') +
                 (armed ? 'target ' : '') +
-                (target === s.id || guide?.server === s.id ? 'aimed' : '')
+                (guide?.server === s.id ? 'aimed' : '')
               }
-              onPointerEnter={() => {
-                if (dest) setTarget(s.id)
-              }}
-              onPointerLeave={() => setTarget('')}
-              onFocus={() => {
-                if (dest) setTarget(s.id)
-              }}
-              onBlur={() => setTarget('')}
+              {...preview.link(dest && s.id)}
               onDragOver={(e) => {
                 if (drag && drag === dest?.card) {
                   e.preventDefault()
-                  setTarget(s.id)
+                  preview.show(e)
                 }
               }}
               onDrop={(e) => {
@@ -169,18 +162,17 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
         })}
         {newRemote && (
           <button
-            className={'site target addSite ' + (target === 'new' ? 'aimed' : '')}
+            className="site target addSite"
             data-site="new"
             {...control(newRemote)}
             aria-label={text(newRemote.label)}
             {...here(guide?.server === 'new')}
-            onPointerEnter={() => setTarget('new')}
-            onPointerLeave={() => setTarget('')}
+            {...preview.link('new')}
             onClick={() => pressed(newRemote.key)}
             onDragOver={(e) => {
               if (drag && drag === newRemote.card) {
                 e.preventDefault()
-                setTarget('new')
+                preview.show(e)
               }
             }}
             onDrop={(e) => {

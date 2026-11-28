@@ -246,7 +246,7 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   return {
     cost: 0,
     clicks: 0,
-    risk: 0.5 * effects.length + 1.1 * damage + (tag && !x.style.tags ? 1.8 : 0),
+    risk: 0.5 * effects.length + 1.1 * damage + (tag && !x.runnerStyle().tags ? 1.8 : 0),
     damage,
   }
 }

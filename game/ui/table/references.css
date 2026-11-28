@@ -20,7 +20,7 @@
   color: #cfecff;
   background-color: #83cbff28;
 }
-.table .arena .cardWrap:has(> [data-located], > .aimedCard) {
+.table .arena .cardWrap:has(> [data-located], > [data-aimed-card]) {
   z-index: 11;
   --ring-width: var(--card-width);
 }

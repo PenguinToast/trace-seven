@@ -67,7 +67,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
   manual: Action[]
   disabled: boolean
 }) {
-  const { breaks, pressed, control, setHighlight } = controls
+  const { breaks, pressed, control, preview } = controls
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
   const multi = sources.length > 1
@@ -144,10 +144,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
                 aria-label={'Break ' + n + ' with ' + name + ' · ' + text(price)}
                 title={math && text(math)}
                 aria-description={math && text(math)}
-                onPointerEnter={() => setHighlight(a.card!)}
-                onFocus={() => setHighlight(a.card!)}
-                onPointerLeave={() => setHighlight('')}
-                onBlur={() => setHighlight('')}
+                {...preview.link(undefined, a.card)}
                 onClick={e => { if (e.detail < 2) controls.breakSelected(a) }}
               >
                 <span>{!multi && 'Break ' + n + ' · '}{name}</span><strong>{price}</strong>
