@@ -108,7 +108,7 @@
     }
     .tablePage .table .players { max-height: calc(var(--mat-height) * .48); }
     .tablePage .table .desk,
-    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.accessFace,.lessonText,.finished)),
+    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.accessFace,.lessonText,.cue,.finished)),
     .tablePage .table.replay .desk { max-height: 100%; }
     .tablePage .desk .task,
     .tablePage .desk .task:has(.lessonText) { max-height: none; }

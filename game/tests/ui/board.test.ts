@@ -1,7 +1,38 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { board, cardChoices, clickAbility } from '../../ui/table/board.ts'
+import { board, cardChoices, clickAbility, corpShortcut } from '../../ui/table/board.ts'
 import { fixture, add, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
+
+test('Repeated clicks advance Urtica facedown, and a final tap cannot reveal it', () => {
+  const g = fixture()
+  const trap = install(g, 'urtica_cipher', 'new')
+  const asset = install(g, 'spin_doctor', 'new')
+  start(g)
+  const credits = g.corp.credits
+  for (let n = 1; n <= 3; n++) {
+    const v = g.project('corp')
+    const menu = board(v, v.actions)
+    const plays = menu.plays.get(trap.uid)!
+    const advance = corpShortcut(plays)!
+    assert.equal(advance.kind, 'advance')
+    const face = menu.cards.get(advance)!
+    assert.deepEqual(board(v, v.actions, face).primary.map(a => a.kind).sort(), ['advance', 'rez'])
+    g.apply('corp', advance.key)
+    assert.equal(g.corp.credits, credits - n)
+    assert.equal(g.corp.clicks, 3 - n)
+    const hidden = g.project('runner').servers.flatMap(s => s.root).find(f => f.counters?.advancement === n)
+    assert.ok(hidden)
+    assert.equal(hidden.id, undefined)
+  }
+  const v = g.project('corp')
+  const menu = board(v, v.actions)
+  const remaining = menu.plays.get(trap.uid)!
+  assert.deepEqual(remaining.map(a => a.kind), ['rez'])
+  assert.equal(corpShortcut(remaining), undefined)
+  assert.equal(corpShortcut(menu.plays.get(asset.uid)!)?.kind, 'rez')
+  g.apply('corp', remaining[0].key)
+  assert.equal(trap.rezzed, true)
+})
 
 test('Conduit uses its own run, while trash costs and competing abilities stay explicit', () => {
   const g = fixture()

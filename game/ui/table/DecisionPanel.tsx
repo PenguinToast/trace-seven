@@ -1,7 +1,7 @@
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { AccessCard, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
-import { board, isCardPick } from './board.ts'
+import { ambushAsset, board, isCardPick } from './board.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
@@ -351,6 +351,9 @@ export function DecisionPanel({ match, controls }: Props) {
             </button>
           )}
         </fieldset>
+        {chosen && ambushAsset(chosen.id) && list.some(a => a.kind === 'rez') && (
+          <p className="cue">{prose('This ambush works while facedown. Rezzing reveals it to the Runner.')}</p>
+        )}
         {!basicTurn && resolution}
         {(picker || access) && coach}
         {chosen && !advice && (!guide || guide.back) && (!chosen.id || spec(chosen)?.text) && (
