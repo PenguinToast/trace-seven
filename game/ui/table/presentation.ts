@@ -10,6 +10,10 @@ import { discardName } from './piles.ts'
 
 type Menu = ReturnType<typeof board>
 
+export function drawOrder(name: string, ids: string[]) {
+  return { title: name + ' · draw order', faces: ids.map((id, i) => ({ id, uid: 'draw-' + i })) }
+}
+
 export const spec = (p: Face) => {
   const c = cards[p.id || '']
   return p.face ? c?.faces[p.face - 1] : c

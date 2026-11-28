@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { retiredChapter, type Brief } from '../protocol.ts'
+import { retiredChapter, type Brief, type Perspective } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { exercise, pendingLesson, type Exercise } from '../story/course.ts'
 import { rpc, type Connection } from './client.ts'
-import { invitedRoom, validRoom } from './lobby/invite.ts'
+import { invitedRoom, validRoom, watchLink, watchPath } from './lobby/invite.ts'
 import { tab } from './storage.ts'
 
 export const destinations = {
@@ -16,7 +16,10 @@ export const destinations = {
   archive: 'Match history',
 }
 type Menu = keyof typeof destinations | 'home' | 'camp'
-type Route = { page: Menu; room?: string } | { page: 'table'; match: string; fromBriefing: boolean }
+type Route = { page: Menu; room?: string } | {
+  page: 'table'; match: string; fromBriefing: boolean
+  viewing?: { fullKey?: string; perspective: Perspective }
+}
 type Popup = 'learn' | 'help' | 'settings'
 type Solo =
   | { puzzle: string }
@@ -26,6 +29,8 @@ type Solo =
 export type StartSolo = (setup: Solo) => void
 
 function initialRoute(): Route {
+  const watch = watchLink(new URL(location.href))
+  if (watch) return spectatorRoute(watch.match, watch.fullKey, watch.perspective)
   const invite = invitedRoom(new URL(location.href))
   if (invite !== null) return { page: 'lobby', room: invite }
   const page = tab.get('page')
@@ -34,6 +39,10 @@ function initialRoute(): Route {
   if (page === 'table' && match) return { page, match, fromBriefing: tab.get('lessonFromBriefing') === match }
   if (page === 'camp' || (page && Object.hasOwn(destinations, page))) return { page: page as Menu }
   return { page: 'home' }
+}
+
+function spectatorRoute(match: string, fullKey?: string, perspective: Perspective = fullKey ? 'omni' : 'public'): Route {
+  return { page: 'table', match, fromBriefing: false, viewing: { fullKey, perspective } }
 }
 
 export function matchTitle(b: Brief) {
@@ -57,6 +66,8 @@ export function useNavigation(conn: Connection) {
   }
   useEffect(() => {
     function invite() {
+      const link = watchLink(new URL(location.href))
+      if (link) return spectate(link.match, link.fullKey, link.perspective)
       const id = invitedRoom(new URL(location.href))
       if (id !== null) room(id)
     }
@@ -67,6 +78,10 @@ export function useNavigation(conn: Connection) {
     open(undefined)
     window.scrollTo(0, 0)
     navigate({ page: 'table', match, fromBriefing })
+  }
+  function spectate(match: string, fullKey?: string, perspective?: Perspective) {
+    open(undefined)
+    navigate(spectatorRoute(match, fullKey, perspective))
   }
   async function solo(setup: Solo, fromBriefing = false) {
     if (starting.current) return
@@ -85,9 +100,16 @@ export function useNavigation(conn: Connection) {
   }
 
   useEffect(() => {
-    tab.set('page', route.page)
+    const viewing = route.page === 'table' && route.viewing
+    tab.set('page', viewing ? 'lobby' : route.page)
     const id = route.page !== 'table' && route.room
     tab.set('room', id && validRoom(id) ? id : null)
+    if (viewing && route.page === 'table') {
+      const path = watchPath(route.match, viewing.fullKey, viewing.perspective)
+      if (location.pathname + location.hash !== path) history.replaceState(null, '', path)
+      return
+    }
+    if (watchLink(new URL(location.href))) history.replaceState(null, '', '/')
     const invite = invitedRoom(new URL(location.href))
     // Signing in clears this tab's previous seat. Keep the invite in
     // the fragment until the visitor joins or navigates elsewhere.
@@ -99,6 +121,16 @@ export function useNavigation(conn: Connection) {
   }, [route, conn.lobby.rooms])
   useEffect(() => {
     if (route.page !== 'table') return
+    if (route.viewing) {
+      if (!conn.online) return
+      let active = true
+      conn.spectate(route.match, route.viewing.perspective, route.viewing.fullKey).catch(e => {
+        if (!active) return
+        conn.report(e.message)
+        go('lobby')
+      })
+      return () => { active = false }
+    }
     tab.set('match', route.match)
     tab.set('lessonFromBriefing', route.fromBriefing ? route.match : null)
     if (!conn.online) return
@@ -111,7 +143,18 @@ export function useNavigation(conn: Connection) {
     return () => { current = false }
   }, [route, conn.online])
 
-  return { route, popup, open, games, go, room, watch, solo, startLesson }
+  const following = route.page === 'table' && route.viewing ? route.match : undefined
+  useEffect(() => {
+    if (following) return () => conn.unfollow(following)
+  }, [following])
+  useEffect(() => {
+    if (following && following === conn.closed) {
+      conn.report('Viewing has closed for this watch link.')
+      go('lobby')
+    }
+  }, [following, conn.closed])
+
+  return { route, popup, open, games, go, room, watch, spectate, solo, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

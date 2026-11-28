@@ -5,6 +5,7 @@ import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { brief, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, voteRematch } from './rooms.ts'
+import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { check, identifier, isRecord, plain, type Fields } from './validation.ts'
 
@@ -18,6 +19,7 @@ const operations = {
   solo: { ...write, cost: 20 },
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
+  spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: { ...read, cost: 20 }, closeViewing: write,
   chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
   rematch: { ...lobby, cost: 20 }, swapRematch: { ...lobby, cost: 20 }, dismissOffer: write,
 }
@@ -128,11 +130,15 @@ async function decide(
       check(typeof p.agree === 'boolean')
       await store.answerRewind(m, side, p.proposal, p.agree)
   }
-  return { match: m, value: m.revision, rooms: !!m.room && finished && !m.winner }
+  const listingChanged = !!m.room && (finished ? !m.winner : !!m.winner && !!m.spectators)
+  return { match: m, value: m.revision, rooms: listingChanged }
 }
 
 type Reply = { value?: unknown; rooms?: boolean; match?: Match }
-export type PlayerConnection = { owner: string; speed: PlaySpeed; speedSetAt: number }
+export type PlayerConnection = {
+  owner: string; speed: PlaySpeed; speedSetAt: number
+  following?: Subscription
+}
 type CommandContext = {
   store: MatchStore
   quota: Limits
@@ -140,8 +146,14 @@ type CommandContext = {
   present: (owners: string[]) => Promise<Set<string>>
 }
 
-// Called inside the authorized socket's transaction. Only a seated player
-// may see a started room or issue a command against a match.
+function logRevision(m: Match, p: Fields) {
+  check(p.branch === m.branch, 'The match was rewound. Reopen the log.')
+  const { revision } = p
+  check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 && revision <= m.revision)
+  return revision
+}
+
+// A subscription belongs to one socket. It never grants seat permissions.
 export async function handleCommand(
   context: CommandContext, op: Operation, p: Fields, connection: PlayerConnection, user?: string | null,
 ): Promise<Reply> {
@@ -158,6 +170,9 @@ export async function handleCommand(
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
 
   switch (op) {
+    case 'unfollow':
+      if (connection.following?.match === p.match) delete connection.following
+      return {}
     case 'solo':
       return startSolo(store, quota, player, p)
     case 'room':
@@ -170,7 +185,7 @@ export async function handleCommand(
     case 'switch': {
       check(identifier(p.room))
       const room = await store.get('rooms', p.room)
-      check(!room.match || seat(room, owner), 'Table unavailable')
+      check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), 'Table unavailable')
       if (op === 'inspect') {
         const online = await context.present(seatOwners([room]))
         return { value: roomInfo(room, owner, who => online.has(who)) }
@@ -182,20 +197,41 @@ export async function handleCommand(
   check(identifier(p.match))
   const m = await store.get('matches', p.match)
   const side = seat(m, owner)
+  if (op === 'spectate' || op === 'spectatorLog') {
+    check(m.room && m.spectators === true, 'Table unavailable')
+    check(!side, 'You have a seat at this table. Select Resume to play.')
+    if (op === 'spectatorLog') {
+      const s = connection.following
+      check(s && permitsViewing(m, s) && s.perspective === p.perspective, 'Open the live board first')
+      return { value: await store.matchLog(m, s.perspective === 'public' ? 'spectator' : s.perspective, logRevision(m, p)) }
+    }
+    const sub = subscribe(m, p)
+    const value = viewingSnapshot(m, await store.head(m), sub)
+    connection.following = sub
+    return { value }
+  }
   check(side, 'Table unavailable')
   switch (op) {
+    case 'closeViewing': {
+      check(m.room && m.spectators, 'Spectating is already closed')
+      const room = await store.get('rooms', m.room)
+      check(room.match === m.id, 'This room has moved on')
+      check(p.scope === 'all' || (p.scope === 'full' && m.fullKey))
+      if (p.scope === 'all') room.spectators = m.spectators = false
+      room.fullInfo = false
+      delete m.fullKey
+      await store.saveRoom(room)
+      await store.save(m)
+      return { match: m, rooms: true }
+    }
     case 'watch': {
       store.botErrors.delete(m.id)
       const head = await store.displayHead(m)
       context.schedule(m, head)
       return { value: snapshot(m, side, head, store.botErrors.get(m.id)) }
     }
-    case 'log': {
-      const { revision } = p
-      check(p.branch === m.branch, 'The match was rewound. Reopen the log.')
-      check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 && revision <= m.revision)
-      return { value: await store.matchLog(m, side, revision) }
-    }
+    case 'log':
+      return { value: await store.matchLog(m, side, logRevision(m, p)) }
     case 'history':
       return { value: await store.history(m, side) }
     case 'chat': {

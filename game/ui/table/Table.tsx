@@ -34,6 +34,7 @@ export function Table(match: TableProps) {
       data-lesson={controls.lesson.scripted && !review && !v.winner ? b.lesson : undefined}
       data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}
       data-revision={b.revision}
+      data-viewing={match.snap.perspective}
       data-phase={v.phase}
       data-damage={impact?.hits.at(-1)?.type}
       onPointerDownCapture={() => {

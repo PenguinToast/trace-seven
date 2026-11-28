@@ -13,7 +13,7 @@ export type Step = { rev: number; parent: number; side: Side; key: string; frame
 export type Move = { key: string; input: ReplayInput }
 type Recording = { frame: Frame; menu?: string[] }
 
-// Keep engine metadata outside the three seat views. The small move, stored
+// Keep engine metadata outside the views. The small move, stored
 // in steps.key, lets a restart under the same rules skip inflating older frames.
 export function encode(frame: Frame, menu: string[]) {
   return deflateSync(JSON.stringify({ frame, menu }), { level: 1 })
@@ -33,7 +33,7 @@ export function moveFrom(key: string): { key: string; input?: ReplayInput } {
 export function deal(m: Match) {
   const puzzle = m.puzzle ? findPuzzle(m.puzzle) : undefined
   check(!m.puzzle || puzzle, 'This puzzle is no longer available.')
-  return new Game(m.seed, m.seats.corp.deck!, m.seats.runner.deck!, scenarioFor(m), puzzle)
+  return new Game(m.seed, m.seats.corp.deck!, m.seats.runner.deck!, scenarioFor(m), puzzle, !!m.room && m.spectators)
 }
 
 // Keep the hidden hands, deck order, run position, card state, mission,
@@ -105,6 +105,9 @@ export async function restoreGame(
       check(step, failure)
       const recorded = decode(step)
       const actual = game.frame()
+      // Either seat can revoke spectating. Earlier recordings can still
+      // contain public views, but all seat and omniscient checks remain.
+      if (!m.spectators) delete recorded.frame.spectator
       const positional = last ? !recorded.menu : !moves[pos].input
       if (positional) {
         check(positionalFrame(actual) === positionalFrame(recorded.frame), failure)

@@ -4,8 +4,8 @@
 
 Learn to play is one eight-lesson course. Gold shows what to select on the table. Blue marks information to watch. Follow the course through both seats, or choose any exercise directly. **Free play** lets you take over early.
 
-1. **Your first run** · Runner. Earn credits, steal Offworld Office from HQ, then break through ice to reach Archives.
-2. **Protect an agenda** · Corp. Keep Offworld Office out of reach, rez ice and score the agenda.
+1. **Your first run** · Runner. Find two agendas in the Corp’s hand. Steal Offworld Office from HQ. Earn credits, install Cleaver and break Palisade to steal the discarded Superconducting Hub from Archives.
+2. **Protect an agenda** · Corp. See why Cleaver can’t help the Runner while it’s still in hand. Turn on your ice to protect Offworld Office. Advance the agenda and score it.
 3. **Build your toolkit** · Runner. Install Unity and Conduit. Breach R&D with a basic run, take a virus counter, then start a run from Conduit. Finish that run and plan the third independently.
 4. **Match breakers to ice** · Runner. Choose two discards. Keep a decoder for code gates and a killer for sentries. Breach HQ, then switch from Carmen to Cleaver to get past Tithe and Palisade at Archives.
 5. **Catch a tagged Runner** · Corp. Rez Ping on the Runner’s last click. Practice trashing a resource, then deal 4 damage to a Runner with 3 cards. With 4 cards, they would survive.
@@ -13,7 +13,9 @@ Learn to play is one eight-lesson course. Gold shows what to select on the table
 7. **First Corp game** · Guard a server, score and decide where to invest next.
 8. **First Runner game** · Weigh the risk of a trap and hunt for agendas.
 
-Win the short exercises. Finish both 6-point starter games, win or lose. Concessions don’t count. Progress comes from lesson match history. Existing saves keep their seat, deal and place in the script. The next lesson skips completed exercises and returns to gaps in the course.
+You can inspect the opponent’s hand during the first two guided lessons. On a large screen it appears under the opponent’s panel. On a phone, use **Corp hand** or **Runner hand** above the instruction. Only the learner gets to peek. HQ access is still random, and deck order, facedown defenses and facedown discards stay secret. Choosing **Free play** closes the hand. From lesson 3 onward, both hands are private.
+
+Win the short exercises. Finish both 6-point starter games, win or lose. Concessions don’t count. Progress comes from lesson match history. The next lesson skips completed exercises and returns to gaps in the course. If the opening deal of an unfinished lesson has changed, the original save remains playable without the script. Select the lesson in the course to start with the new cards.
 
 The first four lessons teach card reading through play. Optional [card explanations](cardReadings.ts) identify a printed region for each concept. Each instruction can name a starting region with `read` from [lessonSteps.ts](lessonSteps.ts). Exploring a card changes only the local view. The field guide also offers the six examples outside the lessons.
 

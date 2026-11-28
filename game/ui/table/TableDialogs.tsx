@@ -99,6 +99,7 @@ function SettingsDialog({ match, controls }: Props) {
   const navigation = controls.popup === 'menu' && match.navigation
   const close = () => open('')
   const log = () => open('log')
+  if (snap.spectator) return <Modal label="Game menu" close={close}>{match.navigation?.render(close, log)}</Modal>
   return (
     <Modal label={navigation ? 'Game menu' : 'Match'} close={close}>
       {navigation ? navigation.render(close, log) : (
@@ -181,6 +182,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
           <p>
             The scripted steps end for this match. You keep the board and can make any legal play. The
             opponent will play at your chosen difficulty.
+            {snap.openHands && ' Their hand will be hidden.'}
           </p>
           <button className="primary" onClick={() => pressed('free-play')}>
             Take over

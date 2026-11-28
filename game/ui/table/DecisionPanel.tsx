@@ -17,10 +17,12 @@ import { OpponentStatus } from './OpponentStatus.tsx'
 import { Glyph } from '../icons.tsx'
 import { useBoardReferences } from './useBoardReferences.ts'
 import { LessonText } from './LessonText.tsx'
+import { OpenHand } from './OpenHand.tsx'
 import { ReadingButton } from './ReadingButton.tsx'
 import { Icon, richText, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
+import { ViewingLinks } from './ViewingLinks.tsx'
 import { step } from '../../engine/timing.ts'
 import { capitalize, faceArt, fullBreakLabel, here, resourceTrashLabel, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
@@ -44,7 +46,7 @@ export function DecisionPanel({ match, controls }: Props) {
     pressed, select, cancel, open,
   } = controls.board
   const desk = useIceCascade(v, controls.board.timeline, !!review)
-  const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card)
+  const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
   const discardOnly = !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
@@ -66,10 +68,11 @@ export function DecisionPanel({ match, controls }: Props) {
   const cascadeFocus = cascade && focus?.uid === cascade.ice.uid && !access
   const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
-  const showStage = (!opponentMove || encountered?.id) && !basicTurn && (!recorded || v.winner || v.prompt || encountered)
+  const showStage = (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
+    !basicTurn && (!recorded || v.winner || v.prompt || encountered)
   const availableList = guide
     ? guide.action
-      ? board(v, v.actions, chosen).primary.filter((a) => a === taught || !a.secondary)
+      ? board(v, v.actions, chosen).primary.filter((a) => a === taught || (!snap.openHands && !a.secondary))
       : []
     : more
     ? [...menu.primary, ...menu.extra]
@@ -176,7 +179,7 @@ export function DecisionPanel({ match, controls }: Props) {
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
-      {!focus && !puzzle && <RecentLog view={v} open={() => open('log')} />}
+      {!focus && !puzzle && (!snap.openHands || review) && <RecentLog view={v} open={() => open('log')} />}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
@@ -193,14 +196,14 @@ export function DecisionPanel({ match, controls }: Props) {
             <OpponentStatus
               view={v}
               phase={phase}
-              name={b.opponent && playerName(b.opponent)}
+              name={snap.spectator?.[v.decision] ?? (b.opponent && playerName(b.opponent))}
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
           ) : (
             <small>
               {b.room && waiting ? 'Reconnecting…' : instruction
-                ? capitalize(v.side) + ' · Step ' + instruction.number + ' / ' + instruction.total
+                ? (snap.openHands ? '' : capitalize(v.side) + ' · ') + 'Step ' + instruction.number + ' / ' + instruction.total
                 : chosen
                 ? choosingSite && !menu.primary.length ? 'Install' : 'Card'
                 : v.winner
@@ -218,6 +221,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 : 'Your decision'}
             </small>
           )}
+          {instruction && !chosen && snap.openHands && <OpenHand controls={controls.board} compact />}
           {inlineHeader && (
             <div className="inlineIce"><strong>{prose(title(picker), true)}</strong>
               <small><IceStats ice={picker} /></small>
@@ -373,6 +377,9 @@ export function DecisionPanel({ match, controls }: Props) {
       </div>
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       <div className="tools" hidden={!!review}>
+        {match.viewingControls}
+        {snap.perspective === 'omni' && <OpenHand controls={controls.board} compact />}
+        {command && snap.viewing && <ViewingLinks snap={snap} offline={waiting} />}
         {discardOnly &&
           <button className="bare compactLog" aria-label="Match log" onClick={() => open('log')}><Icon name="log" /></button>}
         {command && !v.winner && (
@@ -422,9 +429,9 @@ export function DecisionPanel({ match, controls }: Props) {
             Menu
           </button>
         )}
-        <button className="matchOptions" aria-haspopup="dialog" onClick={() => open('match')}>
+        {!snap.spectator && <button className="matchOptions" aria-haspopup="dialog" onClick={() => open('match')}>
           Match
-        </button>
+        </button>}
       </div>
     </aside>
   )

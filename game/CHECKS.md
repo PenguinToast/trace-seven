@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Live spectators, open hands and advanced sparring
+
+Checked real multiplayer games in Chromium at 1440 × 900, 390 × 844, 568 × 320 and 320 × 568, with emulated touch on small screens. Checked both players’ consent, public and private links, switching seats, refreshing the selected perspective, following moves and revoking access. The [network checks](tests/server/spectating.test.ts) include a spectator on a separate server replica. The [recording checks](tests/server/spectatorProjection.test.ts) cover hidden cards, private logs and rewinds.
+
+Played both opening lessons through to a win on seven layouts. The [lesson checks](tests/server/network.test.ts) distinguish open hands from facedown ice, hidden cards in Archives and draw order. Guided play can resume after a restart or rewind. Free play closes the opponent’s hand.
+
+Checked all seven new deck guides and selection in Skirmish, multiplayer and the workshop. See [sparring results](SPARRING.md) for 3,600 Architect games across 12 matchups, paired comparisons with the previous AI and [decision tests](tests/ai/advancedSparring.test.ts) for the plays the AI should find.
+
+Type checking, the voice check, the build and all 1,127 tests passed. Repeated the build with the server files excluded as in the browser image. All 936 isolated Bun AI, engine and ruling tests also passed in that source tree. The build reported 859 covered rulings and five documented exceptions.
+
 ## Deck names in the browser build
 
 Reproduced a missing server module by running the UI test in a temporary source tree with the browser image’s file exclusions. The [workshop test](tests/ui/deckDraft.test.ts) now checks the exact duplicate names at a Unicode boundary. The [account test](tests/server/auth.test.ts) checks that profile serialization accepts a complete emoji at the name limit and rejects half of one. Both checks passed separately.

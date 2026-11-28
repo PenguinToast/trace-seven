@@ -93,7 +93,7 @@ export function matchHistory(db: Client) {
   // Read only the requested seat's events along the live branch. The view may
   // be a few revisions behind the server while the AI is taking a turn.
   const logs = new Map<string, EventLog>()
-  async function eventLog(m: Match, side: Side, revision: number, path?: Decision[]) {
+  async function eventLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, path?: Decision[]) {
     const key = m.id + '/' + side
     let cached = logs.get(key)
     if (cached?.branch !== m.branch || cached.head > revision)
@@ -111,7 +111,10 @@ export function matchHistory(db: Client) {
         const batch = revisions.slice(i, i + 128)
         const rows = await frames(m, batch)
         for (const rev of batch) {
-          const { log, logCount } = seatView(decode(rows.get(rev)!).frame, side)
+          const { frame } = decode(rows.get(rev)!)
+          const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
+          check(view, 'Public log unavailable')
+          const { log, logCount } = view
           const current = { log, logCount }
           const added = newEvents(cached.last, current)
           for (const entry of added) cached.entries.push(entry)
@@ -126,7 +129,7 @@ export function matchHistory(db: Client) {
     if (logs.size > 64) logs.delete(logs.keys().next().value!)
     return cached
   }
-  async function matchLog(m: Match, side: Side, revision: number) {
+  async function matchLog(m: Match, side: Side | 'spectator' | 'omni', revision: number) {
     return (await eventLog(m, side, revision)).entries
   }
 

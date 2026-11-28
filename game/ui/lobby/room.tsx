@@ -11,7 +11,7 @@ import type { Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
 import { Modal } from '../shared.tsx'
 import { RoomDeck } from './decks.tsx'
-import { formatNote, usePlayer } from './setup.tsx'
+import { formatNote, usePlayer, viewingNotice } from './setup.tsx'
 
 function Invite({ id }: { id: string }) {
   const [copied, setCopied] = useState(false)
@@ -113,6 +113,8 @@ export function WaitingRoom({ conn, nav, room: r, all, refresh }: Props) {
       <Seat side={first} seat={r.seats[first]} mine={!!r.side} />
       <Seat side={other} seat={opponent} mine={false} />
     </section>
+    {r.spectators && <aside className="mpViewing"><Glyph name="watch" />
+      <span>{viewingNotice(r.private, r.fullInfo)} Either player can close viewing.</span></aside>}
     {error && <p role="alert">{error}</p>}
     {r.side ? <>
       {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
@@ -122,8 +124,8 @@ export function WaitingRoom({ conn, nav, room: r, all, refresh }: Props) {
       {(valid || ready) && <div className={'mpReady ' + first}>
         <span role="status">{status}</span>
         <button className={ready ? '' : 'primary'} disabled={disabled}
-          onClick={() => send('ready', { ready: !ready })}>
-          {ready ? 'Cancel ready' : <><Glyph name="check" />Ready</>}
+          onClick={() => send('ready', { ready: !ready, spectators: r.spectators, fullInfo: r.fullInfo })}>
+          {ready ? 'Cancel ready' : <><Glyph name="check" />{r.fullInfo ? 'Allow full info & ready' : r.spectators ? 'Allow viewers & ready' : 'Ready'}</>}
         </button>
       </div>}
     </> : r.seats[first] ? (
@@ -148,7 +150,7 @@ export function WaitingRoom({ conn, nav, room: r, all, refresh }: Props) {
     </footer>
     {r.side && <div className="mpFootnote">
       {conn.user ? 'Your account holds your seat.' : 'Return in this browser profile to keep your seat.'}
-      {!fixed && ' Decklists stay private.'}
+      {!fixed && !r.fullInfo && ' Decklists stay private.'}
     </div>}
     {closing && !opponent && <Modal label="Close room" close={() => confirmClose(false)}>
       <h2>Close this room?</h2>

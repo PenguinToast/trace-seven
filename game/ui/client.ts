@@ -1,7 +1,7 @@
 import { useState, useEffect, useContext, useRef } from 'react'
 import { useAnimationSpeed } from './animationSpeed.ts'
 import { guestToken, User, local, uid } from './storage.ts'
-import type { Brief, Lobby, ReleaseInfo, Snapshot } from '../protocol.ts'
+import type { Brief, Lobby, Perspective, ReleaseInfo, Snapshot } from '../protocol.ts'
 
 let socket: WebSocket,
   ready = false
@@ -31,6 +31,8 @@ export function useConnection(changed: () => void) {
   const [release, setRelease] = useState<ReleaseInfo>()
   const [lobby, setLobby] = useState<Lobby>({ games: [], rooms: [] })
   const [snaps, set] = useState<Record<string, Snapshot>>({})
+  const [observed, observe] = useState<Snapshot>()
+  const [closed, close] = useState<string>()
   useEffect(() => {
     speed.current = animation.speed
     if (online && ready && socket.readyState === WebSocket.OPEN && speed.current !== sentSpeed.current) {
@@ -43,11 +45,17 @@ export function useConnection(changed: () => void) {
 
   function update(snapshot: Snapshot) {
     const g = snapshot.brief
+    if (snapshot.spectator) {
+      observe(snapshot)
+      return
+    }
     set((x) => {
       const prev = x[g.id]
       if (prev?.brief.revision > g.revision) return x
-      // Chat and voting must not reset a card selection or animate a move.
-      const view = prev?.brief.revision === g.revision ? prev.view : snapshot.view
+      // Chat and votes keep selections intact. Switching to free play
+      // changes what's visible without advancing the decision number.
+      const view = prev?.brief.revision === g.revision && prev.openHands === snapshot.openHands
+        ? prev.view : snapshot.view
       return { ...x, [g.id]: { ...snapshot, view } }
     })
     setLobby((l) => ({ ...l, games: [g, ...l.games.filter((m) => m.id !== g.id)] }))
@@ -102,6 +110,10 @@ export function useConnection(changed: () => void) {
           for (const job of pending.values()) socket.send(job.raw)
         }
         if (msg.snapshot) update(msg.snapshot)
+        if (msg.viewingClosed) {
+          observe(undefined)
+          close(msg.viewingClosed)
+        }
         if (msg.lobby) setLobby(msg.lobby)
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
@@ -138,6 +150,16 @@ export function useConnection(changed: () => void) {
     snaps,
     error,
     report,
+    observed, closed,
+    spectate: async (match: string, perspective: Perspective, fullKey?: string) => {
+      close(undefined)
+      update(await rpc<Snapshot>('spectate', { match, perspective, fullKey }))
+    },
+    unfollow: (match: string) => {
+      observe(undefined)
+      close(undefined)
+      if (ready) void rpc('unfollow', { match }).catch(() => {})
+    },
     watch: async (match: string) => update(await rpc<Snapshot>('watch', { match })),
   }
 }

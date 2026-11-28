@@ -15,6 +15,7 @@ import { discardButton, focusServer, followLesson, reveal } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
+  viewingControls?: ReactNode
   navigation?: { warning?: string; render: (close: () => void, log: () => void) => ReactNode }
   puzzle?: import('../puzzles.tsx').PuzzleControls
   logReplay?: LogReplay
@@ -139,7 +140,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (breaks.sources.some(a => a.card === f.uid)) breaks.pick(breaks.picked)
     setChosen(f)
   }
-  const onMove = v.decision === side
+  const onMove = !snap.spectator && v.decision === side
   const covered = !!result && !review
   useLayoutEffect(() => {
     if (!covered) return

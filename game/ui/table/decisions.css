@@ -1,6 +1,23 @@
 .desk {
   gap: 0;
 }
+.watchMode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mint);
+  font-size: 0.95rem;
+  padding-inline: 4px;
+}
+.watchMode select { width: auto; padding: 4px; font-size: inherit; }
+.table[data-viewing] .tools button { flex: 1 0 auto; }
+@media (min-width: 360px) and (max-width: 450px) and (orientation: portrait) {
+  .table[data-viewing=omni] .tools :is(.flipLabel, .watchMode > svg) { display: none; }
+  .table[data-viewing=omni] .tools button { min-width: 34px; }
+}
+.watchLinks { display: grid; gap: 10px; }
+.watchLinks :is(h2, h3, p) { margin: 0; }
+.watchLinks h3 { color: #ffc49e; border-top: 1px solid var(--line); padding-top: 12px; }
 .task {
   margin-top: auto;
   border-top: 2px solid var(--c);

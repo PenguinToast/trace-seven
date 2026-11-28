@@ -1,6 +1,6 @@
 import type { Side } from '../../types.ts'
 import { ClickPips, Icon } from '../icons.tsx'
-import { centrals, discardName, here } from './presentation.ts'
+import { centrals, discardName, drawOrder, here } from './presentation.ts'
 import { extraPile, extraPiles } from './piles.ts'
 import { Readout } from './Readout.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -72,7 +72,7 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
           : 'The Corp’s deck. The Corp draws a card at the start of each turn. If the Corp must draw from an empty R&D, the Runner wins.'}
         open={() => {
           if (!p.deckOrder) return open(runner ? 'stack' : 'rd')
-          inspect({ title: deck + ' · draw order', faces: p.deckOrder.map((id, i) => ({ id, uid: String(i) })) })
+          inspect(drawOrder(deck, p.deckOrder))
         }}>
         <Icon name={deckIcon} />{p.deck}
       </Readout>

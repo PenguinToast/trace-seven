@@ -51,10 +51,22 @@ Set `CLOUDFLARE_ACCESS_ORIGIN` to the public gateway's canonical HTTPS origin to
 Account creation, password changes and recovery accept passwords of 8–128 Unicode characters after NFC normalization. The server also checks for common passwords and predictable patterns.
 
 - Public login cookies are secure, HTTP-only, same-site and bound to the configured origin. Game sessions expire 30 days after sign-in. A ninth login retires the oldest session. Changing a password or using recovery revokes other sessions and issues a new recovery key. Keep the key offline. Older passwords still work. Use unique passphrases, including on older accounts.
-- A private room code grants access to the waiting room. Share it only with the other player. New invitation links put the code in the URL fragment. After play starts, only the seats have access. Both players must agree before a multiplayer replay can show the other hand.
+- A private room code grants access to the waiting room and any open seat. Share it only with the other player. After play starts, access defaults to the two seats. Both players must agree before a multiplayer replay can show the other hand.
 - Sign-in, registration and recovery attempt budgets are shared across pods in PostgreSQL for ten minutes. A single proxy IP shared by many players can exhaust their shared allowance. Each game process independently bounds its connections, queued work, upload bandwidth, password hashing and message rates. Adding a replica increases those aggregate capacity limits.
 - Public limits are 500 accounts, 128 waiting rooms, 4 waiting rooms per player, 16 unfinished and 500 total matches per player, 120 cards per deck, and 4,000 revisions per match. A player can still concede at the revision limit. A replay over 32 MiB for a perspective is unavailable. The board and log remain available.
 - `GAME_STORAGE_MIB` defaults to 4096 in public mode. The app checks database size periodically and pauses new game writes, registration and profile growth at this threshold. It never removes saves automatically. This is a soft limit. Use disk quotas and monitor free space separately, including PostgreSQL logs, transaction logs, and backups.
+
+## Live spectators
+
+The host chooses a viewing policy when creating a room. Both seats must accept it when they ready up. Watching requires the same server access as playing. Viewers cannot act, vote, read table chat, inspect rewind requests or open seat replays.
+
+- **No spectators** is the default. The server does not create a spectator feed.
+- **Public cards only** lets anyone on the server watch a listed game. For an invite-only game, anyone with the room code, match ID or ordinary watch link can watch. Share the match link to keep the waiting room code private. The server records a public view and log with their own event numbering. Both hands, decklists, draw order, unrevealed cards and private choices stay hidden. Public reveals and access titles known to both players can appear in the log.
+- **Public cards + separate full-info link** also gives both seats a secret link for this match. Anyone with that link and server access can follow either player's perspective or see both hands, concealed cards, both decks in draw order and private game events together. This includes whoever receives a forwarded link. Seat accounts cannot spectate their own game, but a second account or a trusted observer could relay hidden information. Leave full information off for competitive play.
+
+Share watch links privately. The match ID and optional secret travel in the URL fragment and over the game socket. They can still appear in browser history, clipboard history and screenshots. The full-information secret is stored with the match and excluded from lobby listings and viewer snapshots.
+
+Either player can revoke the full-information link or close all viewing from **Spectators**. Each update and log request checks the current permissions. Closing a feed stops further access across replicas. It cannot erase information already seen, including on a branch the players later rewind. A match link can still show the final board until access closes or both players agree to a rematch. Rematches use new match links and require fresh consent.
 
 ## Operating safely
 
@@ -62,4 +74,4 @@ There is no built-in MFA, extensive compromised-password database, account moder
 
 Keep the OS, proxy, runtime, PostgreSQL and locked dependencies patched. Monitor error rates, sign-in refusals, memory, disk space and restarts. Use access logs that omit request URLs, headers and bodies. Never log cookies, invite links, credentials, raw messages or snapshots. Review [WebSocket security guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) when changing the proxy or protocol.
 
-Private hands, chat, account data and abandoned rewind branches remain in the database. Protect and encrypt backups, exclude session rows, and restrict restore access. If compromise is suspected, disconnect the proxy, stop the game server to close live sockets, preserve evidence privately, invalidate sessions and rotate affected credentials before reopening. Restoring an old backup can also restore old passwords and recovery keys.
+Private hands, chat, account data and abandoned rewind branches remain in the database. Protect and encrypt backups, exclude session rows, and restrict restore access. If compromise is suspected, disconnect the proxy, stop the game server to close live sockets, preserve evidence privately, invalidate sessions and rotate affected credentials before reopening. Restoring an old backup can also restore old passwords, recovery keys and revoked watch links.

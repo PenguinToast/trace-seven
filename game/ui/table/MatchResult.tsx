@@ -11,6 +11,7 @@ import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Ending } from './ending.tsx'
 import { TableTalk } from './tableTalk.tsx'
+import { ViewingLinks } from './ViewingLinks.tsx'
 import type { Review } from './Review.tsx'
 
 export function MatchResult({
@@ -102,6 +103,7 @@ export function MatchResult({
           ) : !b.room && (
             <button className="primary" disabled={!online} onClick={rematch}>Rematch</button>
           )}
+          {snap.viewing && <ViewingLinks snap={snap} offline={!online} />}
           <TableTalk snap={snap} offline={!online}
             opponentOnline={room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined} />
           <button onClick={finalBoard}>Final board</button>

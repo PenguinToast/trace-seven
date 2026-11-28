@@ -16,10 +16,16 @@ export type ReleaseNotes = { title: string; changes: string[] }
 export type Release = { number: number; commit: string; notes: ReleaseNotes; firstLive?: number }
 export type ReleaseInfo = { live: Release; earlier: Release[]; started: number; browser?: string }
 export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean }
+export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
+  if (seat.account) return '@' + seat.name
+  return seat.name === 'Guest' ? 'Guest' : 'Guest · ' + seat.name
+}
 export type RoomInfo = {
   id: string
   title: string
   private: boolean
+  spectators?: boolean
+  fullInfo?: boolean
   format: string
   seats: Partial<Record<Side, SeatInfo>>
   side?: Side
@@ -46,6 +52,7 @@ export type Brief = {
   mission?: MissionId
   fullGame?: boolean
   lesson?: LessonKey
+  olderLessonDeal?: boolean
   level?: number
   shared: boolean
   share: boolean
@@ -76,12 +83,18 @@ export type HistoryPoint = {
 }
 export type ChatLine = { side: Side; text: string; n: number }
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
+export type Perspective = 'public' | Side | 'omni'
 export type Snapshot = {
+  spectator?: Record<Side, string>
+  perspective?: Perspective
+  viewing?: 'public' | 'invite'
+  fullKey?: string
   // The decision that produced this board. A rewind vote can advance
   // the match revision without changing the board.
   step?: number
   instruction?: { key: string; title: string; text: string; topic?: LessonTopic; reading?: Reading; keep?: string[]; number: number; total: number }
   independent?: boolean
+  openHands?: boolean
   decklist?: Record<string, number>
   brief: Brief
   view: View

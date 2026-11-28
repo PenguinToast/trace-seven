@@ -1,3 +1,5 @@
+import type { Perspective } from '../../protocol.ts'
+
 // New links carry the private token in the fragment, out of HTTP logs.
 export function invitedRoom(url: URL) {
   return new URLSearchParams(url.hash.slice(1)).get('invite') ?? url.searchParams.get('invite')
@@ -5,6 +7,22 @@ export function invitedRoom(url: URL) {
 
 export function validRoom(id: string) {
   return /^[A-Za-z0-9_-]{1,80}$/.test(id)
+}
+
+export function watchLink(url: URL) {
+  const hash = new URLSearchParams(url.hash.slice(1))
+  const match = hash.get('watch'), fullKey = hash.get('full') ?? undefined
+  if (!match || !validRoom(match) || (fullKey !== undefined && !validRoom(fullKey))) return
+  const seat = hash.get('as')
+  const perspective: Perspective = !fullKey ? 'public' : seat === 'corp' || seat === 'runner' ? seat : 'omni'
+  return { match, fullKey, perspective }
+}
+
+export function watchPath(match: string, fullKey?: string, perspective?: Perspective) {
+  const hash = new URLSearchParams({ watch: match })
+  if (fullKey) hash.set('full', fullKey)
+  if (fullKey && (perspective === 'runner' || perspective === 'corp')) hash.set('as', perspective)
+  return '/#' + hash
 }
 
 export function parseInvite(input: string, origin: string) {

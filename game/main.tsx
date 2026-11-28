@@ -17,7 +17,7 @@ import { Glyph, Icon } from './ui/icons.tsx'
 import { two } from './ui/shared.tsx'
 import { destinations, matchTitle, useNavigation } from './ui/navigation.ts'
 import { Frame } from './ui/Frame.tsx'
-import { MatchScreen } from './ui/MatchScreen.tsx'
+import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
 import './ui/style.css'
 
 function App({ account }: { account: SessionControl }) {
@@ -25,7 +25,9 @@ function App({ account }: { account: SessionControl }) {
   const profile = useProfile(account, conn)
   const nav = useNavigation(conn)
   const { route, go, watch, open, solo, games } = nav
-  const snap = route.page === 'table' ? conn.snaps[route.match] : undefined
+  const snap = route.page !== 'table' ? undefined : !route.viewing ? conn.snaps[route.match]
+    : conn.observed?.brief.id === route.match && (route.viewing.fullKey || conn.observed.perspective === 'public')
+      ? conn.observed : undefined
   const audio = useAudioSettings(route.page, snap)
   const [expert, setExpert] = useState(false)
   const [deck, pick] = useState('')
@@ -37,6 +39,7 @@ function App({ account }: { account: SessionControl }) {
   if (route.page === 'table') {
     const { match } = route
     if (!snap) return <Frame {...frame} title="Restoring table" />
+    if (snap.spectator) return <WatchScreen key={match} frame={frame} snap={snap} />
     const result = match + ':' + snap.brief.branch
     return (
       <MatchScreen
