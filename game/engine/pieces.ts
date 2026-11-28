@@ -20,11 +20,16 @@ export function action(kind: string, label: string, p?: Piece, exec?: () => Flow
   return { kind, label, ...(p ? { id: p.id, card: p.uid } : {}), exec, ...(server ? { server } : {}) }
 }
 
+// Use words in instructions and the match log. Compact quotes use the credit symbol.
+export function creditText(n: number, type?: 'stealth') {
+  return n + (type ? ' stealth' : '') + (n === 1 ? ' credit' : ' credits')
+}
+
 // Build the label and its machine-readable quote from a single price.
 // The actual payment belongs to the resolving effect.
 export function priced(option: Option, cost: number | null) {
   option.creditCost = cost
-  option.label += ' · ' + (cost ?? 'X') + ' cr'
+  option.label += ' · ' + (cost ?? 'X') + '₡'
   return option
 }
 

@@ -6,7 +6,7 @@ import type { LogReplay } from './matchLog.tsx'
 import { cards } from '../../catalog.ts'
 import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
-import { Details, Modal, text, title } from '../shared.tsx'
+import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { changeHistory, compactDeltas, describeChange, destinationName, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
@@ -104,7 +104,7 @@ export function SeatChanges({ side, self, changes, open }: { side: Side; self: b
             <span className="changeItems">
               {visible.map((row, i) => (
                 <span className="changeLine" key={i}>
-                  <span className="changeCause" data-advance-source={row.advanceSource}>{text(row.compactLabel ?? row.label)}</span>
+                  <span className="changeCause" data-advance-source={row.advanceSource}>{richText(row.compactLabel ?? row.label)}</span>
                   {row.destination && <span className="changeDestination" data-destination={row.destination}>
                     <Glyph name={row.destination === 'removed' ? 'removed' : 'archive'} />
                     <span>{row.destination === 'removed' ? 'Removed' : destinationName(row)}</span>
@@ -136,7 +136,7 @@ function FullChange({ row, inspect }: { row: ChangeRow; inspect?: (part: LogPart
           data-preview={faceArt({ uid: '', id: cause.id, face: cause.face })} onClick={() => inspect(cause)}>
           {cause.text}
         </button>
-      ) : <span>{text(row.label)}</span>}
+      ) : <span>{richText(row.label)}</span>}
       {inspect && row.drawn?.map(f => (
         <button key={f.uid} className="card-mention" aria-haspopup="dialog"
           aria-label={'Inspect ' + title(f)} data-preview={faceArt(f)}

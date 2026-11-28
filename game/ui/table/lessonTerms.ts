@@ -9,10 +9,10 @@ function define(label: string, help: string, ...aliases: string[]) {
   for (const form of [label, ...aliases]) forms.set(form.toLowerCase(), term)
 }
 
-define('Click', 'Each filled diamond lets you take an action. The Runner normally gets 4 clicks per turn and the Corp gets 3.', 'clicks')
+define('Click', 'Each filled diamond is one click to spend on an action. On a card, a clock stands for a click. The Runner normally gets 4 clicks per turn and the Corp gets 3.', 'clicks')
 define('Credit', 'Money to pay for cards and abilities. You can spend 1 click to gain 1 credit. Unspent credits carry over.', 'credits')
 define('Agenda', 'A Corp project worth points. The Corp tries to complete it before the Runner can steal it.', 'agendas')
-define('Agenda points', 'Points from agendas you score or steal. The first to 7 wins a standard game. Starter games go to 6.', 'agenda point', 'AP')
+define('Agenda points', 'Points from agendas you score or steal. The first to 7 wins a standard game. Starter games go to 6.', 'agenda point')
 define('Score area', 'Where you keep agendas you scored or stole. Select your points bar to see them.')
 define('Identity', 'The character or organization you play. Select their portrait to read their special ability.')
 define('Priority', 'Your chance to use an ability, even during the other player’s turn. Passing skips this chance and costs no click.', 'pass priority')
@@ -39,7 +39,7 @@ define('Trap', 'A card that can hurt the Runner when they access it. Some traps 
 define('Upgrade', 'A Corp card installed inside a server. It can share the space with an agenda or asset.', 'upgrades')
 define('Program', 'Software the Runner installs in the rig. Most programs take up memory. Icebreakers are programs.', 'programs')
 define('Hardware', 'Equipment the Runner installs in the rig. Some hardware adds memory so the Runner can install more programs.')
-define('Memory unit', 'A measure of space for programs. The Runner starts with 4 MU and can trash installed programs to make room.', 'memory units', 'MU')
+define('Memory unit', 'A measure of space for programs. The Runner starts with 4 units and can trash installed programs to make room.', 'memory units')
 define('Resource', 'An installed source of help for the Runner. While the Runner is tagged, the Corp can pay to trash their resources.', 'resources')
 define('Counter', 'A marker on a card. Its type tells you what it tracks, such as progress toward scoring an agenda.', 'counters')
 define('Virus counter', 'A marker on a card. The card explains its effect. The Corp can purge virus counters.', 'virus counters')

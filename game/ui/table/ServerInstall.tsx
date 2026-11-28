@@ -4,7 +4,7 @@ import type { Action, Face, View } from '../../types.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { Glyph } from '../icons.tsx'
-import { Details, Modal, title } from '../shared.tsx'
+import { Details, Modal, richText, title } from '../shared.tsx'
 import { cardLocations } from './choiceLabels.ts'
 import { capitalize, faceArt } from './presentation.ts'
 import './serverInstall.css'
@@ -116,7 +116,7 @@ export function ServerInstall({ action, view, confirm, close, disabled }: Props)
           {cost === undefined ? (
             <span>Cost depends on how the install and rez discount is split.</span>
           ) : (
-            <>Install cost <strong>{ice ? Math.max(0, cost - n) : cost}₡</strong></>
+            <>Install cost <strong>{richText((ice ? Math.max(0, cost - n) : cost) + '₡')}</strong></>
           )}
         </div>
         <div className="row">

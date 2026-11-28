@@ -1,3 +1,4 @@
+import { creditText } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
 import { orderAs, choiceValue, duringRun, registry } from '../../api.ts'
@@ -83,7 +84,7 @@ export const payOr = (n: number, label: string, fx: Effect): Effect =>
         'runner',
         p.card.title,
         [
-          { value: 'pay', label: `Pay ${n} credits`, creditCost: n },
+          { value: 'pay', label: 'Pay ' + creditText(n), creditCost: n },
           { value: 'resolve', label, subEffect: fx.subEffect },
         ],
         p,
@@ -306,15 +307,14 @@ export const customBreak =
     )
     if (!max) return []
     const options = perSub ? Array.from({ length: max }, (_, i) => i + 1) : [max]
-    const label = typeof cost === 'number' ? cost + ' cr' : cost
     const otherCost = typeof cost === 'number' ? cost + '₡' : cost
     return options.map((count) => ({
       kind: 'ability',
       [choiceValue]: 'custom-break/' + count,
       card: p.uid,
       label: `Break ${!perSub && count > 1 ? 'up to ' : ''}${count} · ${
-        perSub ? count + ' cr + ' : ''
-      }${label}`,
+        perSub ? count + '₡ + ' : ''
+      }${otherCost}`,
       creditCost: perSub ? count : typeof cost === 'number' ? cost : undefined,
       ...singleBreak(g, p, count, otherCost, pay, perSub),
     }))

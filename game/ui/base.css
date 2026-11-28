@@ -109,6 +109,13 @@ svg {
   flex: none;
   vertical-align: middle;
 }
+.rulesSymbol {
+  white-space: nowrap;
+  letter-spacing: normal;
+}
+.rulesSymbol .glyph {
+  vertical-align: -.14em;
+}
 button,
 select,
 input {

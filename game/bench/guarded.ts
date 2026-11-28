@@ -665,7 +665,7 @@ function corp(x: Context, a: Action, f?: Face): Plan {
     // The legal rez quote includes modifiers such as Tread Lightly.
     const optionalCost =
       a.kind === 'rez' && !remoteAgenda.root.includes(f!) && !remoteAgenda.ice.includes(f!)
-        ? Number(a.label.match(/· (\d+) cr/)?.[1] ?? spec(f).cost ?? 0)
+        ? a.creditCost ?? spec(f).cost ?? 0
         : a.kind === 'advance' && f !== installed
         ? 1
         : a.kind === 'expend'

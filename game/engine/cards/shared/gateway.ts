@@ -1,3 +1,4 @@
+import { creditText } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
 import { duringRun, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
@@ -8,7 +9,7 @@ const gainOrder = (g: Game, p: Piece) =>
 
 export const gain = (n: number): Effect =>
   orderAs(gainOrder, risk({ credit: true }, function* (g, p) {
-    g.log(p.card.title + ' · gain ' + n + ' credits')
+    g.log(p.card.title + ' · gain ' + creditText(n))
     if (p.owner === 'corp') yield* g.gainFrom(p, n)
     else g.gain(p.owner, n)
   }))
@@ -134,7 +135,7 @@ export const tagUnless = (cost: number): Effect =>
         'Avoid 1 tag?',
         [
           { value: 'take-tag', label: 'Take 1 tag', subEffect: { tag: true } },
-          { value: 'pay', label: 'Pay ' + cost + ' credits', creditCost: cost },
+          { value: 'pay', label: 'Pay ' + creditText(cost), creditCost: cost },
         ],
         p,
         'mode',

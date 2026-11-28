@@ -31,7 +31,7 @@ export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, d
     const source = a.card !== breakPlan.ice && a.id ? cards[a.id].title + ' → ' : ''
     const numbers = breakPlan.subs.map((i) => '#' + (i + 1)).join(', ')
     const { credits, clicks } = breakCost(a.breakQuote, breakPlan.subs.length)
-    const cost = a.breakQuote.otherCost ?? (clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + ' cr')
+    const cost = a.breakQuote.otherCost ?? (clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + '₡')
     return `${source}${target} · Break ${numbers} · ${cost}`
   }
   if (a?.subIndex !== undefined) return `${v.prompt} · #${a.subIndex + 1} ${a.label}`

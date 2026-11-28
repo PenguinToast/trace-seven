@@ -159,7 +159,7 @@ test('keep-all includes Cybersand credits, preserves manual funding, and expires
   assert.deepEqual(input.trashInstalled, [])
   const payment = g.project('corp')
   assert.match(payment.prompt!, /How many from Cybersand Harvester/)
-  g.apply('corp', payment.actions.find((o) => o.label.startsWith('1 from'))!.key)
+  g.apply('corp', payment.actions.find((o) => o.mode === 1)!.key)
   assert.equal(bank.counters.credit, 1)
   assert.equal(g.corp.credits, 0)
   const b = destination(g, next)

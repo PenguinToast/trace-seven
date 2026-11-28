@@ -95,7 +95,7 @@ export const corpIntro: Lesson = {
     ),
     spotlight('points', read({ card: 'offworld_office', part: 'trigger' }, corp(
       '“When you score”',
-      'Score Offworld Office even with no clicks left. You get 2 agenda points (AP). This time you’re the Corp, so you also gain 7 credits. That wins this lesson.',
+      'Score Offworld Office even with no clicks left. You get 2 agenda points. This time you’re the Corp, so you also gain 7 credits. That wins this lesson.',
       'score',
       'offworld_office',
     ))),
@@ -109,7 +109,7 @@ export const corpGame: Lesson = {
   steps: [
     spotlight('points', corp(
       'Keep a hand with an agenda',
-      'You can redraw your starting hand once. Keep this one for Offworld Office. With these starter decks, the first to 6 agenda points (AP) wins. Standard games go to 7.',
+      'You can redraw your starting hand once. Keep this one for Offworld Office. With these starter decks, the first to 6 agenda points wins. Standard games go to 7.',
       'keep',
     )),
     runner('keep'),

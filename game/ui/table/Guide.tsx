@@ -6,6 +6,7 @@ import type { Chapter } from '../../story/index.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { Orders } from '../campaign/mission.tsx'
 import { ClickPips, Glyph, Icon } from '../icons.tsx'
+import { richText } from '../shared.tsx'
 
 export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; chapter?: Chapter; goal?: number }) {
   return (
@@ -33,18 +34,18 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
         )}
         <h3>Example player panel</h3>
         <dl>
-          <dt>2 / {goal} AP</dt>
-          <dd><b>Agenda points</b> are your score. Here you have 2 of the {goal} you need.</dd>
+          <dt><Icon name="points" /> 2/{goal}</dt>
+          <dd>The three hexagons mark <b>agenda points</b>. Here you have 2 of the {goal} you need.</dd>
           <dt><ClickPips remaining={2} total={3} /></dt>
           <dd><b>Clicks</b> are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</dd>
-          <dt className="guideCredits" aria-label="5 credits">5₡</dt>
-          <dd><b>Credits (₡)</b> are money. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</dd>
+          <dt className="guideCredits">{richText('5₡')}</dt>
+          <dd>The gem marks <b>credits</b>. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</dd>
           <dt><Icon name="tags" /> 1</dt>
           <dd>The Runner has <b>1 tag</b>. Even one lets the Corp pay to trash a resource the Runner has installed.</dd>
           <dt><Icon name="badPub" /> 2</dt>
           <dd>The Corp has 2 points of <b>bad publicity</b>. The Runner gets 2 extra credits each run. Any left over expire when the run ends.</dd>
           <dt><Icon name="memory" /> 1/4</dt>
-          <dd>The Runner’s programs use 1 of 4 <b>memory units (MU)</b>. That leaves 3 free for new programs.</dd>
+          <dd>The Runner’s programs use 1 of 4 <b>memory units</b>. That leaves 3 free for new programs.</dd>
         </dl>
         <p>
           Tap either player’s credits, click tracker or status badges to see what they mean.
@@ -137,7 +138,7 @@ function Topics() {
         <p>
           Select a card in your hand to play or install it. This usually costs one click
           plus the price on the button. Events and operations have a one-time effect.
-          Other cards can be installed. Select an installed card marked with a diamond <Glyph name="diamond" /> to use its click ability.
+          A clock <Glyph name="click" /> before the colon on a card costs one click. Select the installed card to spend a diamond <Glyph name="diamond" /> on that ability.
         </p>
         <p>
           <b>Priority</b> is a chance to act, even on your opponent’s turn.
@@ -193,7 +194,7 @@ function Topics() {
         <p>
           Install an <b>icebreaker</b> program that matches the ice. Fracters break barriers, decoders
           break code gates and killers break sentries. Programs take space in your rig, measured in
-          <b> memory units (MU)</b>.
+          <b> memory units</b>.
         </p>
         <p>
           Your breaker needs at least as much strength as the ice. <b>Break all</b> on the breaker
@@ -221,7 +222,7 @@ function Topics() {
           As the Runner, choose <b>Remove a tag</b> to spend 1 click and 2 credits to clear one.
         </p>
         <p>
-          Each point of Corp <b>bad publicity (BP)</b> gives the Runner 1 extra credit to spend during each run.
+          Each point of Corp <b>bad publicity</b> gives the Runner 1 extra credit to spend during each run.
         </p>
       </details>
       <details>

@@ -1,6 +1,6 @@
 import type { Flow, Piece } from './api.ts'
 import type { Match } from './match.ts'
-import { title } from './pieces.ts'
+import { creditText, title } from './pieces.ts'
 import type { Occurrence } from './state.ts'
 
 export function rezFee(g: Match, p: Piece) {
@@ -42,7 +42,7 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   p.rezzed = true
   g.resources.publish(p, 'Rez')
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)))
-  g.log('Corp rezzes ' + title(p) + ' for ' + cost + ' credits')
+  g.log('Corp rezzes ' + title(p) + ' for ' + creditText(cost))
   g.disclosure++
   if (p.card.unique)
     yield* g.trashMany(

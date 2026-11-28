@@ -5,7 +5,7 @@ import { choiceLabels } from '../table/choiceLabels.ts'
 import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
-import { Details, Modal, text, title } from '../shared.tsx'
+import { Details, Modal, richText, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
 import { InstallPreference, installIntent } from '../table/InstallPreference.tsx'
 
@@ -31,7 +31,7 @@ export function CardChooser({
   const pile = source?.otherZone && extraPiles[source.otherZone]
   const results = items.filter(({ a, face, zone }) => {
     const card = cards[face.id || '']
-    return !needle || [a.label, zone, card?.type, ...(card?.subtypes || [])].join(' ').toLowerCase().includes(needle)
+    return !needle || [text(a.label), zone, card?.type, ...(card?.subtypes || [])].join(' ').toLowerCase().includes(needle)
   })
   const large = items.length > 6
   return (
@@ -46,11 +46,11 @@ export function CardChooser({
             </span>}
           </button>
         )}
-        <h2>{text(view.prompt || 'Choose a card')}</h2>
+        <h2>{richText(view.prompt || 'Choose a card')}</h2>
         <small aria-live="polite">
           {progress && progress.picked.length + ' / ' + progress.limit + ' chosen · '}
           {results.length} {results.length === 1 ? 'card' : 'cards'}
-          {items.some(({ a }) => a.installCost != null) && ' · ' + view[view.side].credits + '₡ in pool'}
+          {items.some(({ a }) => a.installCost != null) && richText(' · ' + view[view.side].credits + '₡ in pool')}
         </small>
         {feedback}
         <InstallPreference view={view} actions={items.map(({ a }) => a)}
@@ -80,9 +80,9 @@ export function CardChooser({
                   }}>
                   {art ? <img src={art} alt="" loading="lazy" width="58" height="81" /> : <span aria-hidden="true"><Glyph name="outlineDiamond" /></span>}
                   <span>
-                    <strong>{text(a.label)}</strong>
+                    <strong>{richText(a.label)}</strong>
                     <small>{[note, c?.type].filter(Boolean).join(' · ')}</small>
-                    {install ? <b>{install.label}</b> : a.installCost != null && <b>Install · {a.installCost}₡</b>}
+                    {install ? <b>{richText(install.label)}</b> : a.installCost != null && <b>Install · {richText(a.installCost + '₡')}</b>}
                     {!install && !!a.replaces?.length && <b>Replaces a card</b>}
                   </span>
                 </button>
@@ -96,7 +96,7 @@ export function CardChooser({
           <button className="bare" onClick={close}>View board</button>
           {alternatives.map(a => (
             <button data-action={a.key} key={a.key} disabled={disabled} onClick={() => choose(a)}>
-              {progress?.picked.length && a.label === 'Decline' ? 'Done' : text(a.label)}
+              {progress?.picked.length && a.label === 'Decline' ? 'Done' : richText(a.label)}
             </button>
           ))}
         </div>

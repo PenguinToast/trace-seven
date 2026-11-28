@@ -1,3 +1,4 @@
+import { creditText } from '../../pieces.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
 import { gain, ice, once, ownerTurn } from '../shared/gateway.ts'
@@ -71,7 +72,7 @@ export const identityCards: Record<string, Definition> = {
     on: {
       runEnd: function* (g, p) {
         const n = g.run!.accessed
-        if (yield* g.yes('runner', 'Use Zahya to gain ' + n + ' credits? Once per turn.', p)) {
+        if (yield* g.yes('runner', 'Use Zahya to gain ' + creditText(n) + '? Once per turn.', p)) {
           p.marks.used = g.serial
           yield* gain(n)(g, p)
         }

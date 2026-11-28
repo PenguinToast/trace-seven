@@ -1,3 +1,4 @@
+import { creditText } from '../../pieces.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
@@ -217,7 +218,7 @@ export const hardwareCards: Record<string, Definition> = {
         const n = at('rd')(g) ? 2 : 1
         if (
           money(g, p, true) >= n &&
-          (yield* g.yes('runner', 'Pay ' + n + ' stealth credits for an extra access?', p))
+          (yield* g.yes('runner', 'Pay ' + creditText(n, 'stealth') + ' for an extra access?', p))
         ) {
           yield* pay(g, p, n, true)
           const key = 'bonus:' + g.run!.server
@@ -244,7 +245,7 @@ export const hardwareCards: Record<string, Definition> = {
       },
     },
     abilities: paid(
-      'Reveal the top stack card · 1 cr',
+      'Reveal the top stack card · 1₡',
       function* (g, p) {
         p.marks.used = g.serial
         yield* pay(g, p, 1)

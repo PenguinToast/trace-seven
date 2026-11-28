@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Cascade, CascadeEffect, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
-import { text } from '../shared.tsx'
+import { richText } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import './cascade.css'
 
@@ -32,8 +32,8 @@ export function IceCascade({ cascade: c, inspect }: { cascade: Cascade; inspect?
       <div key={i} data-status={status}>
         <i aria-hidden="true" />
         <b>{c.standalone ? <Glyph name="branch" /> : i + 1}</b>
-        <span>{text(label)}</span>
-        <strong>{effects?.length ? effects.map(outcome).join(' · ') : statuses[status]}</strong>
+        <span>{richText(label)}</span>
+        <strong>{effects?.length ? richText(effects.map(outcome).join(' · ')) : statuses[status]}</strong>
       </div>
     ))}
   </section>

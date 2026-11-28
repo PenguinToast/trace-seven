@@ -59,6 +59,7 @@
 .accessTitle i { font: 16px bar; color: #c4e2ed; }
 .accessCard:hover .accessTitle i { color: var(--mint); }
 .accessKind { color: #ffcca7; font: 14px/1.12 cond; text-transform: uppercase; letter-spacing: .035em; }
+.accessKind .glyph { vertical-align: -.14em; }
 .sameTitle {
   margin: 0 0 auto auto;
   padding: 2px 6px;

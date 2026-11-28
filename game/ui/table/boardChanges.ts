@@ -97,7 +97,8 @@ function counterDeltas(before: Face | undefined, after: Face) {
 }
 
 function counterLabel({ kind, amount }: CounterDelta) {
-  const unit = kind === 'badPub' ? 'bad publicity' : kind === 'credit' ? 'hosted ₡' :
+  if (kind === 'credit') return signed(amount) + '₡ held'
+  const unit = kind === 'badPub' ? 'bad publicity' :
     kind === 'agenda' ? (Math.abs(amount) === 1 ? 'agenda counter' : 'agenda counters') : kind
   return signed(amount) + ' ' + unit
 }
@@ -320,10 +321,10 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     }
     if (unknown.length === 1) unknown[0].label += ' · ' + agendaPoints(points)
     else if (points) pulse('score', agendaPoints(points))
-    if (before.goal !== after.goal) pulse('score', after.goal + ' AP to win')
+    if (before.goal !== after.goal) pulse('score', after.goal + (after.goal === 1 ? ' point to win' : ' points to win'))
     if (before.badPub !== after.badPub) pulse('badPub', signed((after.badPub ?? 0) - (before.badPub ?? 0)) + ' bad publicity')
     if (before.memory !== after.memory || before.maxMemory !== after.maxMemory)
-      pulse('memory', before.maxMemory !== after.maxMemory ? after.maxMemory + ' MU capacity' : undefined)
+      pulse('memory', before.maxMemory !== after.maxMemory ? 'Memory limit ' + after.maxMemory : undefined)
   }
   if (nextTurn) changes.push({ side: current.active, target: 'turn' })
   const a = previous.run, b = current.run

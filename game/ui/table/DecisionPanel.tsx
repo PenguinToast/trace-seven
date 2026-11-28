@@ -13,10 +13,9 @@ import { sameJson } from '../storage.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
 import { Glyph } from '../icons.tsx'
-import { creditWords } from '../symbols.ts'
 import { LessonText } from './LessonText.tsx'
 import { ReadingButton } from './ReadingButton.tsx'
-import { Icon, text, title } from '../shared.tsx'
+import { Icon, richText, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import { step } from '../../engine/timing.ts'
@@ -101,13 +100,11 @@ export function DecisionPanel({ match, controls }: Props) {
     if (chosen && isCardPick(a) && a.card === chosen.uid) {
       const install = installIntent(v, a, controls.board.editInstall)
       if (install) return install.label
-      if (a.installCost != null) return 'Install · ' + a.installCost + ' cr'
+      if (a.installCost != null) return 'Install · ' + a.installCost + '₡'
       return a.pickPurpose === 'access' ? 'Access this card' : 'Choose this card'
     }
     if (a.kind === 'credit' && a.label === 'Gain 1 credit') return '+1 credit'
     if (a.kind === 'draw' && /^Draw \d+ cards?$/.test(a.label)) return a.label.replace(/ cards?$/, '')
-    if (access && a.access === 'trash' && !a.accessSource && a.label === 'Trash · ' + a.creditCost + ' cr')
-      return 'Trash · ' + a.creditCost + '₡'
     if (access && focus && a.access === 'steal') return a.label.replace(title(focus), 'agenda')
     if (a.kind === 'trash-resource' && a.card === chosen?.uid)
       return resourceTrashLabel(a)
@@ -118,54 +115,53 @@ export function DecisionPanel({ match, controls }: Props) {
     )
       return a.label.replace(' ' + title(chosen), '')
   }
-  const btn = (a: Action) => (
-    <button
-      className={
-        (link(a) && link(a) === target ? 'aimed ' : '') +
-        (fires(a)
-          ? 'warn '
-          : a.kind === 'dynamic-ability' ||
-            a.access === 'steal' ||
-            ['keep', 'score', 'steal'].includes(a.kind) ||
-            (!pointer && !choosingSite && list.length === 1) ||
-            (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
-          ? 'primary '
-          : '')
-      }
-      key={a.key}
-      {...control(a)}
-      data-kind={a.kind}
-      data-access={a.access}
-      data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
-      aria-label={a.kind === 'trash-resource' && chosen && a.card === chosen.uid
-        ? creditWords(resourceTrashLabel(a, chosen))
-        : shortLabel(a) && !notes.has(a) && shortLabel(a) !== 'Done' ? creditWords(text(a.label)) : undefined}
-      {...here(guide?.action === a.key)}
-      disabled={!!guide && a !== taught}
-      onFocus={() => pointTo(a)}
-      onBlur={() => pointTo()}
-      onPointerEnter={() => pointTo(a)}
-      onPointerLeave={() => pointTo()}
-      onClick={(e) => { if (e.detail < 2 || !fires(a)) pressed(a.key) }}
-    >
-      {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
-      {text(
-        (!chosen &&
-        a.id &&
-        ['ability', 'dynamic-ability'].includes(a.kind) &&
-        !a.label.includes(cards[a.id].title)
-          ? cards[a.id].title + ' · '
-          : '') +
+  function btn(a: Action) {
+    const short = shortLabel(a)
+    const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&
+      !a.label.includes(cards[a.id].title) ? cards[a.id].title : undefined
+    const move = fires(a)
+      ? 'Let ' + liveSubs + (liveSubs === 1 ? ' subroutine fire' : ' subroutines fire')
+      : a.dynamic === 'auto-pump-and-break' ? fullBreakLabel(a) : short ?? a.label
+    const clicks = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? a.clickCost + ' clicks' : undefined
+    const label = [source, move, notes.get(a), clicks].filter(Boolean).join(' · ')
+    const spoken = a.kind === 'trash-resource' && chosen && a.card === chosen.uid
+      ? resourceTrashLabel(a, chosen)
+      : short && !notes.has(a) && short !== 'Done'
+        ? [isCardPick(a) ? short : undefined, a.label, clicks].filter(Boolean).join(' · ')
+        : label
+    return (
+      <button
+        className={
+          (link(a) && link(a) === target ? 'aimed ' : '') +
           (fires(a)
-            ? 'Let ' + liveSubs + (liveSubs === 1 ? ' subroutine fire' : ' subroutines fire')
-            : a.dynamic === 'auto-pump-and-break'
-            ? fullBreakLabel(a)
-            : shortLabel(a) ?? a.label) +
-            (notes.has(a) ? ' · ' + notes.get(a) : '') +
-            (a.kind === 'play' && a.clickCost && a.clickCost > 1 ? ' · ' + a.clickCost + ' clicks' : ''),
-      )}
-    </button>
-  )
+            ? 'warn '
+            : a.kind === 'dynamic-ability' ||
+              a.access === 'steal' ||
+              ['keep', 'score', 'steal'].includes(a.kind) ||
+              (!pointer && !choosingSite && list.length === 1) ||
+              (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
+            ? 'primary '
+            : '')
+        }
+        key={a.key}
+        {...control(a)}
+        data-kind={a.kind}
+        data-access={a.access}
+        data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
+        aria-label={text(spoken)}
+        {...here(guide?.action === a.key)}
+        disabled={!!guide && a !== taught}
+        onFocus={() => pointTo(a)}
+        onBlur={() => pointTo()}
+        onPointerEnter={() => pointTo(a)}
+        onPointerLeave={() => pointTo()}
+        onClick={(e) => { if (e.detail < 2 || !fires(a)) pressed(a.key) }}
+      >
+        {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
+        {richText(label)}
+      </button>
+    )
+  }
   const puzzle = match.puzzle && !review && (
     <PuzzleDesk puzzle={match.puzzle} snap={snap} press={pressed} log={() => open('log')} disabled={!!waiting || busy || (!!opponentMove && !snap.botError)} />
   )
@@ -243,7 +239,7 @@ export function DecisionPanel({ match, controls }: Props) {
           )}
         </div>
         {review && recorded && !chosen && (
-          <p className="recorded" aria-live="polite">{text(capitalize(recorded))}</p>
+          <p className="recorded" aria-live="polite">{richText(capitalize(recorded))}</p>
         )}
         {focus && (
           <>
@@ -276,7 +272,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 : instruction
                 ? instruction.title
                 : v.prompt
-                ? text(v.prompt)
+                ? richText(v.prompt)
                 : encountered?.id
                 ? title(encountered)
                 : v.run || priority
@@ -328,7 +324,7 @@ export function DecisionPanel({ match, controls }: Props) {
         {!picker && !access && coach}
         {advice && (
           <div className="hint">
-            <b>{text(advice.action.label)}</b> {advice.reason}
+            <b>{richText(advice.action.label)}</b> {richText(advice.reason)}
           </div>
         )}
         {basicTurn && resolution}

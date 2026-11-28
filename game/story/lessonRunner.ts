@@ -36,7 +36,7 @@ export const runnerIntro: Lesson = {
     ),
     spotlight('points', read({ card: 'offworld_office', part: 'points' }, runner(
       'Score or steal?',
-      'The 2 on the left is worth 2 agenda points (AP). Steal it! “When you score” only rewards the Corp, so you get no credits. In a standard game, the first to 7 AP wins.',
+      'Three hexagons mark agenda points. Steal this card to gain 2 points. “When you score” gives credits only to the Corp. In a standard game, the first to 7 points wins.',
       access('offworld_office', 'steal'),
     ))),
     read({ card: 'cleaver', part: 'install' }, runner(
@@ -94,7 +94,7 @@ export const runnerTerms: Lesson = {
     ),
     spotlight('memory', read({ card: 'conduit', part: 'install' }, runner(
       'Install Conduit',
-      'Read the top left. Pay 4 credits once to install Conduit. The chip below the 4 means it uses 1 memory unit (MU). With Unity, that’s 2 of your 4 MU.',
+      'Read the top left. Pay 4 credits once to install Conduit. The chip below the 4 means it uses 1 memory unit. With Unity, that’s 2 of your 4 units.',
       'play',
       'conduit',
     ))),

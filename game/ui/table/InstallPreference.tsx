@@ -1,6 +1,6 @@
 import type { Action, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { creditWords } from '../symbols.ts'
+import { text } from '../symbols.ts'
 import { canKeepAll, isCardPick } from './board.ts'
 
 function serverName(view: View, id: string) {
@@ -18,7 +18,7 @@ export function installIntent(view: View, action: Action | undefined, edit = fal
   const name = serverName(view, server)
   const cost = plan?.cost ?? action.installCost
   const fee = cost === undefined ? '' : ' · ' + cost + '₡'
-  if (!plan) return { label: 'Install' + fee, hint: 'Install at ' + name + creditWords(fee), dialog: false }
+  if (!plan) return { label: 'Install' + fee, hint: 'Install at ' + name + text(fee), dialog: false }
 
   const pick = isCardPick(action)
   if (plan.minimum) return {
@@ -37,7 +37,7 @@ export function installIntent(view: View, action: Action | undefined, edit = fal
   if (edit) return { label: 'Review…', hint: manage, dialog: true }
   return {
     label: pick ? 'Install' + fee : cost === undefined ? 'Add' : 'Add\n' + cost + '₡',
-    hint: (ice && action.kind === 'play' ? 'Install outermost at ' : 'Install at ') + name + creditWords(fee) +
+    hint: (ice && action.kind === 'play' ? 'Install outermost at ' : 'Install at ') + name + text(fee) +
       (ice ? ' · Keep all ice' : ' · Keep all root cards'),
     dialog: false, secondary: 'Trash installed\n' + installed + '…', manage,
   }

@@ -6,8 +6,9 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Learn to read a Netrunner card',
+  title: 'Card symbols across the table',
   changes: [
+    'Prices use the credit gem. Look for three hexagons by your score and a chip by your memory count. Hover or tap each to learn what it means.',
     'Select Explain to highlight the cost, type or ability on a printed card. In Build your toolkit, try both ways of running R&D to see why Conduit reveals extra cards.',
     'When the Runner is tagged, the Corp sees Trash and the credit cost on the resource. Select it to review the cost before confirming.',
     'Hover or tap an underlined word like rez to read its meaning without leaving the lesson.',

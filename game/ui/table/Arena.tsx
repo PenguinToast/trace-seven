@@ -1,6 +1,6 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Glyph } from '../icons.tsx'
-import { Icon, Mark } from '../shared.tsx'
+import { Icon, Mark, text } from '../shared.tsx'
 import { capitalize, centrals, serverOrder, here, priceLabel } from './presentation.ts'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -124,7 +124,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
                   dest
-                    ? (dest.kind === 'choice' ? 'Select ' : '') + dest.label
+                    ? (dest.kind === 'choice' ? 'Select ' : '') + text(dest.label)
                     : available
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
                     : 'Inspect ' + s.label
@@ -171,7 +171,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
             className={'site target addSite ' + (target === 'new' ? 'aimed' : '')}
             data-site="new"
             {...control(newRemote)}
-            aria-label={newRemote.label}
+            aria-label={text(newRemote.label)}
             {...here(guide?.server === 'new')}
             onPointerEnter={() => setTarget('new')}
             onPointerLeave={() => setTarget('')}

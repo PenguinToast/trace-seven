@@ -168,7 +168,8 @@ test('Scapenet removes a chip on a successful trace but a tie protects the targe
     g.runner.credits = 7
     exercise(g.play(add(g, 'scapenet')), (d) => {
       assert.ok(!d.options.some((o) => o.card === program.uid))
-      return d.side === 'runner' ? pick(d, String(resist)) : pick(d, '0', chip)
+      const bid = d.options.findIndex(o => o.mode === (d.side === 'runner' ? resist : 0))
+      return bid >= 0 ? bid : pick(d, chip)
     })
     assert.equal(g.runner.credits, 7 - resist)
     assert.equal(chip.zone, resist === 7 ? 'installed' : 'other')

@@ -210,7 +210,7 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'choice',
               creditCost: 1,
-              label: 'Host on Cupellation · 1 cr',
+              label: 'Host on Cupellation · 1₡',
               exec: function* () {
                 yield* pay(g, p, 1)
                 for (const h of g.hosted(t)) yield* g.trash(h)

@@ -1,3 +1,4 @@
+import { creditText } from '../../pieces.ts'
 import { orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 
 export const C = 'corp'
@@ -17,7 +18,7 @@ export const adv = (p: Piece) => p.counters.advancement || 0
 export const gain = (n: number): Effect =>
   orderAs('fixed', function* (g, p) {
     g.gain(C, n)
-    g.log(p.card.title + ' · gain ' + n + ' credits')
+    g.log(p.card.title + ' · gain ' + creditText(n))
   })
 
 export const power: Effect = orderAs('fixed', function* (g, p) {
@@ -81,7 +82,7 @@ export const paidTrap = (cost: number, fx: Effect): Effect =>
     if (
       p.zone !== 'discard' &&
       g.money(C) >= cost &&
-      (yield* g.yes(C, 'Pay ' + cost + ' credits to trigger ' + p.card.title + '?', p))
+      (yield* g.yes(C, 'Pay ' + creditText(cost) + ' to trigger ' + p.card.title + '?', p))
     ) {
       yield* g.fund(C, cost)
       yield* fx(g, p)

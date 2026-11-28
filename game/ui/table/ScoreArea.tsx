@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Face, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
+import { Glyph } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -61,6 +62,7 @@ export function ScoreArea({ side, controls, scores }: Props) {
   return (
     <>
       <Readout
+        icon="points"
         className={'track bare' + (hasPlay ? ' scoreReady' : '')}
         aria-label={hint + ' · ' + p.points + ' of ' + p.goal + ' agenda points'}
         label={p.points + ' of ' + p.goal + ' agenda points'}
@@ -73,7 +75,7 @@ export function ScoreArea({ side, controls, scores }: Props) {
             <i className={i < p.points ? 'point' : ''} key={i} />
           ))}
         </span>
-        {p.points}/{p.goal} AP
+        <strong><Glyph name="points" />{p.points}/{p.goal}</strong>
         {hasPlay ? <b>Ready</b> : more > 0 && rows.length > 0 ? <b>{more} more</b> : null}
       </Readout>
       {!!rows.length && (

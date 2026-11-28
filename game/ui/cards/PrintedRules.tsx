@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import type { Emphasis } from './printedEmphasis.ts'
-import { text } from '../symbols.ts'
+import { richText } from '../richText.tsx'
 
 // Build-time emphasis spans refer to unexpanded credit, click and other
 // symbols. Render the canonical text as React nodes, never catalog HTML.
@@ -15,12 +15,12 @@ export function PrintedRules({ id, face, rules }: { id: string; face?: number; r
     let pos = start
     for (const [at, length, Tag] of spans) {
       if (at >= end || at + length <= pos) continue
-      if (at > pos) content.push(text(rules.slice(pos, at)))
+      if (at > pos) content.push(<Fragment key={pos}>{richText(rules.slice(pos, at))}</Fragment>)
       const stop = Math.min(end, at + length)
-      content.push(<Tag key={at}>{text(rules.slice(Math.max(at, pos), stop))}</Tag>)
+      content.push(<Tag key={at}>{richText(rules.slice(Math.max(at, pos), stop))}</Tag>)
       pos = stop
     }
-    if (pos < end) content.push(text(rules.slice(pos, end)))
+    if (pos < end) content.push(<Fragment key={pos}>{richText(rules.slice(pos, end))}</Fragment>)
     start = end + 1
     return <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{content}</p>
   })
