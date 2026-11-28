@@ -1,7 +1,7 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { serverDefense, trap } from './defense.ts'
-import { corpInstall, defaultServer } from './install.ts'
+import { corpInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
@@ -10,6 +10,7 @@ import {
   bonusAdvance,
   canConcealAgenda,
   canScoreByAdvancing,
+  defaultServer,
   findScoringLine,
   fortress,
   plausibleDecoy,
@@ -163,6 +164,9 @@ function rez(x: Context, position: ScoringPosition, f: Face): Plan {
   const money = c.credits
   const style = x.m.corpStyle
   const id = f.id!
+  if (hard && style?.horizontal && id === 'synchrocyclotron' &&
+      (v.active !== 'corp' || money < 6 || !has(c.hand, 'flood_the_market')))
+    return skip
   if (id === 'malapert_data_vault' && location?.root.includes(f) &&
       position.installed && left(position.installed) === 0)
     return plan(41, 'Rez before scoring to search R&D for your next play.')
@@ -239,6 +243,23 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face, rese
   if (id === 'earth_station_sea_headquarters' && v.servers.some((s) => remote(s) && s.ice.length))
     return plan(installed ? 11 : 5.5, 'Make runs against your remote six credits more expensive.')
   if (id === 'leo_construction_labor_solutions' && x.hard) return leoStop(x)
+  if (id === 'event_horizon' && x.hard && v.window === 'approach-server') {
+    // Collect the tax from every layer first. Trade the ice to save a
+    // known agenda or deny a last-click breach at match point.
+    const server = v.run?.server
+    const known = (installed && location?.id === server) || (server === 'archives' && agendasInArchives(x))
+    const risky = (server === 'hq' && c.hand.some(isAgenda)) || (server === 'rd' && r.goal - r.points <= 2)
+    if (known || (!r.clicks && risky))
+      return plan(15, 'Trash Event Horizon to prevent this breach after the Runner has paid for the ice.')
+  }
+  if (id === 'b_1001' && x.hard) {
+    // An empty central is a cheap way to drain tags if we end every
+    // run. Keep tags for scoring and let the ice fire before spending one.
+    if (v.window !== 'approach-server') return skip
+    const s = x.server(v.run?.server)
+    if (!s || (s.id === 'hq' && !c.hand.some(isAgenda)) || (s.id === 'archives' && !agendasInArchives(x)))
+      return skip
+  }
   const canEndRun = id === 'b_1001' || id === 'the_red_room' || id === 'leo_construction_labor_solutions'
   if (canEndRun && v.run && (!location || location === x.server(v.run.server)))
     return plan(15, 'End the run before access.')
@@ -258,7 +279,8 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face, rese
       return plan(15, 'Spend a tag to remove a point from the Runner’s score area.')
     if (id === 'nanoetching_matrix' || id === 'synapse_global_faster_than_thought')
       return plan(c.credits < 15 ? 8 : 1, economy)
-    if (id === 'humanoid_resources') return plan(8.2, economy)
+    if (id === 'humanoid_resources')
+      return plan(x.hard && !installed && c.deck > 5 ? 18 : 8.2, economy)
     if (id === 'calvin_b4l3y' && c.deck > 4) return plan(c.hand.length < 4 ? 6 : 0, economy)
   }
   if (id === 'regolith_mining_license')

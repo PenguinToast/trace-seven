@@ -4,6 +4,8 @@ Architect combines short tactical searches, estimates based on card text and dec
 
 ## What changes with the deck
 
+The three fixed levels are also the policies used by [Adaptive](ADAPTIVE.md). A separate observer reviews the human seat’s decisions. The opponent receives a tier and plays from its own seat as usual.
+
 The Corp looks for a way to score this turn, a remote it can defend next turn, or a damage win. It checks the costs of the plan, including clicks, once-per-turn discounts and credits reserved to rez ice. Asset-heavy lists can place a short agenda among fresh, unadvanced assets in several remotes. The Corp varies the agenda’s position using its private hand order. It avoids making that bluff for a game-winning steal or after getting caught. It can also change its plan when the Runner checks several remotes, or when a better acceleration or damage line is available.
 
 The Runner estimates break costs and tries preparatory plays before attacking. It can use manual breaker abilities, pursue repeated accesses, exploit sabotage, and budget for stealth credits, tags and damage. It remembers the individual root cards it accessed. A limited or redirected breach does not give it knowledge of the whole server.
@@ -19,6 +21,12 @@ Mercury values a central breach more when it can actually earn an extra access. 
 For [cards that deal core damage on play or install](ai/runner/core.ts), the Runner counts cards left in the grip when the damage resolves. Taking Begemot into hand after Mutual Favor can be safer than immediately installing it. Architect prefers to increase Esa’s hand limit early and spread her core damage over several turns so she can draw and sabotage each time. In an 800-deal development comparison, flatlines fell from 135 to 65 and wins rose from 347 to 383. This was before the added Mutual Favor safeguard.
 
 In a development comparison with fixed Corp opponents and 400 identical deals across four prototype lists, the revised Shaper used Simulchip during a run 197 times, up from zero. Uses outside runs fell from 350 to 48. Runner wins rose from 206 to 222, with flatlines rising from 46 to 50. Several Runner decisions changed together, so the win difference cannot be attributed to Simulchip alone. See [advanced sparring](SPARRING.md) for the separate evaluation of the final lists and [decision tests](tests/ai/advancedSparring.test.ts) for specific lines.
+
+### Surviving the Worlds damage decks
+
+All three policies price Semak Samun as a fracter check. A charged Audrey v2 or a Botulus on that ice cannot break its printed subroutine. If a breaker is unavailable, the Runner can consider paying the three-card damage toll. Architect asks what happens **after** the toll. Four cards in the grip can survive Semak Samun but leave too few to survive stealing Fujii Asset Retrieval. Five cards can cover both hits. The [Runner tests](tests/ai/aiRunner.test.ts) play out both cases and a line that trashes a charged Phật Gioan Baotixita before using Conduit.
+
+Architect [estimates the danger](ai/runner/targets.ts) from the Corp identity, visible cards, credits and distance to a winning steal. It can draw before approaching unrezzed ice, avoid an optional install or jack out if damage has changed the odds. It prioritizes clearing tags when AU Co. or a revealed operation suggests punishment. The Corp’s list and facedown cards remain hidden. The estimate may overstate danger from a trigger already used this turn or underestimate damage across several accesses.
 
 ## Where decisions are made
 
@@ -188,3 +196,20 @@ On the same 336-game league, a two-round comparison with Node 25.6.1 reduced Bun
 All 62,616 recorded decisions and final boards matched across 276 games. Timed trials also matched their deterministic results, including paired outcomes and training examples. The held-out model report from `bench/measure.ts` was identical. For targeted rules and AI checks use `bun test --no-env-file --isolate tests/ai tests/engine tests/rulings`. All 852 tests passed with file isolation. Three failed when temporary card definitions carried over between files. Keep using `npm test` for the application.
 
 On the Mac used for these trials, the verified Bun executable is in the ignored toolchain directory. To use it only for the current shell, run `export PATH="$PWD/../toolchain/packages/bun-1.4.4-darwin-arm64/bin:$PATH"` from `game/`. Other checkouts need their own binary.
+
+## Tactics from the Worlds lists
+
+Architect's [scoring search](ai/corp/scoring.ts) considers spending a click on Nanomanagement before Flood the Market. It counts remotes with both ice and a card in the root, including the server where the agenda would go. The forecast reserves credits for both operations and any remaining basic advances. In a deck built around several defended remotes, the Corp waits to rez Synchrocyclotron until it has Flood and can pay for both. It also values spending all three clicks on Humanoid Resources early, while R&D is plentiful and no agenda needs advancing.
+
+For IP Enforcement, Architect checks the credits and tags it would spend to recover a particular stolen agenda. It counts the bonus advancement if a tag remains, adjusts Freedom of Information's requirement and checks whether it can score that turn. B-1001 waits until the Runner has passed the ice and conserves tags on runs against HQ or Archives when those servers hold no agendas. This can miss a valuable run effect or a breach redirected to another server. Event Horizon can also stop a breach after the ice has taxed the Runner. [Decision tests](tests/ai/worldsCorp.test.ts) follow these lines through actual runs and scores. Apprentice can finish a score with a single advancement operation or a rezzed upgrade. Multi-operation scoring plans remain a strength of Architect. All levels account for visible lethal damage on Bangun agendas. Operator also takes more care to preserve its grip against Jinteki.
+
+During development we replayed 70 shuffles per pairing against the same Architect Runner from `5966ae1` and the original decklists. Each row covers 210 games against the three Runners in its set. These trials informed the changes. They are separate from the [final evaluations](ADAPTIVE.md).
+
+| Corp | Earlier wins | Revised wins | What changed in play |
+| --- | ---: | ---: | --- |
+| Worlds Precision Design | 86 | 96 | Nanomanagement plays rose from 0 to 26. |
+| Worlds Epiphany | 81 | 100 | IP Enforcement plays rose from 3 to 27. R&D exhaustion losses fell from 47 to 33. |
+| Advanced Epiphany | 101 | 97 | IP Enforcement plays rose from 1 to 14. More recoveries did not translate into more wins here. |
+| Advanced Bangun | 97 | 101 | Trust Operation plays rose from 0 to 16. |
+
+We also tried giving an early ice layer on both centrals high priority against Mercury. Over 175 deals per advanced Corp it changed wins by +2, 0, 0 and −9 for HB, Jinteki, NBN and Weyland respectively. We dropped that preference. The combined changes in the table cannot isolate the contribution of any one card.

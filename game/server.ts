@@ -144,7 +144,8 @@ async function playBot(scheduled: Match, side: Side) {
       await quota.write()
       quota.revision(current.revision)
       const view = { ...seatView(state.frame, side), decklist: current.seats[side].deck?.cards }
-      const key = lessonStep(current, view)?.key ?? choose(view, levels[current.level!], current.memory)
+      const tier = current.adaptive?.tier ?? current.level!
+      const key = lessonStep(current, view)?.key ?? choose(view, levels[tier], current.memory)
       await store.move(current, side, key)
       await cluster.changed(db, current)
       return current

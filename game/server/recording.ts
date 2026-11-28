@@ -42,8 +42,8 @@ export function deal(m: Match) {
 // The facedown badge describes visibility already captured in the seat
 // views. Older recordings lack it, including those with positional menus.
 // Resource changes describe how the balances changed; verify the balances themselves.
-// Install timing is derived from replaying the inputs, including on older saves.
-const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'traversal', 'otherZone']
+// Install timing and run-event history are derived from replaying the inputs.
+const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'playedRunEvent', 'traversal', 'otherZone']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
   ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex', 'emptyPurge',

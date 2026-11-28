@@ -137,16 +137,65 @@ test('Mercury bypasses twice on S-Dobrado, derezzes ice with Capybara and access
   assert.ok(inner.rezzed && !outer.rezzed)
 })
 
-test('Architect draws before accessing a lethal faceup agenda against Bangun', () => {
-  const g = new Match('controlled demolition', library['adv-weyland'], library['adv-shaper'])
-  start(g)
-  const [agenda] = hand(g, 'corp', 'greenmail')
-  hand(g, 'runner', 'gauss')
-  exercise(g.install(agenda, 'new'))
-  assert.ok(agenda.faceup)
-  runnerTurn(g)
-  respond(g, 'runner')
-  assert.equal(g.runner.hand.length, 2)
+test('Mercury plans a second bypass on the last click only while Swift can refund the click', () => {
+  for (const spent of [false, true]) {
+    const g = new Match('swift entry', library['adv-weyland'], library['adv-criminal'])
+    start(g)
+    const ice = hand(g, 'corp', 'maskirovka', 'afshar', 'tree_line', 'tree_line', 'tree_line', 'greenmail', 'greenmail')
+    for (const [i, card] of ice.slice(0, 5).entries()) {
+      exercise(g.install(card, i < 2 ? 'hq' : 'rd', Infinity), pass)
+      exercise(g.rez(card, Infinity))
+    }
+    const [swift, event] = hand(g, 'runner', 'swift', 's_dobrado', 'capybara', 'reprise', ...(spent ? ['tread_lightly'] : []))
+    exercise(g.install(swift, undefined, Infinity))
+    g.runner.credits = 10
+    g.corp.points = g.corp.extraPoints = 4
+    runnerTurn(g)
+    if (spent) {
+      step(g, 'play', g.runner.hand.find(t => t.id === 'tread_lightly'))
+      const archives = g.project('runner').actions.find(a => a.server === 'archives' || a.mode === 'archives')!
+      g.apply('runner', archives.key)
+      autoplayUntil(g, () => !g.run)
+      assert.equal(g.runner.clicks, 4)
+    }
+    for (let i = 0; i < 3; i++) step(g, 'credit')
+    const memory = {}
+    respond(g, 'runner', memory)
+    if (spent) {
+      assert.ok(g.runner.hand.includes(event))
+      continue
+    }
+    assert.ok(!g.runner.hand.includes(event))
+    respond(g, 'runner', memory)
+    assert.equal(g.run?.server, 'hq')
+    for (let i = 0; i < 20 && g.run; i++) respond(g, 'runner', memory)
+    assert.equal(g.runner.scored.length, 2)
+    assert.equal(g.runner.clicks, 0)
+  }
+})
+
+test('At every difficulty, draw before a lethal faceup access and save the last click to clear Bangun’s tag', () => {
+  for (const level of ['easy', 'medium', 'hard'] as const) {
+    const g = new Match('controlled demolition', library['adv-weyland'], library['adv-shaper'])
+    start(g)
+    const [agenda] = hand(g, 'corp', 'greenmail')
+    hand(g, 'runner', 'gauss')
+    exercise(g.install(agenda, 'new'))
+    assert.ok(agenda.faceup)
+    runnerTurn(g)
+    const memory = {}
+    const act = () => g.apply('runner', choose(g.project('runner'), level, memory))
+    act()
+    assert.equal(g.runner.hand.length, 2)
+    step(g, 'credit')
+    const go = g.project('runner').actions.find(a => a.kind === 'run' && a.server === agenda.server)!
+    g.apply('runner', go.key)
+    for (let i = 0; g.run && i < 15; i++) act()
+    assert.ok(g.runner.scored.includes(agenda))
+    assert.equal(g.runner.tags, 1)
+    act()
+    assert.equal(g.runner.tags, 0)
+  }
 })
 
 test('Epiphany leaves Kingmaking below the draws, then scores it with The Holo Man for 3 points', () => {

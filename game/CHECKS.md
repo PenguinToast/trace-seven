@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Adaptive opponents and advanced sparring balance
+
+Started an Adaptive Skirmish and reloaded the live table in Chromium at 1440 × 900, 390 × 844, 320 × 568 and 568 × 320 with a disposable PostgreSQL schema. The current level stayed visible. [Decision tests](tests/ai/adaptive.test.ts) and [server tests](tests/server/adaptive.test.ts) cover adjustment, side-specific learning and rewind.
+
+Type checking, the campaign voice check, the build, all 1,138 application tests and 946 isolated Bun AI, engine and ruling tests passed. The build reports 859 covered rulings and five documented exceptions. See [opponent evaluations](ADAPTIVE.md) and [deck comparisons](SPARRING.md) for the self-play results.
+
 ## Live spectators, open hands and advanced sparring
 
 Checked real multiplayer games in Chromium at 1440 × 900, 390 × 844, 568 × 320 and 320 × 568, with emulated touch on small screens. Checked both players’ consent, public and private links, switching seats, refreshing the selected perspective, following moves and revoking access. The [network checks](tests/server/spectating.test.ts) include a spectator on a separate server replica. The [recording checks](tests/server/spectatorProjection.test.ts) cover hidden cards, private logs and rewinds.

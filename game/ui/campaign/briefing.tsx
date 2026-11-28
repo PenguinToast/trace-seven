@@ -1,8 +1,8 @@
 import { cards, fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
-import { campaignId, difficulty, type Brief } from '../../protocol.ts'
+import { adaptiveLevel, campaignId, difficulty, type Brief } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
-import { InspectDeck, Selector, Level, filterDecks, type Library } from '../deckPicker.tsx'
+import { InspectDeck, Selector, Level, SkillNote, filterDecks, type Library } from '../deckPicker.tsx'
 import { identityName } from '../cards/names.ts'
 import type { StartSolo } from '../navigation.ts'
 import { Icon } from '../icons.tsx'
@@ -68,8 +68,10 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
   const result = attempt?.winner
   const [options, prefs] = useStored('chapter-loadout', { key: '', level: -1, deck: '' })
   // Keep the original loadout key across script revisions.
-  const group = campaignId + '.1-' + save.id + '-' + number
-  const { deck, level } = options.key === group ? options : { deck: '', level: -1 }
+  const run = campaignId + '.1-' + save.id + '-'
+  const group = run + number
+  const adaptive = options.level === adaptiveLevel && options.key?.startsWith(run)
+  const { deck, level } = options.key === group ? options : { deck: '', level: adaptive ? adaptiveLevel : -1 }
   const setLevel = (level: number) => prefs({ key: group, level, deck })
   const pick = (deck: string) => prefs({ key: group, level, deck })
   const fixed = fixedList(decks[chapter.deck].format)
@@ -112,6 +114,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
           </div>
           <div>
             <Level value={skill} change={setLevel} caption="Opponent skill" />
+            <SkillNote value={skill} />
             <details className="enemy-plan">
               <summary>Opponent strategy</summary>
               <small>{decks[chapter.enemyDeck].name}</small>

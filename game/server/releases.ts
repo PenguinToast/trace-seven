@@ -6,8 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Watch live, learn with open hands and try advanced decks',
+  title: 'Adaptive opponents and closer advanced sparring matchups',
   changes: [
+    'Choose Adaptive in Skirmish or a campaign briefing. Your opponent can change skill between turns. Check the opponent’s name to see the current level.',
+    'Architect now combines scoring operations, saves tags to recover stolen agendas and plans for damage on a successful run. Choose a Worlds list under All decks to try these tactics.',
+    'In Advanced sparring, Mercury now gets a click back with Swift. AU Co. protects its servers with Byte and Manegarm Skunkworks.',
     'Invite spectators to a multiplayer room. Both players choose whether to share just the public board or also allow a private link with Corp, Runner and both-sides views.',
     'Start Learn to play with both hands visible. Steal Offworld Office as the Runner, then defend it as the Corp. From lesson 3, hands are private.',
     'Try Advanced sparring in Skirmish, Standard multiplayer or the deck workshop. Each faction has a second deck with an opening plan and combinations to practice.',

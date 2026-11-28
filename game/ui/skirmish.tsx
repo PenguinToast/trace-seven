@@ -1,14 +1,15 @@
 import { useState } from 'react'
 import { cards, fixedList, validate } from '../catalog.ts'
 import { library, skirmishOpponents, sparringSets } from '../lists.ts'
-import { sides, rival } from '../protocol.ts'
+import { adaptiveLevel, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
-import { filterDecks, Level, Selector, SparringSeat, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
+import { filterDecks, Level, Selector, SkillNote, SparringSeat, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
 import type { StartSolo } from './navigation.ts'
 import { Icon } from './icons.tsx'
 import { FormatLabel, points } from './formatRules.tsx'
 import { identityName } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
+import { useStored } from './storage.ts'
 
 // Switching sets keeps both factions, even after swapping seats.
 function sparringDeck(side: Side, set: SparringSet = 'faction', identity?: string) {
@@ -27,7 +28,8 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
   const selected = all[selection.id]
   const key = selected && !validate(selected).length ? selection.id : sparringDeck(selection.side)
   const [enemy, setEnemy] = useState('')
-  const [level, setLevel] = useState(1)
+  const [preferred, setLevel] = useStored('skirmish-level', 1)
+  const level = Number.isInteger(preferred) && preferred >= 0 && preferred <= adaptiveLevel ? preferred : 1
   const [spar, setSpar] = useState(sparringSet(key))
   const deck = all[key]
   const { side } = deck
@@ -130,6 +132,7 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
           Start match <Icon name="arrow" />
         </button>
       </div>
+      <SkillNote value={level} />
     </section>
   )
 }

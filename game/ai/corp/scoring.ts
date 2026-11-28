@@ -6,6 +6,8 @@ import { serverDefense, rezPrice } from './defense.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
 
+export const defaultServer: Server = { id: 'new', label: 'New remote', root: [], ice: [] }
+
 export const fortress = (x: Context) => x.hard && x.m.corpStyle?.fortress
 export const incomeOnAdvance = (x: Context) =>
   x.v.corp.identity.id === 'weyland_consortium_built_to_last' ? 2 : 0
@@ -37,13 +39,16 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
   const refund = counters(f) === 0 ? incomeOnAdvance(x) : 0
   const basic = { uid: '', clicks: 0, cost: 0, amount: 0 }
   if (clicks >= needed && bank >= Math.max(needed ? 1 : 0, needed - refund)) return basic
-  if (x.easy) return
   const target = { agenda: f, server: s, install, fromHQ, needed }
   let best: Tool | undefined
   for (const p of [...c.hand, ...x.roots]) {
     if (m.usedTools?.includes(p.uid)) continue
     const t = accelerator(x, p, target)
     if (!t || (best && t.cost >= best.cost)) continue
+    // Apprentice can play one operation that places counters or finish
+    // with a rezzed upgrade. Deeper combinations belong to higher tiers.
+    if (x.easy && !(t.amount > 0 && (spec(p).type === 'operation' ||
+        (spec(p).type === 'upgrade' && p.rezzed && t.amount >= needed)))) continue
     // A click-granting operation still needs a click to start. Tools placing
     // counters don't earn a refund for the first basic advance.
     const steps = Math.max(0, needed - t.amount)
@@ -51,8 +56,35 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
     const bonus = steps && extraAdvance(x, p, install) ? 1 : 0
     if (t.clicks + steps <= clicks + bonus && (t.clicks >= 0 || clicks >= 1) && bank >= t.cost + fee)
       best = t
+    else if (x.hard && p.id === 'flood_the_market' && t.amount && clicks >= 1 &&
+             t.clicks + steps === clicks + 1) {
+      // Nanomanagement is a single operation, so the discount on
+      // the first double still applies to Flood the Market afterward.
+      const nano = c.hand.find(o => o.id === 'nanomanagement')
+      const cost = t.cost + (spec(nano)?.cost ?? 0)
+      if (nano && bank >= cost + fee && (!best || cost < best.cost))
+        best = { ...t, uid: nano.uid, clicks: t.clicks - 1, cost }
+    }
   }
   return best
+}
+
+// IP Enforcement installs directly from the Runner's score area. Look
+// through the tag payment and bonus counter to an immediate score.
+export function recoverable(x: Context, f: Face, paid = false) {
+  const { v } = x
+  const cost = paid ? 0 : spec(f)?.points
+  const tags = v.runner.tags ?? 0
+  if (cost == null || cost > tags || cost > v.corp.credits || x.roots.some(isAgenda)) return false
+  const remaining = tags - cost
+  const corp = { ...v.corp, credits: v.corp.credits - cost }
+  const runner = { ...v.runner, tags: remaining }
+  const forecast = { ...x, v: { ...v, corp, runner } }
+  const requirement = f.id === 'freedom_of_information' ? 4 - remaining : spec(f).advancement
+  if (requirement == null) return false
+  const target = { ...f, advancement: requirement - Number(remaining > 0), counters: undefined }
+  return [defaultServer, ...v.servers.filter(s => s.root.some(t => t.id === 'the_holo_man'))]
+    .some(s => !!findScoringLine(forecast, s, target, true))
 }
 
 type ScoringTarget = { agenda: Face; server: Server; install: boolean; fromHQ: boolean; needed: number }

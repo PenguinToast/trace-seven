@@ -8,8 +8,6 @@ import { installIce } from './icePlacement.ts'
 import { agendaRoom, canConcealAgenda, findScoringLine } from './scoring.ts'
 import { acceleration, damage, economy, agendasInArchives } from './tactics.ts'
 
-export const defaultServer: Server = { id: 'new', label: 'New remote', root: [], ice: [] }
-
 // Both ordinary play and effect-supplied installs use the same destination policy.
 export function corpInstall(x: Context, s: Server, f: Face): Plan {
   const occupied = s.root.some((g) => spec(g)?.type === 'asset' || isAgenda(g))

@@ -5,7 +5,7 @@ import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
 import { lethalCore } from './core.ts'
-import { ambushBuffer, responseRisk, valuable } from './targets.ts'
+import { ambushBuffer, centralRisk, responseRisk, valuable } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -207,6 +207,14 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (source === 'manegarm_skunkworks' && a.pickPurpose === 'mode')
     return passSkunkworks(x, a)
   const effect = a.subEffect
+  const s = x.server(v.run?.server)
+  if (x.hard && s) {
+    if (effect?.damage && centralRisk(x, s, r.hand.length - effect.damage, x.m.runCard ?? '') === 'steal')
+      return plan(-50, 'Avoid a damage toll that leaves too few cards for a safe breach.')
+    if (v.run?.phase === 'success' && a.pickPurpose === 'install' && r.hand.some(t => t.uid === a.card) &&
+        centralRisk(x, s, r.hand.length - 1, '') === 'steal')
+      return plan(-50, 'Keep this card until after access so you can survive an agenda steal.')
+  }
   if (effect?.damage && r.hand.length < effect.damage + (x.hard ? remainingRisk(x) : 0))
     return plan(-50, 'Avoid damage that could leave too few cards to survive this run.')
   if (a.mode === 'end' || effect?.end) return plan(-2, 'Prefer to keep the run going.')

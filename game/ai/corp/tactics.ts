@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, skip, spec } from '../shared.ts'
-import { protectedRemotes } from './scoring.ts'
+import { protectedRemotes, recoverable } from './scoring.ts'
 
 export const economy = 'Use this card to get more out of each click.'
 export const damage = 'Exploit a window to deal damage before the Runner can recover.'
@@ -46,6 +46,8 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
     case 'myoshu':
       return plan(26, 'Score the operation for extra agenda points.')
     case 'ip_enforcement':
+      if (hard) return r.scored.some(t => recoverable(x, t))
+        ? plan(33, 'Reclaim a stolen agenda and score it this turn.') : skip
       if (c.clicks < 3 || !x.roots.some(t => t.id === 'the_holo_man' && c.credits >= (t.rezzed ? 7 : 9)))
         return skip
       return r.scored.some((t) => (spec(t).points ?? 99) <= Math.min(tags(x), c.credits))
@@ -53,6 +55,11 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
         : skip
     case 'oppo_research':
       return plan(c.clicks === 1 ? 19 : -5, 'Give tags at the end of the turn to enable a follow-up.')
+    case 'trust_operation':
+      if (hard && (v.rig.some(t => spec(t).type === 'resource') ||
+          c.discard.some(t => spec(t).type === 'ice' || spec(t).type === 'asset')))
+        return plan(12, 'Trash a resource and reuse a card in Archives without paying its rez cost.')
+      return skip
     case 'bigger_picture':
       return plan(8, economy)
     case 'distributed_tracing':

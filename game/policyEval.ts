@@ -5,21 +5,27 @@
 // Compare against a saved policy module through identical engine rules, decks
 // and shuffles. Each policy receives only the deciding seat's private view.
 import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
 import { Match } from './engine.ts'
 import { constructedPairs, library, sparringPool } from './lists.ts'
+import worlds from './data/worlds.json' with { type: 'json' }
 import { choose, type Memory, type Difficulty } from './ai.ts'
 import type { Side } from './types.ts'
 
 const reference = process.env.BASELINE
   ? ((await import(resolve(process.env.BASELINE))).choose as typeof choose)
   : choose
+// Use archived lists with the same pairing keys to isolate policy changes.
+const lists: typeof library = process.env.LISTS
+  ? JSON.parse(readFileSync(process.env.LISTS, 'utf8'))
+  : library
 const levels = (process.env.LEVEL ?? 'easy medium hard').split(' ') as Difficulty[]
 const modes = (process.env.MODES ?? (reference === choose ? 'nn' : 'bb nb bn nn')).split(' ')
 const samples = Number(process.argv[2] ?? 6),
   prefix = process.argv[3] ?? 'holdout'
-const maxDecisions = process.env.SPARRING_SET === 'advanced' ? 4000 : 1600
+const maxDecisions = process.env.WORLDS || process.env.SPARRING_SET === 'advanced' ? 4000 : 1600
 if (!Number.isSafeInteger(samples) || samples < 1) throw Error('expected positive samples per pairing')
-const pairs = process.env.SPARRING
+const pairs = process.env.WORLDS ? constructedPairs(worlds as typeof library) : process.env.SPARRING
   ? constructedPairs(sparringPool(process.env.SPARRING_SET))
   : [
       ['starter-corp', 'starter-runner'],
@@ -41,6 +47,7 @@ for (const level of levels)
       const steals = { hq: 0, rd: 0, archives: 0, remote: 0 }
       let wins = 0,
         flatlines = 0,
+        loserAtFive = 0,
         turns = 0,
         exposed = 0,
         naked = 0,
@@ -49,7 +56,7 @@ for (const level of levels)
         ms = 0
       for (let i = 0; i < samples; i++) {
         const seed = [prefix, c, r, i].join('-')
-        const m = new Match(seed, library[c], library[r])
+        const m = new Match(seed, lists[c], lists[r])
         const mem: Record<Side, Memory> = { corp: {}, runner: {} }
         let decisions = 0
         while (!m.winner) {
@@ -89,6 +96,7 @@ for (const level of levels)
         }
         wins += +(m.winner === 'corp')
         if (m.reason === 'Flatline') flatlines++
+        if (m[m.winner === 'corp' ? 'runner' : 'corp'].points >= 5) loserAtFive++
         outcomes?.push(
           m.reason === 'Flatline' ? 'F' : m.reason === 'R&D exhausted' ? 'E' : m.winner === 'corp' ? 'C' : 'R',
         )
@@ -105,6 +113,7 @@ for (const level of levels)
           outcomes: outcomes?.join(''),
           wins,
           flatlines,
+          loserAtFive,
           turns,
           exposed,
           naked,

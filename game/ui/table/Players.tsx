@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Side } from '../../types.ts'
-import { difficulty, rival } from '../../protocol.ts'
+import { difficulty, rival, skillLabels } from '../../protocol.ts'
 import { cast } from '../../story/index.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
@@ -39,9 +39,12 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     const ready = controls.actions.some(a => a.card === p.identity.uid && !a.secondary)
     const printed = title(p.identity)
     const name = identityName(printed)
+    const tier = !player && !match.review ? match.snap.botTier : undefined
+    const aiName = tier === undefined ? chapter?.opponent || difficulty[b.level || 0]
+      : (chapter?.opponent || 'Auto') + ' · ' + skillLabels[tier]
     const pilotName = match.snap.spectator?.[s] ?? (player
       ? chapter ? 'You · ' + cast[runner ? 'Iara' : 'Celia'].name : 'You'
-      : b.opponent ? playerName(b.opponent) : b.room || match.snap.openHands ? 'Opponent' : chapter?.opponent || difficulty[b.level || 0])
+      : b.opponent ? playerName(b.opponent) : b.room || match.snap.openHands ? 'Opponent' : aiName)
     const presence = !player && !b.winner && !waiting && opponentOnline !== undefined
       ? opponentOnline ? 'Online' : 'Offline'
       : undefined
@@ -60,7 +63,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
             data-uid={p.identity.uid}
             onClick={() => select(p.identity)}
             aria-description={stats.map(s => s.description).join('. ') || undefined}
-            title={b.room || match.snap.spectator ? identification : printed}
+            title={b.room || match.snap.spectator || tier !== undefined ? identification : printed}
             aria-label={identification + (ready ? ' · Review identity abilities' : '')}
           >
             <span

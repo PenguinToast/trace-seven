@@ -1,5 +1,5 @@
 import { bots, canPair, library } from '../lists.ts'
-import { campaignId, difficulty, rival, sides } from '../protocol.ts'
+import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
@@ -36,7 +36,8 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle)
 
   const { level, chapter } = p
-  check(typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= 2)
+  check(typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= adaptiveLevel)
+  check(level !== adaptiveLevel || p.runId !== 'lessons')
   check(chapter === undefined || (typeof chapter === 'number' && Number.isInteger(chapter) && chapter >= 1 && chapter <= chapterCount))
   let side = selectSide(p.side)
   let deck = p.deck

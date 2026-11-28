@@ -23,6 +23,12 @@
 .practice-start label {
   margin: 0;
 }
+.skillNote {
+  margin: 0.7em 0 0;
+  color: var(--dim);
+  max-width: 64ch;
+  text-wrap: pretty;
+}
 .deck-modes {
   display: flex;
   border-bottom: 1px solid var(--line);

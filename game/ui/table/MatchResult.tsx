@@ -1,4 +1,4 @@
-import { rival, type RoomInfo, type Snapshot } from '../../protocol.ts'
+import { rival, skillLabels, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
 import { Voice } from '../campaign/dialogue.tsx'
@@ -52,6 +52,9 @@ export function MatchResult({
           <h1>{complete ? (next ? 'Lesson complete' : 'Course complete') : win ? 'Victory' : 'Defeat'}</h1>
         )}
         {b.opponent && <p className="resultOpponent">vs <bdi>{playerName(b.opponent)}</bdi></p>}
+        {snap.botTier !== undefined && <p className="resultOpponent">
+          Adaptive · Finished on {skillLabels[snap.botTier]}
+        </p>}
         <Ending view={snap.view} />
         {complete && <section className="lessonNext">
           {fromBriefing && <button className="primary" onClick={() => go('camp')}>Return to briefing</button>}

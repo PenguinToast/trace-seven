@@ -4,7 +4,10 @@ import type { Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { openIce, price } from '../encounters.ts'
 import { missionRun } from './mission.ts'
-import { ambushBuffer, bypassCount, centralBonus, exposedAgenda, responseRisk, runBonus, runFunding, suitable, valuable } from './targets.ts'
+import {
+  ambushBuffer, bypassCount, centralBonus, centralRisk, exposedAgenda, facingBangun,
+  responseRisk, runBonus, runClicks, runFunding, suitable, valuable,
+} from './targets.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function extraAccesses(x: Context, via: string) {
@@ -18,7 +21,7 @@ function targetValue(x: Context, s: Server, via: string) {
   const { runner: r, corp: c } = v
   const mission = v.mission && missionRun(x, s, via)
   const event = cards[via]?.subtypes.includes('run')
-  const grip = r.hand.length - (event && v.phase === 'action' ? 1 : 0)
+  const grip = r.hand.length - (event && v.phase === 'action' ? 1 + Number(via === 'finality') : 0)
   const count = m.runs?.[s.id] ?? 0
   const repeat = count > 0 && (easy || m.reached?.[s.id])
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
@@ -95,6 +98,7 @@ function targetValue(x: Context, s: Server, via: string) {
   if (via === 'bravado') reward += 5
   reward += runBonus(x, s, via)
   if (!repeat) reward += centralBonus(x, s, via)
+  if (hard && has(s.root, 'phat_gioan_baotixita')) reward += 8
   return { reward, reason, risk, grip, event, repeat, extra, unknown: unknown.length }
 }
 
@@ -112,7 +116,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
     event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
   const budget = r.credits + funding - entry
   let cost = 0,
-    clicks = r.clicks - (v.phase === 'action' ? 1 : 0),
+    clicks = runClicks(v, via),
     damage = 0
   const bypass = Math.min(s.ice.length, bypassCount(v, via))
   if (bypass === 2) clicks--
@@ -122,7 +126,9 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       const available = c.credits - (via === 'tread_lightly' ? 3 : 0)
       if (available > 0) {
         if (hard) {
-          if (grip - damage < 2 && r.deck && spec(c.identity)?.faction === 'jinteki') risk += 6
+          if (grip - damage < 3 && available >= 3 && c.hand.length && r.deck &&
+              (spec(c.identity)?.faction === 'jinteki' || v.servers.some(t => has(t.ice, 'anemone'))))
+            risk += grip - damage < 2 ? 14 : 6
           const missing = has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
           risk += 0.25 + missing * (remote(s) ? 0.9 : 0.36)
           if (budget - cost < 4) risk += remote(s) ? 2 : 0.7
@@ -196,7 +202,10 @@ export function run(x: Context, s: Server, via = ''): Plan {
   // Account for income and draw on success. With clicks left there is
   // usually time to rebuild the grip or take credits after the run.
   const income = via === 'red_team' ? 3 : via === 'clean_getaway' ? 6 : 0
-  const agenda = hard && remote(s) && s.root.find(isAgenda)
+  // All pilots account for Bangun's printed damage. Operator also plans
+  // how to pay for the faceup agenda and clear the resulting tag.
+  const bangun = facingBangun(v)
+  const agenda = (hard || (!easy && bangun)) && remote(s) && s.root.find(isAgenda)
   if (agenda) {
     if (via === 'pinhole_threading') return skip
     const steal = exposedAgenda(x, s, agenda, {
@@ -208,7 +217,11 @@ export function run(x: Context, s: Server, via = ''): Plan {
     reason = steal.reason
   } else if (!clicks && responseRisk(x, grip - damage + Number(via === 'jailbreak'), r.credits - spent + income))
     risk += 5
-  if (hard && grip - damage < ambushBuffer(x, s)) return skip
+  if ((hard || bangun) && grip - damage < ambushBuffer(x, s)) return skip
+  if (hard && !agenda) {
+    const danger = centralRisk(x, s, grip - damage, via)
+    if (danger) risk += danger === 'steal' ? 13 : 2
+  }
   if (!easy && damage && remote(s) && unknown && grip - damage < 2) risk += 6
   // Preserve the bank for contesting a scoring window. Another central
   // access is rarely worth rebuilding several clicks' worth of credits.
