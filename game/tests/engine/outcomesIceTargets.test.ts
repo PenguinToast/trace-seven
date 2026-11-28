@@ -214,7 +214,13 @@ test('Winchester’s tied trace spares a program. The last trace only exists on 
   const hardware = put(g, 'buffer_drive')
   assert.equal(g.subs(ice).length, 3)
   assert.equal(g.subs(other).length, 2)
-  play(g.makeRun('hq'), d => d.side === 'runner' && d.prompt?.startsWith('Trace 4') ? 4 : next(d))
+  play(g.makeRun('hq'), d => d.side === 'runner' && d.traceBid?.base === 4 ? 4 : next(d))
+  const results = g.project('runner').events!.filter(e => e.kind === 'trace')
+  assert.deepEqual(results.map(e => [e.uid, e.base, e.runner, e.success]), [
+    [ice.uid, 4, 4, false],
+    [ice.uid, 3, 0, true],
+    [ice.uid, 3, 0, true],
+  ])
   assert.equal(g.runner.credits, 26)
   assert.equal(program.zone, 'installed')
   assert.equal(hardware.zone, 'discard')
@@ -222,6 +228,44 @@ test('Winchester’s tied trace spares a program. The last trace only exists on 
   play(g.makeRun('rd'))
   assert.equal(program.zone, 'discard')
   assert.equal(g.flags['success:rd'], 1)
+})
+
+test('Flip Switch reduces Trebuchet before bidding. Link and run credits can then protect access', () => {
+  const g = fixture()
+  const ice = rez(g, 'trebuchet')
+  const flip = put(g, 'flip_switch')
+  put(g, 'cybertrooper_talut')
+  const r = run(g, ice)
+  r.credits = 1
+  g.manualFunding.runner = true
+  g.runner.credits = 1
+  const stages: string[] = []
+  play(g.subs(ice)[1].effect(g, ice), d => {
+    if (d.traceBid) {
+      stages.push(d.side)
+      assert.equal(d.traceBid.base, 0)
+      assert.equal(d.traceBid.link, 1)
+      assert.equal(d.traceBid.corp, d.side === 'corp' ? undefined : 2)
+      if (d.side === 'runner') assert.deepEqual(d.options.map(o => o.mode), [0, 1, 2])
+      return d.options.findIndex(o => o.mode === (d.side === 'corp' ? 2 : 1))
+    }
+    if (d.focus === flip) {
+      stages.push('interrupt')
+      return d.options.findIndex(o => o.answer)
+    }
+    stages.push('funding')
+    return d.options.findIndex(o => o.mode === 1)
+  })
+  assert.deepEqual(stages, ['interrupt', 'corp', 'runner', 'funding'])
+  assert.equal(flip.zone, 'discard')
+  assert.equal(r.credits, 0)
+  assert.equal(g.runner.credits, 1)
+  assert.ok(!r.flags.noSteal && !r.flags.noTrash)
+  const event = g.project('runner').events!.find(e => e.kind === 'trace')!
+  assert.deepEqual([event.id, event.base, event.link, event.corp, event.runner, event.success],
+    ['trebuchet', 0, 1, 2, 1, false])
+  play(g.subs(ice)[1].effect(g, ice))
+  assert.ok(r.flags.noSteal && r.flags.noTrash)
 })
 
 test('Returning rezzed Descent to HQ makes the game trash its hosted Botulus', () => {

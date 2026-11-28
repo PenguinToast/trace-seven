@@ -218,7 +218,17 @@ export type InstallEvent = {
   zone?: string
   handUid?: string
 }
+// Public throughout a trace bid. Only the deciding seat receives spend options.
+export type TraceBid = {
+  id: string
+  uid: string
+  base: number
+  link: number
+  corp?: number // credits already spent when the Runner decides
+  consequence: string
+}
 export type PlayEvent =
+  | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string }
   | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed' }
   | { kind: 'forfeit'; side: Side; id: string; uid?: string }
@@ -289,6 +299,7 @@ export type View = {
   logCount?: number
   events?: BoardEvent[]
   prompt?: string
+  traceBid?: TraceBid
   pickProgress?: { picked: string[]; limit: number }
   focus?: Face
   run?: {

@@ -21,6 +21,7 @@ function eventBeat(e: BoardEvent): Beat | undefined {
     case 'forfeit': return { cue: 'remove' }
     case 'mulligan': return { cue: 'shuffle' }
     case 'reveal': return { cue: 'access' }
+    case 'trace': return { cue: e.success ? 'traceHit' : 'traceEvade' }
     case 'aside': return
     default: return { cue: e.kind }
   }

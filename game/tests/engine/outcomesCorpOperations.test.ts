@@ -161,17 +161,25 @@ test('Sprint can shuffle a newly drawn card and a prior HQ card back into R&D', 
 })
 
 test('Scapenet removes a chip on a successful trace but a tie protects the target', () => {
-  for (const resist of [6, 7]) {
+  for (const resist of [0, 6, 7]) {
     const g = fixture(), chip = install(g, 'simulchip')
     const program = install(g, 'cleaver')
     g.flags.lastSuccess = 1
-    g.runner.credits = 7
-    exercise(g.play(add(g, 'scapenet')), (d) => {
+    const op = add(g, 'scapenet')
+    if (!resist) g.corp.credits = op.card.cost!
+    const pool = resist ? 7 : 0
+    g.runner.credits = pool
+    exercise(g.play(op), (d) => {
       assert.ok(!d.options.some((o) => o.card === program.uid))
-      const bid = d.options.findIndex(o => o.mode === (d.side === 'runner' ? resist : 0))
-      return bid >= 0 ? bid : pick(d, chip)
+      if (!d.traceBid) return pick(d, chip)
+      assert.ok(pool, 'Scapenet skips a bid with no spendable credits')
+      assert.equal(d.traceBid.uid, op.uid)
+      assert.equal(d.focus, undefined)
+      return d.options.findIndex(o => o.mode === (d.side === 'runner' ? resist : 0))
     })
-    assert.equal(g.runner.credits, 7 - resist)
+    const result = g.project('runner').events!.find(e => e.kind === 'trace')!
+    assert.deepEqual([result.id, result.base, result.runner, result.success], ['scapenet', 7, resist, resist < 7])
+    assert.equal(g.runner.credits, pool - resist)
     assert.equal(chip.zone, resist === 7 ? 'installed' : 'other')
     assert.ok(!g.runner.discard.includes(chip))
   }

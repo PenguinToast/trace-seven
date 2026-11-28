@@ -70,6 +70,7 @@ export type Decision = {
   prompt?: string
   focus?: Piece
   pickProgress?: View['pickProgress']
+  traceBid?: View['traceBid']
   phase: string
   window?: import('./timing.ts').Stop
 }
@@ -271,7 +272,7 @@ export interface Game {
   activeCards(side?: Side): Piece[]
   strength(p: Piece): number
   boost(p: Piece, n: number): void
-  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose']): Flow<number>
+  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], traceBid?: View['traceBid']): Flow<number>
   pick(
     side: Side,
     msg: string,

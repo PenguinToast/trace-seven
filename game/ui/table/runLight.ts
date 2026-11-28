@@ -16,7 +16,7 @@ export function serverFrame(site: HTMLElement) {
   return new DOMRect(left + site.clientLeft, top + site.clientTop, site.clientWidth, site.clientHeight)
 }
 
-export function runLight(name: 'runUplink' | 'runOutcome') {
+export function runLight(name: 'runUplink' | 'runOutcome' | 'traceLock') {
   const moves: Animation[] = []
   const svg = document.createElementNS(svgNS, 'svg')
   svg.classList.add(name)

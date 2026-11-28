@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Trace decisions and results
+
+Type checking, the build and all 1,148 tests passed. Checked both seats in Chromium with real engine decisions and a simulated connection at six sizes from 320 × 568 to 1440 × 900. Exercised one-click ties, free evasion, insufficient credits, custom bids, rapid consecutive traces, reduced motion and replay seeking. On the smallest phone, keeping the bid buttons visible leaves about 100 pixels of scrollable board height.
+
+Engine tests cover Winchester, Trebuchet, Scapenet, Flip Switch, alternate funding and restoring an older semantic save between bids. Older positional saves that require exact log wording may fail recovery after a trace. Recorded boards remain available for playback.
+
 ## Replay motion and layout
 
 Stepped through 229 recorded Skirmish positions in Chromium at 1440 × 900, 768 × 1024, 390 × 844, 320 × 568 and 844 × 390. The board viewport, sidebar, Play button and seek bar kept their bounds throughout. Checked 4× autoplay on an 18-position lesson with normal and reduced motion at eight sizes, including 568 × 320. At 390 × 844 the lesson board previously varied from 206 to 429 pixels high. It stayed at 356 pixels across encounters and accesses. Small boards still scroll to offscreen runs and installs.

@@ -14,6 +14,7 @@ import { animateInstall } from './installMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { animateRunStart } from './runUplink.ts'
 import { animateRunOutcome } from './runOutcome.ts'
+import { animateTrace } from './traceMotion.ts'
 import { runCaption } from './boardChanges.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
 import { followReplay, reveal, runTarget, stopPan } from './focus.ts'
@@ -41,11 +42,13 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
   const stopPileFlight = useRef<(() => void) | undefined>(undefined)
   const stopUplink = useRef<(() => void) | undefined>(undefined)
   const stopOutcome = useRef<(() => void) | undefined>(undefined)
+  const stopTrace = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(() => () => plays.clear(), [timeline, plays])
   useLayoutEffect(() => () => stopArc.current?.(), [timeline])
   useLayoutEffect(() => () => stopPileFlight.current?.(), [timeline])
   useLayoutEffect(() => () => stopUplink.current?.(), [timeline])
   useLayoutEffect(() => () => stopOutcome.current?.(), [timeline])
+  useLayoutEffect(() => () => stopTrace.current?.(), [timeline])
   useLayoutEffect(holdGlides, [])
   useLayoutEffect(() => {
     document.addEventListener('scroll', rows.scrolled, true)
@@ -136,6 +139,16 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
         (v.run && moved) || events.some(e => e.kind === 'play' || e.kind === 'install')) {
       stopOutcome.current?.()
       stopOutcome.current = undefined
+    }
+    // Winchester can resolve one trace and offer the next in the same
+    // frame. Show the result while the new bid is already interactive.
+    const resolved = events.findLast(e => e.kind === 'trace')
+    const bidding = v.traceBid?.uid !== p.traceBid?.uid || v.traceBid?.corp !== p.traceBid?.corp
+    if (resolved || bidding || v.winner || start || v.turn !== p.turn) {
+      stopTrace.current?.()
+      stopTrace.current = undefined
+      const contest = resolved ?? (bidding ? v.traceBid : undefined)
+      if (contest && !rewound && !v.winner) stopTrace.current = animateTrace(contest, resolved?.success)
     }
     const installs = events.filter(e => e.kind === 'install')
     const installed = installs.findLast(e => playback || e.side === v.side)

@@ -90,7 +90,7 @@
 }
 :is(.still, [data-seek]) .runTracer { --run-time: 0ms; }
 
-.runUplink, .runOutcome {
+.runUplink, .runOutcome, .traceLock {
   position: fixed;
   inset: 0;
   width: 100%;
@@ -103,8 +103,19 @@
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-:is(.runUplink, .runOutcome) path { opacity: 0; transform-box: fill-box; transform-origin: center; }
-.still :is(.runUplink, .runOutcome, .outcomeCaption) { display: none; }
+:is(.runUplink, .runOutcome, .traceLock) path { opacity: 0; transform-box: fill-box; transform-origin: center; }
+.still :is(.runUplink, .runOutcome, .traceLock, .outcomeCaption) { display: none; }
+.traceLock { color: #ffb574; }
+.traceLock[data-result=evade] { color: #73f5d7; }
+.traceLock .reticle { filter: drop-shadow(0 0 3px currentColor); }
+
+/* Leave the target in place through a bid, including on a restored board. */
+.table:has(.traceBid) .pilot.runner .avatar {
+  box-shadow: 0 0 0 2px #102532, 0 0 0 3px #ffb574, 0 0 12px #ffb57478;
+}
+@container (max-width: 360px) {
+  .table:has(.traceBid) .pilot.runner .ident h3 { color: #ffb574; }
+}
 .divider:has(.outcomeCaption) { position: relative; }
 .divider:has(.outcomeCaption) small:first-of-type { visibility: hidden; }
 .divider small.outcomeCaption {

@@ -370,3 +370,38 @@ export const link = (g: Game) =>
   g.runner.identity.card.link +
   g.mod('link', undefined, R) +
   (g.runner.identity.id === 'hoshiko_shiro_untold_protagonist' && g.runner.identity.marks.face ? 1 : 0)
+
+export function* resolveTrace(g: Game, p: Piece, printed: number, consequence: string): Flow<boolean> {
+  g.flags.trace = printed
+  yield* g.emit('beforeTrace', p)
+  const base = g.flags.trace
+  const trace = { id: p.id, uid: p.uid, base, consequence }
+
+  // Preserve the focus, wording and zero-credit stops of saved decisions.
+  const focus = p.card.type === 'ice' ? p : undefined
+  function* spend(side: Side, corp?: number): Flow<number> {
+    const max = g.money(side)
+    if (!focus && max <= 0) return 0
+    const info = { ...trace, link: link(g), ...(corp !== undefined && { corp }) }
+    let prompt = 'Trace ' + (base + (corp ?? 0))
+    if (side === R) prompt += focus ? ' vs link ' + info.link : ' vs ' + info.link + ' link'
+    prompt += focus ? ' · spend credits' : ' · spend how many credits?'
+    return yield* g.choose(side, prompt, amounts(max, '₡'), focus, undefined, info)
+  }
+
+  const corp = yield* spend(C)
+  yield* g.fund(C, corp)
+  const runner = yield* spend(R, corp)
+  yield* g.fund(R, runner)
+  // Payment can trigger reactions. Compare the strengths after they resolve.
+  const finalLink = link(g)
+  const strength = base + corp
+  const resistance = finalLink + runner
+  const success = strength > resistance
+  const outcome = success ? 'Trace successful' : strength === resistance ? 'Tie · Runner evades' : 'Runner evades'
+  g.report(
+    { kind: 'trace', ...trace, link: finalLink, corp, runner, success },
+    p.card.title + ' · Trace ' + strength + ' vs link ' + resistance + ' · ' + outcome,
+  )
+  return success
+}

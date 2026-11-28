@@ -82,7 +82,7 @@
     max-height: calc(var(--mat-height) * 0.45);
     overflow: auto;
   }
-  .tablePage .table .desk:has(:is(.breakPicker,.accessFace,.lessonText,.cue,.finished)) {
+  .tablePage .table .desk:has(:is(.breakPicker,.traceBid,.accessFace,.lessonText,.cue,.finished)) {
     max-height: calc(var(--mat-height) * 0.58);
   }
   .desk .task { min-height: 76px; }
@@ -103,7 +103,7 @@
     }
     .tablePage .table .players { max-height: calc(var(--mat-height) * .48); }
     .tablePage .table .desk,
-    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.accessFace,.lessonText,.cue,.finished)) { max-height: 100%; }
+    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.traceBid,.accessFace,.lessonText,.cue,.finished)) { max-height: 100%; }
     .tablePage .desk .task,
     .tablePage .desk .task:has(.lessonText) { max-height: none; }
     .table .task .commands { grid-template-columns: minmax(0, 1fr); }

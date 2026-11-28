@@ -6,8 +6,9 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Watch a match unfold in Replay',
+  title: 'See what a trace will cost',
   changes: [
+    'Trace decisions show both strengths and what’s at stake. As Runner, select Match to pay exactly enough to tie. The beam locks on or retracts and the match log records the result.',
     'Enlarged cards in Guide & decklist now keep their printed proportions, even in short windows.',
     'In Replay, pause and scroll up in the sidebar to read earlier events. The log fills the available space and follows the move you select.',
     'Play a replay or step forward to see and hear moves as you would at the table. The controls stay in place during runs and accesses. Scrub or step back to see the board immediately.',
