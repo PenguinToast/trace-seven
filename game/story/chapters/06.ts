@@ -15,9 +15,9 @@ export const theSeventhCall: ChapterWriter = () => ({
   location: 'Jinteki · neurology clinic',
   recap:
     'Luz’s first break lasted three seconds. She wants to know how Iara learned to say no to a call. There’s a certificate saying she can, signed when Iara was a week old.',
-  objective: 'See what it took for Iara to pass.',
+  objective: 'Recover Iara’s seven tests.',
   stakes:
-    'The clinic kept all seven attempts at the same test. Before Jinteki deletes them, Iara can use Beto’s sabotage rig to force the recordings into Archives and retrieve them there.',
+    'Iara passed the test on her seventh try. Célia wants her to see what changed. Use Beto’s rig to send cards to Archives, where Iara can read all seven records together.',
   opponent: 'Jinteki · neurological records',
   winLine: iara('They kept the sound. You can hear me breathing.'),
   lossLine: iara('I can’t put it back together. There’s a whole day missing.'),
@@ -35,18 +35,18 @@ export const theSeventhCall: ChapterWriter = () => ({
     beto('This is where you did your test, right?'),
     iara('Upstairs. A week after they made me. They set up a whole accident for me on the Net.'),
     beto('What did you have to do?'),
-    iara('Decline the call. They wanted to show I could choose to work.'),
+    iara('Leave a patient without helping him. If I could do that, they’d let me work on a real ambulance. If I couldn’t, I’d go back to the factory.'),
     scene(
       'Iara has brought Luz in the portable server. From it comes the sound of a train arriving. Luz plays it sometimes when she’s thinking.',
     ),
     wire(luz('Will you show me?')),
     iara(
-      'That’s why we’re here. Célia tried to get us the raw sessions. Jinteki’s marked them for deletion.',
+      'I’ve been asking since Monday. Jinteki says the recordings belong to the clinic. I can have another copy of my certificate.',
     ),
-    beto('The doctor gets to keep the score and they throw the rest away. You want a hand?'),
+    beto('They’ve got a room full of people downstairs who’d love to see how they got their scores. Here.'),
     scene('Beto slides a battered sabotage rig out of his overnight bag. Iara raises an eyebrow.'),
     beto(
-      'I’ve got a life away from you. Listen. There are seven sessions. Push the whole lot into Archives and grab them there.',
+      'Here’s the trick. Make the clinic think it’s throwing your records away. All seven go to Archives. You can read them there.',
     ),
     iara('Nobody watches these without asking, all right? You two can stay.'),
   ],
@@ -67,7 +67,7 @@ export const theSeventhCall: ChapterWriter = () => ({
     wire(luz('Do you want to stop watching?')),
     iara('I want you to see the last one.'),
     scene(
-      'One try left before they send her back to the factory. This time a second medic kneels down on the kitchen tiles. It’s Dr. Célia Vale.',
+      'On the seventh try, a second medic appears. Iara remembers a uniform and a blank face. Now she sees the name of the person who logged in to play that part. Doctor Célia Vale.',
     ),
     recorded(celia('I’ve got him. You can go.')),
     slip(
@@ -75,7 +75,7 @@ export const theSeventhCall: ChapterWriter = () => ({
       'Iara · discharge certificate',
       'Able to decline work. Fit for independent duty. Signed, Dr. Célia Vale.',
     ),
-    iara('Eight years. I tell people I walked away.'),
+    iara('She came into my test. And all these years I’ve been telling people I walked away.'),
     wire(luz('You did.')),
     iara('I handed him over. That was the only way I could leave.'),
     at(

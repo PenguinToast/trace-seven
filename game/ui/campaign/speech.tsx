@@ -25,9 +25,9 @@ type State = 'play' | 'pause' | 'ended' | 'blocked' | 'missing'
 // Gaps after each clip in the approved Wrong Medic mix. Key by take so a
 // script edit never inherits a pause meant for a different performance.
 const gaps: Record<string, number> = {
-  'r1-a98989d3': 364, 'r1-f002177a': 60, 'r1-3990c91a': 55, 'r1-cc5a4735': 453,
+  'r1-f002177a': 60, 'r1-3990c91a': 55, 'r1-cc5a4735': 453,
   'r1-436f1f86': 581, 'r1-c00b8231': 85, 'r1-c9fbf04b': 231, 'r1-a9838088': 367,
-  'r1-0f6f3413': 333, 'r1-c658a3ef': 691, 'r1-f4c8378c': 158, 'r1-dd38a1fc': 72,
+  'r1-c658a3ef': 691, 'r1-dd38a1fc': 72,
   'r1-675681a1': 336, 'r1-0669b1e3': 420,
 }
 

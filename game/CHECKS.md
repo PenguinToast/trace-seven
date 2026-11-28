@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Second Shift · fourth edition
+
+Played both opening chapters with isolated PostgreSQL games in Chromium. At 320 × 568 with emulated touch and 1440 × 900 with a mouse, completed four missions in 101 board actions. Tried both people answering the call and both decks for chapter 3. All 140 lines and choice responses checked in those sequences started the expected recording. All 24 opening lines fit the smaller phone without scrolling. The optional call-log document and briefing details can scroll. Also checked scene boundaries and objective trackers at 568 × 320, 390 × 844 and 768 × 1024.
+
+Checked the 78 new recordings against the script using provider transcripts and separate offline transcription of the mastered MP3s. Reworded and re-recorded several lines. The campaign references 473 local clips. These checks cannot establish how clearly a first-time listener will understand the voices or story.
+
+The [story tests](tests/story/story.test.ts) walk all 32 routes, including the deck choices and both final seats. Checked a third-edition save at the scene, response and match boundaries. It retains its chapter, choice and match. In-progress conversations restart at the beginning of the scene in the new edition. New saves resume at the exact line. The rules fingerprint and replay schema are unchanged. The build, type and voice checks and all 1,072 application tests passed.
+
 ## Board responsiveness and self-play performance
 
 Compared with `52a2cba` on an Apple Silicon Mac. The engine builds one fresh list of active cards in trigger order. The AI builds its card index and estimates on demand within each decision. The engine can see changes between effects without invalidating a cache.

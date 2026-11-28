@@ -13,12 +13,12 @@ export const iveGotHim: ChapterWriter = ({ betoAnswered, flatline }) => ({
     'Luz has Beto’s sabotage rig. If you send agendas to Archives, she can steal them all in one run. Protect the discard pile or give up cards from HQ you can spare.',
   title: 'I’ve got him',
   time: 'Week three · Friday · 02:17',
-  location: 'São Paulo · Luz exchange',
+  location: 'Luz station · rooftop relay',
   recap:
-    'For a week, Luz and Iara have worked alternate shifts at the exchange. Luz gave Célia an emergency link in case she couldn’t let go of a call. Tonight a storm hits São Paulo.',
+    'For a week, Luz and Iara have taken turns at the relay. Luz gave Célia an emergency link in case she couldn’t let go of a call. Tonight a storm hits São Paulo.',
   objective: 'Force the handover to Iara.',
   stakes:
-    'Luz is taking the current for a man trapped in a lift. Her brain is overheating. She’s told Célia to stay out of her head and she’s using Beto’s rig to keep her out.',
+    'Luz is deleting every order that would let Iara take over. Defend the station against Luz herself. Winning as Célia means overriding Luz’s refusal to save her memory.',
   opponent: 'Luz',
   opponentPortrait: 'Luz',
   winLine: flatline
@@ -28,17 +28,17 @@ export const iveGotHim: ChapterWriter = ({ betoAnswered, flatline }) => ({
   opening: [
     at(
       'storm',
-      'One week into the trial, a storm hits São Paulo. It’s two in the morning. Luz is on shift when lightning hits the trolleybus wires.',
+      'For a week, Iara and Luz have taken turns at the relay. On the last night of the trial, a storm hits São Paulo. Luz is on duty when lightning strikes the trolleybus wires.',
     ),
     scene(
-      'At the exchange, Célia and Beto watch a whole wall light up. Luz is taking the shock for hundreds of people at once.',
+      'Up on the roof, Célia and Beto watch a whole wall of windows turn red. Luz is taking the shock for hundreds of people at once.',
     ),
     beto('Look at that row. Every one of those would have been an ambulance.'),
     celia('What’s her temperature?'),
     beto('Still climbing. I called Iara in early.'),
     at(
       'windows',
-      'One amber light keeps flashing. A man named Gil, pinned high in a lift at a building site. Luz is holding the current off his neural link.',
+      'Only one red window stays lit. Gil, a crane driver, is trapped in a lift. He can’t reach behind his ear to unplug himself. The next surge will kill him unless somebody takes it for him.',
     ),
     wire(
       luz(
@@ -71,7 +71,7 @@ export const iveGotHim: ChapterWriter = ({ betoAnswered, flatline }) => ({
         'Luz, you’re burning through the glass. You could wake up tomorrow and look straight at Beto and have no idea who he is.',
       ),
       'Luz · heat damage',
-      'Recent memories at risk. Oldest affected call · 03:14 · ambulance 19.',
+      'Recent memories at risk. Oldest affected call · 21:14 · ambulance 19.',
     ),
     celia('You gave me a way in for emergencies. I’m going to use it.'),
     wire(luz('I’m telling you no now.')),
@@ -118,15 +118,15 @@ export const iveGotHim: ChapterWriter = ({ betoAnswered, flatline }) => ({
         ]),
     at(
       'stop',
-      'After the all-clear they walk up to the bus stop. Across the road, a hospital is treating people from beyond the reach of Luz station.',
-      'Luz · bus stop',
+      'At daybreak the four of them sit at the bus stop opposite the hospital. Ambulances are still pulling in from neighborhoods with no one to take the shock.',
+      'Luz station · bus stop',
       'Week three · Friday · 05:11',
     ),
     luz('Célia, would you have done that to Beto?'),
     celia('Taken him off a job? Yes.'),
     luz('You went into my head.'),
     celia('I did.'),
-    luz('You were right to. I’m so angry with you I can hardly see.'),
+    luz('I asked you to, last week. Tonight I asked you to stop. Can you put both of those things in your report?'),
     slip(
       scene(
         'Célia unplugs the emergency link. She leaves the end of the cable in Luz’s hand. Iara pulls up the morning’s factory order.',
@@ -158,24 +158,22 @@ export const iveGotHim: ChapterWriter = ({ betoAnswered, flatline }) => ({
     ),
     iara('You can still cancel the order and keep the tape.'),
     celia(
-      'Until they replace me. Then they can use it to make two hundred and forty more like Luz and wall them up in stations.',
+      'My two weeks are up at six. Without a signed contract, the board can use my tape to make two hundred and forty people and seal them into relays.',
     ),
+    luz('Suppose the tape is gone and Haas wants to make more people. Could they use my brain instead?'),
+    iara('They’d have to ask you, Luz. As long as we’re free, you get to say no.'),
     luz('What if a year from now, we find a way to do this well?'),
     celia(
       'If we wipe the tape, Luz, there’s no going back. I’m sixty. I can’t give them my brain at thirty-two again.',
     ),
     scene('Luz sits beside Iara. Their shoulders just touch.'),
     luz('Iara, would you still erase the tape?'),
-    iara('Yes.'),
-    luz('I’d make them. Some of them might be better at leaving than we are.'),
-    luz('One thing, Doctor. If I go back on shift, I get to say who can take me off. Every time.'),
+    iara('I’d erase it. I still hear that man on the kitchen floor. I won’t give that to forty more people.'),
+    luz('I’d make them, Iara. Look at me. I’m furious. I’m going to get on a bus and go home and be furious in my own kitchen. I want them to have that too.'),
+    luz('One thing, Doctor. Before every shift, I get to choose who can unplug me. You put that in writing too.'),
     celia('Who would you want?'),
-    luz('Today? Beto.'),
-    beto('It’s funny. A month ago, the union asked if I’d be willing to walk out over the new ice.'),
-    iara('What did you say?'),
-    beto(
-      'Yes. I thought if the station could do your job, you’d lose it. Now I’m scared you’ll never get out of there.',
-    ),
+    luz('Beto. Next time I want Beto.'),
+    beto('I’ll do it, Luz. And if you have to be angry with me, I’ll still come round with your coffee.'),
     beto('Let me see the order. Célia, you’ve got your name down four times.'),
     celia('Donor. Designer. Factory director.'),
     beto('Witness.'),
@@ -187,19 +185,19 @@ export const iveGotHim: ChapterWriter = ({ betoAnswered, flatline }) => ({
   ],
   choice: {
     key: 'tape',
-    prompt: 'At six the factory opens. What will Célia put her name to?',
+    prompt: 'Célia has until six to decide what happens to her brain-tape.',
     options: [
       {
         value: 'erase',
         portrait: 'Iara',
-        label: 'Erase the master · play Iara',
-        note: 'Iara and Luz keep their memories. Haas loses the means to make more like them. Twenty neighborhoods go without rescue ice.',
+        label: 'Help Iara erase the tape · Runner',
+        note: 'Iara and Luz keep their memories. Haas can’t make more rescuers from Célia’s tape. Twenty neighborhoods go without protection.',
         response: celia('Erase all of it, Iara. Even the one I’m allowed to keep.'),
       },
       {
         value: 'commission',
         portrait: 'Celia',
-        label: 'Commission the pairs · play Célia',
+        label: 'Order twenty pairs as Célia · Corp',
         note: 'Forty people will wake up with a partner, a salary and the right to leave. They’ll inherit the same need to stay.',
         response: celia(
           'I want to meet every one of them when they wake up. Give them my home number.',

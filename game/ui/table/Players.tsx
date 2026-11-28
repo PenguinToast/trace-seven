@@ -98,7 +98,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
       {b.puzzle ? (
         <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>
       ) : v.mission ? (
-        <Tracker mission={v.mission} turn={v.turn} details={() => open('mission')} />
+        <Tracker mission={v.mission} campaign={!!chapter} turn={v.turn} details={() => open('mission')} />
       ) : b.fullGame && chapter ? (
         <FullGame chapter={chapter} turn={v.turn} details={() => open('mission')} />
       ) : (

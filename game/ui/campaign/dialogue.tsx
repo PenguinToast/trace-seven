@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { cast, storyVersion, type Chapter, type Line } from '../../story/index.ts'
+import { cast, chapterCount, storyVersion, type Chapter, type Line } from '../../story/index.ts'
 import { Glyph, Icon } from '../icons.tsx'
 import { two } from '../shared.tsx'
 import { Listen, Speech } from './speech.tsx'
@@ -166,6 +166,10 @@ export function SceneReader({
 }) {
   const { reading, selected, cue, body, line, total } = scene
   const advance = reading && line < total - 1 ? () => turnPage(line + 1) : undefined
+  const destination = save.phase === 'opening' ? 'Briefing'
+    : save.phase === 'closing' && chapter.choice ? 'Choose'
+    : save.number < chapterCount ? 'Chapter ' + (save.number + 1)
+    : 'Finish'
   return (
     <div className="scene-reader">
       <Context key={line} chapter={chapter} save={save} line={line} />
@@ -202,7 +206,7 @@ export function SceneReader({
             </>
           )}
           <button autoFocus className="primary" onClick={advance ?? leave}>
-            Continue <Icon name="arrow" />
+            {advance ? 'Continue' : destination} <Icon name="arrow" />
           </button>
         </div>
       </article>

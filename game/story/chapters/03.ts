@@ -14,19 +14,19 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
     'Breaking Ping won’t prevent the tag it gives when rezzed. While you’re tagged, B-1001 can stop runs on other servers and End of the Line can deal 4 damage.',
   title: 'A private number',
   time: 'Monday · 07:10',
-  location: 'Luz · exchange roof',
+  location: 'Luz station · rooftop relay',
   recap:
     'Beto’s rescuer named herself Luz after the station where she works. She’s been on duty for nineteen days straight. She wants to speak to the doctor who made her.',
   objective: 'Get the doctor’s private number.',
   stakes:
-    'The station counts Luz’s calls for help as faults. Soon it will wipe her memory. Iara needs clearance to read the company directory in HQ and a way out that NBN can’t trace.',
+    'Only the doctor who built Luz can stop the reset. Stolen agendas give Iara clearance to read the number in HQ. Clear any tags before NBN traces her back to Luz.',
   opponent: 'NBN · network security',
   winLine: iara('I’ve got the doctor. Luz, stay with me.'),
   lossLine: iara('NBN has the line. Luz, don’t say another word.'),
   opening: [
     at(
       'roof',
-      'Iara kneels on the hot gravel and opens an inspection hatch. Inside, a tiny arm is polishing a long piece of glass.',
+      'Luz wants the doctor who built her. Looking for a name, Iara opens a hatch on the side of the relay. Inside, a little arm is polishing a long piece of glass.',
     ),
     iara('Beto. Look in here.'),
     beto('Is that what I think it is?'),
@@ -34,7 +34,7 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
       'You’ve seen mine on a scan. Same size, down to the little notch where I plug in. She’s got a bioroid brain.',
     ),
     beto('Then she’s free. You can’t own a bioroid in Brazil.'),
-    iara('You ever see a security system get a lunch break? Who would you even ask?'),
+    iara('Look what they’ve put her down as. Network equipment.'),
     wire(luz('When I try to call out, they send the arms in to clean me.')),
     slip(
       scene(
@@ -50,7 +50,7 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
           beto('We could call from the ambulance.'),
           wire(
             luz(
-              'They’ll want to play your call back. The part before the bakery. Would you be all right with that?',
+              'Beto, you left a message for your mother in case you died. If Dispatch opens that file, they’ll hear it too.',
             ),
           ),
           beto('I’d rather they didn’t.'),
@@ -61,7 +61,7 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
         ]),
     iara('We’ll leave Dispatch out of it. I’ll get the doctor on her private line.'),
     scene(
-      'The media giant NBN also runs security on the company directory. A tag on Iara could lead security straight back to the open hatch.',
+      'Haas pays another company, NBN, to guard its staff directory. If they trace Iara to the roof, the reset crew will get to Luz before the doctor does.',
     ),
   ],
   closing: [
@@ -70,7 +70,7 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
       'The doctor appears on Iara’s screen, spoon halfway to her mouth. She looks about sixty. Her badge reads Célia Vale, Director of Rescue Systems.',
     ),
     wire(celia('What happened?')),
-    iara('We’re at the exchange in Luz. The ice asked to speak to you.'),
+    iara('My name’s Iara. I’m at Luz train station. Your rescue system wants to speak to you.'),
     wire(
       celia(
         'You’re going to hear a voice when it gets to work. Some of the responses are quite elaborate.',
@@ -93,8 +93,10 @@ export const aPrivateNumber: ChapterWriter = ({ betoAnswered, runnerDeck }) => (
     ),
     iara('And ambulance medics?'),
     wire(celia('Just one, eight years ago. You, Iara.')),
+    iara('So Luz and I both started out as a recording of you. Did you play the window game, too?'),
+    wire(celia('Every night on the ambulance. My boy used to ask me who I’d seen.')),
     scene('For the first time in her life Iara sees what her own face might look like when it’s old.'),
     wire(celia('Iara?')),
-    iara('You’ve got another one now. Here’s what your people are about to do to her.'),
+    iara('Doctor, listen to me. The station’s about to erase everything Luz remembers. I need you to stop it.'),
   ],
 })

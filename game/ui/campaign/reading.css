@@ -126,6 +126,11 @@
     min-height: 42px;
   }
 }
+@media (orientation: portrait) and (max-height: 640px) {
+  .scene-reader {
+    height: 54%;
+  }
+}
 @media (orientation: landscape) and (max-height: 700px), (horizontal-viewport-segments: 2) {
   .story {
     --reading-inset: clamp(12px, 2vw, 24px);

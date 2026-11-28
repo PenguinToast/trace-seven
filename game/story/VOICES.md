@@ -1,10 +1,10 @@
 # Second Shift voices
 
-The campaign uses the quiet [GPT-Realtime-2.1](https://developers.openai.com/api/docs/models/gpt-realtime-2.1) cast. All speech is AI-generated. The game plays local 24 kHz, mono, 128 kbps MP3s from `public/voice`. Players need no API key or internet connection. The first 14 cues use the [audition performances](../design/second-shift-realtime-quiet.mp3). Auto uses the pauses from that mix and stops at the end of each scene.
+The campaign uses the quiet [GPT-Realtime-2.1](https://developers.openai.com/api/docs/models/gpt-realtime-2.1) cast. All speech is AI-generated. The game plays local 24 kHz, mono, 128 kbps MP3s from `public/voice`. Players need no API key or internet connection. Listen to the [revised opening](../design/second-shift-quiet-opening.mp3). Auto keeps the pauses from the [quiet audition](../design/second-shift-realtime-quiet.mp3) for the retained lines and stops at the end of each scene.
 
 Sage narrates in a dry, conversational register. Cedar plays Beto. Iara, Luz and Célia share Marin because the resemblance of their voices matters to the story. Individual directions vary how they pace a sentence, where they hesitate and what they let the listener hear. Calls and archived recordings use a narrower frequency range. The narrator sits slightly below the dialogue in the mix.
 
-Edition `second-shift.3` uses 462 distinct performances, including 62 new recordings. There’s a [short excerpt from chapter 5](../design/second-shift-switch.mp3). Each scene carries the important information in speech. A line’s optional `readout` shows the actual document. Auto counts the time spent speaking toward the time needed to read it. The journal preserves both the document and the voice.
+Edition `second-shift.4` uses 473 distinct performances, including 78 new recordings. Each scene carries the important information in speech. A line’s optional `readout` shows the actual document. Auto counts the time spent speaking toward the time needed to read it. The journal preserves both the document and the voice.
 
 ## Check coverage
 
@@ -14,13 +14,13 @@ From the game directory, run this command.
 node --experimental-strip-types story/voiceScript.ts --check
 ```
 
-The export walks all chapters, choices, match outcomes and flatline variants. It checks key collisions and missing or empty files. Without `--check` it prints the cue list as JSON. The hash depends on the speaker, text and channel. Identical cues share one clip. The `r1-` prefix separates this edition from the older Kokoro clips, which remain available to older clients. The legacy generator [voices.py](voices.py) writes only `a1-` clips.
+The export walks all chapters, choices, match outcomes and flatline variants. It checks key collisions and missing or empty files. Without `--check` it prints the cue list as JSON. The hash depends on the speaker, text and channel. Identical cues share one clip. The `r1-` prefix separates this edition from the older Kokoro clips, which are no longer served. The server only exposes voice files referenced by the current script. The legacy generator [voices.py](voices.py) writes only `a1-` clips.
 
 ## Record a script change
 
 Recording new audio sends the selected text and acting directions to OpenAI's public Realtime API and incurs charges. Get approval for the script and budget and check current rates first. Use Node 22.13+, Python with `websockets>=15` and `numpy`, and FFmpeg with libmp3lame. Supply `OPENAI_API_KEY` to the recorder only. Keep the work directory private and outside the served game.
 
-1. Export the script. The recorder reads all `direction-*.json` files in this folder. Give every new character cue an acting direction keyed by its eight-digit hexadecimal hash. See the [third edition’s directions](direction-3.json). The narrator has a common direction in [recordRealtime.py](recordRealtime.py). An individual note can clarify a pronunciation.
+1. Export the script. The recorder reads all `direction-*.json` files in this folder. Give every new character cue an acting direction keyed by its eight-digit hexadecimal hash. See the [fourth edition’s directions](direction-4.json). The narrator has a common direction in [recordRealtime.py](recordRealtime.py). An individual note can clarify a pronunciation.
 2. Set `work` to a persistent working directory and `budget` to the approved cumulative USD limit. Use the same directory and limit for retries and retakes.
 3. Record, master and check the assets.
 
