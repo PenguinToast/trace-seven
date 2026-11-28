@@ -17,6 +17,9 @@ export const skillLabels = ['Easy', 'Medium', 'Hard', 'Auto']
 export type ReleaseNotes = { title: string; changes: string[] }
 export type Release = { number: number; commit: string; notes: ReleaseNotes; firstLive?: number }
 export type ReleaseInfo = { live: Release; earlier: Release[]; started: number; browser?: string }
+export const maxReplayBytes = 32 * 1024 * 1024
+export type Tape = { decisions: string[]; version: string; views: View[]; perspective: Side | 'omni'; branch: number }
+export type ReplayResponse = Tape | { encoding: 'gzip'; data: string }
 export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean }
 export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
   if (seat.account) return '@' + seat.name

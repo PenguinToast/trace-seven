@@ -1,13 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { deflateSync, inflateSync } from 'node:zlib'
+import { deflateSync, gunzipSync, inflateSync } from 'node:zlib'
 import { localServer, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
 import { campaignId, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
+import { openReplay } from '../../ui/table/replayFile.ts'
 
 function withHandClosed({ view }: Snapshot) {
   const other = rival(view.side)
@@ -140,6 +141,13 @@ test(
     await move(a, 'concede')
     const replay = (p: typeof a, perspective: string) => p.send('replay', { match, perspective })
     const recorded = await replay(a, 'corp')
+    const compressed = (perspective: string) => a.send('replay', { match, perspective, compression: 'gzip' })
+    const response = await compressed('corp')
+    assert.equal(response.encoding, 'gzip')
+    assert(Buffer.byteLength(JSON.stringify(response)) < Buffer.byteLength(JSON.stringify(recorded)))
+    const { tape, gzip } = await openReplay(response)
+    assert.deepEqual(tape, recorded)
+    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(await gzip!.arrayBuffer())).toString()), recorded)
     assert.deepEqual(await log(a), collectLog(recorded.views))
     assert.deepEqual(await b.send('log', body(before, '')), runnerLog)
     assert.deepEqual(recorded.views[0], first)
@@ -147,8 +155,11 @@ test(
     assert(recorded.views.every((v: any) => v.runner.hand.every((f: any) => !f.id)))
     await a.send('share', stamp(await watch(a)))
     await assert.rejects(replay(a, 'omni'))
+    await assert.rejects(compressed('runner'), /Both seats must share/)
+    await assert.rejects(compressed('omni'), /Both seats must share/)
     await b.send('share', stamp(await watch(b)))
     assert((await replay(a, 'omni')).views[0].runner.deckOrder.length)
+    assert.deepEqual((await openReplay(await compressed('omni'))).tape, await replay(a, 'omni'))
     await assert.rejects(a.send('rewind', { ...stamp(await watch(a)), to: 0 }), /shared/)
     await assert.rejects(replay(stranger, 'corp'))
     for (const p of [a, b]) await p.send('rematch', stamp(await watch(p)))

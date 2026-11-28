@@ -122,6 +122,7 @@
 .moveList span small { display: block; margin-bottom: .24em; }
 .moveList > button[aria-current] { background: #73f5d714; box-shadow: inset 3px 0 var(--c); }
 .replayMoves summary { color: var(--dim); cursor: pointer; }
+.replayDownloads { display: flex; flex-wrap: wrap; gap: 8px; }
 @media (max-width: 679px), (max-height: 650px) {
   .tablePage .table.replay .desk { max-height: max(54dvh, 205px); }
   .replayTransport { padding-bottom: 3px; }

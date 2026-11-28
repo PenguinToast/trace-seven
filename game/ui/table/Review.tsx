@@ -1,17 +1,18 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { rival, type Brief } from '../../protocol.ts'
+import { rival, type Brief, type ReplayResponse, type Tape } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { rpc } from '../client.ts'
 import { boardAnimations, duration, usePlaybackRate } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { text } from '../shared.tsx'
-import { replayMoves, ReplayMoves, type Tape } from './ReplayMoves.tsx'
+import { replayMoves, ReplayMoves } from './ReplayMoves.tsx'
+import { openReplay, type ReplayFile } from './replayFile.ts'
 import './review.css'
 
 // Only consecutive steps share a motion timeline. Scrubs, even one notch
 // forward, restore a position and cancel flights from the abandoned one.
-type Selection = 'live' | 'final' | { tape: Tape; index: number; segment: number; forward: boolean }
+type Selection = 'live' | 'final' | (ReplayFile & { index: number; segment: number; forward: boolean })
 
 export function useReview(b: Brief, markReviewed: () => void, direct: boolean, report: (message: string) => void) {
   const [selection, select] = useState<Selection>('live')
@@ -41,7 +42,10 @@ export function useReview(b: Brief, markReviewed: () => void, direct: boolean, r
     const serial = ++request.current
     load(true)
     try {
-      const tape = await rpc<Tape>('replay', { match: b.id, perspective })
+      const compression = typeof DecompressionStream === 'function' ? 'gzip' : undefined
+      const response = await rpc<ReplayResponse>('replay', { match: b.id, perspective, compression })
+      if (serial !== request.current) return
+      const { tape, gzip } = await openReplay(response)
       if (serial !== request.current || tape.branch !== b.branch) return
       markReviewed()
       if (perspective !== 'omni') flip(perspective)
@@ -50,7 +54,7 @@ export function useReview(b: Brief, markReviewed: () => void, direct: boolean, r
         const index = typeof current === 'object'
           ? Math.min(current.index, last)
           : previous ? Math.max(0, last - 1) : 0
-        return { tape, index, segment: serial, forward: false }
+        return { tape, gzip, index, segment: serial, forward: false }
       })
     } catch (error) {
       if (serial === request.current) report((error as Error).message)
@@ -192,6 +196,6 @@ export function ReviewControls({ b, online, review, log, prose }: {
       {both && <button title="Flip board" aria-label="Flip board" onClick={() => flip(rival(near))}><Glyph name="swap" /></button>}
       {events}
     </div>
-    {browse && <ReplayMoves moves={moves} index={index} seek={step} tape={tape} close={() => showMoves(false)} />}
+    {browse && <ReplayMoves moves={moves} index={index} seek={step} file={playback} close={() => showMoves(false)} />}
   </div>
 }

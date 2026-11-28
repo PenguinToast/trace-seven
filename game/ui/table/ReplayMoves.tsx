@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption, newEvents } from '../../logEvents.ts'
+import type { Tape } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Modal, richText } from '../shared.tsx'
 import { capitalize } from './presentation.ts'
-
-export type Tape = { decisions: string[]; version: string; views: View[]; perspective: Side | 'omni'; branch: number }
+import { downloadReplay, type ReplayFile } from './replayFile.ts'
 
 function moveLabel(before: View, view: View, actor: Side, recorded: string) {
   const events = boardEvents(before, view)
@@ -48,20 +48,12 @@ export function replayMoves(tape: Tape, puzzle: boolean) {
   })
 }
 
-function exportReplay(tape: Tape) {
-  const link = document.createElement('a')
-  link.download = 'netrunner-' + tape.perspective + '.json'
-  link.href = URL.createObjectURL(new Blob([JSON.stringify(tape)], { type: 'application/json' }))
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 2000)
-}
-
-export function ReplayMoves({ moves, index, seek, close, tape }: {
+export function ReplayMoves({ moves, index, seek, close, file: { tape, gzip } }: {
   moves: ReturnType<typeof replayMoves>
   index: number
   seek: (index: number) => void
   close: () => void
-  tape: Tape
+  file: ReplayFile
 }) {
   const groups = useMemo(() => [...new Set(moves.map(m => m.group))], [moves])
   const [group, pick] = useState(moves[index].group)
@@ -101,7 +93,10 @@ export function ReplayMoves({ moves, index, seek, close, tape }: {
         <summary>Export replay</summary>
         <p>{tape.perspective === 'omni' ? 'Includes both players’ private cards, decisions and deck order.'
           : 'Includes the ' + sideName(tape.perspective) + '’s private cards and decisions.'}</p>
-        <button onClick={() => exportReplay(tape)}>Download JSON</button>
+        <div className="replayDownloads">
+          {gzip && <button onClick={() => downloadReplay(tape, gzip)}>Download .json.gz</button>}
+          <button onClick={() => downloadReplay(tape)}>Download JSON</button>
+        </div>
       </details>
     </div>
   </Modal>
