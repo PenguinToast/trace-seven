@@ -79,6 +79,8 @@ CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 FROM release AS integration
 COPY --link game/importSqlite.ts ./
 COPY --link game/tests/server/ ./tests/server/
+# The network test opens compressed replies with the browser's replay decoder.
+COPY --link game/ui/table/replayFile.ts ./ui/table/
 # Keep Node and npm ws private to the integration clients.
 COPY --link --from=base /usr/local/bin/node ./tests/server/node
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
