@@ -14,7 +14,7 @@ export const aRoomWithASwitch: ChapterWriter = ({ corpDeck, clinicCrew, flatline
     : 'An empty HQ still counts. If the broker can break your ice cheaply, try a different type before they can run twice in a turn.',
   title: 'A room with a switch',
   time: 'Monday · 14:40',
-  location: 'Luz · exchange workshop',
+  location: 'Luz station · workshop',
   recap:
     'Luz is safe from the reset. To give her a way off duty, Célia has to lift her glass brain out of the station and fit it in a portable server. From there Luz can switch the calls off herself.',
   objective: 'Keep a broker from copying Luz.',
@@ -35,7 +35,7 @@ export const aRoomWithASwitch: ChapterWriter = ({ corpDeck, clinicCrew, flatline
   opening: [
     at(
       'bench',
-      'That afternoon Célia comes to the exchange. She sets the portable server on Iara’s workbench, right under the open hatch.',
+      'That afternoon, Célia joins the two medics on the roof of Luz station. She sets the portable server on a workbench, right under the open hatch.',
     ),
     ...(clinicCrew
       ? [
@@ -78,8 +78,9 @@ export const aRoomWithASwitch: ChapterWriter = ({ corpDeck, clinicCrew, flatline
   closing: [
     at(
       'bench',
-      'The hatch is empty. Luz turns her new switch off. Three seconds later she turns it on again.',
+      'The crew erases both copies of Luz’s brain. The original, with all nineteen days of her life in it, is humming away in the box on the workbench.',
     ),
+    scene('The hatch is empty. Luz turns her new switch off. Three seconds later she turns it on again.'),
     wire(luz('Any calls?')),
     beto('You’re off the clock.'),
     wire(luz('Yes, I know.')),
@@ -92,13 +93,13 @@ export const aRoomWithASwitch: ChapterWriter = ({ corpDeck, clinicCrew, flatline
     ),
     wire(luz('Did you come back to work?')),
     iara('Of course.'),
-    wire(luz('What if you hadn’t?')),
+    wire(luz('I can switch off when it’s quiet. How do you walk past someone who needs you?')),
     iara(
-      'Nobody would have come for me. They tested me at the hospital. I can refuse a call. I’ve got a whole certificate.',
+      'They tested me for that when I was a week old. I can refuse a call. I’ve got a whole certificate.',
     ),
     scene('Célia closes the tool case too hard.'),
     celia(
-      'Iara, my name’s on your certificate. Before I sign for any more stations, I’d like you to see what I signed for then.',
+      'Iara, I signed that certificate. There’s something about the last test I never told you. I think you should see the recording.',
     ),
     iara('I want to see all of it. Even the times I failed.'),
   ],

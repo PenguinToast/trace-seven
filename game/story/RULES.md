@@ -38,12 +38,12 @@ Every route includes a full Runner game in chapter 8 and a full Corp game in cha
 | Chapter | Opening and strategy | Story victory |
 | --- | --- | --- |
 | 1 · Wrong medic | Find Beto’s call number in HQ. Palisade guards the recording in Archives. | Breach HQ, then Archives. |
-| 2 · A city in the dark | Follow the rescue ice with Unity and Conduit. | Breach R&D in three different rounds. |
+| 2 · A city in the dark | Read three network addresses to predict where Beto’s rescuer will be on the next call. | Breach R&D in three different rounds. |
 | 3 · A private number | Find the doctor in a directory defended by NBN. B-1001 can spend a tag to stop a run against another server. | End a Runner turn with two or more points, no tags and an HQ breach that turn. |
 | 4 · The last window | Protect Luz from a reset. Start with an iced remote and Offworld Office in hand. | Score an agenda in a remote with ice. |
 | 5 · A room with a switch | Defend a Weyland vault against HQ multiaccess or a Jinteki clinic against R&D pressure. | Hold the chosen central through six Runner turns. A third breach there interrupts the transfer. |
 | 6 · The seventh call | Use Beto’s sabotage rig to recover Iara’s seven attempts at the same test. Two cards start in Archives. | Breach Archives when it holds at least seven cards. |
-| 7 · A price per pair | Turn the tag system against Iara and the rig you gave her. | Land three tags over the match and score an agenda. Removed tags still count. |
+| 7 · A price per pair | Turn the tag system against Iara and the deck chosen in chapter 2. | Land three tags over the match and score an agenda. Removed tags still count. |
 | 8 · Three things of my own | Take control of the supplier’s network with Mercury. Face NBN’s asset economy or Thule’s damage traps. | Win a full game as Runner. |
 | 9 · I’ve got him | Take charge of the station against Luz herself. Build two remotes with A Teia and defend Archives against Esa’s sabotage. | Win a full game as Corp. |
 | 10 · Second shift | Erase the tape as Iara or commission the pairs as Célia. Both earlier deck choices return. | As Runner, breach all three centrals and reach three points by the end of turn 10. As Corp, reach four points by the end of turn 8 and prevent a third Archives breach. |
@@ -54,7 +54,9 @@ Chapter setups move real cards from each deck. Mulligans still shuffle the initi
 
 The journal uses the decisions and winning result of each chapter. Losses return to the briefing, and practice results leave the story alone. In chapter 5 a flatline prompts Célia to send help to the broker. Flatlining Iara or Luz in chapters 7 or 9 changes the scene after the match.
 
-Edition `second-shift.3` keeps all five choice keys, deck pairings, match rules and saved outcomes. The chapter and phase carry over. An unfinished opening or closing scene from an earlier edition starts at its first line, since the order of the conversation may have changed.
+Edition `second-shift.4` keeps all five choice keys, deck pairings, match rules and saved outcomes. The chapter and phase carry over. An unfinished opening or closing scene from an earlier edition starts at its first line, since the order of the conversation may have changed.
+
+The opening follows a dropped Dispatch call, a headset that kept recording and the return address on that file. Reaching a server supplies a clue regardless of which cards are accessed. Iara and Célia are the playable characters. Their deck identities give them different abilities in each match. Some choices belong to Luz. Chapters 4–9 distinguish keeping new calls out from being able to leave a patient in someone else’s care. Both endings distinguish Célia’s original brain-tape from the memories Iara and Luz have made since.
 
 When editing a chapter, read the spoken lines alone in play order. A listener should be able to identify the speakers, understand the shift into a match and hear each side of a decision before choosing. Keep the recap limited to what the player knows on arrival. The briefing appears after the opening and can use what the characters have just discovered. The journal reconstructs earlier scenes with the current set of flags, so a choice must only affect subsequent chapters.
 

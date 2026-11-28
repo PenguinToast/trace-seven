@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Find cards and learn the rules during play',
+  title: 'A new opening for Second Shift',
   changes: [
+    'Follow Iara and Beto from the accident to the voice on the line. All ten chapters have revised dialogue, voices and briefings. The first two matches now track the clues you recover.',
+    'Your campaign keeps its chapter, choices and matches. If you were partway through a scene, it starts from the first line of the revised version.',
     'Server and icebreaker highlights respond faster on crowded boards. Your chosen animation speed stays the same.',
     'Hover, focus or tap a solid-underlined card name in a lesson to highlight it on the board. Server names also point to the server.',
     'Dotted underlines explain terms in card text, ice encounters and guides. When choosing which subroutines to break, use the info button beside a line to read it without selecting it.',

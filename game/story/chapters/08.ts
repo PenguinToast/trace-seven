@@ -15,20 +15,20 @@ export const threeThingsOfMyOwn: ChapterWriter = ({ clinicTests }) => ({
     : 'Trashing a cheap asset can cost more than it looks. After you steal or trash a Corp card, the studio can tag you with Oppo Research on its next turn.',
   title: 'Three things of my own',
   time: 'Week two · Tuesday',
-  location: 'Luz · exchange workshop',
+  location: 'Luz station · workshop',
   recap: clinicTests
     ? 'Célia has saved the tape and put the city’s order on hold. Luz has bought herself a body. In return she’ll spend a year helping Jinteki test prosthetic hands.'
-    : 'Célia has saved the tape and put the city’s order on hold. Luz has bought herself a body. It cost her five minutes on live television.',
+    : 'Célia has saved the tape and put the city’s order on hold. NBN has agreed to pay for Luz’s body. In return she owes them five minutes on live television.',
   objective: 'Give Luz sole control of her body.',
   stakes:
-    'The supplier can see through her eyes, speak in her voice and move her hands. Iara has promised to handle repairs. Now she has to cut off the network that keeps issuing new keys.',
+    'The supplier can operate the body from a distance. Win control of its network as Iara to lock it out before Luz moves in.',
   opponent: clinicTests ? 'Thule · Jinteki’s contractor' : 'NBN · studio support',
   winLine: iara('They’re out. Luz, nobody sees through those eyes but you.'),
   lossLine: iara('They can still get in. Keep your eyes shut a little longer.'),
   opening: [
     at(
       'bench',
-      'The following Tuesday, a crate arrives at the exchange with Luz’s name on it. Célia has the top of the new body’s head open. Iara is testing the hands.',
+      'Tuesday morning at Luz station. The new body lies on the workbench. From her little box beside it, Luz watches Célia open the top of the head. Iara is testing the hands.',
     ),
     iara('Do that again.'),
     celia('What?'),
@@ -103,7 +103,7 @@ export const threeThingsOfMyOwn: ChapterWriter = ({ clinicTests }) => ({
     at(
       'poster',
       'On Friday they take Luz out for a bus ride. A poster for the Automata Initiative hangs over the bench. Somebody’s peeled the face off the politician.',
-      'Luz · bus stop',
+      'Luz station · bus stop',
       'Week two · Friday',
     ),
     luz('Is that the bill that would make us property?'),
@@ -118,12 +118,12 @@ export const threeThingsOfMyOwn: ChapterWriter = ({ clinicTests }) => ({
     iara('What time do you want me there?'),
     slip(
       scene(
-        'They work out the shifts on the back of a fare receipt. Luz draws a cable from her own head to Célia’s rig.',
+        'At the bus stop, Luz and Iara write out a week of shifts. Each will plug into the relay when it’s her turn. Luz draws one more cable on the page and hands it to Célia.',
       ),
       'On the fare receipt',
       'If I can’t let go, Dr. Vale can plug in here and make me drop the call. — Luz',
     ),
-    luz('Célia, if I get stuck on a call, plug in here. You can make my brain let go.'),
+    luz('Célia, the switch keeps new calls out. Once I answer one, I might not be able to let go. If Iara’s there to take over, plug in here and make me.'),
     celia('Even if you beg me for another minute?'),
     luz('I’ll ask for one every minute. I know I will.'),
   ],

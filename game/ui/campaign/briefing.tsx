@@ -1,13 +1,14 @@
-import { fixedList, validate } from '../../catalog.ts'
+import { cards, fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
 import { campaignId, difficulty, type Brief } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import { InspectDeck, Selector, Level, filterDecks, type Library } from '../deckPicker.tsx'
+import { identityName } from '../cards/names.ts'
 import type { StartSolo } from '../navigation.ts'
 import { Icon } from '../icons.tsx'
 import { useStored } from '../storage.ts'
 import { Voice } from './dialogue.tsx'
-import { MissionStory, Orders, milestone } from './mission.tsx'
+import { MissionStory, Orders, milestone, protagonist } from './mission.tsx'
 import { finishChapter, type Save } from './save.ts'
 import { Replays } from './speech.tsx'
 import { LessonText } from '../table/LessonText.tsx'
@@ -30,9 +31,11 @@ export function Briefing(props: BriefingProps) {
   const result = attempt?.winner
   return (
     <article className="narrow panel briefing">
-      <MissionStory chapter={chapter} />
       {result !== chapter.side && (
-        <Orders chapter={attempt && !result ? { ...chapter, fullGame: attempt.fullGame } : chapter} points={7} />
+        <>
+          <MissionStory chapter={chapter} />
+          <Orders chapter={attempt && !result ? { ...chapter, fullGame: attempt.fullGame } : chapter} points={7} />
+        </>
       )}
       {attempt && (!result || result === chapter.side) ? (
         <>
@@ -88,6 +91,10 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
         <summary>
           Deck, strategy &amp; difficulty
           <span>{all[key].name} · {difficulty[skill]}</span>
+          {number === 1 && <span>
+            {identityName(cards[all[key].identity].title)} is Iara’s identity card.
+            {' '}{identityName(cards[decks[chapter.enemyDeck].identity].title)} is {chapter.opponent}’s.
+          </span>}
         </summary>
         {plan && <p><LessonText>{plan}</LessonText></p>}
         <div className="duel">
@@ -127,7 +134,7 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
             })
           }
         >
-          {result ? 'Retry match' : 'Play as ' + chapter.side}
+          {result ? 'Retry match' : 'Play as ' + protagonist(chapter)}
           <Icon name="arrow" />
         </button>
         {lesson && (

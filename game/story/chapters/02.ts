@@ -12,39 +12,39 @@ export const aCityInTheDark: ChapterWriter = ({ betoAnswered }) => ({
     'You can wait between breaches. If Haas adds another layer of ice, take time to find a breaker and build up credits.',
   title: 'A city in the dark',
   time: 'Monday · 06:04',
-  location: 'Luz · exchange roof',
+  location: 'Luz station · rooftop relay',
   recap:
-    'A stranger talked Beto through a power surge. She knew Iara’s game of picking a lit window and guessing who lived there. On the recording, even her laugh was Iara’s. They’ve traced the call to the district of Luz.',
+    'A stranger talked Beto through a power surge. She knew Iara’s game of picking a lit window and guessing who lived there. On the recording, even her laugh was Iara’s. They’ve traced the call to the roof of Luz train station.',
   objective: 'Open a private line to Beto’s rescuer.',
   stakes:
-    'The voice belongs to the rescue ice, a defense that took the shock for Beto. Iara has to follow it from call to call through the company’s research server.',
-  opponent: 'Haas-Bioroid · field trials',
+    'The voice came from the station’s rescue system. Haas assigns it a new address every few minutes. Take three readings from R&D so Iara can predict the next one.',
+  opponent: 'Haas-Bioroid · research lab',
   winLine: iara('I’ve got her on a private line. Listen.'),
   lossLine: iara('I lose her every time the line changes.'),
   opening: [
     at(
       'roof',
-      'Trains roll into Luz station below them. The calls go through a steel box on the station roof. There’s barely room for the two medics to stand around it.',
+      'The address on Beto’s recording leads the two medics to a steel box on the roof of Luz station. They can feel the trains arriving under their feet.',
     ),
-    scene('Beto sits on a cooling fan. Between his knees, a silver badge gleams. Haas-Bioroid.'),
+    scene('There’s no desk. Nowhere for a medic to sit. The steel box has a silver plate with the name of the company that built it. Haas-Bioroid.'),
     iara('I’ve got the same plate. Left ankle.'),
     beto('Do they make a lot of you?'),
     iara('Bioroids? Millions. Ambulance medics with my particular charm? Very small market.'),
     scene(
-      'She brings the station up on her rig. Thousands of people in the neighborhood use it to plug their minds into the Net.',
+      'The box is a relay. Every neural connection in the neighborhood passes through it. Iara finds last night’s accident in the safety log.',
     ),
     beto('That’s new. Rescue ice.'),
     iara('Usually ice keeps people out of a server. Some of it can kill you.'),
     beto(
-      'This kind felt my rig burning me. Put itself between me and the current. Fast enough I still get to use my legs.',
+      'Look. That’s the surge that hit me. Most of it went straight into this box. I got the little bit at the end.',
     ),
     iara(
-      'Beto, there’s nobody else on your call. The ice stayed on with you. That’s who you made the bread with.',
+      'Beto, look at the address next to the voice. It’s the rescue ice. The thing that took the shock for you stayed and talked you through it.',
     ),
     scene(
-      'A research server is testing the ice on live traffic. Iara watches it jump from one connection to the next.',
+      'Beto tries to call back. The address has already changed. For security, the lab at Haas gives the ice a new one every few minutes.',
     ),
-    iara('If I follow it through three calls, I can set up a private line.'),
+    iara('There’s a pattern. If I get three different addresses from the lab, I can work out where to call her next.'),
   ],
   closing: [
     at(
@@ -75,11 +75,13 @@ export const aCityInTheDark: ChapterWriter = ({ betoAnswered }) => ({
     scene(
       'The voice fills Iara’s headset. It’s like hearing herself on a recording, except that this woman sounds tired.',
     ),
-    wire(unknown('Look up. The windows are people using the Net. I’ve got all of Luz tonight.')),
+    wire(unknown('Each window is somebody plugged into the Net. If it goes red, I take the shock. I watch the whole neighborhood of Luz.')),
     iara('What do we call you?'),
     wire(unknown('Call me that. Luz. When the trains stop here they say it so nicely.')),
     iara('When do you get off?'),
     wire(luz('When the last light goes out.')),
+    beto('And does it?'),
+    wire(luz('Once I got down to seven.')),
     scene('It’s morning rush hour. A hundred thousand windows come on.'),
     beto('How long have you been on shift?'),
     wire(luz('Nineteen days. When the trains are running it goes quite fast.')),
@@ -88,20 +90,20 @@ export const aCityInTheDark: ChapterWriter = ({ betoAnswered }) => ({
   ],
   choice: {
     key: 'route',
-    prompt: 'How will Iara look for the doctor?',
+    prompt: 'Which deck will Iara take to find the doctor?',
     options: [
       {
         value: 'docklands',
         deck: 'docklands',
-        label: 'Go straight to the staff directory',
-        note: 'Take On Foot. Telework Contract pays for repeated runs on HQ, where the doctor’s number is listed.',
+        label: 'On Foot · Focus on HQ',
+        note: 'Look for the number and agenda points in HQ. Telework Contract helps pay for repeat visits.',
         response: iara('I’ll go in through the staff directory. We want a name and a direct line.'),
       },
       {
         value: 'conduit',
         deck: 'conduit',
-        label: 'Search the research lab too',
-        note: 'Take Night Line. Trade some income for Conduit to dig through R&D. The number is still in HQ.',
+        label: 'Night Line · Search R&D too',
+        note: 'Use Conduit to find agenda points in R&D. You’ll still visit HQ for the number.',
         response: iara('I’m bringing Conduit. I’d like to see what else they’re testing.'),
       },
     ],

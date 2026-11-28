@@ -15,9 +15,9 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
   location: 'Haas-Bioroid · factory boardroom',
   recap:
     'On her seventh try Iara left a patient with Célia. The clinic counted a handover as a refusal. Célia thinks a partner on every shift could give the next generation a way to leave. Iara has other plans.',
-  objective: 'Stop Iara from erasing Célia’s master tape.',
+  objective: 'Save the recording Haas uses to make rescuers.',
   stakes:
-    'Iara got past NBN’s defenses to reach Célia on Monday. Now Célia has those same defenses at her disposal. She can use them to find Iara. She could also hurt her.',
+    'This time you’re defending Haas against Iara. Tag her to locate her rig and score an agenda to lock down the master tape. A flatline will stop her, but it could injure her.',
   opponent: 'Iara',
   opponentPortrait: 'Iara',
   winLine: flatline
@@ -27,21 +27,21 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
   opening: [
     at(
       'desk',
-      'Thursday morning. The board at Haas is ready to ship rescue ice to two hundred and forty stations. Dr. Vale gets up with a different order.',
+      'Thursday morning at Haas. The order calls for two hundred and forty glass brains. One sealed into every new relay, the way Luz was. The company still lists them as equipment. Doctor Vale gets to her feet.',
     ),
     celia(
       'I need to build them in pairs. Someone to take over at every station. Two salaries. Two bodies that belong to them, so they can leave.',
     ),
     slip(
       scene(
-        'The reply from Finance comes through before she’s sat down. For the money the city has, that buys twenty stations.',
+        'Finance sends back a map. With wages and bodies, the city can afford forty medics. Twenty stations get a pair. Two hundred and twenty get nothing.',
       ),
       'City bids · same budget',
-      '240 unattended stations or 20 with two paid medics each.',
+      '240 stations with a single brain wired in, or 20 with two paid medics each.',
     ),
     celia('Then put in for twenty. Show me who’s on the waiting list.'),
     scene(
-      'The map of São Paulo comes up. Célia touches a dark stretch along the river where she used to drive an ambulance. An incoming call lights up her palm.',
+      'On the waiting list is the street where Célia’s son lives. She’s still looking at it when Iara calls.',
     ),
     wire(iara('You still have time to stop the order.')),
     celia('I’ve got a way to get them off shift. I can give them pretty good lives.'),
@@ -64,14 +64,15 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
       ),
     ),
     celia('Have you told her what you’re doing?'),
+    wire(iara('I’ll tell her when it’s done.')),
     celia('Iara, get away from the tape. I will put a trace on you.'),
   ],
   closing: [
     slip(
       at(
         'bench',
-        'Security has Iara’s location. Célia calls off the pickup and goes herself. Iara is at the bench where they worked together on Luz.',
-        'Luz · exchange workshop',
+        'The master tape is safe. Célia calls off security and goes to find Iara at the workshop at Luz station.',
+        'Luz station · workshop',
         'Thursday · 14:15',
       ),
       'Célia to the factory floor',
@@ -87,7 +88,7 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
         ]
       : [iara('I’ve put the rig down.'), celia('I know. I’ve been watching you.')]),
     celia(
-      'Iara, I’ve put the order on hold. I want to see two people take turns at one station. I need to know the one going home can actually go.',
+      'Iara, the board gave me two weeks to try out a pair at one station. After that they can go back to the original order. I need to know the one going home can actually go.',
     ),
     wire(luz('If you two are finished, I’d like to ask something.')),
     wire(
@@ -101,7 +102,7 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
         'I like being alive. I get quite frightened when you talk about making sure nobody has to be me.',
       ),
     ),
-    iara('Luz, I know that.'),
+    iara('I should have asked you. I knew what you’d say.'),
     wire(
       luz(
         'And you, Doctor. When you stand up at a meeting and say I can leave, where is it you see me going?',
@@ -109,10 +110,10 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
     ),
     scene('Luz lights up the handle on the box.'),
     wire(luz('I’ve been somebody’s luggage for three days.')),
-    celia('Full-size body. Your own. I’ll get it for you.'),
+    celia('I can get you a body with arms and legs. Haas would pay.'),
     wire(
       luz(
-        'I want the bill in my name. Jinteki will give me a body for a year of tests on the hands. NBN wants five minutes of me, live, on every screen in town.',
+        'I want the bill in my name. I’ve got two offers. Jinteki will pay if I test their hands for a year. NBN wants five minutes of me, live, on every screen in town.',
       ),
     ),
     wire(luz('I need you to look at the small print with me.')),
@@ -126,7 +127,7 @@ export const aPricePerPair: ChapterWriter = ({ runnerDeck, flatline }) => ({
         label: 'A year of tests at Jinteki',
         note: 'Every Wednesday the lab will study her hands to improve its prosthetics. She gets to keep her face off the news.',
         response: wire(
-          luz('All right. They get to watch me learn to walk. I’d like to do the rest by myself.'),
+          luz('All right. I’ll give Jinteki my Wednesdays. I want the first morning to myself.'),
         ),
       },
       {

@@ -37,7 +37,7 @@ export const cast = {
   },
   Luz: {
     name: 'Luz',
-    role: 'Rescuer · Luz exchange',
+    role: 'Rescue ice · Luz station',
     bio: 'The voice Beto heard when his neural link failed. She takes her name from the part of the city she watches over.',
   },
 } as const

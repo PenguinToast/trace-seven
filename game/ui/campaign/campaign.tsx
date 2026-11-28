@@ -65,7 +65,7 @@ export function Campaign({
           {two(number)}　{chapter.title}
         </h2>
         <div className="chapter-nav">
-          {phase !== 'brief' && <span>Playing {pointOfView(chapter)}</span>}
+          {scene.reading && <span>Playing {pointOfView(chapter)}</span>}
           <button aria-haspopup="dialog" onClick={() => read(number)}>
             Recap &amp; journal
           </button>

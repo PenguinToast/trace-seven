@@ -6,13 +6,13 @@ export function ending({ eraseTape, clinicTests, betoAnswered, clinicCrew }: Sto
       ? [
           at(
             'stop',
-            'At six, twenty orders fail. When the call from Haas comes in, Célia steps away so the others won’t hear.',
-            'Luz · bus stop',
+            'At six, the factory tries to load Célia’s tape. All three copies are gone. When her boss calls, she steps away from the others.',
+            'Luz station · bus stop',
             'Week three · Friday · 06:00',
           ),
           celia('I gave her the codes. Yes, I understood what would happen.'),
           scene(
-            'When she comes back, she’s wearing the lenses down around her neck. She asks the way to the bus that goes past her house.',
+            'Haas cuts her off while she’s looking up the bus home. Sixty years old, out of a job, and she can’t remember the number.',
           ),
           iara('I’ll walk you.'),
           at(
@@ -22,7 +22,7 @@ export function ending({ eraseTape, clinicTests, betoAnswered, clinicCrew }: Sto
             'Four months later',
           ),
           scene(
-            'Iara comes to see a man who lost most of his words. He has a little drawing of the exchange up by his bed. He’s been waiting for one in his part of town.',
+            'Iara visits a man who’s lost most of his words. Pinned over his bed is an old map of the twenty neighborhoods that were promised rescue ice. One of them is his.',
           ),
           iara(
             'Beto, look. He wrote his street number on my arm. He kept pointing at it. I couldn’t tell him when.',
@@ -35,7 +35,7 @@ export function ending({ eraseTape, clinicTests, betoAnswered, clinicCrew }: Sto
           at(
             'bench',
             'Half of Célia’s pension goes to her lawyers. She and a crew of volunteers are building a rig so ordinary medics can do the work of rescue ice.',
-            'Exchange workshop',
+            'Luz station · workshop',
             'That evening',
           ),
           celia('We got within a tenth of a second of you today.'),
@@ -86,7 +86,7 @@ export function ending({ eraseTape, clinicTests, betoAnswered, clinicCrew }: Sto
       'bench',
       clinicCrew
         ? 'In the clinic run by free bioroids, Luz learns to change the seals on her hands. Under the mirror, she hangs a picture of herself thumb-deep in black grease.'
-        : 'The fitter who built Luz comes out of retirement to teach her to change the seals on her hands. They eat up whole afternoons watching the monkeys together.',
+        : 'The fitter who helped move Luz out of the relay comes out of retirement to teach her to change the seals on her hands. They spend whole afternoons watching the monkeys in the factory car park.',
       'São Paulo',
       'Later that year',
     ),

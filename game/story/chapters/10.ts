@@ -17,17 +17,17 @@ export const secondShift: ChapterWriter = context => {
       : 'The broker can breach Archives several times in a single turn. Rezzing ice elsewhere may leave you too short of credits to protect the tape.',
     title: 'Second shift',
     time: 'Week three · Friday · 05:50',
-    location: 'Luz · bus stop',
+    location: 'Luz station · bus stop',
     recap: eraseTape
       ? 'Gil is safe. It took a forced handover to save Luz. At the bus stop, Célia agreed to help Iara erase the tape. Luz asked them to keep it.'
       : 'Gil is safe. It took a forced handover to save Luz. Célia and Luz still want the twenty pairs. Iara wanted the tape erased. She’s stayed to see what protection the contract offers.',
     objective: eraseTape
       ? 'Erase every factory copy of Célia’s tape.'
-      : 'Bind the factory to the twenty pairs.',
+      : 'Secure the contract for forty paid medics.',
     stakes: eraseTape
       ? 'Célia has given Iara the codes. The factory keeps copies on all three central servers. Leave even one and Haas can make the next Luz without a partner or a day off.'
-      : 'The broker who tried to buy a copy of Luz is back. If they take the tape from Archives, they can build rescuers with none of the rights Célia promised.',
-    opponent: eraseTape ? 'HB · asset protection' : 'Runner · tape broker',
+      : 'As Célia, score agendas to get the contract approved. Guard the backup in Archives. A broker could sell it to a factory that never agreed to pay anyone.',
+    opponent: eraseTape ? 'Haas · factory security' : 'Runner · tape broker',
     winLine: eraseTape
       ? iara('The master’s gone. Célia, you can unplug me now.')
       : celia('It’s through. They’re cutting the first piece of glass.'),
@@ -49,7 +49,7 @@ export const secondShift: ChapterWriter = context => {
               'I’ve been listening to a boy shake out a sheet for thirty years. I think I’d like to call him up and ask about the pools.',
             ),
             scene(
-              'Célia deletes her own copy. Three more to go, on three factory servers. Haas will fight to keep every one. Célia passes Iara the codes.',
+              'Célia deletes her private copy. Haas keeps three more. She has clearance to use them, but no authority to destroy them. She gives Iara her access codes and watches her log in.',
             ),
             iara('Luz. Will you sit with me while I do it?'),
             luz('I’ll stay right here. You remember I asked you not to.'),
@@ -64,11 +64,11 @@ export const secondShift: ChapterWriter = context => {
             celia(
               'There’s a fund to get them out of the country. We’ll need a shop steward to watch that money. Finance will go for that first.',
             ),
-            iara('I’ll watch.'),
+            iara('I still want that tape gone. But if you’re going to wake forty people up, yes. I’ll watch every cent.'),
             scene(
               'Opening the factory for production opens an old backup of the raw brain-tape. A familiar Runner starts probing Archives.',
             ),
-            celia('It’s the broker who tried to get a scan of Luz.'),
+            celia('It’s the same buyer who wanted that scan of Luz. They’ve sent a Runner after my tape.'),
             beto('Could they make their own?'),
             celia('Yes. Without a single one of the promises we’re making.'),
             luz('Let me have a look at the contract while you work.'),

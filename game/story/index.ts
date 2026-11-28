@@ -13,7 +13,7 @@ import { secondShift } from './chapters/10.ts'
 
 export { cast, illustrations, type Chapter, type Flags, type Line } from './script.ts'
 
-export const storyVersion = 'second-shift.3'
+export const storyVersion = 'second-shift.4'
 
 // Chapter numbers and mission IDs are persisted. Keep this order stable.
 const chapters = [

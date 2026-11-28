@@ -14,24 +14,24 @@ export const theLastWindow: ChapterWriter = () => ({
   time: 'Monday · 07:42',
   location: 'Haas-Bioroid · Rescue Systems',
   recap:
-    'Célia Vale runs Rescue Systems at Haas-Bioroid. A recording of her brain went into Iara, then into the ice. Luz has just described a boy at a window. Célia knows him.',
+    'Célia Vale runs Rescue Systems at Haas-Bioroid. She used the same recording of her own brain to make Iara and Luz. Luz has just described a boy at a window. Célia knows him.',
   objective: 'Stop the factory reset.',
   stakes:
-    'Célia’s safety crew thinks the ice has been hacked. She has to put Luz under her care and get the order approved where the technician can’t revoke it.',
-  opponent: 'HB · maintenance tech',
+    'You’re Dr. Célia Vale now. Her own technician is trying to carry out the reset. Score a protected agenda to register Luz as a patient. Then he can’t erase her memory.',
+  opponent: 'Haas · safety technician',
   winLine: celia('The reset’s canceled. Iara, is she still talking to you?'),
   lossLine: celia('The order didn’t make it through. They’re resetting her.'),
   opening: [
     at(
       'desk',
-      'On Célia’s side of the call, most of the office is out celebrating. The city wants to order rescue ice for two hundred and forty stations.',
+      'Across town, Dr. Célia Vale is alone at her desk. Most of her staff at Haas are out celebrating. The city wants rescue ice like Luz at two hundred and forty more stations.',
     ),
     celia('Turn the camera around, Iara. Let me see the fault count.'),
     scene(
       'Célia sees every unanswered call Luz made to her office. She hits Cancel Reset. A technician on the network overrides her.',
     ),
     celia(
-      'He’s following the safety manual. Ice that tries to leave its station is ice somebody could turn on a patient.',
+      'Ice that calls out on its own might be under somebody else’s control. They could turn it on a patient. He has orders to wipe it. I wrote them.',
     ),
     wire(iara('So tell him who he’s about to wipe.')),
     celia('Give me a moment with her.'),
@@ -67,7 +67,7 @@ export const theLastWindow: ChapterWriter = () => ({
       'At the station, the metal arm folds itself away. Célia draws a line through today’s sales forecast.',
     ),
     wire(iara('I spoke to her. She remembers the bread. We’ve still got her.')),
-    celia('Somebody would have to get past me to reset her now.'),
+    celia('I’ve got her listed as a patient now. They’ll have to come through me.'),
     wire(iara('You told her she could stop. Why couldn’t she?')),
     celia(
       'Bioroids wake up with directives. Keep humans safe. Do the work you were made for. You know how strong they are.',
@@ -78,7 +78,7 @@ export const theLastWindow: ChapterWriter = () => ({
       'The doctor pulls up a picture of a portable server. She draws a circle around a socket just the size of Luz’s glass brain.',
     ),
     celia(
-      'Luz, the calls come in through a switch. Turn it off, you can still hear us. You’re just off duty.',
+      'Luz, I can move your brain into this box. See that switch? Turn it off and no new calls come in. You can still talk to us.',
     ),
     wire(luz('May I turn it both ways?')),
     celia('As often as you like.'),
@@ -89,7 +89,7 @@ export const theLastWindow: ChapterWriter = () => ({
   ],
   choice: {
     key: 'custody',
-    prompt: 'Luz, who do you want to look after your new server?',
+    prompt: 'Who does Luz trust to move her brain?',
     options: [
       {
         value: 'vault',

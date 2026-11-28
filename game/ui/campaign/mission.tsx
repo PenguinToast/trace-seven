@@ -6,17 +6,17 @@ import { LessonText } from '../table/LessonText.tsx'
 
 const milestones: Record<MissionId, string> = {
   receipt: 'Beto’s call recovered',
-  terms: 'Live contact made',
-  license: 'Dr. Vale reached',
-  line: 'Wipe halted',
-  vault: 'Luz made it',
-  clinic: 'Luz made it',
-  photo: 'Trials recovered',
-  fraud: 'Master tape saved',
-  envelopes: 'Vendor locked out',
+  terms: 'Beto’s rescuer is on the line',
+  license: 'The doctor answers',
+  line: 'Luz keeps her memories',
+  vault: 'Luz is safe in her new server',
+  clinic: 'Luz is safe in her new server',
+  photo: 'Iara’s test recordings recovered',
+  fraud: 'Célia’s master tape saved',
+  envelopes: 'Luz controls her own body',
   ballots: 'Iara takes over',
   renew: 'Master tape erased',
-  seal: 'New crew approved',
+  seal: 'Twenty pairs approved',
 }
 
 export function milestone(mission: MissionId, reason?: string) {
@@ -27,7 +27,9 @@ export function milestone(mission: MissionId, reason?: string) {
   return milestones[mission]
 }
 
-export const pointOfView = (chapter: Chapter) => (chapter.side === 'runner' ? 'Iara · Runner' : 'Célia · Corp')
+export const protagonist = (chapter: Chapter) => chapter.side === 'runner' ? 'Iara' : 'Célia'
+export const pointOfView = (chapter: Chapter) =>
+  protagonist(chapter) + (chapter.side === 'runner' ? ' · Runner' : ' · Corp')
 
 export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?: boolean }) {
   const Heading = journal ? 'h3' : 'h2'
@@ -43,12 +45,12 @@ export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?:
 }
 
 const instructions: Record<MissionId, string> = {
-  receipt: 'Breach HQ, then Archives. Empty servers count.',
-  terms: `Breach R&D in ${g.terms} different rounds.`,
-  license: `Breach HQ and end that Runner turn with no tags and at least ${g.license} agenda points. Earlier points count.`,
+  receipt: 'Breach HQ, then Archives, even if they’re empty.',
+  terms: `Breach R&D ${g.terms} times. Only the first breach each round counts.`,
+  license: `Breach HQ on your turn. End that turn with no tags and at least ${g.license} agenda points. Points from earlier turns count.`,
   vault: `Defend HQ for ${g.defense} Runner turns. Three breaches of HQ, even in a single turn, cost you the match.`,
   clinic: `Defend R&D for ${g.defense} Runner turns. Three breaches of R&D, even in a single turn, cost you the match.`,
-  line: 'Score an agenda in a remote guarded by ice. Facedown ice counts.',
+  line: 'Score any agenda in a remote server guarded by ice. The ice can be facedown.',
   photo: `Breach Archives. The Corp’s discard pile must have at least ${g.photo} cards when the breach starts. Facedown cards count.`,
   fraud: `Give the Runner ${g.fraud} tags and score an agenda, in either order. Removed tags still count.`,
   envelopes: `Access a card in the root of each of ${g.envelopes} different remotes. Steal or trash it during access for that remote to count.`,
@@ -69,14 +71,14 @@ export function Orders({
       <div className="orders">
         <p>Full game · <LessonText>{(chapter.side === 'runner' ? 'Steal' : 'Score') + ' ' + points + ' agenda points before your opponent.'}</LessonText></p>
         <span>
-          <LessonText>No story cutoff. The Corp also wins on a flatline. The Runner wins if the Corp must draw from an empty R&amp;D.</LessonText>
+          <LessonText>The Corp also wins if the Runner flatlines. The Runner wins if the Corp must draw from an empty R&amp;D.</LessonText>
         </span>
       </div>
     )
   return (
     <div className="orders">
       <p><LessonText>{instructions[chapter.mission]}</LessonText></p>
-      <span>Usual win conditions apply, including {points} <LessonText>agenda points</LessonText>.</span>
+      <span>Win this way or by the usual rules, such as reaching {points} <LessonText>agenda points</LessonText>.</span>
     </div>
   )
 }
@@ -96,7 +98,7 @@ export function FullGame({ turn, details, chapter }: { turn: number; details: ()
 }
 
 type Check = { text: string; checked?: boolean; state?: 'met' | 'danger' }
-function progress({ id, progress: [a, b, c, d] }: MissionView): { title: string; checks: Check[] } {
+function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean): { title: string; checks: Check[] } {
   const flag = (text: string, done: number | boolean): Check => ({
     text,
     checked: !!done,
@@ -114,10 +116,13 @@ function progress({ id, progress: [a, b, c, d] }: MissionView): { title: string;
     case 'receipt':
       return {
         title: a < 1 ? 'Breach HQ' : 'Breach Archives',
-        checks: [flag('HQ', a > 0), flag('Archives', a > 1)],
+        checks: [flag(campaign ? 'HQ · number' : 'HQ', a > 0), flag(campaign ? 'Archives · audio' : 'Archives', a > 1)],
       }
     case 'terms':
-      return { title: b ? 'R&D breached this round' : 'Breach R&D', checks: [count('rounds', a, g.terms)] }
+      return {
+        title: b ? 'R&D breached this round' : 'Breach R&D',
+        checks: [count(campaign ? 'readings' : 'rounds', a, g.terms)],
+      }
     case 'license':
       return {
         title: 'End turn untagged',
@@ -158,14 +163,16 @@ function progress({ id, progress: [a, b, c, d] }: MissionView): { title: string;
 
 export function Tracker({
   mission,
+  campaign,
   turn,
   details,
 }: {
   mission: MissionView
+  campaign: boolean
   turn: number
   details: () => void
 }) {
-  const { title, checks } = progress(mission)
+  const { title, checks } = progress(mission, campaign)
   const limit = mission.id === 'seal' ? g.sealTurns : mission.id === 'renew' ? g.renewTurns : undefined
   return (
     <button
