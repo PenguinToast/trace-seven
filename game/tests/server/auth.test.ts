@@ -5,12 +5,19 @@ import { createHash, generateKeyPairSync, scryptSync, sign } from 'node:crypto'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { decks } from '../../catalog.ts'
+import { serializeProfile } from '../../server/accounts/profile.ts'
 import { localServer } from './testServer.ts'
 import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
 
 const username = 'medic'
 const password = 'station nineteen'
 const token = 'a'.repeat(64)
+test('Saved deck names allow complete emoji at the workshop length limit and reject split characters', () => {
+  const save = (name: string) => serializeProfile({ custom: { [token]: { ...decks['starter-runner'], name } } })
+  assert.doesNotThrow(() => save('a'.repeat(111) + '🌱 (copy)'))
+  assert.throws(() => save('a'.repeat(112) + '🌱'[0] + ' (copy)'), /invalid/i)
+})
+
 const data = {
   custom: { ['d'.repeat(64)]: { ...decks['starter-runner'], cards: { cleaver: 1 } } },
   campaign: { id: 'shift', number: 3, phase: 'opening', line: 1, flags: { contact: 'iara' } },
