@@ -1,13 +1,26 @@
 import type { Client } from 'pg'
+import { promisify } from 'node:util'
+import { gzip } from 'node:zlib'
 import { cards } from '../catalog.ts'
 import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
 import { newEvents } from '../logEvents.ts'
-import { sides, type HistoryPoint } from '../protocol.ts'
+import { maxReplayBytes, sides, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
 import { scopedPoint, seatView, sharedReplay, type Match } from './model.ts'
 import { decode, moveFrom, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
+
+const compress = promisify(gzip)
+
+// Only a finished, seat-filtered tape belongs on the wire. Start a fresh
+// gzip stream per request and account for base64 in the JSON envelope.
+export async function compressReplay(tape: Tape): Promise<ReplayResponse> {
+  const raw = JSON.stringify(tape)
+  const zipped = await compress(raw, { level: 3 })
+  if (Math.ceil(zipped.length / 3) * 4 + 32 >= Buffer.byteLength(raw)) return tape
+  return { encoding: 'gzip', data: zipped.toString('base64') }
+}
 
 type Decision = Omit<Step, 'frame'> & { turn: number; phase: string; label: string | null }
 type EventLog = {
@@ -196,7 +209,7 @@ export function matchHistory(db: Client) {
         if (perspective === 'omni') v.side = s
         const decision = describe(d)
         bytes += Buffer.byteLength(JSON.stringify(v)) + Buffer.byteLength(JSON.stringify(decision)) + 2
-        check(bytes <= 32 * 1024 * 1024, 'Replay exceeds 32 MiB. Open the final board or match log instead.')
+        check(bytes <= maxReplayBytes, 'Replay exceeds 32 MiB. Open the final board or match log instead.')
         views.push(v)
         decisions.push(decision)
       }

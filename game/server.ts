@@ -17,6 +17,7 @@ import { publicOrigin } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
 import { limits } from './server/limits.ts'
 import { matchStore } from './server/matchStore.ts'
+import { compressReplay } from './server/history.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { archivedBundles } from './server/bundles.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
@@ -196,7 +197,10 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         if (!(await auth.authorizedSockets([ws], db)).has(ws)) return
         return handleCommand(commands, command.op, p, connection, auth.user(ws))
       })
-      if (reply) send(ws, { id: p.id, value: reply.value ?? null })
+      if (!reply || ws.readyState !== WebSocket.OPEN) return
+      // Release the read transaction before compressing a completed replay.
+      const value = reply.gzipReplay ? await compressReplay(reply.gzipReplay) : reply.value ?? null
+      send(ws, { id: p.id, value })
       return
     }
     // A reconnect can repeat the same wire request on a different worker

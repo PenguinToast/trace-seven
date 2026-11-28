@@ -1,4 +1,4 @@
-import { movePrefix, rewindBlock, rival } from '../protocol.ts'
+import { movePrefix, rewindBlock, rival, type Tape } from '../protocol.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { MovePlan, Side } from '../types.ts'
 import type { Limits } from './limits.ts'
@@ -134,7 +134,7 @@ async function decide(
   return { match: m, value: m.revision, rooms: listingChanged }
 }
 
-type Reply = { value?: unknown; rooms?: boolean; match?: Match }
+type Reply = { value?: unknown; rooms?: boolean; match?: Match; gzipReplay?: Tape }
 export type PlayerConnection = {
   owner: string; speed: PlaySpeed; speedSetAt: number
   following?: Subscription
@@ -250,9 +250,11 @@ export async function handleCommand(
     case 'rewind':
     case 'answer':
       return decide(context, m, side, op, p)
-    case 'replay':
+    case 'replay': {
       check(p.perspective === 'omni' || p.perspective === 'corp' || p.perspective === 'runner')
-      return { value: await store.replay(m, side, p.perspective) }
+      const tape = await store.replay(m, side, p.perspective)
+      return p.compression === 'gzip' ? { gzipReplay: tape } : { value: tape }
+    }
     case 'share':
       checkResult(m, p)
       check(m.room)

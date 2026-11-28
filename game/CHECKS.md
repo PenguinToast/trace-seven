@@ -12,6 +12,10 @@ Stepped through 229 recorded Skirmish positions in Chromium at 1440 × 900, 768 
 
 Checked the built client against a temporary PostgreSQL match. Sampled draw, install, play, run, access, steal, rez, break, trash, damage, advance, score and purge effects. Scrubbing cleared flights. A concealed Corp install used a card back in Runner view. Checked both-sides playback, flipping, reduced motion and restoring the live animation speed. Sound selection and cancellation were checked programmatically. Type checking, the voice check, the build and all 67 UI tests passed.
 
+## Replay compression
+
+In Chromium, a 228-move skirmish used 85,267 bytes for the Runner’s gzip reply over WebSocket, down from 1,161,700 bytes. The download shrank from 1,161,618 to 63,865 bytes. All three perspectives decompressed to byte-identical JSON. Checked playback, perspective changes, export at 320 pixels wide, and plain JSON fallback with an older server and with browser decompression disabled. [The multiplayer test](tests/server/network.test.ts) checks both formats and the sharing requirement.
+
 ## Choosing decks, match history and replay
 
 Checked Skirmish and multiplayer with Chromium and temporary PostgreSQL schemas at 1280 × 840, 768 × 1024, 390 × 844, 320 × 568 and 568 × 320. Browsed saved, sparring, Worlds and teaching decks, inspected cards from plans, swapped sides and started a match. Two clients confirmed that each player’s choice stayed private in the waiting room. Checked a campaign deck substitution at 320 × 568. Touch was emulated.
