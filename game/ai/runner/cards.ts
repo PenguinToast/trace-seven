@@ -12,7 +12,8 @@ const economy = 'Fund the next install or run with fewer clicks.'
 export const setupReason = 'Build repeatable income, cards or accesses before spending clicks on runs.'
 
 export function installValue(x: Context, id: string): number {
-  const { v, style } = x,
+  const { v } = x,
+    style = x.runnerStyle(),
     q = cards[id],
     rig = v.rig
   if (!q) return 1
@@ -127,7 +128,7 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     case 'chain_reaction':
       return plan(20, 'Use the three successful central runs this turn.')
     case 'running_hot':
-      return plan(x.style.sabotage && r.hand.length > 2 ? 9 : 2, 'Exchange damage for extra actions.')
+      return plan(x.runnerStyle().sabotage && r.hand.length > 2 ? 9 : 2, 'Exchange damage for extra actions.')
     case 'ashen_epilogue':
       return plan(r.deck < 7 ? 9 : -2, 'Recycle the heap before running out of cards.')
     case 'the_price':
@@ -208,7 +209,7 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
       return bestRun(x, id)
   }
   if (id === 'friend_of_a_friend')
-    return plan(a.abilityMode === 'take-tag' ? (x.style.tags ? 9 : 7.4) : r.tags ? 10 : 6.8, economy)
+    return plan(a.abilityMode === 'take-tag' ? (x.runnerStyle().tags ? 9 : 7.4) : r.tags ? 10 : 6.8, economy)
   if (id === 'self_modifying_code') return skip
   if (id === 'gachapon' && r.deck >= 4) return plan(6.5, setupReason)
   if (id === 'simulchip' && r.discard.some((f) => spec(f)?.type === 'program' && !has(v.rig, f.id!)))

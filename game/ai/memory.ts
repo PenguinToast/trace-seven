@@ -89,7 +89,7 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
     m.marks[view.focus.uid] = a.card
   }
   if (!view.run) {
-    const id = x.faces.get(a.card ?? '')?.id ?? a.id
+    const id = x.face(a.card)?.id ?? a.id
     if (['run', 'play', 'ability'].includes(a.kind)) m.runCard = id
     const fixed =
       (a.kind === 'ability' || (a.kind === 'play' && id && cards[id]?.type === 'event')) && runTarget(id || '')

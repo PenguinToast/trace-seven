@@ -4,7 +4,6 @@ import type { Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { openIce, price } from '../encounters.ts'
 import { missionRun } from './mission.ts'
-import { features, probability } from '../remoteBelief.ts'
 import { ambushBuffer, centralBonus, responseRisk, runBonus, runFunding, suitable, valuable } from './targets.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
@@ -64,9 +63,8 @@ function targetValue(x: Context, s: Server, via: string) {
       reward = (easy ? 4 : hard ? 9.5 : 8.8) + (placed ? (hard ? 5 : 3) : 0)
       const weight = m.beliefWeight ?? 12
       if (hard && weight) {
-        if (!x.estimates.has(s.id)) x.estimates.set(s.id, probability(features(v, s, m.seen)))
         // A strong read never removes the danger of a lethal ambush.
-        const premium = weight * (x.estimates.get(s.id)! - 0.55)
+        const premium = weight * (x.agendaProbability(s) - 0.55)
         reward += grip < 2 + placed ? Math.min(0, premium) : premium
       }
       if (!easy && grip < 2 + placed && r.deck > 0 && 2 + placed <= r.handSize + 2) risk += hard ? 15 : 11
@@ -77,7 +75,7 @@ function targetValue(x: Context, s: Server, via: string) {
     } else {
       const value = Math.max(0, ...s.root.map((f) => valuable(f.id || '')))
       if (!value && !mission) return
-      reward = value * (x.style.trash ? 0.95 : 0.75)
+      reward = value * (x.runnerStyle().trash ? 0.95 : 0.75)
       if (r.credits < 3 && !has(v.rig, 'gourmand')) reward -= 2
     }
     reason = unknown.length

@@ -64,12 +64,13 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
           : 'Look for income or a missing icebreaker.',
       )
     }
-    case 'remove-tag':
-      if (x.style.tags && r.clicks > 1 && hand >= 3 && !m.success)
+    case 'remove-tag': {
+      const style = x.runnerStyle()
+      if (style.tags && r.clicks > 1 && hand >= 3 && !m.success)
         return plan(2, 'Use your tagged access before clearing the tag.')
       // Clearing the last tag shuts off most tag punishments.
       // Reserve the last clearable clicks over ordinary setup and draw.
-      if (hard && !x.style.tags && r.tags && r.tags <= r.clicks)
+      if (hard && !style.tags && r.tags && r.tags <= r.clicks)
         return plan(
           r.tags === r.clicks ? 11 : 8,
           'Clear the tags while you still have enough clicks to protect your rig and resources.',
@@ -78,6 +79,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
         easy ? 3 : hard && (r.clicks === 1 || hand < 4) ? 6.6 : 4.6,
         'While tagged, your resources are vulnerable and some Corp cards can deal heavy damage.',
       )
+    }
     case 'run': {
       const s = x.server(a.server)
       return s ? run(x, s) : skip

@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, memo, type ReactNode } from 'react'
 import type { Emphasis } from './printedEmphasis.ts'
 import { keywordText } from '../table/keywordText.tsx'
 import type { Term } from '../table/lessonTerms.ts'
@@ -7,7 +7,7 @@ import type { Term } from '../table/lessonTerms.ts'
 // symbols. Render the canonical text as React nodes, never catalog HTML.
 declare const CARD_EMPHASIS: Emphasis
 
-export function PrintedRules({ id, face, rules }: { id: string; face?: number; rules: string }) {
+export const PrintedRules = memo(function PrintedRules({ id, face, rules }: { id: string; face?: number; rules: string }) {
   const spans = CARD_EMPHASIS[id + '/' + (face ?? 0)] ?? []
   let start = 0
   return rules.split('\n').map((line, i) => {
@@ -27,4 +27,4 @@ export function PrintedRules({ id, face, rules }: { id: string; face?: number; r
     start = end + 1
     return <p key={i} data-item={line.startsWith('•') || line.startsWith('[subroutine]') || undefined}>{content}</p>
   })
-}
+})

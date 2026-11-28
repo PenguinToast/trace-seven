@@ -37,6 +37,8 @@ test('Petty Cash in HQ cannot hide the independent play from Archives', () => {
   assert.equal(menu.cards.get(play)?.uid, hand.uid)
   const replay = v.actions.find((a) => a.card === archived.uid)
   assert.ok(replay)
+  assert.deepEqual(menu.plays.get(hand.uid), [play])
+  assert.deepEqual(menu.plays.get(archived.uid), [replay])
   assert.deepEqual([...menu.piles.corp], [menu.cards.get(replay)])
   assert.ok(!menu.primary.includes(replay))
   assert.equal(cardChoices(v, v.actions), undefined)

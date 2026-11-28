@@ -1,4 +1,4 @@
-import { Fragment } from 'react'
+import { Fragment, memo } from 'react'
 import { richText } from '../richText.tsx'
 import type { References } from './boardReferences.ts'
 import { keywordText } from './keywordText.tsx'
@@ -7,11 +7,10 @@ import { Readout } from './Readout.tsx'
 
 type Props = { children: string; references?: References; namesOnly?: boolean }
 
-export function LessonText({ children, references, namesOnly }: Props) {
+export const LessonText = memo(function LessonText({ children, references, namesOnly }: Props) {
   if (!references) return keywordText(children)
   const seen = new Set<Term>()
-  return children.split(references.pattern).map((part, i) => {
-    const ref = references.find(part)
+  return references.split(children).map(({ text: part, ref }, i) => {
     if (!ref) return <Fragment key={i}>{namesOnly ? richText(part) : keywordText(part, seen)}</Fragment>
     const term = ref.server && (glossaryEntry(part) ?? glossaryEntry('Remote server'))
     if (term) {
@@ -22,4 +21,4 @@ export function LessonText({ children, references, namesOnly }: Props) {
     return <button key={i} className="boardRef" type="button" data-card-name={part}
       aria-label={'Locate ' + part} aria-description={where}>{part}</button>
   })
-}
+})

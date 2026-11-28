@@ -234,7 +234,20 @@ export class Match implements Game {
     return this.payments.fund(this, { side: 'runner', amount, purpose: '', fees, stealFee: kind === 'steal', causedBy: this.effectSide })
   }
   installed(side: Side) {
-    return side === 'runner' ? this.rig.slice() : this.servers.flatMap((s) => [...s.ice, ...s.root])
+    if (side === 'runner') return this.rig.slice()
+    const cards: Piece[] = []
+    this.appendServerCards(cards, false)
+    return cards
+  }
+  private appendServerCards(cards: Piece[], activeOnly: boolean) {
+    const append = (zone: Piece[]) => {
+      for (const p of zone)
+        if (!activeOnly || ((p.rezzed || def(p).faceup) && !this.blankRoot(p))) cards.push(p)
+    }
+    for (const server of this.servers) {
+      append(server.ice)
+      append(server.root)
+    }
   }
   subtype(p: Piece, type: string) {
     return (
@@ -270,17 +283,23 @@ export class Match implements Game {
     return this.blankRoot(p) ? {} : def(p)
   }
   activeCards(side?: Side): Piece[] {
-    if (!side) return [...this.activeCards(this.active), ...this.activeCards(other(this.active))]
-    return [
-      ...(this.flags.blank ? [] : [this[side].identity]),
-      ...this.installed(side).filter(
-        (p) => side === 'runner' || ((p.rezzed || def(p).faceup) && !this.blankRoot(p)),
-      ),
-      ...(side === 'corp'
-        ? [...this.corp.scored, ...this.runner.scored.filter((p) => def(p).stolenActive)]
-        : []),
-      ...this[side].other.filter((p) => p.marks.resolving),
-    ]
+    // Callers append other eligible sources or resolve effects that change zones.
+    // Build a fresh snapshot in active-player order without copying each zone.
+    const cards: Piece[] = []
+    this.appendActiveCards(cards, side ?? this.active)
+    if (!side) this.appendActiveCards(cards, other(this.active))
+    return cards
+  }
+  private appendActiveCards(cards: Piece[], side: Side) {
+    if (!this.flags.blank) cards.push(this[side].identity)
+    if (side === 'runner') {
+      for (const p of this.rig) cards.push(p)
+    } else {
+      this.appendServerCards(cards, true)
+      for (const p of this.corp.scored) cards.push(p)
+      for (const p of this.runner.scored) if (def(p).stolenActive) cards.push(p)
+    }
+    for (const p of this[side].other) if (p.marks.resolving) cards.push(p)
   }
   protectedFromRunner(p: Piece) {
     // Title restrictions (Perfect Recall) cannot prevent blind trashing.

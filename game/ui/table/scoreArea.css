@@ -71,7 +71,7 @@
   border-color: var(--c);
   box-shadow: 0 0 8px color-mix(in srgb, var(--c) 30%, transparent);
 }
-.scoreTray .face:is(:hover, :focus-visible, .aimedCard, .lit) {
+.scoreTray .face:is(:hover, :focus-visible, [data-aimed-card], .lit) {
   scale: 1;
   background: #193348;
   border-color: var(--c);

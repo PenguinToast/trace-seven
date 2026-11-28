@@ -12,9 +12,25 @@ export function identityName(printed: string) {
 
 export const nameKey = (name: string) => name.replace(/[’ʼ]/g, "'")
 
-// Keep punctuation and accents in names, and never match Server 1 inside Server 10.
-export function namePattern(names: Iterable<string>) {
-  const list = [...names].sort((a, b) => b.length - a.length)
-    .map(name => nameKey(name).replace(/[.*+?^$(){}|[\]\\]/g, '\\$&').replaceAll("'", "['’ʼ]"))
-  return new RegExp('(?<![\\p{L}\\p{N}])(' + list.join('|') + ')(?![\\p{L}\\p{N}])', 'u')
+// The available names change with the hand and board. Match them literally
+// so each draw doesn't require compiling another Unicode regexp. Prefer the
+// full title to a shorter alias and preserve the punctuation of the prose.
+export function nameMatcher<T>(names: ReadonlyMap<string, T>) {
+  const titles = [...names.keys()].sort((a, b) => b.length - a.length)
+  return (prose: string) => {
+    const text = nameKey(prose)
+    const parts: { text: string; ref?: T }[] = []
+    let end = 0
+    for (const { index } of prose.matchAll(/(?<![\p{L}\p{N}])\S/gu)) {
+      if (index < end) continue
+      const match = titles.find(name => text.startsWith(name, index) &&
+        !/^[\p{L}\p{N}]/u.test(prose.slice(index + name.length)))
+      if (!match) continue
+      if (index > end) parts.push({ text: prose.slice(end, index) })
+      end = index + match.length
+      parts.push({ text: prose.slice(index, end), ref: names.get(match) })
+    }
+    if (end < prose.length) parts.push({ text: prose.slice(end) })
+    return parts
+  }
 }

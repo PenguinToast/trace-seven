@@ -65,10 +65,10 @@ function accessChoice(x: Context, a: Action, source: string) {
     const fee = Math.max(0, (a.creditCost ?? 0) - funds)
     if (!r.clicks && r.credits >= 8 && responseRisk(x, r.hand.length, r.credits - fee))
       return plan(-5, 'Keep eight credits to survive Measured Response after this run.')
-    const benefit =
-      valuable(source) + (x.style.trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
+    const { trash } = x.runnerStyle()
+    const benefit = valuable(source) + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
     return plan(
-      benefit - fee * (x.style.trash ? 0.75 : 1.05),
+      benefit - fee * (trash ? 0.75 : 1.05),
       'Deny the Corp a useful card and make progress with trash abilities.',
     )
   }
@@ -103,7 +103,7 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
   if (source === 'solidarity_badge' && r.tags)
     return plan(a.mode === 'untag' ? 10 : 0, 'Clear a tag without spending a click.')
   if (source === 'devil_charm' && a.answer) {
-    const t = x.faces.get(v.run?.ice || '')
+    const t = x.face(v.run?.ice)
     if (!t || strength(t) <= 0) return skip
     const helps =
       t.hosted?.some((f) => f.id === 'chisel') ||
@@ -129,7 +129,7 @@ function gripValue(x: Context, id: string, duplicate: boolean) {
   if (cashEvents.has(id)) return 7
   if (duplicate) return 0
   if (!classes[id]) return installValue(x, id)
-  const current = x.faces.get(x.v.run?.ice || '')
+  const current = x.face(x.v.run?.ice)
   if (current && supports(id, current)) return 15
   const needed = x.v.servers.some((s) =>
     s.ice.some((ice) => ice.id && supports(id, ice) && !Number.isFinite(price(x, ice, s))),
@@ -174,7 +174,7 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     r = v.runner
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
   if (v.run?.ice && a.subIndex !== undefined) {
-    const sub = x.faces.get(v.run.ice)?.subs?.[a.subIndex]
+    const sub = x.face(v.run.ice)?.subs?.[a.subIndex]
     return plan(
       subDanger(sub?.subEffect),
       'Prioritize effects that block access, damage you or remove a program.',
@@ -193,7 +193,7 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     return plan(!!effect?.tag === accept ? 8 : 4, 'A tag costs one click and two credits to remove later.')
   }
   if (a.pickPurpose === 'jackOut') {
-    const next = x.faces.get(v.run?.ice ?? '')?.subs?.[1]
+    const next = x.face(v.run?.ice)?.subs?.[1]
     const leave = x.hard && source === 'karuna'
       ? !next?.broken && r.hand.length < 2 + remainingRisk(x)
       : r.hand.length < (x.hard ? 2 : 3)

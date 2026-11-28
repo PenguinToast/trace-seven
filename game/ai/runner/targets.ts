@@ -41,7 +41,7 @@ export function centralBonus(x: Context, s: Server, via: string) {
     via === 'maintenance_access' || (via === 'baker' && bank(v, 'mantle') + bank(v, 'trickster_taka') > 0)
   if (s.id === 'archives' && !redirect && via !== 'eru_ayase_pessoa') {
     const unseen = v.corp.discard.filter((f) => !f.id).length
-    return unseen ? Math.min(unseen, 4) * 0.55 + (x.style.sabotage ? 0.9 : 0) : 0
+    return unseen ? Math.min(unseen, 4) * 0.55 + (x.runnerStyle().sabotage ? 0.9 : 0) : 0
   }
   if (remote(s)) return 0
   let access = 0
@@ -61,7 +61,7 @@ export function centralBonus(x: Context, s: Server, via: string) {
     access++
   if (v.runner.identity.id === 'mercury_chrome_libertador' && !m.success && !s.ice.length) access++
   if (redirect && has(rig, 'docklands_pass')) access++
-  if (has(rig, 'rotary') && x.style.tags) access++
+  if (has(rig, 'rotary') && x.runnerStyle().tags) access++
   access += Math.min(
     2,
     counters(
@@ -71,7 +71,7 @@ export function centralBonus(x: Context, s: Server, via: string) {
   )
   let bonus = access * 1.5 + (s.marked ? 0.45 : 0)
   if (redirect) bonus += via === 'baker' ? 3.9 : 2.8
-  if (s.id === 'rd' && x.style.rd) bonus += 0.45
+  if (s.id === 'rd' && x.runnerStyle().rd) bonus += 0.45
   if (!m.success && !x.easy && v.runner.identity.id === 'hoshiko_shiro_untold_protagonist')
     bonus += v.runner.clicks === 1 ? 4.5 : 2.2
   if (!m.success && x.hard && v.runner.hand.length >= 3 && v.runner.clicks <= 2) bonus += 1.35
@@ -82,7 +82,7 @@ export function runBonus(x: Context, s: Server, id: string) {
   const { v, m } = x,
     r = v.runner
   if (
-    x.style.deepDive &&
+    x.runnerStyle().deepDive &&
     !remote(s) &&
     !m.reached?.[s.id] &&
     (has(r.hand, 'deep_dive') || has(r.hand, 'chain_reaction'))
@@ -92,7 +92,7 @@ export function runBonus(x: Context, s: Server, id: string) {
   }
   switch (id) {
     case 'transfer_of_wealth':
-      return Math.min(v.corp.credits, 3) * 1.85 + (x.style.tags ? 1 : r.clicks <= 1 ? -2.8 : -1.0)
+      return Math.min(v.corp.credits, 3) * 1.85 + (x.runnerStyle().tags ? 1 : r.clicks <= 1 ? -2.8 : -1.0)
     case 'clean_getaway':
       return 4.6
     case 'raindrops_cut_stone':
@@ -102,7 +102,7 @@ export function runBonus(x: Context, s: Server, id: string) {
     case 'bahia_bands':
       return 3.5
     case 'eye_for_an_eye':
-      return x.style.tags ? 2.8 : 0.8
+      return x.runnerStyle().tags ? 2.8 : 0.8
     case 'joy_ride':
       return r.hand.length <= 4 ? 4 : 1.8
     case 'illumination':
@@ -110,9 +110,9 @@ export function runBonus(x: Context, s: Server, id: string) {
     case 'stargate':
       return v.corp.deck > 2 ? 2.3 : 0
     case 'chastushka':
-      return x.style.sabotage ? 3 : 0
+      return x.runnerStyle().sabotage ? 3 : 0
     case 'privileged_access':
-      return (x.style.tags ? 2 : 0) + (r.discard.some((f) => spec(f)?.type === 'resource') ? 4 : 0)
+      return (x.runnerStyle().tags ? 2 : 0) + (r.discard.some((f) => spec(f)?.type === 'resource') ? 4 : 0)
     case 'eru_ayase_pessoa':
       return (threat(v) >= 3 ? 5.4 : 4) + (m.reached?.rd ? -3 : 0)
     case 'hannah_wheels_pilintra':

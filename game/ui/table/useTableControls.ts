@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
 import { board, canKeepAll, cardChoices, isCardPick } from './board.ts'
+import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
 import type { Action, MovePlan, Face, Side } from '../../types.ts'
 import { sides, type Snapshot, retiredChapter } from '../../protocol.ts'
@@ -45,9 +46,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     [popup, open] = useState(''),
     [pending, setPending] = useState<string>()
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
-  const [drag, setDrag] = useState(''),
-    [target, setTarget] = useState(''),
-    [highlight, setHighlight] = useState('')
+  const [drag, setDrag] = useState('')
   const [quick, setQuick] = useStored('quickPlay', true)
   const [replace, setReplace] = useState<Action>()
   const keyboardMove = useRef(false)
@@ -67,6 +66,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   }, [allActions, instruction, v, side])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
   const menu = useMemo(() => board(v, actions, chosen), [v, actions, chosen])
+  const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const decisionId = b.id + ':' + b.branch + ':' + b.revision
   const busy = pending === decisionId
@@ -86,8 +86,6 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     setChosen(undefined)
     setMore(false)
     setAdvice(undefined)
-    setTarget('')
-    setHighlight('')
   }
   const back = () => {
     if (keyboardMove.current && chosen) {
@@ -312,10 +310,10 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
 
   return {
     board: {
-      v, actions, menu, chosen, zone, quick, target, timeline: motion.timeline,
-      discard, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, highlight, breaks, breakSelected,
+      v, actions, menu, chosen, zone, quick, preview, timeline: motion.timeline,
+      discard, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
-      pressed, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setTarget, setDrag, setHighlight,
+      pressed, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted },
