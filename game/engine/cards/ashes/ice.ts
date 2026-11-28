@@ -1,7 +1,7 @@
 import { conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
-import { amounts, link, psiResult } from '../shared/events.ts'
+import { amounts, psiResult, resolveTrace } from '../shared/events.ts'
 import {
   adv,
   bounce,
@@ -53,34 +53,15 @@ const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
   if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
 })
 
-const trace = (base: number, fx: Effect): Effect =>
+const trace = (base: number, consequence: string, fx: Effect): Effect =>
   risk(conditional(fx, 'conditional'), function* (g, p) {
-    g.flags.trace = base
-    yield* g.emit('beforeTrace', p)
-    const corp = yield* g.choose(
-      'corp',
-      'Trace ' + g.flags.trace + ' · spend credits',
-      amounts(g.money('corp'), '₡'),
-      p,
-    )
-    yield* g.fund('corp', corp)
-    const value = corp + g.flags.trace
-    const runner = yield* g.choose(
-      'runner',
-      'Trace ' + value + ' vs link ' + link(g) + ' · spend credits',
-      amounts(g.money('runner'), '₡'),
-      p,
-    )
-    yield* g.fund('runner', runner)
-    const success = runner + link(g) < value
-    g.log('Trace ' + (success ? 'successful' : 'unsuccessful'))
-    if (success) yield* fx(g, p)
+    if (yield* resolveTrace(g, p, base, consequence)) yield* fx(g, p)
   })
 
 const winchester = [
-  { label: 'Trace 4. If successful, trash 1 program.', effect: trace(4, trash('program')) },
-  { label: 'Trace 3. If successful, trash 1 hardware.', effect: trace(3, trash('hardware')) },
-  { native: false, label: 'Trace 3. If successful, end the run.', effect: trace(3, end) },
+  { label: 'Trace 4. If successful, trash 1 program.', effect: trace(4, 'Trash 1 installed program', trash('program')) },
+  { label: 'Trace 3. If successful, trash 1 hardware.', effect: trace(3, 'Trash 1 installed piece of hardware', trash('hardware')) },
+  { native: false, label: 'Trace 3. If successful, end the run.', effect: trace(3, 'End the run', end) },
 ]
 const winchesterPrinted = winchester.slice(0, 2)
 
@@ -144,7 +125,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       trash(),
-      trace(6, risk({ noSteal: true }, function* (g) {
+      trace(6, 'Stop the Runner from stealing or trashing Corp cards this run', risk({ noSteal: true }, function* (g) {
         if (g.run) {
           g.run.flags.noSteal = 1
           g.run.flags.noTrash = 1

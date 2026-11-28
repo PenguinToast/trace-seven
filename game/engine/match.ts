@@ -413,6 +413,7 @@ export class Match implements Game {
     choices: RuleChoice[],
     focus?: Piece,
     publicPurpose?: Action['pickPurpose'],
+    traceBid?: View['traceBid'],
   ): Flow<number> {
     if (!choices.length) throw Error('No options for ' + msg)
     return yield {
@@ -420,6 +421,7 @@ export class Match implements Game {
       phase: 'choice',
       prompt: msg,
       focus,
+      traceBid,
       options: choices.map((item) => {
         const choice = typeof item === 'string' ? { label: item, value: item } : item
         const { label, value, mode, creditCost, clickCost, subEffect } = choice
@@ -1583,6 +1585,7 @@ export class Match implements Game {
         root: pile(root),
       })),
       log, logCount, events,
+      ...(d.traceBid && { traceBid: { ...d.traceBid } }),
       ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),
       ...(viewer === 'spectator' ? { actions: [] } : decisionView(this, d, side, face, this.reveal, this.generation, this.order)),

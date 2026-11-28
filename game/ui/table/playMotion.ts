@@ -20,7 +20,7 @@ function identityBox(table: Element, side: Side) {
 function fitFlash(flash: HTMLElement) {
   if (flash.hasAttribute('data-compact')) return
   const table = flash.parentElement!
-  if (table.querySelector('.runTracer')) {
+  if (table.querySelector('.runTracer, .traceBid')) {
     flash.dataset.compact = ''
     return
   }
@@ -38,6 +38,7 @@ function reveal(table: Element, play: Play, from: DOMRect | undefined, compact: 
   const tile = document.createElement('div')
   tile.className = 'flash'
   tile.dataset.playId = play.id
+  if (play.uid) tile.dataset.playUid = play.uid
   tile.setAttribute('aria-hidden', 'true')
   const card = document.createElement('div')
   card.className = 'playFace ' + play.side

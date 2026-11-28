@@ -1,4 +1,6 @@
 import { IceCascade, useIceCascade } from './Cascade.tsx'
+import { TracePanel } from './TracePanel.tsx'
+import { isTraceSpend } from './traceBids.ts'
 import { AccessCard, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { ambushAsset, board, isCardPick } from './board.ts'
@@ -50,6 +52,9 @@ export function DecisionPanel({ match, controls }: Props) {
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
+  const trace = !chosen && !guide && v.traceBid
+  const sub = trace && cascade && cascade.ice.uid === trace.uid && !cascade.standalone
+    ? cascade.rows.findIndex(r => r.status === 'resolving') : -1
   const discardOnly = !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
   const our = v[v.side]
   const opening = onMove && v.phase === 'mulligan' && !chosen && !review && !b.chapter && !b.room && snap.decklist
@@ -90,6 +95,7 @@ export function DecisionPanel({ match, controls }: Props) {
   const selecting = !!picker && !!breaks.picked.length
   const disabled = !!waiting || busy || !!snap.rewind
   const list = selecting ? [] : availableList.filter(a =>
+    !(trace && isTraceSpend(a)) &&
     !(picker && !chosen && a.breakQuote && a.kind === 'runner-ability' && a.key !== advice?.action.key) &&
     !manual.includes(a) && !(picks?.automatic && !chosen && isCardPick(a)),
   )
@@ -176,6 +182,12 @@ export function DecisionPanel({ match, controls }: Props) {
   )
   const resolution = cascade && <IceCascade key={cascade.seq} cascade={cascade}
     inspect={cascadeFocus ? () => open('detail') : undefined} />
+  const compactLog = !review && (
+    <button className="bare compactLog" aria-haspopup="dialog" aria-label="Match log"
+      title="Match log (L)" onClick={() => open('log')}>
+      <Icon name="log" />
+    </button>
+  )
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
   return (
     <aside ref={desk} className="desk" inert={covered}>
@@ -188,11 +200,11 @@ export function DecisionPanel({ match, controls }: Props) {
         data-unrezzed={encountered && !encountered.rezzed || undefined}
         tabIndex={-1}
         role="region"
-        hidden={discardOnly || (!!review && !showStage && !focus && !resolution)}
+        hidden={discardOnly || (!!review && !showStage && !focus && !resolution && !trace)}
         aria-label="Decision panel"
         key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
-        <div className="row">
+        {(!trace || opponentMove) && <div className="row">
           {opponentMove ? (
             <OpponentStatus
               view={v}
@@ -233,24 +245,14 @@ export function DecisionPanel({ match, controls }: Props) {
               {our.clicks} {our.clicks === 1 ? 'click' : 'clicks'} left
             </strong>
           )}
-          {!review && (
-            <button
-              className="bare compactLog"
-              aria-haspopup="dialog"
-              aria-label="Match log"
-              title="Match log (L)"
-              onClick={() => open('log')}
-            >
-              <Icon name="log" />
-            </button>
-          )}
+          {compactLog}
           {chosen && (
             <button className="bare" onClick={back} data-guide={guide?.back}>
               {guide?.back ? 'Back to lesson' : 'Back'}
             </button>
           )}
-        </div>
-        {focus && (
+        </div>}
+        {focus && !trace && (
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
@@ -271,7 +273,10 @@ export function DecisionPanel({ match, controls }: Props) {
             ))}
           </>
         )}
-        <div aria-live="polite">
+        {trace ? (
+          <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
+            sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
+        ) : <div aria-live="polite">
           {showStage && (!chosen || (instruction && !guide?.back)) && (!repeatTitle || instruction) && (
             <h3>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
@@ -309,7 +314,7 @@ export function DecisionPanel({ match, controls }: Props) {
             <small className="iceStats"><IceStats ice={encountered} /></small>
           )}
           {!picker && !chosen && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
-        </div>
+        </div>}
         {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
         {v.pickProgress && !chosen && (
           <small role="status">{v.pickProgress.picked.length} / {v.pickProgress.limit} chosen</small>
@@ -365,7 +370,9 @@ export function DecisionPanel({ match, controls }: Props) {
         {chosen && ambushAsset(chosen.id) && list.some(a => a.kind === 'rez') && (
           <p className="cue">{prose('This ambush works while facedown. Rezzing reveals it to the Runner.')}</p>
         )}
-        {!basicTurn && resolution}
+        {!basicTurn && (trace && resolution
+          ? <details className="traceSubs"><summary>Subroutines</summary>{resolution}</details>
+          : resolution)}
         {(picker || access) && coach}
         {chosen && !advice && (!guide || guide.back) && (!chosen.id || spec(chosen)?.text) && (
           <div className="rulesText printedRules">

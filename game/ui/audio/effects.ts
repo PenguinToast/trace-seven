@@ -5,6 +5,7 @@ export type Cue =
   | 'access' | 'run' | 'success' | 'jack' | 'stop' | 'rez' | 'derez' | 'break' | 'fire' | 'damage'
   | 'score' | 'steal' | 'credit' | 'spend' | 'advance' | 'counter' | 'tag' | 'clear'
   | 'mark' | 'purge' | 'turn' | 'win' | 'loss' | 'rewind' | 'request'
+  | 'traceHit' | 'traceEvade'
 
 type Voice = { cue: Cue; start: number; end: number; mute: (at: number) => void }
 
@@ -251,6 +252,15 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
         glass(0, 588, .134, .28)
         glass(.12, 588, .131, .46)
         tone(.12, 147, .136, .39)
+        break
+      case 'traceHit':
+        tone(0, 660, .12, .23, 330)
+        latch(.19, .18)
+        tone(.19, 165, .135, .31)
+        break
+      case 'traceEvade':
+        tone(0, 330, .12, .25, 660)
+        glass(.16, 990, .09, .42, .3)
         break
       case 'purge':
         noise(0, 330, .28, .63, 2400, .16)

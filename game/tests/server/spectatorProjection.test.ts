@@ -91,3 +91,41 @@ test('revoking spectators preserves saved play and never falls back to another v
   assert.deepEqual(closed.frame().corp, frame.corp)
   assert.deepEqual(closed.frame().runner, frame.runner)
 })
+
+test('an older save between trace bids restores the public strengths and the Runner’s pending keys', async () => {
+  const m = table()
+  m.version = 'before-trace-display'
+  m.seats.corp.deck = { ...decks['starter-corp'], cards: { winchester: 20 } }
+  const g = deal(m)
+  const path: Step[] = []
+  function save(side: Step['side'], key: string) {
+    const frame = g.frame()
+    for (const view of [frame.corp, frame.runner, frame.omni!, frame.spectator!]) delete view.traceBid
+    const rev = path.length
+    path.push({ rev, parent: rev - 1, side, key, frame: encode(frame, g.menu()) })
+    m.head = rev
+  }
+  save('corp', '')
+  for (const kind of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn', 'run', 'rez', 'continue', 'choice']) {
+    const v = g.project(g.actingSeat)
+    const a = v.actions.find(a => a.kind === kind && (!a.server || a.server === 'hq') && (kind !== 'choice' || a.mode === 1))
+    assert.ok(a)
+    save(v.side, JSON.stringify({ key: a.key, input: g.record(v.side, a.key) }))
+  }
+  const restored = await restoreGame(m, path, async () => new Map(path.map(step => [step.rev, step])))
+  const { runner, corp, spectator } = restored.frame()
+  assert.deepEqual(runner.traceBid, {
+    id: 'winchester', uid: runner.run!.ice, base: 4, corp: 1, link: 0, consequence: 'Trash 1 installed program',
+  })
+  for (const view of [corp, spectator!]) {
+    assert.deepEqual(view.traceBid, runner.traceBid)
+    assert.deepEqual(view.actions, [])
+    assert.equal(view.prompt, undefined)
+    assert.equal(view.focus, undefined)
+  }
+  const key = g.project('runner').actions.find(a => a.mode === 5)!.key
+  restored.apply('runner', key)
+  const event = restored.frame().spectator!.events!.find(e => e.kind === 'trace')!
+  assert.equal(event.success, false)
+  assert.equal(event.runner, 5)
+})

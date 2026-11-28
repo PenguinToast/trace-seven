@@ -13,11 +13,11 @@ import {
   ice,
   install,
   installRemote,
-  link,
   modes,
   number,
   psiResult,
   remove,
+  resolveTrace,
   reveal,
   search,
   select,
@@ -147,19 +147,7 @@ export const operationCards: Record<string, Definition> = {
   scapenet: {
     canPlay: (g) => !!g.flags.lastSuccess,
     play: function* (g, p) {
-      g.flags.trace = 7
-      yield* g.emit('beforeTrace', p)
-      const base = g.flags.trace
-      const raise = yield* bid(g, C, 'Trace ' + base + ' · spend how many credits?', g.money(C))
-      yield* g.fund(C, raise)
-      const resist = yield* bid(
-        g,
-        R,
-        'Trace ' + (base + raise) + ' vs ' + link(g) + ' link · spend how many credits?',
-        g.money(R),
-      )
-      yield* g.fund(R, resist)
-      if (base + raise <= link(g) + resist) return
+      if (!(yield* resolveTrace(g, p, 7, 'Remove 1 installed chip or virtual card from the game'))) return
       const q = yield* g.pick(
         C,
         'Remove a chip or virtual card',

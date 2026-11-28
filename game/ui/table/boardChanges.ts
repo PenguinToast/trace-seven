@@ -22,6 +22,7 @@ export type BoardChange = {
   destination?: 'discard' | 'removed'
   break?: SubroutineBreak
   outcome?: RunOutcome
+  trace?: boolean
   award?: Award
   drawn?: Face[]
   counters?: CounterDelta[]
@@ -201,6 +202,13 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
     const pulse = (target: Target, label?: string) =>
       changes.push({ side: 'side' in event ? event.side : 'runner', target, label })
     switch (event.kind) {
+      case 'trace': {
+        const totals = (event.base + event.corp) + '–' + (event.link + event.runner)
+        const compactLabel = (event.success ? 'Trace hit ' : 'Evaded ') + totals + ' · ' + cards[event.id].title
+        changes.push({ side: 'runner', target: 'card', uid: event.uid, trace: true, compactLabel,
+          label: eventCaption(current, event) ?? compactLabel })
+        break
+      }
       case 'damage': {
         const source = event.source ? ' · ' + cards[event.source].title : ''
         pulse('hand', event.amount + ' ' + event.type + ' damage' + source)

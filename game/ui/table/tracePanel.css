@@ -1,0 +1,56 @@
+.traceBid { display: grid; gap: 12px; text-align: left; font: 1.05rem/1.22 cond; font-variant-numeric: tabular-nums; }
+.traceBid header, .traceStrength > div:first-child, .traceVerdict, .tracePair {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.traceBid header { color: var(--c); }
+.traceBid header > span { margin-left: auto; }
+.table .traceBid header .compactLog { margin: 0; }
+.table .traceBid header button { padding: 0; min-height: 30px; font: 1.25rem cond; }
+.traceRisk { margin-top: -7px; color: #e3edf3; font: 1rem/1.2 bar; }
+.traceStrength span:first-child { color: var(--c); }
+.traceStrength > div > span:nth-child(2), .traceVerdict > span { color: var(--dim); font-size: .95rem; margin-left: auto; }
+.traceStrength strong { color: #f8fafc; font: 1.4rem/1 cond; }
+.traceMeter { display: flex; position: relative; margin: 5px 1px 2px; height: 7px; background: #354f61; }
+.traceMeter i { background: var(--c); transition: width 160ms ease-out; }
+.traceMeter i[data-proposed] { background: repeating-linear-gradient(125deg, var(--c) 0 4px, #294353 4px 7px); }
+.traceMeter span {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(to right, transparent 0 calc(var(--cell) - 2px), #102333 calc(var(--cell) - 2px) var(--cell));
+}
+.traceMeter b { position: absolute; top: -4px; bottom: -4px; margin-left: -1px; width: 2px; background: white; transition: left 160ms ease-out; }
+.traceBid fieldset { padding: 0; margin: 0; border: 0; display: grid; gap: 7px; min-width: 0; }
+.traceVerdict { min-height: 27px; }
+.traceVerdict strong { font: inherit; }
+.traceVerdict > span { white-space: nowrap; }
+.tracePair button { flex: auto; }
+.traceStep { display: grid; grid-template-columns: 44px 1fr 44px; gap: 4px; }
+.traceBid fieldset :is(button,select) { min-height: 40px; font: 1.08rem cond; text-align: center; padding: 3px 5px; }
+.traceBid fieldset select { color: #ffda86; }
+.traceBid fieldset > button.bare { min-height: 30px; color: var(--dim); }
+.traceSubs { margin: 4px 0 0; font: .95rem cond; color: var(--dim); }
+.traceSubs summary { padding: 4px 0; }
+.still .traceMeter > *, [data-seek] .traceMeter > * { transition: none; }
+@media (max-height: 650px), (max-width: 700px) {
+  .traceBid { gap: 6px; }
+  .traceRisk { font-size: .92rem; margin-top: -4px; }
+  .traceMeter { height: 5px; margin-top: 3px; }
+  .traceBid fieldset { gap: 4px; }
+  .traceVerdict { min-height: 0; }
+  .traceStrength strong { font-size: 1.16rem; }
+  .table .traceBid header button { font-size: 1.12rem; }
+  .traceBid header .glyph { display: none; }
+  .traceBid header { gap: 3px; }
+  .traceBid header > span { font-size: .93rem; }
+}
+/* Keep the mat steady as the bid passes from one player to the other. */
+@media (max-width: 679px) and (orientation: portrait) {
+  .table:not(.replay) .desk .task:has(.traceBid) {
+    height: 17.5rem;
+    max-height: none;
+    padding-block: 5px;
+  }
+}
