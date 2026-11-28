@@ -31,7 +31,7 @@ function newPassword(value: unknown, name: string) {
   if (length < minPasswordLength || length > maxPasswordLength) throw new AccountError(400, lengthMessage)
   // Reject predictable whole passwords, without imposing composition rules.
   const lower = pass.trim().toLowerCase()
-  const common = [name, 'password', 'netrunner', 'letmein', 'qwertyuiop', 'correct horse battery staple']
+  const common = [name.toLowerCase(), 'password', 'netrunner', 'trace7', 'letmein', 'qwertyuiop', 'correct horse battery staple']
   if (
     !lower ||
     /^(\S{1,8})\1+$/u.test(lower) ||

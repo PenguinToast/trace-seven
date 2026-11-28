@@ -51,12 +51,32 @@ export function stored<T>(key: string, fallback: T, storage = local): T {
     return fallback
   }
 }
-export const User = createContext<string | null>(null)
+export const AccountStorage = createContext<string | null>(null)
+export function accountStorageKey(session: { user: string; accountId?: string }) {
+  return session.accountId ? 'account.' + session.accountId : 'user.' + session.user
+}
+// Only the original account receives its pre-migration name from the server.
+// A player who later claims that display name must get a fresh drafts cache.
+export function migrateAccountStorage(session: { user: string; accountId?: string; legacyStorageName?: string }) {
+  if (!session.accountId || !session.legacyStorageName) return
+  const prefix = accountStorageKey(session) + '.'
+  if (tab.get(prefix + 'migrated')) return
+  let complete = true
+  for (const key of ['pending', 'draft', 'chapter-loadout', 'nickname']) {
+    const oldKey = 'user.' + session.legacyStorageName + '.' + key
+    const newKey = prefix + key
+    const value = tab.get(oldKey)
+    if (value === null || tab.get(newKey) !== null) continue
+    if (tab.set(newKey, value)) tab.set(oldKey, null)
+    else complete = false
+  }
+  if (complete) tab.set(prefix + 'migrated', '1')
+}
 export function useStored<T>(key: string, fallback: T) {
-  const user = useContext(User)
-  const privateKey = user && ['draft', 'chapter-loadout', 'nickname'].includes(key)
+  const scope = useContext(AccountStorage)
+  const privateKey = scope && ['draft', 'chapter-loadout', 'nickname'].includes(key)
   const storage = privateKey ? tab : local
-  if (privateKey) key = 'user.' + user + '.' + key
+  if (privateKey) key = scope + '.' + key
   const [data, set] = useState<T>(() => stored(key, fallback, storage))
   useEffect(() => {
     storage.set(key, JSON.stringify(data))

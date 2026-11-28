@@ -16,8 +16,8 @@ export const tokenOK = (s: unknown): s is string => typeof s === 'string' && /^[
 
 export function username(value: unknown) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(value))
-    throw new AccountError(400, 'Use 3–24 letters, numbers or underscores for your username.')
-  return value.toLowerCase()
+    throw new AccountError(400, 'Use 3–24 letters, numbers or underscores for your display name.')
+  return value
 }
 
 export async function readBody(req: IncomingMessage, save: boolean) {

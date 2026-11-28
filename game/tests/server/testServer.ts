@@ -4,7 +4,16 @@ import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { WebSocket, type RawData } from 'ws'
 import pg from 'pg'
+import { createEmailProof } from '../../server/accounts/email.ts'
 import type { Snapshot, HistoryPoint } from '../../protocol.ts'
+
+// The test mailbox issues the same single-use database proof as a delivery
+// accepted by the transactional mail service. No external messages are sent.
+export async function verifiedSignup(db: pg.Client, username: string, email = username.toLowerCase() + '@example.org') {
+  return { username, email, emailToken: await createEmailProof(db, {
+    email, purpose: 'verify', owner: null, google_subject: null,
+  }) }
+}
 
 export async function testDB(t: TestContext) {
   const url = new URL(process.env.TEST_DATABASE_URL || process.env.DATABASE_URL!)
@@ -25,13 +34,13 @@ export async function testDB(t: TestContext) {
   return { db, url: url.href, beforeDrop }
 }
 
-export async function localServer(t: TestContext, env: Record<string, string> = {}, database?: Awaited<ReturnType<typeof testDB>>) {
+export async function localServer(t: TestContext, env: Record<string, string> = {}, database?: Awaited<ReturnType<typeof testDB>>, preload?: string) {
   const { db, url, beforeDrop } = database ?? await testDB(t)
   beforeDrop.push(async () => {
     if (server?.proc.exitCode === null && !server.proc.killed) await stop()
   })
   const boot = async () => {
-    const proc = spawn('bun', ['--no-env-file', '--no-install', 'server.ts'], {
+    const proc = spawn('bun', ['--no-env-file', '--no-install', ...(preload ? ['--preload', preload] : []), 'server.ts'], {
       env: {
         ...process.env,
         PORT: '0',

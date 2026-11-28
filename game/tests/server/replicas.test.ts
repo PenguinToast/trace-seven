@@ -3,14 +3,14 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
-import { nextRevision, session } from './testServer.ts'
+import { nextRevision, session, verifiedSignup } from './testServer.ts'
 import { accountNodes } from './publicServer.ts'
 
 test('private seats on active replicas receive moves and resume the same command receipt after reconnect', { timeout: 45000 }, async t => {
-  const { left, right, a, b } = await accountNodes(t)
+  const { left, right, a, b, db } = await accountNodes(t)
   const [corpAccount, runnerAccount] = await Promise.all([
-    a('register', { username: 'corp_player', password: 'Northern test station' }),
-    b('register', { username: 'run_player', password: 'Western test station' }),
+    a('register', { ...await verifiedSignup(db, 'corp_player'), password: 'Northern test station' }),
+    b('register', { ...await verifiedSignup(db, 'run_player'), password: 'Western test station' }),
   ])
   for (const account of [corpAccount, runnerAccount]) assert.equal(account.status, 200)
   const corp = await left.signed('corp_player', corpAccount.cookie)

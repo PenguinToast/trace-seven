@@ -98,6 +98,19 @@ nav .context {
   font-size: max(16px, 1rem);
   color: #fff;
 }
+.accountPanel .googleLogin {
+  display: block;
+  padding: 0.65em 1em;
+  text-align: center;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+.accountPanel .googleLogin:hover,
+.accountPanel .googleLogin:focus-visible {
+  border-color: var(--mint);
+}
 .accountPanel .secret {
   padding: 12px;
   background: #061423;

@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Public accounts and deployment
+
+All 1,191 application tests passed against disposable PostgreSQL 16. The type check, 473 campaign clip checks, production build and 19 Bun integration checks also passed. The [account tests](tests/server/emailAccount.test.ts) exercise expiring single-use links, simultaneous registrations, linking an existing account, and reconnecting to a private game after a display-name change. The [Google sign-in tests](tests/server/googleOAuth.test.ts) use a simulated provider with signed tokens. Email delivery used a local capture service.
+
+Four [deployment tests](deploy/test_push_release.py) check credential scope, release ordering, concurrent updates and rollout readiness. End-to-end delivery from Resend, sign-in against Google's public client and the first push to DigitalOcean require the configured public environment.
+
 ## Portable replays and 90-day retention
 
 All 1,185 tests passed with PostgreSQL, along with the type check, 473 campaign clip checks and production build. The [retention tests](tests/server/replayRetention.test.ts) cover the exact deadline before deletion, a pending rewind, competing database connections, legacy records, a reused room and removal of abandoned branches. A [puzzle regression](tests/server/puzzles.test.ts) checks that starting again preserves the solve.
