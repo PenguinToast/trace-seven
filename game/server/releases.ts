@@ -8,6 +8,7 @@ import { releaseNumber } from '../version.ts'
 const notes: ReleaseNotes = {
   title: 'See your choices before you play',
   changes: [
+    'Find HQ, R&D and Archives in the Corp panel by the same icons and colors you see on the board. The field guide shows each pile beside its Runner counterpart.',
     'Solid badges take the named action. Outlined badges with an arrow open a choice, such as Score or Advance. Use the info button to read a card and see its other plays without paying.',
     'Scored agendas now say what their abilities do. Forfeiting an agenda takes an explicit choice. Back from a card in Archives, the Heap or a score area returns to that pile.',
     'When Advance and Rez are both available, click the card to advance it facedown. Select the info icon to choose either action. Rezzing an ambush asset always takes an explicit choice, even after your last click.',

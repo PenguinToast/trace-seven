@@ -271,22 +271,18 @@
   box-shadow: 0 8px 20px #040a114f;
   transition: border-color 0.18s, box-shadow 0.18s;
 }
+/* A pile and its central server share the same identifying color. */
+.site[data-central='hq'], svg[data-icon='hq'] { --zone: #ffae7a; }
+.site[data-central='rd'], svg[data-icon='rd'] { --zone: #8ac5ed; }
+.site[data-central='archives'], svg[data-icon='archives'] { --zone: #baace9; }
+:is(.pilot, .guidePages) svg:is([data-icon='hq'], [data-icon='rd'], [data-icon='archives']) { color: var(--zone); }
 /* The frame still identifies a central when upgrades occupy its root. */
 .site[data-central] {
   --edge: color-mix(in srgb, var(--zone) 58%, transparent);
 }
-.site[data-central='hq'] {
-  --zone: #ffae7a;
-  --radius: 2px;
-}
-.site[data-central='rd'] {
-  --zone: #8ac5ed;
-  --radius: clamp(12px, calc(var(--h) * 0.16), 17px);
-}
-.site[data-central='archives'] {
-  --zone: #baace9;
-  --radius: 4px;
-}
+.site[data-central='hq'] { --radius: 2px; }
+.site[data-central='rd'] { --radius: clamp(12px, calc(var(--h) * 0.16), 17px); }
+.site[data-central='archives'] { --radius: 4px; }
 .site:is([data-central='hq'], [data-central='rd']) .siteRim {
   --corner: clamp(18px, calc(var(--h) * 0.2), 25px);
   --ends: #000 var(--corner), transparent var(--corner) calc(100% - var(--corner)), #000 0;

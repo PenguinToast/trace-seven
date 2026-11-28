@@ -92,6 +92,8 @@ Hover over, focus or tap credits, clicks or a status badge for its meaning and c
 
 On touchscreens, press and hold a card or a linked title to read the full card and its visible counters. Lift your finger to read, then tap anywhere to close without making a play. You can also use this gesture in a pile, the score area or the match log. A quick tap still uses the normal card action.
 
+The Corp panel uses the same symbols and colors as the central servers. The orange skyline marks **HQ** (hand), the blue flask **R&D** (deck), and the violet drawers **Archives** (discard pile).
+
 Select **R&D** on the Corp board or the deck count in your player details to see what’s left in R&D or the Runner’s stack. Hover over a title to preview it, or tap to read its rules. While choosing a server, Shift-click R&D or use the deck count to inspect without making a play. **Inspect ice & root** shows the cards installed at R&D separately.
 
 Watch the lines below each player for the source and amount of credit and tag changes. For example, Sure Gamble shows **−5₡ +9₡**. **Held** means credits on a card. **Run** means temporary bad publicity credits. A tag removal can appear under the Runner even when a Corp card paid for an ability with the tag. Tap either readout for **Recent changes** from both sides, including the card that supplied a payment. Hover over or select a linked source for its rules.

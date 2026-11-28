@@ -7,6 +7,7 @@ import { TokenSummary } from '../cards/CardTokens.tsx'
 import { Orders } from '../campaign/mission.tsx'
 import { ClickPips, Glyph, Icon } from '../icons.tsx'
 import { richText } from '../shared.tsx'
+import { centrals } from './presentation.ts'
 import { LessonText } from './LessonText.tsx'
 
 function Term({ children }: { children: string }) {
@@ -115,9 +116,9 @@ function Topics() {
         <table aria-label="Card piles">
           <thead><tr><th scope="col">Pile</th><th scope="col">Corp</th><th scope="col">Runner</th></tr></thead>
           <tbody>
-            <tr><th scope="row"><Icon name="hand" /> Hand</th><td><LessonText>HQ</LessonText></td><td><LessonText>Grip</LessonText></td></tr>
-            <tr><th scope="row"><Icon name="deck" /> Deck</th><td><LessonText>R&amp;D</LessonText></td><td><LessonText>Stack</LessonText></td></tr>
-            <tr><th scope="row"><Icon name="archive" /> Discard</th><td><LessonText>Archives</LessonText></td><td><LessonText>Heap</LessonText></td></tr>
+            <tr><th scope="row">Hand</th><td><Icon name={centrals.hq.icon} /> <LessonText>HQ</LessonText></td><td><Icon name="hand" /> <LessonText>Grip</LessonText></td></tr>
+            <tr><th scope="row">Deck</th><td><Icon name={centrals.rd.icon} /> <LessonText>R&amp;D</LessonText></td><td><Icon name="deck" /> <LessonText>Stack</LessonText></td></tr>
+            <tr><th scope="row">Discard</th><td><Icon name={centrals.archives.icon} /> <LessonText>Archives</LessonText></td><td><Icon name="archive" /> <LessonText>Heap</LessonText></td></tr>
           </tbody>
         </table>
         <p>

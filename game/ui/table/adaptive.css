@@ -279,6 +279,10 @@
 /* At very short heights, give the decision the whole scrollport.
    Secondary tools follow it instead of covering the confirmation. */
 @media (max-height: 365px) and (orientation: landscape) {
+  /* Keep the pile counts legible below recent changes on short phones. */
+  .tablePage .table .players:is([data-expanded], :has(.zones :is(.pileReady, [data-guide]))) {
+    max-height: clamp(calc(var(--mat-height) * .48), 170px, calc(var(--mat-height) * .55));
+  }
   .tablePage .desk .task { flex: none; order: -1; }
 }
 /* On a tabletop fold the lower display is often wide but only a few
