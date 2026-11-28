@@ -21,6 +21,7 @@ const mime: Record<string, string> = {
   '.mp3': 'audio/mpeg',
   '.ttf': 'font/ttf',
   '.svg': 'image/svg+xml',
+  '.ico': 'image/vnd.microsoft.icon',
 }
 
 // Resolve only shipped resources, never filesystem paths supplied by a request.
@@ -33,6 +34,7 @@ add('/', 'public/index.html')
 add('/rules', '../library/rules/offline.html')
 for (const file of [
   'index.html', 'game.js', 'game.css', 'manifest.json', 'rulings.json', 'rain.svg',
+  'favicon.svg', 'favicon.ico', 'apple-touch-icon.png',
   'credit.ttf', 'barlow-Barlow-Medium.ttf', 'barlowcondensed-BarlowCondensed-SemiBold.ttf',
   'barlowcondensed-BarlowCondensed-BoldItalic.ttf', 'barlow-OFL.txt', 'barlowcondensed-OFL.txt',
   ...['ambulance', 'beads', 'beto', 'blink', 'bus', 'celia', 'clinic', 'cover',

@@ -34,6 +34,8 @@ npm start
 
 Edit `game/index.html` to change the page shell. The build writes `public/index.html` with the SHA-256 of each JavaScript and CSS bundle in its URL. Browsers can reuse those bundles and content-addressed card art for a year. Changed bundles get new URLs. The page, voice recordings and other unversioned assets revalidate by content hash, so unchanged bytes can be reused across deployments. Account responses use `no-store`.
 
+The [tab icon](public/favicon.svg) matches the header mark. When updating it, export the ICO at 16, 32 and 48 pixels and the Apple touch icon at 180 pixels with a solid background. All three files ship with the game.
+
 Before a Kubernetes replica starts, its init container saves the shipped JavaScript and CSS in PostgreSQL. During a rollout, either replica can serve the exact bundle requested by either version of the page. The last eight distinct versions of each bundle are retained. A request for an expired fingerprint returns a non-cacheable 404.
 
 The lockfile pins npm versions and integrity checksums. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. Gameplay needs no external services or model credentials.
