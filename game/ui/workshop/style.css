@@ -28,7 +28,7 @@
 }
 .ws-name svg { color: var(--c); font-size: 1rem; flex: none; }
 .ws-format { margin-top: 8px; }
-.ws-format .formatSelect { flex: 1; }
+.ws-format .formatPicker { flex: 1; }
 .ws-format :is(select,button) { min-height: 36px; padding-block: 4px; }
 .workshop-save {
   grid-area: save; min-width: 0; background: #102432; border: 1px solid var(--line);
@@ -90,8 +90,6 @@
 .ws-count { gap: 0; font-size: .9rem; color: var(--dim); }
 .ws-count select { width: 8em; margin-inline: auto 8px; height: 36px; padding: 0 4px; background-color: #112634; }
 .ws-count button { width: 38px; min-height: 36px; padding: 0; }
-.ws-filter-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
-.ws-filter-grid label { display: grid; grid-template-columns: minmax(0,1fr); margin: 3px 0; }
 
 .ws-results {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(min(355px,100%),1fr));
@@ -106,12 +104,12 @@
 }
 .ws-card:focus-within { border-color: var(--line); }
 @media (hover: hover) { .ws-card:hover { background: #91c5da10; border-color: var(--line); } }
-.ws-card[data-faction=anarch] { --faction: #ff9c7e; }
-.ws-card[data-faction=criminal] { --faction: #84c7ff; }
-.ws-card[data-faction=shaper], .ws-card[data-faction=weyland_consortium] { --faction: #8adcb2; }
-.ws-card[data-faction=jinteki] { --faction: #ff9999; }
-.ws-card[data-faction=haas_bioroid] { --faction: #ccaaff; }
-.ws-card[data-faction=nbn] { --faction: #f6ce73; }
+.editor [data-faction=anarch] { --faction: #ff9c7e; }
+.editor [data-faction=criminal] { --faction: #84c7ff; }
+.editor [data-faction=shaper], .editor [data-faction=weyland_consortium] { --faction: #8adcb2; }
+.editor [data-faction=jinteki] { --faction: #ff9999; }
+.editor [data-faction=haas_bioroid] { --faction: #ccaaff; }
+.editor [data-faction=nbn] { --faction: #f6ce73; }
 .ws-faction { color: var(--faction); }
 .ws-inspect.bare {
   flex: 1; padding: 5px; gap: 10px; justify-content: start;

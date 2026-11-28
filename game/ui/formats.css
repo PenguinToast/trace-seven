@@ -62,3 +62,5 @@ button.bare.formatLabel {
 @media (pointer: coarse) {
   button.bare.formatLabel { min-height: 36px; }
 }
+button.formatPicker { justify-content: space-between; gap: 6px; padding-inline: 10px; text-align: left; }
+.formatPicker svg { width: 14px; rotate: 90deg; }

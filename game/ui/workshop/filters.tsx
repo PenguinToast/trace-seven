@@ -1,6 +1,10 @@
+import { useState } from 'react'
 import type { Card } from '../../catalog.ts'
+import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import { factionName, prettify } from './cards.tsx'
+import { normalize } from './search.ts'
+import './filters.css'
 
 export const emptyFilters = { type: '', faction: '', subtype: '', set: '', cost: '', owned: false, all: false }
 export type Filters = typeof emptyFilters
@@ -16,49 +20,104 @@ export function filterChips(f: Filters): [keyof Filters, string][] {
   const chips: [keyof Filters, string][] = []
   if (f.all) chips.push(['all', 'Entire catalog'])
   if (f.owned) chips.push(['owned', 'In deck'])
-  if (f.faction) chips.push(['faction', factionName(f.faction)])
+  if (f.faction) chips.push(['faction', facetName('faction', f.faction, f.all)])
   if (f.subtype) chips.push(['subtype', prettify(f.subtype)])
   if (f.set) chips.push(['set', prettify(f.set)])
   if (f.cost) chips.push(['cost', 'Cost ≤ ' + f.cost])
   return chips
 }
 
-function Options({ values, label, current, name = prettify, set }: {
-  values: string[]; label: string; current: string; name?: (id: string) => string; set: (value: string) => void
-}) {
-  return <label>{label}
-    <select value={current} onChange={e => set(e.target.value)}>
-      <option value="">Any</option>
-      {[...new Set([...values, current])].filter(Boolean).sort().map(id =>
-        <option key={id} value={id}>{name(id)}</option>
-      )}
-    </select>
-  </label>
+const facets = ['faction', 'subtype', 'set'] as const
+type Facet = (typeof facets)[number]
+
+function facetName(facet: Facet, id: string, all: boolean) {
+  if (!id) return 'Any'
+  if (facet !== 'faction' || (id.startsWith('neutral') && all)) return prettify(id)
+  return factionName(id)
 }
 
-export function FilterDialog({ scope, f, change, count, close }: {
-  scope: Card[]; f: Filters; change: (value: Filters) => void; count: number; close: () => void
-}) {
+// Count the cards each choice would show, keeping every other filter in place.
+function facetChoices(hits: Card[], f: Filters, facet: Facet) {
+  const other = { ...f, [facet]: '' }
+  const counts = new Map<string, number>([['', 0], [f[facet], 0]])
+  for (const card of hits) {
+    if (!fits(card, other)) continue
+    counts.set('', counts.get('')! + 1)
+    for (const id of facet === 'subtype' ? card.subtypes : [card[facet]])
+      counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+  return [...counts].map(([id, count]) =>
+    ({ id, count, name: id ? facetName(facet, id, f.all) : 'Any ' + facet })
+  ).sort((a, b) => !a.id ? -1 : !b.id ? 1 : a.name.localeCompare(b.name))
+}
+
+type Props = {
+  hits: Card[]; scope: string; query: string; clearQuery: () => void
+  f: Filters; change: (value: Filters) => void; count: number; close: () => void
+}
+
+export function FilterDialog({ hits, scope, query, clearQuery, f, change, count, close }: Props) {
+  const [facet, browse] = useState<Facet>(facets.find(key => f[key]) ?? 'faction')
+  const [text, search] = useState('')
+  const needle = normalize(text).replaceAll(' ', '')
+  const choices = facetChoices(hits, f, facet).filter(({ id, name }) =>
+    !id || !needle || normalize(name).replaceAll(' ', '').includes(needle))
+  const select = (id: string) => change({ ...f, [facet]: id })
   return <Modal label="Card filters" close={close}>
-    <h2>Card filters</h2>
-    <div className="ws-filter-grid">
-      <Options label="Faction" values={scope.map(c => c.faction)}
-        name={id => id.startsWith('neutral') && f.all ? prettify(id) : factionName(id)}
-        current={f.faction} set={faction => change({ ...f, faction })} />
-      <Options label="Subtype" values={scope.flatMap(c => c.subtypes)}
-        current={f.subtype} set={subtype => change({ ...f, subtype })} />
-      <Options label="Set" values={scope.map(c => c.set)}
-        current={f.set} set={set => change({ ...f, set })} />
-      <label>Maximum cost
-        <input type="number" min="0" placeholder="Any" value={f.cost}
-          onChange={e => change({ ...f, cost: e.target.value })} />
-      </label>
-    </div>
-    <label><input type="checkbox" checked={f.owned} onChange={e => change({ ...f, owned: e.target.checked })} />Only cards in my deck</label>
-    <label><input type="checkbox" checked={f.all} onChange={e => change({ ...f, all: e.target.checked })} />Entire catalog, including both sides and banned cards</label>
-    <div className="row">
-      <button onClick={() => change(emptyFilters)}>Clear filters</button>
-      <button className="primary" onClick={close}>Show {count} {count === 1 ? 'card' : 'cards'}</button>
+    <div className="ws-refine">
+      <header>
+        <h2>Card filters</h2>
+        <span>{f.all ? 'Both sides · All formats' : scope}</span>
+        {(query || f.type) && <div className="ws-refine-context">
+          {f.type && <button aria-label="Clear type" onClick={() => change({ ...f, type: '' })}>
+            {prettify(f.type)}<Glyph name="close" />
+          </button>}
+          {query && <button aria-label="Clear card search" title={query} onClick={clearQuery}>
+            <span>“{query}”</span><Glyph name="close" />
+          </button>}
+        </div>}
+      </header>
+      <div className="ws-facets" role="group" aria-label="Filter by">
+        {facets.map(key => <button key={key} aria-pressed={key === facet}
+          onClick={() => { browse(key); search('') }}>
+          {prettify(key)}
+          <span data-selected={!!f[key]}>{facetName(key, f[key], f.all)}</span>
+        </button>)}
+      </div>
+      <section key={facet} className="ws-facet">
+        {facet === 'subtype' && <div className="ws-search">
+          <Glyph name="search" />
+          <input aria-label="Find a subtype" type="search" placeholder="Find a subtype" value={text}
+            onChange={e => search(e.target.value)} onKeyDown={e => {
+              if (e.nativeEvent.isComposing) return
+              if (e.key === 'Escape' && text) { e.preventDefault(); search('') }
+              if (e.key === 'Enter' && needle && choices[1]) { e.preventDefault(); select(choices[1].id) }
+            }} />
+          {text && <button aria-label="Clear subtype search" onClick={() => search('')}><Glyph name="close" /></button>}
+        </div>}
+        <div className="ws-choices" key={text} role="radiogroup" aria-label={prettify(facet)}>
+          {choices.map(({ id, count, name }) => <label key={id} data-faction={facet === 'faction' && id || undefined}>
+            <input type="radio" name={facet} checked={id === f[facet]} onChange={() => select(id)}
+              aria-label={name} aria-description={count + (count === 1 ? ' card' : ' cards')} />
+            <span>{name}</span><b>{count}</b>
+          </label>)}
+          {choices.length === 1 && <p>No matching {facet}s</p>}
+        </div>
+      </section>
+      <div className="ws-limits">
+        <label>Maximum cost
+          <input type="number" inputMode="numeric" min="0" placeholder="Any" value={f.cost}
+            onChange={e => change({ ...f, cost: e.target.value })} />
+          <Glyph name="credits" />
+        </label>
+        <label><input type="checkbox" checked={f.owned} onChange={e => change({ ...f, owned: e.target.checked })} />Only cards in my deck</label>
+        <label><input type="checkbox" checked={f.all} onChange={e => change({ ...f, all: e.target.checked })} />Entire catalog, including banned cards</label>
+      </div>
+      <footer>
+        <button disabled={!text && !Object.values(f).some(Boolean)}
+          onClick={() => { search(''); change(emptyFilters) }}>Clear filters</button>
+        <button className="primary" aria-live="polite" onClick={close}>Show {count} {count === 1 ? 'card' : 'cards'}</button>
+      </footer>
     </div>
   </Modal>
 }
@@ -71,7 +130,7 @@ export function SearchHelp({ runner, example, close }: { runner: boolean; exampl
     <h2>Find a card</h2>
     <p>Combine words from a card’s name, rules, faction, type, subtype or set. Use quotes to keep words together. Try one of these searches.</p>
     <div className="list">{examples.map(q => <button key={q} onClick={() => { example(q); close() }}>{q}</button>)}</div>
-    <p>Compare printed cost, strength, influence, points, advancement, trash or MU with <code>= &lt; &gt; &lt;= &gt;=</code>.</p>
+    <p>Compare cost, strength, influence, points, advancement, trash or MU with <code>= &lt; &gt; &lt;= &gt;=</code>. For identities, try <code>size=40</code> or <code>influence=17</code>.</p>
     <p>Search by name to see why a card can’t go in your deck. Use Filters to browse both sides and all formats.</p>
     <p>Press <kbd>/</kbd> to search, <kbd>Enter</kbd> to inspect the top result or <kbd>Esc</kbd> to clear.</p>
   </Modal>

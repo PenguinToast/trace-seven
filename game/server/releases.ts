@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Finer Adaptive difficulty and simpler deck formats',
+  title: 'Choose an identity by how it plays',
   changes: [
+    'In the deck workshop, compare identities by ability, faction and deck limits. Try searching for tags or draw. Select the art to read the full card.',
+    'Select your format to compare card pools and bans. In Filters, see how many cards match each faction, subtype or set before you choose.',
     'Adaptive now moves in half steps. As Runner you can also face an Intro Corp that favors cheap ice and protects its scoring server first. Check the opponent’s name for the current level.',
     'In the workshop and multiplayer, find System Gateway and Gateway + Elevation under Boxed sets. Standard and Startup remain tournament choices.',
     'Architect now combines scoring operations, saves tags to recover stolen agendas and plans for damage on a successful run. Choose a Worlds list under All decks to try these tactics.',

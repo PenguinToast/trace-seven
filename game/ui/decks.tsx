@@ -7,7 +7,7 @@ import { DeckCatalog } from './deckCatalog.tsx'
 import { useDeckDraft } from './deckDraft.ts'
 import { InspectDeck, type Library } from './deckPicker.tsx'
 import { parseList, exportList } from './deckText.ts'
-import { defaultFormat, FormatSelect } from './formatRules.tsx'
+import { defaultFormat, WorkshopFormat } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
 import { Modal, Details, identityName } from './shared.tsx'
 import { Budget } from './workshop/budget.tsx'
@@ -135,10 +135,14 @@ export function Editor({ all, put, play, room }: {
               onClick={() => open('edit')}><strong>{deck.name || 'Untitled deck'}</strong><Glyph name="edit" /></button>
             {!copy && all[key] && <DeckActions id={key} name={deck.name} manage={manage} />}
           </div>
-          {deck.name !== identityName(identity.title) && <div>{identityName(identity.title)}</div>}
-          {restriction(deck, identity) && <button className="ws-warning bare" onClick={() => open('edit')}>Change ineligible identity</button>}
+          <button className="bare ws-switch-id" aria-label="Change identity" aria-haspopup="dialog"
+            data-invalid={!!restriction(deck, identity) || undefined} onClick={() => open('edit')}>
+            <Glyph name="swap" />
+            {restriction(deck, identity) ? 'Change ineligible identity'
+              : deck.name === identityName(identity.title) ? 'Change identity' : identityName(identity.title)}
+          </button>
           <div className="ws-format">
-            <FormatSelect format={deck.format} onChange={format => edit({ format })} />
+            <WorkshopFormat format={deck.format} onChange={format => edit({ format })} />
             {sparring[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
           </div>
         </div>

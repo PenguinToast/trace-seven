@@ -3,7 +3,7 @@ import { cards, formats, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
 import { byTitle, CardRow, prettify, restriction, type CardActions } from './workshop/cards.tsx'
-import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp } from './workshop/filters.tsx'
+import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp, type Filters } from './workshop/filters.tsx'
 import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
 
 const pool = Object.values(cards).sort(byTitle)
@@ -14,7 +14,7 @@ export function DeckCatalog({ actions, input, focus }: {
 }) {
   const { deck, inspect } = actions
   const [query, find] = useState('')
-  const [filters, change] = useState(emptyFilters)
+  const [filters, setFilters] = useState(emptyFilters)
   const [sort, order] = useState('best')
   const [gallery, view] = useStored('workshop-gallery', false)
   const [dialog, open] = useState('')
@@ -23,11 +23,24 @@ export function DeckCatalog({ actions, input, focus }: {
   const close = () => open('')
   const chips = filterChips(filters)
   const owned = filters.owned ? deck.cards : null
-  const scope = useMemo(() => filters.all ? pool : pool.filter(c => c.side === deck.side), [filters.all, deck.side])
+  const side = useMemo(() => pool.filter(c => c.side === deck.side), [deck.side])
+  const scope = filters.all ? pool : side
+  function change(next: Filters) {
+    if (filters.all && !next.all) {
+      // Keep useful choices when switching pools. Drop opposite-side choices.
+      next = {
+        ...next,
+        type: side.some(c => c.type === next.type) ? next.type : '',
+        faction: side.some(c => c.faction === next.faction) ? next.faction : '',
+        subtype: side.some(c => c.subtypes.includes(next.subtype)) ? next.subtype : '',
+      }
+    }
+    setFilters(next)
+  }
   const types = useMemo(() => [...new Set(scope.map(c => c.type))].sort(), [scope])
   const type = (value: string) => change({ ...filters, type: value })
-  const { matches, suggestion } = useMemo(() => {
-    const candidates = scope.filter(c => fits(c, filters) && (!owned || owned[c.id] || deck.identity === c.id))
+  const { candidates, hits } = useMemo(() => {
+    const candidates = owned ? scope.filter(c => owned[c.id] || deck.identity === c.id) : scope
     const faction = cards[deck.identity].faction
     const priority = (c: Card) => c.faction === faction ? 0 : c.faction.startsWith('neutral') ? 1 : 2
     const usable = (c: Card) => filters.all || filters.owned || !restriction(deck, c)
@@ -36,11 +49,14 @@ export function DeckCatalog({ actions, input, focus }: {
     // eligible hits so a banned exact match still beats incidental rules text.
     const named = query ? searchTitles(query, candidates.filter(c => !usable(c))) : []
     const sorted = [...eligible, ...named].sort((a, b) => priority(a) - priority(b))
-    const matches = searchCards(query, sorted)
+    return { candidates, hits: searchCards(query, sorted) }
+  }, [scope, deck.identity, deck.format, filters.all, filters.owned, owned, query])
+  const { matches, suggestion } = useMemo(() => {
+    const matches = hits.filter(c => fits(c, filters))
     if (sort === 'name') matches.sort(byTitle)
     if (sort === 'cost') matches.sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity) || byTitle(a, b))
-    return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates) }
-  }, [scope, deck.identity, deck.format, filters, owned, query, sort])
+    return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates.filter(c => fits(c, filters))) }
+  }, [hits, candidates, filters, sort, query])
 
   useLayoutEffect(() => {
     scroll.current!.scrollTop = 0
@@ -101,9 +117,9 @@ export function DeckCatalog({ actions, input, focus }: {
         </button>
       </div>
       {chips.length > 0 && <div className="ws-chips">{chips.map(([key, label]) =>
-        <button key={key} aria-label={'Clear ' + label} onClick={() => change({
-          ...filters, [key]: emptyFilters[key], ...(key === 'all' ? { type: '' } : {}),
-        })}>{label}<Glyph name="close" /></button>
+        <button key={key} aria-label={'Clear ' + label} onClick={() => change({ ...filters, [key]: emptyFilters[key] })}>
+          {label}<Glyph name="close" />
+        </button>
       )}</div>}
       <div className="ws-count">
         <span aria-live="polite" aria-atomic="true">{matches.length} {matches.length === 1 ? 'card' : 'cards'}
@@ -132,7 +148,8 @@ export function DeckCatalog({ actions, input, focus }: {
       {limit < matches.length && <button className="ws-more" onClick={() => expand(limit + batch)}>More cards</button>}
     </div>
     {dialog === 'help' && <SearchHelp runner={deck.side === 'runner'} example={reset} close={close} />}
-    {dialog === 'filters' && <FilterDialog scope={scope} f={filters}
-      change={next => change(next.all === filters.all ? next : { ...next, type: '' })} count={matches.length} close={close} />}
+    {dialog === 'filters' && <FilterDialog hits={hits} f={filters}
+      scope={prettify(deck.side) + ' · ' + formats[deck.format]} query={query} clearQuery={() => find('')}
+      change={change} count={matches.length} close={close} />}
   </article>
 }

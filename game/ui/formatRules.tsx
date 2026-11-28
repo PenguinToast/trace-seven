@@ -44,7 +44,8 @@ type FormatChoice = {
   describe?: boolean
 }
 
-function FormatHelp({ format, presets = teaching, onChange }: {
+function FormatHelp({ format, presets = teaching, onChange, picker }: {
+  picker?: boolean
   format: string
   presets?: string[]
   onChange?: FormatChoice['onChange']
@@ -66,13 +67,13 @@ function FormatHelp({ format, presets = teaching, onChange }: {
     </section>
   }
   return <>
-    <Readout className={onChange ? 'formatInfo' : 'bare formatLabel'}
+    <Readout className={picker ? 'formatPicker' : onChange ? 'formatInfo' : 'bare formatLabel'}
       label={label + ' · ' + points(format)}
-      aria-label={label + ' · Compare formats'}
+      aria-label={picker ? 'Change format · ' + label : label + ' · Compare formats'}
       help={<>{rules(format)} {list && `${list.banned.length} cards banned.`}
         <span className="formatHint">Select to compare formats.</span></>}
       open={() => show(true)}>
-      {!onChange && label}<Glyph name="info" />
+      {picker ? <><span>{label}</span><Glyph name="chevron" /></> : <>{!onChange && label}<Glyph name="info" /></>}
     </Readout>
     {open && createPortal(
       <Modal label="Game formats" close={() => show(false)}>
@@ -98,6 +99,12 @@ function FormatHelp({ format, presets = teaching, onChange }: {
 
 export function FormatLabel({ format }: { format: string }) {
   return <FormatHelp format={format} />
+}
+
+// In the workshop, show the rules of each pool before asking the player to choose.
+export function WorkshopFormat({ format, original, onChange }: FormatChoice) {
+  return <FormatHelp picker format={format} onChange={onChange}
+    presets={teaching.filter(k => k === format || k === original)} />
 }
 
 export function FormatSelect({ format, onChange, includeFixed, original, describe }: FormatChoice) {

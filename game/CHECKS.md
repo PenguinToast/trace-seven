@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Browsing identities and filtering cards
+
+Verified the built workshop in Chromium at 1280 × 840, 768 × 1024, 390 × 844, 320 × 568 and 568 × 320 with a disposable PostgreSQL schema. Searched by ability, size and alternate title. Checked a banned identity, keyword help, full-card inspection, keyboard selection, format changes, cancel and apply. Switching identities kept the deck name and cards. Touch was emulated.
+
+Checked catalog filter counts against the results with multiple filters, subtype search and switching from the entire catalog back to the deck’s side. Type checking, the voice check, the build and all 64 UI tests passed. [Workshop search tests](tests/ui/workshopSearch.test.ts) cover identity limits and plural searches.
+
 ## Finer Adaptive difficulty and boxed formats
 
 Verified Adaptive Skirmish creation and reload in Chromium at 1440 × 900, 390 × 844, 320 × 568 and 568 × 320. Checked intermediate and Intro labels with simulated snapshots and the longest label on 19 layouts. Verified the format comparison, changing the included boxes, saving and reloading a workshop draft, and creating multiplayer rooms with both boxed pools and a teaching preset. The rules fingerprint is unchanged.
