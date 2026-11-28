@@ -1,5 +1,21 @@
 import { cardLocations } from './choiceLabels.ts'
+import { cards } from '../../catalog.ts'
 import type { Action, Face, Side, View } from '../../types.ts'
+
+export function ambushAsset(id?: string) {
+  const card = id && cards[id]
+  return !!card && card.type === 'asset' && card.subtypes.includes('ambush')
+}
+
+// For one installed copy, let the Corp repeat Advance without revealing it.
+// Never turn the next tap on an ambush into a rez when clicks run out.
+export function corpShortcut(plays: readonly Action[]) {
+  if (plays.length === 2 && plays.some(a => a.kind === 'rez'))
+    return plays.find(a => a.kind === 'advance')
+  if (plays.length !== 1) return
+  const [a] = plays
+  if (a.kind === 'advance' || a.kind === 'score' || (a.kind === 'rez' && !ambushAsset(a.id))) return a
+}
 
 // One printed click ability, one legal action for this copy. Check the
 // complete decision, even when a lesson shows only its scripted option.

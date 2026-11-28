@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## Facedown advances and ambushes
+
+Checked Urtica Cipher on a disposable Chapter 5 Corp board in Chromium with one-click play on and off. The inspect button offers both actions without spending anything. Two advances left the trap facedown. Another tap with no clicks left opened the panel, where the Corp could still choose Rez. Both actions fit without scrolling at 844 × 390 and 568 × 320. Touch was emulated. The [board test](tests/ui/board.test.ts) checks the click and credit costs and the Runner’s view of the counters after each advance. Build, type and voice checks and all 1,088 tests passed.
+
 ## Saved decks and the compact decklist
 
 In Chromium, Wrecking Crew showed all 15 distinct card titles at 1440 × 900 and 10 at 390 × 844, up from 6 at each size. Checked deck actions across 10 layouts with emulated touch and hinges, including a 120-character name, cancellation, dirty drafts and reloads. The workshop keeps larger quantity buttons on touch screens. Narrow panes omit subtype labels and retain full card details on tap.
