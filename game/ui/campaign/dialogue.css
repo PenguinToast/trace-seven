@@ -98,9 +98,6 @@
 .choice .portrait {
   grid-row: span 2;
 }
-.story .duel select {
-  text-overflow: ellipsis;
-}
 @media (max-width: 680px) {
   .story .duel {
     grid-template-columns: 1fr;

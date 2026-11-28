@@ -171,9 +171,6 @@ dialog,
 .duel p {
   font-size: 0.94rem;
 }
-.duel select {
-  font-size: 0.97rem;
-}
 dialog {
   width: min(94%, 620px);
   max-height: 89dvh;

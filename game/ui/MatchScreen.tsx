@@ -14,6 +14,7 @@ import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
 import { useReview } from './table/Review.tsx'
+import { Perspectives } from './table/Perspectives.tsx'
 
 export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapshot }) {
   const { nav, conn } = frame
@@ -34,17 +35,14 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
         {...{ frame, title, side, back, warning, close, log }} destination="Multiplayer"
       /> }}
       viewingControls={<>
-        <div className="watchMode">
-          <Glyph name="watch" />
-          {fullKey ? <select aria-label="Spectator perspective" value={perspective} disabled={!conn.online}
-            onChange={e => nav.spectate(snap.brief.id, fullKey, e.target.value as typeof perspective)}>
-            <option value="omni">Both sides</option>
-            <option value="corp">Corp view</option>
-            <option value="runner">Runner view</option>
-          </select> : <span>Public cards</span>}
-        </div>
-        {(both || perspective === 'public') && <button onClick={() => flip(rival(side))} title="Flip the board" aria-label="Flip">
-          <Glyph name="swap" /><span className="flipLabel">Flip</span>
+        {fullKey && perspective !== 'public' ?
+          <Perspectives value={perspective} disabled={!conn.online} choose={view => {
+            if (view === 'omni') flip(side)
+            nav.spectate(snap.brief.id, fullKey, view)
+          }} />
+          : <div className="watchMode"><Glyph name="watch" /> Public cards</div>}
+        {(both || perspective === 'public') && <button className="flipBoard" onClick={() => flip(rival(side))} title="Flip the board">
+          <Glyph name="swap" />Flip
         </button>}
         <button className="bare" onClick={back}>Leave</button>
       </>}

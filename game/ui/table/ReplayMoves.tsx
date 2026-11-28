@@ -57,31 +57,42 @@ export function ReplayMoves({ moves, index, seek, close, file: { tape, gzip } }:
 }) {
   const groups = useMemo(() => [...new Set(moves.map(m => m.group))], [moves])
   const [group, pick] = useState(moves[index].group)
+  const [points, showPoints] = useState(false)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = list.current!
     el.scrollTop = 0
     el.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
-  }, [group])
+  }, [group, points])
   const jump = (i: number) => { close(); seek(i) }
   return <Modal label="Replay moves" close={close}>
     <div className="replayMoves">
       <h2>Replay moves</h2>
-      <div className="moveFilter">
+      {moves.length > 1 && <div className="moveFilter">
         <button onClick={() => jump(0)}>Start</button>
-        <select aria-label="Show moves" value={group} onChange={e => pick(e.target.value)}>
-          <option value="scores">Points</option>
-          {groups.map(g => <option key={g}>{g}</option>)}
-        </select>
         <button onClick={() => jump(moves.length - 1)}>End</button>
-      </div>
+        {groups.length > 1 ? (
+          <select aria-label="Show moves by turn" value={points ? '' : group} onChange={e => {
+            pick(e.target.value)
+            showPoints(false)
+          }}>
+            {points && <option value="" disabled>All turns</option>}
+            {groups.map(g => <option key={g}>{g}</option>)}
+          </select>
+        ) : <span>{group}</span>}
+        {moves.some(m => m.score) && (
+          <button aria-pressed={points} title="Show agenda points gained across all turns"
+            onClick={() => showPoints(!points)}>
+            <Glyph name="points" /> Points
+          </button>
+        )}
+      </div>}
       <div ref={list} className="moveList">
-        {group === 'scores' && !moves.some(m => m.score) && <p>Neither side gained agenda points.</p>}
-        {moves.filter(m => group === 'scores' ? m.score : group === m.group).map(m =>
+        {moves.filter(m => points ? m.score : group === m.group).map(m =>
           <button key={m.index} onClick={() => jump(m.index)} aria-current={m.index === index ? 'step' : undefined}>
             <span>{m.index}</span>
             <span>
-              {m.actor && <small className={m.actor}>{group === 'scores' && m.group + ' · '}{sideName(m.actor)}</small>}
+              {m.actor && <small className={m.actor}>{points && groups.length > 1 && m.group + ' · '}{sideName(m.actor)}</small>}
               {richText(m.label)}
             </span>
             {m.score && <small className={m.score} aria-label={sideName(m.score) + ' gains ' + m.gain + ' points'}>

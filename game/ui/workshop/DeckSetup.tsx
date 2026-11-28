@@ -3,7 +3,7 @@ import { cardLegality, cards, fixedList, type Deck } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sides, type RoomInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
-import { defaultFormat, WorkshopFormat, LegalityBadge } from '../formatRules.tsx'
+import { defaultFormat, FormatPicker, LegalityBadge } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Details, identityName, Modal } from '../shared.tsx'
@@ -57,7 +57,7 @@ export function DeckSetup({ deck, room, apply, close }: {
                 pick(firstIdentity(s, format))
               }}><Icon name={s} />{sideName(s)}</button>)}
           </div>}
-          <WorkshopFormat format={format} onChange={changeFormat} original={deck?.format} />
+          <FormatPicker format={format} onChange={changeFormat} original={deck?.format} />
         </header>
         <IdentityGallery key={side + format} legal={legal} format={format} card={card} pick={pick} />
         <footer>

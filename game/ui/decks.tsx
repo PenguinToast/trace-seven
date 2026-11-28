@@ -7,7 +7,7 @@ import { DeckCatalog } from './deckCatalog.tsx'
 import { useDeckDraft } from './deckDraft.ts'
 import { InspectDeck, type Library } from './deckPicker.tsx'
 import { parseList, exportList } from './deckText.ts'
-import { defaultFormat, WorkshopFormat } from './formatRules.tsx'
+import { defaultFormat, FormatPicker } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
 import { Modal, Details, identityName } from './shared.tsx'
 import { Budget } from './workshop/budget.tsx'
@@ -142,7 +142,7 @@ export function Editor({ all, put, play, room }: {
               : deck.name === identityName(identity.title) ? 'Change identity' : identityName(identity.title)}
           </button>
           <div className="ws-format">
-            <WorkshopFormat format={deck.format} onChange={format => edit({ format })} />
+            <FormatPicker format={deck.format} onChange={format => edit({ format })} />
             {sparring[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
           </div>
         </div>

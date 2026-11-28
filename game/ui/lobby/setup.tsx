@@ -3,7 +3,7 @@ import { fixedList } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { rpc } from '../client.ts'
-import { defaultFormat, FormatSelect } from '../formatRules.tsx'
+import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import { useStored } from '../storage.ts'
@@ -35,7 +35,7 @@ export function CreateRoom({ user, close, enter, online }: {
   const [side, choose] = useState<Side>('runner')
   const [format, select] = useState(defaultFormat)
   const [listed, list] = useState(false)
-  const [viewers, allow] = useState('off')
+  const [viewers, allow] = useState<'off' | 'board' | 'full'>('off')
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
   async function create() {
@@ -53,27 +53,36 @@ export function CreateRoom({ user, close, enter, online }: {
     <Modal close={close} label="Create room">
       <div className="mpSetup">
         <h2>Create room</h2>
-        {field}
-        <div role="group" aria-label="Your side" className="mpPair">
-          {sides.map(s =>
-            <button key={s} className={s} aria-pressed={side === s} onClick={() => choose(s)}>
-              <Icon name={s} />{sideName(s)}
-            </button>)}
+        <div className="mpPlayer">
+          {field}
+          <div role="group" aria-label="Your side" className="mpPair">
+            {sides.map(s =>
+              <button key={s} className={s} aria-pressed={side === s} onClick={() => choose(s)}>
+                <Icon name={s} />{sideName(s)}
+              </button>)}
+          </div>
         </div>
-        <FormatSelect format={format} onChange={select} describe includeFixed />
-        <div role="group" aria-label="Who can join" className="mpPair">
-          <button aria-pressed={!listed} onClick={() => list(false)}><Glyph name="lock" />Invite only</button>
-          <button aria-pressed={listed} onClick={() => list(true)}><Glyph name="lobby" />Public</button>
-        </div>
-        {listed && <span>Anyone on this server can take the open seat.</span>}
-        <label>Spectators
-          <select value={viewers} onChange={e => allow(e.target.value)}>
-            <option value="off">No spectators</option>
-            <option value="board">Public cards only</option>
-            <option value="full">Public cards + separate full-info link</option>
-          </select>
-        </label>
-        {viewers !== 'off' && <span>{viewingNotice(!listed, viewers === 'full')}</span>}
+        <FormatPicker format={format} onChange={select} describe includeFixed />
+        <fieldset>
+          <legend>Who can join</legend>
+          <div className="mpPair">
+            <button aria-pressed={!listed} onClick={() => list(false)}><Glyph name="lock" />Invite only</button>
+            <button aria-pressed={listed} onClick={() => list(true)}><Glyph name="lobby" />Public</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Spectators</legend>
+          <div className="mpPair mpViewers">
+            <button aria-pressed={viewers === 'off'} onClick={() => allow('off')}>None</button>
+            <button aria-pressed={viewers === 'board'} onClick={() => allow('board')}>Public cards</button>
+            <button aria-pressed={viewers === 'full'} aria-label="Public cards + full-info link"
+              onClick={() => allow('full')}>+ Full-info link</button>
+          </div>
+        </fieldset>
+        <span className="mpAccessNote" aria-live="polite">
+          {listed && 'Anyone on this server can take the open seat. '}
+          {viewers !== 'off' && viewingNotice(!listed, viewers === 'full')}
+        </span>
         {error && <span role="alert">{error}</span>}
         <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
           {busy ? 'Creating room…' : 'Create as ' + sideName(side)} <Glyph name="arrow" />
@@ -84,6 +93,9 @@ export function CreateRoom({ user, close, enter, online }: {
 }
 
 export function viewingNotice(inviteOnly: boolean, full?: boolean) {
-  return (inviteOnly ? 'Invite holders' : 'Anyone in the lobby') + ' can watch public cards.' +
-    (full ? ' Either player can share a full-info link. It reveals both hands, facedown cards and draw order, even to a player using a second account. Use it only with people you trust.' : '')
+  return <>
+    {inviteOnly ? 'Invite holders' : 'Anyone in the lobby'} can watch public cards once both players agree.
+    {full && <span className="mpFullInfo"> Either player can share a separate full-info link. It reveals both hands,
+      facedown cards and draw order, even to a player using a second account. Share only with people you trust.</span>}
+  </>
 }

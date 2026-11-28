@@ -8,6 +8,7 @@ import { sideName } from '../playerName.ts'
 import { text } from '../shared.tsx'
 import { replayMoves, ReplayMoves } from './ReplayMoves.tsx'
 import { openReplay, type ReplayFile } from './replayFile.ts'
+import { Perspectives } from './Perspectives.tsx'
 import './review.css'
 
 // Only consecutive steps share a motion timeline. Scrubs, even one notch
@@ -155,7 +156,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
   const both = tape.perspective === 'omni'
   return <div className="scrub" role="group" aria-label="Match review">
     <div className="replayCaption">
-      <small className={move.actor}>{header}</small>
+      <small className={move.actor}>{move.group}{move.actor && <span>{sideName(move.actor)}</span>}</small>
       <button className="bare" aria-haspopup="dialog" aria-label="Browse moves" onClick={() => {
         play(false)
         showMoves(true)
@@ -171,7 +172,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
         title="Seek · Marks show agenda points gained" type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
     </div>
     <div className="replayTransport">
-      <select aria-label="Playback speed" value={speed} onChange={e => setSpeed(+e.target.value)}>
+      <select aria-label="Playback speed" title="Playback speed" value={speed} onChange={e => setSpeed(+e.target.value)}>
         {[0.5, 1, 2, 4].map(s => <option key={s} value={s}>{s}×</option>)}
       </select>
       <button className="bare" title="Previous move (←)" aria-label="Previous move" disabled={!index}
@@ -187,12 +188,9 @@ export function ReviewControls({ b, online, review, log, prose }: {
     </div>
     <div className="reviewTools">
       {result}
-      {b.shared ? <select aria-label="Perspective" value={tape.perspective} disabled={!online || loading}
-        onChange={e => { play(false); replay(e.target.value as Tape['perspective']) }}>
-        <option value="corp">Corp view</option>
-        <option value="runner">Runner view</option>
-        <option value="omni">Both sides</option>
-      </select> : <span title="Both players must agree to share other views"><Glyph name="lock" /> {sideName(b.side)} view</span>}
+      {b.shared ? <Perspectives value={tape.perspective} disabled={!online || loading}
+        choose={view => { play(false); replay(view) }} />
+        : <span title="Both players must agree to share other views"><Glyph name="lock" /> {sideName(b.side)} view</span>}
       {both && <button title="Flip board" aria-label="Flip board" onClick={() => flip(rival(near))}><Glyph name="swap" /></button>}
       {events}
     </div>

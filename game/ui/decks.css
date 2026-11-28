@@ -19,19 +19,51 @@
 }
 .practice .matchSeats { margin: 12px 0; gap: 12px; }
 .practice > p { margin-block: 8px; }
+.practice > :not(.practice-start) :focus-visible { scroll-margin-bottom: calc(96px + var(--safe-bottom)); }
 .practice-start.row {
   position: sticky; bottom: var(--safe-bottom); z-index: 2;
-  flex-wrap: nowrap; background: #0b1b28; padding-block: 8px;
+  flex-wrap: nowrap; align-items: end; background: #0b1b28; padding-block: 5px 8px;
   border-top: 1px solid var(--line);
 }
-.practice-start label:has(select) { display: flex; white-space: nowrap; margin: 0; }
-.practice-start select { min-width: 0; padding-inline: 6px; }
-.skillNote {
-  margin: 0.7em 0 0;
-  color: var(--dim);
-  max-width: 64ch;
-  text-wrap: pretty;
+.practice-start .skillPicker { flex: 1; max-width: 460px; }
+.practice-start .primary { padding-block: 8px; min-height: 44px; }
+.skillHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  flex-wrap: wrap;
+  min-height: 30px;
 }
+.skillHeading > span {
+  font-size: .89rem;
+  color: var(--dim);
+}
+.skillHeading .skillHelp { min-height: 30px; padding: 0; gap: 5px; }
+.skillHelp svg { color: var(--c); }
+.skillOptions { display: grid; grid-template-columns: 1fr 1.15fr 1fr 1.3fr; gap: 3px; }
+.skillOptions label {
+  position: relative;
+  justify-content: center;
+  margin: 0;
+  min-height: 44px;
+  font: 1.07rem cond;
+  background: #142632;
+}
+.skillOptions input {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: transparent;
+  cursor: pointer;
+}
+.skillOptions input:focus-visible { z-index: 1; }
+.skillOptions input:hover { border-color: var(--dim); }
+.skillOptions label:has(:checked) { color: var(--c); background: #17303b; }
+.skillOptions input:checked { border-color: var(--c); border-bottom-width: 4px; }
 .deck-modes {
   display: flex;
   border-bottom: 1px solid var(--line);
@@ -113,11 +145,10 @@
   .practice > header button {
     padding: 6px 8px;
   }
-  .practice-start label { flex: 1; }
   .practice-start .primary { padding-inline: 12px; }
 }
 @media (max-width: 425px) {
-  .practice > header svg, .practice-start svg, .deck-modes svg {
+  .practice > header svg, .deck-modes svg {
     display: none;
   }
   .deck-modes button {
@@ -145,18 +176,15 @@
   .practice > :is(.deck-modes, header) button { padding: 7px; }
   .practice .duel, .practice > p, .practice-start { grid-column: 1 / -1; margin: 0; }
   .practice .duel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .practice-start select { padding: 8px; }
   .practice-start .primary { flex: none; padding: 7px 18px; }
 }
 @media (max-width: 620px) {
   .practice-start .primary { white-space: nowrap; }
-  .practice-start select { padding-inline: 3px; }
-  .practice-start.row { gap: 4px; }
   .deck-modes svg { display: none; }
 }
 @media (max-width: 500px) {
-  .practice-start label span { display: none; }
-  .practice-start .primary { padding-inline: 8px; }
+  .practice-start.row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .practice > :not(.practice-start) :focus-visible { scroll-margin-bottom: calc(148px + var(--safe-bottom)); }
 }
 
 @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
@@ -191,7 +219,6 @@
   .practice .duel { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: normal; }
   .practice > p { grid-column: 1; }
   .practice .practice-start { position: static; grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); }
-  .practice-start label span { display: none; }
 }
 @media (vertical-viewport-segments: 2) {
   .editor.page {

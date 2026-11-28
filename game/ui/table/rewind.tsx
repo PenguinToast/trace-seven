@@ -144,6 +144,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   if (!history.length) return <p>No earlier decisions.</p>
 
   const mine = points.findLastIndex((p) => p.side === side)
+  const turns = points.flatMap((p, i) => p.turn !== points[i - 1]?.turn ? [i] : [])
   function jump(i: number) {
     pick(i)
     const el = list.current?.children[i]
@@ -154,28 +155,29 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     <>
       <p role="status">
         {updated && !first && 'The board changed. '}
-        Pick the first decision to undo. Newest at the bottom.
+        {points.length === 1 ? 'Select the decision to undo.' : 'Pick the first decision to undo. Newest at the bottom.'}
       </p>
-      <div className="historyNav">
-        <select
-          value=""
-          aria-label="Jump to the first decision of a turn"
-          onChange={(e) => jump(+e.target.value)}
-        >
-          <option value="" disabled>
-            Jump to turn
-          </option>
-          {points.map(
-            (p, i) =>
-              p.turn !== points[i - 1]?.turn && (
-                <option key={p.rev} value={i}>
-                  {turnName(p.turn)}
+      {points.length > 1 && (
+        <div className="historyNav">
+          {turns.length > 1 ? (
+            <select
+              value=""
+              aria-label="Jump to the first decision of a turn"
+              onChange={(e) => jump(+e.target.value)}
+            >
+              <option value="" disabled>
+                Jump to turn
+              </option>
+              {turns.map((i) => (
+                <option key={i} value={i}>
+                  {turnName(points[i].turn)}
                 </option>
-              ),
-          )}
-        </select>
-        {mine >= 0 && <button onClick={() => jump(mine)}>My last decision</button>}
-      </div>
+              ))}
+            </select>
+          ) : mine !== 0 && <button onClick={() => jump(0)}>First decision</button>}
+          {mine >= 0 && <button onClick={() => jump(mine)}>My last decision</button>}
+        </div>
+      )}
       <ol className="rewindList" ref={list} role="radiogroup" aria-label="First decision to undo">
         {points.map((p, i) => (
           <li role="presentation" key={p.rev}>
