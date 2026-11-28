@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, mem
 import { cards } from '../../catalog.ts'
 import { rpc } from '../client.ts'
 import { parseLog, type LogEvent, type LogPart } from './logText.ts'
-import { collectLog } from '../../logEvents.ts'
+import { collectLog, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, richText, text } from '../shared.tsx'
@@ -121,10 +121,39 @@ const Entries = memo(function Entries({
   ))
 })
 
-export function RecentLog({ view, open }: { view: View; open: () => void }) {
+const replayBatch = 32
+
+export function RecentLog({ view, replay, open }: { view: View; replay?: LogReplay; open: () => void }) {
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
-  const groups = useMemo(() => groupsOf(view.log.slice(-12), true), [view.log])
+  const stream = useRef<HTMLDivElement>(null)
+  const earlier = useRef<HTMLSpanElement>(null)
+  // Compact lines are at least 26px high. Cover a tall screen on the
+  // first paint of a move, before the observer can load another batch.
+  const initialRows = replay ? Math.max(replayBatch, Math.ceil(window.innerHeight / 26)) : 0
+  const [extra, setExtra] = useState(0)
+  const rows = initialRows + extra
+  const { groups, more } = useMemo(() => {
+    if (!replay) return { groups: groupsOf(view.log.slice(-12), true), more: false }
+    const tail = replayLogTail(replay.views, replay.index, rows)
+    return { groups: groupsOf(tail.lines, true), more: tail.more }
+  }, [view.log, replay?.views, replay?.index, rows])
+
+  // Zero is the newest end of this column-reverse scrollport.
+  useLayoutEffect(() => {
+    if (!replay) return
+    stream.current!.scrollTop = 0
+    setExtra(0)
+  }, [replay?.views, replay?.index])
+  useEffect(() => {
+    if (!earlier.current) return
+    // Also fills tall or resized panels without a scroll gesture.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) setExtra(n => n + replayBatch)
+    }, { root: stream.current, rootMargin: '200px 0px 0px' })
+    observer.observe(earlier.current)
+    return () => observer.disconnect()
+  }, [more, rows])
   useLayoutEffect(() => {
     preview(undefined)
   }, [groups])
@@ -133,8 +162,9 @@ export function RecentLog({ view, open }: { view: View; open: () => void }) {
       <button className="bare logLink" onClick={open} aria-haspopup="dialog">
         <Icon name="log" /> Match log <span aria-hidden="true"><Glyph name="launch" /></span>
       </button>
-      <div className="recentStream">
+      <div className="recentStream" ref={stream}>
         <div>
+          {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
           <Entries groups={groups} preview={preview} inspect={inspect} compact />
         </div>
         {!groups.length && <p>Waiting for opening hands.</p>}

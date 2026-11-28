@@ -8,6 +8,7 @@ import { releaseNumber } from '../version.ts'
 const notes: ReleaseNotes = {
   title: 'Watch a match unfold in Replay',
   changes: [
+    'In Replay, pause and scroll up in the sidebar to read earlier events. The log fills the available space and follows the move you select.',
     'Play a replay or step forward to see and hear moves as you would at the table. The controls stay in place during runs and accesses. Scrub or step back to see the board immediately.',
     'In Skirmish and multiplayer, compare identity abilities and game plans before choosing a deck. Search for a card you want to play or a tactic you want to face.',
     'Find a game in Match history by identity, opponent or mode. Resume it, see the result or go straight to Replay.',
