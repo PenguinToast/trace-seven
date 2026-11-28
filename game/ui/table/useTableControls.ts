@@ -21,7 +21,7 @@ export type TableProps = {
   recorded?: string
   snap: Snapshot
   chapter?: Chapter
-  opponent?: string
+  opponentOnline?: boolean
   waiting?: boolean
   command?: (key: string, plan?: MovePlan) => Promise<unknown>
   retry: () => void

@@ -51,12 +51,13 @@ function App({ account }: { account: SessionControl }) {
 
   const { custom, put, save, update } = profile
   const { voiceLevel } = audio
-  const { page } = route
+  const { page, room } = route
   const all = { ...library, ...custom }
   const ongoing = games.find((g) => !g.winner && !retiredChapter(g))
   const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : destinations[page]
   return (
-    <Frame {...frame} title={title}>
+    <Frame {...frame} title={title}
+      back={room ? page === 'deck' ? () => nav.room(room) : () => go('lobby') : undefined}>
       {page === 'home' && (
         <main className="home">
           <div className="lead">
@@ -102,7 +103,7 @@ function App({ account }: { account: SessionControl }) {
       {page === 'camp' && <Campaign startLesson={nav.startLesson} {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
       {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
-      {page === 'lobby' && <Lobby {...{ conn, all, watch, go }} />}
+      {page === 'lobby' && <Lobby {...{ conn, all, nav }} target={room} />}
       {page === 'deck' && (
         <Editor
           all={all}

@@ -1,4 +1,4 @@
-import { movePrefix, rewindBlock } from '../protocol.ts'
+import { movePrefix, rewindBlock, rival } from '../protocol.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { MovePlan, Side } from '../types.ts'
 import type { Limits } from './limits.ts'
@@ -19,7 +19,7 @@ const operations = {
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
   chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
-  rematch: { ...lobby, cost: 20 },
+  rematch: { ...lobby, cost: 20 }, swapRematch: { ...lobby, cost: 20 }, dismissOffer: write,
 }
 type Operation = keyof typeof operations
 
@@ -83,10 +83,20 @@ function checkResult(m: Match, p: Fields) {
   check(!m.rewind, 'Resolve the pending rewind first')
 }
 
+// Withdrawing an offer races with acceptance. Never turn an attempted
+// acceptance into a new offer, or revoke consent once both agreed.
+function vote(votes: Side[], side: Side, accept: unknown) {
+  if (accept !== undefined) {
+    check(accept === votes.includes(rival(side)), 'The offer changed. Check the result again.')
+  }
+  if (!votes.includes(side)) votes.push(side)
+}
+
 async function decide(
   { store, quota }: CommandContext, m: Match, side: Side, op: 'move' | 'rewind' | 'answer', p: Fields,
 ) {
   checkBoard(m, p)
+  const finished = !!m.winner
   if (m.winner) {
     check(op !== 'move' || (m.puzzle && p.key === 'undo'), 'The match is over')
     if (op !== 'answer' || p.agree === true) {
@@ -118,7 +128,7 @@ async function decide(
       check(typeof p.agree === 'boolean')
       await store.answerRewind(m, side, p.proposal, p.agree)
   }
-  return { match: m, value: m.revision }
+  return { match: m, value: m.revision, rooms: !!m.room && finished && !m.winner }
 }
 
 type Reply = { value?: unknown; rooms?: boolean; match?: Match }
@@ -189,7 +199,7 @@ export async function handleCommand(
     case 'history':
       return { value: await store.history(m, side) }
     case 'chat': {
-      check(m.room && (!m.winner || m.rewind), 'Table chat is available during multiplayer games and pending rewinds')
+      check(m.room && m.votes.length < 2, 'Table chat closes when you both agree to a rematch.')
       check(typeof p.text === 'string')
       const text = p.text.trim()
       check(text.length && plain(text, 500, true), 'Enter a message of 1 to 500 characters')
@@ -209,12 +219,33 @@ export async function handleCommand(
       return { value: await store.replay(m, side, p.perspective) }
     case 'share':
       checkResult(m, p)
-      if (!m.shares.includes(side)) m.shares.push(side)
+      check(m.room)
+      vote(m.shares, side, p.accept)
       await store.save(m)
       return { match: m }
     case 'rematch':
+    case 'swapRematch': {
       checkResult(m, p)
       check(!m.puzzle, 'Restart this puzzle on its current board.')
-      return m.room ? voteRematch(store, quota, m, side) : soloRematch(store, quota, owner, m)
+      const swap = op === 'swapRematch'
+      if (!m.room) {
+        check(!swap)
+        return soloRematch(store, quota, owner, m)
+      }
+      check(!m.votes.length || swap === !!m.swapSides, 'Both players must agree on sides for the rematch.')
+      vote(m.votes, side, p.accept)
+      m.swapSides = swap
+      return voteRematch(store, quota, m)
+    }
+    case 'dismissOffer': {
+      checkResult(m, p)
+      check(m.room && (p.offer === 'share' || p.offer === (m.swapSides ? 'swapRematch' : 'rematch')))
+      const votes = p.offer === 'share' ? m.shares : m.votes
+      check(votes.length === 1 && votes[0] === p.by, 'That offer is no longer pending.')
+      votes.pop()
+      if (p.offer !== 'share') delete m.swapSides
+      await store.save(m)
+      return { match: m }
+    }
   }
 }

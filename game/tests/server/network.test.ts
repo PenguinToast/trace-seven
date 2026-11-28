@@ -66,7 +66,7 @@ test(
     assert.equal((await a.send('inspect', { room })).seats.corp.ready, true)
     await a.send('deck', d)
     assert.equal((await a.send('inspect', { room })).seats.corp.ready, false)
-    await b.send('deck', { room, deck: decks['starter-runner'] })
+    assert.deepEqual((await b.send('inspect', { room })).deck.cards, decks['starter-runner'].cards)
     const ready = () => Promise.all([a, b].map((p) => p.send('ready', { room, ready: true })))
     await ready()
     const match = (await b.send('inspect', { room })).match
@@ -116,6 +116,13 @@ test(
     await restart()
     ;[a, b, stranger] = await Promise.all([a, b, stranger].map((p) => peer(p.token)))
     assert.deepEqual(await watch(b), before)
+    // Restoring presence must not make a started room discoverable.
+    await assert.rejects(stranger.send('inspect', { room }), /Table unavailable/)
+    const restored = b.lobby().rooms.find((r: { id: string }) => r.id === room)
+    assert.equal(restored.match, match)
+    assert.equal(restored.side, 'runner')
+    assert.equal(restored.seats.corp.deck, undefined)
+    assert.equal(stranger.lobby().rooms.length, 0)
     assert.deepEqual(await log(b), runnerLog)
     assert.equal(await a.send('move', receipt.request, receipt.id), receipt.revision)
     await assert.rejects(a.send('move', { ...receipt.request, key: 'concede' }, receipt.id))
@@ -140,6 +147,47 @@ test(
     assert.deepEqual(await replay(a, 'corp'), recorded)
   },
 )
+
+test('rematch offers require agreement on sides and never hand over the opponent’s deck', async t => {
+  const { peer } = await localServer(t)
+  const corp = await peer('a'), runner = await peer('b')
+  const room = await corp.send('room', { format: 'standard', side: 'corp', name: 'North' })
+  await runner.send('join', { room, side: 'runner', name: 'South' })
+  await corp.send('deck', { room, deck: library.switchyard })
+  await runner.send('deck', { room, deck: library.nightshift })
+  for (const player of [corp, runner]) await player.send('ready', { room, ready: true })
+  const { match } = await corp.send('inspect', { room })
+  const { watch, move, stamp } = session(match)
+  await move(corp, 'concede')
+  const offer = { ...stamp(await watch(corp)), accept: false }
+  const accept = { ...offer, accept: true }
+  await corp.send('share', offer)
+  await corp.send('swapRematch', offer)
+  const result = (await watch(runner)).brief
+  assert.deepEqual(result.opponent, { name: 'North', account: false, share: true, rematch: true })
+  assert.ok(result.swapSides)
+  await corp.send('dismissOffer', { ...offer, offer: 'share', by: 'corp' })
+  await assert.rejects(runner.send('share', accept), /offer changed/)
+  await assert.rejects(runner.send('rematch', accept), /agree on sides/)
+  await runner.send('dismissOffer', { ...offer, offer: 'swapRematch', by: 'corp' })
+  assert.equal((await watch(corp)).brief.rematch, false)
+  await assert.rejects(runner.send('swapRematch', accept), /offer changed/)
+  await runner.send('swapRematch', offer)
+  await corp.send('swapRematch', accept)
+  const next = await corp.send('inspect', { room })
+  assert.equal(next.side, 'runner')
+  assert.equal(next.match, undefined)
+  assert.equal(next.deck, undefined)
+  assert.equal((await runner.send('inspect', { room })).deck, undefined)
+  assert.ok(!next.seats.corp.ready && !next.seats.runner.ready)
+  await assert.rejects(corp.send('chat', { match, text: 'old game' }), /rematch/)
+  await assert.rejects(corp.send('dismissOffer', { ...offer, offer: 'swapRematch', by: 'runner' }))
+  await assert.rejects(corp.send('replay', { match, perspective: 'runner' }))
+  await runner.send('share', offer)
+  await corp.send('share', accept)
+  await assert.rejects(runner.send('dismissOffer', { ...offer, offer: 'share', by: 'runner' }))
+  assert.ok((await watch(corp)).brief.shared)
+})
 
 test(
   'chapter archives and practice rematches retain the original branches',
@@ -493,7 +541,8 @@ test(
     )
     await assert.rejects(a.send('rewind', { ...stamp(await watch(a)), to: discard.brief.revision }))
     await move(b, 'concede')
-    await assert.rejects(a.send('chat', { match, text: 'too late' }))
+    await a.send('chat', { match, text: 'Good game!' })
+    assert.equal((await watch(b)).chat?.at(-1)?.text, 'Good game!')
     const replay = await b.send('replay', { match, perspective: 'runner' })
     assert.equal(replay.views.length, 3)
   },

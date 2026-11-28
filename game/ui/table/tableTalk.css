@@ -151,20 +151,97 @@ label.rewindStep {
   font-size: 1.15rem;
   padding: 11px 12px;
 }
-.chatLines {
-  overflow: auto;
-  max-height: 35dvh;
+button.chatButton {
+  position: relative;
+  gap: 6px;
+}
+dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
+.chatButton .unreadBadge {
+  position: absolute;
+  right: -2px;
+  top: -5px;
+  background: var(--c);
+  color: #081724;
+  border-radius: 5px;
+  padding: 0 4px;
+  min-width: 15px;
+  font: 12px/15px cond;
+}
+.chatSeat, .chatFoot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.chatSeat {
+  font: 1.15rem cond;
+  color: var(--c);
+  padding-block: 6px 12px;
+}
+.chatSeat svg { width: 20px; }
+.chatSeat [role='status'], .chatFoot {
+  font: .88rem bar;
+  color: var(--dim);
+}
+.chatSeat [role='status'], .chatFoot button { margin-left: auto; flex: none; }
+.chatSeat [data-status='Reconnecting'] { background: var(--ember); }
+.chatFoot { margin-top: 4px; min-height: 42px; }
+.chatScroll { position: relative; }
+.chatLines, .talk .chatEmpty {
+  height: clamp(100px, 38dvh, 278px);
+  overflow-y: auto;
   overscroll-behavior: contain;
-  margin: 12px 0;
+  border-block: 1px solid var(--line);
+  padding: 10px 6px;
+  margin: 0 0 12px;
+  display: flex;
+  flex-direction: column;
 }
-.proposal + .chatLines {
-  font-size: 0.94rem;
-  max-height: 6em;
+.talk .chatEmpty {
+  justify-content: center;
+  align-items: center;
+  color: var(--dim);
+  font: 1rem bar;
 }
-.chatLines div {
+.chatLine {
+  width: fit-content;
+  max-width: 88%;
+  margin-block: 4px 0;
+  flex: none;
+}
+.chatLine:first-child { margin-top: auto; }
+.chatLine[data-own] { margin-left: auto; }
+.chatLine small { display: block; margin: 5px 0; font-size: .74rem; }
+.chatLine[data-own] small { text-align: right; }
+.chatLine p {
+  font: 1rem/1.32 bar;
+  color: #f0f6f3;
+  background: color-mix(in srgb, var(--c) 10%, #081724);
+  white-space: pre-wrap;
+  padding: 7px 12px;
   border-left: 2px solid var(--c);
-  padding: 3px 12px;
-  margin: 8px 0;
+  border-radius: 0 8px 8px 0;
+}
+.chatLine[data-own] p {
+  border-left: 0;
+  border-right: 2px solid var(--c);
+  border-radius: 8px 0 0 8px;
+}
+.chatJump {
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  translate: -50%;
+  background: #091b2b;
+  color: var(--c);
+  border-color: var(--c);
+}
+.proposal ~ .chatScroll .chatLines { height: auto; max-height: 8em; padding-block: 5px; }
+@media (max-width: 420px) {
+  .tools .chatButton svg { display: none; }
+}
+@media (max-height: 540px) {
+  .chatLines, .talk .chatEmpty { height: max(80px, calc(90dvh - 204px)); margin-bottom: 6px; }
+  .chatSeat { padding: 0 0 6px; }
 }
 .talk form input {
   flex: 1;

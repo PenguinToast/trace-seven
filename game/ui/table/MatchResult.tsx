@@ -1,21 +1,20 @@
-import { useState } from 'react'
-import { rewindBlock, type Snapshot } from '../../protocol.ts'
+import { rival, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
 import { Voice } from '../campaign/dialogue.tsx'
 import { Replays } from '../campaign/speech.tsx'
-import { Modal } from '../shared.tsx'
 import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
 import { boardCommand } from '../client.ts'
-import { tab } from '../storage.ts'
+import { playerName } from '../playerName.ts'
+import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Ending } from './ending.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import type { Review } from './Review.tsx'
 
 export function MatchResult({
-  snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online,
+  snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room,
 }: {
   snap: Snapshot
   chapter?: Chapter
@@ -25,11 +24,10 @@ export function MatchResult({
   voiceLevel: number
   reviewed: boolean
   review: Review
+  room?: RoomInfo
   online: boolean
 }) {
-  const [shareRevision, setShareRevision] = useState<number>()
   const { brief: b } = snap
-  const blocked = rewindBlock(b)
   const win = b.winner === b.side
   const lesson = exercise(b)
   const complete = lesson && completedLesson(b)
@@ -37,15 +35,8 @@ export function MatchResult({
   const outcome = b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
   const { go, open, watch, startLesson } = nav
   const { finalBoard, replay } = review
-  const returnTo = b.rematched && b.room
   async function rematch() {
-    if (returnTo) {
-      tab.set('room', returnTo)
-      go('lobby')
-      return
-    }
-    const id = await boardCommand<string | undefined>(b, 'rematch')
-    if (id) watch(id)
+    watch(await boardCommand<string>(b, 'rematch'))
   }
 
   return (
@@ -59,6 +50,7 @@ export function MatchResult({
         ) : (
           <h1>{complete ? (next ? 'Lesson complete' : 'Course complete') : win ? 'Victory' : 'Defeat'}</h1>
         )}
+        {b.opponent && <p className="resultOpponent">vs <bdi>{playerName(b.opponent)}</bdi></p>}
         <Ending view={snap.view} />
         {complete && <section className="lessonNext">
           {fromBriefing && <button className="primary" onClick={() => go('camp')}>Return to briefing</button>}
@@ -107,40 +99,16 @@ export function MatchResult({
             <button className="primary" onClick={continueStory}>
               {win ? 'Continue story' : 'Back to briefing'}
             </button>
-          ) : (
-            <button className="primary" disabled={!online || !!snap.rewind} onClick={rematch}
-              title={b.room && !returnTo ? 'Rewind closes once both players agree to a rematch.' : undefined}>
-              {returnTo ? 'Return to room' : b.rematch ? 'Rematch requested' : 'Rematch'}
-            </button>
+          ) : !b.room && (
+            <button className="primary" disabled={!online} onClick={rematch}>Rematch</button>
           )}
-          <TableTalk snap={snap} offline={!online} />
+          <TableTalk snap={snap} offline={!online}
+            opponentOnline={room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined} />
           <button onClick={finalBoard}>Final board</button>
           <button disabled={!online} onClick={() => replay(b.side)}>Replay</button>
-          {!b.shared && (
-            <button disabled={!online || b.share || !!snap.rewind} onClick={() => setShareRevision(b.revision)}>
-              {b.share ? 'Sharing enabled' : 'Share all views'}
-            </button>
-          )}
         </div>
-        {blocked && <p className="retryNote">{blocked}</p>}
+        {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={!online || !!snap.rewind} />}
       </article>
-      {shareRevision === b.revision && !b.share && !snap.rewind && (
-        <Modal close={() => setShareRevision(undefined)}>
-          <h2>Share full replay?</h2>
-          <p>
-            Once both players agree, either can see and export all hidden cards and decisions from this
-            match. Sharing is permanent and closes rewind for this match.
-          </p>
-          <button
-            onClick={() => {
-              boardCommand(b, 'share')
-              setShareRevision(undefined)
-            }}
-          >
-            I agree
-          </button>
-        </Modal>
-      )}
     </div>
   )
 }

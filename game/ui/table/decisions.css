@@ -249,6 +249,7 @@
 .opponentStatus strong {
   display: block;
   font: 1.18rem/1.15 cond;
+  overflow-wrap: anywhere;
 }
 .opponentStatus strong + span {
   display: block;

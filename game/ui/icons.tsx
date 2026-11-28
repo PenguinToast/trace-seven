@@ -2,6 +2,8 @@ import creditPath from '../data/creditPath.json' with { type: 'json' }
 
 // Inline glyphs share a 24-unit grid with the larger control icons.
 const paths = {
+  copy: 'M8 8h13v13H8zM16 5V3H3v13h2',
+  lock: 'M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3',
   camp: 'M3 18V6l6-3 6 3 6-3v15l-6 3-6-3-6 3v-3m6-15v15m6-12v15',
   practice: 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 1-.01 0M12 10l2 2-2 2-2-2z',
   puzzles: 'M3 3h6v2a3 3 0 0 0 6 0V3h6v6h-2a3 3 0 0 0 0 6h2v6h-6v-2a3 3 0 0 0-6 0v2H3v-6h2a3 3 0 0 0 0-6H3z',
@@ -35,6 +37,7 @@ const paths = {
   trash: 'M4 7l16-2v15h-6a5 5 0 0 0-8-4L4 7l3-3 10-2 3 3M2 11h6M9 18a2 2 0 1 1-.01 0',
   interrupt: 'M2 3h20L12 22ZM12 7v5m0 3v.2',
   log: 'M4 5h16M4 12h11M4 19h16',
+  chat: 'M3 5h18v13H10l-5 4v-4H3zM7 10h10M7 14h6',
   play: 'M6 4v16l14-8z',
   pause: 'M8 5v14M16 5v14',
   fastForward: 'M3 5v14l9-7zM12 5v14l9-7z',

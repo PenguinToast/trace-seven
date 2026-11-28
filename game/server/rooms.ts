@@ -1,4 +1,4 @@
-import { formats, validate } from '../catalog.ts'
+import { decks, fixedList, formats, validate } from '../catalog.ts'
 import { rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
@@ -6,14 +6,20 @@ import type { MatchStore } from './matchStore.ts'
 import { id, seat, type Match, type Room, type Seat } from './model.ts'
 import { check, cleanDeck, plain, selectSide, type Fields } from './validation.ts'
 
+function newSeat(player: Seat, side: Side, format: string): Seat {
+  const deck = fixedList(format) ? cleanDeck(decks[format + '-' + side], side, format) : undefined
+  return { ...player, ready: false, deck }
+}
+
 export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   check(typeof p.format === 'string' && Object.hasOwn(formats, p.format))
   check(p.title === undefined || plain(p.title, 64))
   check(p.private === undefined || typeof p.private === 'boolean')
   await quota.table([player.owner])
+  const side = selectSide(p.side)
   const room: Room = {
     id: id(),
-    seats: { [selectSide(p.side)]: player },
+    seats: { [side]: newSeat(player, side, p.format) },
     title: p.title?.trim() || player.name + '’s table',
     format: p.format,
     private: p.private ?? true,
@@ -24,6 +30,7 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
 
 async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side, ready: unknown) {
   const us = room.seats[side]!
+  if (!us.deck && fixedList(room.format)) us.deck = newSeat(us, side, room.format).deck
   check(us.deck, 'Choose a legal deck first')
   check(typeof ready === 'boolean')
   // A waiting table (or a rematch) can outlive a ban-list update.
@@ -54,7 +61,7 @@ export async function changeRoom(
     const free = selectSide(p.side)
     check(!side && !room.seats[free], 'Seat is occupied')
     await quota.table([player.owner], true)
-    room.seats[free] = player
+    room.seats[free] = newSeat(player, free, room.format)
   } else {
     check(side)
     const us = room.seats[side]!
@@ -71,7 +78,7 @@ export async function changeRoom(
         const other = rival(side)
         if (op === 'switch') {
           check(!room.seats[other])
-          room.seats[other] = { ...player, name: player.account ? player.name : us.name }
+          room.seats[other] = newSeat({ ...player, name: player.account ? player.name : us.name }, other, room.format)
         }
         delete room.seats[side]
         if (room.seats[other]) room.seats[other].ready = false
@@ -84,16 +91,22 @@ export async function changeRoom(
   return { rooms: true, match, value: room.id }
 }
 
-export async function voteRematch(store: MatchStore, quota: Limits, m: Match, side: Side) {
+export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
   const room = await store.get('rooms', m.room!)
   check(room.match === m.id, 'Return to the lobby for the current match')
-  if (!m.votes.includes(side)) m.votes.push(side)
-  if (m.votes.length === 2) {
+  const accepted = m.votes.length === 2
+  if (accepted) {
     await quota.table([m.seats.corp.owner, m.seats.runner.owner])
     delete room.match
-    for (const seat of Object.values(room.seats)) seat.ready = false
+    if (m.swapSides) {
+      // Move the players, never the opposing player's private deck.
+      room.seats = {
+        corp: newSeat(room.seats.runner!, 'corp', room.format),
+        runner: newSeat(room.seats.corp!, 'runner', room.format),
+      }
+    } else for (const seat of Object.values(room.seats)) seat.ready = false
     await store.saveRoom(room)
   }
   await store.save(m)
-  return { match: m, rooms: true }
+  return { match: m, rooms: accepted }
 }

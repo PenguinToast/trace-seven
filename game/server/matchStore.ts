@@ -59,7 +59,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   async function listRooms(owners: string[], starting?: string): Promise<Room[]> {
     const { rows } = await db.query(
       `SELECT data FROM rooms
-       WHERE (data::json->>'match' IS NULL OR id=$2)
+       WHERE (data::json->>'match' IS NULL OR id=$2 OR EXISTS (
+         SELECT 1 FROM matches m WHERE m.id=rooms.data::json->>'match'
+           AND m.data::json->>'winner' IS NULL
+       ))
          AND ((data::json->>'private' = 'false' AND data::json->>'match' IS NULL)
            OR data::json#>>'{seats,corp,owner}' = ANY($1::text[])
            OR data::json#>>'{seats,runner,owner}' = ANY($1::text[]))`,
@@ -248,6 +251,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     // solve record survives, as does chat at a human table.
     if (m.winner) {
       m.votes = []
+      delete m.swapSides
       m.shares = []
     }
     m.winner = game.winner

@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'A new soundtrack for Second Shift',
+  title: 'Meet at the table',
   changes: [
+    'Multiplayer now groups your games, rooms and rematch offers separately from public seats. First game and Boosted starter come with preset decks. In other formats, browse legal decks by identity and faction.',
+    'See who you’re waiting for and keep chatting after the result. Offer a rematch on the same sides or swap Corp and Runner by agreement. Decklists stay private.',
     'The music picks up during runs and settles under dialogue. Listen for ice rezzing, subroutines breaking and distinct endings for a successful run, a jack out or a stop.',
     'Settings → Audio lets you balance music, effects and campaign voices. Turn off button sounds to hear just the game actions, or mute everything without losing your mix.',
     'Select Rewind on the result screen to try a different move. In multiplayer, both players must agree. Rewind closes once you both share the full replay or agree to a rematch.',
