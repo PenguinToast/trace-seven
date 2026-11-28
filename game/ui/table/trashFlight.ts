@@ -1,4 +1,4 @@
-import type { Face, TrashEvent, View } from '../../types.ts'
+import type { Face, Side, TrashEvent, View } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, clearOnInteraction, midX, previousFace, svgNS, trace } from './motionElements.ts'
 import { discardName } from './presentation.ts'
@@ -14,12 +14,13 @@ function fx(moves: Animation[], el: Element, frames: Keyframe[], ms: number, del
 // The cut exposes strips of the original artwork. Each strip contracts
 // into a spark along the same curve. Only transforms and opacity change
 // on the traveling pieces, with no per-frame layout or script.
-function fragment(layer: Element, svg: SVGSVGElement, moves: Animation[], box: DOMRect, end: Spot, face?: Face) {
+function fragment(layer: Element, svg: SVGSVGElement, moves: Animation[], box: DOMRect, end: Spot, face: Face, side: Side) {
   const card = document.createElement('div')
-  card.className = 'fragmentCard'
+  card.className = 'fragmentCard ' + side
   Object.assign(card.style, { left: box.left + 'px', top: box.top + 'px', width: box.width + 'px', height: box.height + 'px' })
   const image = previousFace(face)
   if (box.width > box.height) {
+    image.classList.add('sideways')
     Object.assign(image.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })
   }
   const sheet = document.createElement('div')
@@ -95,7 +96,7 @@ export function animateTrash(events: TrashEvent[], before: View, after: View, po
         // A facedown replacement has no ID for the Runner. A paid trash
         // during access, by contrast, can reveal the face to both players.
         const face = e.id && prior?.id === e.id ? prior : { id: e.id, uid: e.uid ?? '' }
-        fragment(layer, svg, moves, box, end, face)
+        fragment(layer, svg, moves, box, end, face, side)
         // The centrals may fill the vacated slot when a remote vanishes.
         const gone = e.from && !after.servers.some(s => s.id === e.from)
         const name = gone && before.servers.find(s => s.id === e.from)?.label

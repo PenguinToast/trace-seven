@@ -25,6 +25,8 @@
 !game/public/favicon.svg
 !game/public/favicon.ico
 !game/public/apple-touch-icon.png
+!game/public/back-orbit.webp
+!game/public/back-koi.webp
 !game/public/cel-*.webp
 !game/public/barlow*.ttf
 !game/public/credit.ttf

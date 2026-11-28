@@ -23,7 +23,7 @@ export async function openReplay(response: ReplayResponse): Promise<ReplayFile> 
 
 export function downloadReplay(tape: Tape, gzip?: Blob) {
   const link = document.createElement('a')
-  link.download = 'netrunner-' + tape.perspective + (gzip ? '.json.gz' : '.json')
+  link.download = 'trace-seven-' + tape.perspective + (gzip ? '.json.gz' : '.json')
   link.href = URL.createObjectURL(gzip ?? new Blob([JSON.stringify(tape)], { type: 'application/json' }))
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 2000)

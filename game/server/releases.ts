@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'The Corp keeps its plans hidden',
+  title: 'Welcome to Trace Seven',
   changes: [
+    'The game has a new name and logo. Your matches, decks and Second Shift campaign progress are right where you left them.',
+    'Choose Trace, Orbit or Koi under Settings → Card back. The design changes both sides of the table on your screen, including in replays.',
     'Corp opponents now wait to reveal income assets until their first payout and keep defenses hidden until they can affect the run. Learn to play shows why leaving Nico Campaign facedown can save two credits.',
     'Choose Easy, Medium, Hard or Adaptive directly in Skirmish and campaign briefings. Create room shows each spectator option and lets you compare formats before choosing.',
     'Switch between Corp, Runner and Both with one tap in shared replays and when spectating with a full-info link. Open Moves → Points to see every move that gained agenda points.',

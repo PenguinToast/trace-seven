@@ -106,9 +106,6 @@ dialog.touchPreview[open] {
   line-height: 1.3;
   color: #c6e3e4;
 }
-.icebank .cardback svg {
-  transform: rotate(-90deg);
-}
 @media (max-width: 850px) {
   .storyArt {
     height: 56.25vw;

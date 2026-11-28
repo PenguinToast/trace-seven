@@ -59,6 +59,7 @@ function land(card: HTMLElement, art: HTMLElement, event: InstallEvent, end: DOM
     // Clone exactly what is on this viewer's mat, including the Corp
     // back. Never look up the art of an unrevealed installation.
     const src = art.cloneNode(true) as HTMLElement
+    if (ice) src.classList.add('sideways')
     src.style.width = width + 'px'
     src.style.height = (ice ? end.width : end.height) + 'px'
     layer.append(src)

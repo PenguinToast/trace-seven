@@ -1,4 +1,10 @@
-# Netrunner · Beta test results
+# Trace Seven · Beta test results
+
+## Branding and card backs
+
+Checked the home screen and Settings in Chromium at 320 × 568, 390 × 844, 568 × 320, 844 × 390, 768 × 1024 and 1440 × 900. Used emulated taps, keyboard selection and reload. In the first full Runner lesson, switched from Orbit to Koi while both a facedown root card and sideways ice were on the table. An unrecognized preference from another tab restored Trace. A separate fixture checked both orientations at small card sizes.
+
+The build, type and voice checks and all 1,176 tests passed. Verified both illustrated backs and the browser icons under Node and Bun, including cache revalidation. The Docker asset list was checked by inspection. Game rules, saves and replay contents are unchanged.
 
 ## Replay decoder in the integration image
 

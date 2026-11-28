@@ -4,7 +4,8 @@ import { campaignKey, request, type Result, type Session, type SessionControl } 
 import { AccountForm, accountOptions, type Form, type AccountAction } from './account/forms.tsx'
 import { ProfilePanel, Recovery, syncStatus, type PlayerProfile } from './account/player.tsx'
 import { Glyph, Icon } from './icons.tsx'
-import { Modal, Mark } from './shared.tsx'
+import { Mark, Wordmark } from './Brand.tsx'
+import { Modal } from './shared.tsx'
 import './account.css'
 
 function passwordSignupRequested() {
@@ -215,7 +216,7 @@ export function AccountButton({
         >
           <div className="accountPanel">
             {standalone ? (
-              <small className="signInBrand"><Mark /> Netrunner</small>
+              <Wordmark caption />
             ) : (
               <small>{user || 'Playing as a guest'}</small>
             )}

@@ -49,7 +49,7 @@ function formDetails(form: AccountAction, { emailRegistered, verifiedEmail, emai
   const currentPasswordRequired = form === 'login' || form === 'link-email' ||
     ((form === 'password' || form === 'code') && !emailProof)
   const action = form === 'password' ? passwordAction : choosingName ? 'Create account' : titles[form]
-  const title = emailSignIn ? (choosingName ? 'Choose your display name' : 'Sign in to Netrunner') : action
+  const title = emailSignIn ? (choosingName ? 'Choose your display name' : 'Sign in to Trace Seven') : action
   return { form, creating, resetting, emailSignIn, choosingName, displayName, currentPasswordRequired, action, title }
 }
 

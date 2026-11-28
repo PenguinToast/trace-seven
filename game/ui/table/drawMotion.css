@@ -33,13 +33,6 @@
   animation: none;
   box-shadow: 0 0 0 1px var(--c), 0 8px 18px #030e1bec, 0 0 20px color-mix(in srgb, var(--c) 56%, transparent);
 }
-.drawFlight.runner .cardback {
-  color: var(--c);
-  background: repeating-linear-gradient(55deg, transparent 2px 6px, #73f5d716 7px),
-    radial-gradient(ellipse at center, #164148, #111827 70%);
-}
-.drawFlight .cardback::before { outline-color: currentColor; opacity: .65; }
-.drawFlight .cardback svg { width: calc(var(--size) * .32); height: auto; }
 .drawFlight .cardback:has(+ .drawFront) { opacity: 0; }
 .drawFront { background: #122738 center / 100% 100% no-repeat; }
 .drawFront i {

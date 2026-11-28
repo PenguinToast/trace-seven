@@ -27,7 +27,6 @@
   filter: drop-shadow(0 8px 12px #050a15aa);
   opacity: 0;
 }
-.installFlight .cardback svg { width: 32%; height: auto; }
 .installBuild {
   position: absolute;
   inset: 0;
