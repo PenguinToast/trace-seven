@@ -28,9 +28,10 @@ for (const { sets, byType } of cycles) {
 export { registry }
 export const { icePreview, breakerRates } = encounterData(cards, registry)
 // Public triggers help both bots and browser hints recognize asset engines.
-const assetsOn = (event: 'turnStart' | 'rez') =>
+const assetsOn = (event: 'turnStart' | 'turnEnd' | 'rez') =>
   Object.keys(registry).filter(id => cards[id].type === 'asset' && registry[id].on?.[event])
-export const assetTriggers = { turnStart: assetsOn('turnStart'), rez: assetsOn('rez') }
+export const assetTriggers = { turnStart: assetsOn('turnStart'), turnEnd: assetsOn('turnEnd'), rez: assetsOn('rez') }
+export const advanceable = new Set(Object.keys(registry).filter(id => registry[id].advanceable))
 export const supported = new Set(Object.keys(registry))
 // Most checkpoints never need to search either discard pile.
 export const discardEvents = new Set(Object.values(registry).flatMap((d) => d.discardTriggers ?? []))

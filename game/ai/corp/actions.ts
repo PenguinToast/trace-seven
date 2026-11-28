@@ -1,20 +1,20 @@
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { serverDefense, trap } from './defense.ts'
+import { serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
 import { corpInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
-import { preserveArchives } from './regenesis.ts'
+import { assetAbility, rezAsset } from './rezAssets.ts'
+import { upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
+import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
 import {
   bonusAdvance,
-  canConcealAgenda,
   canScoreByAdvancing,
   defaultServer,
   findScoringLine,
   fortress,
-  plausibleDecoy,
   incomeOnAdvance,
   prioritizeScore,
   scoringPosition,
@@ -69,7 +69,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
     case 'rez':
       return f?.id ? rez(x, position, f) : skip
     case 'ability':
-      return f?.id ? ability(x, position, a, f, reserve) : skip
+      return f?.id ? ability(x, position, a, f) : skip
     case 'expend':
       if (f?.id === 'angelique_garza_correa' && !v.runner.hand.length) return plan(80, damage)
       if (f?.id === 'tree_line' && v.servers.some((s) => s.ice.some((i) => i.id === 'pharos' && counters(i) < 3)))
@@ -124,6 +124,9 @@ function advance(x: Context, f: Face): Plan {
   const id = f.id
   if (id === 'vladisibirsk_city_grid' && counters(f) < 2) return plan(8.7, acceleration)
   if (id === 'clearinghouse' && counters(f) <= v.runner.hand.length) return plan(7, damage)
+  if (id === 'drago_ivanov' && counters(f) < 2 && has(v.corp.hand, 'end_of_the_line'))
+    return plan(8, 'Build up two counters to tag the Runner for End of the Line.')
+  if ((id === 'idiosyncresis' || id === 'charlotte_cacador') && !counters(f)) return plan(6.7, economy)
   if (id === 'ubiquitous_vig' && counters(f) < 3) return plan(6.7, economy)
   if (id === 'cerebral_overwriter' && counters(f) < 2 && money >= 4) return plan(6.8, damage)
   if (id === 'sacrifice_zone_expansion' && !counters(f))
@@ -162,91 +165,36 @@ function advance(x: Context, f: Face): Plan {
 
 function rez(x: Context, position: ScoringPosition, f: Face): Plan {
   const { v, hard } = x
-  const { location, scoreNow, fullBudget } = position
-  const c = v.corp
-  const money = c.credits
-  const style = x.m.corpStyle
-  const id = f.id!
-  if (hard && style?.horizontal && id === 'synchrocyclotron' &&
-      (v.active !== 'corp' || money < 6 || !has(c.hand, 'flood_the_market')))
+  const type = spec(f).type
+  if (type === 'upgrade') return rezUpgrade(x, position, f)
+  if (type === 'asset') {
+    if (spec(f).unique && x.roots.some(t => t.id === f.id && t.rezzed)) return skip
+    return rezTurnAsset(x, f) ?? rezAsset(x, position, f)
+  }
+  if (type !== 'ice' || v.phase !== 'approach-ice' || v.run?.ice !== f.uid) return skip
+  if (hard && v.run.server === 'hq' && !v.corp.hand.some(isAgenda) && v.corp.credits < 6 && !has(v.rig, 'red_team'))
     return skip
-  if (id === 'malapert_data_vault' && location?.root.includes(f) &&
-      position.installed && left(position.installed) === 0)
-    return plan(41, 'Rez before scoring to search R&D for your next play.')
-  // A scoring line already rezzes The Holo Man on demand. Until then,
-  // leave him hidden and keep the rez credits if the Runner trashes him.
-  if (hard && id === 'the_holo_man' && !position.installed) return skip
-  if (hard && id === 'adrian_seis' && v.active === 'corp' && !c.clicks)
-    return plan(8, 'Rez for free to choose where Adrian Seis will block access.')
-  if (canConcealAgenda(x)) {
-    if (v.servers.some((s) => plausibleDecoy(s) && s.root.includes(f))) return skip
-  } else {
-    if (id === 'working_prototype') return plan(19, economy)
-    if (
-      (id === 'warm_reception' || id === 'wage_workers') &&
-      style?.swarm &&
-      !style.horizontal &&
-      c.credits < 6
-    )
-      return skip
-    if (
-      spec(f).type === 'asset' &&
-      !trap(f) &&
-      !['regolith_mining_license', 'nico_campaign', 'plutus'].includes(id)
-    ) {
-      if (id === 'spin_doctor')
-        return c.deck < 2 ? skip : plan(c.hand.length < 5 || agendasInArchives(x) ? 9 : 0, economy)
-      return plan(7, economy)
-    }
-    if (
-      [
-        'the_holo_man',
-        'vladisibirsk_city_grid',
-        'la_costa_grid',
-        'tranquility_home_grid',
-        'vovo_ozetti',
-        'the_red_room',
-        'mahkota_langit_grid',
-        'cayambe_grid',
-      ].includes(id)
-    )
-      return plan(7, acceleration)
-  }
-  if (spec(f)?.type === 'ice') {
-    const s = x.server(v.run?.server)
-    if (location && s !== location && money - (spec(f).cost ?? 0) < fullBudget) return skip
-    if (hard && s?.id === 'hq' && !c.hand.some(isAgenda) && money < 6 && !has(v.rig, 'red_team'))
-      return skip
-    return plan(14, 'Rezzing the approached ice makes the Runner face its subroutines.')
-  }
-  if (id === 'regolith_mining_license' && c.clicks && v.active === 'corp' && !scoreNow)
-    return plan(8, 'Rez the mine so you can take three credits at a time.')
-  // Wait until the payout window. If the Runner trashes Nico first,
-  // the Corp keeps the two rez credits and its ice budget intact.
-  if (id === 'nico_campaign' && (hard ? v.phase === 'start-window' && v.active === 'corp' : !scoreNow))
-    return plan(9, 'Rez before turn-beginning abilities resolve to collect the first payout.')
-  if (v.run && x.server(v.run.server)?.root.includes(f) && spec(f)?.type === 'upgrade')
-    return plan(10, 'Rez the upgrade before the Runner reaches this server.')
-  return skip
+  return plan(14, 'Rezzing the approached ice makes the Runner face its subroutines.')
 }
 
-function ability(x: Context, position: ScoringPosition, a: Action, f: Face, reserve: number): Plan {
+function ability(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
   const { v } = x
-  const { installed, location, fullBudget } = position
+  const { installed, location } = position
   const { corp: c, runner: r } = v
   const id = f.id
   const own = v.active === 'corp'
+  if (spec(f).type === 'asset') return turnAssetAbility(x, f) ?? assetAbility(x, position, a, f)
+  if (spec(f).type === 'upgrade') return upgradeAbility(x, f)
   if (id === 'false_lead' && !own && r.clicks === 2 && (tags(x) > 0 || installed)) return plan(18, damage)
-  if (id === 'spin_doctor' && preserveArchives(x) && c.deck && v.run?.server !== 'archives') return skip
-  if (
-    id === 'spin_doctor' &&
-    (agendasInArchives(x) || c.deck <= 4 || (v.run && x.server(v.run.server)?.root.includes(f)))
-  )
-    return plan(17, 'Shuffle accessible cards back into R&D.')
   if (id === 'earth_station_sea_headquarters' && v.servers.some((s) => remote(s) && s.ice.length))
     return plan(installed ? 11 : 5.5, 'Make runs against your remote six credits more expensive.')
-  if (id === 'leo_construction_labor_solutions' && x.hard) return leoStop(x)
+  if (id === 'leo_construction_labor_solutions') {
+    if (v.window !== 'approach-server' || stoppedByUpgrade(x)) return skip
+    if (x.hard) return leoStop(x)
+    return !location || location === x.server(v.run?.server) ? plan(15, 'End the run before access.') : skip
+  }
   if (id === 'event_horizon' && x.hard && v.window === 'approach-server') {
+    if (stoppedByUpgrade(x)) return skip
     // Collect the tax from every layer first. Trade the ice to save a
     // known agenda or deny a last-click breach at match point.
     const server = v.run?.server
@@ -255,20 +203,7 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face, rese
     if (known || (!r.clicks && risky))
       return plan(15, 'Trash Event Horizon to prevent this breach after the Runner has paid for the ice.')
   }
-  if (id === 'b_1001' && x.hard) {
-    // An empty central is a cheap way to drain tags if we end every
-    // run. Keep tags for scoring and let the ice fire before spending one.
-    if (v.window !== 'approach-server') return skip
-    const s = x.server(v.run?.server)
-    if (!s || (s.id === 'hq' && !c.hand.some(isAgenda)) || (s.id === 'archives' && !agendasInArchives(x)))
-      return skip
-  }
-  const canEndRun = id === 'b_1001' || id === 'the_red_room' || id === 'leo_construction_labor_solutions'
-  if (canEndRun && v.run && (!location || location === x.server(v.run.server)))
-    return plan(15, 'End the run before access.')
   if (own) {
-    if (id === 'working_prototype')
-      return plan(c.credits < 12 ? (a.abilityMode === 'return-resource' ? 14 : 13) : 1, economy)
     if (id === 'epiphany_analytica_nations_undivided') {
       const holo = x.roots.find(t => t.id === 'the_holo_man')
       if (holo && c.clicks >= 3 && c.credits >= (holo.rezzed ? 5 : 7) &&
@@ -280,17 +215,8 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face, rese
     }
     if (id === 'oracle_thinktank')
       return plan(15, 'Spend a tag to remove a point from the Runner’s score area.')
-    if (id === 'nanoetching_matrix' || id === 'synapse_global_faster_than_thought')
+    if (id === 'synapse_global_faster_than_thought')
       return plan(c.credits < 15 ? 8 : 1, economy)
-    if (id === 'humanoid_resources')
-      return plan(x.hard && !installed && c.deck > 5 ? 18 : 8.2, economy)
-    if (id === 'calvin_b4l3y' && c.deck > 4) return plan(c.hand.length < 4 ? 6 : 0, economy)
   }
-  if (id === 'regolith_mining_license')
-    return plan(
-      c.credits < Math.max(fullBudget, reserve) ? 8.4 : c.credits < 16 ? 3.6 : 0.9,
-      'Taking three credits from the mine is more efficient than a basic credit action.',
-    )
-  if (id === 'nico_campaign') return plan(9, 'Collect credits before your turn begins.')
   return skip
 }

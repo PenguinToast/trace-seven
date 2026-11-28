@@ -2,7 +2,7 @@ import { rulingChecks } from './rulingChecks.mjs'
 import { build } from 'esbuild-wasm'
 import { createHash } from 'node:crypto'
 import { readFile, writeFile, readdir, access } from 'node:fs/promises'
-import { assetTriggers, breakerRates, icePreview, supported } from './registry.ts'
+import { advanceable, assetTriggers, breakerRates, icePreview, supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
 import { printedEmphasis } from './ui/cards/printedEmphasis.ts'
 import { fullArt } from './ui/cards/cardArt.ts'
@@ -99,6 +99,7 @@ await build({
           contents: [
             'export const supported=new Set(' + JSON.stringify([...supported]) + ')',
             'export const assetTriggers=' + JSON.stringify(assetTriggers),
+            'export const advanceable=new Set(' + JSON.stringify([...advanceable]) + ')',
             'export const icePreview=' + JSON.stringify(icePreview),
             'export const breakerRates=' + JSON.stringify(breakerRates),
           ].join('\n'),

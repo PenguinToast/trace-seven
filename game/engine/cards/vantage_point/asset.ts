@@ -1,5 +1,6 @@
 import { orderAs, type Definition } from '../../api.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
+import { approachingCentral } from '../shared/corpTiming.ts'
 
 export const assetCards: Record<string, Definition> = {
   synchrocyclotron: {
@@ -16,6 +17,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   magistrate_revontulet: {
+    smartRez: approachingCentral,
     mod: { stealCost: () => 3 },
     on: {
       score: function* (g) {
@@ -24,6 +26,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   nihilo_agent: {
+    smartRez: ({ game, window }) => own(game) && window === 'end-window',
     rez: orderAs('fixed', function* (g, p) {
       plus(p, 'power', 3)
     }),

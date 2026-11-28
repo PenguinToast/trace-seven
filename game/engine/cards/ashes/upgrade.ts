@@ -49,6 +49,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   reduced_service: {
+    smartRez: ({ game, window }) => window === 'end-window' && game.active === C && game.corp.credits > 0,
     runCost: (g, p, id) => 2 * runTax(g, p, id),
     rez: function* (g, p) {
       const n = yield* g.choose(

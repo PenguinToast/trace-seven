@@ -12,6 +12,31 @@ The Runner estimates break costs and tries preparatory plays before attacking. I
 
 **Apprentice** relies mainly on immediate plays. **Operator** considers a short preparation. **Architect** plans further, uses the asset bluff and incorporates the remote model. Difficulty is a policy choice. All levels use the same rules and information.
 
+## When the Corp rezzes
+
+Keeping a card facedown protects its identity and leaves the rez credits available for ice. If the Runner trashes it before it pays out, the Corp has spent nothing on the rez. All difficulties, including Adaptive, use this principle.
+
+- [Turn effects](ai/corp/turnAssets.ts) use the registry's turn triggers. Nico Campaign can wait through the Runner's entire turn. The Corp's **Before turn begins** window (5.6.1b) is still in time to take the first 3 credits. The legal menu checks whether the Corp can pay the 2 credits now. The ice budget accounts for the imminent payout. Loading credits onto a card alone does not fund a defense.
+- [Other assets](ai/corp/rezAssets.ts) wait for a usable click, an impending breach, or a selected play they can improve. Access ambushes can work facedown. A click-based scoring tool can wait until after payouts and the mandatory draw.
+- [Upgrades](ai/corp/rezUpgrades.ts) distinguish effects that must be active before an ice encounter from defenses like Manegarm Skunkworks that can wait until the Runner commits to approaching the server. A score or install can prompt a support rez immediately beforehand. The bot checks the resulting menu again.
+- Some deadlines come earlier. Daily Quest is action-phase only. Dr. Vientiane Keeling can force a discard after the Runner spends their last click. A temporary discount or an effect that installs and rezzes for free can justify an earlier reveal. [Smart timing](engine/cards/README.md#legal-plays-and-smart-timing) offers those choices independently of the bot's policy.
+
+The audit covered the 60 assets and 35 upgrades in the pool and ordinary ice rezzes. The tactics are estimates. They can miss interactions, particularly when paid abilities and click actions appear in separate menus or a breach changes servers. Some extra Smart stops can themselves give a timing clue. [Turn](tests/ai/turnAssets.test.ts), [asset](tests/ai/rezAssets.test.ts) and [upgrade](tests/ai/rezUpgrades.test.ts) scenarios check actual reveals, payments, triggers and runs.
+
+### Paired games against Architect Runner
+
+Compared with `4edf791`, using identical opening shuffles and default Smart timing. The table counts ordinary rez decisions outside the Corp's turn-start window as early for nine assets. Each fraction is early rezzes divided by all ordinary rezzes of those cards. Nico is included in the nine.
+
+| Corp | Games | Nine assets before → after | Nico before → after | Corp wins before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Hard | 380 | 374/587 → 0/486 | 0/194 → 0/197 | 191 → 224 |
+| Medium | 114 | 204/208 → 0/153 | 82/85 → 0/63 | 44 → 48 |
+| Easy | 114 | 217/223 → 0/148 | 81/82 → 0/58 | 43 → 38 |
+
+The other eight were Wall to Wall, Otto Campaign, Anthill Excavation Contract, Federal Fundraising, Warm Reception, Cohort Guidance Program, Balanced Coverage and Bladderwort. Before the change, the Runner trashed 283 early reveals during access that same round, with 403 credits spent on those rezzes. Afterward there were none. Passes with a legal Nico rez before the Corp turn fell from four to zero. Early Manegarm or Anoetic Void rezzes fell from 22/187 to 0/175. All 2,283 ordinary ice rezzes in the revised sample occurred on approach. Card effects are excluded, including one free Nico from Architect Deployment Test on Hard in each version.
+
+For each of the 12 faction pairs, 12 advanced pairs, 9 Worlds pairs, 3 Undertow versus Worlds Runner pairs and the starter and boosted pairs, use seed `root-rez-${n}-${corpDeckId}-${runnerDeckId}`. Start at zero and run ten seeds for Hard and three for each other Corp tier. Give each bot fresh memory and only its own projection. Record the phase before each selected rez and the piece's actual change afterward. All matches finished within 4,000 decisions. Different lines change which cards get installed and survive. Win counts reflect the whole policy change and can vary by deck and opponent.
+
 ## Advanced Runner play
 
 When a run depends on a mid-run install, [encounter estimates](ai/encounters.ts) include the cost of both installing the program and using it. Arissana can supply a program from the grip, Self-modifying Code can fetch one still in the stack and Simulchip can recover one from the heap. The Runner reevaluates the legal choices when the ice is revealed. It considers newly installed breakers, hosted programs and the option to trade a search program for the answer in the heap. It never reads the order of the stack.

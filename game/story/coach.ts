@@ -118,9 +118,11 @@ export function coach(v: View): string | undefined {
       ? 'Keep a way past all three ice types, even ones you haven’t seen. If a breaker is already in your rig, a spare copy is often a good discard.'
       : 'Discards go facedown to Archives. Keep agendas if you can. The Runner can still steal them there.'
   if (!mission && !runner && can('rez', 'nico_campaign'))
-    return 'Rez Nico Campaign to turn it faceup. It starts paying 3 credits at the beginning of your turns.'
+    return v.phase === 'start-window' && v.active === 'corp'
+      ? 'Rez Nico Campaign now to collect 3 credits as your turn begins.'
+      : 'Leave Nico Campaign facedown until just before your next turn begins. You’ll still get the first payout, and you save the rez cost if the Runner trashes it first.'
   if (!mission && !runner && can('rez', 'regolith_mining_license'))
-    return 'Rez Regolith Mining License to turn it faceup. On your turn, select it to spend 1 click and take 3 credits.'
+    return 'Keep Regolith Mining License facedown until you want the credits. On your turn, rez it, then spend 1 click to take 3 credits.'
   if (v.phase === 'start-window' && (!mission || ['receipt', 'terms', 'license', 'line'].includes(mission)))
     return 'Pass priority skips your chance to use an ability right now. It costs no click.'
   if (v.phase !== 'action' || v.active !== v.side) return

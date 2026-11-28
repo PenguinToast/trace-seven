@@ -66,6 +66,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   phat_gioan_baotixita: {
+    smartRez: ({ game, window }) => own(game) && window === 'end-window',
     when: { turnEnd: own, steal: firstAgenda, score: firstAgenda },
     on: { turnEnd: power, score: phat, steal: phat },
   },

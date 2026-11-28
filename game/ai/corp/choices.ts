@@ -1,10 +1,13 @@
 import { corpTraits } from '../traits.ts'
+import { expendable, fireClearinghouse } from './turnAssets.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
-import { corpInstall, seisPriority } from './install.ts'
-import { canFeedRegenesis, regenesisChoice } from './regenesis.ts'
+import { corpInstall } from './install.ts'
+import { regenesisChoice } from './regenesis.ts'
+import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
+import { iceEffects } from '../encounters.ts'
 import { defaultServer, recoverable } from './scoring.ts'
 import { bioroidCost } from './leo.ts'
 import { bonusAction, mirrormorph } from './mirrormorph.ts'
@@ -65,6 +68,9 @@ function retributionTarget(x: Context, f: Face): Plan {
 function boardChoice(x: Context, a: Action, f?: Face) {
   const { v } = x
   const source = v.focus?.id
+  if (source === 'trieste_model_bioroids' && f && f.uid === v.run?.ice)
+    return plan(20, 'Protect the bioroid the Runner is about to encounter.')
+  if (source === 'prana_condenser' && a.answer && !v.runner.hand.length) return skip
   if (x.hard && a.pickPurpose === 'install' && f && v.runner.scored.includes(f) && recoverable(x, f, true))
     return plan(50, 'Recover the agenda you can score immediately.')
   if (f?.id && spec(f).type === 'operation' && (a.pickPurpose === 'playOperation' || a.pickPurpose === 'install')) {
@@ -84,11 +90,19 @@ function boardChoice(x: Context, a: Action, f?: Face) {
       )
     return pick
   }
+  if (source === 'perfect_recall' && f && v.corp.hand.includes(f)) {
+    const s = x.server(v.run?.server)
+    return s && recallAgenda(x, s) === f ? plan(15, protect) : skip
+  }
+  if (source === 'nanisivik_grid' && f && iceEffects(f).some(effect => effect?.end === 'run'))
+    return plan(15, 'Resolve a subroutine that ends this run.')
+  if (source === 'brasilia_government_grid' && f)
+    return plan(15 - (spec(f).cost ?? 0), 'Derez the least expensive ice for a strength boost.')
   if (a.pickPurpose === 'moveUpgrade' && typeof a.mode === 'string') {
     const s = x.server(a.mode)
-    if (x.hard && source === 'adrian_seis') {
+    if (source === 'adrian_seis' || source === 'vovo_ozetti' || source === 'isaac_liberdade') {
       const target = s ?? v.servers.find(t => t.root.some(p => p.uid === v.focus?.uid))
-      if (target) return plan(seisPriority(x, target), 'Protect your most vulnerable agendas.')
+      if (target) return plan(movePriority(x, target, source) + (s ? 0 : 0.1), 'Protect the server that benefits most.')
     }
     if (!s) return
     if (source === 'the_holo_man' && (s.root.some(isAgenda) || (remote(s) && s.ice.length && !s.root.length)))
@@ -132,6 +146,9 @@ function boardChoice(x: Context, a: Action, f?: Face) {
   }
   if (f?.id && a.pickPurpose === 'removeAdvancement')
     return isAgenda(f) ? skip : plan(2, 'Move a spare counter without delaying an agenda.')
+  if (f?.id && a.pickPurpose === 'advance' && spec(f).type === 'ice' && !counters(f) &&
+      v.servers.some(s => s.ice.includes(f) && s.root.some(t => t.id === 'cayambe_grid' && t.rezzed)))
+    return plan(5, 'Advance another ice to raise the cost of passing Cayambe Grid.')
   if (f?.id && a.pickPurpose === 'advance') {
     return isAgenda(f) && left(f) > 0
       ? plan(22, 'Complete your scoring requirement first.')
@@ -146,6 +163,10 @@ function handChoice(x: Context, a: Action, f?: Face) {
   const source = x.v.focus?.id
   const { v } = x
   const c = v.corp
+  if (source === 'svyatogor_excavator' && a.pickPurpose === 'trash' && f)
+    return expendable(x, f) ? plan(3, 'Trade an unused asset for credits.') : skip
+  if (source === 'plutus' && f && c.hand.includes(f))
+    return isAgenda(f) ? skip : plan(16 - keep(x, f), protect)
   if (source === 'kingmaking' && a.pickPurpose === 'draw')
     return plan(10 - Math.abs(Number(a.mode) - Math.min(3, Math.max(0, c.deck - 1))),
       'Draw to find a small agenda and leave a card for the next mandatory draw.')
@@ -220,7 +241,7 @@ function effectMode(x: Context, a: Action) {
   const { mode } = a
   const source = v.focus?.id
   if (v.run && a.subEffect?.end)
-    return plan(14, 'Stop the Runner before access.')
+    return plan(a.subEffect.end === 'run' ? 15 : 14, 'Stop the Runner before access.')
   if (a.pickPurpose !== 'mode') return
   if (source === mirrormorph && mode === 'action') {
     if (x.hard) return bonusAction(x)
@@ -265,7 +286,11 @@ function paymentOrBid(x: Context, a: Action) {
       v.runner.scored.some(t => spec(t)?.points === numeric && (!x.hard || recoverable(x, t))) ? numeric + 3 : -1,
       'Recover a stolen agenda.',
     )
-  if (source === 'phat_gioan_baotixita' || source === 'reduced_service') return plan(numeric + 2, damage)
+  if (source === 'phat_gioan_baotixita') return plan(numeric + 2, damage)
+  if (source === 'reduced_service') {
+    const site = v.servers.find(s => s.root.some(t => t.uid === v.focus?.uid))
+    if (site) return plan(-Math.abs(numeric - serviceCounters(x, site, c.credits)), funds)
+  }
   if (a.pickPurpose === 'psiBid') {
     const n = x.v.actions.length
     // Vary the bid using observations, never the opposing secret choice.
@@ -288,27 +313,7 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
     return skip
   if (source === 'anoetic_void' && a.answer) {
     const attacked = x.server(v.run?.server)
-    const agenda = attacked?.root.find(isAgenda)
-    if (agenda) {
-      // Don't give away agendas in Archives to deny a single access
-      // unless the score or steal here can decide the match.
-      const points = spec(agenda).points ?? 0
-      if (
-        x.hard && c.hand.filter((card) => !isAgenda(card)).length + Number(canFeedRegenesis(x)) < 2 &&
-        c.points + points < c.goal && v.runner.points + points < v.runner.goal
-      )
-        return skip
-      return plan(15, protect)
-    }
-    // Don't spend the reserve for the next score just to save an upgrade.
-    if (
-      x.hard &&
-      attacked &&
-      remote(attacked) &&
-      (c.hand.filter((card) => !isAgenda(card)).length < 4 || c.credits < 6)
-    )
-      return skip
-    return plan(1, protect)
+    return attacked && useVoid(x, attacked) ? plan(15, protect) : skip
   }
   if (x.hard && source === 'longevity_serum' && a.pickPurpose === 'trash' && f?.id) {
     // Only three cards can return from Archives. Keep a scoring target,
@@ -326,11 +331,5 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
   )
     return plan(16 - keep(x, f), protect)
   if (c.deck <= 2 && a.answer && a.pickPurpose === 'draw') return skip
-  if (
-    source === 'clearinghouse' &&
-    a.answer &&
-    counters(v.focus) <= v.runner.hand.length &&
-    counters(v.focus) < 4
-  )
-    return skip
+  if (source === 'clearinghouse' && a.answer && !fireClearinghouse(x, v.focus)) return skip
 }

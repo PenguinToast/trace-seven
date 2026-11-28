@@ -6,8 +6,9 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Clearer choices before and during play',
+  title: 'The Corp keeps its plans hidden',
   changes: [
+    'Corp opponents now wait to reveal income assets until their first payout and keep defenses hidden until they can affect the run. Learn to play shows why leaving Nico Campaign facedown can save two credits.',
     'Choose Easy, Medium, Hard or Adaptive directly in Skirmish and campaign briefings. Create room shows each spectator option and lets you compare formats before choosing.',
     'Switch between Corp, Runner and Both with one tap in shared replays and when spectating with a full-info link. Open Moves → Points to see every move that gained agenda points.',
     'Replay uses less data to load a match. Open Moves → Export replay to save the selected perspective as a compressed .json.gz file or plain JSON.',

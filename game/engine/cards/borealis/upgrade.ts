@@ -36,6 +36,7 @@ const payout: Effect = orderAs('fixed', function* (g) {
 
 export const upgradeCards: Record<string, Definition> = {
   mavirus: {
+    smartRez: ctx => corpTiming.beforeIceOrAccess(ctx) && hasPurgeEffect(ctx.game),
     revealFromRD: true,
     smartStop: ctx => corpTiming.beforeIceOrAccess(ctx) && hasPurgeEffect(ctx.game),
 
@@ -132,6 +133,8 @@ export const upgradeCards: Record<string, Definition> = {
   },
   yakov_erikovich_avdakov: { when: { trash: hitTurn }, on: { trash: payout } },
   zato_city_grid: {
+    smartRez: ({ game, source, window }) =>
+      window === 'approach-ice' && attacks(game, source) && !!game.run!.ice?.rezzed,
     location: remote,
     when: { encounter: (g, p, t) => t?.server === p.server },
     on: {

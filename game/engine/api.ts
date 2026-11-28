@@ -150,6 +150,9 @@ export type Value = (g: Game, p: Piece, target?: Piece) => number
 export type Definition = {
   // Only consulted for legal plays. A false result never removes the play.
   smartStop?: (ctx: SmartContext) => boolean
+  // A facedown card can matter outside the ordinary public rez stops.
+  // Its active paid abilities may have quite different timing.
+  smartRez?: (ctx: SmartContext) => boolean
   onSmartPass?: (ctx: SmartContext) => void
   usesAdvancementsAtTurnStart?: boolean
   readsStackAtTurnStart?: (g: Game, source: Piece) => boolean
@@ -262,6 +265,7 @@ export interface Game {
   finish(side: Side, reason: string): never
   memory(): number
   maxMemory(): number
+  handSize(side: Side): number
   destinations(p: Piece): { id: string; label: string }[]
   runFee(server: string): number
   mod(key: string, target?: Piece, side?: Side): number

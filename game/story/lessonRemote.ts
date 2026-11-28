@@ -17,7 +17,6 @@ export const runnerGame: Lesson = {
     corp('play', 'hedge_fund'),
     corp('play', 'palisade', 'new'),
     corp('play', 'nico_campaign', 'remote1'),
-    corp('rez', 'nico_campaign'),
     corp('end-turn'),
     runner(
       'Look at Server 1',
@@ -27,7 +26,7 @@ export const runnerGame: Lesson = {
     ),
     runner(
       'Find out what guards it',
-      'The Corp rezzed an asset in the root. Nico Campaign will pay the Corp 3 credits each turn for 3 turns. Run Server 1 to make the Corp defend that income.',
+      'Run Server 1. When you approach the ice, the Corp can pay to rez it. If they leave it facedown, you pass it for free.',
       'run',
       undefined,
       'remote1',
@@ -45,7 +44,7 @@ export const runnerGame: Lesson = {
       'cleaver',
     ),
     runner(
-      'Go back for Nico Campaign',
+      'Go back to Server 1',
       'Palisade stays rezzed, so the Corp won’t have to pay again. With 6 credits and 1 click left, run Server 1 again.',
       'run',
       undefined,
@@ -62,9 +61,10 @@ export const runnerGame: Lesson = {
       'Cleaver’s boost lasts only for that encounter. Choose Approach Server 1. When you breach a remote, you access the cards in its root.',
       'continue',
     ),
+    corp('continue'),
     runner(
       'Pay 2 to deny the Corp 9',
-      'Choose Trash to pay 2 credits and send Nico Campaign to Archives. You get no points for trashing an asset, but the Corp loses all 3 payouts.',
+      'Nico Campaign pays 3 credits at the start of 3 Corp turns. Waiting to rez it keeps it hidden and saves the Corp 2 credits if you trash it first. Choose Trash to pay 2 credits and send it to Archives.',
       access('nico_campaign', 'trash'),
     ),
     runner(

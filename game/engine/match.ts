@@ -997,7 +997,8 @@ export class Match implements Game {
     // menu only when a new decision can actually depend on today's policy.
     const inactive =
       !this.route?.restoring && mode === 'smart'
-        ? responseKey(this, opponent, this.paid(opponent, 'response', false, false))
+        // After the last click a rez can still change the upcoming discard.
+        ? responseKey(this, opponent, this.paid(opponent, 'response', !this[side].clicks, false))
         : ''
     const reset = () => inactive !== this.responsePass
     if (this.route?.decide('reset/' + side, reset) ?? reset()) this.responsePass = ''

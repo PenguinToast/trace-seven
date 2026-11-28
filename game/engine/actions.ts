@@ -158,8 +158,11 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
           def(p).rezAsNonIce?.(g, p) ||
           (phase === 'approach-ice' && g.run?.ice === p)) &&
         canRez(g, p)
-      )
-        all.push(priced(action('rez', 'Rez ' + title(p), p, () => g.rez(p)), rezFee(g, p)))
+      ) {
+        const rez = priced(action('rez', 'Rez ' + title(p), p, () => g.rez(p)), rezFee(g, p))
+        rez[sourcePiece] = p
+        all.push(rez)
+      }
       if (allowScore && g.canScore(p))
         all.push(action('score', 'Score ' + title(p), p, () => g.agenda(p, 'corp')))
     }

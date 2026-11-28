@@ -1,0 +1,100 @@
+import { advanceable, assetTriggers } from '../../registry.ts'
+import type { Face } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { counters, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
+
+const starts = new Set(assetTriggers.turnStart)
+const ends = new Set(assetTriggers.turnEnd)
+const beforeTurn = ({ v }: Context) => v.active === 'corp' && v.phase === 'start-window'
+
+// Only an imminent payout to the pool offsets the scoring server's
+// defense budget. Credits loaded onto an asset aren't spendable yet.
+export function immediateIncome(x: Context, f: Face) {
+  if (!beforeTurn(x)) return 0
+  switch (f.id) {
+    case 'anthill_excavation_contract': return 4
+    case 'nico_campaign': return 3
+    case 'public_health_portal':
+    case 'refuge_campaign':
+    case 'otto_campaign': return 2
+    case 'bladderwort':
+    case 'public_access_plaza': return 1
+    case 'ubiquitous_vig': return counters(f)
+    case 'idiosyncresis': return 3 * counters(f)
+    default: return 0
+  }
+}
+
+const canAdvance = (f: Face) => isAgenda(f) ? left(f) > 0 : advanceable.has(f.id!)
+export const fireClearinghouse = (x: Context, f?: Face) =>
+  counters(f) > x.v.runner.hand.length || counters(f) >= 4
+
+// Svyatogor's optional payment can otherwise dismantle a scoring server.
+export const expendable = (x: Context, f: Face) =>
+  x.roots.includes(f) && spec(f).type === 'asset' && !f.rezzed && !counters(f) &&
+  (x.roots.some(t => t !== f && t.id === f.id) || x.v.corp.credits < 3)
+
+function usefulAtStart(x: Context, f: Face): boolean {
+  const { corp: c, runner: r, servers } = x.v
+  switch (f.id) {
+    case 'clearinghouse': return fireClearinghouse(x, f)
+    case 'charlotte_cacador': return counters(f) > 0 && c.deck > 2
+    case 'idiosyncresis':
+    case 'ubiquitous_vig': return counters(f) > 0
+    case 'luana_campos': return !!c.badPub && c.deck > 2
+    case 'nihilo_agent': return !!c.badPub && !r.tags
+    case 'anthill_excavation_contract': {
+      const draws = x.roots.filter(t => t.rezzed && (t.id === f.id ||
+        (t.id === 'nico_campaign' && counters(t, 'credit') <= 3))).length
+      return c.deck >= draws + 2 // This contract and the mandatory draw.
+    }
+    case 'csr_campaign': return c.deck > 2
+    case 'gaslight': return c.deck > 1
+    case 'warm_reception': return c.hand.some(t => !isAgenda(t) && spec(t).type !== 'operation')
+    case 'cohort_guidance_program':
+      return (c.deck > 1 && c.hand.some(t => !isAgenda(t))) ||
+        (c.discard.some(t => t.facedown) && x.roots.some(canAdvance))
+    case 'hearts_and_minds': {
+      const board = [...x.roots, ...servers.flatMap(s => s.ice)]
+      const bare = servers.some(s => !s.ice.length && s.root.includes(f))
+      return board.some(t => canAdvance(t) &&
+        (bare || board.some(p => p !== t && counters(p) && !isAgenda(p))))
+    }
+    case 'svyatogor_excavator': return x.roots.some(t => t !== f && expendable(x, t))
+    case 'plutus':
+      return c.hand.filter(t => !isAgenda(t)).length >= 3 &&
+        c.discard.some(t => spec(t)?.subtypes.includes('transaction') && (spec(t).cost ?? 0) <= c.credits)
+    default: return true
+  }
+}
+
+// Undefined delegates cards with no turn trigger to the on-demand policy.
+// All difficulty levels keep the same information and timing discipline.
+export function rezTurnAsset(x: Context, f: Face): Plan | undefined {
+  const id = f.id!
+  if (!starts.has(id) && !ends.has(id)) return
+  const { v } = x
+  if (id === 'dr_vientiane_keeling' && v.active === 'runner' && v.window === 'response' &&
+      !v.runner.clicks && v.runner.hand.length >= v.runner.handSize)
+    return plan(9, 'Lower the Runner’s hand limit before they discard.')
+  if (id === 'daily_quest')
+    return v.active === 'corp' && !v.corp.clicks && (v.phase === 'action' || v.window === 'response')
+      ? plan(7, 'Daily Quest can only be rezzed during the action phase. This is your last opportunity.') : skip
+  if (ends.has(id) && v.active === 'corp' && v.window === 'end-window')
+    return plan(8, 'Rez just before the discard phase ends to receive the effect this turn.')
+  if (v.window === 'approach-server' && x.server(v.run?.server)?.root.includes(f)) {
+    if (id === 'charlotte_cacador' && counters(f)) return plan(9, 'Cash in the counter before access.')
+    if (id === 'public_access_plaza' && threat(v) >= 2)
+      return plan(8, 'Give the Runner a tag if they trash this asset.')
+  }
+  if (!starts.has(id) || !beforeTurn(x) || !usefulAtStart(x, f)) return skip
+  return plan(7 + immediateIncome(x, f), 'Rez just before your turn begins to receive the first effect.')
+}
+
+export function turnAssetAbility(x: Context, f: Face): Plan | undefined {
+  if (f.id === 'charlotte_cacador' && x.v.window === 'approach-server' &&
+      x.server(x.v.run?.server)?.root.includes(f))
+    return plan(9, 'Take three credits before the Runner can trash Charlotte.')
+  if (f.id === 'janaina_jk_dumont_kindelan' && counters(f, 'credit') >= 3)
+    return plan(9, 'Take the hosted credits and install another card from HQ.')
+}

@@ -19,6 +19,7 @@ export const assetCards: Record<string, Definition> = {
   },
   front_company: {
     canRez: own,
+    smartRez: ({ window }) => window === 'end-window',
     mod: { 'runCost:remote': (g) => (g.flags.runs ? 0 : Infinity) },
     when: { runStart: (g, p) => g.run?.server === 'archives' && g.flags['ran:archives'] === 1 },
     on: {
@@ -95,6 +96,8 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   b_1001: {
+    smartRez: (ctx) => ctx.game.runner.tags > 0 && corpTiming.endRunWindow(ctx) &&
+      ctx.game.run?.server !== ctx.source.server,
     smartStop: ({ game, window }) =>
       !!game.run &&
       !game.run.flags.noEtr &&

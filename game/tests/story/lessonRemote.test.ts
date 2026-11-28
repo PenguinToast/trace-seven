@@ -17,9 +17,12 @@ test('The full Runner lesson leaves two clicks for a safe, affordable attack on 
     assert.ok(action, 'Missing step ' + i + ' at ' + v.phase)
     if (v.side === 'runner') assert.ok(step.text && step.title)
     else assert.equal(step.text, undefined)
+    if (action.kind === 'run' && v.turn === 1)
+      assert.equal(v.servers.find(s => s.id === 'remote1')!.root[0].id, undefined)
     if (v.phase === 'access') {
       assert.equal(v.runner.clicks, 0)
       assert.equal(v.runner.credits, 3)
+      assert.equal(v.corp.credits, 6)
       assert.equal(v.focus?.id, 'nico_campaign')
       const renamed = { ...v, prompt: '', actions: v.actions.map(a => ({ ...a, label: '' })) }
       assert.equal(step.pick(renamed)?.key, action.key)
