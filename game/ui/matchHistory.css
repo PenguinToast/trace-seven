@@ -4,7 +4,17 @@
   margin: min(3vh, 28px) auto;
   padding-bottom: 24px;
 }
-.matchArchive h1 { font-size: clamp(2rem, 6vw, 3rem); }
+.archiveHeading {
+  display: grid; grid-template-columns: 1fr auto; align-items: center;
+  gap: 10px 16px; margin-bottom: 18px;
+}
+.archiveHeading h1 { margin: 0; font-size: clamp(1.65rem, 6vw, 3rem); }
+.archiveHeading p { grid-column: 1 / -1; margin: 0; font-size: .95rem; line-height: 1.4; color: var(--dim); }
+.archiveHeading button { grid-row: 1; grid-column: 2; }
+.matchArchive [role=alert] { color: var(--ember); }
+.exportDeadline { margin: 0 0 1em; color: var(--dim); font-size: .92rem; }
+.archiveDownloads { min-height: 7em; }
+.archiveDownloads .replayDownloads button { flex: auto; }
 .archiveTools { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
 .archiveTools [role=group] { display: flex; }
 .archiveTools [role=group] button { flex: auto; gap: 6px; }
@@ -12,7 +22,7 @@
 .matchRecord {
   position: relative; margin-top: 10px; padding: 12px 16px; background: #102432ed;
   display: grid; align-items: center; gap: 6px 22px; overflow-wrap: anywhere;
-  grid-template-columns: repeat(2,minmax(0,1fr)) 8rem 10.6rem;
+  grid-template-columns: repeat(2,minmax(0,1fr)) 7rem 13.5rem;
   border: 1px solid var(--line);
 }
 .matchRecord header {
@@ -32,14 +42,16 @@
 .recordStatus { color: var(--dim); font-size: .87rem; }
 .recordStatus[data-status=Victory] strong { color: var(--mint); }
 .recordStatus[data-status=Defeat] strong { color: var(--ember); }
-.matchRecord footer { display: flex; gap: 6px; justify-content: end; }
-.matchRecord button { padding: 6px 10px; gap: 5px; }
+.matchRecord footer { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end; }
+.matchRecord footer:not(:has(button)) { color: var(--dim); font-size: .9rem; }
+.matchRecord button { padding: 6px 10px; gap: 5px; min-width: 42px; }
+.recordDeadline { flex-basis: 100%; text-align: right; color: #ffdc90; font-size: .86rem; }
 .recordOpen:active:not(:disabled) { scale: none; }
 .recordOpen::after { content: ''; position: absolute; inset: 0; }
-.recordOpen + button { position: relative; }
+.recordOpen ~ button { position: relative; }
 .matchRecord:focus-within { border-color: var(--c); }
 @media (hover: hover) {
-  .matchRecord:hover { border-color: #91c5da80; }
+  .matchRecord:has(button):hover { border-color: #91c5da80; }
 }
 .archiveEmpty, .archiveMore { background: #102432ed; width: 100%; text-align: center; margin-top: 12px; }
 .archiveEmpty { padding: 22px 8px; }
@@ -52,11 +64,20 @@
   .archiveTools [role=group] button { padding: 4px; font-size: .96rem; }
 }
 @container archive (max-width: 480px) {
+  .archiveHeading { gap: 8px; }
+  .archiveHeading button { padding-inline: 9px; gap: 6px; }
   .matchRecord { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 10px; }
   .recordSeat { grid-column: 1 / -1; }
   .recordArt { width: 33px; }
   .recordStatus, .matchRecord footer { padding-top: 4px; }
   .matchRecord button { padding-inline: 7px; }
+  .matchRecord footer { max-width: 13.5rem; }
+}
+@container archive (max-width: 350px) {
+  .archiveHeading button .glyph { display: none; }
+  .matchRecord footer:has(button ~ button) { grid-column: 1 / -1; max-width: none; }
+  .matchRecord footer button:not([aria-haspopup]) { flex: auto; }
+  .recordStatus:has(+ footer button ~ button) { grid-column: 1 / -1; }
 }
 @media (horizontal-viewport-segments: 2) {
   .matchArchive {

@@ -18,6 +18,7 @@ import { Glyph, Icon } from './ui/icons.tsx'
 import { two } from './ui/shared.tsx'
 import { destinations, matchTitle, useNavigation } from './ui/navigation.ts'
 import { Frame } from './ui/Frame.tsx'
+import { ReplayFileScreen } from './ui/ReplayFileScreen.tsx'
 import { MatchHistory } from './ui/MatchHistory.tsx'
 import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
 import './ui/style.css'
@@ -42,6 +43,7 @@ function App({ account }: { account: SessionControl }) {
 
   // A match owns its review and table controls. Changing matches or leaving
   // the table drops any pending replay, selection and playback timer together.
+  if (route.page === 'file') return <ReplayFileScreen frame={frame} file={route.file} />
   if (route.page === 'table') {
     const { match } = route
     if (!snap) return <Frame {...frame} title="Restoring table" />
@@ -124,7 +126,7 @@ function App({ account }: { account: SessionControl }) {
           }}
         />
       )}
-      {page === 'archive' && <MatchHistory nav={nav} online={conn.online} />}
+      {page === 'archive' && <MatchHistory nav={nav} online={conn.online} onImport={nav.historyFile} />}
     </Frame>
   )
 }

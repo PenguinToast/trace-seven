@@ -1,0 +1,109 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import pg from 'pg'
+import { decks } from '../../catalog.ts'
+import { matchStore } from '../../server/matchStore.ts'
+import { replayLifetime, sweepReplays } from '../../server/replayRetention.ts'
+import { gameSchema } from '../../server/schema.ts'
+import { localServer, session, testDB } from './testServer.ts'
+
+test('a finished game expires on both seats before cleanup and retains its result afterwards', async t => {
+  const { peer, db, restart } = await localServer(t)
+  const corp = await peer('a'), runner = await peer('b'), guest = await peer('c')
+  const room = await corp.send('room', { format: 'starter', side: 'corp', spectators: true })
+  await runner.send('join', { room, side: 'runner', name: 'Rook' })
+  for (const p of [corp, runner]) await p.send('ready', { room, ready: true, spectators: true })
+  const { match } = await corp.send('inspect', { room })
+  const { move, watch, stamp } = session(match)
+  const before = Date.now()
+  await move(corp, 'concede')
+  const done = await watch(corp)
+  const end = done.brief.replayExpiresAt!
+  assert.ok(before + 90 * 86400000 <= end && end <= Date.now() + 90 * 86400000)
+  await runner.send('chat', { match, text: 'Good game' })
+  await corp.send('log', stamp(done))
+  await corp.send('rewind', { ...stamp(done), to: 0 })
+  const pending = await watch(runner)
+  assert.equal(pending.brief.replayExpiresAt, end)
+  const store = matchStore(db)
+  const m = await store.get('matches', match)
+  m.replayExpiresAt = Date.now()
+  await store.save(m)
+
+  for (const op of ['replay', 'log', 'watch', 'history', 'share', 'rewind'])
+    await assert.rejects(corp.send(op, { ...stamp(pending), perspective: 'corp' }), /recording expired/)
+  await assert.rejects(runner.send('answer', { ...stamp(pending), proposal: pending.rewind!.proposal, agree: true }), /expired/)
+  await assert.rejects(guest.send('spectate', { match, perspective: 'public' }), /Table unavailable/)
+  assert.equal((await db.query('SELECT rev FROM steps WHERE id=$1', [match])).rowCount, 2)
+
+  await restart()
+  const back = await peer('a')
+  await assert.rejects(watch(back), /expired/)
+  const result = back.lobby().games[0]
+  assert.equal(result.replayExpired, true)
+  assert.equal(result.opponent.name, 'Rook')
+  for (const key of ['id', 'title', 'at', 'winner', 'reason', 'score', 'identities'] as const)
+    assert.deepEqual(result[key], done.brief[key])
+  const saved = await store.get('matches', match)
+  assert.ok(!saved.seed && !saved.chat && !saved.rewind && !saved.seats.runner.deck)
+  for (const table of ['steps', 'decisions'])
+    assert.equal((await db.query('SELECT rev FROM ' + table + ' WHERE id=$1', [match])).rowCount, 0)
+  assert.equal((await db.query('SELECT id FROM rooms WHERE id=$1', [room])).rowCount, 0)
+})
+
+test('a rewind cancels cleanup; the next finish expires all branches while preserving a reused room', async t => {
+  const { db, url } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const seats = {
+    corp: { owner: 'corp', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'runner', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+  }
+  const m = await store.create(seats, 'Ranked', { room: 'room' })
+  m.at -= 2 * replayLifetime
+  await store.move(m, 'corp', 'concede')
+  // Legacy games had no finish timestamp or score. A second sweep must
+  // preserve the first deadline and the exact ordering of the seeded deck.
+  delete m.replayExpiresAt
+  await store.save(m)
+  const start = Date.now() - 86400000
+  const sweep = (now: number) => store.write(() => sweepReplays(db, '', now))
+  await sweep(start)
+  await sweep(Date.now())
+  const finished = await store.get('matches', m.id)
+  const deadline = start + replayLifetime
+  assert.equal(finished.replayExpiresAt, deadline)
+  assert.equal(JSON.stringify(finished.seats), JSON.stringify(m.seats))
+  await store.requestRewind(finished, 'corp', 0)
+  const peer = new pg.Client({ connectionString: url })
+  await peer.connect()
+  try {
+    const other = matchStore(peer)
+    await other.write(async () => {
+      const locked = await other.get('matches', m.id)
+      await other.answerRewind(locked, 'runner', locked.rewind!.proposal, true)
+      await sweep(deadline)
+    })
+  } finally {
+    await peer.end()
+  }
+  await sweep(deadline)
+  const reopened = await store.get('matches', m.id)
+  assert.equal(reopened.replayExpiresAt, undefined)
+  await store.move(reopened, 'runner', 'concede')
+  assert.ok(reopened.replayExpiresAt! > deadline)
+  await store.saveRoom({ id: 'room', seats, title: 'Next match', format: 'starter', private: true })
+  const score = reopened.score
+  delete reopened.score
+  await store.save(reopened)
+  await sweep(reopened.replayExpiresAt! - 1)
+  assert.equal((await db.query('SELECT rev FROM steps')).rowCount, 3)
+  await sweep(reopened.replayExpiresAt!)
+  const [summary] = await store.lobbyGames('runner')
+  assert.equal(summary.winner, 'corp')
+  assert.deepEqual(summary.score, score)
+  assert.equal(summary.replayExpired, true)
+  assert.equal((await db.query('SELECT rev FROM steps')).rowCount, 0)
+  assert.equal((await db.query('SELECT rev FROM decisions')).rowCount, 0)
+  assert.equal((await store.get('rooms', 'room')).title, 'Next match')
+})

@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { gzipSync } from 'node:zlib'
+import { maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
+import { importReplay } from '../../ui/table/importReplay.ts'
+import { openReplay } from '../../ui/table/replayFile.ts'
+import { add, exercise, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+function recording(perspective: Tape['perspective']): Tape {
+  const g = fixture()
+  const ice = live(g, 'karuna', 'hq')
+  const before = g.project(perspective)
+  assert.throws(() => exercise(g.damage(8, 'net', ice)))
+  return {
+    formatVersion: replayFormatVersion, version: 'earlier-rules', branch: 2, perspective,
+    cardBacks: { corp: 'Orbit', runner: 'Koi' },
+    decisions: ['Opening deal', 'corp · Fire subroutines'],
+    views: [before, g.project(perspective)],
+  }
+}
+const json = (value: unknown) => new Blob([JSON.stringify(value)])
+
+test('JSON and gzip downloads preserve the recorded perspective, damage, and both card backs across rules changes', async () => {
+  for (const p of ['corp', 'runner', 'omni'] as const) {
+    const raw = JSON.stringify(recording(p))
+    const { tape, gzip } = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
+    assert.ok(gzip)
+    for (const file of [json(tape), gzip]) {
+      const { tape: restored } = await importReplay(file)
+      assert.deepEqual(restored, JSON.parse(raw))
+      assert.equal(restored.views[1].flatline?.kind, 'damage')
+      assert.equal(!!restored.views[0].corp.deckOrder, p === 'omni')
+    }
+  }
+})
+
+test('Legacy files upgrade without re-exporting extra data or the original compressed bytes', async () => {
+  const tape = recording('runner')
+  const raw = JSON.stringify({ ...tape, formatVersion: undefined, cardBacks: undefined, seed: 'private' })
+  const file = await importReplay(new Blob([new Uint8Array(gzipSync(raw))]))
+  assert.equal(file.tape.formatVersion, replayFormatVersion)
+  assert.equal(file.tape.version, tape.version)
+  assert.equal(file.gzip, undefined)
+  assert.equal('seed' in file.tape, false)
+  assert.deepEqual((await importReplay(json(file.tape))).tape, file.tape)
+})
+
+test('An install preview preserves the printed name of the card being replaced', async () => {
+  const g = fixture()
+  const old = install(g, 'prana_condenser', 'new')
+  add(g, 'nico_campaign', 'discard')
+  const plan = add(g, 'retirement_plan')
+  start(g)
+  step(g, 'play', plan)
+  const { tape } = await importReplay(json({
+    version: 'earlier-rules', branch: 0, perspective: 'corp', views: [g.project('corp')], decisions: ['Install'],
+  }))
+  assert.deepEqual(tape.views[0].actions.find(a => a.server === old.server)?.replaces, [old.card.title])
+})
+
+test('Reject unsupported versions, mislabeled perspectives and invalid board data before playback', async () => {
+  const tape = recording('corp')
+  await assert.rejects(importReplay(json({ ...tape, formatVersion: replayFormatVersion + 1 })), /version/)
+  await assert.rejects(importReplay(json({ ...tape, decisions: [] })), /positions or decisions/)
+  await assert.rejects(importReplay(json({ ...tape, perspective: 'runner' })), /perspective/)
+  tape.views[1].runner.deckOrder = []
+  await assert.rejects(importReplay(json(tape)), /perspective/)
+  delete tape.views[1].runner.deckOrder
+  tape.views[1].runner.clicks = 1_000_000
+  await assert.rejects(importReplay(json(tape)), /move 1/)
+  tape.views[1].runner.clicks = 0
+  tape.views[1].corp.identity.id = 'unknown-card'
+  await assert.rejects(importReplay(json(tape)), /unavailable card/)
+})
+
+test('Bound both file size and expanded gzip size before parsing boards', async () => {
+  const large = new Uint8Array(maxReplayBytes + 1)
+  await assert.rejects(importReplay(new Blob([large])), /32 MiB/)
+  await assert.rejects(importReplay(new Blob([new Uint8Array(gzipSync(large, { level: 1 }))])), /32 MiB/)
+  await assert.rejects(importReplay(new Blob([new Uint8Array([0x1f, 0x8b])])), /incomplete/)
+})

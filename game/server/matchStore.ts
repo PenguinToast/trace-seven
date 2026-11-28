@@ -2,7 +2,7 @@ import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
-import type { Brief } from '../protocol.ts'
+import { replayExpired, type Brief } from '../protocol.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
 import type { MovePlan, Side } from '../types.ts'
@@ -13,6 +13,7 @@ import {
 } from './model.ts'
 import { deal, decode, encode, restoreGame, type Move, type Step } from './recording.ts'
 import { actionLabel, historyPoint, matchHistory } from './history.ts'
+import { replayLifetime } from './replayRetention.ts'
 import { check, Invalid } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 
@@ -50,11 +51,14 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   // Keep the lookup and creation serialized until the transaction commits.
   async function puzzleAttempt(owner: string, puzzle: string) {
     await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':puzzle:' || $1), hashtext($2))", [owner, puzzle])
-    const { rows } = await db.query<{ id: string }>(
-      "SELECT id FROM matches WHERE (c=$1 OR r=$1) AND data::json->>'puzzle'=$2 LIMIT 1",
+    const { rows } = await db.query<{ data: string }>(
+      "SELECT data FROM matches WHERE (c=$1 OR r=$1) AND data::json->>'puzzle'=$2",
       [owner, puzzle],
     )
-    return rows[0]?.id
+    for (const row of rows) {
+      const m: Match = JSON.parse(row.data)
+      if (!replayExpired(m)) return m.id
+    }
   }
   // Filter before returning private records to the lobby builder. The
   // broadcaster narrows the result again to the recipient of each message.
@@ -91,6 +95,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   // validation, broadcasts to both seats and the AI, without another read.
   const heads = new WeakMap<Match, Head>()
   function summarize(m: Match, game: Game) {
+    // Only a new game outcome or accepted rewind sets this clock. A
+    // proposal, chat message or sharing vote cannot extend retention.
+    m.replayExpiresAt = game.winner ? Date.now() + replayLifetime : undefined
     m.winner = game.winner
     m.reason = game.reason
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }

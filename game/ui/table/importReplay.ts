@@ -1,0 +1,183 @@
+import { cards } from '../../catalog.ts'
+import { defaultCardBack, isCardBack, maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
+import type { Action, BoardEvent, Face, Player, View } from '../../types.ts'
+import { checkReplayVersion, expandReplay, type ReplayFile } from './replayFile.ts'
+
+// Files contain projected boards only. Validate before passing them to the
+// renderer, including optional fields used only by an animation or inspector.
+// Keep additive fields out of both the player and subsequent exports.
+type Budget = { depth: number; remaining: number }
+const positionBudget = (): Budget => ({ depth: 0, remaining: 8192 })
+type Rule = (v: unknown, budget: Budget) => boolean
+type Fields<T> = Record<keyof T, Rule>
+const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
+const text = (v: unknown) => typeof v === 'string' && v.length <= 8192
+const token = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(v) && !(v in Object.prototype)
+const card = (v: unknown) => typeof v === 'string' && Object.hasOwn(cards, v)
+const integer = (v: unknown) => Number.isSafeInteger(v) && Math.abs(v as number) <= 1_000_000
+const count = (v: unknown) => integer(v) && (v as number) >= 0
+// Clicks and agenda goals create one DOM node per unit.
+const pips = (v: unknown) => integer(v) && Math.abs(v as number) <= 128
+const bool = (v: unknown) => typeof v === 'boolean'
+const oneOf = (...values: string[]) => (v: unknown) => typeof v === 'string' && values.includes(v)
+const side = oneOf('corp', 'runner')
+const damageType = oneOf('meat', 'net', 'core')
+const opt = (rule: Rule): Rule => (v, budget) => v === undefined || rule(v, budget)
+const list = (rule: Rule, limit = 512): Rule => (v, budget) =>
+  Array.isArray(v) && v.length <= limit && v.every(item => rule(item, budget))
+const dictionary = (key: Rule, value: Rule): Rule => (v, budget) =>
+  object(v) && Object.keys(v).length <= 512 && Object.keys(v).every(k => key(k, budget) && value(v[k], budget))
+
+function shape(fields: Record<string, Rule>): Rule {
+  const entries = Object.entries(fields)
+  return (v, budget) => {
+    // Hosted cards form trees. Limit the whole position as well as each pile.
+    if (!object(v) || ++budget.depth > 32 || --budget.remaining < 0) return false
+    for (const key in v) if (!Object.hasOwn(fields, key)) delete v[key]
+    for (const [key, check] of entries) if (!check(v[key], budget)) return false
+    budget.depth--
+    return true
+  }
+}
+
+const subEffect = shape({
+  end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool),
+  damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), selfTrash: opt(bool), credit: opt(bool),
+})
+const faces = list((v, budget) => face(v, budget))
+const face: Rule = shape({
+  uid: token, id: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
+  rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
+  hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
+  subs: opt(list(shape({ label: text, broken: bool, fired: bool, subEffect: opt(subEffect) }))),
+  selected: opt(bool), face: opt(count), title: opt(text),
+} satisfies Fields<Face>)
+const player = shape({
+  identity: (v, budget) => face(v, budget) && object(v) && card(v.id),
+  hand: faces, discard: faces, scored: faces, other: faces, deck: count, deckOrder: opt(list(card)),
+  credits: integer, points: integer, goal: pips, clicks: pips, handSize: integer,
+  memory: opt(integer), maxMemory: opt(integer), tags: opt(integer), badPub: opt(integer),
+  playedDouble: opt(bool), playedRunEvent: opt(bool),
+} satisfies Fields<Player>)
+const action = shape({
+  key: text, kind: token, label: text, id: opt(card), card: opt(token), server: opt(token), target: opt(token),
+  dynamic: opt(text), secondary: opt(bool), emptyPurge: opt(bool), subIndex: opt(count), subEffect: opt(subEffect),
+  discardCount: opt(count), replaces: opt(list(text)), installCost: opt(integer), fixedServer: opt(token),
+  creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
+  clickCost: opt(integer), cardPick: opt(bool), pickPurpose: opt(token), mode: opt(v => text(v) || integer(v)),
+  access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), answer: opt(bool),
+  abilityIndex: opt(integer),
+  breakQuote: opt(shape({
+    ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
+    boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), exact: opt(count),
+  })),
+  serverInstall: opt(shape({
+    server: token, zone: oneOf('ice', 'root'), minimum: count,
+    required: opt(list(token)), cost: opt(integer), inwardFrom: opt(token),
+  })),
+} satisfies Fields<Action>)
+
+const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: text }
+const damage = { type: damageType, amount: count, source: opt(card) }
+const run = { server: token, sourceUid: opt(token), sourceId: opt(card) }
+const outcome = opt(shape({ ...run, kind: oneOf('success', 'jack', 'stop', 'ice'), iceAhead: count }))
+const piece = shape({ id: card, uid: token })
+const movement = { side, id: opt(card), uid: opt(token), zone: opt(token) }
+const event = (fields: Record<string, Rule>) => shape({ kind: token, at: count, offset: opt(count), ...fields })
+const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
+const simple = event({ side })
+const events = {
+  score: award, steal: award, mulligan: simple, reveal: simple, aside: simple, shuffle: simple, purge: simple,
+  play: event({ ...movement, id: card }),
+  resolve: event({ side, id: card, uid: token, destination: oneOf('discard', 'removed') }),
+  forfeit: event({ side, id: card, uid: opt(token) }),
+  remove: event({ ...movement, from: opt(token) }),
+  trash: event({ ...movement, from: opt(token), removed: opt(bool) }),
+  install: event({ ...movement, handUid: opt(token) }),
+  discard: event({ side, count }),
+  draw: event({ side, count, uids: opt(list(token)) }),
+  damage: event({ ...damage, lethal: bool, lost: list(shape({ id: card, uid: opt(token) })) }),
+  trace: event({ ...trace, corp: integer, runner: integer, success: bool }),
+  successfulRun: event({ remote: bool, outcome }),
+  run: event({
+    side, outcome, start: opt(shape(run)),
+    break: opt(shape({ source: piece, ice: piece, indices: list(count), live: count, full: bool })),
+    access: opt(shape({ id: card, from: opt(token), index: count, total: opt(count) })),
+  }),
+} satisfies Record<BoardEvent['kind'], Rule>
+
+function byKind(variants: Record<string, Rule>): Rule {
+  return (v, budget) => object(v) && typeof v.kind === 'string' && Object.hasOwn(variants, v.kind) && variants[v.kind](v, budget)
+}
+const balance = shape({ kind: token, side, before: integer, after: integer })
+const cascade = shape({
+  seq: count, ice: piece, complete: bool, standalone: opt(bool),
+  rows: list(shape({
+    label: text, status: oneOf('live', 'broken', 'resolving', 'fired', 'skipped'),
+    effects: opt(list(byKind({
+      credits: balance, tags: balance, endRun: shape({ kind: token }),
+      damage: shape({ kind: token, type: damageType, amount: count }),
+    }))),
+  })),
+})
+const placement = shape({ uid: token, id: opt(card) })
+const traversal = shape({ iceAhead: count, reached: bool })
+const view = shape({
+  side, active: side, decision: side, turn: count, phase: text, corp: player, runner: player, rig: faces,
+  servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),
+  actions: list(action, 4096), log: list(text, 1024), logCount: opt(count), events: opt(list(byKind(events), 2048)),
+  decklist: opt(dictionary(card, count)), prompt: opt(text), focus: opt(face), traceBid: opt(shape(trace)),
+  pickProgress: opt(shape({ picked: list(text), limit: count })),
+  run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer),
+    ice: opt(token), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),
+  holding: opt(bool), manualFunding: opt(bool), manualWindows: opt(bool),
+  stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
+  mission: opt(shape({ id: token, progress: list(integer), targets: list(token) })),
+  resources: opt(list(shape({
+    side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, bank: opt(text),
+  }))),
+  advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
+  cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer })),
+  failedDraw: opt(count), winner: opt(side), reason: opt(text),
+  flatline: opt(byKind({
+    damage: shape({ kind: token, ...damage, grip: count, tags: count }),
+    handSize: shape({ kind: token, limit: integer }),
+  })),
+} satisfies Fields<View>)
+
+const envelope = shape({
+  formatVersion: opt(count), version: text, perspective: oneOf('corp', 'runner', 'omni'), branch: count,
+  views: Array.isArray, decisions: list(text, 30_000), cardBacks: opt(shape({ corp: text, runner: text })),
+} satisfies Fields<Tape>)
+
+export async function importReplay(file: Blob): Promise<ReplayFile> {
+  if (file.size > maxReplayBytes) throw Error('Replay exceeds 32 MiB.')
+  const [a, b] = new Uint8Array(await file.slice(0, 2).arrayBuffer())
+  const raw = a === 0x1f && b === 0x8b ? await expandReplay(file) : await file.text()
+  let data: unknown
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    throw Error('Could not read this replay. Choose a Trace Seven JSON or gzip file.')
+  }
+  if (object(data)) checkReplayVersion(data.formatVersion)
+  if (!envelope(data, positionBudget())) throw Error('This file is missing a valid replay header.')
+  const tape = data as Tape
+  if (!tape.views.length || tape.views.length !== tape.decisions.length)
+    throw Error('This replay is missing positions or decisions.')
+  for (const [i, v] of tape.views.entries()) {
+    if (!view(v, positionBudget())) throw Error('Invalid position or unavailable card at move ' + i + '.')
+    if (tape.perspective !== 'omni' && (v.side !== tape.perspective || v.corp.deckOrder || v.runner.deckOrder ||
+        (v.decision !== v.side && v.actions.length)))
+      throw Error('The positions do not match the replay perspective.')
+  }
+  tape.formatVersion = replayFormatVersion
+  if (tape.cardBacks) {
+    for (const side of ['corp', 'runner'] as const) {
+      if (!isCardBack(tape.cardBacks[side])) tape.cardBacks[side] = defaultCardBack
+    }
+  }
+  // Never pass through unknown fields, duplicate JSON keys or original bytes
+  // from disk when someone re-exports an imported file.
+  return { tape }
+}

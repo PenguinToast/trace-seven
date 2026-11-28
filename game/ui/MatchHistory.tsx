@@ -1,12 +1,13 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
-import { difficulty, playerName, retiredChapter, rival, type Brief } from '../protocol.ts'
+import { difficulty, playerName, replayExpired, retiredChapter, rival, type Brief } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import type { Side } from '../types.ts'
 import { identityName } from './cards/names.ts'
 import { Glyph } from './icons.tsx'
-import { matchTitle, type Navigation } from './navigation.ts'
+import { matchTitle, type ArchivePosition, type Navigation } from './navigation.ts'
 import { sideName } from './playerName.ts'
+import { ExportReplay } from './table/replayExport.tsx'
 import { normalize } from './workshop/search.ts'
 import './matchHistory.css'
 
@@ -47,11 +48,39 @@ function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
   </div>
 }
 
-export function MatchHistory({ nav, online }: { nav: Navigation; online: boolean }) {
+function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
+  const picker = useRef<HTMLInputElement>(null)
+  const [busy, load] = useState(false)
+  const [error, report] = useState('')
+  return <>
+    <button onClick={() => picker.current?.click()} disabled={busy} title="Open a .json or .json.gz replay on this device">
+      <Glyph name="folder" /> {busy ? 'Opening replay…' : 'Import replay'}
+    </button>
+    <input ref={picker} hidden type="file" accept=".json,.gz,application/json,application/gzip"
+      onChange={async e => {
+        const file = e.target.files?.[0]
+        if (!file) return
+        e.target.value = ''
+        report('')
+        load(true)
+        try { await open(file) }
+        catch (error) { report((error as Error).message) }
+        finally { load(false) }
+      }} />
+    {error && <p role="alert">{error}</p>}
+  </>
+}
+
+export function MatchHistory({ nav, online, onImport }: {
+  nav: Navigation
+  online: boolean
+  onImport: (file: File, archive: ArchivePosition) => Promise<void>
+}) {
   const { route: { archive }, games } = nav
   const [query, find] = useState(archive?.query ?? '')
   const [status, filter] = useState(archive?.status ?? 0)
   const [count, expand] = useState(archive?.count ?? batch)
+  const [exporting, exportGame] = useState<Brief>()
   const records = useMemo(() => games.map(summary), [games])
   const terms = normalize(query).split(' ')
   const hits = records.filter(r => terms.every(t => r.search.includes(t)))
@@ -60,15 +89,20 @@ export function MatchHistory({ nav, online }: { nav: Navigation; online: boolean
   useLayoutEffect(() => {
     if (archive) window.scrollTo(0, archive.top)
   }, [archive])
-  function open(id: string, to: 'board' | 'replay') {
-    nav.historyMatch(id, to, { status, query, count, top: window.scrollY })
+  function position() {
+    return { status, query, count, top: window.scrollY }
   }
   function search(value: string) {
     find(value)
     expand(batch)
   }
   return <main className="matchArchive">
-    <h1>Match history</h1>
+    <header className="archiveHeading">
+      <h1>Match history</h1>
+      <p>Replays expire 90 days after a match ends. Results stay in your history. Imported files open locally.</p>
+      <ImportButton open={file => onImport(file, position())} />
+    </header>
+    {exporting && <ExportReplay game={exporting} close={() => exportGame(undefined)} />}
     {!games.length ? <div className="archiveEmpty">
       {online ? <>
         <p>No matches saved yet.</p>
@@ -95,8 +129,11 @@ export function MatchHistory({ nav, online }: { nav: Navigation; online: boolean
         <p>No matching games.</p>
         <button onClick={() => { filter(0); search('') }}>Show all matches</button>
       </div>}
-      {rows.slice(0, count).map(({ game: g, mode, opponent, status, detail }) => (
-        <article className="matchRecord" key={g.id}>
+      {rows.slice(0, count).map(({ game: g, mode, opponent, status, detail }) => {
+        const expired = replayExpired(g)
+        const until = g.replayExpiresAt
+        const deadline = until ? 'Expires ' + date.format(until) + ' · ' + time.format(until) : undefined
+        return <article className="matchRecord" key={g.id}>
           <header>
             <bdi>{mode}</bdi>
             <time dateTime={new Date(g.at).toISOString()} title="Match started">
@@ -105,17 +142,26 @@ export function MatchHistory({ nav, online }: { nav: Navigation; online: boolean
           </header>
           <Seat g={g} side={g.side} name="You" />
           <Seat g={g} side={rival(g.side)} name={opponent} />
-          <div className="recordStatus" data-status={status}><strong>{status}</strong>{detail}</div>
-          <footer>
-            <button className="recordOpen" disabled={!online} onClick={() => open(g.id, 'board')}>
+          <div className="recordStatus" data-status={status}><strong>{status}</strong>{expired ? g.reason : detail}</div>
+          {expired ? <footer>Replay expired</footer> : <footer>
+            <button className="recordOpen" disabled={!online} onClick={() => nav.historyMatch(g.id, 'board', position())}>
               {g.winner ? 'Result' : <><Glyph name="play" /> Resume</>}
             </button>
-            {g.winner && <button disabled={!online} onClick={() => open(g.id, 'replay')}>
-              <Glyph name="replay" /> Replay
-            </button>}
-          </footer>
+            {g.winner && <>
+              <button disabled={!online} title={deadline} onClick={() => nav.historyMatch(g.id, 'replay', position())}>
+                <Glyph name="replay" /> Replay
+              </button>
+              <button disabled={!online} aria-haspopup="dialog" aria-label="Export replay"
+                title="Export replay" onClick={() => exportGame(g)}>
+                <Glyph name="download" />
+              </button>
+              {until !== undefined && until - Date.now() < 14 * 86_400_000 && (
+                <span className="recordDeadline">Replay expires {date.format(until)}</span>
+              )}
+            </>}
+          </footer>}
         </article>
-      ))}
+      })}
       {count < rows.length && (
         <button className="archiveMore" onClick={() => expand(count + batch)}>Show more matches</button>
       )}

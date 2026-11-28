@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Portable replays and 90-day retention
+
+All 1,185 tests passed with PostgreSQL, along with the type check, 473 campaign clip checks and production build. The [retention tests](tests/server/replayRetention.test.ts) cover the exact deadline before deletion, a pending rewind, competing database connections, legacy records, a reused room and removal of abandoned branches. A [puzzle regression](tests/server/puzzles.test.ts) checks that starting again preserves the solve.
+
+Imported all three perspectives from 110 generated games (50 random, 60 hard AI). All 73,875 board positions matched. This exposed printed card titles in Corp install previews. The [file tests](tests/ui/replayFile.test.ts) cover that case alongside JSON, gzip, older files, rejected versions, size limits and private perspectives.
+
+In Chromium with a disposable database, exported Corp and Both files, checked playback and the log without game requests, then opened a file in a fresh guest session after the server recording was deleted. Reloading left the guest history empty. Checked the history, expiration notices and replay controls at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1440 × 900. No production database or physical mobile device was used.
+
 ## Account card backs
 
 Played a multiplayer match in separate Chromium sessions with a signed-in Corp using Orbit and a guest Runner using Koi. Verified the original N default, room previews, hidden hands, deck popups and animation templates from both seats. Signed in to the same account in a fresh browser context and changed the preference. The first session picked it up, and the active match retained its original designs. Reviewed the room and picker from 320 × 568 to 1440 × 900, including landscape and tablet sizes.

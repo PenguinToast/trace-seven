@@ -92,7 +92,7 @@ export function Frame({
   back?: () => void
 }) {
   const { route, popup, open, go, games, startLesson } = nav
-  const { page } = route
+  const page = route.page === 'file' ? 'table' : route.page
   return (
     <div className={'screen ' + page + 'Page'}>
       <div className="rain" />
