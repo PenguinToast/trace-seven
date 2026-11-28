@@ -168,11 +168,6 @@ dialog,
 .duel article {
   border-bottom: 1px solid var(--c);
 }
-.duel img {
-  display: block;
-  height: 17vh;
-  border-radius: 7px;
-}
 .duel p {
   font-size: 0.94rem;
 }
