@@ -42,6 +42,9 @@ test('central access reveals a title without a trackable handle or its draw posi
     assert.ok(v.focus?.id)
     assert.equal(v.focus.id, frame.runner.focus?.id)
     assert.ok(!JSON.stringify(v).includes(frame.runner.focus!.uid))
+    const archived = structuredClone(frame)
+    archived.runner.focus!.id = 'retired-corp-printing'
+    assert.ok(!JSON.stringify(seatView(archived, 'runner')).includes(frame.runner.focus!.uid))
     if (server === 'hq') {
       assert.equal(v.focus.uid, v.corp.hand[0].uid)
       assert.ok(v.corp.hand.slice(1).every((f) => !f.id))
@@ -338,6 +341,31 @@ test('Semantic saves survive menu edits, including buttons still open on the old
   assert.deepEqual(replay.decisions.slice(1, 3), ['corp · Earlier wording: keep', 'runner decision'])
   assert.ok(!JSON.stringify(replay).includes('"menu":'))
   assert.ok(!JSON.stringify(replay).includes('"input":'))
+})
+
+test('A finished match with an unreadable recovery input still shows the recorded outcome and respects seat privacy', async t => {
+  const { peer, db } = await localServer(t)
+  const corp = await peer('a'), runner = await peer('b')
+  const match = await starterTable(corp, runner)
+  const { move } = session(match)
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  await move(corp, 'credit')
+  await move(corp, 'concede')
+  const replay = (p: Peer, perspective: string) => p.send('replay', { match, perspective })
+  const original = await replay(corp, 'corp')
+  const { rows } = await db.query('SELECT rev FROM steps WHERE id=$1 ORDER BY rev', [match])
+  const rev = rows[3].rev
+  await db.query('UPDATE steps SET key=$3 WHERE id=$1 AND rev=$2', [match, rev, '{"retiredInput":"private"}'])
+  await db.query('UPDATE decisions SET label=$3 WHERE id=$1 AND rev=$2', [match, rev, 'Earlier credit action'])
+  const restored = await replay(corp, 'corp')
+  assert.deepEqual(restored.views, original.views)
+  assert.equal(restored.views[3].corp.credits, restored.views[2].corp.credits + 1)
+  assert.equal(restored.decisions[3], 'corp · Earlier credit action')
+  const limited = await replay(runner, 'runner')
+  assert.equal(limited.decisions[3], 'corp decision')
+  assert.ok(!JSON.stringify(limited).includes('Earlier credit action'))
+  await assert.rejects(replay(runner, 'omni'))
 })
 
 test('A divergent intermediate decision cannot be hidden by a matching final board', async (t) => {

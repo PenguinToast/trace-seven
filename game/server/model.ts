@@ -74,7 +74,9 @@ export function privateBoard(v: View, s: Side): View {
   // not physical copies that could be tracked across breaches or reorders.
   const known = v.corp.hand.filter((f) => f.id)
   // An on-access ability can suspend in a choice before the access menu.
-  const access = v.focus?.id && cards[v.focus.id]?.side === 'corp' ? v.focus.uid : undefined
+  // A historical card can be absent from today's catalog. Keep its
+  // private handle masked even when we can't identify the printing.
+  const access = v.focus?.id && cards[v.focus.id]?.side !== 'runner' ? v.focus.uid : undefined
   if (!known.length && !access) return v
   const aliases = new Map<string, string>()
   let corp = v.corp

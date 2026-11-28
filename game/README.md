@@ -273,6 +273,8 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 
 Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The Node test clients use the development dependency `ws` and start Bun servers in disposable PostgreSQL schemas. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.
 
+[Replay storage and archive design](REPLAY.md) explains how to watch a recorded position without running the engine, what card changes can affect and which improvements are proposed.
+
 Replay schema 2 stores the chosen action and automatic timing decisions in `steps.key`. The compressed `steps.frame` holds the recorded views and a private list of action IDs for the pending menu. The server verifies the last board on restart. After an engine change it checks every board on the active branch, including hidden cards and deck order. Every pending button must still map to exactly one legal play. A compatible match adopts the current engine fingerprint when its next move or rewind commits. No database migration is needed.
 
 When players are connected to different replicas, each replica keeps its last verified board in memory. It can apply just the intervening recorded moves when their parent revisions lead back to that board under the same rules and branch. It verifies the result and pending menu against the saved head before accepting a new move. Rewinds, rules changes and cache misses replay from the opening deal.
