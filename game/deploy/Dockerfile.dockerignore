@@ -24,6 +24,7 @@
 !game/public/rain.svg
 !game/public/cel-*.webp
 !game/public/barlow*.ttf
+!game/public/credit.ttf
 !game/public/barlow*-OFL.txt
 !game/public/voice/r1-????????.mp3
 !library/art/objects/*/*.jpg

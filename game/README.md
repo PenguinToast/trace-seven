@@ -6,7 +6,7 @@ New to Netrunner? Choose **Learn to play → Your first run**. Start with a hand
 
 **Settings → Animation speed** controls board animations, damage and resource readouts, and the pause between solo opponent moves. Choose **Relaxed** for more reading time, **Steady** for the default or **Quick** for the original pace. The preference is saved in this browser and shared across its tabs. A solo move already scheduled keeps its original delay. You can act as soon as it’s your decision. In multiplayer each player controls their own visuals. Replay playback and campaign voices have separate controls.
 
-Blue outlines mark information to watch as it changes. During a lesson, follow the gold outline from a card to its server or ability. You can select the highlighted control with a click, a tap or Enter. **Settings → Reduce motion** keeps the outline steady and shows the campaign illustrations as stills. Character animation uses WebGL 2. Environmental effects and all game controls work without it.
+During a lesson, a gentle gold pulse marks the next move. Blue marks information to watch. Click, tap or press Enter on the gold control to act. Hover, tap or focus a word with a dotted underline for a short definition. Tap elsewhere or press Escape to close it. Reading a definition costs no clicks. On small screens the board pans to the next control. Touch or scroll to take over. **Settings → Reduce motion** keeps the outlines steady, skips the pan and shows the campaign illustrations as stills. Character animation uses WebGL 2. Environmental effects and all game controls work without it.
 
 Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offline. Set the volume in **Settings → Campaign voices** or turn it all the way down for text only. **Auto** leaves time to read documents and stops before a choice or match. **Recap & journal** includes the scene so far, the people you’ve met, and the outcome of each completed match. [Listen to the opening scene](design/second-shift-quiet-opening.mp3).
 
@@ -215,6 +215,8 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 | Decks | [Skirmish](ui/skirmish.tsx) and the [workshop](ui/decks.tsx) share the [deck picker](ui/deckPicker.tsx). [Draft handling](ui/deckDraft.ts) preserves conflicting edits. [Catalog](ui/deckCatalog.tsx) filters cards. |
 | Player controls | [Account UI](ui/account.tsx) manages session changes and guest transfer. [Forms and profile](ui/account) collect input and show recovery and sync status. |
 | Styles | [Stylesheet order](ui/style.css) and component styles alongside the UI |
+| Lesson help | [Lesson terms and definitions](ui/table/lessonTerms.ts) appear in the guided steps and coaching tips using the player panels’ [tooltip control](ui/table/Readout.tsx). |
+| Credit symbol | [One gem shape](data/creditPath.json) is shared by the SVGs and the inline font for `₡`. After editing the shape, regenerate the bundled glyph with `python3 design/credit.py` using fontTools. |
 
 Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The Node test clients use the development dependency `ws` and start Bun servers in disposable PostgreSQL schemas. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.
 

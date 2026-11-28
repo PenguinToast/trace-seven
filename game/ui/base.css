@@ -10,6 +10,28 @@
   font-family: bar;
   src: url(/barlow-Barlow-Medium.ttf);
 }
+/* The game writes ₡ in plain text. Only this character uses the credit gem
+   shared with the SVGs. Keep Barlow for all surrounding text. */
+@font-face {
+  font-family: bar;
+  src: url(/credit.ttf);
+  unicode-range: U+20A1;
+}
+@font-face {
+  font-family: cond;
+  src: url(/credit.ttf);
+  unicode-range: U+20A1;
+}
+@font-face {
+  font-family: slant;
+  src: url(/credit.ttf);
+  unicode-range: U+20A1;
+}
+@font-face {
+  font-family: credit;
+  src: url(/credit.ttf);
+  unicode-range: U+20A1;
+}
 :root {
   color-scheme: dark;
   --mint: #73f5d7;
@@ -68,7 +90,7 @@ h3 {
 }
 small {
   font:
-    0.72rem/1.4 Menlo,
+    0.72rem/1.4 credit, Menlo,
     monospace;
   text-transform: uppercase;
   letter-spacing: 0.1em;

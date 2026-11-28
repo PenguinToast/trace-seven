@@ -171,7 +171,6 @@
   .pilot .seatStat.bare { min-height: 26px; padding: 0 4px; font-size: 15px; }
   .pilot .row { grid-row: 3; min-height: 25px; }
   .table .players .pilot .money { font: 19px/21px cond; }
-  .players .pilot .money svg { width: 16px; }
   .pilot .seatHand { display: flex; min-height: 25px; padding: 0 2px; font: 15px cond; gap: 2px; }
   .seatHand svg { width: 15px; height: 15px; }
   .pilot .clicks { font-size: 12px; letter-spacing: 1px; overflow-wrap: anywhere; }

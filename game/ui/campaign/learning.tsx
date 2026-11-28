@@ -3,6 +3,7 @@ import type { Side } from '../../types.ts'
 import { course, courseProgress, pendingLesson } from '../../story/course.ts'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
+import { LessonText } from '../table/LessonText.tsx'
 
 export function Learn({
   games,
@@ -19,9 +20,10 @@ export function Learn({
     <Modal close={close}>
       <small>{complete.size} of {course.length} lessons complete</small>
       <h2>Learn to play</h2>
-      <p>The Corporation (Corp) earns points by finishing secret projects called <b>agendas</b>.
+      <p>The Corporation (Corp) earns points by finishing secret projects called <LessonText>agendas</LessonText>.
         The Runner, a hacker, steals them. You’ll switch sides each lesson.</p>
-      <p className="courseKey"><b>Gold</b> shows what to select. <b>Blue</b> shows what to watch.</p>
+      <p className="courseKey"><b>Gold</b> shows what to select. <b>Blue</b> shows what to watch.
+        Hover or tap an underlined word for its meaning.</p>
       <ol className="courses">
         {course.map((e, i) => {
           const pending = pendingLesson(games, e.side, e.chapter)

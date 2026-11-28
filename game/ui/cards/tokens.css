@@ -11,6 +11,10 @@
 [data-stat='credit'] {
   --accent: #ffd36d;
 }
+[data-stat='credit'] > svg path {
+  fill: var(--accent);
+  stroke: none;
+}
 [data-stat='advancement'] {
   --accent: #ffa268;
 }
@@ -135,8 +139,9 @@
   transform-origin: top left;
   transform: translate(-100%, -100%);
 }
-.icebank .cardWrap:has(.tokens) .peek {
-  inset: auto auto calc(14.25% - 2px) -23%;
+.icebank .face:has(.tokens):has(+ .peek) .cardChip {
+  max-width: calc(var(--h) - var(--peek-size));
+  white-space: normal;
 }
 @media (max-width: 850px) {
   /* Reserve a second row when multiple counters wrap on a narrow card. */
@@ -145,9 +150,6 @@
     translate: -50% -85%;
     padding-block: 2px;
     line-height: 1;
-  }
-  :is(.roots, .rig) .cardWrap:has(.token:nth-child(2)) .peek {
-    top: -11px;
   }
   .icebank > div:has(.token:nth-child(3)):has(.cardChip) {
     padding-bottom: 14px;

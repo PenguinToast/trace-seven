@@ -1,6 +1,26 @@
 .table.guided {
   --guide: #ffe194;
 }
+/* Definitions read as part of the sentence. Gold is reserved for moves. */
+:is(.task, dialog) button.lessonTerm {
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 2px;
+  font: inherit;
+  color: inherit;
+  background: none;
+  text-decoration: underline dotted #92cdff;
+  text-underline-offset: .17em;
+  cursor: help;
+}
+:is(.task, dialog) button.lessonTerm:is(:hover, :focus-visible, :has(+ :popover-open)) {
+  color: #ceebff;
+  background: #87ceff1c;
+  text-decoration-style: solid;
+}
+.desk .lessonTerm + .statTip { max-width: var(--desk-width, 274px); }
 /* The gold target advances the lesson. A quieter blue accent points
    out the live readout the player is learning to use. */
 .table[data-topic=hand] .hand,
@@ -12,7 +32,30 @@
 .table[data-topic=tags] .seatStat[data-stat=tags],
 .table[data-topic=badPub] .seatStat[data-stat=badPub] {
   outline: 2px solid #92cdff;
-  outline-offset: -1px;
+  outline-offset: 1px;
+  /* The hand is a scrollport. Keep its edge visible even at full width. */
+  &.hand { outline-offset: -2px; }
+  @media (prefers-reduced-motion: no-preference) {
+    &.hand { animation: guideReadout 3s ease-in-out infinite; }
+    &:where(button) {
+      position: relative;
+      outline-color: #75baffad;
+    }
+    &:where(button)::after {
+      content: '';
+      position: absolute;
+      inset: -2px;
+      pointer-events: none;
+      border-radius: inherit;
+      box-shadow: 0 0 0 2px #ceebff, 0 0 10px 2px #7acaff;
+      opacity: 0;
+      animation: guideGlow 3s ease-in-out infinite;
+    }
+  }
+}
+@keyframes guideReadout {
+  0%, 100% { outline-color: #75baff9e; }
+  33% { outline-color: #ceebff; }
 }
 .lessonBadge svg { color: #92cdff; margin-right: 5px; vertical-align: -.12em; }
 .table:is([data-lesson=runnerIntro], [data-lesson=corpIntro])[data-phase=mulligan] .objectiveTrack { display: none; }
@@ -58,27 +101,29 @@
   clip-path: none;
   border-radius: 4px;
 }
+.guided .zones button[data-guide] { position: relative; }
 /* Outline the whole server, including its contents, for a run or install.
    For rez, advance, etc. outline only the relevant card. */
 .table.guided :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide])) {
   box-shadow: 0 0 0 2px #111c23, 0 0 0 4px var(--guide), 0 0 14px #ffc96980;
 }
-.guided :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide]))::after {
+/* Brighten the edge in place. Keep the baseline ring and the hit area
+   steady even when a player pauses to read or turns off motion. */
+.table.guided :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide]))::after {
   content: '';
   position: absolute;
   inset: -4px;
   pointer-events: none;
   border-radius: inherit;
-  box-shadow: 0 0 0 3px #fff, 0 0 26px 6px #ffd17b;
+  box-shadow: 0 0 0 2px #fff3ce, inset 0 0 0 2px #fff9e8, 0 0 18px 4px #ffd17b;
   opacity: 0;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .guided :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide]))::after {
-    animation: guideGlow 1.4s ease-out 3;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: guideGlow 3s ease-in-out infinite;
   }
 }
 @keyframes guideGlow {
-  20% { opacity: 0.85; }
+  33% { opacity: .78; }
+  86% { opacity: 0; }
 }
 .guided .task .commands:empty {
   display: none;
@@ -126,7 +171,7 @@
 }
 /* Reserve room for both the live target and the explanation on short phones. */
 @media (max-height: 480px) and (orientation: landscape) and (min-width: 500px) {
-  .tablePage .table.guided { --desk-width: clamp(240px, 44vw, 356px); }
+  .tablePage .table[data-lesson] { --desk-width: clamp(240px, 44vw, 356px); }
   .guided .desk .task .lessonText { font-size: 15px; line-height: 1.23; }
   .guided .desk .task .row { flex-wrap: nowrap; }
   .guided .desk .task .sub { font-size: 14px; margin-block: 2px; }
@@ -135,7 +180,13 @@
    that row on short portrait phones and restore it for independent play. */
 @media (max-height: 650px) and (orientation: portrait) {
   .site.addSite[data-guide] { justify-content: flex-start; padding-top: 32px; gap: 4px; }
-  .table.guided .players .objectiveTrack { display: none; }
+  .table[data-lesson] .players .objectiveTrack { display: none; }
   .guided .desk .task .lessonText { font-size: 15px; line-height: 1.25; margin-block: .4em; }
   .guided .task:has(.lessonText) { max-height: none; }
+}
+
+@media (max-width: 679px) and (orientation: portrait) {
+  .tablePage .table[data-lesson]:not(.guided) .desk {
+    min-height: min(var(--lesson-height, 0px), calc(var(--mat-height) * .58));
+  }
 }

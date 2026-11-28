@@ -7,6 +7,7 @@ label.timingOption:has(select) {
 }
 
 .cardWrap {
+  --peek-size: 27px;
   display: block;
   flex: none;
   position: relative;
@@ -18,16 +19,22 @@ label.timingOption:has(select) {
 .cardWrap:where(:not(.iceStack *)):hover {
   z-index: 6;
 }
+/* An explicit inspection can rise above a guided or hinted card. */
+.table .hand .cardWrap:has(:focus-visible) { z-index: 8; }
+@media (hover: hover) {
+  .table .hand .cardWrap:hover { z-index: 9; }
+}
 /* Lift the card and its inspect button as one piece. Compact list rows
    stay still, and ice rotates inside the piece so ⓘ stays upright. */
-.cardWrap:where(:not(.eligible *, .scoreTray *)):is(:hover, :focus-within) {
+.cardWrap:where(:not(.eligible *, .scoreTray *)):is(:hover, :focus-within, :has(> [data-guide])) {
   scale: 1.07;
 }
+.cardWrap > .face:active:not(:disabled) { scale: none; }
 /* Grow away from the sticky title. It must still catch clicks when the
    server scrolls over a focused card. Keep the growth inside the ice gap. */
 .table.corp .roots .cardWrap { transform-origin: bottom; }
 .table.runner .roots .cardWrap { transform-origin: top; }
-.roots .cardWrap:is(:hover, :focus-within) {
+.roots .cardWrap:is(:hover, :focus-within, :has(> [data-guide])) {
   scale: 1.06;
 }
 .roots .face:focus-visible { outline-offset: 0; }
@@ -65,9 +72,7 @@ label.timingOption:has(select) {
   top: calc(50% - var(--ice-overlap) / 2);
   bottom: auto;
   left: calc(-.1425 * var(--h) + clamp(19px, .19 * var(--h), 27px) + 3px);
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
+  --peek-size: 24px;
   line-height: 1;
   translate: 0 -50%;
 }
@@ -79,15 +84,21 @@ label.timingOption:has(select) {
 .peek {
   position: absolute;
   z-index: 6;
-  top: -7px;
-  left: -8px;
-  border-radius: 100%;
-  min-height: 27px;
-  width: 27px;
+  top: -5px;
+  left: -5px;
+  border-radius: 50%;
+  min-height: 0;
+  height: var(--peek-size);
+  width: var(--peek-size);
   padding: 0;
   border-color: var(--c);
   color: var(--c);
   background: #102333;
+}
+.rig .peek {
+  /* The scrollport has only a six-pixel gutter, even on lift. */
+  top: max(-1px, .035 * var(--h) - 5px);
+  left: 0;
 }
 .table.runner .roots .cardWrap .peek {
   /* The heading sits above the Runner's cards. */
@@ -95,24 +106,20 @@ label.timingOption:has(select) {
   outline-offset: -2px;
 }
 .icebank .peek {
-  top: 25%;
-  left: -18%;
-}
-.icebank .cardWrap:has(.cardChip) .peek {
-  top: 47%;
-  left: -24%;
+  /* The art rotates inside the wrapper. Pin its visible lower left. */
+  inset: auto auto calc(14.25% - 2px) calc(-.1425 * var(--h) - 2px);
 }
 .hand .peek {
-  /* The title and printed cost stay visible above the control. */
-  top: 12%;
+  /* Stay under the title when possible, and always above the play chip. */
+  top: clamp(1px, calc(35% - var(--peek-size) - 2px), 12%);
   left: auto;
-  right: 5px;
+  right: 2px;
 }
 @media (hover: hover) and (not (any-pointer: coarse)) {
   :is(.site, .hand) .peek {
     transition: opacity 0.14s;
   }
-  :is(.site, .hand) .cardWrap:not(:hover, :focus-within) .peek {
+  :is(.site, .hand) .cardWrap:not(:hover, :focus-within, :has(> [data-guide])) .peek {
     opacity: 0;
     pointer-events: none;
   }
@@ -190,9 +197,9 @@ label.timingOption:has(select) {
   font-size: 2rem;
 }
 @media (any-pointer: coarse) {
-  .hand .peek {
-    /* Leave room for the next card in the fan. */
-    right: 22%;
+  .hand .cardWrap:not(:last-child, :has(> [data-guide], > [data-hint])) .peek {
+    /* A buried card exposes only part of its width on touch. */
+    right: calc(var(--fan-overlap) + 4px);
   }
 }
 @media (max-width: 850px) {
@@ -203,9 +210,7 @@ label.timingOption:has(select) {
   .table:not(.guided) .focusCard img {
     height: 50px;
   }
-  .hand .cardWrap + .cardWrap {
-    margin-left: -12px;
-  }
+  .table .hand { --fan-overlap: 12px; }
   .hand .cardWrap:is(.picked, :hover, :focus-within) {
     transform: translateY(-9px);
   }
@@ -213,10 +218,8 @@ label.timingOption:has(select) {
     font-size: 0.85rem;
     padding: 2px 6px;
   }
-  .peek {
-    width: 30px;
-    min-height: 30px;
-  }
+  .cardWrap { --peek-size: 30px; }
+  :is(.roots, .rig, .icebank) .cardWrap { --peek-size: clamp(24px, .29 * var(--h), 30px); }
 }
 .iceStats {
   display: block;

@@ -3,6 +3,7 @@ import { cards } from '../../catalog.ts'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { creditWords } from '../symbols.ts'
 import { text } from '../shared.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './subroutines.css'
@@ -118,9 +119,9 @@ export function Subroutines({ controls, ice, manual, disabled }: {
                 key={a.key}
                 className="breakConfirm"
                 data-trash={price === 'Trash' || undefined}
-                aria-label={'Break ' + n + ' with ' + name + ' · ' + price.replace('₡', ' credits')}
-                title={math}
-                aria-description={math}
+                aria-label={'Break ' + n + ' with ' + name + ' · ' + creditWords(price)}
+                title={math && creditWords(math)}
+                aria-description={math && creditWords(math)}
                 onPointerEnter={() => setHighlight(a.card!)}
                 onFocus={() => setHighlight(a.card!)}
                 onPointerLeave={() => setHighlight('')}

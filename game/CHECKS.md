@@ -1,5 +1,15 @@
 # Netrunner · Beta test results
 
+## Following a lesson and looking up a term
+
+Played the seven guided sequences in Chromium with isolated PostgreSQL games. All 88 moves were tappable before browser auto-scroll at each of 320 × 568, 390 × 844, 568 × 320 and 734 × 390. Checked the first rig install, the pan from Conduit to Unity, a wheel interruption, rotation and both introductory lessons with reduced motion. On tight screens the next control takes priority over an offscreen run or install effect.
+
+Inspected 84 guided cards across phone, tablet and desktop layouts. The inspect button cleared the action label and opening it did not advance the game. Sampled the gold and blue highlights after five seconds. Both still pulsed without moving their targets. Reduced motion left steady outlines. Compared the credit gem with the printed Sure Gamble and checked balances, prices and recent changes.
+
+Checked the glossary against all 79 lesson paragraphs and 613 card titles. Opened definitions from the course picker and both introductory lessons with touch, mouse and keyboard. Checked Escape, the accessible description of the next move and the placement of definitions alongside the board in landscape. Replayed Cover your tracks with the mouse resting where the next instruction appears. The Steal agenda button stayed accessible.
+
+The build, TypeScript, 462 campaign voice checks and 1,068 application tests passed. Mobile checks used emulated touch in Chromium.
+
 ## Following played cards and moving servers
 
 In a two-player match, followed Petty Cash from HQ to Archives, then from Archives out of the game. Checked Hedge Fund, Sure Gamble, Harmony AR Therapy, Jailbreak and Spin Doctor. Opened Removed from both seats and rejoined without replaying the animation. Checked consecutive operations at Quick and Steady. Rapid input can cut a reveal short. The source and destination stay in Recent changes. A picker can cover the board, so Spin Doctor’s picker also shows that the card has already left the game.

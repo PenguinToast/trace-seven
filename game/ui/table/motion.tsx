@@ -135,7 +135,8 @@ export function useTableMotion(snap: Snapshot, review: boolean) {
       v.run?.traversal?.reached !== p.run?.traversal?.reached
     if (v.run && (rewound || v === p || v.run.ice !== p.run?.ice || moved || start)) {
       const target = runTarget()
-      if (target) reveal(target)
+      // Lessons frame the run and next control in one pan, after scripted replies.
+      if (target && !target.closest('[data-lesson]')) reveal(target)
     }
     if (runEvent || moved || v.run?.phase === 'run-end' || v.winner) {
       stopUplink.current?.()

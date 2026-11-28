@@ -119,6 +119,11 @@
   color: #ffda8e;
   animation: pop calc(0.38s * var(--play-duration, 1));
 }
+.pilot .money small {
+  margin-left: .25em;
+  font: .8em cond;
+  letter-spacing: 0;
+}
 .clicks {
   color: var(--c);
   font-size: 16px;
@@ -557,6 +562,7 @@ button.aimed {
   gap: 10px;
 }
 .hand {
+  --fan-overlap: calc(var(--h) * .23);
   overflow-y: hidden;
   margin-bottom: -2.4vh;
 }
@@ -572,7 +578,7 @@ button.aimed {
   transform: translateY(var(--rise)) rotate(var(--angle));
 }
 .hand .cardWrap + .cardWrap {
-  margin-left: calc(var(--h) * -0.23);
+  margin-left: calc(-1 * var(--fan-overlap));
 }
 .hand .cardWrap:is(.picked, :hover, :focus-within) {
   transform: translateY(-16px);

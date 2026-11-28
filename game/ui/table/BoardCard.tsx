@@ -6,6 +6,7 @@ import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { creditWords } from '../symbols.ts'
 import { Mark, title } from '../shared.tsx'
 import { cardActionLabel, faceArt, fullBreakLabel, here, spec } from './presentation.ts'
 import { installIntent } from './InstallPreference.tsx'
@@ -105,7 +106,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
     ? (direct.clickCost ? direct.clickCost + ' clicks. ' : '') + 'Shift-click to inspect'
     : plays.length ? 'Show card actions' : undefined
   const scoreHint = scored && direct ? (selectable ? 'Select' : direct.label) + ' · Shift-click to inspect' : undefined
-  const breakHint = partial ? title(f) + ' · ' + chip + ' · Selected subroutines only'
+  const breakHint = partial ? title(f) + ' · ' + creditWords(chip) + ' · Selected subroutines only'
     : breakAll && !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1) ? 'Break all · Select individual subroutines in the encounter panel' : undefined
   const actionHint = destinationHint ?? (direct && install?.hint) ?? scoreHint ?? breakHint
   return (
