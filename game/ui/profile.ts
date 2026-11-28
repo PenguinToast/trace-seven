@@ -1,14 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { tab, local, sameJson as same, stored } from './storage.ts'
 import type { Connection } from './client.ts'
-import { campaignId } from '../protocol.ts'
+import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
 import { getChapter } from '../story/index.ts'
 import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = { custom?: Library; campaign?: Save }
+type Data = { custom?: Library; campaign?: Save; cardBack?: CardBack }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
   | (Profile & { email?: string; hasPassword?: boolean })
@@ -20,6 +20,11 @@ export type SessionControl = {
   session: Session
   accept: (result: Result, retainedDraft?: boolean) => void
   check: () => void
+}
+
+export function guestCardBack() {
+  const back = stored<unknown>('cardBack', null)
+  return isCardBack(back) ? back : undefined
 }
 
 export async function request<T>(op: string, body?: object): Promise<T> {
@@ -89,7 +94,9 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
     if (pick) custom[id] = pick
   }
   const campaign = merge(base.data.campaign, data.campaign, remote.data.campaign, storyPlace)
-  return { conflicts, data: { custom, campaign } }
+  const cardBack = merge(base.data.cardBack, data.cardBack ?? base.data.cardBack, remote.data.cardBack,
+    back => 'Card back · ' + (back ?? defaultCardBack))
+  return { conflicts, data: { custom, campaign, ...(cardBack && { cardBack }) } }
 }
 
 export function useProfile({ session, check }: SessionControl, conn: Connection) {
@@ -98,7 +105,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
   const [initial] = useState(fresh)
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
-      return { data: { custom: stored('custom', {}), campaign: stored(campaignKey, initial) } }
+      return { data: { custom: stored('custom', {}), campaign: stored(campaignKey, initial), cardBack: guestCardBack() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local?.base.user === session.user) return { ...local, remote: session }
     return { base: session, data: session.data }
@@ -131,10 +138,16 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
       conn.report('Browser storage unavailable. Guest decks may be lost when you leave.')
     change({ custom })
   }
+  function setCardBack(cardBack: CardBack) {
+    if (!user && !local.set('cardBack', JSON.stringify(cardBack)))
+      conn.report('Browser storage unavailable. Your guest card back may reset when you leave.')
+    change({ cardBack })
+  }
   useLayoutEffect(() => {
     if (user) return
     function refresh(e: StorageEvent) {
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
+      if (e.key === 'cardBack' || e.key === null) change({ cardBack: guestCardBack() })
     }
     window.addEventListener('storage', refresh)
     return () => window.removeEventListener('storage', refresh)
@@ -211,6 +224,8 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
   return {
     custom: data.custom || {},
     save: data.campaign || initial,
+    cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
+    setCardBack,
     put,
     update: (campaign: Save) => change({ campaign }),
     data,

@@ -54,7 +54,7 @@ export function animateAgenda(award: Award, previous: View, positions: Map<strin
   layer.dataset.agenda = award.uid ?? award.id
   layer.setAttribute('aria-hidden', 'true')
   const svg = document.createElementNS(svgNS, 'svg')
-  const back = previousFace(installed)
+  const back = previousFace('corp', installed)
   back.classList.add('arcBack')
   const front = document.createElement('div')
   front.className = 'arcCard'

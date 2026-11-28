@@ -2,7 +2,9 @@
 
 Trace Seven is an unofficial, local-first Netrunner game for one or two players. The name refers to the strength-seven trace on Scapenet and the seven agenda points needed to win a standard game. Choose **Learn to play** for guided practice or **Begin campaign** to play Second Shift. A solid badge tells you what clicking the card will do. An outlined badge with ↗ opens a choice. Use ⓘ to read the card and see its other plays first.
 
-**Settings → Card back** lets you keep the patterned **Trace** design or choose one of two AI-generated illustrations, **Orbit** and **Koi**. Tap an image to switch instantly, even during a match. The preference is saved in this browser and applies to hidden cards on both sides, including in lessons, spectator views and replays. Other players see their own choice. When you play Corp, your unrezzed cards still show their faces with a striped border.
+Choose **Settings → Your card back** or tap the card beside your name in a multiplayer room. **Classic** is the original patterned N. **Trace** uses the new seven. **Orbit** and **Koi** are AI-generated illustrations. This choice syncs to your account and applies to any deck you play. Guests save it in their browser.
+
+Opponents and spectators see your design on your hidden cards. Select the opposing hand or deck to see the other player's design. When you play Corp, your unrezzed cards still show their faces with a striped border. Each player’s choice is recorded when they ready up or start a solo game. To change it in a waiting room, cancel ready first. Changing the preference later leaves current matches and their replays intact. Bots and older matches use Classic.
 
 New to Netrunner? Choose **Learn to play → Your first run**. Find a project in the Corp’s hand and steal it for points. Earn money, install a tool and use it to reach a second project. Switch sides in **Protect an agenda** and defend Offworld Office yourself. Both hands are visible during these two guided lessons. Hands become private in lesson 3 or as soon as you switch to **Free play**. The optional **What do facedown and rez mean?** example in the field guide shows how the same defense looks to each player.
 
@@ -147,7 +149,7 @@ When a card is trashed, a line cuts across it and glowing strips travel to Archi
 
 When the Runner takes damage, both players see the amount after prevention, the damage type, the source when disclosed, and cards trashed from the grip. Core damage also shows the reduction to the hand limit. Rapid hits appear together. Play can continue immediately. **Settings → Reduce motion** keeps the summary still, and **Match log** keeps the individual hits after it fades. The Runner can try it in **Puzzles → Scar Tissue** by playing Finality.
 
-The [inspector](ui/table/DeckInspector.tsx) counts copies from your starting list and the current seat view. It follows returns, both score areas and hosted cards. Your opponent sees only the pile size. If your visible cards cannot account for the total, the breakdown is withheld. Only the complete-board replay shows draw order.
+The [inspector](ui/table/DeckInspector.tsx) counts copies from your starting list and the current seat view. It follows returns, both score areas and hosted cards. Your opponent sees the pile size and card back. If your visible cards cannot account for the total, the breakdown is withheld. Only the complete-board replay shows draw order.
 
 An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. **Build your toolkit** starts with a basic run by selecting R&D. After any successful R&D run ends, you can add a virus counter to Conduit. Select Conduit in your rig to start a run that accesses an extra card for each counter on that copy at breach. You keep the counters. The lesson hands control to you as you encounter Whitespace on that second run.
 
@@ -213,7 +215,7 @@ For an unusual play, such as trashing a grip card to Audrey before access or rez
 
 ### Saving and privacy
 
-Guest play works on the local server. In the same browser profile and at the same address, choose **Sign in → Create account** to carry over matches, decks and campaign progress. This retires the old guest credential. Signing in to an existing account leaves the guest profile separate. Guest seats have no recovery if you clear site data. Remote play requires a signed-in account.
+Guest play works on the local server. In the same browser profile and at the same address, choose **Sign in → Create account** to carry over matches, decks, card back and campaign progress. This retires the old guest credential. Signing in to an existing account leaves the guest profile separate. Guest seats have no recovery if you clear site data. Remote play requires a signed-in account.
 
 On the [Google sign-in gateway](https://netrunner.penguintoast.net), sign in with your allowed Google account. On your first visit, choose the display name other players will see. Returning players sign in to the same Netrunner account through their verified email. To use a password too, open **Player profile → Set password**. You can reset it from your profile when you return through Google.
 

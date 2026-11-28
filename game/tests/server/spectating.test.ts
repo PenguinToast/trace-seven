@@ -28,6 +28,40 @@ function closed(peer: Peer, match: string) {
   })
 }
 
+test('Each player locks in a public back at ready. Swapping sides changes only the new deal.', async t => {
+  const { peer } = await localServer(t)
+  const [a, b, guest] = await Promise.all(['a', 'b', 'c'].map(peer))
+  const policy = { private: true, spectators: true, fullInfo: true }
+  const room = await create(a, b, policy)
+  const setup = { room, ready: true, ...policy }
+  const original = { corp: 'Orbit', runner: 'Koi' }
+  await assert.rejects(a.send('ready', { ...setup, cardBack: 'https://example.org/custom.webp' }), /card back/)
+  await a.send('ready', { ...setup, cardBack: 'Orbit' })
+  assert.equal((await b.send('inspect', { room })).seats.corp.cardBack, 'Orbit')
+  await b.send('ready', { ...setup, side: 'corp', cardBack: 'Koi' })
+  const { match } = await a.send('inspect', { room })
+  const { watch, move, stamp } = session(match)
+  const first = await watch(a)
+  assert.deepEqual(first.cardBacks, original)
+  assert.deepEqual((await watch(b)).cardBacks, original)
+  for (const perspective of ['public', 'corp', 'runner', 'omni']) {
+    const snap = await guest.send('spectate', { match, perspective, fullKey: first.fullKey })
+    assert.deepEqual(snap.cardBacks, original)
+  }
+  await move(a, 'keep')
+  await move(b, 'keep')
+  await move(a, 'credit')
+  await move(a, 'undo')
+  assert.deepEqual((await watch(b)).cardBacks, original)
+  await move(a, 'concede')
+  for (const player of [a, b]) await player.send('swapRematch', stamp(await watch(player)))
+  await a.send('ready', { ...setup, cardBack: 'Trace' })
+  await b.send('ready', { ...setup, cardBack: 'Koi' })
+  const next = await a.send('inspect', { room })
+  assert.deepEqual((await session(next.match).watch(a)).cardBacks, { corp: 'Koi', runner: 'Trace' })
+  assert.deepEqual((await b.send('replay', { match, perspective: 'runner' })).cardBacks, original)
+})
+
 test('public watching requires consent and follows only the current branch without granting a seat', { timeout: 30000 }, async t => {
   const { peer } = await localServer(t)
   const [corp, runner, viewer] = await Promise.all(['a', 'b', 'c'].map(peer))

@@ -5,7 +5,6 @@ import { Voice } from '../campaign/dialogue.tsx'
 import { Replays } from '../campaign/speech.tsx'
 import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
-import { boardCommand } from '../client.ts'
 import { adaptiveSkill, playerName } from '../playerName.ts'
 import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
@@ -34,11 +33,8 @@ export function MatchResult({
   const complete = lesson && completedLesson(b)
   const next = complete && nextLesson(b, nav.games)
   const outcome = b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
-  const { go, open, watch, startLesson } = nav
+  const { go, open, startLesson } = nav
   const { finalBoard, replay } = review
-  async function rematch() {
-    watch(await boardCommand<string>(b, 'rematch'))
-  }
 
   return (
     <div className="overlay" role="dialog" tabIndex={-1} aria-label="Match result">
@@ -107,7 +103,7 @@ export function MatchResult({
               {win ? 'Continue story' : 'Back to briefing'}
             </button>
           ) : !b.room && (
-            <button className="primary" disabled={!online} onClick={rematch}>Rematch</button>
+            <button className="primary" disabled={!online} onClick={() => nav.soloRematch(b)}>Rematch</button>
           )}
           {snap.viewing && <ViewingLinks snap={snap} offline={!online} />}
           <TableTalk snap={snap} offline={!online}

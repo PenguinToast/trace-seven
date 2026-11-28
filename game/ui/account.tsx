@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { tab, local, guestToken, sameJson as same, stored, uid, User } from './storage.ts'
-import { campaignKey, request, type Result, type Session, type SessionControl } from './profile.ts'
+import { campaignKey, guestCardBack, request, type Result, type Session, type SessionControl } from './profile.ts'
 import { AccountForm, accountOptions, type Form, type AccountAction } from './account/forms.tsx'
 import { ProfilePanel, Recovery, syncStatus, type PlayerProfile } from './account/player.tsx'
 import { Glyph, Icon } from './icons.tsx'
@@ -103,11 +103,12 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
 
 // The server claimed the guest saves. Remove only copies that have not
 // changed during the request. Drafts stay with the guest if the move fails.
-function moveGuestSaves(user: string, token: string, data: { custom: unknown; campaign: unknown }) {
+function moveGuestSaves(user: string, token: string, data: PlayerProfile['data']) {
   let retainedDraft = false
   if (local.get('seatToken') === token) local.set('seatToken', uid())
   if (same(stored('custom', {}), data.custom)) local.set('custom', null)
   if (same(stored(campaignKey, null), data.campaign)) local.set(campaignKey, null)
+  if (data.cardBack && guestCardBack() === data.cardBack) local.set('cardBack', null)
   for (const key of ['draft', 'chapter-loadout']) {
     const original = local.get(key)
     if (!original) continue
@@ -166,7 +167,7 @@ export function AccountButton({
     const token = op === 'register' && !standalone ? guestToken() : undefined
     const data =
       token && profile
-        ? { custom: stored('custom', {}), campaign: stored(campaignKey, profile.save) }
+        ? { custom: stored('custom', {}), campaign: stored(campaignKey, profile.save), cardBack: guestCardBack() }
         : undefined
     try {
       const result = await request<Result>(op, {

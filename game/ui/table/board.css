@@ -412,8 +412,7 @@ button[data-aimed] {
   overflow: hidden;
   position: relative;
 }
-.cardback[data-side=runner],
-:is(.drawFlight, .playFace, .playLanding, .fragmentCard).runner .cardback {
+.cardback[data-side=runner] {
   color: var(--mint);
   --back-glow: #164148;
 }
@@ -435,14 +434,15 @@ button[data-aimed] {
   outline-offset: 6px;
   transform: scaleY(1.55) rotate(45deg);
 }
-/* One overlay for the whole table, including the clones used in flights.
-   The patterned back underneath remains visible until the art is ready. */
+/* Only these local illustrations can overlay the patterned back. */
+.cardback[data-back=Orbit]::after { background-image: url('/back-orbit.webp'); }
+.cardback[data-back=Koi]::after { background-image: url('/back-koi.webp'); }
 .cardback::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: var(--sleeve-art, none) center / cover no-repeat;
+  background: center / cover no-repeat;
   box-shadow: inset 0 0 0 2px #101722, inset 0 0 0 3px color-mix(in srgb, currentColor 80%, #101722);
   pointer-events: none;
 }

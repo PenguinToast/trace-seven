@@ -9,7 +9,9 @@ A completed match is watchable without simulating the game. A playable save has 
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, rules fingerprint and sharing votes | Finding a match, authorizing access and setting up recovery |
 | `steps.frame` | Independently DEFLATE-compressed JSON containing the full Corp, Runner, available omniscient and optional spectator views, reversibility and a private pending menu | Display and verification at the opening and after each accepted input |
 | `steps.key`, `decisions` | Wire key, semantic input, selected targets and timing route where applicable, plus the turn, phase, caption and AI checkpoint | Rebuilding the suspended engine, undo and descriptions |
-| Replay RPC and download | Gzipped or plain JSON containing `{version, perspective, branch, views, decisions}`. Index 0 is the opening position. Each later caption describes the transition to the view at the same index. | Read-only playback from one authorized perspective |
+| Replay RPC and download | Gzipped or plain JSON containing `{version, perspective, branch, views, decisions, cardBacks}`. Index 0 is the opening position. Each later caption describes the transition to the view at the same index. | Read-only playback from one authorized perspective |
+
+The optional `cardBacks` object contains the public design names for `corp` and `runner` from the match seats. Every perspective uses the same pair. The server stores no images or per-card cosmetic data. A missing or unknown design displays as Classic.
 
 [The writer](server/matchStore.ts) stores outcomes at decision boundaries. Automatic effects can resolve together within a step. [Views](types.ts) include card locations, counters, subroutines, resources, run state, prompts, actions and visible events. [The transcript](engine/transcript.ts) keeps a rolling log plus the whole latest decision on current recordings. The player animates adjacent frames using recorded events and differences. Exact original timing, hover gestures and every intermediate board inside an automatic sequence aren't recorded.
 

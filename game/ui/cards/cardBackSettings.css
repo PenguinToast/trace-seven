@@ -13,7 +13,7 @@
   color: inherit;
 }
 .backSettings summary::-webkit-details-marker { display: none; }
-.backSettings .cardback {
+:is(.backSettings, .backPicker, .seatBack) .cardback {
   height: auto;
   aspect-ratio: 5/7;
   border-radius: 6%;
@@ -26,10 +26,11 @@
 .backSettings summary > svg { color: var(--c); transform: rotate(90deg); }
 .backSettings[open] summary > svg { transform: rotate(-90deg); }
 .backSettings fieldset { margin: 0; padding: 0 12px 12px; border-top: 1px solid var(--line); }
-.backSettings p { margin: 10px 0 14px; font-size: .9rem; color: var(--dim); }
+.backPicker p { margin: 10px 0 14px; font-size: .9rem; line-height: 1.3; color: var(--dim); }
+.backPicker small { display: block; margin-top: 12px; text-align: center; }
 .backGallery {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, min(30%, 25dvh)));
+  grid-template-columns: repeat(4, minmax(0, min(23%, 25dvh)));
   justify-content: space-evenly;
   gap: 12px;
 }
@@ -46,10 +47,15 @@
 .backGallery input:checked + .cardback { outline: 2px solid var(--c); outline-offset: 2px; }
 .backGallery input:focus-visible + .cardback { outline: 3px solid #ffdf84; outline-offset: 2px; }
 .backGallery label > span:last-child { display: flex; align-items: center; justify-content: center; gap: 3px; }
+@media (max-width: 420px) {
+  .backGallery { grid-template-columns: repeat(2, minmax(0, min(40%, 16dvh))); }
+  .backSettings summary { padding-inline: 10px; gap: 8px; }
+}
 @media (max-height: 400px) {
   .backSettings { margin-top: 6px; }
   .backSettings summary { padding-block: 5px; }
-  .backSettings p { margin-block: 5px 10px; }
+  .backPicker p { margin-block: 5px 10px; }
+  .backGallery { grid-template-columns: repeat(4, minmax(0, min(22%, 20dvh))); }
 }
 @media (hover:hover) and (prefers-reduced-motion:no-preference) {
   :root:not(.still) .backGallery .cardback { transition: transform 160ms ease-out; }

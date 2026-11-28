@@ -3,8 +3,8 @@ import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Side, Face, Frame, View } from '../types.ts'
-import { rival, sides, retiredChapter } from '../protocol.ts'
-import type { Brief, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot } from '../protocol.ts'
+import { defaultCardBack, isCardBack, rival, sides, retiredChapter } from '../protocol.ts'
+import type { Brief, CardBack, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { check } from './validation.ts'
@@ -14,6 +14,7 @@ import { check } from './validation.ts'
 export const id = () => randomBytes(18).toString('base64url')
 export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
+  cardBack?: CardBack
   viewingConsent?: 'board' | 'full'
 }
 export type Room = {
@@ -53,6 +54,15 @@ export function seatOwners(rooms: Room[]) {
 }
 export function seat(m: Match | Room, o: string) {
   return sides.find((s) => m.seats[s]?.owner === o)
+}
+
+// Publish only a known design for each seat. Bots and older matches
+// without a selection use the original back across all perspectives.
+function seatBack(s: Seat) {
+  return isCardBack(s.cardBack) ? s.cardBack : defaultCardBack
+}
+export function matchBacks(m: Match): TableBacks {
+  return { corp: seatBack(m.seats.corp), runner: seatBack(m.seats.runner) }
 }
 export function scopedPoint(point: HistoryPoint, s: Side): HistoryPoint {
   const { rev, side, turn, phase } = point
@@ -184,7 +194,8 @@ export function roomInfo(r: Room, o: string, online: (owner: string) => boolean)
       .filter((s) => r.seats[s])
       .map((s) => {
         const v = r.seats[s]!
-        return [s, { name: v.name, account: v.account, ready: v.ready, online: online(v.owner) }]
+        return [s, { name: v.name, account: v.account, ready: v.ready, online: online(v.owner),
+          cardBack: v.ready ? seatBack(v) : undefined }]
       }),
   )
   return {
@@ -241,6 +252,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
   const r = m.rewind
   return {
     brief: brief(m, s),
+    cardBacks: matchBacks(m),
     botTier: m.adaptive?.tier,
     viewing: m.spectators ? (m.listed ? 'public' : 'invite') : undefined,
     fullKey: m.spectators ? m.fullKey : undefined,

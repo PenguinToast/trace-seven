@@ -7,6 +7,7 @@ import { useConnection } from './ui/client.ts'
 import { stored } from './ui/storage.ts'
 import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
+import { syncStatus } from './ui/account/player.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
 import { Campaign } from './ui/campaign/campaign.tsx'
 import { Editor } from './ui/decks.tsx'
@@ -24,7 +25,7 @@ import './ui/style.css'
 function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account.check)
   const profile = useProfile(account, conn)
-  const nav = useNavigation(conn)
+  const nav = useNavigation(conn, profile.cardBack)
   const { route, go, watch, open, solo, games } = nav
   const snap = route.page !== 'table' ? undefined : !route.viewing ? conn.snaps[route.match]
     : conn.observed?.brief.id === route.match && (route.viewing.fullKey || conn.observed.perspective === 'public')
@@ -33,7 +34,11 @@ function App({ account }: { account: SessionControl }) {
   const [expert, setExpert] = useState(false)
   const [deck, pick] = useState('')
   const [reviewed, markReviewed] = useState('')
-  const frame = { account, conn, profile, nav, audio }
+  const backs = {
+    current: profile.cardBack, select: profile.setCardBack,
+    status: account.session.user ? 'Account · ' + syncStatus(profile, conn.online) : 'Guest · This browser only',
+  }
+  const frame = { account, conn, profile, nav, audio, backs }
 
   // A match owns its review and table controls. Changing matches or leaving
   // the table drops any pending replay, selection and playback timer together.
@@ -107,7 +112,7 @@ function App({ account }: { account: SessionControl }) {
       {page === 'camp' && <Campaign startLesson={nav.startLesson} {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
       {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
-      {page === 'lobby' && <Lobby {...{ conn, all, nav }} target={room} />}
+      {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} />}
       {page === 'deck' && (
         <Editor
           room={room ? conn.lobby.rooms.find(r => r.id === room) : undefined}

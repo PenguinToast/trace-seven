@@ -35,3 +35,17 @@ test('Deleting a deck while another device edits it requires a choice in either 
     assert.deepEqual(keepLocal.data.custom, { ...data.custom, runner })
   }
 })
+
+test('Card back conflicts can be resolved without losing either device’s other edits', () => {
+  const base = { user: 'player', version: 1, data: { cardBack: 'Trace' as const } }
+  const data = { custom: { runner }, cardBack: 'Classic' as const }
+  const campaign = fresh()
+  const remote = { ...base, version: 2, data: { campaign, cardBack: 'Orbit' as const } }
+  const result = reconcile({ base, data }, remote)
+  assert.deepEqual(result.conflicts, [{ local: 'Card back · Classic', remote: 'Card back · Orbit' }])
+  assert.deepEqual(result.data, { ...data, campaign, cardBack: 'Orbit' })
+  assert.deepEqual(reconcile({ base, data }, remote, true).data, { ...data, campaign })
+  const pending = reconcile({ base, data: { custom: { runner } } }, remote)
+  assert.deepEqual(pending.conflicts, [])
+  assert.deepEqual(pending.data, result.data)
+})

@@ -18,7 +18,7 @@ export function animateHalo(el: Element, color: string, delay: number, moves: An
 }
 
 function flip(el: Element, front: Element, old: Face, moves: Animation[]) {
-  const back = previousFace(old)
+  const back = previousFace('corp', old)
   back.classList.add('iceReverse')
   back.setAttribute('aria-hidden', 'true')
   front.after(back)

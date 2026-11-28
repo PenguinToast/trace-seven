@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { retiredChapter, type Brief, type Perspective } from '../protocol.ts'
+import { retiredChapter, type Brief, type CardBack, type Perspective } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { exercise, pendingLesson, type Exercise } from '../story/course.ts'
-import { rpc, type Connection } from './client.ts'
+import { boardCommand, rpc, type Connection } from './client.ts'
 import { invitedRoom, validRoom, watchLink, watchPath } from './lobby/invite.ts'
 import { tab } from './storage.ts'
 
@@ -54,7 +54,7 @@ export function matchTitle(b: Brief) {
   return b.chapter ? getChapter(b.chapter, b.storyFlags).title : b.title
 }
 
-export function useNavigation(conn: Connection) {
+export function useNavigation(conn: Connection, cardBack: CardBack) {
   const [route, navigate] = useState(initialRoute)
   const [popup, open] = useState<Popup>()
   const starting = useRef(false)
@@ -94,10 +94,13 @@ export function useNavigation(conn: Connection) {
     if (starting.current) return
     starting.current = true
     try {
-      watch(await rpc<string>('solo', setup), fromBriefing)
+      watch(await rpc<string>('solo', { ...setup, cardBack }), fromBriefing)
     } finally {
       starting.current = false
     }
+  }
+  async function soloRematch(b: Brief) {
+    watch(await boardCommand<string>(b, 'rematch', { cardBack }))
   }
   function startLesson({ key, side }: Exercise) {
     const active = pendingLesson(games, key)
@@ -161,7 +164,7 @@ export function useNavigation(conn: Connection) {
     }
   }, [following, conn.closed])
 
-  return { route, popup, open, games, go, room, watch, historyMatch, spectate, solo, startLesson }
+  return { route, popup, open, games, go, room, watch, historyMatch, spectate, solo, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

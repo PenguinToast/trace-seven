@@ -42,7 +42,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const tip = tutorial && command && !instruction && coaching ? coach(v) : undefined
   const [chosen, setChosen] = useState<Face>(),
-    [zone, inspect] = useState<{ title: string; faces: Face[]; discard?: Side; detail?: Face }>()
+    [zone, inspect] = useState<{ title: string; faces: Face[]; side?: Side; discard?: Side; detail?: Face }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
     [pending, setPending] = useState<string>()
@@ -319,7 +319,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
 
   return {
     board: {
-      v, actions, menu, chosen, zone, quick, preview, timeline: motion.timeline,
+      v, actions, menu, chosen, zone, quick, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
       pressed, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,

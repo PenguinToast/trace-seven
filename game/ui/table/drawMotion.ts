@@ -146,7 +146,7 @@ function fly(table: HTMLElement, draw: Draw) {
     const dst = end ? point(end) : stage
     const src = deck ? point(deck) : { x: stage.x, y: arena.top + 12 }
     const piece = document.createElement('div')
-    const back = previousFace()
+    const back = previousFace(draw.side)
     piece.append(back)
     layer.append(piece)
     if (face) {

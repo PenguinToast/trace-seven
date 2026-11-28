@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { decks, fixedList, validate } from '../../catalog.ts'
-import { rival, type RoomInfo, type SeatInfo } from '../../protocol.ts'
+import { defaultCardBack, rival, type RoomInfo, type SeatInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { cue } from '../audio.ts'
+import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
+import { Sleeve } from '../cards/Sleeve.tsx'
 import { rpc, type Connection } from '../client.ts'
 import type { Library } from '../deckPicker.tsx'
 import { FormatLabel, points } from '../formatRules.tsx'
@@ -44,9 +46,25 @@ function Invite({ id }: { id: string }) {
   </>
 }
 
-function Seat({ side, seat, mine }: { side: Side; seat?: SeatInfo; mine: boolean }) {
+function Seat({ side, seat, mine }: { side: Side; seat?: SeatInfo; mine?: BackChoice }) {
+  const [choosing, choose] = useState(false)
+  const back = seat?.ready ? seat.cardBack ?? defaultCardBack : mine?.current
   return <div className={'mpSeat ' + side} data-ready={seat?.ready || undefined}>
-    <Icon name={side} />
+    {!back ? <Icon name={side} /> : mine && !seat?.ready ? (
+      <button className="bare seatBack" aria-haspopup="dialog" aria-label={'Change card back · ' + back}
+        title="Change your card back" onClick={() => choose(true)}>
+        <Sleeve side={side} back={back} />
+        <Glyph name="edit" />
+      </button>
+    ) : (
+      <div className="seatBack" role="img" aria-label={back + ' card back'} title={back + ' card back'}>
+        <Sleeve side={side} back={back} />
+      </div>
+    )}
+    {choosing && mine && !seat?.ready && <Modal label="Your card back" close={() => choose(false)}>
+      <h2>Your card back</h2>
+      <BackGallery {...mine} side={side} />
+    </Modal>}
     <small>{sideName(side)}{mine && ' · You'}</small>
     <strong title={seat && playerName(seat)}>{seat ? playerName(seat) : 'Open seat'}</strong>
     {seat && <span>
@@ -57,9 +75,9 @@ function Seat({ side, seat, mine }: { side: Side; seat?: SeatInfo; mine: boolean
   </div>
 }
 
-type Props = { conn: Connection; nav: Navigation; room: RoomInfo; all: Library; refresh: () => void }
+type Props = { conn: Connection; nav: Navigation; room: RoomInfo; all: Library; backs: BackChoice; refresh: () => void }
 
-export function WaitingRoom({ conn, nav, room: r, all, refresh }: Props) {
+export function WaitingRoom({ conn, nav, room: r, all, backs, refresh }: Props) {
   const { name, field } = usePlayer(conn.user)
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
@@ -110,8 +128,8 @@ export function WaitingRoom({ conn, nav, room: r, all, refresh }: Props) {
       <div className="mpMeta"><FormatLabel format={r.format} /> · {points(r.format)}</div>
     </header>
     <section className="mpPair" aria-label="Players" aria-live="polite">
-      <Seat side={first} seat={r.seats[first]} mine={!!r.side} />
-      <Seat side={other} seat={opponent} mine={false} />
+      <Seat side={first} seat={r.seats[first]} mine={r.side ? backs : undefined} />
+      <Seat side={other} seat={opponent} />
     </section>
     {r.spectators && <aside className="mpViewing"><Glyph name="watch" />
       <span>{viewingNotice(r.private, r.fullInfo)} Either player can close viewing.</span></aside>}
@@ -124,7 +142,7 @@ export function WaitingRoom({ conn, nav, room: r, all, refresh }: Props) {
       {(valid || ready) && <div className={'mpReady ' + first}>
         <span role="status">{status}</span>
         <button className={ready ? '' : 'primary'} disabled={disabled}
-          onClick={() => send('ready', { ready: !ready, spectators: r.spectators, fullInfo: r.fullInfo })}>
+          onClick={() => send('ready', { ready: !ready, cardBack: backs.current, spectators: r.spectators, fullInfo: r.fullInfo })}>
           {ready ? 'Cancel ready' : <><Glyph name="check" />{r.fullInfo ? 'Allow full info & ready' : r.spectators ? 'Allow viewers & ready' : 'Ready'}</>}
         </button>
       </div>}

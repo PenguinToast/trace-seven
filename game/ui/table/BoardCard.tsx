@@ -3,9 +3,10 @@ import { cardIntent } from './cardIntent.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
-import type { Action, Face } from '../../types.ts'
+import type { Action, Face, Side } from '../../types.ts'
+import { Sleeve } from '../cards/Sleeve.tsx'
 import { Glyph } from '../icons.tsx'
-import { Mark, title } from '../shared.tsx'
+import { title } from '../shared.tsx'
 import { faceArt, here } from './presentation.ts'
 import { AgendaValue } from './OpenHand.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -14,6 +15,7 @@ import './facedown.css'
 type Props = {
   controls: BoardControls
   face: Face
+  owner?: Side
   handIndex?: number
   destination?: Action
   inZone?: boolean
@@ -22,7 +24,7 @@ type Props = {
 
 const noPlays: readonly Action[] = []
 
-export function BoardCard({ controls, face: f, handIndex: i, destination: dest, inZone, scoreRow }: Props) {
+export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, scoreRow }: Props) {
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
     v, menu, chosen, quick, guide, taught, control,
@@ -118,11 +120,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         {art ? (
           <img className="cardart" data-facedown={f.facedown || undefined} key={art} draggable={false} src={art} decoding="async" alt="" />
         ) : (
-          <div className="cardback" data-side={
-            v.runner.hand.includes(f) || v.runner.other.includes(f) || v.rig.includes(f) ? 'runner' : 'corp'
-          }>
-            <Mark />
-          </div>
+          <Sleeve side={owner} back={controls.cardBacks?.[owner]} />
         )}
         {fromPile && <span className="pileTitle">{title(f)}</span>}
         {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}

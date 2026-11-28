@@ -115,7 +115,8 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
     >
       <Table
         key={playback?.tape.perspective}
-        snap={playback ? { ...snap, view: shown, perspective: playback.tape.perspective } : snap}
+        snap={playback ? { ...snap, view: shown, perspective: playback.tape.perspective,
+          cardBacks: playback.tape.cardBacks } : snap}
         navigation={{
           warning,
           render: (close, log) => <PlayNavigation

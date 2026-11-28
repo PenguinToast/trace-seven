@@ -4,7 +4,7 @@ import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
 import { id, seat, type Match, type Room, type Seat } from './model.ts'
-import { check, cleanDeck, plain, selectSide, type Fields } from './validation.ts'
+import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 function newSeat(player: Seat, side: Side, format: string): Seat {
   const deck = fixedList(format) ? cleanDeck(decks[format + '-' + side], side, format) : undefined
@@ -44,6 +44,7 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   check(!ready || !room.fullInfo || p.fullInfo === true, 'Both players must agree to the full-information link.')
   // A waiting table (or a rematch) can outlive a ban-list update.
   if (ready) cleanDeck(us.deck, side, room.format)
+  us.cardBack = ready ? selectCardBack(p.cardBack) : undefined
   us.ready = ready
   us.viewingConsent = ready ? consent : undefined
   const opponent = room.seats[rival(side)]
