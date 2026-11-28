@@ -8,6 +8,8 @@ New to Netrunner? Choose **Learn to play → Your first run**. Start with a hand
 
 During a lesson, a gentle gold pulse marks the next move. Blue marks information to watch. Click, tap or press Enter on the gold control to act. Hover, tap or focus a word with a dotted underline for a short definition. Tap elsewhere or press Escape to close it. Reading a definition costs no clicks. On small screens the board pans to the next control. Touch or scroll to take over. **Settings → Reduce motion** keeps the outlines steady, skips the pan and shows the campaign illustrations as stills. Character animation uses WebGL 2. Environmental effects and all game controls work without it.
 
+Select **Explain** beside a lesson heading to see the relevant part of the printed card. Select another label or part of the card to explore it. Close the explanation to return to the same move. All five examples are available in **Field guide → How do I read a card?** They cover costs, card types, when an ability happens, what it costs to use it and how to calculate X.
+
 Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offline. Set the volume in **Settings → Campaign voices** or turn it all the way down for text only. **Auto** leaves time to read documents and stops before a choice or match. **Recap & journal** includes the scene so far, the people you’ve met, and the outcome of each completed match. [Listen to the opening scene](design/second-shift-quiet-opening.mp3).
 
 ## Start
@@ -98,7 +100,9 @@ When the Runner takes damage, both players see the amount after prevention, the 
 
 The [inspector](ui/table/DeckInspector.tsx) counts copies from your starting list and the current seat view. It follows returns, both score areas and hosted cards. Your opponent sees only the pile size. If your visible cards cannot account for the total, the breakdown is withheld. Only the complete-board replay shows draw order.
 
-An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. Running with Conduit gives its additional accesses. Selecting R&D directly makes a basic run.
+An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. **Build your toolkit** starts with a basic run by selecting R&D. After any successful R&D run ends, you can add a virus counter to Conduit. Select Conduit in your rig to start a run that accesses an extra card for each counter on that copy at breach. You keep the counters. The lesson hands control to you as you encounter Whitespace on that second run.
+
+With the Runner tagged, select **Trash** on their installed resource to review the Corp action. Confirm to spend 1 click and 2 credits. The Runner keeps the tag.
 
 While your opponent plays, the decision panel shows the side and remaining clicks. During a run it shows the attacked server and step, with the current ice and its subroutines when visible. You can still inspect cards, open the log or hold priority.
 

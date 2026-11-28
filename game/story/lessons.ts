@@ -1,5 +1,6 @@
 import type { Action, View } from '../types.ts'
 import type { Deck } from '../catalog.ts'
+import type { Reading } from './cardReadings.ts'
 import { runnerIntro, runnerTerms } from './lessonRunner.ts'
 import { runnerTrace } from './lessonTrace.ts'
 import { runnerGame } from './lessonRemote.ts'
@@ -11,7 +12,7 @@ export type Lesson = {
   seed: string
   decksOnly?: boolean
   opponent?: (base: Deck) => Deck
-  steps: { pick: (v: View) => Action | undefined; title?: string; text?: string; topic?: LessonTopic }[]
+  steps: { pick: (v: View) => Action | undefined; title?: string; text?: string; topic?: LessonTopic; reading?: Reading }[]
 }
 
 // Match decisions from both seats share one position. Only instructions for

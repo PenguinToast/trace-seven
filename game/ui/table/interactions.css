@@ -151,6 +151,7 @@ label.timingOption:has(select) {
   padding: 3px 4px;
   white-space: normal;
 }
+.cardChip.activation[data-trash] { text-wrap: balance; }
 .rig .cardChip.activation,
 .roots .cardChip.activation {
   top: 50%;

@@ -12,6 +12,7 @@ import { stops, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
+import { examples, ReadingButton } from './ReadingButton.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
 
 type Props = {
@@ -167,6 +168,8 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
   const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
   const { picking, picks, decisionId, eligible, showPicks } = controls.picker
   const { focus } = controls.decision
+  const reading = controls.lesson.instruction?.reading
+  const example = lesson && (reading?.card === focus?.id ? reading : examples.find(e => e.card === focus?.id))
   const card = (f: Face) => <BoardCard key={f.uid} face={f} controls={controls.board} />
   return (
     <>
@@ -254,7 +257,9 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
       )}
       {popup === 'detail' && focus && (
         <Modal close={() => open('')} wide>
-          <Details card={cards[focus.id || '']} face={focus} />
+          <Details card={cards[focus.id || '']} face={focus}>
+            {example && <ReadingButton lesson={example} />}
+          </Details>
         </Modal>
       )}
       {popup === 'log' && (

@@ -8,12 +8,13 @@ import { getChapter } from '../../story/index.ts'
 import { runnerIntro, runnerTerms } from '../../story/lessonRunner.ts'
 import type { Lesson } from '../../story/lessons.ts'
 
-function learn(n: number, lesson: Lesson) {
+function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
   const c = getChapter(n)
   const game = new Match(lesson.seed, library[c.enemyDeck], library[c.deck], c.mission)
   for (const [i, step] of lesson.steps.entries()) {
     assert.ok(!game.winner)
     const v = game.project(game.project('runner').decision)
+    if (v.phase === 'access') onAccess?.(game)
     // Guided play must still work when menu text and ordering change.
     const actions = v.actions.map(a => ({ ...a, label: '' })).reverse()
     const action = step.pick({ ...v, prompt: undefined, actions })
@@ -46,18 +47,20 @@ test('The first guided run steals a real agenda, breaks Palisade and wins on the
   assert.deepEqual(v.mission?.progress, [2])
 })
 
-test('The R&D lesson hands over a playable second run and the coach budgets for the third', () => {
-  const g = learn(2, runnerTerms)
+test('The R&D lesson earns a counter with a basic run, then hands over during a Conduit run', () => {
+  const accesses = [0, 0, 0]
+  const g = learn(2, runnerTerms, game => {
+    assert.equal(game.run?.source, undefined)
+    accesses[game.turn - 1]++
+  })
   const v = g.project('runner')
   assert.equal(v.winner, undefined)
-  assert.equal(v.phase, 'action')
-  assert.equal(v.runner.clicks, 1)
+  assert.equal(v.phase, 'encounter-ice')
+  assert.equal(v.runner.clicks, 0)
   assert.equal(v.runner.credits, 2)
   assert.equal(v.rig.find((f) => f.id === 'conduit')?.counters?.virus, 1)
-  assert.ok(v.log.includes('Runner runs R&D · Conduit'))
-  assert.ok(v.log.includes('Conduit · +1 virus counter (1 total)'))
+  assert.equal(g.run?.source?.id, 'conduit')
   assert.deepEqual(v.mission?.progress, [1, 0])
-  const accesses = [0, 0]
   const memory = {}
   for (let i = 0; i < 60 && !g.winner; i++) {
     const d = g.project(g.project('runner').decision)
@@ -65,7 +68,7 @@ test('The R&D lesson hands over a playable second run and the coach budgets for 
       g.apply('corp', choose(d, 'easy', memory))
       continue
     }
-    if (d.phase === 'access') accesses[d.turn - 2]++
+    if (d.phase === 'access') accesses[d.turn - 1]++
     const by = (kind: string) => d.actions.find((a) => a.kind === kind)
     const run = d.actions.find((a) => a.id === 'conduit' && a.kind === 'ability')
     if (run && d.runner.credits < 2) assert.match(coach(d)!, /Gain 1 credit/)
@@ -78,7 +81,7 @@ test('The R&D lesson hands over a playable second run and the coach budgets for 
       d.actions[0]
     g.apply('runner', a.key)
   }
-  assert.deepEqual(accesses, [2, 3])
+  assert.deepEqual(accesses, [1, 2, 3])
   assert.equal(g.turn, 3)
   assert.equal(g.reason, 'Mission complete')
   assert.equal(g.runner.scored[0].id, 'offworld_office')

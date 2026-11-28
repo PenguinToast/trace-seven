@@ -6,13 +6,15 @@ Learn to play is one seven-lesson course. Gold shows what to select on the table
 
 1. **Your first run** · Runner. Earn credits, steal Offworld Office from HQ, then break through ice to reach Archives.
 2. **Protect an agenda** · Corp. Keep Offworld Office out of reach, rez ice and score the agenda.
-3. **Build your toolkit** · Runner. Get past Whitespace with Unity and Conduit. Check your memory, then plan two further runs without the script.
+3. **Build your toolkit** · Runner. Install Unity and Conduit. Breach R&D with a basic run, take a virus counter, then start a run from Conduit. Finish that run and plan the third independently.
 4. **Catch a tagged Runner** · Corp. Rez Ping on the Runner’s last click. Practice trashing a resource, then deal 4 damage to a Runner with 3 cards. With 4 cards, they would survive.
 5. **Cover your tracks** · Runner. Face Ping again. Use a credit from bad publicity and leave enough clicks and money to clear both tags.
 6. **First Corp game** · Guard a server, score and decide where to invest next.
 7. **First Runner game** · Weigh the risk of a trap and hunt for agendas.
 
 Win the short exercises. Finish both 6-point starter games, win or lose. Concessions don’t count. Progress comes from lesson match history. Existing saves keep their seat, deal and place in the script. The next lesson skips completed exercises and returns to gaps in the course.
+
+The first three lessons teach card reading through play. Optional [card explanations](cardReadings.ts) identify a printed region for each concept. Each instruction can name a starting region with `read` from [lessonSteps.ts](lessonSteps.ts). Exploring a card changes only the local view. The field guide also offers the five examples outside the lessons.
 
 Four exercises borrow the opening positions and objectives of chapters 1–4. **Cover your tracks** swaps one End of the Line for Vulture Fund. **Catch a tagged Runner** uses chapter 7’s default decks with a fresh starting board and no story objective. Lessons never advance the campaign. In Second Shift you choose every move and each attempt shuffles the remaining cards afresh.
 

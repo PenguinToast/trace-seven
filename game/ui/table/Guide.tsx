@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { IceExample } from './IceExample.tsx'
+import { examples, ReadingButton } from './ReadingButton.tsx'
 import type { MissionId } from '../../types.ts'
 import type { Chapter } from '../../story/index.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
@@ -64,6 +65,17 @@ function Topics() {
   const [rezzed, rez] = useState(false)
   return (
     <>
+      <details>
+        <summary>How do I read a card?</summary>
+        <p>Start with the type. An event happens once. A program stays in your rig. The number at the
+          top left pays for playing or installing a Runner card. On ice, it’s what the Corp pays to rez it.</p>
+        <p>Read each ability separately. <b>When</b> or <b>whenever</b> tells you what makes it happen.
+          <b> May</b> gives you a choice. In a paid ability, the cost comes before the colon and the effect follows it.</p>
+        <p>Select a card, then a label or a spot on the card to see what it means.</p>
+        <div className="readingExamples">
+          {examples.map(lesson => <ReadingButton key={lesson.card} lesson={lesson} named />)}
+        </div>
+      </details>
       <details>
         <summary>What do facedown and rez mean?</summary>
         <p>

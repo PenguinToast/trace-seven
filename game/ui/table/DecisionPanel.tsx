@@ -15,11 +15,12 @@ import { OpponentStatus } from './OpponentStatus.tsx'
 import { Glyph } from '../icons.tsx'
 import { creditWords } from '../symbols.ts'
 import { LessonText } from './LessonText.tsx'
+import { ReadingButton } from './ReadingButton.tsx'
 import { Icon, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import { step } from '../../engine/timing.ts'
-import { capitalize, faceArt, fullBreakLabel, here, spec } from './presentation.ts'
+import { capitalize, faceArt, fullBreakLabel, here, resourceTrashLabel, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
 
@@ -108,10 +109,12 @@ export function DecisionPanel({ match, controls }: Props) {
     if (access && a.access === 'trash' && !a.accessSource && a.label === 'Trash · ' + a.creditCost + ' cr')
       return 'Trash · ' + a.creditCost + '₡'
     if (access && focus && a.access === 'steal') return a.label.replace(title(focus), 'agenda')
+    if (a.kind === 'trash-resource' && a.card === chosen?.uid)
+      return resourceTrashLabel(a)
     if (
       chosen?.id &&
       chosen.id === a.id &&
-      ['play', 'score', 'rez', 'advance', 'trash-resource'].includes(a.kind)
+      ['play', 'score', 'rez', 'advance'].includes(a.kind)
     )
       return a.label.replace(' ' + title(chosen), '')
   }
@@ -134,7 +137,9 @@ export function DecisionPanel({ match, controls }: Props) {
       data-kind={a.kind}
       data-access={a.access}
       data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
-      aria-label={shortLabel(a) && !notes.has(a) && shortLabel(a) !== 'Done' ? creditWords(text(a.label)) : undefined}
+      aria-label={a.kind === 'trash-resource' && chosen && a.card === chosen.uid
+        ? creditWords(resourceTrashLabel(a, chosen))
+        : shortLabel(a) && !notes.has(a) && shortLabel(a) !== 'Done' ? creditWords(text(a.label)) : undefined}
       {...here(guide?.action === a.key)}
       disabled={!!guide && a !== taught}
       onFocus={() => pointTo(a)}
@@ -281,6 +286,7 @@ export function DecisionPanel({ match, controls }: Props) {
                   ? our.clicks + (our.clicks === 1 ? ' click left' : ' clicks left')
                   : 'Finish your turn'
                 : stage}
+              {instruction?.reading && <ReadingButton lesson={instruction.reading} />}
             </h3>
           )}
           {opening && <p className="boardCue">{opening.opening}</p>}

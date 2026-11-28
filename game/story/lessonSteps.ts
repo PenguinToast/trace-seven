@@ -1,5 +1,6 @@
 import type { Action, Side } from '../types.ts'
 import type { Lesson, LessonTopic } from './lessons.ts'
+import type { Reading } from './cardReadings.ts'
 
 type Step = Lesson['steps'][number]
 type Pick = Step['pick']
@@ -7,6 +8,10 @@ type Pick = Step['pick']
 // Draw attention to a readout without adding a decision to the game.
 export function spotlight(topic: LessonTopic, step: Step): Step {
   return { ...step, topic }
+}
+
+export function read(reading: Reading, step: Step): Step {
+  return { ...step, reading }
 }
 
 // Match the legal menu for this seat without storing a handle, menu

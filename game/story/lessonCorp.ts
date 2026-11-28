@@ -1,5 +1,5 @@
 import type { Lesson } from './lessons.ts'
-import { stepsFor, access, spotlight } from './lessonSteps.ts'
+import { stepsFor, access, read, spotlight } from './lessonSteps.ts'
 
 const { teach: corp, opponent: runner } = stepsFor('corp')
 
@@ -29,12 +29,12 @@ const palisade = corp(
   'rez',
   'palisade',
 )
-const advance = corp(
-  'Start work on your agenda',
-  'Agendas never rez. Advance Offworld Office while it’s facedown. You spend 1 click and 1 credit to add a counter. You need 4 to score it.',
+const advance = read({ card: 'offworld_office', part: 'advance' }, corp(
+  'Read the top-right 4',
+  'Offworld Office needs 4 counters to score. Agendas never rez. Advance it facedown for 1 click and 1 credit to place the first counter.',
   'advance',
   'offworld_office',
-)
+))
 
 // Chapter 4 starts with Palisade on Server 1. The second turn
 // demonstrates scoring even after the last click has been spent.
@@ -57,12 +57,12 @@ export const corpIntro: Lesson = {
     )),
     runner('play', 'sure_gamble'),
     runner('run', undefined, 'hq'),
-    corp(
-      'Switch on Whitespace',
-      'Rez this ice for 2 credits and no clicks. First the Runner loses 3 of their 9 credits. Then, at 6 or fewer, Whitespace ends the run.',
+    read({ card: 'whitespace', part: 'lines' }, corp(
+      'Follow the arrows',
+      'Rez Whitespace for 2 credits and no clicks. Each arrow starts a subroutine. The first takes the Runner from 9 credits to 6. Now the second ends the run.',
       'rez',
       'whitespace',
-    ),
+    )),
     runner('continue'),
     runner('run', undefined, 'remote1'),
     palisade,
@@ -93,12 +93,12 @@ export const corpIntro: Lesson = {
       'select',
       'offworld_office',
     ),
-    spotlight('points', corp(
-      'Score with no clicks left',
-      'Score Offworld Office for free. It turns faceup, pays you 7 credits and gives you 2 agenda points (AP). That wins this lesson. A standard game goes to 7 AP.',
+    spotlight('points', read({ card: 'offworld_office', part: 'trigger' }, corp(
+      '“When you score”',
+      'Score Offworld Office even with no clicks left. You get 2 agenda points (AP). This time you’re the Corp, so you also gain 7 credits. That wins this lesson.',
       'score',
       'offworld_office',
-    )),
+    ))),
   ],
 }
 

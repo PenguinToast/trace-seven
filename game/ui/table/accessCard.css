@@ -127,7 +127,7 @@
    Keep the full printing one tap away and the live target in view. */
 @media (max-height: 650px) and (orientation: portrait), (max-height: 400px) {
   .guided .task[data-accessing] > .row,
-  .guided .task[data-accessing] h3,
+  .guided .task[data-accessing] h3:not(:has(.explainCard)),
   .guided .task[data-accessing] .accessRules { display: none; }
   .guided .accessFace .accessCard { min-height: 55px; padding: 5px 10px; }
   .guided .accessTitle i::before { content: 'Read '; font: 14px cond; }

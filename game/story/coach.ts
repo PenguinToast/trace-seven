@@ -179,9 +179,13 @@ export function coach(v: View): string | undefined {
         return 'Install Conduit for 4 credits, then use it to run R&D. Keep 2 credits for Unity.'
       if (!open && player.credits < 2)
         return 'Gain 1 credit per click. You need 2 for Unity to break Whitespace.'
-      return installed('conduit')
-        ? 'Select Conduit in your rig to run R&D. Each virus counter lets you access an extra card.'
-        : 'Select R&D to run it. One breach per round counts, even without Conduit.'
+      const conduit = v.rig.find(f => f.id === 'conduit')
+      if (conduit) {
+        const counters = conduit.counters?.virus ?? 0
+        return 'Select Conduit in your rig to run R&D. X is ' + counters +
+          ' now. At breach, access the top card plus ' + counters + ' more. You keep the counters.'
+      }
+      return 'Select R&D to run it. One breach per round counts, even without Conduit.'
     case 'license':
       if (player.tags) return 'Keep a click for each tag. Earn 2 credits to remove one.'
       if (!second && player.points >= 2)

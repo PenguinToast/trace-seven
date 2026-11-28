@@ -1,5 +1,5 @@
 import type { Lesson } from './lessons.ts'
-import { stepsFor, access, approach, accept, spotlight } from './lessonSteps.ts'
+import { stepsFor, access, approach, accept, read, spotlight } from './lessonSteps.ts'
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
 
@@ -16,12 +16,12 @@ export const runnerIntro: Lesson = {
     corp('play', 'hedge_fund'),
     corp('play', 'tithe', 'rd'),
     corp('end-turn'),
-    spotlight('turn', runner(
-      'Your first action',
-      'Each filled diamond is a click you can spend on an action. The gold gem marks your money, called credits. Play Sure Gamble for 1 click and 5 credits to gain 9.',
+    spotlight('turn', read({ card: 'sure_gamble', part: 'cost' }, runner(
+      'Cost first, then effect',
+      'Each lit diamond is a click to spend on an action. The gold gem marks your credits (money). Select Explain to read Sure Gamble. Spend 1 click. Pay 5, then gain 9.',
       'play',
       'sure_gamble',
-    )),
+    ))),
     runner(
       'Run the open server',
       'You have 9 credits and 3 clicks left. A run is an attack on a Corp server. HQ holds the Corp’s hand. It’s unguarded. Select HQ to run it for 1 click.',
@@ -34,31 +34,31 @@ export const runnerIntro: Lesson = {
       'Jack out means retreat. Choose Approach HQ to get inside. That’s a breach. Here you get to access (look at) 1 random card from the Corp’s hand.',
       approach('hq'),
     ),
-    spotlight('points', runner(
-      'Steal Offworld Office',
-      'An agenda! Choose Steal agenda for 2 agenda points (AP). Only the Corp can score it for the 7-credit bonus. In a standard game, the first to 7 AP wins.',
+    spotlight('points', read({ card: 'offworld_office', part: 'points' }, runner(
+      'Score or steal?',
+      'The 2 on the left is worth 2 agenda points (AP). Steal it! “When you score” only rewards the Corp, so you get no credits. In a standard game, the first to 7 AP wins.',
       access('offworld_office', 'steal'),
-    )),
-    runner(
-      'Install a tool for the next run',
-      'You have 2 AP. To finish, get into Archives, the Corp’s discard pile. Install the icebreaker Cleaver for 1 click and 3 credits. It stays in your rig, your area of the board.',
+    ))),
+    read({ card: 'cleaver', part: 'install' }, runner(
+      'Read the card type',
+      'Sure Gamble was an event. You used it once. Cleaver says Program below the art. Install it for 1 click and 3 credits. It stays in your rig, ready to use on a run.',
       'play',
       'cleaver',
-    ),
+    )),
     runner(
       'What guards Archives?',
-      'The sideways card is a defense called ice. It’s facedown and switched off. Only the Corp can read it. Run Archives. The Corp can pay to turn it on or let you pass.',
+      'To win, run Archives, the Corp’s discard pile. The sideways card is ice. It’s facedown and switched off. Only the Corp can see it and decide whether to pay to turn it on.',
       'run',
       undefined,
       'archives',
     ),
     corp('rez', 'palisade'),
-    runner(
-      'Break “End the run”',
-      'The Corp paid 3 credits to rez Palisade. It’s now faceup and active. Cleaver breaks barriers like this one. Use Break all to cancel its instruction (subroutine) for 1 credit.',
+    read({ card: 'cleaver', part: 'break' }, runner(
+      'Pay to break',
+      'The Corp paid to rez Palisade. It’s a barrier. Cleaver’s first ability costs 1 credit before the colon. Use Break all to pay it and stop the “End the run” subroutine.',
       'dynamic-ability',
       'cleaver',
-    ),
+    )),
     runner(
       'Finish your run',
       'Breaking stops a subroutine for one encounter. Palisade stays active. You’re out of clicks, but you can finish your run. Choose Approach Archives to win this lesson.',
@@ -73,7 +73,7 @@ export const runnerTerms: Lesson = {
     corp('keep'),
     runner(
       'Get into the Corp’s deck',
-      'R&D holds the Corp’s deck. Breach it on 3 different turns to win this lesson. Keep this hand. Conduit lets you see deeper into the deck each time.',
+      'Breach R&D, the Corp’s deck, on 3 different turns to win. Keep this hand. You’ll try two ways to run the same server and see why one gets you more cards.',
       'keep',
     ),
     corp('play', 'hedge_fund'),
@@ -92,28 +92,27 @@ export const runnerTerms: Lesson = {
       'play',
       'unity',
     ),
-    spotlight('memory', runner(
-      'How much room is left?',
-      'Unity uses 1 of your 4 memory units (MU). Select the 1/4 chip for details. Install Conduit for 4 credits. These two programs use 2 MU together.',
+    spotlight('memory', read({ card: 'conduit', part: 'install' }, runner(
+      'Install Conduit',
+      'Read the top left. Pay 4 credits once to install Conduit. The chip below the 4 means it uses 1 memory unit (MU). With Unity, that’s 2 of your 4 MU.',
       'play',
       'conduit',
+    ))),
+    read({ card: 'conduit', part: 'counter' }, runner(
+      '“Whenever”',
+      'Conduit has two separate abilities. The first watches for any successful R&D run to end. Try it. Spend your last click on the R&D server itself.',
+      'run', undefined, 'rd',
     )),
-    runner(
-      'Run from Conduit',
-      'Select Conduit in your rig. Its ability spends your last click to run R&D. Each virus counter on Conduit lets you access 1 extra card on runs you start this way.',
-      'ability',
-      'conduit',
-    ),
     corp('rez', 'whitespace'),
-    runner(
-      'Read the ice from top to bottom',
+    read({ card: 'whitespace', part: 'lines' }, runner(
+      'Break both lines',
       'Here’s Whitespace again. This time you have a decoder. If both lines fire, you lose your last 2 credits and the run ends. Break both for 1 credit each.',
       'dynamic-ability',
       'unity',
-    ),
+    )),
     runner(
       'Look at the top card',
-      'Choose Approach R&D. Conduit has no counters yet, so you get to see 1 card from the top of the deck. Even the Corp doesn’t see it.',
+      'Choose Approach R&D. A basic run normally lets you access 1 card from the top of the deck. Even the Corp doesn’t see it.',
       approach('rd'),
     ),
     runner(
@@ -121,11 +120,11 @@ export const runnerTerms: Lesson = {
       'Seamless Launch is an operation, a one-use Corp card. Choose Leave card. It stays on top of R&D. Now you know what the Corp will draw next.',
       access('seamless_launch', 'leave'),
     ),
-    runner(
-      'Save a counter for next time',
-      'The run succeeded. Choose Yes to add a virus counter. Next turn, run from Conduit to access 2 cards. Selecting the R&D server directly still gives you just 1.',
+    read({ card: 'conduit', part: 'counter' }, runner(
+      '“You may”',
+      'Now that access is over, the run ends. “May” means you choose. Say Yes to put 1 virus counter on Conduit for free. Watch for the 1 on the card.',
       accept('conduit'),
-    ),
+    )),
     runner(
       'One breach down, two to go',
       'Choose End turn. The Corp draws a card for free each turn. You keep your rig and any unspent credits. Next turn you get 4 fresh clicks.',
@@ -145,10 +144,15 @@ export const runnerTerms: Lesson = {
       'You need 2 credits to break both lines on Whitespace. Choose +1 credit to trade a click for a credit. You can repeat this action.',
       'credit',
     )),
-    runner(
-      'Take over the next two runs',
-      'Choose +1 credit again. Then you’re in charge. Run from Conduit, break both lines and add a counter. Next turn, earn 2 credits and repeat. Select Hint for help.',
+    read({ card: 'conduit', part: 'extra' }, runner(
+      'Work out X',
+      'Conduit says “access X additional cards.” It has 1 counter, so X is 1. That’s the top card of R&D plus 1 more. You keep the counter. Gain 1 more credit for Unity.',
       'credit',
-    ),
+    )),
+    read({ card: 'conduit', part: 'run' }, runner(
+      'Run from Conduit',
+      'The clock before the colon costs 1 click. Run from Conduit to access 2 cards. Running from R&D gets you just 1. You’re in charge now. Break both lines and take another counter.',
+      'ability', 'conduit',
+    )),
   ],
 }
