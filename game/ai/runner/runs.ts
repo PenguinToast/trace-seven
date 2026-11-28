@@ -4,7 +4,7 @@ import type { Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { openIce, price } from '../encounters.ts'
 import { missionRun } from './mission.ts'
-import { ambushBuffer, centralBonus, responseRisk, runBonus, runFunding, suitable, valuable } from './targets.ts'
+import { ambushBuffer, bypassCount, centralBonus, exposedAgenda, responseRisk, runBonus, runFunding, suitable, valuable } from './targets.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function extraAccesses(x: Context, via: string) {
@@ -114,9 +114,10 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   let cost = 0,
     clicks = r.clicks - (v.phase === 'action' ? 1 : 0),
     damage = 0
-  for (let i = s.ice.length - 1; i >= 0; i--) {
+  const bypass = Math.min(s.ice.length, bypassCount(v, via))
+  if (bypass === 2) clicks--
+  for (let i = s.ice.length - 1 - bypass; i >= 0; i--) {
     const ice = s.ice[i]
-    if (via === 's_dobrado' && s.ice.length - i <= (Math.max(r.points, c.points) >= 4 ? 2 : 1)) continue
     if (!ice.rezzed) {
       const available = c.credits - (via === 'tread_lightly' ? 3 : 0)
       if (available > 0) {
@@ -178,7 +179,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
     risk += 13
   if (cost > budget || damage > grip) return
   const spent = entry + Math.max(0, cost - funding)
-  return { spent, cost, clicks, damage, reward, risk }
+  return { spent, cost, clicks, damage, reward, risk, runCredits: Math.max(0, funding - cost) }
 }
 
 export function run(x: Context, s: Server, via = ''): Plan {
@@ -195,7 +196,17 @@ export function run(x: Context, s: Server, via = ''): Plan {
   // Account for income and draw on success. With clicks left there is
   // usually time to rebuild the grip or take credits after the run.
   const income = via === 'red_team' ? 3 : via === 'clean_getaway' ? 6 : 0
-  if (!clicks && responseRisk(x, grip - damage + Number(via === 'jailbreak'), r.credits - spent + income))
+  const agenda = hard && remote(s) && s.root.find(isAgenda)
+  if (agenda) {
+    if (via === 'pinhole_threading') return skip
+    const steal = exposedAgenda(x, s, agenda, {
+      hand: grip - damage, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
+      afterRun: via === 'bravado' ? 6 + s.ice.length : 0,
+    })
+    if (!steal) return skip
+    reward += steal.score
+    reason = steal.reason
+  } else if (!clicks && responseRisk(x, grip - damage + Number(via === 'jailbreak'), r.credits - spent + income))
     risk += 5
   if (hard && grip - damage < ambushBuffer(x, s)) return skip
   if (!easy && damage && remote(s) && unknown && grip - damage < 2) risk += 6

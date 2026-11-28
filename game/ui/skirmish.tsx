@@ -1,36 +1,41 @@
 import { useState } from 'react'
 import { cards, fixedList, validate } from '../catalog.ts'
-import { library, skirmishOpponents, sparring } from '../lists.ts'
+import { library, skirmishOpponents, sparringSets } from '../lists.ts'
 import { sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
-import { filterDecks, Level, Selector, SparringSeat, type Library } from './deckPicker.tsx'
+import { filterDecks, Level, Selector, SparringSeat, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
 import type { StartSolo } from './navigation.ts'
 import { Icon } from './icons.tsx'
 import { FormatLabel, points } from './formatRules.tsx'
 import { identityName } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
 
-const firstSparringDeck = (side: Side) => Object.keys(sparring).find((k) => sparring[k].side === side)!
+// Switching sets keeps both factions, even after swapping seats.
+function sparringDeck(side: Side, set: SparringSet = 'faction', identity?: string) {
+  const options = Object.entries(sparringSets[set]).filter(([, d]) => d.side === side)
+  const faction = identity && cards[identity]?.faction
+  return (options.find(([, d]) => cards[d.identity].faction === faction) ?? options[0])[0]
+}
 
 export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo; initial: string }) {
   const [selection, choose] = useState(() => {
-    const id = all[initial] && !validate(all[initial]).length ? initial : firstSparringDeck('runner')
+    const id = all[initial] && !validate(all[initial]).length ? initial : sparringDeck('runner')
     return { id, side: all[id].side }
   })
   const setDeck = (id: string) => choose({ id, side: all[id].side })
   // A profile update can remove the selected deck or make it unplayable.
   const selected = all[selection.id]
-  const key = selected && !validate(selected).length ? selection.id : firstSparringDeck(selection.side)
+  const key = selected && !validate(selected).length ? selection.id : sparringDeck(selection.side)
   const [enemy, setEnemy] = useState('')
   const [level, setLevel] = useState(1)
-  const [spar, setSpar] = useState(!!sparring[key])
+  const [spar, setSpar] = useState(sparringSet(key))
   const deck = all[key]
   const { side } = deck
   const bots = skirmishOpponents(all, deck)
   const against = bots[enemy]
     ? enemy
-    : sparring[key]
-    ? firstSparringDeck(rival(side))
+    : sparringSet(key)
+    ? sparringDeck(rival(side), sparringSet(key))
     : Object.keys(bots).find((k) => bots[k].format === deck.format) ?? Object.keys(bots)[0]
   return (
     <section className="practice sheet">
@@ -58,19 +63,20 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
         </div>
       </header>
       <div className="deck-modes" role="group" aria-label="Deck selection">
-        <button aria-pressed={!spar} onClick={() => setSpar(false)}>
+        <button aria-pressed={!spar} onClick={() => setSpar(undefined)}>
           All decks
         </button>
-        <button
-          aria-pressed={spar}
+        {(['faction', 'advanced'] as const).map(set => <button
+          key={set}
+          aria-pressed={spar === set}
           onClick={() => {
-            setDeck(sparring[key] ? key : firstSparringDeck(side))
-            setEnemy(sparring[against] ? against : firstSparringDeck(rival(side)))
-            setSpar(true)
+            setDeck(sparringDeck(side, set, deck.identity))
+            setEnemy(sparringDeck(rival(side), set, bots[against].identity))
+            setSpar(set)
           }}
         >
-          Faction sparring
-        </button>
+          {sparringLabels[set]}
+        </button>)}
       </div>
       {key !== selection.id && <p role="status">Your saved deck {selected ? 'needs edits' : 'was deleted'}. {deck.name} is selected.</p>}
       {enemy && !all[enemy] && <p role="status">The opponent’s saved deck was deleted. {bots[against].name} is selected.</p>}
@@ -105,7 +111,9 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
         </div>
       )}
       {spar && (
-        <p><FormatLabel format={deck.format} /> · Play to 7 <LessonText>agenda points</LessonText>. These decks are also legal in Core Sets and Startup.</p>
+        <p><FormatLabel format={deck.format} /> · Play to 7 <LessonText>agenda points</LessonText>. {spar === 'faction'
+          ? 'These decks are also legal in Core Sets and Startup.'
+          : 'Practice timing and card combinations. Use All decks to mix sets.'}</p>
       )}
       {fixedList(deck.format) && (
         <p>Teaching decks come in pairs. Play to <LessonText>{points(deck.format)}</LessonText>.</p>

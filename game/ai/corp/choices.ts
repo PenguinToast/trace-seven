@@ -3,7 +3,10 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
-import { corpInstall, defaultServer } from './install.ts'
+import { corpInstall, defaultServer, seisPriority } from './install.ts'
+import { canFeedRegenesis, regenesisChoice } from './regenesis.ts'
+import { bioroidCost } from './leo.ts'
+import { bonusAction, mirrormorph } from './mirrormorph.ts'
 import { acceleration, canFlatlineWithMindscaping } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
@@ -15,6 +18,8 @@ const protect = 'Keep agendas out of exposed servers and Archives.'
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
+  const recovery = regenesisChoice(x, a, f)
+  if (recovery) return recovery
   if (x.hard && x.v.focus?.id === 'retribution' && f?.id && spec(f).side === 'runner')
     return retributionTarget(x, f)
   if (a.kind === 'discard' && f?.id && x.m.corpStyle?.fast)
@@ -78,6 +83,10 @@ function boardChoice(x: Context, a: Action, f?: Face) {
   }
   if (a.pickPurpose === 'moveUpgrade' && typeof a.mode === 'string') {
     const s = x.server(a.mode)
+    if (x.hard && source === 'adrian_seis') {
+      const target = s ?? v.servers.find(t => t.root.some(p => p.uid === v.focus?.uid))
+      if (target) return plan(seisPriority(x, target), 'Protect your most vulnerable agendas.')
+    }
     if (!s) return
     if (source === 'the_holo_man' && (s.root.some(isAgenda) || (remote(s) && s.ice.length && !s.root.length)))
       return plan(10, 'Move the upgrade to your scoring server.')
@@ -134,7 +143,23 @@ function handChoice(x: Context, a: Action, f?: Face) {
   const source = x.v.focus?.id
   const { v } = x
   const c = v.corp
+  if (source === 'kingmaking' && a.pickPurpose === 'draw')
+    return plan(10 - Math.abs(Number(a.mode) - Math.min(3, Math.max(0, c.deck - 1))),
+      'Draw to find a small agenda and leave a card for the next mandatory draw.')
+  if (source === 'malapert_data_vault' && f?.id) {
+    if (f.id === 'end_of_the_line' && (!has(c.hand, f.id) || (v.runner.tags ?? 0) >= 2))
+      return plan(21, 'Find a damage operation to punish the next tag.')
+    if (has(c.hand, 'end_of_the_line') && f.id === 'public_trail' && !has(c.hand, f.id))
+      return plan(20, 'Pair your damage operation with a source of tags.')
+    return plan(keep(x, f), 'Search for a useful card.')
+  }
   if (source === 'federal_fundraising' && a.pickPurpose === 'order' && f?.id) {
+    // Position 1 will be drawn. With an optional draw and the mandatory
+    // draw, a card left third can still be installed from R&D by Epiphany.
+    if (c.identity.id === 'epiphany_analytica_nations_undivided' && counters(c.identity, 'power') &&
+        has(x.roots, 'the_holo_man') && isAgenda(f))
+      return plan(f.id === 'kingmaking' ? -4 : f.id === 'stoke_the_embers' ? -3 : -(spec(f).points ?? 0),
+        'Leave a scoring target below your draws for Epiphany.')
     const weight =
       f.id === 'the_holo_man' && !has(x.roots, f.id)
         ? 28
@@ -194,6 +219,10 @@ function effectMode(x: Context, a: Action) {
   if (v.run && a.subEffect?.end)
     return plan(14, 'Stop the Runner before access.')
   if (a.pickPurpose !== 'mode') return
+  if (source === mirrormorph && mode === 'action') {
+    if (x.hard) return bonusAction(x)
+    if (x.roots.some(isAgenda)) return plan(10, 'Take another action to advance or protect your installed agenda.')
+  }
   if (source === 'mindscaping')
     return plan(canFlatlineWithMindscaping(x, true) === (mode === 'deal-net-damage-per-tag-up-to-3') ? 12 : 0, damage)
   if (source === 'fully_operational' || source === 'red_level_clearance' || source === 'nbn_reality_plus') {
@@ -248,6 +277,12 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
   const source = x.v.focus?.id
   const { v } = x
   const c = v.corp
+  if (x.hard && source === 'leo_construction_labor_solutions' && a.pickPurpose === 'trash' && f) {
+    const attacked = x.server(v.run?.server)
+    if (attacked) return plan(-bioroidCost(x, attacked, f), 'Keep the defenses that will cost the Runner the most on a second run.')
+  }
+  if (source === 'sacrifice_zone_expansion' && a.answer && v.runner.hand.length > 1)
+    return skip
   if (source === 'anoetic_void' && a.answer) {
     const attacked = x.server(v.run?.server)
     const agenda = attacked?.root.find(isAgenda)
@@ -256,7 +291,7 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
       // unless the score or steal here can decide the match.
       const points = spec(agenda).points ?? 0
       if (
-        x.hard && c.hand.filter((card) => !isAgenda(card)).length < 2 &&
+        x.hard && c.hand.filter((card) => !isAgenda(card)).length + Number(canFeedRegenesis(x)) < 2 &&
         c.points + points < c.goal && v.runner.points + points < v.runner.goal
       )
         return skip

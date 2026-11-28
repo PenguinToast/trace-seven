@@ -5,6 +5,8 @@ import { corpStyle, type CorpStyle } from './decks.ts'
 import { observe } from './remoteBelief.ts'
 import { isAgenda, runServer } from './shared.ts'
 import { runTarget } from './runner/targets.ts'
+import { esa } from './runner/core.ts'
+import { actionType, mirrormorph } from './corp/mirrormorph.ts'
 
 // Persisted with the match and restored on rewind. Tactical estimates
 // belong to Context. Only facts available to this seat belong here.
@@ -22,6 +24,7 @@ export interface Memory {
   runCard?: string
   marks?: Record<string, string>
   installedHQ?: boolean
+  mirrorActions?: string[]
   corpStyle?: CorpStyle
   usedTools?: string[]
   cannotScore?: boolean
@@ -36,6 +39,7 @@ function beginTurn(view: View, m: Memory) {
   if (view.side === 'corp') {
     m.cannotScore = false
     m.installedHQ = false
+    if (view.corp.identity.id === mirrormorph) m.mirrorActions = []
     if (m.disguised && !view.servers.some((s) => s.root.some(isAgenda))) m.bluffFailed = true
     m.disguised = false
     // Use shuffled HQ order as private entropy. Opaque handles can change on replay.
@@ -43,8 +47,8 @@ function beginTurn(view: View, m: Memory) {
     for (const f of view.corp.hand) for (const ch of f.id ?? '') slot += ch.charCodeAt(0)
     slot += Math.max(0, view.corp.hand.findIndex(isAgenda))
     m.bluffSlot = slot % 3
-    m.usedTools = []
   }
+  m.usedTools = []
   m.runs = {}
   m.reached = {}
   m.success = false
@@ -84,6 +88,9 @@ export function observeDecision(view: View, difficulty: Difficulty, m: Memory): 
 
 function rememberRunner(x: Context, a: Action, m: Memory) {
   const view = x.v
+  if ((a.kind === 'ability' && a.id === 'arissana_rocha_nahu_street_artist') ||
+      (a.answer && (view.focus?.id === 'mercury_chrome_libertador' || view.focus?.id === esa)))
+    (m.usedTools ??= []).push(view.runner.identity.uid)
   if (a.card && view.focus && a.pickPurpose === 'markIce') {
     m.marks ??= {}
     m.marks[view.focus.uid] = a.card
@@ -103,6 +110,10 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
 }
 
 function rememberCorp(view: View, a: Action, m: Memory) {
+  if (m.mirrorActions && m.mirrorActions.length < 3 && view.phase === 'action') {
+    const type = actionType(a)
+    if (type) m.mirrorActions.push(type)
+  }
   if (a.kind === 'play' && a.server) m.installedHQ = true
   if (
     a.kind === 'choice' &&

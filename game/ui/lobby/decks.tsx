@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { cards, decks, fixedList, formats, validate, type Deck } from '../../catalog.ts'
 import { library, sparring } from '../../lists.ts'
 import type { Side } from '../../types.ts'
-import { faction, InspectDeck, type Library } from '../deckPicker.tsx'
+import { faction, InspectDeck, sparringSet, sparringLabels, type Library } from '../deckPicker.tsx'
 import { FormatLabel } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { identityName, Modal } from '../shared.tsx'
@@ -48,7 +48,8 @@ export function RoomDeck({ all, deck, side, format, disabled, choose, workshop }
   const picked = key ? lists[key] : deck
   const groups = [
     ['Saved decks', Object.keys(lists).filter(k => !library[k])],
-    ['Faction sparring', Object.keys(lists).filter(k => sparring[k])],
+    ...Object.entries(sparringLabels).map(([set, label]) =>
+      [label, Object.keys(lists).filter(k => sparringSet(k) === set)] as const),
     ['Game decks', Object.keys(lists).filter(k => library[k] && !sparring[k])],
   ] as const
 

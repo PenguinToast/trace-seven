@@ -1,8 +1,8 @@
 import { corpTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
-import type { Server, View } from '../../types.ts'
+import type { Face, Server, View } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { bank, counters, has, isAgenda, remote, spec, threat } from '../shared.ts'
+import { bank, counters, has, isAgenda, left, plan, remote, spec, threat } from '../shared.ts'
 
 const fixed: Record<string, string> = {
   finality: 'rd',
@@ -34,6 +34,12 @@ export function suitable(x: Context, id: string, s: Server) {
   return true
 }
 
+// In the event's target choice the play click has already been spent.
+export function bypassCount(v: View, via: string) {
+  if (via !== 's_dobrado') return 0
+  return threat(v) >= 4 && v.runner.clicks > Number(v.phase === 'action') ? 2 : 1
+}
+
 export function centralBonus(x: Context, s: Server, via: string) {
   const { v, m } = x,
     rig = v.rig
@@ -59,7 +65,8 @@ export function centralBonus(x: Context, s: Server, via: string) {
     )
   )
     access++
-  if (v.runner.identity.id === 'mercury_chrome_libertador' && !m.success && !s.ice.length) access++
+  if (v.runner.identity.id === 'mercury_chrome_libertador' && !m.usedTools?.includes(v.runner.identity.uid) &&
+      s.ice.length <= bypassCount(v, via)) access++
   if (redirect && has(rig, 'docklands_pass')) access++
   if (has(rig, 'rotary') && x.runnerStyle().tags) access++
   access += Math.min(
@@ -153,6 +160,8 @@ export function ambushBuffer(x: Context, s?: Server) {
   if (!s || !remote(s)) return 0
   const known = s.root.find((f) => f.id === 'urtica_cipher')
   if (known) return 2 + counters(known)
+  if (x.v.corp.identity.id === 'bangun_when_disaster_strikes' &&
+      s.root.some(f => isAgenda(f) && !f.facedown)) return 2
   if (spec(x.v.corp.identity)?.faction !== 'jinteki' && !has(x.v.corp.discard, 'urtica_cipher')) return 0
   if (s.root.some((f) => isAgenda(f) || spec(f)?.type === 'asset' || x.m.agendas?.includes(f.uid))) return 0
   // With an empty stack there may never be a safer check. Don't concede
@@ -171,11 +180,60 @@ export function ambushBuffer(x: Context, s?: Server) {
 
 // Measured Response can punish even an untagged Runner after a successful run.
 // Infer the threat from the Corp faction or a public copy, never their decklist.
-export function responseRisk(x: Context, grip: number, credits: number) {
+export function responseRisk(x: Context, grip: number, credits: number, level = threat(x.v)) {
   return (
-    x.hard && grip < 4 && credits < 8 && threat(x.v) >= 4 &&
+    x.hard && grip < 4 && credits < 8 && level >= 4 &&
     (spec(x.v.corp.identity)?.faction === 'weyland_consortium' || has(x.v.corp.discard, 'measured_response'))
   )
+}
+
+export const tagPunishment = (v: View) =>
+  spec(v.corp.identity)?.faction === 'weyland_consortium' || has(v.corp.discard, 'end_of_the_line')
+
+export const clicksToClear = (tags: number, credits: number) => tags + Math.max(0, tags * 2 - credits)
+
+export function installedProgram(v: View) {
+  const program = (f: Face) => spec(f)?.type === 'program'
+  return v.rig.some(program) || v.servers.some(s => s.ice.some(ice => ice.hosted?.some(program)))
+}
+
+// Only evaluate a known agenda. Public costs apply even to the winning
+// steal. Tag cleanup and a potential Corp counterattack come afterwards.
+export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
+  hand: number; clicks: number; credits: number; runCredits: number; afterRun: number
+}) {
+  const { v } = x, { corp: c, runner: r } = v
+  if (agenda.id === 'sds_drone_deployment' && !installedProgram(v)) return
+  const clicks = budget.clicks - Number(agenda.id === 'melies_city_luxury_line')
+  const cordon = c.other.some(f => f.id === 'napd_cordon' && f.otherZone === 'resolving')
+  const fee = (agenda.id === 'bellona' ? 5 : 0) +
+    (cordon ? 4 + 2 * counters(agenda) : 0) +
+    x.roots.reduce((n, f) => n + (f.rezzed && f.id === 'magistrate_revontulet' ? 3 : 0), 0)
+  const cash = budget.credits - Math.max(0, fee - budget.runCredits)
+  let hand = budget.hand - ambushBuffer(x, s) - (has(s.root, 'daniela_jorge_inacio') ? 2 : 0)
+  if (clicks < 0 || cash < 0 || hand < 0) return
+
+  const points = spec(agenda).points ?? 0
+  const total = r.points + (agenda.id === 'project_vacheron' ? 0 : points)
+  if (total >= r.goal) return plan(48, 'Take the winning points before the Corp has another turn.')
+  if (agenda.id === 'fujii_asset_retrieval') hand -= 2
+  if (hand < 0) return
+  const deniesWin = c.points + points >= c.goal && left(agenda) <= 3
+  let bonus = points + (deniesWin ? 24 : 0)
+  const tags = (r.tags || 0) + Number(c.identity.id === 'bangun_when_disaster_strikes' && !agenda.facedown) +
+    Number(agenda.id === 'tomorrows_headline' || agenda.id === 'oracle_thinktank')
+  const reserve = cash + budget.afterRun
+  const clear = clicksToClear(tags, reserve)
+  const canClear = clear <= clicks
+  const spare = canClear ? clicks - clear : clicks
+  const safeGrip = Math.min(r.handSize, hand + Math.min(spare, r.deck))
+  const safeBank = Math.max(0, reserve - (canClear ? tags * 2 : 0)) + spare
+  if (tags && !canClear) {
+    // A possible kill is worth risking if the Corp can otherwise score out.
+    bonus -= safeGrip < 4 && tagPunishment(v) ? (deniesWin ? 8 : 24) : 3
+  }
+  if (responseRisk(x, safeGrip, safeBank, Math.max(total, c.points))) bonus -= 5
+  return plan(bonus, deniesWin ? 'Deny the Corp the points it needs to win.' : 'Steal the visible agenda.')
 }
 
 export function runFunding(v: View, s: Server, id: string) {

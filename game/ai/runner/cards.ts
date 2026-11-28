@@ -4,6 +4,7 @@ import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
 import { bestRun } from './runs.ts'
+import { delayCore, esa, lethalCore } from './core.ts'
 import { bank, counters, has, plan, type Plan, skip, spec, subtypes } from '../shared.ts'
 
 export const moneyGoal = (x: Context) => x.hard ? 14 : 7
@@ -96,6 +97,11 @@ export function playValue(x: Context, a: Action, id: string): Plan {
   const { v, m, easy, hard } = x
   const { runner: r, rig } = v
   const hand = r.hand.length, money = r.credits
+  if (lethalCore(r, id, true)) return plan(-200, 'Draw first so you can survive the core damage.')
+  if (delayCore(x, id)) return plan(-2, 'Save the core damage for a turn when it is worth losing hand size.')
+  if (hard && id === 'self_modifying_code' && r.identity.id === 'arissana_rocha_nahu_street_artist' &&
+      !has(rig, id) && !m.usedTools?.includes(r.identity.uid) && hand <= r.handSize)
+    return plan(1.5, 'Keep Self-modifying Code in hand. Install it with Arissana during a run to save a click.')
   if (classes[id]) return plan(breakerValue(x, id), 'Cover an ice type your rig is missing.')
   if (a.replaces?.length) return skip
   if (
@@ -104,6 +110,10 @@ export function playValue(x: Context, a: Action, id: string): Plan {
   )
     return skip
   switch (id) {
+    case 'marrow':
+      if (hard && r.identity.id === esa)
+        return plan(9.5, 'Increase your hand limit before taking more core damage.')
+      return installNow(x, id)
     case 'sure_gamble':
       return plan(10, 'Turn five credits into nine. Spending below five first could strand this card.')
     case 'wildcat_strike':
@@ -174,6 +184,7 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     case 'leech':
       return plan(3.8, 'Store counters from central runs to make expensive ice easier to break.')
     case 't400_memory_diamond':
+      if (hard && r.handSize < 5) return plan(6.8, 'Raise your hand limit to survive more damage.')
       return plan(1.9, 'Additional memory leaves room for a larger rig.')
     default:
       if (cards[id]?.subtypes.includes('run')) return bestRun(x, id)
@@ -212,8 +223,13 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
     return plan(a.abilityMode === 'take-tag' ? (x.runnerStyle().tags ? 9 : 7.4) : r.tags ? 10 : 6.8, economy)
   if (id === 'self_modifying_code') return skip
   if (id === 'gachapon' && r.deck >= 4) return plan(6.5, setupReason)
-  if (id === 'simulchip' && r.discard.some((f) => spec(f)?.type === 'program' && !has(v.rig, f.id!)))
-    return plan(4.9, setupReason)
+  if (id === 'simulchip') {
+    // Keep the discount and the choice of breaker until the Corp rezzes.
+    // Recover a repeatable engine outside a run if it needs time to pay off.
+    return r.discard.some(t => t.id && spec(t)?.type === 'program' && !classes[t.id] &&
+      !spec(t).subtypes.includes('trojan') && !has(v.rig, t.id) && installValue(x, t.id) >= 7)
+      ? plan(4.9, setupReason) : skip
+  }
   if (a.abilityMode === 'draw' || id === 'dr_nuka_vrolyck')
     return plan(
       r.deck > 0 && r.hand.length < r.handSize ? 7 : -1,

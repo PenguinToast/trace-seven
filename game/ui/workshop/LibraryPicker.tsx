@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards, fixedList, formats, validate } from '../../catalog.ts'
-import { library, sparring } from '../../lists.ts'
+import { library } from '../../lists.ts'
 import type { Side } from '../../types.ts'
-import { factions, type Library } from '../deckPicker.tsx'
+import { factions, sparringLabels, sparringSet, type Library } from '../deckPicker.tsx'
 import { FormatLabel } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
@@ -12,12 +12,13 @@ import { normalize } from './search.ts'
 import './library.css'
 
 const groups = {
-  saved: 'Saved decks', sparring: 'Faction sparring', teaching: 'Teaching decks', other: 'Other decks',
+  saved: 'Saved decks', ...sparringLabels, teaching: 'Teaching decks', other: 'Other decks',
 }
 
 function indexDecks(all: Library) {
   return Object.entries(all).map(([id, deck]) => {
-    const group = !library[id] ? groups.saved : sparring[id] ? groups.sparring
+    const set = sparringSet(id)
+    const group = !library[id] ? groups.saved : set ? groups[set]
       : fixedList(deck.format) ? groups.teaching : groups.other
     const identity = cards[deck.identity]
     const needsEdits = !library[id] && validate(deck).length > 0

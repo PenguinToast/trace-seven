@@ -100,9 +100,18 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   )
 }
 
+// Move Adrian Seis to a scoring attempt, then back to a central between scores.
+export function seisPriority(x: Context, s: Server) {
+  if (s.root.some(isAgenda)) return 9
+  if (s.id === 'hq' && x.v.corp.hand.filter(isAgenda).length >= 2) return 8
+  return s.id === 'rd' ? 7.8 : 0
+}
+
 function installUpgrade(x: Context, s: Server, f: Face, occupied: boolean): Plan {
   const id = f.id!
   if (has(s.root, id) || (spec(f).unique && has(x.roots, id))) return skip
+  if (id === 'adrian_seis' && x.hard)
+    return plan(seisPriority(x, s), 'Use Adrian Seis to deny access to agendas.')
   if (['the_holo_man', 'vladisibirsk_city_grid', 'hype_machine'].includes(id) && remote(s))
     return plan((id === 'the_holo_man' ? 11 : 8) + s.ice.length * 0.2 - Number(occupied), acceleration)
   if (id === 'flagship' || id === 'the_red_room')

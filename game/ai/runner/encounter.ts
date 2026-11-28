@@ -1,6 +1,6 @@
 import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { breakCost, classes, price, remaining, supports } from '../encounters.ts'
+import { arissanaCost, breakCost, classes, encounterInstallCost, price, remaining, simulchipCost, supports } from '../encounters.ts'
 import { ambushBuffer, runFunding } from './targets.ts'
 import { counters, has, plan, type Plan, skip, strength } from '../shared.ts'
 
@@ -93,8 +93,14 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
     return plan(19, lower)
   if (id === 'leech' && has(v.rig, 'arruaceiras_crew') && strength(ice) > 0) return plan(20, lower)
   if (id === 'banner') return plan(8, protection)
-  if (id === 'self_modifying_code' && !Number.isFinite(price(x, ice, s)))
-    return plan(5, 'Fetch the missing breaker during the encounter.')
+  if (id === 'self_modifying_code' || id === 'simulchip' || id === 'arissana_rocha_nahu_street_artist') {
+    const budget = optionsBudget(v)
+    if (price(x, ice, s) <= budget) return
+    const cost = id === 'simulchip' ? simulchipCost(x, ice, s)
+      : id === 'self_modifying_code' ? encounterInstallCost(x, id, ice, s, 0)
+      : arissanaCost(x, ice, s)
+    if (cost <= budget) return plan(6 + 4 / (1 + cost), 'Install a program you can afford to use during this encounter.')
+  }
   if (a.breakCount !== undefined) {
     if (a.kind === 'runner-ability') return plan(5, protection)
     const costly = id === 'revolver' && a.abilityMode === 'trash'

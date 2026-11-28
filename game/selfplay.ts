@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { Match } from './engine.ts'
-import { constructedPairs, library, sparring } from './lists.ts'
+import { constructedPairs, library, sparringPool } from './lists.ts'
 import { levels as difficulties } from './protocol.ts'
 import { choose, type Memory, type Difficulty } from './ai.ts'
 import type { Side } from './types.ts'
@@ -11,11 +11,13 @@ import type { Side } from './types.ts'
 const verify = process.env.AI_DIGEST === '1'
 const advanced = !!process.env.CHALLENGE
 const practice = difficulties.find((level) => level === process.env.SPARRING)
+// Repeated multi-card breaches and Archives checks can exceed the usual cap.
+const maxDecisions = process.env.SPARRING_SET === 'advanced' ? 4000 : 1800
 if (process.env.SPARRING && !practice && process.env.SPARRING !== 'all')
   throw Error('Set SPARRING to easy, medium, hard or all.')
 const decksToTest =
   process.env.SPARRING || process.env.WIDE
-    ? constructedPairs(process.env.SPARRING ? sparring : library)
+    ? constructedPairs(process.env.SPARRING ? sparringPool(process.env.SPARRING_SET) : library)
     : advanced
     ? ['built', 'mirror', 'switchyard'].flatMap((c) =>
         ['docklands', 'conduit', 'nightshift'].map((r) => [c, r]),
@@ -64,7 +66,7 @@ for (const c of levels)
         let decisions = 0
         try {
           while (!game.winner) {
-            if (++decisions > 1800) throw Error('Possible stall')
+            if (++decisions > maxDecisions) throw Error('Possible stall')
             const side = game.actingSeat
             const view = game.project(side)
             const before = performance.now()

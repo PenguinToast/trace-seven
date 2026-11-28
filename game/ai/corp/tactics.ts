@@ -34,6 +34,9 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
   const money = c.credits
   switch (id) {
     case 'end_of_the_line':
+      if (tags(x) >= 2 && c.clicks >= 2 && money >= 6 && grip < 8 &&
+          c.hand.some(t => t.id === id && t.uid !== f.uid))
+        return plan(80, 'Spend two tags on two copies of End of the Line before the Runner can draw.')
       return plan(grip < 4 ? 80 : 10, damage)
     case 'mindscaping':
       return canFlatlineWithMindscaping(x, false) ? plan(79, damage) : plan(9, economy)
@@ -43,7 +46,7 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
     case 'myoshu':
       return plan(26, 'Score the operation for extra agenda points.')
     case 'ip_enforcement':
-      if (c.clicks < 3 || c.credits < 7 || !x.roots.some((t) => t.id === 'the_holo_man' && t.rezzed))
+      if (c.clicks < 3 || !x.roots.some(t => t.id === 'the_holo_man' && c.credits >= (t.rezzed ? 7 : 9)))
         return skip
       return r.scored.some((t) => (spec(t).points ?? 99) <= Math.min(tags(x), c.credits))
         ? plan(24, 'Take back a stolen agenda.')

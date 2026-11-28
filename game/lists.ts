@@ -5,10 +5,20 @@ import worlds from './data/worlds.json' with { type: 'json' }
 import archetypes from './data/archetypes.json' with { type: 'json' }
 import sparringCorp from './data/sparringCorp.json' with { type: 'json' }
 import sparringRunner from './data/sparringRunner.json' with { type: 'json' }
+import advancedSparring from './data/advancedSparring.json' with { type: 'json' }
 
-export const sparring: Record<string, Deck & { opening: string; watch: string; counter: string }> = Object.assign(
-  Object.create(null), sparringCorp, sparringRunner,
-)
+type Guides = Record<string, Deck & { opening: string; watch: string; counter: string }>
+export const sparringSets: Record<'faction' | 'advanced', Guides> = {
+  faction: Object.assign(Object.create(null), sparringCorp, sparringRunner),
+  advanced: Object.assign(Object.create(null), advancedSparring),
+}
+export const sparring: Guides = Object.assign(Object.create(null), ...Object.values(sparringSets))
+
+// Keep the original twelve pairings as the default for historical benchmarks.
+export function sparringPool(set = 'faction') {
+  if (set === 'faction' || set === 'advanced') return sparringSets[set]
+  throw Error('Set SPARRING_SET to faction or advanced.')
+}
 // Coaching belongs to the preset. Saved copies and room submissions are ordinary decks.
 const sparringDecks = Object.fromEntries(
   Object.entries(sparring).map(([key, { opening, watch, counter, ...deck }]) => [key, deck]),

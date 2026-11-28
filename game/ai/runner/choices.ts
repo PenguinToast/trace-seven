@@ -2,8 +2,9 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { cashEvents } from '../traits.ts'
-import { classes, price, subDanger, supports } from '../encounters.ts'
+import { classes, encounterInstallCost, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
+import { lethalCore } from './core.ts'
 import { ambushBuffer, responseRisk, valuable } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
@@ -141,6 +142,8 @@ function gripValue(x: Context, id: string, duplicate: boolean) {
 function cardChoice(x: Context, a: Action, id: string, f?: Face) {
   const { v } = x, r = v.runner
   if (a.pickPurpose === 'hostOnIce' || a.pickPurpose === 'markIce') {
+    if (v.run?.ice && v.run.ice === a.card)
+      return plan(20, 'Deal with the ice you are facing now.')
     const s = v.servers.find((s) => s.ice.some((t) => t.uid === a.card))
     if (!s || !f) return
     const cost = f.id ? price(x, f, s) : 3
@@ -151,6 +154,22 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     )
   }
   if (!id || !cards[id] || cards[id].side !== 'runner') return
+  if (a.pickPurpose === 'install' && lethalCore(r, id, r.hand.some(t => t.uid === a.card)))
+    return plan(-200, 'Choose an install that leaves you enough cards to survive.')
+  if (a.pickPurpose === 'install' && v.run?.ice &&
+      (v.focus?.id === 'arissana_rocha_nahu_street_artist' || v.focus?.id === 'self_modifying_code' || v.focus?.id === 'simulchip')) {
+    const ice = x.face(v.run.ice)
+    if (ice) {
+      const cost = encounterInstallCost(x, id, ice, x.server(v.run.server), a.installCost)
+      if (cost <= r.credits + (v.run.credits ?? 0)) {
+        // Arissana trashes ordinary programs. A trojan or a program
+        // found with Self-modifying Code survives for the next run.
+        const temporary = v.focus.id === 'arissana_rocha_nahu_street_artist' &&
+          id !== 'self_modifying_code' && !cards[id].subtypes.includes('trojan')
+        return plan(30 - 0.2 * cost - (temporary ? 0.6 : 0), 'Install an affordable answer, preferably one you can keep.')
+      }
+    }
+  }
   const installed = v.rig.some((t) => t.uid === a.card) || x.breakers.some((t) => t.uid === a.card)
   if (a.pickPurpose === 'replace' || (a.pickPurpose === 'trash' && installed)) {
     const keep = installedValue(x, a, id)
@@ -182,6 +201,9 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  // Mutual Favor sets the revealed breaker aside before offering the install.
+  if (source === 'mutual_favor' && a.answer && lethalCore(r, r.other.at(-1)?.id ?? '', false))
+    return plan(-200, 'Take the breaker into your grip until you can survive its install effect.')
   if (source === 'manegarm_skunkworks' && a.pickPurpose === 'mode')
     return passSkunkworks(x, a)
   const effect = a.subEffect

@@ -2,11 +2,15 @@ import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { serverDefense, trap } from './defense.ts'
 import { corpInstall, defaultServer } from './install.ts'
+import { leoStop } from './leo.ts'
+import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
+import { preserveArchives } from './regenesis.ts'
 import {
   bonusAdvance,
   canConcealAgenda,
   canScoreByAdvancing,
+  findScoringLine,
   fortress,
   plausibleDecoy,
   incomeOnAdvance,
@@ -25,7 +29,18 @@ export function corpPolicy(x: Context) {
     const mission = missionAction(x, a, f)
     if (mission) return mission
     position ??= scoringPosition(x)
-    return prioritizeScore(x, position, a, f) ?? corpAction(x, position, a, f)
+    const ordinary = prioritizeScore(x, position, a, f) ?? corpAction(x, position, a, f)
+    if (!x.hard || x.v.corp.identity.id !== mirrormorph || x.v.phase !== 'action') return ordinary
+    const c = x.v.corp
+    if (a.kind === 'credit' && !position.installed && c.clicks === 3 && !x.m.mirrorActions?.length) {
+      const funded = {
+        ...x, m: { ...x.m, mirrorActions: ['credit'] },
+        v: { ...x.v, corp: { ...c, clicks: 2, credits: c.credits + 1 } },
+      }
+      if (c.hand.some(t => isAgenda(t) && findScoringLine(funded, defaultServer, t, true)))
+        return plan(24, 'Gain a credit first to fund a score from HQ with Mirrormorph.')
+    }
+    return distinctPlay(x, a, ordinary)
   }
 }
 
@@ -107,6 +122,8 @@ function advance(x: Context, f: Face): Plan {
   if (id === 'clearinghouse' && counters(f) <= v.runner.hand.length) return plan(7, damage)
   if (id === 'ubiquitous_vig' && counters(f) < 3) return plan(6.7, economy)
   if (id === 'cerebral_overwriter' && counters(f) < 2 && money >= 4) return plan(6.8, damage)
+  if (id === 'sacrifice_zone_expansion' && !counters(f))
+    return plan(16, 'Advance the faceup agenda for income and a counter to threaten another server.')
   if (isAgenda(f)) {
     const scoreNow = canScoreByAdvancing(x, f)
     const location = v.servers.find(s => s.root.includes(f))
@@ -146,6 +163,14 @@ function rez(x: Context, position: ScoringPosition, f: Face): Plan {
   const money = c.credits
   const style = x.m.corpStyle
   const id = f.id!
+  if (id === 'malapert_data_vault' && location?.root.includes(f) &&
+      position.installed && left(position.installed) === 0)
+    return plan(41, 'Rez before scoring to search R&D for your next play.')
+  // A scoring line already rezzes The Holo Man on demand. Until then,
+  // leave him hidden and keep the rez credits if the Runner trashes him.
+  if (hard && id === 'the_holo_man' && !position.installed) return skip
+  if (hard && id === 'adrian_seis' && v.active === 'corp' && !c.clicks)
+    return plan(8, 'Rez for free to choose where Adrian Seis will block access.')
   if (canConcealAgenda(x)) {
     if (v.servers.some((s) => plausibleDecoy(s) && s.root.includes(f))) return skip
   } else {
@@ -205,6 +230,7 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face, rese
   const id = f.id
   const own = v.active === 'corp'
   if (id === 'false_lead' && !own && r.clicks === 2 && (tags(x) > 0 || installed)) return plan(18, damage)
+  if (id === 'spin_doctor' && preserveArchives(x) && c.deck && v.run?.server !== 'archives') return skip
   if (
     id === 'spin_doctor' &&
     (agendasInArchives(x) || c.deck <= 4 || (v.run && x.server(v.run.server)?.root.includes(f)))
@@ -212,22 +238,27 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face, rese
     return plan(17, 'Shuffle accessible cards back into R&D.')
   if (id === 'earth_station_sea_headquarters' && v.servers.some((s) => remote(s) && s.ice.length))
     return plan(installed ? 11 : 5.5, 'Make runs against your remote six credits more expensive.')
+  if (id === 'leo_construction_labor_solutions' && x.hard) return leoStop(x)
   const canEndRun = id === 'b_1001' || id === 'the_red_room' || id === 'leo_construction_labor_solutions'
   if (canEndRun && v.run && (!location || location === x.server(v.run.server)))
     return plan(15, 'End the run before access.')
   if (own) {
     if (id === 'working_prototype')
       return plan(c.credits < 12 ? (a.abilityMode === 'return-resource' ? 14 : 13) : 1, economy)
-    if (
-      id === 'epiphany_analytica_nations_undivided' &&
-      has(x.roots, 'the_holo_man') &&
-      c.clicks >= 3 &&
-      c.credits >= 5
-    )
-      return plan(23, 'Install an agenda from R&D so the upgrade can place three counters.')
+    if (id === 'epiphany_analytica_nations_undivided') {
+      const holo = x.roots.find(t => t.id === 'the_holo_man')
+      if (holo && c.clicks >= 3 && c.credits >= (holo.rezzed ? 5 : 7) &&
+          !x.m.installedHQ && !installed)
+        return plan(28.5, 'Install from R&D so The Holo Man can place three counters.')
+      // Fund the next scoring turn before spending counters on speculative installs.
+      return plan(holo && c.credits < (holo.rezzed ? 5 : 7) ? 2 : 8.2,
+        'Use the top of R&D to replenish your board.')
+    }
+    if (id === 'oracle_thinktank')
+      return plan(15, 'Spend a tag to remove a point from the Runner’s score area.')
     if (id === 'nanoetching_matrix' || id === 'synapse_global_faster_than_thought')
       return plan(c.credits < 15 ? 8 : 1, economy)
-    if (id === 'humanoid_resources' || id === 'epiphany_analytica_nations_undivided') return plan(8.2, economy)
+    if (id === 'humanoid_resources') return plan(8.2, economy)
     if (id === 'calvin_b4l3y' && c.deck > 4) return plan(c.hand.length < 4 ? 6 : 0, economy)
   }
   if (id === 'regolith_mining_license')

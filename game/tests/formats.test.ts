@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { banLists, cardLegality, cards, decks, validate } from '../catalog.ts'
-import { library, sparring } from '../lists.ts'
+import { library, sparringSets } from '../lists.ts'
 
 test('Each main faction has a Core Sets sparring list legal for both competitive formats', () => {
-  const factions = Object.keys(sparring).map((key) => {
+  const factions = Object.keys(sparringSets.faction).map((key) => {
     const deck = library[key]
     for (const format of ['core', 'startup', 'standard'])
       assert.deepEqual(validate({ ...deck, format }), [], key + ' in ' + format)
@@ -19,6 +19,18 @@ test('Each main faction has a Core Sets sparring list legal for both competitive
     'shaper',
     'weyland_consortium',
   ])
+})
+
+test('Advanced sparring adds a distinct Standard deck for each of the same factions', () => {
+  const identities = Object.values(sparringSets.faction).map(d => d.identity)
+  const factions = Object.keys(sparringSets.advanced).map(key => {
+    const deck = library[key]
+    assert.equal(deck.format, 'standard')
+    assert.deepEqual(validate(deck), [], key)
+    assert.ok(!identities.includes(deck.identity))
+    return cards[deck.identity].faction
+  })
+  assert.deepEqual(factions.sort(), identities.map(id => cards[id].faction).sort())
 })
 
 test('Bans apply by card and identity in the selected format without affecting Open or Core', () => {

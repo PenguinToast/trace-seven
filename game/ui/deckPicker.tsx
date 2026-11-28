@@ -3,13 +3,18 @@ import type { Side } from '../types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { useState } from 'react'
 import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
-import { library, sparring } from '../lists.ts'
+import { library, sparring, sparringSets } from '../lists.ts'
 import { Glyph } from './icons.tsx'
 import { FormatLabel } from './formatRules.tsx'
 import { Details, identityName, Modal } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
 
 export type Library = Record<string, Deck>
+export type SparringSet = keyof typeof sparringSets
+export const sparringLabels = { faction: 'Faction sparring', advanced: 'Advanced sparring' }
+export function sparringSet(id: string): SparringSet | undefined {
+  return sparringSets.advanced[id] ? 'advanced' : sparringSets.faction[id] ? 'faction' : undefined
+}
 
 export const factions: Record<string, string> = {
   anarch: 'Anarch',
@@ -24,11 +29,12 @@ export const faction = (deck: Deck) => factions[cards[deck.identity].faction]
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
   const [info, set] = useState('')
-  const guide = guideKey ? sparring[guideKey] : undefined
+  const tier = guideKey && sparringSet(guideKey)
+  const guide = guideKey && sparring[guideKey]
   const mention = cardMentions(Object.keys(d.cards), set)
   return (
     <div className={'deck-list ' + d.side}>
-      {guide && <small>Faction sparring · {faction(d)}</small>}
+      {tier && <small>{sparringLabels[tier]} · {faction(d)}</small>}
       <h2>{d.name}</h2>
       {d.plan && <p>{mention(d.plan)}</p>}
       {guide && (
@@ -87,13 +93,15 @@ function DeckOptions({
   const groups = new Map<string, [string, Deck][]>([
     ['Saved decks', []],
     ['Teaching decks', []],
-    ['Faction sparring', []],
+    [sparringLabels.faction, []],
+    [sparringLabels.advanced, []],
   ])
   for (const [k, v] of Object.entries(lists)) {
+    const tier = sparringSet(k)
     const group = !library[k]
       ? 'Saved decks'
-      : sparring[k]
-      ? 'Faction sparring'
+      : tier
+      ? sparringLabels[tier]
       : fixedList(v.format)
       ? 'Teaching decks'
       : formats[v.format]
@@ -162,7 +170,7 @@ export function SparringSeat({
     <article className={deck.side}>
       <small>{opponent ? 'AI opponent · How to face it' : 'Your deck · Game plan'}</small>
       <div className="segments factions" role="group" aria-label={caption}>
-        {Object.entries(sparring)
+        {Object.entries(sparringSets[sparringSet(id)!])
           .filter(([, d]) => d.side === deck.side)
           .map(([k, d]) => (
             <button key={k} aria-pressed={id === k} onClick={() => select(k)}>
