@@ -3,7 +3,7 @@ import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import { retiredChapter, type Brief } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
-import { exercise, pendingLesson } from '../story/course.ts'
+import { exercise, pendingLesson, type Exercise } from '../story/course.ts'
 import { rpc, type Connection } from './client.ts'
 import { invitedRoom, validRoom } from './lobby/invite.ts'
 import { tab } from './storage.ts'
@@ -21,7 +21,8 @@ type Popup = 'learn' | 'help' | 'settings'
 type Solo =
   | { puzzle: string }
   | { deck: Deck; enemy: Deck | string; side: Side; level: number }
-  | { runId: string; chapter?: number; side: Side; level: number; flags?: Flags; deck?: Deck }
+  | { runId: string; chapter: number; side: Side; level: number; flags?: Flags; deck?: Deck }
+  | { runId: 'lessons'; lesson: Exercise['key']; side: Side; level: 0 }
 export type StartSolo = (setup: Solo) => void
 
 function initialRoute(): Route {
@@ -76,11 +77,11 @@ export function useNavigation(conn: Connection) {
       starting.current = false
     }
   }
-  function startLesson(side: Side, chapter?: number) {
-    const active = pendingLesson(games, side, chapter)
+  function startLesson({ key, side }: Exercise) {
+    const active = pendingLesson(games, key)
     const fromBriefing = route.page === 'camp' || (route.page === 'table' && route.fromBriefing)
     if (active) watch(active.id, fromBriefing)
-    else solo({ runId: 'lessons', side, chapter, level: 0 }, fromBriefing)
+    else solo({ runId: 'lessons', lesson: key, side, level: 0 }, fromBriefing)
   }
 
   useEffect(() => {

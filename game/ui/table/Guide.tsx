@@ -6,9 +6,33 @@ import type { Chapter } from '../../story/index.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { Orders } from '../campaign/mission.tsx'
 import { ClickPips, Glyph, Icon } from '../icons.tsx'
-import { richText } from '../shared.tsx'
-import { centrals } from './presentation.ts'
+import { cards } from '../../catalog.ts'
+import { breakerPairs } from './breakerPairs.ts'
+import { Details, Modal, richText } from '../shared.tsx'
+import { capitalize, centrals } from './presentation.ts'
 import { LessonText } from './LessonText.tsx'
+
+function BreakerExamples() {
+  const [detail, inspect] = useState<string>()
+  const cell = (type: string, id: string) => (
+    <td>
+      <Term>{capitalize(type)}</Term><br />
+      <button className="card-mention" data-preview={cards[id].art} aria-label={'Inspect ' + cards[id].title}
+        aria-haspopup="dialog" onClick={() => inspect(id)}>{cards[id].title}</button>
+    </td>
+  )
+  return <>
+    <table aria-label="Ice and matching icebreakers">
+      <thead><tr><th scope="col" className="corpColumn">Ice</th><th scope="col" className="runnerColumn">Matching breaker</th></tr></thead>
+      <tbody>
+        {breakerPairs.map(({ ice, type, iceCard, breaker }) => (
+          <tr key={ice}>{cell(ice, iceCard)}{cell(type, breaker)}</tr>
+        ))}
+      </tbody>
+    </table>
+    {detail && <Modal label={cards[detail].title} wide close={() => inspect(undefined)}><Details card={cards[detail]} /></Modal>}
+  </>
+}
 
 function Term({ children }: { children: string }) {
   return <b><LessonText>{children}</LessonText></b>
@@ -114,7 +138,7 @@ function Topics() {
         <summary>Where are my cards?</summary>
         <p>Each side has its own names for the same three piles.</p>
         <table aria-label="Card piles">
-          <thead><tr><th scope="col">Pile</th><th scope="col">Corp</th><th scope="col">Runner</th></tr></thead>
+          <thead><tr><th scope="col">Pile</th><th scope="col" className="corpColumn">Corp</th><th scope="col" className="runnerColumn">Runner</th></tr></thead>
           <tbody>
             <tr><th scope="row">Hand</th><td><Icon name={centrals.hq.icon} /> <LessonText>HQ</LessonText></td><td><Icon name="hand" /> <LessonText>Grip</LessonText></td></tr>
             <tr><th scope="row">Deck</th><td><Icon name={centrals.rd.icon} /> <LessonText>R&amp;D</LessonText></td><td><Icon name="deck" /> <LessonText>Stack</LessonText></td></tr>
@@ -203,9 +227,18 @@ function Topics() {
           encounters to retreat.
         </p>
         <p>
-          Install an <Term>icebreaker</Term> program that matches the ice. <LessonText>Fracters break barriers, decoders
-          break code gates and killers break sentries.</LessonText> Programs take space in your rig, measured in
-          <Term> memory units</Term>.
+          Match the ice’s type to an installed <Term>icebreaker</Term>. Read its break ability to see which ice it works on.
+          Select a card name to see an example.
+        </p>
+        <BreakerExamples />
+        <p>
+          Extra strength won’t help a fracter break a sentry. An <Term>AI icebreaker</Term> can often handle several
+          types. Check its limits. Programs take up <Term>memory units</Term> in your rig.
+        </p>
+        <p>
+          <b>Before you discard</b>, check your rig, grip and stack. A spare copy is often safe to discard.
+          If every killer is in the heap, you can’t draw one when a sentry turns up. You’ll need a way to recover one
+          or get past the ice another way.
         </p>
         <p>
           Your breaker needs at least as much <LessonText>strength</LessonText> as the ice. <Term>Break all</Term> on the breaker

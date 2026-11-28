@@ -55,15 +55,16 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     () => (!command ? [] : instruction ? v.actions.filter((a) => a.key === instruction.key) : v.actions),
     [v, !!command, instruction?.key],
   )
+  const coachingDeck = learning && tutorial && side === 'runner' ? snap.decklist : undefined
   const discard = useMemo(() => {
-    if (instruction) return
+    if (instruction && !instruction.keep) return
     const choices = allActions.filter(a => a.discardCount)
     if (!choices.length) return
     const end = choices[0].kind === 'end-turn'
     // Leave playable hand abilities on the normal board until the window closes.
     if (end && allActions.some(a => a.card && v[side].hand.some(f => f.uid === a.card))) return
-    return { end, choices, count: choices[0].discardCount! }
-  }, [allActions, instruction, v, side])
+    return { end, choices, count: choices[0].discardCount!, coachingDeck, required: instruction?.keep }
+  }, [allActions, instruction, v, side, coachingDeck])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
   const menu = useMemo(() => board(v, actions, chosen), [v, actions, chosen])
   const preview = useActionPreview(menu, drag)
@@ -79,7 +80,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const showPicks = (shown: boolean) => setPicker({ decision: decisionId, shown })
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
-  const taught = instruction ? actions[0] : undefined
+  const taught = instruction ? allActions[0] : undefined
   const breaks = useBreakSelection(instruction ? [] : actions, chosen)
   const [returnZone, setReturnZone] = useState<typeof zone>()
   const cancel = () => {
@@ -248,7 +249,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const guidedPile = pileOf(menu, taught)
   const guide: GuidePoint | undefined =
     taught &&
-    (guidedPile
+    (discard?.required && !chosen
+      ? { hint: 'Mark ' + discard.count + (discard.count === 1 ? ' card' : ' cards') + ', then confirm.' }
+      : guidedPile
       ? { card: taught.card, hint: 'Choose ' + title(menu.cards.get(taught)!) + ' in ' + discardName(guidedPile) }
       : guidePoint(v, taught, chosen, site))
   const control = (a?: Action) => ({
@@ -257,7 +260,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   })
   useLayoutEffect(() => {
     if (!guide || drag || busy || waiting || document.querySelector('dialog[open]')) return
-    const button = document.querySelector<HTMLElement>('.table button[data-guide]')
+    const button = document.querySelector<HTMLElement>('.table button[data-guide], .discardHand[data-guide]')
     if (!button) return
     followLesson(button)
     if (document.activeElement === document.body || document.activeElement?.closest('.table'))

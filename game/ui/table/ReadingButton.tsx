@@ -10,6 +10,7 @@ export const examples: Reading[] = [
   { card: 'sure_gamble', part: 'cost' },
   { card: 'offworld_office', part: 'points' },
   { card: 'cleaver', part: 'break' },
+  { card: 'carmen', part: 'type' },
   { card: 'whitespace', part: 'lines' },
   { card: 'conduit', part: 'counter' },
 ]

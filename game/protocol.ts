@@ -80,7 +80,7 @@ export type Snapshot = {
   // The decision that produced this board. A rewind vote can advance
   // the match revision without changing the board.
   step?: number
-  instruction?: { key: string; title: string; text: string; topic?: LessonTopic; reading?: Reading; number: number; total: number }
+  instruction?: { key: string; title: string; text: string; topic?: LessonTopic; reading?: Reading; keep?: string[]; number: number; total: number }
   independent?: boolean
   decklist?: Record<string, number>
   brief: Brief

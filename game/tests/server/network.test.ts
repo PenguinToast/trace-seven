@@ -6,7 +6,7 @@ import { localServer, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
-import { campaignId, retiredChapter, type Snapshot } from '../../protocol.ts'
+import { campaignId, movePrefix, retiredChapter, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
 
 // Bot moves advance the revision, including the opening mulligan.
@@ -408,6 +408,39 @@ test(
     assert.equal(next.instruction, undefined)
   },
 )
+
+test('The standalone breaker lesson keeps its place if a discard would lose both killers', { timeout: 20000 }, async t => {
+  const { peer } = await localServer(t)
+  const player = await peer('a')
+  const setup = { side: 'runner', runId: 'lessons', lesson: 'runnerBreakers', level: 0 }
+  await assert.rejects(player.send('solo', { ...setup, chapter: 1 }), /No lesson/)
+  const match = await player.send('solo', setup)
+  const { watch, stamp } = session(match)
+  const next = () => afterBot(() => watch(player))
+  let state = await next()
+  assert.equal(state.brief.lesson, 'runnerBreakers')
+  assert.equal(state.brief.chapter, undefined)
+  assert.equal(state.view.mission?.id, 'receipt')
+  let discarded = false
+  while (!state.brief.winner) {
+    assert.ok(state.instruction)
+    const { key, keep } = state.instruction
+    if (keep) {
+      const copies = (id: string) => state.view.runner.hand.filter(f => f.id === id).map(f => f.uid)
+      const discard = (discards: string[]) =>
+        player.send('move', { ...stamp(state), key: movePrefix.discard + key, discards })
+      await assert.rejects(discard(copies('carmen')), /Keep at least one/)
+      const unchanged = await watch(player)
+      assert.deepEqual(unchanged.instruction, state.instruction)
+      assert.deepEqual(unchanged.view, state.view)
+      await discard([copies('carmen')[0], copies('unity')[0]])
+      discarded = true
+    } else await player.send('move', { ...stamp(state), key })
+    state = await next()
+  }
+  assert.ok(discarded)
+  assert.equal(state.brief.winner, 'runner')
+})
 
 test('An existing guided campaign resumes its script, but a practice rematch gets a fresh deal', async t => {
   const { peer, db, restart } = await localServer(t)

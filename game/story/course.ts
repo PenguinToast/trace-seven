@@ -1,15 +1,18 @@
 import { retiredChapter, type Brief } from '../protocol.ts'
 import type { Side } from '../types.ts'
+import type { Chapter } from './script.ts'
 import type { LessonKey } from './lessons.ts'
 
-type Exercise = {
+export type Exercise = {
   key: LessonKey
   side: Side
-  chapter?: number
   section?: string
   name: string
   learns: string
-}
+} & (
+  | { chapter: number; setup?: never }
+  | { chapter?: never; setup: 'starter' | Pick<Chapter, 'mission' | 'deck' | 'enemyDeck' | 'fullGame'> }
+)
 
 // Course order is independent of the saved lesson's seat, chapter and deal.
 // Pair the same agenda and the same ice across the table before free play.
@@ -31,6 +34,12 @@ export const course: Exercise[] = [
     learns: 'Read Conduit’s two abilities. Try both ways to run R&D and see how many cards you can access.',
   },
   {
+    key: 'runnerBreakers', side: 'runner',
+    setup: { mission: 'receipt', deck: 'boosted-runner', enemyDeck: 'boosted-corp' },
+    name: 'Match breakers to ice',
+    learns: 'Choose two cards to discard. Get past a sentry and a barrier on the same run.',
+  },
+  {
     section: 'Tags and damage',
     key: 'corpFlatline', side: 'corp', chapter: 7,
     name: 'Catch a tagged Runner',
@@ -43,33 +52,36 @@ export const course: Exercise[] = [
   },
   {
     section: 'Play to the finish',
-    key: 'corpGame', side: 'corp',
+    key: 'corpGame', side: 'corp', setup: 'starter',
     name: 'First Corp game',
     learns: 'Decide what to guard and when to score. Play a starter game to 6 points.',
   },
   {
-    key: 'runnerGame', side: 'runner',
+    key: 'runnerGame', side: 'runner', setup: 'starter',
     name: 'First Runner game',
     learns: 'Read the Corp’s moves. Is the card behind the ice an agenda or a trap? Play to 6 points.',
   },
 ]
 
 export const introduction = (side: Side) => course.find(e => e.side === side)!
+// Older clients and saves identify a lesson by seat and chapter. Without
+// a chapter they always mean the starter game for that seat.
 export const lessonFor = (side: Side, chapter?: number) =>
-  course.find(e => e.side === side && e.chapter === chapter)
+  course.find(e => e.side === side && (chapter === undefined ? e.setup === 'starter' : e.chapter === chapter))
 
 export function exercise(b: Brief) {
-  if (b.runId === 'lessons' && !retiredChapter(b)) return lessonFor(b.side, b.chapter)
+  if (b.runId !== 'lessons' || retiredChapter(b)) return
+  return b.lesson ? course.find(e => e.key === b.lesson) : lessonFor(b.side, b.chapter)
 }
 
-export function pendingLesson(games: Brief[], side: Side, chapter?: number) {
-  return games.find(b => !b.winner && b.side === side && b.chapter === chapter && exercise(b))
+export function pendingLesson(games: Brief[], key: LessonKey) {
+  return games.find(b => !b.winner && exercise(b)?.key === key)
 }
 
 // The short exercises have objectives. In the last two games, learning
 // to play through to a normal ending counts even if your opponent wins.
 export function completedLesson(b: Brief) {
-  return !!b.winner && (b.winner === b.side || (!b.chapter &&
+  return !!b.winner && (b.winner === b.side || (exercise(b)?.setup === 'starter' &&
     (b.reason === 'Agenda points' || b.reason === 'Flatline' || b.reason === 'R&D exhausted')))
 }
 

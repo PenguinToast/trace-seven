@@ -56,7 +56,7 @@ export function MatchResult({
           {fromBriefing && <button className="primary" onClick={() => go('camp')}>Return to briefing</button>}
           {next ? <>
             <button className={fromBriefing ? '' : 'primary ' + next.side}
-              onClick={() => startLesson(next.side, next.chapter)}>
+              onClick={() => startLesson(next)}>
               {next.side === b.side ? 'Next' : next.side === 'corp' ? 'Switch to Corp' : 'Switch to Runner'} · {next.name}
             </button>
             <p>{next.learns}</p>
@@ -87,7 +87,7 @@ export function MatchResult({
             <>
               {fromBriefing && !complete && <button onClick={() => go('camp')}>Return to briefing</button>}
               {!win && lesson && (
-                <button className={complete ? '' : 'primary'} onClick={() => startLesson(b.side, b.chapter)}>
+                <button className={complete ? '' : 'primary'} onClick={() => startLesson(lesson)}>
                   Retry lesson
                 </button>
               )}

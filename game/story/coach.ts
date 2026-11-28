@@ -115,7 +115,7 @@ export function coach(v: View): string | undefined {
   }
   if (v.actions.some(a => a.discardCount))
     return runner
-      ? 'Discards go faceup to your heap. Keep one breaker for each ice type you’ve seen.'
+      ? 'Keep a way past all three ice types, even ones you haven’t seen. If a breaker is already in your rig, a spare copy is often a good discard.'
       : 'Discards go facedown to Archives. Keep agendas if you can. The Runner can still steal them there.'
   if (!mission && !runner && can('rez', 'nico_campaign'))
     return 'Rez Nico Campaign to turn it faceup. It starts paying 3 credits at the beginning of your turns.'
