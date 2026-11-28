@@ -423,7 +423,7 @@ test('manual payments select exact amounts without spending until all choices ar
     assert.equal(p.counters.credit, held)
     assert.equal(r.credits, 5)
     prompts++
-    return d.options.findIndex((o) => o.label.startsWith(prompts === 1 ? '1 from' : '2 from'))
+    return d.options.findIndex((o) => o.mode === prompts)
   })
   assert.equal(prompts, 2)
   assert.equal(p.counters.credit, held - 2)

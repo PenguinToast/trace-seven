@@ -213,7 +213,7 @@ test('a saved encounter supports selective breaks, private replay and a differen
   const broken = async () => (await watch(runner)).view.servers.flatMap((s) => s.ice)
     .find((p) => p.uid === ice)?.subs?.map((s) => s.broken)
   assert.deepEqual(await broken(), [false, true, true])
-  const selected = /Cleaver.*Pharos.*#2, #3.*5 cr/
+  const selected = /Cleaver.*Pharos.*#2, #3.*5₡/
   assert.match((await history(runner)).at(-1)!.label, selected)
 
   await restart()

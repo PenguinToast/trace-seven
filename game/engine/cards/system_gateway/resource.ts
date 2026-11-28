@@ -15,7 +15,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
     on: { success: take(3, true) },
     abilities: click(
-      'Run a new central · earn 3 cr',
+      'Run a new central · take 3₡ on success',
       function* (g, p) {
         yield* runEvent(g.servers.filter((s) => central(s.id) && !g.flags['ran:' + s.id]).map((s) => s.id))(
           g,

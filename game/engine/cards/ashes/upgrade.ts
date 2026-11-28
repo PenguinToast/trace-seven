@@ -1,6 +1,6 @@
 import { amounts } from '../shared/events.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
-import { accessOrigin } from '../../pieces.ts'
+import { accessOrigin, creditText } from '../../pieces.ts'
 import {
   C,
   R,
@@ -54,7 +54,7 @@ export const upgradeCards: Record<string, Definition> = {
       const n = yield* g.choose(
         C,
         'Pay for power counters',
-        amounts(Math.min(4, g.money(C))),
+        amounts(Math.min(4, g.money(C)), '₡'),
         p,
       )
       yield* g.fund(C, n)
@@ -139,7 +139,7 @@ export const upgradeCards: Record<string, Definition> = {
       }),
       approachServer: function* (g, p) {
         const n = 2 * (server(g, p)?.ice.filter((q) => q.counters.advancement > 0).length || 0)
-        if (g.money(R) >= n && (yield* g.yes(R, 'Pay ' + n + ' credits to continue?', p))) yield* g.fund(R, n)
+        if (g.money(R) >= n && (yield* g.yes(R, 'Pay ' + creditText(n) + ' to continue?', p))) yield* g.fund(R, n)
         else g.endRun()
       },
     },

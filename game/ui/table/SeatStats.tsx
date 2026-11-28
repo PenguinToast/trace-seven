@@ -6,7 +6,7 @@ import './seatStats.css'
 const help = {
   tags: 'While the Runner has a tag, the Corp can spend a click and 2 credits to trash an installed resource. The Runner can spend a click and 2 credits to remove one tag.',
   badPub: 'For each point of bad publicity the Corp has, the Runner gets 1 extra credit to spend during each run. Unspent run credits expire when the run ends.',
-  memory: 'Installed programs use memory units (MU). When installing a program, you can trash other programs to make room.',
+  memory: 'Installed programs use memory. When installing a program, you can trash other programs to make room.',
 }
 
 function Badge({ stat, value, label, warning }: {
@@ -32,7 +32,7 @@ export function SeatStats({ player, side }: { player: Player; side: Side }) {
       <Badge stat="badPub" value={badPub} label={badPub + ' bad publicity'} warning={badPub > 0} />
     ) : (
       <>
-        <Badge stat="memory" value={memory + '/' + maxMemory} label={'Memory · ' + memory + ' of ' + maxMemory + ' MU used'} />
+        <Badge stat="memory" value={memory + '/' + maxMemory} label={memory + ' of ' + maxMemory + ' memory units used'} />
         <Badge stat="tags" value={tags} label={tags + (tags === 1 ? ' tag' : ' tags')} warning={tags > 0} />
       </>
     )}

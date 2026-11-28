@@ -6,7 +6,7 @@ import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { creditWords } from '../symbols.ts'
+import { text } from '../symbols.ts'
 import { Mark, title } from '../shared.tsx'
 import { cardActionLabel, faceArt, fullBreakLabel, here, resourceTrashLabel, spec } from './presentation.ts'
 import { installIntent } from './InstallPreference.tsx'
@@ -50,7 +50,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
       : undefined
   const activationLabel =
     activation && only
-      ? title(f) + ' · ' + only.label.replace(/^Spend 1 click to /, '') + ' · 1 click'
+      ? title(f) + ' · ' + text(only.label.replace(/^Spend 1 click to /, '')) + ' · 1 click'
       : undefined
   const instant =
     only &&
@@ -106,12 +106,12 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
     hosted: true,
   })
   const hint = direct
-    ? (direct.clickCost ? direct.clickCost + ' clicks. ' : '') + 'Shift-click to inspect'
+    ? (direct.clickCost ? direct.clickCost + (direct.clickCost === 1 ? ' click. ' : ' clicks. ') : '') + 'Shift-click to inspect'
     : plays.length ? 'Show card actions' : undefined
-  const scoreHint = scored && direct ? (selectable ? 'Select' : direct.label) + ' · Shift-click to inspect' : undefined
-  const breakHint = partial ? title(f) + ' · ' + creditWords(chip) + ' · Selected subroutines only'
+  const scoreHint = scored && direct ? (selectable ? 'Select' : text(direct.label)) + ' · Shift-click to inspect' : undefined
+  const breakHint = partial ? title(f) + ' · ' + text(chip) + ' · Selected subroutines only'
     : breakAll && !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1) ? 'Break all · Select individual subroutines in the encounter panel' : undefined
-  const trashHint = trashResource && creditWords(resourceTrashLabel(trashResource, f)) + ' · Review before paying'
+  const trashHint = trashResource && text(resourceTrashLabel(trashResource, f)) + ' · Review before paying'
   const actionHint = destinationHint ?? (direct && install?.hint) ?? scoreHint ?? breakHint ?? trashHint
   return (
     <span
@@ -132,7 +132,7 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         aria-haspopup={direct && install?.dialog ? 'dialog' : undefined}
         aria-label={
           (partial && breakHint) || activationLabel || trashHint ||
-          (direct ? (dest || breakAll || scored ? title(f) + ' · ' + direct.label : direct.label) : title(f))
+          (direct ? (dest || breakAll || scored ? title(f) + ' · ' + text(direct.label) : text(direct.label)) : title(f))
         }
         aria-description={[...stats.map(s => s.description), destinationHint || install?.hint, hint].filter(Boolean).join('. ') || undefined}
         aria-pressed={f.uid === chosen?.uid}

@@ -5,6 +5,7 @@ import {
   C,
   R,
   agenda,
+  bid,
   central,
   defended,
   draw,
@@ -15,6 +16,7 @@ import {
   link,
   modes,
   number,
+  psiResult,
   remove,
   reveal,
   search,
@@ -148,9 +150,9 @@ export const operationCards: Record<string, Definition> = {
       g.flags.trace = 7
       yield* g.emit('beforeTrace', p)
       const base = g.flags.trace
-      const raise = yield* number(g, C, 'Trace ' + base + ' · spend how many credits?', g.money(C))
+      const raise = yield* bid(g, C, 'Trace ' + base + ' · spend how many credits?', g.money(C))
       yield* g.fund(C, raise)
-      const resist = yield* number(
+      const resist = yield* bid(
         g,
         R,
         'Trace ' + (base + raise) + ' vs ' + link(g) + ' link · spend how many credits?',
@@ -184,11 +186,11 @@ export const operationCards: Record<string, Definition> = {
     on: {
       success: function* (g) {
         // No visible deduction until both votes are in.
-        const corp = yield* number(g, C, 'Secret Psi bid', Math.min(g.money(C), 2), 'psiBid')
-        const runner = yield* number(g, R, 'Secret Psi bid', Math.min(g.money(R), 2), 'psiBid')
+        const corp = yield* bid(g, C, 'Secret Psi bid', Math.min(g.money(C), 2), 'psiBid')
+        const runner = yield* bid(g, R, 'Secret Psi bid', Math.min(g.money(R), 2), 'psiBid')
         yield* g.fund(C, corp)
         yield* g.fund(R, runner)
-        g.log('Psi bids · Corp ' + corp + ' / Runner ' + runner)
+        g.log(psiResult(corp, runner))
         if (corp !== runner) g.endRun()
       },
     },

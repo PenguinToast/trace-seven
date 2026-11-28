@@ -4,6 +4,13 @@
 .track.bare.scoreReady {
   color: var(--c);
 }
+.track > strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font: inherit;
+  white-space: nowrap;
+}
 .track.bare b {
   font: 0.9rem cond;
   border-radius: 4px;

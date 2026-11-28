@@ -1,4 +1,4 @@
-import { amounts } from './events.ts'
+import { amounts, psiResult } from './events.ts'
 import { central } from '../../state.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { duringRun, orderAs, registry } from '../../api.ts'
@@ -137,12 +137,12 @@ export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
 }
 
 export function* psi(g: Game): Flow<boolean> {
-  const bids = amounts(2)
+  const bids = amounts(2, '₡')
   const c = yield* g.choose(C, 'Secret Psi bid', bids.slice(0, g.money(C) + 1), undefined, 'psiBid')
   const r = yield* g.choose(R, 'Secret Psi bid', bids.slice(0, g.money(R) + 1), undefined, 'psiBid')
   yield* g.fund(C, c)
   yield* g.fund(R, r)
-  g.log('Psi bids · Corp ' + c + ' / Runner ' + r)
+  g.log(psiResult(c, r))
   return c !== r
 }
 

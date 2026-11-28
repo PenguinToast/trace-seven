@@ -69,7 +69,7 @@ test('Stored credits on each copy keep separate deltas without duplicating resou
     const changes = boardChanges(before[side], after[side]).filter(c => c.counters)
     assert.deepEqual(changes.find(c => c.uid === first.uid)?.counters, [{ kind: 'credit', amount: -3 }])
     assert.deepEqual(changes.find(c => c.uid === second.uid)?.counters, [{ kind: 'credit', amount: 9 }])
-    assert.ok(!changes.some(c => c.label?.includes('hosted ₡')))
+    assert.ok(!changes.some(c => c.label?.includes('₡ held')))
     assert.ok(!boardChanges(after[side], g.project(side)).some(c => c.counters))
   }
 })
@@ -174,13 +174,13 @@ test('Project Vacheron scores zero on theft and adds points only when its counte
   const before = g.project('runner')
   exercise(g.agenda(agenda, 'runner'))
   const stolen = g.project('runner')
-  assert.ok(boardChanges(before, stolen).some(c => c.label === 'Steals Project Vacheron · 0 AP'))
+  assert.ok(boardChanges(before, stolen).some(c => c.label === 'Steals Project Vacheron · 0 points'))
   g.active = 'runner'
   for (let i = 0; i < 4; i++) exercise(g.emit('turnStart'))
   g.check()
   const later = boardChanges(stolen, g.project('runner'))
   assert.ok(later.some(c => c.label === 'Project Vacheron · −4 agenda counters'))
-  assert.ok(later.some(c => c.target === 'score' && c.label === '+' + agenda.card.points + ' AP'))
+  assert.ok(later.some(c => c.target === 'score' && c.label === '+' + agenda.card.points + ' points'))
 })
 
 test('Two steals in one update attribute the entry value to each agenda, even if its value changes later', () => {
@@ -198,9 +198,9 @@ test('Two steals in one update attribute the entry value to each agenda, even if
     assert.equal(after.runner.points - before[side].runner.points, 4)
     const scores = boardChanges(before[side], after).filter(c => c.target === 'score' && c.label)
     assert.deepEqual(scores.map(c => [c.award?.uid, c.label]), [
-      [delayed.uid, 'Steals Project Vacheron · 0 AP'],
-      [discounted.uid, 'Steals Let Them Dream · +1 AP'],
-      [undefined, '+3 AP'],
+      [delayed.uid, 'Steals Project Vacheron · 0 points'],
+      [discounted.uid, 'Steals Let Them Dream · +1 point'],
+      [undefined, '+3 points'],
     ])
   }
 })

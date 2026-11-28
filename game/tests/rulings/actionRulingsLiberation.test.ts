@@ -244,8 +244,8 @@ test('NRDB 959 · Adrian psi limits an opponent unable to spend credits to zero 
   advance(g.makeRun('hq'), (d) => {
     if (d.prompt === 'Secret Psi bid' && d.side === 'runner') {
       assert.deepEqual(
-        d.options.map((o) => o.label),
-        ['0'],
+        d.options.map((o) => o.mode),
+        [0],
       )
       bid = true
     }

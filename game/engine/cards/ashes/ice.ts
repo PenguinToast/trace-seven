@@ -1,7 +1,7 @@
 import { conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
-import { amounts, link } from '../shared/events.ts'
+import { amounts, link, psiResult } from '../shared/events.ts'
 import {
   adv,
   bounce,
@@ -57,11 +57,10 @@ const trace = (base: number, fx: Effect): Effect =>
   risk(conditional(fx, 'conditional'), function* (g, p) {
     g.flags.trace = base
     yield* g.emit('beforeTrace', p)
-    const range = (n: number) => Array.from({ length: n + 1 }, (_, i) => String(i))
     const corp = yield* g.choose(
       'corp',
       'Trace ' + g.flags.trace + ' · spend credits',
-      range(g.money('corp')),
+      amounts(g.money('corp'), '₡'),
       p,
     )
     yield* g.fund('corp', corp)
@@ -69,7 +68,7 @@ const trace = (base: number, fx: Effect): Effect =>
     const runner = yield* g.choose(
       'runner',
       'Trace ' + value + ' vs link ' + link(g) + ' · spend credits',
-      range(g.money('runner')),
+      amounts(g.money('runner'), '₡'),
       p,
     )
     yield* g.fund('runner', runner)
@@ -191,7 +190,7 @@ export const iceCards: Record<string, Definition> = {
         g.choose(
           s,
           'Psi game · secretly bid credits',
-          amounts(Math.min(2, g.money(s))),
+          amounts(Math.min(2, g.money(s)), '₡'),
           p,
           'psiBid',
         )
@@ -200,7 +199,7 @@ export const iceCards: Record<string, Definition> = {
       const runner = yield* choice('runner')
       yield* g.fund('corp', corp)
       yield* g.fund('runner', runner)
-      g.log('Psi game · Corp bid ' + corp + ', Runner bid ' + runner)
+      g.log(psiResult(corp, runner))
       if (corp !== runner) {
         const q = yield* g.pick(
           'corp',

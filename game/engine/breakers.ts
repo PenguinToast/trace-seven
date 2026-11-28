@@ -52,7 +52,7 @@ export function outsidePumps(g: Game, all: boolean) {
       options.push({
         dynamic: 'pump',
         creditCost: fee,
-        ...action('ability', '+' + pump + ' strength · ' + fee + ' cr' + suffix, p, function* () {
+        ...action('ability', '+' + pump + ' strength · ' + fee + '₡' + suffix, p, function* () {
           yield* g.fund('runner', fee, 'ability', p)
           g.boost(p, pump)
         }),
@@ -162,6 +162,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     g.breakLimit(ice, ice) > 0
   ) {
     const per = self === -2 ? 2 : 1
+    const price = self >= 0 ? self + '₡' : -self + (self === -1 ? ' click' : ' clicks')
     const afford = self < 0 ? Math.floor(g.runner.clicks / -self) : self ? Math.floor(money / self) : left
     const use = function* (batch?: Run['subs']) {
       if (self < 0) {
@@ -172,7 +173,7 @@ export function breakers(g: Game, payIceCost: (cost: number) => Flow): Option[] 
     }
     opts.push({
       ...action('runner-ability',
-        'Break ' + (self === -2 ? 'up to 2' : '1') + ' · ' + (self < 0 ? -self + ' click' : self + ' cr'),
+        'Break ' + (self === -2 ? 'up to 2' : '1') + ' · ' + price,
         ice, use),
       breakCount: per,
       creditCost: self >= 0 ? self : undefined,

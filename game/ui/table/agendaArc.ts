@@ -6,7 +6,7 @@ import { arcTally } from './counterCircuit.ts'
 import { clearOnInteraction, midX, midY, previousFace, svgNS, trace, visibleBox } from './motionElements.ts'
 import './agendaArc.css'
 
-// The score tray is optional and may omit this particular copy. The AP
+// The score tray is optional and may omit this particular copy. The score
 // button opens the whole pile. A match result has its own visible target.
 function destination(table: Element, award: Award) {
   const result = table.querySelector('.ending')

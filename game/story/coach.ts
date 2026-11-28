@@ -86,7 +86,7 @@ export function coach(v: View): string | undefined {
     if (!rez) return 'You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.'
     if (ice.id === 'ping')
       return 'Rez Ping now. The Runner gets a tag even if they break its subroutine.'
-    const cost = rez.creditCost == null ? '' : ' for ' + rez.creditCost + '₡'
+    const cost = rez.creditCost == null ? '' : ' for ' + rez.creditCost + (rez.creditCost === 1 ? ' credit' : ' credits')
     return 'Select the ice to rez it' + cost + '. It turns faceup and stays active. Leave unrezzed keeps it hidden and lets the Runner past this time.'
   }
   if (v.phase === 'encounter-ice' && runner) {
@@ -227,7 +227,7 @@ export function coach(v: View): string | undefined {
         return 'No fresh targets. Look for agendas in HQ or R&D while the Corp opens another remote.'
       if (can('play', 'pinhole_threading'))
         return 'Try Pinhole Threading by way of an easier server. It can reach assets and upgrades behind ice.'
-      return 'Run a remote marked ◆. Steal or trash a card on access to cut the vendor’s connection.'
+      return 'Run a remote with a gold diamond by its name. Steal or trash a card on access to cut the vendor’s connection.'
     case 'ballots':
       if (count === 1 && targets.length)
         return 'Try scoring in ' + targets[0].label + '. The two orders need separate servers.'

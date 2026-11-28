@@ -1,3 +1,4 @@
+import { creditText } from '../../pieces.ts'
 import { centralIds as central } from '../../state.ts'
 import type { Action, Side } from '../../../types.ts'
 import type { Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
@@ -93,13 +94,19 @@ export function* select(
 
 // The decimal string is the original replay identity. Keep the numeric
 // amount available in the deciding player's menu even if the label changes.
-export const amounts = (max: number) =>
-  Array.from({ length: max + 1 }, (_, n) => ({ value: String(n), label: String(n), mode: n }))
+export const amounts = (max: number, unit = '') =>
+  Array.from({ length: max + 1 }, (_, n) => ({ value: String(n), label: n + unit, mode: n }))
 
-export function* number(g: Game, side: Side, msg: string, max: number, purpose?: Action['pickPurpose']): Flow<number> {
-  if (max <= 0) return 0
-  return yield* g.choose(side, msg, amounts(max), undefined, purpose)
-}
+const quantity = (unit: string) =>
+  function* (g: Game, side: Side, msg: string, max: number, purpose?: Action['pickPurpose']): Flow<number> {
+    if (max <= 0) return 0
+    return yield* g.choose(side, msg, amounts(max, unit), undefined, purpose)
+  }
+
+export const number = quantity('')
+export const bid = quantity('₡')
+export const psiResult = (corp: number, runner: number) =>
+  'Psi bids · Corp ' + creditText(corp) + ' / Runner ' + creditText(runner)
 
 export function* run(g: Game, p: Piece, filter?: (s: Site) => boolean): Flow {
   const targets = filter ? g.servers.filter(filter) : g.servers

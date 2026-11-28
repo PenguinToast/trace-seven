@@ -105,11 +105,12 @@ test('Manegarm allows a single payment from bad publicity, Overclock, Penumbral 
   play(
     g,
     'overclock',
-    (d) =>
-      label(d, 'Pay 5') ??
-      label(d, '1 from Run credits') ??
-      label(d, '2 from Overclock') ??
-      label(d, '1 from Penumbral'),
+    (d) => {
+      if (d.options.some(o => o.mode === 'pay')) return d.options.findIndex(o => o.mode === 'pay')
+      // Pay 1 from run credits, 2 from Overclock, 1 from Penumbral and the rest from the pool.
+      if ((!d.focus || d.focus.id === 'overclock' || d.focus === t) && typeof d.options[0].mode === 'number')
+        return d.options.findIndex(o => o.mode === (d.focus?.id === 'overclock' ? 2 : 1))
+    },
   )
   assert.deepEqual(remaining, [1, 3])
   assert.equal(g.runner.credits, 18)

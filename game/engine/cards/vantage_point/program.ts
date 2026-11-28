@@ -1,3 +1,4 @@
+import { creditText } from '../../pieces.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { breaker, stealthPump } from '../shared/ice.ts'
@@ -36,7 +37,7 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'choice',
               creditCost: cost,
-              label: 'Trash with Lampades · ' + cost + ' stealth credits',
+              label: 'Trash with Lampades · ' + creditText(cost, 'stealth'),
               exec: function* () {
                 yield* pay(g, p, cost, true)
                 p.counters.power--

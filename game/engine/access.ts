@@ -134,7 +134,7 @@ function stealOptions(g: Match, p: Piece): Option[] {
   const steal: Option = {
     ...basicAccess('steal'),
     creditCost: fee,
-    label: 'Steal ' + title(p) + describeGrip(grip) + (d.stealLabel ?? '') + (fee ? ' · ' + fee + ' cr' : ''),
+    label: 'Steal ' + title(p) + describeGrip(grip) + (d.stealLabel ?? '') + (fee ? ' · ' + fee + '₡' : ''),
     exec: function* () {
       payGrip(g, grip)
       yield* g.payFee(fee, fees, 'steal')
@@ -155,7 +155,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[]) {
       options.push({
         ...basicAccess('trash'),
         creditCost: cost - bonus,
-        label: 'Trash · ' + cost + ' cr' + describeGrip(grip),
+        label: 'Trash · ' + cost + '₡' + describeGrip(grip),
         exec: function* () {
           payGrip(g, grip)
           if (bonus && r) r.flags.trashCredits -= bonus

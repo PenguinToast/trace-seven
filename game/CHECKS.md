@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Card symbols and prices
+
+Played the first four guided sequences in Chromium at 320 × 568, 568 × 320 and 1440 × 1000 with temporary PostgreSQL games. Checked 150 steps for shorthand in visible text, accessible labels and native tooltips. Reviewed score and access layouts at eight sizes, including a tablet. Mobile checks used emulated touch.
+
+Checked the card and ruling catalog for unrecognized symbol markup and inspected ten cards at phone and desktop widths. Checked the word equivalents of variable costs, repeated clicks, signed credits and prices from older recordings. Printed clicks use the clock. The guide connects it to the diamonds on the board.
+
+The build, type check, voice check and all 1,069 tests passed. The [payment checks](tests/rulings/actionRulingsRuns.test.ts) and [trace and psi checks](tests/rulings/corpRulingsIdentities.test.ts) select numeric amounts and verify the outcomes. The [recording tests](tests/server/recording.test.ts) cover selective breaks, restart, replay and rewind.
+
 ## Reading cards and trashing a tagged Runner’s resource
 
 Checked all 13 Explain prompts in the first three lessons at 320 × 568, 568 × 320, 390 × 844 and 1440 × 1000 in Chromium with temporary PostgreSQL games. Explored all five printed cards in the field guide and opened the reader from Sure Gamble’s details. Closing it preserved the pending move. Checked the enlarged click symbol on Conduit, keyboard access and tapping a printed region. Mobile checks used emulated touch.

@@ -1,4 +1,5 @@
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
+import { psiResult } from '../shared/events.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
@@ -20,7 +21,7 @@ const handAbility =
           {
             kind: 'expend',
             card: p.uid,
-            label: 'Reveal and trash ' + p.card.title + ' · 1 cr',
+            label: 'Reveal and trash ' + p.card.title + ' · 1₡',
             exec: function* () {
               g.corp.clicks--
               yield* g.fund(s, 1)
@@ -38,7 +39,7 @@ const bruise: Effect = function* (g, p) {
     g.choose(
       s,
       'Psi game · secret bid',
-      Array.from({ length: 1 + Math.min(2, g.money(s)) }, (_, i) => ({ value: i, label: i + ' credits' })),
+      Array.from({ length: 1 + Math.min(2, g.money(s)) }, (_, i) => ({ value: i, label: i + '₡' })),
       p,
       'psiBid',
     )
@@ -46,7 +47,7 @@ const bruise: Effect = function* (g, p) {
     r = yield* bid('runner')
   yield* g.fund('corp', c)
   yield* g.fund('runner', r)
-  g.log('Psi game · Corp ' + c + ' / Runner ' + r)
+  g.log(psiResult(c, r))
   yield* g.damage(1, c === r ? 'net' : 'core', p)
 }
 

@@ -10,9 +10,10 @@ import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useStored } from './storage.ts'
 import { volume } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
-import { text } from './symbols.ts'
+import { richText } from './richText.tsx'
 import { Glyph, Icon } from './icons.tsx'
-export { Icon, text }
+export { Icon, richText }
+export { text } from './symbols.ts'
 
 export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedown'
 // A parent corporation's name identifies the faction. Its subtitle
@@ -98,7 +99,7 @@ function RulingList({ id }: { id: string }) {
           <small>
             {r.verified ? 'NSG verified' : 'Unverified ruling'} · {r.row}
           </small>
-          <p className="rulesText">{text(r.value)}</p>
+          <p className="rulesText">{richText(r.value)}</p>
           {r.tests && (
             <details>
               <summary>
@@ -115,31 +116,31 @@ function RulingList({ id }: { id: string }) {
     </details>
   ) : null
 }
+
+function PrintedStats({ card, face }: { card: Card; face?: Face }) {
+  const costLabel = card.type === 'operation' || card.type === 'event' ? 'Play' : card.side === 'corp' ? 'Rez' : 'Install'
+  const requirement = face?.advancement ?? card.advancement
+  return (
+    <div className="numbers">
+      {card.type !== 'identity' && card.type !== 'agenda' && <b>{costLabel} {richText((card.cost ?? 'X') + '₡')}</b>}
+      {face?.strength === undefined && card.strength != null && <b>Strength {card.strength}</b>}
+      {card.memory != null && <b>Memory {richText(card.memory + '[mu]')}</b>}
+      {requirement != null && <b>{requirement} {requirement === 1 ? 'advancement' : 'advancements'} to score</b>}
+      {card.points != null && <b>{card.points} agenda {card.points === 1 ? 'point' : 'points'}</b>}
+      {card.trash != null && <b>Trash {richText(card.trash + '₡')}</b>}
+    </div>
+  )
+}
+
 export function Details({ card: c, face, children }: { card?: Card; face?: Face; children?: ReactNode }) {
   if (c && face?.face) c = { ...c, ...c.faces[face.face - 1], faces: [c] }
   return (
     <div className="details">
       {c && <img src={fullArt(c.art)} alt={c.title} />}
       <div>
-        <small>{c ? c.type + ' / ' + c.subtypes.join(' • ') : 'Encrypted'}</small>
+        <small>{c ? c.type + (c.subtypes.length ? ' / ' + c.subtypes.join(' • ') : '') : 'Encrypted'}</small>
         <h2>{c?.title || 'Facedown'}</h2>
-        <div className="numbers">
-          {c &&
-            Object.entries({
-              cost: c.cost,
-              strength: face?.strength === undefined ? c.strength : undefined,
-              MU: c.memory,
-              'to score': face?.advancement ?? c.advancement,
-              points: c.points,
-              trash: c.trash,
-            })
-              .filter(([, n]) => n != null)
-              .map(([s, n]) => (
-                <b key={s}>
-                  {s} {n}
-                </b>
-              ))}
-        </div>
+        {c && <PrintedStats card={c} face={face} />}
         {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
         {c?.text && (
           <div className="rulesText printedRules">

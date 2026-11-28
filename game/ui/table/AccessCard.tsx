@@ -99,16 +99,19 @@ export function accessLabel(access: Access) {
 export function AccessCard({ face, access, inspect }: { face: Face; access: Access; inspect: () => void }) {
   const card = cards[face.id!]
   const { art, title, text } = spec(face)!
-  const info = card.points != null ? card.points + ' printed AP' : card.subtypes.join(' · ')
+  const info = card.points != null
+    ? card.points + (card.points === 1 ? ' printed point' : ' printed points')
+    : card.subtypes.join(' · ')
+  const kind = card.type + (info ? ' · ' + info : '')
   return (
     <div className="accessFace" data-type={card.type}>
       <button className="accessCard" data-preview={art} aria-haspopup="dialog"
-        aria-label={'View full card · ' + title} onClick={inspect}
+        aria-label={'View full card · ' + title} aria-description={kind} onClick={inspect}
         style={{ '--illustration': 'url(' + fullArt(art) + ')' } as CSSProperties}>
         <span className="scanImage" aria-hidden="true" />
         <span className="scanLight" aria-hidden="true" />
         {access?.repeat && <span className="sameTitle">Same title</span>}
-        <span className="accessKind">{card.type}{info && ' · ' + info}</span>
+        <span className="accessKind">{card.points != null && <><Glyph name="points" /> </>}{kind}</span>
         <span className="accessTitle">{title} <i aria-hidden="true"><Glyph name="launch" /></i></span>
       </button>
       {text && <div className="accessRules printedRules" tabIndex={0} role="region" aria-label={title + ' card text'}>

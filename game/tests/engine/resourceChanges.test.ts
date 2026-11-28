@@ -202,7 +202,7 @@ test('An advance records the account the Corp actually chose, without naming the
   const advance = (n: number) => {
     step(g, 'advance', target)
     assert.equal(g.project('runner').advancements, undefined)
-    const pay = g.project('corp').actions.find(a => a.label === n + ' from ' + bank.card.title)!
+    const pay = g.project('corp').actions.find(a => a.mode === n)!
     g.apply('corp', pay.key)
     return g.project('runner').advancements
   }

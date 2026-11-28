@@ -2,7 +2,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Brief, HistoryPoint, Rewind } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { rpc } from '../client.ts'
-import { text } from '../shared.tsx'
+import { richText } from '../shared.tsx'
 
 const turnName = (turn: number) => (turn ? 'Turn ' + turn : 'Setup')
 const amount = (n: number) => n + (n === 1 ? ' decision' : ' decisions')
@@ -10,8 +10,8 @@ const amount = (n: number) => n + (n === 1 ? ' decision' : ' decisions')
 // Never infer a hidden action from the present board. Events come from this
 // seat's historical log and can be a consequence rather than the action itself.
 function decision(p: HistoryPoint, side: Side) {
-  if (p.side === side) return text(p.label)
-  return p.event ? 'Result · ' + text(p.event) : 'Decision hidden'
+  if (p.side === side) return richText(p.label)
+  return p.event ? richText('Result · ' + p.event) : 'Decision hidden'
 }
 
 function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: string }) {
@@ -202,7 +202,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         {first && (
           <p>
             {turnName(first.turn)} · Resume before{' '}
-            {first.side === side ? '“' + text(first.label) + '”' : 'your opponent’s decision'}
+            {first.side === side ? richText('“' + first.label + '”') : 'your opponent’s decision'}
           </p>
         )}
       </div>

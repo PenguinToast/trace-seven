@@ -1,7 +1,7 @@
 import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { RunOutcome } from '../types.ts'
-import { action, def, title } from './pieces.ts'
+import { action, creditText, def, title } from './pieces.ts'
 import { iceAhead, isVisible } from './projection.ts'
 import { bag, central, createRun, other } from './state.ts'
 
@@ -49,12 +49,11 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
     const cost = runFee(g, server, fees),
       clicks = runClicks(g, server)
     if (g.money('runner') < cost || g.runner.clicks < clicks) return
-    if (
-      source &&
-      (cost || clicks) &&
-      !(yield* g.yes('runner', 'Pay ' + cost + ' credits and ' + clicks + ' clicks to run?', source))
-    )
-      return
+    if (source && (cost || clicks)) {
+      const price = [cost && creditText(cost), clicks && (clicks === 1 ? '1 click' : clicks + ' clicks')]
+        .filter(Boolean).join(' and ')
+      if (!(yield* g.yes('runner', 'Pay ' + price + ' to run?', source))) return
+    }
     if (cost) yield* g.payFee(cost, fees, 'run')
     g.runner.clicks -= clicks
   }

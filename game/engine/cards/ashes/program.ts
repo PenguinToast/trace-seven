@@ -238,7 +238,7 @@ export const programCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      'Trash to search for a program · 2 cr',
+      'Trash to search for a program · 2₡',
       function* (g, p) {
         yield* pay(g, p, 2)
         yield* g.trash(p)

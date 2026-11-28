@@ -36,7 +36,7 @@ export const cardReadings = {
     },
     points: {
       label: 'Points', boxes: [[2, 37, 21, 16]],
-      help: 'The 2 on the left is the reward in agenda points. Whoever gets the card gets those points.',
+      help: 'The three hexagons on the left match the symbol on your score bar. Score or steal Offworld Office to add 2 agenda points.',
     },
     trigger: {
       label: 'When', boxes: [[11, 60, 71, 6]], excerpt: 'all',

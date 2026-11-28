@@ -5,7 +5,7 @@ import { parseLog, type LogEvent, type LogPart } from './logText.ts'
 import { collectLog } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
-import { Details, Icon, Modal, text } from '../shared.tsx'
+import { Details, Icon, Modal, richText, text } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { fullArt } from '../cards/cardArt.ts'
 import './matchLog.css'
@@ -102,10 +102,10 @@ const Entries = memo(function Entries({
                   </button>
                 )
               return p.kind === 'text' ? (
-                text(p.text)
+                richText(p.text)
               ) : (
                 <span key={j} data-type={p.kind}>
-                  {text(p.text)}
+                  {richText(p.text)}
                 </span>
               )
             })}
@@ -195,7 +195,7 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
   const stream = useRef<HTMLDivElement>(null)
   const groups = useMemo(() => groupsOf(lines, partial), [lines, partial])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
-  const term = fold(query.trim())
+  const term = fold(text(query.trim()))
   const filtered = useMemo(() => {
     const result = turn ? groups.filter((g) => g.turn === +turn) : groups
     if (!term && !only) return result

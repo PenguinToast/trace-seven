@@ -1,7 +1,7 @@
 import type { Side } from '../types.ts'
 import { duringRun, type Flow, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
-import { def, modifierSources, sub, title } from './pieces.ts'
+import { creditText, def, modifierSources, sub, title } from './pieces.ts'
 import type { ReactionWindow } from './reactions.ts'
 import type { Occurrence } from './state.ts'
 
@@ -107,10 +107,11 @@ function* allocate(g: Match, { side, amount, purpose, target }: Payment): Flow<A
       const numbers = Array.from({ length: max - min + 1 }, (_, i) => max - i)
       const index = yield* g.choose(
         side,
-        'Pay ' + owed + ' credits · How many from ' + label + ' (' + a.total + ' available)?',
+        'Pay ' + creditText(owed) + ' · How many from ' + label + ' (' + a.total + ' available)?',
         numbers.map(n => ({
           value: JSON.stringify(['fund', card?.uid ?? a.source, purpose, target?.uid, n]),
-          label: n + ' from ' + label,
+          mode: n,
+          label: n + '₡ from ' + label,
         })),
         card ?? target,
       )

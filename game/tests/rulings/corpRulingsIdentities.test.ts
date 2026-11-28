@@ -1125,9 +1125,9 @@ test('NRDB 438 · GameNET sees Runner payment to F2P, trace and Psi ice once per
     let paid = false
     exercise(g.encounterIce(ice), (d) => {
       if (d.side === 'runner' && !paid) {
-        if (d.prompt?.includes('spend credits') || d.prompt?.includes('secretly bid')) {
+        if (d.phase === 'choice' && d.options.some(o => o.mode === 1)) {
           paid = true
-          return idx(d, '1')
+          return d.options.findIndex(o => o.mode === 1)
         }
         if (idx(d, ice) >= 0 && id === 'f2p') {
           paid = true

@@ -1,7 +1,7 @@
 import { CardChooser } from '../cards/CardChooser.tsx'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
-import { Modal, Details, title, text, two } from '../shared.tsx'
+import { Modal, Details, title, richText, two } from '../shared.tsx'
 import { exercise } from '../../story/course.ts'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
 import { ChoiceAward, CurrentResources, RecentChanges, type Feedback } from './ChangeFeedback.tsx'
@@ -209,7 +209,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
             actions={actions.filter((a) => a.fixedServer && zone.faces.some((f) => f.uid === a.card))} />
           {eligible?.size ? (
             <>
-              <p>{v.prompt ? text(v.prompt) : 'Available cards'}</p>
+              <p>{v.prompt ? richText(v.prompt) : 'Available cards'}</p>
               <div className="pile eligible">{[...eligible].map(card)}</div>
               {v[zone.discard!].discard.length > eligible.size && (
                 <>

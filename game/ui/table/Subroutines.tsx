@@ -3,8 +3,7 @@ import { cards } from '../../catalog.ts'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { creditWords } from '../symbols.ts'
-import { text } from '../shared.tsx'
+import { richText, text } from '../shared.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './subroutines.css'
 
@@ -33,7 +32,7 @@ function SubLabel({ mark, label }: { mark: 'close' | 'check' | number; label: st
   return <>
     <span aria-hidden="true" className="subSheen" />
     <span aria-hidden="true" className="subNumber">{typeof mark === 'number' ? mark : <Glyph name={mark} />}</span>
-    <span className="subText">{label}</span>
+    <span className="subText">{richText(label)}</span>
   </>
 }
 
@@ -45,7 +44,7 @@ export function SubStatus({ sub, index }: {
   return (
     <div className={'subRow ' + (sub.broken ? 'wasBroken' : sub.fired ? 'wasFired' : 'sub')} data-sub={index}>
       <span className="sr-only">{status} subroutine {index + 1}. </span>
-      <SubLabel mark={sub.broken ? 'close' : sub.fired ? 'check' : index + 1} label={text(sub.label)} />
+      <SubLabel mark={sub.broken ? 'close' : sub.fired ? 'check' : index + 1} label={sub.label} />
     </div>
   )
 }
@@ -101,7 +100,7 @@ export function Subroutines({ controls, ice, manual, disabled }: {
               else toggle(i)
             }}
           >
-            <SubLabel mark={selected ? 'check' : i + 1} label={label} />
+            <SubLabel mark={selected ? 'check' : i + 1} label={sub.label} />
           </button>
         )
       })}
@@ -119,9 +118,9 @@ export function Subroutines({ controls, ice, manual, disabled }: {
                 key={a.key}
                 className="breakConfirm"
                 data-trash={price === 'Trash' || undefined}
-                aria-label={'Break ' + n + ' with ' + name + ' · ' + creditWords(price)}
-                title={math && creditWords(math)}
-                aria-description={math && creditWords(math)}
+                aria-label={'Break ' + n + ' with ' + name + ' · ' + text(price)}
+                title={math && text(math)}
+                aria-description={math && text(math)}
                 onPointerEnter={() => setHighlight(a.card!)}
                 onFocus={() => setHighlight(a.card!)}
                 onPointerLeave={() => setHighlight('')}
