@@ -1,4 +1,5 @@
 import { def } from './pieces.ts'
+import { hasPurgeEffect } from './purge.ts'
 import type { Action, Face, Player, Side, View } from '../types.ts'
 import { choiceValue, duringRun, sourcePiece, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
@@ -122,9 +123,11 @@ export function runView(g: Game, r: Run): View['run'] {
 
 // Never send an executable effect, private rule identity or reference to a
 // live card. Copy the selection limits used to validate a subsequent move.
-function publicAction(option: Option, key: string): Action {
+function publicAction(g: Game, option: Option, key: string): Action {
   const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
   const { breakQuote, serverInstall } = action
+  const purge = action.kind === 'purge' || (action.pickPurpose === 'purge' && action.answer)
+  if (purge && !hasPurgeEffect(g)) action.emptyPurge = true
   if (breakQuote) {
     action.breakQuote = { ...breakQuote, eligible: breakQuote.eligible.slice() }
     if (breakQuote.native) action.breakQuote.native = breakQuote.native.slice()
@@ -137,7 +140,7 @@ function publicAction(option: Option, key: string): Action {
 }
 
 export function decisionView(
-  d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
+  g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
   revealed: Piece | undefined, generation: number, order?: number[],
 ): Pick<View, 'actions' | 'prompt' | 'focus' | 'pickProgress'> {
   if (side !== d.side) return { actions: [] }
@@ -145,6 +148,6 @@ export function decisionView(
     prompt: d.prompt,
     ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
     focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,
-    actions: d.options.map((o, i) => publicAction(order ? d.options[order[i]] : o, generation + '.' + i)),
+    actions: d.options.map((o, i) => publicAction(g, order ? d.options[order[i]] : o, generation + '.' + i)),
   }
 }

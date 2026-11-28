@@ -69,6 +69,16 @@
   justify-content: center;
   text-align: center;
 }
+.commands button[data-kind=purge] {
+  padding-inline: 7px;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.commands button[data-empty-purge=true]:not(:hover, :focus-visible, :active, [data-hint]) {
+  background: #11202d;
+  border-color: #304452;
+  color: #95acb9;
+}
 .hint {
   border-left: 2px solid var(--mint);
   padding-left: 10px;

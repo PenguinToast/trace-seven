@@ -120,13 +120,16 @@ export function DecisionPanel({ match, controls }: Props) {
   }
   function btn(a: Action) {
     const short = shortLabel(a)
+    const purgeHint = a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.' : undefined
     const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&
       !a.label.includes(cards[a.id].title) ? cards[a.id].title : undefined
     const move = fires(a)
       ? 'Let ' + liveSubs + (liveSubs === 1 ? ' subroutine fire' : ' subroutines fire')
       : a.dynamic === 'auto-pump-and-break' ? fullBreakLabel(a) : short ?? a.label
     const clicks = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? a.clickCost + ' clicks' : undefined
-    const label = [source, move, notes.get(a), clicks].filter(Boolean).join(' · ')
+    const label = a.emptyPurge
+      ? a.clickCost ? 'Purge 0 virus counters · ' + a.clickCost + '\u00a0clicks' : 'Purge 0'
+      : [source, move, notes.get(a), clicks].filter(Boolean).join(' · ')
     const spoken = a.kind === 'expend' && short ? short : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
       ? resourceTrashLabel(a, chosen)
       : short && !notes.has(a) && short !== 'Done'
@@ -148,6 +151,9 @@ export function DecisionPanel({ match, controls }: Props) {
         key={a.key}
         {...control(a)}
         data-kind={a.kind}
+        data-empty-purge={a.emptyPurge}
+        title={purgeHint}
+        aria-description={purgeHint}
         data-access={a.access}
         data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
         aria-label={text(spoken)}

@@ -46,7 +46,7 @@ export function deal(m: Match) {
 const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'traversal', 'otherZone']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
-  ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex',
+  ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex', 'emptyPurge',
   'discardCount', 'pickPurpose', 'mode', 'access', 'accessSource', 'answer', 'creditCost', 'breakCount', 'abilityMode',
 ])
 function positionalFrame(frame: Frame) {

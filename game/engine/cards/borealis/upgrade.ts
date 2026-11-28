@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { orderAs, registry } from '../../api.ts'
+import { orderAs } from '../../api.ts'
+import { hasPurgeEffect } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
   C,
@@ -36,21 +37,10 @@ const payout: Effect = orderAs('fixed', function* (g) {
 export const upgradeCards: Record<string, Definition> = {
   mavirus: {
     revealFromRD: true,
-    smartStop: (ctx) => {
-      if (!corpTiming.beforeIceOrAccess(ctx)) return false
-      const g = ctx.game
-      const infected = (p: Piece) => p.counters.virus > 0
-      const affected = (p: Piece) =>
-        infected(p) || (!!registry[p.id].on?.purge && registry[p.id].when?.purge?.(g, p) !== false)
-      return (
-        g.rig.some(affected) ||
-        (!g.flags.purges && g.corp.scored.some(affected)) ||
-        g.servers.some((s) => s.ice.some(infected) || s.root.some(infected))
-      )
-    },
+    smartStop: ctx => corpTiming.beforeIceOrAccess(ctx) && hasPurgeEffect(ctx.game),
 
     access: function* (g, p) {
-      if (yield* g.yes(C, 'Purge virus counters?', p)) yield* purge(g, p)
+      if (yield* g.yes(C, 'Purge virus counters?', p, 'purge')) yield* purge(g, p)
       if (p.rezzed) yield* g.damage(1, 'net', p)
     },
     abilities: ability('Trash to purge virus counters', function* (g, p) {

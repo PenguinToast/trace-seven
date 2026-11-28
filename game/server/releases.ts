@@ -8,6 +8,7 @@ import { releaseNumber } from '../version.ts'
 const notes: ReleaseNotes = {
   title: 'Match breakers to ice',
   changes: [
+    'Purge dims and shows 0 when there are no virus counters to clear and no card would react. You can still select it.',
     'Try lesson 4 in Learn to play. Choose what to discard, then face a sentry and a barrier on the same run. Open the field guide for examples of all three common ice types and their breakers.',
     'With coaching on in Runner lessons, the discard tray warns when you’re about to lose your last fracter, decoder or killer. In free play, the choice is yours.',
     'Find HQ, R&D and Archives in the Corp panel by the same icons and colors you see on the board. The field guide shows each pile beside its Runner counterpart.',

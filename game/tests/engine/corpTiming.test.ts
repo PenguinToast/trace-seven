@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   fixture,
+  agenda,
   install,
   live,
   add,
@@ -13,6 +14,7 @@ import {
   step,
 } from '../rulings/corpRulingsHelpers.ts'
 import type { Decision } from '../../engine/api.ts'
+import { hasPurgeEffect } from '../../engine/purge.ts'
 
 function corpWindows(g: ReturnType<typeof fixture>, site: string, choose = pass) {
   g.active = 'runner'
@@ -62,6 +64,56 @@ test('Smart holds Mavirus when there is nothing to purge, including spent Cyberd
   // A purge can be useful even with no virus counters.
   delete sandbox.marks.used
   assert.deepEqual(corpWindows(g, 'archives'), ['approach-server'])
+})
+
+test('An empty basic purge is legal and spends three clicks, even with a zero-counter virus installed', () => {
+  const g = fixture()
+  const sandbox = agenda(g, 'cyberdex_sandbox')
+  install(g, 'conduit').counters.virus = 0
+  start(g)
+  const purge = g.project('corp').actions.find(a => a.kind === 'purge')
+  assert.ok(purge?.emptyPurge)
+  g.apply('corp', purge.key)
+  assert.equal(g.corp.clicks, 0)
+  assert.equal(g.flags.purges, 1)
+  // Even an empty purge used up the first purge of the turn.
+  step(g, 'score', sandbox)
+  const [accept, decline] = g.project('corp').actions
+  assert.ok(accept.answer && accept.emptyPurge)
+  assert.ok(!decline.answer && !decline.emptyPurge)
+  const credits = g.corp.credits
+  g.apply('corp', accept.key)
+  assert.equal(g.corp.credits, credits)
+  assert.equal(g.flags.purges, 2)
+})
+
+test('A basic purge clears counters on either side, including unrezzed ice', () => {
+  for (const side of ['corp', 'runner']) {
+    const g = fixture()
+    const infected = side === 'corp' ? install(g, 'palisade', 'hq') : install(g, 'conduit')
+    infected.counters.virus = 2
+    start(g)
+    const purge = g.project('corp').actions.find(a => a.kind === 'purge')
+    assert.ok(purge && !purge.emptyPurge)
+    g.apply('corp', purge.key)
+    assert.equal(infected.counters.virus ?? 0, 0)
+  }
+})
+
+test('Zero-counter purges still pay Sandbox and trash a hosted Physarum Entangler', () => {
+  for (const id of ['cyberdex_sandbox', 'physarum_entangler']) {
+    const g = fixture()
+    live(g, 'karuna', 'hq')
+    const p = id === 'cyberdex_sandbox' ? scored(g, id) : install(g, id)
+    start(g)
+    const credits = g.corp.credits
+    const purge = g.project('corp').actions.find(a => a.kind === 'purge')
+    assert.ok(purge && !purge.emptyPurge)
+    g.apply('corp', purge.key)
+    if (id === 'cyberdex_sandbox') assert.equal(g.corp.credits, credits + 4)
+    else assert.equal(p.zone, 'discard')
+    assert.equal(hasPurgeEffect(g), false)
+  }
 })
 
 test('Declining B-1001 waits for a new tag or the last chance to end the run', () => {

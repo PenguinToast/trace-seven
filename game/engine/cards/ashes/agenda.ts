@@ -151,7 +151,7 @@ export const agendaCards: Record<string, Definition> = {
       }),
     },
     score: function* (g, p) {
-      if (yield* g.yes('corp', 'Purge virus counters?', p)) {
+      if (yield* g.yes('corp', 'Purge virus counters?', p, 'purge')) {
         for (const t of all(g)) delete t.counters.virus
         yield* g.emit('purge')
       }
