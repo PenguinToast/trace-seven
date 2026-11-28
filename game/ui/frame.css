@@ -362,6 +362,7 @@ dialog[open] > div:has(> .guidePages) {
 .guidePages summary:hover, .guidePages details[open] summary { color: var(--c); }
 .guidePages table { width: 100%; text-align: left; border-collapse: collapse; }
 .guidePages :is(th,td) { padding: .3em; border-bottom: 1px solid var(--line); }
+.guidePages td > svg { width: 1em; height: 1em; vertical-align: -0.15em; }
 .guidePages th { font: 1rem cond; }
 .guidePages th:nth-child(2) { color: var(--ember); }
 .guidePages th:nth-child(3) { color: var(--mint); }

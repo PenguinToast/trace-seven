@@ -82,7 +82,7 @@ function Shape({ name }: { name: IconName }) {
 
 export function Icon({ name }: { name: IconName }) {
   return (
-    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
+    <svg data-icon={name} aria-hidden="true" width="22" height="22" viewBox="0 0 24 24"
       fill={name === 'diamond' ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">
       <Shape name={name} />
     </svg>

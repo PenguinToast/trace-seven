@@ -1,5 +1,9 @@
 # Netrunner · Beta test results
 
+## Corp pile icons
+
+Compared the board, pile controls and tooltips in Chromium from both seats. Checked compact and expanded panels, including a playable card in Archives and two-digit counts. At 568 × 320 the full row is readable, and at 320 × 568 all six pile names fit beside their icons in the field guide. Opening Archives as the Runner still conceals facedown cards. Touch was emulated. Build, type and voice checks and all 1,092 tests passed.
+
 ## Choosing among plays on one card
 
 Checked the Corp and Runner in Chromium, including desktop keyboard, touch holds, and one-click play on and off. Tapping ⓘ on a crowded hand used to lose the first tap as the card lifted. Checked all eight inspect targets after the fix. At 320 × 568, both the install instructions and the button to reveal and trash Slash and Burn Agriculture fit without scrolling. Played a copy of Petty Cash from Archives and verified the copy in HQ stayed there. Inspected the Basalt Spire from the points tray and the full score area, then spent one counter.

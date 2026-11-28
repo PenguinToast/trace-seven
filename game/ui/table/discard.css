@@ -49,6 +49,10 @@
 .eligible .peek {
   inset: 4px 4px auto auto;
 }
+/* On a narrow player rail the central glyph identifies Archives. */
+@container (max-width: 430px) {
+  .corp .zones .readyPileName { display: none; }
+}
 @media (max-width: 420px) {
   .table .zones:has(.pileReady) {
     flex-wrap: wrap;

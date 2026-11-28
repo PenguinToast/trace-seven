@@ -1,6 +1,6 @@
 import type { Side } from '../../types.ts'
 import { ClickPips, Icon } from '../icons.tsx'
-import { discardName, here } from './presentation.ts'
+import { centrals, discardName, here } from './presentation.ts'
 import { extraPile, extraPiles } from './piles.ts'
 import { Readout } from './Readout.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -32,6 +32,9 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
   const hand = runner ? 'Grip' : 'HQ'
   const deck = runner ? 'Stack' : 'R&D'
   const discard = discardName(side)
+  const handIcon = runner ? 'hand' : centrals.hq.icon
+  const deckIcon = runner ? 'deck' : centrals.rd.icon
+  const discardIcon = runner ? 'archive' : centrals.archives.icon
   const available = menu.piles[side].size
 
   function handButton(compact: boolean) {
@@ -40,8 +43,8 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
       help={runner
         ? 'The Runner’s hand. Discard down to the limit at turn’s end. Taking more damage than cards in the grip causes a flatline.'
         : 'The Corp’s hand. Discard down to the limit at turn’s end. A breach of HQ normally gives the Runner access to one random card from this hand.'}
-      icon="hand" open={() => inspect({ title: hand, faces: p.hand })}>
-      <Icon name="hand" />{p.hand.length}/{p.handSize}
+      icon={handIcon} open={() => inspect({ title: hand, faces: p.hand })}>
+      <Icon name={handIcon} />{p.hand.length}/{p.handSize}
     </Readout>
   }
   return <>
@@ -63,7 +66,7 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
     </div>
     <div className="zones">
       {handButton(false)}
-      <Readout className="bare" icon="deck" data-pile="deck" label={deck + ' · ' + count(p.deck, 'card') + ' left'}
+      <Readout className="bare" icon={deckIcon} data-pile="deck" label={deck + ' · ' + count(p.deck, 'card') + ' left'}
         help={runner
           ? 'The Runner’s deck. Draw from here into the grip. The Runner can keep playing with an empty stack.'
           : 'The Corp’s deck. The Corp draws a card at the start of each turn. If the Corp must draw from an empty R&D, the Runner wins.'}
@@ -71,16 +74,17 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
           if (!p.deckOrder) return open(runner ? 'stack' : 'rd')
           inspect({ title: deck + ' · draw order', faces: p.deckOrder.map((id, i) => ({ id, uid: String(i) })) })
         }}>
-        <Icon name="deck" />{p.deck}
+        <Icon name={deckIcon} />{p.deck}
       </Readout>
-      <Readout className={'bare' + (available ? ' pileReady' : '')} icon="archive" data-discard={side}
+      <Readout className={'bare' + (available ? ' pileReady' : '')} icon={discardIcon} data-discard={side}
         label={discard + ' · ' + count(p.discard.length, 'card') + (available ? ' · ' + available + ' available' : '')}
         help={runner
           ? 'The Runner’s discard pile. Both players can see these cards. Some abilities let the Runner use cards from here again.'
           : 'The Corp’s discard pile. Some cards go here facedown. When the Runner breaches Archives, they turn faceup and the Runner can steal agendas here.'}
         {...here(!zone && guidedPile === side && (runner || menu.targets.has('archives')))}
         open={() => inspect({ title: discard, discard: side, faces: p.discard })}>
-        {available ? discard + ' ' : <Icon name="archive" />}{p.discard.length}
+        {(!runner || !available) && <Icon name={discardIcon} />}
+        {!!available && <span className="readyPileName">{discard}</span>}{p.discard.length}
       </Readout>
     </div>
   </>
