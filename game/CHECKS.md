@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Saved decks and the compact decklist
+
+In Chromium, Wrecking Crew showed all 15 distinct card titles at 1440 × 900 and 10 at 390 × 844, up from 6 at each size. Checked deck actions across 10 layouts with emulated touch and hinges, including a 120-character name, cancellation, dirty drafts and reloads. The workshop keeps larger quantity buttons on touch screens. Narrow panes omit subtype labels and retain full card details on tap.
+
+With two browsers signed into a temporary account, renaming on one disabled a pending deletion on the other. Deleting the selected deck in Skirmish selected a sparring deck on the same side. [Profile tests](tests/ui/profile.test.ts) cover concurrent account edits and deletions. [Copy naming](tests/ui/deckDraft.test.ts) also checks the server save limits. Guest tabs pick up library changes through browser storage. Simultaneous guest writes can still race. Build, type and voice checks and all 1,087 tests passed.
+
 ## Deck workshop and formats
 
 Checked the workshop in Chromium on desktop, tablet and phones down to 320 × 568 and 568 × 320. The ten layouts included four simulated foldable configurations. Checked both list and gallery views, keyboard search, hover and long press, filters, imports, quantity limits and editable drafts. On short landscape screens, open Filters to see the active selections. A full result row remains visible at 568 × 320. Touch and hinges were emulated.

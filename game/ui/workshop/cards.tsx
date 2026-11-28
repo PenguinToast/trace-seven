@@ -58,12 +58,13 @@ export function CardRow({ card, actions, compact }: { card: Card; actions: CardA
   const id = cards[deck.identity]
   const max = copyLimit(id, card)
   const warning = restriction(deck, card) || (deck.cards[card.id] > max ? 'Limit ' + max : '')
-  const offFaction = card.faction !== id.faction && !!card.influence && card.type !== 'identity'
+  const influence = card.faction !== id.faction && card.type !== 'identity' ? card.influence ?? 0 : 0
+  const perCopy = influence ? influence + ' influence per copy' : undefined
   const roles = card.subtypes.filter(s => iceAndBreakerRoles.has(s))
   const subtypes = roles.length ? roles : compact ? [] : card.subtypes.slice(0, 1)
   return <div className="ws-card" data-faction={card.faction}>
     <button className="bare ws-inspect" data-preview={card.art}
-      aria-label={'Inspect ' + card.title} onClick={() => inspect(card.id)}>
+      aria-label={'Inspect ' + card.title} aria-description={warning || perCopy} onClick={() => inspect(card.id)}>
       {!compact && <img loading="lazy" src={card.art} alt="" />}
       <span>
         <strong>{card.title}</strong>
@@ -75,7 +76,9 @@ export function CardRow({ card, actions, compact }: { card: Card; actions: CardA
             {card.cost != null && <span title="Cost">{card.cost}<Glyph name="credits" /></span>}
             {card.points != null && <span title="Advancements / points">{card.advancement} / {card.points}<Glyph name="points" /></span>}
             {subtypes.length > 0 && <span className="ws-subtype">{subtypes.map(prettify).join(' / ')}</span>}
-            {offFaction && <span className="ws-faction" title="Influence per copy">{card.influence} influence</span>}
+            {influence > 0 && <span className="ws-faction" title={perCopy}>
+              {compact ? Array.from({ length: influence }, (_, i) => <i key={i} />) : influence + ' influence'}
+            </span>}
           </span>}
       </span>
     </button>

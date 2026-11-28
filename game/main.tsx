@@ -108,7 +108,7 @@ function App({ account }: { account: SessionControl }) {
         <Editor
           room={room ? conn.lobby.rooms.find(r => r.id === room) : undefined}
           all={all}
-          save={(k, d) => put({ ...custom, [k]: d })}
+          put={put}
           play={(k) => {
             pick(k)
             go('practice')

@@ -12,12 +12,12 @@
 }
 .workshop-nav.segments { display: none; }
 .editor .panel { min-width: 0; min-height: 0; padding: var(--pad); animation: none; }
-.editor .myDeck { grid-area: deck; overflow: auto; }
+.editor .myDeck { grid-area: deck; overflow: auto; padding: min(var(--pad), 13px); }
 .editor select { text-overflow: ellipsis; }
 .ws-links, .ws-format, .ws-detail, .ws-count, .ws-filters, .ws-chips { display: flex; align-items: center; gap: 6px; }
 .ws-links button { gap: 5px; min-height: 38px; padding: 5px 9px; font-size: .93rem; }
 .ws-links button:last-child { margin-left: auto; padding-inline: 1px; color: var(--dim); }
-.ws-hero { display: grid; grid-template-columns: 24% minmax(0,1fr); gap: 12px; margin-top: 18px; align-items: start; }
+.ws-hero { display: grid; grid-template-columns: min(82px, 24%) minmax(0,1fr); gap: 12px; margin-top: 10px; align-items: start; }
 .ws-hero > div { color: var(--dim); font-size: .91rem; }
 .ws-hero > div > span { font: .82rem bar; color: var(--c); text-transform: uppercase; letter-spacing: .07em; }
 .ws-id { padding: 0; overflow: hidden; border-radius: 6%; }
@@ -30,14 +30,6 @@
 .ws-format { margin-top: 8px; }
 .ws-format .formatSelect { flex: 1; }
 .ws-format :is(select,button) { min-height: 36px; padding-block: 4px; }
-.ws-group h3 {
-  display: flex; align-items: center; gap: 9px; color: var(--dim);
-  font: .86rem bar; letter-spacing: .07em; margin: 22px 0 7px; text-transform: uppercase;
-}
-.ws-group h3 span { color: var(--c); }
-.ws-group h3::after { content: ''; background: var(--line); height: 1px; flex: 1; }
-.ws-group .ws-card { border-width: 0 0 1px; background: none; padding-inline: 0; }
-.ws-group .ws-card .ws-inspect { padding: 6px 2px; }
 .workshop-save {
   grid-area: save; min-width: 0; background: #102432; border: 1px solid var(--line);
   border-top: none; padding: 4px var(--pad) 10px;
@@ -148,6 +140,31 @@
 .ws-results[data-gallery=true] .ws-meta, .ws-results[data-gallery=true] .ws-stats { display: none; }
 .ws-results[data-gallery=true] img { width: 100%; }
 
+/* Deck rows align costs and quantities. Names and warnings can wrap. */
+.ws-group { container-type: inline-size; --step: 26px; }
+@media (any-pointer: coarse) { .ws-group { --step: 36px; } }
+.ws-group h3 {
+  display: flex; align-items: center; gap: 9px; color: var(--dim);
+  font: .76rem bar; letter-spacing: .07em; margin: 10px 0 2px; text-transform: uppercase;
+}
+.ws-group h3 span { color: var(--c); }
+.ws-group h3::after { content: ''; background: var(--line); height: 1px; flex: 1; }
+.ws-group .ws-card { border: 0; padding: 0; background: none; }
+.ws-group .ws-card:focus-within { background: #91c5da10; }
+@media (hover: hover) { .ws-group .ws-card:hover { background: #91c5da10; } }
+.ws-group .ws-qty { border: 0; background: none; flex: none; }
+.ws-group .ws-qty b { min-width: 16px; font-size: 1.04rem; }
+.ws-group .ws-qty button { width: var(--step); min-height: var(--step); font-size: .81rem; }
+.ws-group .ws-inspect.bare { min-height: var(--step); padding: 1px 2px; }
+.ws-group .ws-inspect > span { display: flex; align-items: center; gap: 1px 8px; width: 100%; }
+.ws-group .ws-inspect > span:has(.ws-warning) { flex-wrap: wrap; }
+.ws-group .ws-inspect strong { font-size: 1.02rem; }
+.ws-group .ws-warning { margin: 0; }
+.ws-group .ws-stats { margin: 0 0 0 auto; flex-wrap: nowrap; align-items: center; }
+.ws-group .ws-subtype { order: -2; }
+.ws-group .ws-faction { display: flex; gap: 2px; order: -1; }
+.ws-group .ws-faction i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
 @container (max-width: 535px) {
   .ws-count > span span { display: none; }
   .ws-tools { gap: 6px; }
@@ -202,6 +219,12 @@
   }
   @container (min-width: 490px) and (max-width: 689px) {
     .ws-budget.bare { min-height: 32px; }
-    .ws-budget b { display: inline; margin-left: 6px; }
+    .editor[data-pane=catalog] .ws-budget b { display: inline; margin-left: 6px; }
+    .ws-hero { grid-template-columns: 44px minmax(0, 1fr); gap: 8px; margin-top: 4px; }
+    .ws-hero > div { display: grid; grid-template-columns: minmax(0, 1fr) 190px; gap: 3px 12px; }
+    .ws-hero > div > span { grid-area: 2 / 2; }
+    .ws-format { grid-area: 1 / 2; margin: 0; }
+    .workshop-save { display: flex; align-items: center; gap: 12px; }
+    .workshop-save > .row { flex: none; margin: 0; }
   }
 }

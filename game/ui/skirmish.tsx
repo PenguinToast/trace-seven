@@ -13,9 +13,14 @@ import { LessonText } from './table/LessonText.tsx'
 const firstSparringDeck = (side: Side) => Object.keys(sparring).find((k) => sparring[k].side === side)!
 
 export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo; initial: string }) {
-  const [key, setDeck] = useState(() =>
-    all[initial] && !validate(all[initial]).length ? initial : firstSparringDeck('runner'),
-  )
+  const [selection, choose] = useState(() => {
+    const id = all[initial] && !validate(all[initial]).length ? initial : firstSparringDeck('runner')
+    return { id, side: all[id].side }
+  })
+  const setDeck = (id: string) => choose({ id, side: all[id].side })
+  // A profile update can remove the selected deck or make it unplayable.
+  const selected = all[selection.id]
+  const key = selected && !validate(selected).length ? selection.id : firstSparringDeck(selection.side)
   const [enemy, setEnemy] = useState('')
   const [level, setLevel] = useState(1)
   const [spar, setSpar] = useState(!!sparring[key])
@@ -59,7 +64,7 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
         <button
           aria-pressed={spar}
           onClick={() => {
-            if (!sparring[key]) setDeck(firstSparringDeck(side))
+            setDeck(sparring[key] ? key : firstSparringDeck(side))
             setEnemy(sparring[against] ? against : firstSparringDeck(rival(side)))
             setSpar(true)
           }}
@@ -67,6 +72,8 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
           Faction sparring
         </button>
       </div>
+      {key !== selection.id && <p role="status">Your saved deck {selected ? 'needs edits' : 'was deleted'}. {deck.name} is selected.</p>}
+      {enemy && !all[enemy] && <p role="status">The opponent’s saved deck was deleted. {bots[against].name} is selected.</p>}
       {spar ? (
         <div className="duel sparring">
           <SparringSeat id={key} select={setDeck} />

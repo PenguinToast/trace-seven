@@ -12,6 +12,7 @@ import { Glyph } from './icons.tsx'
 import { Modal, Details, identityName } from './shared.tsx'
 import { Budget } from './workshop/budget.tsx'
 import { byTitle, CardRow, factionName, prettify, Quantity, restriction } from './workshop/cards.tsx'
+import { ChangeDeck, DeckActions, type DeckChange, type ManageDeck } from './workshop/DeckActions.tsx'
 import { DeckSetup } from './workshop/DeckSetup.tsx'
 import { LibraryPicker } from './workshop/LibraryPicker.tsx'
 
@@ -51,17 +52,19 @@ function DeckTextModal({ deck, load, close }: { deck: Deck; load: (d: Deck) => v
   )
 }
 
-export function Editor({ all, save, play, room }: {
+export function Editor({ all, put, play, room }: {
   all: Library
-  save: (k: string, d: Deck) => void
+  put: (k: string, d?: Deck) => void
   play: (k: string) => void
   room?: RoomInfo
 }) {
-  const draft = useDeckDraft(all, save)
+  const draft = useDeckDraft(all, put)
   const { deck, key, dirty, conflict, edit, setCount } = draft
   const [info, inspect] = useState('')
   const [dialog, open] = useState('')
   const [pending, confirm] = useState<string | Deck>()
+  const [change, setChange] = useState<DeckChange>()
+  const [feedback, notify] = useState<{ message: string; id?: string }>()
   const [session, reset] = useState(0)
   const [pane, setPane] = useState<'deck' | 'catalog'>('deck')
   const search = useRef<HTMLInputElement>(null)
@@ -75,7 +78,24 @@ export function Editor({ all, save, play, room }: {
     })
   }, [deck.cards])
   const actions = { deck, setCount, inspect, choose: (identity: string) => edit({ identity }) }
-  const close = () => open('')
+  const close = () => { open(''); notify(undefined) }
+  const manage: ManageDeck = (action, id) => {
+    if (all[id]) setChange({ action, id, saved: all[id], draft: dialog === 'library' ? undefined : deck })
+  }
+  function applyChange({ action, id, saved, draft: active }: DeckChange, name: string) {
+    if (action === 'Delete') {
+      draft.deleteDeck(id)
+      if (key === id && !dirty) reset(session + 1)
+      if (!active) notify({ message: 'Deleted ' + saved.name })
+    } else if (action === 'Rename') {
+      draft.rename(id, name)
+      if (!active) notify({ message: 'Renamed to ' + name, id })
+    } else {
+      const next = draft.duplicate(active ?? saved, name, !!active)
+      if (!active) notify({ message: 'Created ' + name, id: next })
+    }
+    setChange(undefined)
+  }
   const catalog = () => setPane('catalog')
   const copy = conflict || !!library[key]
   const saveLabel = copy ? 'Save copy' : !dirty ? 'Saved' : errors.length ? 'Save draft' : 'Save'
@@ -110,8 +130,11 @@ export function Editor({ all, save, play, room }: {
           onClick={() => inspect(identity.id)}><img src={identity.art} alt="" /></button>
         <div>
           <span>{prettify(deck.side)} · {factionName(identity.faction)}</span>
-          <button className="ws-name bare" aria-label="Edit deck" title="Edit name, identity or format"
-            onClick={() => open('edit')}><strong>{deck.name || 'Untitled deck'}</strong><Glyph name="edit" /></button>
+          <div className="ws-name-line">
+            <button className="ws-name bare" aria-label="Edit deck" title="Edit name, identity or format"
+              onClick={() => open('edit')}><strong>{deck.name || 'Untitled deck'}</strong><Glyph name="edit" /></button>
+            {!copy && all[key] && <DeckActions id={key} name={deck.name} manage={manage} />}
+          </div>
           {deck.name !== identityName(identity.title) && <div>{identityName(identity.title)}</div>}
           {restriction(deck, identity) && <button className="ws-warning bare" onClick={() => open('edit')}>Change ineligible identity</button>}
           <div className="ws-format">
@@ -121,7 +144,7 @@ export function Editor({ all, save, play, room }: {
         </div>
       </div>
       {fixedList(deck.format) && <p>Preset list. Change format to customize it.</p>}
-      {conflict && <p role="status">This deck changed elsewhere. Save or Test will keep your draft as a new copy.</p>}
+      {conflict && <p role="status">This deck {all[key] ? 'changed' : 'was deleted'} elsewhere. Save or Test will keep your draft as a new copy.</p>}
       {!groups.length && <div className="ws-empty">
         <p>Choose cards for {identityName(identity.title)}. Use <Glyph name="plus" /> to add a copy.</p>
         <button onClick={() => { catalog(); requestAnimationFrame(() => search.current?.focus()) }}>
@@ -136,27 +159,31 @@ export function Editor({ all, save, play, room }: {
     <footer className="workshop-save">
       <Budget deck={deck} errors={errors} />
       <div className="row">
-        <button className="primary" disabled={!dirty && !copy} onClick={() => draft.commit(false)}>{saveLabel}</button>
-        {!copy && all[key] && <button aria-label="Copy deck" title="Save as a new copy" onClick={() => draft.commit(true)}>
-          <Glyph name="copy" />
-        </button>}
+        <button className="primary" disabled={!dirty && !copy} onClick={() => draft.commit()}>{saveLabel}</button>
         <button disabled={!!errors.length} title={errors.length ? 'Resolve deck issues to play' : 'Test in Skirmish'}
           onClick={() => {
             // Persist the new draft key before navigation unmounts the workshop.
-            play(dirty ? flushSync(() => draft.commit(false)) : key)
+            play(dirty ? flushSync(() => draft.commit()) : key)
           }}><Glyph name="play" /> Test</button>
       </div>
     </footer>
     <DeckCatalog key={session} actions={actions} input={search} focus={catalog} />
-    {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load} close={close} />}
+    {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load}
+      manage={manage} feedback={feedback} close={close} />}
+    {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}
+      apply={name => applyChange(change, name)} close={() => setChange(undefined)} />}
     {dialog === 'text' && <DeckTextModal deck={deck} load={load} close={close} />}
     {dialog === 'new' && <DeckSetup room={room} apply={load} close={close} />}
     {dialog === 'edit' && <DeckSetup deck={deck} apply={next => { edit(next); close() }} close={close} />}
-    {pending && <Modal close={() => confirm(undefined)} label="Unsaved changes">
+    {typeof pending === 'string' && !all[pending] ? <Modal close={() => confirm(undefined)} label="Deck unavailable">
+      <h2>Deck unavailable</h2>
+      <p>That deck was deleted elsewhere. Your current draft is unchanged.</p>
+      <button onClick={() => { confirm(undefined); open('library') }}>Choose another deck</button>
+    </Modal> : pending && <Modal close={() => confirm(undefined)} label="Unsaved changes">
       <h2>Save changes?</h2>
       <p>Switching decks will replace your draft of {deck.name}.</p>
       <div className="row wrap">
-        <button className="primary" onClick={() => { draft.commit(false); replace(pending) }}>{saveLabel} &amp; switch</button>
+        <button className="primary" onClick={() => { draft.commit(); replace(pending) }}>{saveLabel} &amp; switch</button>
         <button onClick={() => replace(pending)}>Discard changes</button>
         <button onClick={() => confirm(undefined)}>Keep editing</button>
       </div>

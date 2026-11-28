@@ -68,9 +68,11 @@ Follow the [repository workflow](../AGENTS.md) and commit tested changes locally
 
 Choose **New** to start with a side and identity. New decks default to Standard. When you come from a multiplayer room, the new deck takes your seat’s side and the room’s constructed format. **Decks** searches saved and bundled lists by name, identity, faction or format. Select the pencil to rename a deck or change its identity. Changing the format keeps the cards and flags anything you can’t play.
 
+Open **⋯** beside a saved deck in **Decks** or next to the open deck’s name. **Rename** saves only the name. **Duplicate** copies the saved list from the library or includes the current edits from the workshop. **Delete** asks for confirmation. Deleting the open deck keeps unsaved edits as a draft, or switches to a sparring deck on the same side if there are no edits. Matches and replays keep their own copies. Bundled decks offer a copy button and always keep their originals.
+
 Browse cards for your side and format. Search combines names, both faces, rules text, types, factions and sets. Try `criminal decoder`, `event "gain 9 credits"` or `agenda points=2`. Numeric comparisons also work for cost, strength, advancement, influence, MU and trash cost. Press `/` to focus search, Enter to inspect the first result and Escape to clear. The info icon beside the search opens examples. **Filters** offers the entire catalog, including the other side. Searching for an ineligible card by name on your side shows the reason.
 
-Tap a card for details and rulings. Hover or hold to enlarge it. Adjust quantities in the deck, catalog or card details. Select the totals for deckbuilding rules and any issues. A draft can exceed the influence budget or lack cards or agenda points. **Test** saves the current legal deck and selects it in Skirmish. When switching away from unsaved edits, choose whether to save, discard or keep editing.
+Tap a card for details and rulings. Hover or hold to enlarge it. Adjust quantities in the deck, catalog or card details. In the compact decklist, each colored dot beside an out-of-faction card counts one influence per copy. Select the totals for deckbuilding rules and any issues. A draft can exceed the influence budget or lack cards or agenda points. **Test** saves the current legal deck and selects it in Skirmish. When switching away from unsaved edits, choose whether to save, discard or keep editing.
 
 ### Playing another person
 
