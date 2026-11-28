@@ -19,7 +19,7 @@ export function Table(match: TableProps) {
   } = match
   const controls = useTableControls(match)
   const { keyboardMove, motion, covered, decision, board } = controls
-  const { v, guide, cancel, open } = board
+  const { v, guide, cancel } = board
   const side = v.side
   const changes = useChangeFeedback(match.snap, motion.counters, match.logReplay)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
@@ -51,16 +51,7 @@ export function Table(match: TableProps) {
       <Arena controls={board} stage={decision.stage} covered={covered} />
       <DecisionPanel match={match} controls={controls} />
       <TableDialogs changes={changes} match={match} controls={controls} />
-      {review ? (
-        <div className="scrub" role="group" aria-label="Match review">
-          {review}
-          <button aria-haspopup="dialog" onClick={() => open('log')}>
-            Match log
-          </button>
-        </div>
-      ) : (
-        result
-      )}
+      {!review && result}
     </div>
   )
 }

@@ -39,16 +39,16 @@
   padding-block: 10px;
 }
 .mpRow + .mpRow { margin-top: 6px; }
-.mpRow > svg, .mpRow b, .mpDeck small, .mpOption > svg { color: var(--c); }
+.mpRow > svg, .mpRow b { color: var(--c); }
 .mpRow b { flex: none; }
-.mpRow > span, .mpOption > span, .mpDeck > span {
+.mpRow > span {
   display: grid;
   min-width: 0;
   flex: 1;
   color: var(--dim);
   font-size: .91rem;
 }
-.mpRow strong, .mpDeck strong, .mpOption strong { font-size: 1.31rem; color: #f0f6f3; }
+.mpRow strong { font-size: 1.31rem; color: #f0f6f3; }
 .mpSetup { display: grid; gap: 14px; }
 .mpSetup label, .mpEnter label { margin: 0; }
 .mpSetup > span, .mpAccount, .mpEnter > span { color: var(--dim); }
@@ -104,37 +104,6 @@
 .mpEnter > span:last-child { width: 100%; }
 .mpReady button, .mpEnter button { min-width: 184px; }
 .mpChoose { justify-self: start; }
-.mpDeck {
-  display: grid;
-  align-content: center;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 18px;
-  padding-block: 4px;
-}
-.mpDeck > img { grid-area: 1 / 1 / 4; width: 84px; align-self: center; box-shadow: 0 4px 18px #0006; }
-.mpDeck > img, .mpOption img { border-radius: 5%; aspect-ratio: 5 / 7; }
-.mpDeck > small { align-self: end; }
-.mpDeck strong { font-size: 1.5rem; }
-.mpDeck > span { align-self: center; }
-.mpDeck > div { display: flex; flex-wrap: wrap; align-self: start; align-items: center; column-gap: 14px; }
-.mpDeck button.bare { font-size: .93rem; padding-inline: 0; }
-.mpPicker article {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 44px;
-  margin-top: 6px;
-}
-.mpPicker h3 { margin-top: 18px; }
-.mpOption { padding: 7px; text-align: left; overflow-wrap: anywhere; }
-.mpOption img { width: 44px; }
-.mpPicker :is(.deck-inspect, .mpOption) { min-height: 42px; }
-.mpPicker article > button.deck-inspect {
-  font-size: 1.2rem;
-  background: #0c1b28;
-  border: 1px solid var(--line);
-  border-left: 0;
-}
-.mpPicker article > button.deck-inspect:hover { background: #1c3442; }
-
 @media (max-width: 680px), (max-height: 570px), (horizontal-viewport-segments: 2) {
   .mp.sheet { --inset: 14px; margin-block: 8px 16px; width: min(96%, 800px); gap: 12px; }
   .mpRoom h1 { font-size: 1.78rem; }
@@ -142,12 +111,10 @@
   .mpRoom header h1 { margin: 3px 0; }
   .mpSeat { padding: 10px; gap: 4px; }
   .mpSeat small { font-size: .7rem; letter-spacing: .05em; }
-  .mpSeat strong, .mpDeck strong, .mpOption strong { font-size: 1.15rem; }
+  .mpSeat strong { font-size: 1.15rem; }
   .mpSeat > svg { right: 6px; opacity: .1; }
   .mpInvite { margin-top: -5px; }
   .mpJoin :is(button, input), .mpRow { padding-inline: 8px; gap: 8px; }
-  .mpDeck { gap: 0 12px; padding: 0; }
-  .mpDeck > img { width: 60px; }
   .mpFootnote { margin-top: -8px; }
   .mpSetup { gap: 10px; }
   .mpPair { gap: 6px; }
@@ -158,8 +125,6 @@
   .mpReady button, .mpHead .primary, .mpChoose, .mpEnter button { width: 100%; }
   .mpReady { flex-direction: column; font-size: .9rem; text-align: center; }
   .mpRow > svg { width: 18px; }
-  .mpOption > svg { width: .8em; }
-  .mpOption { gap: 7px; }
   .mpHead { padding-top: 22px; gap: 14px; }
 }
 @media (horizontal-viewport-segments: 2) {

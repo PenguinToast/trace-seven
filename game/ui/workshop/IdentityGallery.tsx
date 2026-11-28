@@ -3,7 +3,7 @@ import { cardLegality, cards, decks, fixedList, formats, type Card } from '../..
 import { sparringSets } from '../../lists.ts'
 import { supported } from '../../registry.ts'
 import type { Side } from '../../types.ts'
-import { PrintedRules } from '../cards/PrintedRules.tsx'
+import { IdentityArt, IdentityRules } from '../cards/IdentityRules.tsx'
 import { LegalityBadge } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
 import { Details, identityName, Modal } from '../shared.tsx'
@@ -30,11 +30,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
   return <article className="identityTile" data-faction={card.faction}
     data-selected={selected || undefined} data-locked={!legal || (fixed && selected) || undefined}>
     <header>
-      <button className="identityArt" data-preview={card.art} aria-label={'Inspect ' + card.title}
-        aria-haspopup="dialog" onClick={() => inspect(card)}>
-        <img loading="lazy" src={card.art} alt="" />
-        <Glyph name="info" />
-      </button>
+      <IdentityArt card={card} inspect={() => inspect(card)} />
       <div>
         <button className="bare pickIdentity" aria-pressed={selected} aria-label={'Select ' + card.title}
           disabled={!legal || (fixed && selected)} onClick={() => pick(card)}>
@@ -49,14 +45,7 @@ function IdentityTile({ card, format, pick, selected, legal, inspect, query }: C
       </div>
     </header>
     {!legal && <LegalityBadge card={card} format={format} />}
-    <div className="rulesText printedRules"><PrintedRules id={card.id} rules={card.text} /></div>
-    {card.faces.length > 0 && <details open={!!query && !searchCards(query, [{ ...card, faces: [] }]).length}>
-      <summary>{card.faces.length === 1 ? 'Other side' : card.faces.length + ' other faces'}</summary>
-      {card.faces.map((face, i) => <div key={face.title}>
-        <strong data-preview={face.art}>{face.title}</strong>
-        <div className="rulesText printedRules"><PrintedRules id={card.id} face={i + 1} rules={face.text} /></div>
-      </div>)}
-    </details>}
+    <IdentityRules card={card} query={query} />
   </article>
 }
 

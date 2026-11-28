@@ -16,8 +16,11 @@ export const destinations = {
   archive: 'Match history',
 }
 type Menu = keyof typeof destinations | 'home' | 'camp'
-type Route = { page: Menu; room?: string } | {
+type ArchivePosition = { query: string; status: number; count: number; top: number }
+type Route = { page: Menu; room?: string; archive?: ArchivePosition } | {
   page: 'table'; match: string; fromBriefing: boolean
+  fromHistory?: 'board' | 'replay'
+  archive?: ArchivePosition
   viewing?: { fullKey?: string; perspective: Perspective }
 }
 type Popup = 'learn' | 'help' | 'settings'
@@ -58,7 +61,7 @@ export function useNavigation(conn: Connection) {
   const games = useMemo(() => conn.lobby.games.filter(g => !g.puzzle).sort((a, b) => b.at - a.at), [conn.lobby.games])
 
   function go(page: Menu) {
-    navigate({ page })
+    navigate({ page, archive: page === 'archive' ? route.archive : undefined })
   }
   function room(id: string, page: 'lobby' | 'deck' = 'lobby') {
     open(undefined)
@@ -78,6 +81,10 @@ export function useNavigation(conn: Connection) {
     open(undefined)
     window.scrollTo(0, 0)
     navigate({ page: 'table', match, fromBriefing })
+  }
+  function historyMatch(match: string, fromHistory: 'board' | 'replay', archive: ArchivePosition) {
+    window.scrollTo(0, 0)
+    navigate({ page: 'table', match, fromBriefing: false, fromHistory, archive })
   }
   function spectate(match: string, fullKey?: string, perspective?: Perspective) {
     open(undefined)
@@ -138,7 +145,7 @@ export function useNavigation(conn: Connection) {
     conn.watch(route.match).catch((e) => {
       if (!current) return
       conn.report(e.message)
-      go('home')
+      go(route.fromHistory ? 'archive' : 'home')
     })
     return () => { current = false }
   }, [route, conn.online])
@@ -154,7 +161,7 @@ export function useNavigation(conn: Connection) {
     }
   }, [following, conn.closed])
 
-  return { route, popup, open, games, go, room, watch, spectate, solo, startLesson }
+  return { route, popup, open, games, go, room, watch, historyMatch, spectate, solo, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

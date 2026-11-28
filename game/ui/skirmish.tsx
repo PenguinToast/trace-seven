@@ -3,11 +3,12 @@ import { cards, fixedList, validate } from '../catalog.ts'
 import { library, skirmishOpponents, sparringSets } from '../lists.ts'
 import { adaptiveLevel, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
-import { filterDecks, Level, Selector, SkillNote, SparringSeat, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
+import { faction, filterDecks, Level, SkillNote, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
 import type { StartSolo } from './navigation.ts'
 import { Icon } from './icons.tsx'
-import { FormatLabel, points } from './formatRules.tsx'
-import { identityName } from './shared.tsx'
+import { points } from './formatRules.tsx'
+import { ChangeDeck, DeckPreview } from './playDecks.tsx'
+import { sideName } from './playerName.ts'
 import { LessonText } from './table/LessonText.tsx'
 import { useStored } from './storage.ts'
 
@@ -30,7 +31,6 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
   const [enemy, setEnemy] = useState('')
   const [preferred, setLevel] = useStored('skirmish-level', 1)
   const level = Number.isInteger(preferred) && preferred >= 0 && preferred <= adaptiveLevel ? preferred : 1
-  const [spar, setSpar] = useState(sparringSet(key))
   const deck = all[key]
   const { side } = deck
   const bots = skirmishOpponents(all, deck)
@@ -39,13 +39,18 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
     : sparringSet(key)
     ? sparringDeck(rival(side), sparringSet(key))
     : Object.keys(bots).find((k) => bots[k].format === deck.format) ?? Object.keys(bots)[0]
+  const spar = sparringSet(key) === sparringSet(against) ? sparringSet(key) : undefined
+  const own = {
+    side, selected: key, lists: filterDecks(all, side),
+    choose: (next: string) => {
+      if (!fixedList(deck.format)) setEnemy(against)
+      setDeck(next)
+    },
+  }
   return (
     <section className="practice sheet">
       <header className="row">
-        <div>
-          <small>Single player</small>
-          <h1>Skirmish</h1>
-        </div>
+        <h1>Skirmish</h1>
         <div className="segments" role="group" aria-label="Your side">
           {sides.map((s) => (
             <button
@@ -65,16 +70,13 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
         </div>
       </header>
       <div className="deck-modes" role="group" aria-label="Deck selection">
-        <button aria-pressed={!spar} onClick={() => setSpar(undefined)}>
-          All decks
-        </button>
+        <ChangeDeck {...own} all />
         {(['faction', 'advanced'] as const).map(set => <button
           key={set}
           aria-pressed={spar === set}
           onClick={() => {
             setDeck(sparringDeck(side, set, deck.identity))
             setEnemy(sparringDeck(rival(side), set, bots[against].identity))
-            setSpar(set)
           }}
         >
           {sparringLabels[set]}
@@ -82,45 +84,34 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
       </div>
       {key !== selection.id && <p role="status">Your saved deck {selected ? 'needs edits' : 'was deleted'}. {deck.name} is selected.</p>}
       {enemy && !all[enemy] && <p role="status">The opponent’s saved deck was deleted. {bots[against].name} is selected.</p>}
-      {spar ? (
-        <div className="duel sparring">
-          <SparringSeat id={key} select={setDeck} />
-          <SparringSeat id={against} select={setEnemy} opponent />
-        </div>
-      ) : (
-        <div className="duel skirmish">
-          {[deck, bots[against]].map((d, i) => (
-            <article key={d.side} className={d.side}>
-              <img
-                src={cards[d.identity].art}
-                alt={cards[d.identity].title}
-                data-preview={cards[d.identity].art}
-              />
-              <div>
-                <small><FormatLabel format={d.format} /></small>
-                <h3>{identityName(cards[d.identity].title)}</h3>
-              </div>
-              <Selector
-                lists={i ? bots : filterDecks(all, side)}
-                deck={i ? against : key}
-                select={i ? setEnemy : setDeck}
-                caption={i ? 'AI opponent' : 'Your deck'}
-                showIdentity={false}
-              />
-              {d.plan && <p><LessonText>{d.plan}</LessonText></p>}
-            </article>
-          ))}
-        </div>
-      )}
-      {spar && (
-        <p><FormatLabel format={deck.format} /> · Play to 7 <LessonText>agenda points</LessonText>. {spar === 'faction'
-          ? 'Built from System Gateway and Elevation. Also legal in Startup.'
-          : 'Practice timing and card combinations. Use All decks to mix sets.'}</p>
-      )}
+      <div className="duel matchSeats">
+        {[key, against].map((id, i) => {
+          const d = all[id]
+          const select = i ? setEnemy : setDeck
+          const caption = i ? 'AI opponent' : 'Your deck'
+          return <section key={d.side} className={'deckSeat ' + d.side} aria-label={caption}>
+            <div className="seatHeading">
+              <small>{caption} · {sideName(d.side)}</small>
+              {!i ? <ChangeDeck {...own} /> : !fixedList(d.format) &&
+                <ChangeDeck side={d.side} selected={id} lists={bots} opponent choose={setEnemy} />}
+            </div>
+            {spar && <div className="segments factions" role="group" aria-label={caption + ' faction'}>
+              {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === d.side)
+                .map(([k, list]) => <button key={k} aria-pressed={id === k}
+                  onClick={() => select(k)}>{faction(list)}</button>)}
+            </div>}
+            <DeckPreview key={id} id={id} deck={d} opponent={!!i} />
+          </section>
+        })}
+      </div>
+      {spar && <p>Play to 7 <LessonText>agenda points</LessonText>. {spar === 'faction'
+        ? 'Built from System Gateway and Elevation. Also legal in Startup.'
+        : 'Practice timing and card combinations.'}</p>}
       {fixedList(deck.format) && (
         <p>Teaching decks come in pairs. Play to <LessonText>{points(deck.format)}</LessonText>.</p>
       )}
       {deck.format !== bots[against].format && <p>Skirmish checks each deck against its own format. Play to 7 agenda points.</p>}
+      <SkillNote value={level} />
       <div className="row practice-start">
         <Level value={level} change={setLevel} />
         <button
@@ -132,7 +123,6 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
           Start match <Icon name="arrow" />
         </button>
       </div>
-      <SkillNote value={level} />
     </section>
   )
 }

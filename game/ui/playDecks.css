@@ -1,0 +1,78 @@
+.deckSeat, .deckChoices > article {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--c) 6%, #10202d), #0b1b29);
+  padding: 14px; border: 1px solid var(--line); display: flex; flex-direction: column;
+  gap: 12px; min-width: 0; overflow-wrap: anywhere;
+}
+.deckSeat { border-top: 2px solid var(--c); }
+.seatHeading, .deckTitle, .deckExtras, .deckBrowseGroups, .deckBrowseHead {
+  display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;
+}
+.seatHeading, .deckExtras { justify-content: space-between; }
+.seatHeading small, .deckPlan > small { color: var(--c); letter-spacing: .06em; }
+.changeDeck, .useDeck { min-height: 36px; font-size: .95rem; gap: 5px; padding: 5px 10px; }
+.deckSeat .factions { gap: 3px; flex-wrap: wrap; }
+.deckSeat .factions button { font-family: cond; padding: 4px; flex: auto; white-space: nowrap; min-height: 34px; }
+.deckPreview { flex: 1; display: flex; flex-direction: column; gap: 11px; --faction: var(--dim); min-width: 0; }
+.deckTitle { flex-wrap: nowrap; color: var(--dim); font-size: .95rem; }
+.deckTitle > div { flex: 1; min-width: 0; }
+.deckTitle h3 { font: 1.4rem/1.1 cond; color: white; margin: 0 0 4px; }
+.deckTitle .identityArt { flex: none; }
+.deckPreview .identityArt img { height: auto; border-radius: 0; }
+.deckAbility {
+  border-left: 2px solid var(--faction); padding-left: 11px;
+  font-size: .95rem; line-height: 1.35; color: #e0eef1;
+}
+.deckAbility .rulesText.printedRules, .deckAbility .printedRules p { font-size: inherit; line-height: inherit; margin: 0; }
+.deckAbility .printedRules p + p { border: 0; margin-top: 4px; padding: 0; }
+.deckPreview summary { cursor: pointer; color: var(--c); padding-block: 5px; }
+.deckAbility details > div { margin-top: 6px; }
+.deckPlan { font-size: .96rem; line-height: 1.36; color: #c2d5e0; }
+.deckAbility > small { color: var(--faction); letter-spacing: .06em; }
+.deckAbility > small, .deckPlan > small { display: block; margin-bottom: 3px; }
+.deckExtras { margin-top: auto; color: var(--dim); font-size: .91rem; padding-top: 3px; border-top: 1px solid var(--line); }
+
+dialog[open]:has(> div > .deckBrowse) {
+  --pad: clamp(10px, 2.5vmin, 22px);
+  width: min(96%, 1030px); padding: var(--pad);
+}
+.deckBrowse {
+  display: flex; flex-direction: column; gap: 10px;
+  height: min(730px, calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px));
+}
+.deckBrowseHead { padding-right: 38px; color: var(--c); gap: 0 12px; }
+.deckBrowseHead h2 { color: white; margin: 0; }
+.deckBrowseHead button { margin-left: auto; font-size: .92rem; min-height: 32px; padding: 0; }
+.deckBrowse .ws-search { flex: none; }
+.deckBrowseGroups { gap: 4px; }
+.deckBrowseGroups button { min-height: 34px; padding: 4px 12px; font-size: .94rem; }
+.deckBrowseGroups span { font-size: .92rem; margin-left: auto; color: var(--dim); }
+.deckResults { overflow: auto; min-height: 120px; scrollbar-gutter: stable; margin-inline: -3px; padding: 0 3px; }
+.deckResults > p { font-size: .95rem; margin: 0 0 8px; color: var(--dim); }
+.deckChoices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill,minmax(min(100%,390px),1fr)); }
+.deckChoices article[data-current] { border-color: var(--c); }
+.deckTitle .useDeck { flex: none; min-width: 62px; color: var(--c); border-color: var(--c); }
+.deckTitle .useDeck[aria-current=true] { border: 0; background: none; padding: 0; }
+.deckChoices .deckPreview, .deckChoices .deckTitle { gap: 9px; }
+
+@media (max-width: 680px), (max-height: 540px) {
+  .deckChoices > article, .deckSeat { padding: 10px; gap: 8px; }
+  .deckTitle .identityArt { width: 54px; height: 54px; }
+  .deckBrowseGroups button { padding-inline: 7px; }
+  .deckTitle h3 { font-size: 1.26rem; }
+  .deckBrowse { gap: 7px; }
+  .useDeck svg, .changeDeck svg { display: none; }
+  .seatHeading small { letter-spacing: 0; }
+}
+@media (max-height: 495px) and (min-width: 500px) {
+  .deckBrowse {
+    display: grid; gap: 6px 12px;
+    grid-template: "head search" auto "groups results" minmax(0,1fr) / min(33%, 212px) minmax(0,1fr);
+  }
+  .deckBrowseHead { grid-area: head; padding: 0; }
+  .deckBrowseHead h2 { font-size: 1.5rem; }
+  .deckBrowseHead button { margin-left: 0; }
+  .deckBrowse .ws-search { grid-area: search; margin-right: 34px; align-self: end; }
+  .deckBrowseGroups { grid-area: groups; align-content: start; overflow: auto; }
+  .deckBrowseGroups span { width: 100%; }
+  .deckResults { grid-area: results; min-height: 0; }
+}

@@ -23,6 +23,7 @@ import { Icon, richText, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import { ViewingLinks } from './ViewingLinks.tsx'
+import { ReviewControls } from './Review.tsx'
 import { step } from '../../engine/timing.ts'
 import { capitalize, faceArt, fullBreakLabel, here, resourceTrashLabel, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
@@ -34,7 +35,7 @@ type Props = {
 }
 
 export function DecisionPanel({ match, controls }: Props) {
-  const { recorded, snap, waiting, command, retry, review } = match
+  const { snap, waiting, command, retry, review } = match
   const { brief: b } = snap
   const { covered, busy, onMove, back } = controls
   const { instruction, scripted, tip } = controls.lesson
@@ -69,7 +70,7 @@ export function DecisionPanel({ match, controls }: Props) {
   const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
-    !basicTurn && (!recorded || v.winner || v.prompt || encountered)
+    !basicTurn && (!review?.playback || v.winner || v.prompt || encountered)
   const availableList = guide
     ? guide.action
       ? board(v, v.actions, chosen).primary.filter((a) => a === taught || (!snap.openHands && !a.secondary))
@@ -187,7 +188,7 @@ export function DecisionPanel({ match, controls }: Props) {
         data-unrezzed={encountered && !encountered.rezzed || undefined}
         tabIndex={-1}
         role="region"
-        hidden={discardOnly}
+        hidden={discardOnly || (!!review && !showStage && !focus && !resolution)}
         aria-label="Decision panel"
         key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
@@ -249,9 +250,6 @@ export function DecisionPanel({ match, controls }: Props) {
             </button>
           )}
         </div>
-        {review && recorded && !chosen && (
-          <p className="recorded" aria-live="polite">{prose(capitalize(recorded))}</p>
-        )}
         {focus && (
           <>
             {access ? (
@@ -376,6 +374,10 @@ export function DecisionPanel({ match, controls }: Props) {
         )}
       </div>
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
+      {review && <>
+        {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
+        <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} prose={prose} />
+      </>}
       <div className="tools" hidden={!!review}>
         {match.viewingControls}
         {snap.perspective === 'omni' && <OpenHand controls={controls.board} compact />}

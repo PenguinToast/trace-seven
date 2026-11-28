@@ -1,0 +1,126 @@
+/* Keep the transport anchored below the scrolling log or encounter. */
+.table.replay .desk .task {
+  flex: 0 1 auto;
+  min-height: 0;
+  animation: none;
+  padding: 10px 12px;
+  border-top-color: var(--line);
+}
+.table.replay .desk .task h3 { margin: 3px 0; }
+.table.replay .task > .row:not(:has(button)) { display: none; }
+.table.replay .desk .scrub {
+  flex: none;
+  margin-top: auto;
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--c);
+  background: linear-gradient(130deg, #122738, #0b1b27);
+  padding: 0 9px;
+}
+.table.replay .desk .task:not([hidden]) ~ .scrub { margin-top: 0; }
+.replayCaption, .replayTransport, .reviewTools, .moveFilter {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+}
+.replayCaption { justify-content: space-between; }
+.replayCaption > small, .replayMoves small { color: var(--c); letter-spacing: .05em; }
+.replayCaption .bare { min-height: 33px; font-size: .93rem; padding: 2px; }
+.replayMove {
+  height: 2.5em;
+  overflow: auto;
+  line-height: 1.23;
+  color: #f0f6f4;
+  overflow-wrap: anywhere;
+}
+.replayTrack { position: relative; }
+.replayTrack > div {
+  position: absolute;
+  inset: calc(50% - 2px) 8px auto;
+  height: 4px;
+  background: #456073;
+}
+.replayTrack :is(span, i) { position: absolute; background: var(--c); height: 100%; }
+.replayTrack i { width: 3px; height: 10px; top: -3px; border-inline: 1px solid #133146; box-sizing: content-box; transform: translateX(-50%); }
+.replayTrack input {
+  display: block;
+  position: relative;
+  appearance: none;
+  width: 100%;
+  min-height: 32px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.replayTrack input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; background: white; border: 3px solid var(--c); border-radius: 50%; }
+.replayTrack input::-moz-range-thumb { width: 10px; height: 10px; background: white; border: 3px solid var(--c); border-radius: 50%; }
+.replayTransport { justify-content: space-between; padding-bottom: 6px; }
+.replayTransport > :is(select, span) { width: 22%; font-size: .9rem; }
+.replayTransport select {
+  background: transparent;
+  border: none;
+  min-height: 36px;
+  color: inherit;
+  padding: 0;
+}
+.replayTransport > span { text-align: right; font-variant-numeric: tabular-nums; }
+.replayTransport > button { width: 40px; min-height: 40px; padding: 3px; }
+.scrub .playMove { background: var(--c); color: #102232; border-radius: 50%; }
+.reviewTools {
+  margin-inline: -9px;
+  border-top: 1px solid var(--line);
+  background: #0b1a27;
+}
+.reviewTools > :is(button, select, span) {
+  width: auto;
+  padding: 3px 6px;
+  min-height: 39px;
+  background: none;
+  border-color: transparent;
+  font-size: .93rem;
+}
+.reviewTools > :nth-child(2) { flex: 1; min-width: 0; text-align: center; }
+.reviewTools > button:first-child { color: var(--c); }
+.reviewTools > span { display: flex; justify-content: center; gap: 4px; align-items: center; color: var(--dim); }
+.scrub option { color: white; background: #132632; }
+.replayMoves h2 { padding-right: 36px; }
+.moveFilter { gap: 6px; }
+.moveFilter select { flex: 1; min-width: 0; }
+.moveList {
+  margin: 12px 0;
+  max-height: min(53dvh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.moveList > button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 2em minmax(0,1fr) auto;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+  padding: 8px;
+  overflow-wrap: anywhere;
+}
+.moveList > button > span:first-child { color: var(--dim); font-variant-numeric: tabular-nums; }
+.moveList span small { display: block; margin-bottom: .24em; }
+.moveList > button[aria-current] { background: #73f5d714; box-shadow: inset 3px 0 var(--c); }
+.replayMoves summary { color: var(--dim); cursor: pointer; }
+@media (max-width: 679px), (max-height: 650px) {
+  .tablePage .table.replay .desk { max-height: max(54dvh, 205px); }
+  .replayTransport { padding-bottom: 3px; }
+  .replayTrack input { min-height: 25px; }
+  .replayCaption .bare { min-height: 29px; }
+}
+@media (min-width: 680px), (orientation: landscape) and (min-width: 500px),
+    (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .tablePage .table.replay .desk { max-height: 100%; }
+}
+@media (max-height: 430px) {
+  .tablePage .table.replay .desk .task { padding-block: 4px; }
+  .replayTransport > button, .reviewTools > :is(button,select,span) { min-height: 34px; }
+  .reviewTools > :is(button,select,span) { padding-inline: 3px; }
+  .moveList { max-height: 35dvh; }
+}

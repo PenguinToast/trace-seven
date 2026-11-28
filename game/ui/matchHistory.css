@@ -1,0 +1,66 @@
+.matchArchive {
+  container: archive / inline-size;
+  width: min(1040px, calc(100% - 24px));
+  margin: min(3vh, 28px) auto;
+  padding-bottom: 24px;
+}
+.matchArchive h1 { font-size: clamp(2rem, 6vw, 3rem); }
+.archiveTools { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
+.archiveTools [role=group] { display: flex; }
+.archiveTools [role=group] button { flex: auto; gap: 6px; }
+.archiveTools [role=group] span { font-size: .86rem; color: var(--dim); }
+.matchRecord {
+  position: relative; margin-top: 10px; padding: 12px 16px; background: #102432ed;
+  display: grid; align-items: center; gap: 6px 22px; overflow-wrap: anywhere;
+  grid-template-columns: repeat(2,minmax(0,1fr)) 8rem 10.6rem;
+  border: 1px solid var(--line);
+}
+.matchRecord header {
+  grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 10px;
+  color: var(--dim); font-size: .9rem;
+}
+.matchRecord time { text-align: right; }
+.matchRecord time span { display: inline-block; white-space: nowrap; }
+.recordSeat { display: flex; align-items: center; gap: 10px; color: var(--c); font-size: .87rem; }
+.recordArt {
+  width: 38px; aspect-ratio: 1; flex: none; border-radius: 50%; overflow: hidden;
+  border: 1px solid var(--c); position: relative; display: grid; place-items: center;
+}
+.recordArt img { position: absolute; width: 140%; max-width: none; top: -23%; left: -20%; }
+.recordSeat strong, .recordStatus strong { display: block; color: #f0f6f3; font: 1.16rem/1.1 cond; }
+.recordSeat b { margin-left: auto; flex: none; font: 1.2rem cond; }
+.recordStatus { color: var(--dim); font-size: .87rem; }
+.recordStatus[data-status=Victory] strong { color: var(--mint); }
+.recordStatus[data-status=Defeat] strong { color: var(--ember); }
+.matchRecord footer { display: flex; gap: 6px; justify-content: end; }
+.matchRecord button { padding: 6px 10px; gap: 5px; }
+.recordOpen:active:not(:disabled) { scale: none; }
+.recordOpen::after { content: ''; position: absolute; inset: 0; }
+.recordOpen + button { position: relative; }
+.matchRecord:focus-within { border-color: var(--c); }
+@media (hover: hover) {
+  .matchRecord:hover { border-color: #91c5da80; }
+}
+.archiveEmpty, .archiveMore { background: #102432ed; width: 100%; text-align: center; margin-top: 12px; }
+.archiveEmpty { padding: 22px 8px; }
+.archiveEmpty button { margin: 4px; }
+@container archive (max-width: 840px) {
+  .matchRecord { grid-template-columns: 1fr 1fr; }
+}
+@container archive (max-width: 640px) {
+  .archiveTools { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .archiveTools [role=group] button { padding: 4px; font-size: .96rem; }
+}
+@container archive (max-width: 480px) {
+  .matchRecord { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 10px; }
+  .recordSeat { grid-column: 1 / -1; }
+  .recordArt { width: 33px; }
+  .recordStatus, .matchRecord footer { padding-top: 4px; }
+  .matchRecord button { padding-inline: 7px; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .matchArchive {
+    width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px);
+    margin: 4px 8px 14px;
+  }
+}

@@ -111,7 +111,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
       {pilot(them)}
       {b.puzzle ? (
         <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>
-      ) : (match.snap.openHands || match.snap.perspective === 'omni') && !match.review ? (
+      ) : (match.snap.openHands && !match.review) || match.snap.perspective === 'omni' ? (
         <OpenHand controls={controls} />
       ) : v.mission ? (
         <Tracker mission={v.mission} campaign={!!chapter} turn={v.turn} details={() => open('mission')} />
