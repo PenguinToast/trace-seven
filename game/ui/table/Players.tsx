@@ -54,12 +54,13 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
             className="bare ident"
             aria-current={active || undefined}
             data-ready={ready || undefined}
+            data-action-note={ready ? 'Review identity abilities' : undefined}
             data-preview={faceArt(p.identity)}
             data-uid={p.identity.uid}
             onClick={() => select(p.identity)}
             aria-description={stats.map(s => s.description).join('. ') || undefined}
             title={b.room ? identification : printed}
-            aria-label={identification + (ready ? ' · Play available' : '')}
+            aria-label={identification + (ready ? ' · Review identity abilities' : '')}
           >
             <span
               className={'avatar ' + s}

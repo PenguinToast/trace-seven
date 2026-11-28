@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Build your next deck',
+  title: 'See your choices before you play',
   changes: [
+    'Solid badges take the named action. Outlined badges with an arrow open a choice, such as Score or Advance. Use the info button to read a card and see its other plays without paying.',
+    'Scored agendas now say what their abilities do. Forfeiting an agenda takes an explicit choice. Back from a card in Archives, the Heap or a score area returns to that pile.',
     'When Advance and Rez are both available, click the card to advance it facedown. Select the info icon to choose either action. Rezzing an ambush asset always takes an explicit choice, even after your last click.',
     'Open the three-dot menu beside any saved deck to rename, duplicate or delete it. In the workshop, more of your deck fits on screen. Each colored dot is one influence per copy.',
     'Start with a blank deck, edit a copy or return to an unfinished list. Adjust quantities in the catalog and see cards, influence and agenda points update as you build. Select the totals to see what needs fixing.',

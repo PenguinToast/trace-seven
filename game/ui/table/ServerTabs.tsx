@@ -1,6 +1,6 @@
 import type { Action } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import type { installIntent } from './InstallPreference.tsx'
+import type { installIntent } from './installIntent.ts'
 import { priceLabel } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'

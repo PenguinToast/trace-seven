@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Choosing among plays on one card
+
+Checked the Corp and Runner in Chromium, including desktop keyboard, touch holds, and one-click play on and off. Tapping ⓘ on a crowded hand used to lose the first tap as the card lifted. Checked all eight inspect targets after the fix. At 320 × 568, both the install instructions and the button to reveal and trash Slash and Burn Agriculture fit without scrolling. Played a copy of Petty Cash from Archives and verified the copy in HQ stayed there. Inspected the Basalt Spire from the points tray and the full score area, then spent one counter.
+
+On the board, checked Drago Ivanov, score and overadvance on Luminal Transubstantiation, Conduit, and Cleaver against Pharos. Two selected breaks cost 5 credits and left the tag subroutine intact. Breaking all three cost 6. Checked the inspect targets on overlapping root cards and ice. Touch was emulated. The narrowest trays can shorten long card names, and an arrow may wrap in an overlapping root.
+
+The [card action tests](tests/ui/cardIntent.test.ts) cover competing actions, a lesson that hides an alternative, forfeiture, agenda counters and selective breaks. Build, type and voice checks and all 1,092 tests passed. The rules fingerprint is unchanged.
+
 ## Facedown advances and ambushes
 
 Checked Urtica Cipher on a disposable Chapter 5 Corp board in Chromium with one-click play on and off. The inspect button offers both actions without spending anything. Two advances left the trap facedown. Another tap with no clicks left opened the panel, where the Corp could still choose Rez. Both actions fit without scrolling at 844 × 390 and 568 × 320. Touch was emulated. The [board test](tests/ui/board.test.ts) checks the click and credit costs and the Runner’s view of the counters after each advance. Build, type and voice checks and all 1,088 tests passed.

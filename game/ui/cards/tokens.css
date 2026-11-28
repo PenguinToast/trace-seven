@@ -144,10 +144,13 @@
   white-space: normal;
 }
 @media (max-width: 850px) {
-  /* Reserve a second row when multiple counters wrap on a narrow card. */
+  /* Fit two counters in one row. Leave the top edge free for Inspect. */
+  :is(.roots, .rig):where(:not(.rootStack)) .face:has(.token:nth-child(2)) .tokens {
+    --unit: clamp(15px, .18 * var(--h), 22px);
+  }
   :is(.roots, .rig) .face:has(.token:nth-child(2)) .cardChip {
-    top: min(42%, calc(100% - 43px));
-    translate: -50% -85%;
+    top: max(32%, var(--peek-size));
+    translate: -50%;
     padding-block: 2px;
     line-height: 1;
   }

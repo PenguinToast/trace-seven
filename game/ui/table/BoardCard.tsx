@@ -1,15 +1,12 @@
 import { useRef, type CSSProperties } from 'react'
-import { breakPrice } from './Subroutines.tsx'
-import { clickAbility, corpShortcut, isCardPick } from './board.ts'
+import { cardIntent } from './cardIntent.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { text } from '../symbols.ts'
 import { Mark, title } from '../shared.tsx'
-import { cardActionLabel, faceArt, fullBreakLabel, here, resourceTrashLabel, spec } from './presentation.ts'
-import { installIntent } from './InstallPreference.tsx'
+import { faceArt, here } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './facedown.css'
 
@@ -18,86 +15,34 @@ type Props = {
   face: Face
   handIndex?: number
   destination?: Action
-  destinationHint?: string
+  inZone?: boolean
   scoreRow?: boolean
 }
 
 const noPlays: readonly Action[] = []
 
-export function BoardCard({ controls, face: f, handIndex: i, destination: dest, destinationHint, scoreRow }: Props) {
+export function BoardCard({ controls, face: f, handIndex: i, destination: dest, inZone, scoreRow }: Props) {
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
-    v, menu, chosen, zone, quick, guide, taught, control,
+    v, menu, chosen, quick, guide, taught, control,
     pressed, select, cancel, inspect, open, setDrag,
   } = controls
   const our = v[v.side]
   const art = faceArt(f)
+  const zone = inZone ? controls.zone : undefined
   const fromPile = zone?.discard && menu.piles[zone.discard].has(f)
   const plays = zone?.discard && !fromPile ? noPlays : menu.plays.get(f.uid) ?? noPlays
-  // Lesson filtering mustn't turn a normal two-step choice into an instant play.
-  const normal = taught && plays.length ? v.actions.filter(a => a.card === f.uid && !a.secondary) : plays
-  const only = normal.length === 1 ? plays[0] : undefined
-  const selectable = only && isCardPick(only) ? only : undefined
-  const install = installIntent(v, selectable, controls.editInstall)
+  const picked = chosen?.uid === f.uid && !zone
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
   const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
-  const actionable = !zone || fromPile || inHand || !!selectable || scored
-  const scoreAbility = quick && scored && only?.kind === 'ability' ? only : undefined
-  const activation =
-    quick && only?.kind === 'ability' && !scored && i === undefined && !zone && !dest && chosen?.uid !== f.uid
-      ? clickAbility(v, only, spec(f)?.text ?? '')
-      : undefined
-  const activationLabel =
-    activation && only
-      ? title(f) + ' · ' + text(only.label.replace(/^Spend 1 click to /, '')) + ' · 1 click'
-      : undefined
-  const corpPlay = corpShortcut(normal)
-  const instant = (inHand || fromPile) && only?.kind === 'play' && !only.server ? only
-    : !taught || corpPlay === taught ? corpPlay : undefined
-  const count = controls.breaks.picked.length
-  const matching = count ? controls.breaks.sources.filter(a => a.card === f.uid) : []
-  const partial = quick && !zone && matching.length === 1 ? matching[0] : undefined
-  const breaks = quick && !count ? plays.filter((a) => a.dynamic === 'auto-pump-and-break') : []
-  const breakAll = breaks.length === 1 ? breaks[0] : undefined
-  const direct =
-    actionable && v.phase !== 'access' && chosen?.uid !== f.uid
-      ? dest || selectable || scoreAbility || partial || breakAll || (activation ? only : quick ? instant : undefined)
-      : undefined
+  const intent = picked ? undefined : cardIntent(v, f, plays, {
+    quick, taught, destination: dest, inHand, fromPile: !!fromPile, scored, editInstall: controls.editInstall,
+    picked: controls.breaks.picked.length, sources: controls.breaks.sources,
+  })
+  const direct = intent?.action
+  const review = !direct || intent?.dialog
   const canRez = plays.some(a => a.kind === 'rez')
-  const canAdvance = plays.some(a => a.kind === 'advance')
-  const advanceOrRez = canAdvance && canRez
-  const trashResource = plays.find(a => a.kind === 'trash-resource')
-  const canDrag = i !== undefined && plays.some((a) => a.kind === 'play')
-  const chip = selectable
-    ? install?.label ?? (selectable.pickPurpose === 'access' ? 'Access' : selectable.installCost != null ? 'Install ' + selectable.installCost + '₡' : 'Select')
-    : partial
-    ? 'Break ' + count + ' · ' + breakPrice(partial.breakQuote, count)
-    : matching.length ? 'Break ' + count
-    : breakAll
-    ? fullBreakLabel(breakAll)
-    : activation
-    ? activation
-    : instant && quick
-    ? cardActionLabel(instant)
-    : (inHand || fromPile) && plays.some((a) => a.kind === 'play')
-    ? plays.some((a) => a.server)
-      ? 'Place'
-      : 'Play'
-    : plays.some((a) => a.kind === 'score')
-    ? 'Score'
-    : advanceOrRez
-    ? 'Advance / Rez'
-    : canAdvance
-    ? 'Advance'
-    : canRez
-    ? 'Rez'
-    : trashResource
-    ? cardActionLabel(trashResource)
-    : scored && plays.length
-    ? direct ? 'Use' : 'More'
-    : plays.some((a) => menu.cards.has(a))
-    ? 'Use'
-    : ''
+  const canDrag = i !== undefined && plays.some(a => a.kind === 'play')
   const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
   const stats = cardStats(f, {
     strength: i === undefined && (f.rezzed || cards[f.id ?? '']?.side === 'runner'),
@@ -105,20 +50,20 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
     hosted: true,
   })
-  const hint = direct
-    ? (direct.clickCost ? direct.clickCost + (direct.clickCost === 1 ? ' click. ' : ' clicks. ') : '') + 'Shift-click to inspect'
-    : plays.length ? 'Show card actions' : undefined
-  const scoreHint = scored && direct ? (selectable ? 'Select' : text(direct.label)) + ' · Shift-click to inspect' : undefined
-  const breakHint = partial ? title(f) + ' · ' + text(chip) + ' · Selected subroutines only'
-    : breakAll && !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1) ? 'Break all · Select individual subroutines in the encounter panel' : undefined
-  const trashHint = trashResource && text(resourceTrashLabel(trashResource, f)) + ' · Review before paying'
-  const advanceHint = advanceOrRez && direct?.kind === 'advance' ? 'Advance facedown · Inspect for Rez' : undefined
-  const actionHint = destinationHint ?? (direct && install?.hint) ?? scoreHint ?? breakHint ?? trashHint ?? advanceHint
+  const actionHint = picked ? 'Back to board' : intent?.note
+  const name = title(f)
+  const showOptions = () => {
+    if (picked) return open('detail')
+    if (zone && !plays.length) return inspect({ ...zone, detail: f })
+    select(f)
+    if (taught?.card === f.uid) open('detail')
+  }
   return (
     <span
-      className={'cardWrap' + (f.uid === chosen?.uid ? ' picked' : '')}
+      className={'cardWrap' + (picked ? ' picked' : '')}
       data-preview={art ?? (stats.length ? '' : undefined)}
       data-action-note={actionHint}
+      data-alternatives={intent?.alternatives || undefined}
       style={
         i !== undefined
           ? ({ '--angle': angle + 'deg', '--rise': Math.abs(angle) ** 2 * 0.21 + 'px' } as CSSProperties)
@@ -129,14 +74,10 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         data-uid={f.uid}
         {...control(dest ? undefined : direct)}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
-        title={actionHint || activationLabel}
-        aria-haspopup={direct && install?.dialog ? 'dialog' : undefined}
-        aria-label={
-          (partial && breakHint) || activationLabel || trashHint ||
-          (direct ? (dest || breakAll || scored ? title(f) + ' · ' + text(direct.label) : text(direct.label)) : title(f))
-        }
-        aria-description={[...stats.map(s => s.description), destinationHint || install?.hint || advanceHint, hint].filter(Boolean).join('. ') || undefined}
-        aria-pressed={f.uid === chosen?.uid}
+        aria-haspopup={intent?.dialog ? 'dialog' : undefined}
+        aria-label={!actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint}
+        aria-description={[...stats.map(s => s.description), intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
+        aria-pressed={picked}
         draggable={canDrag}
         onDragStart={(e) => {
           e.dataTransfer.setData('text/plain', f.uid)
@@ -146,9 +87,9 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         onDragEnd={() => setDrag('')}
         className={
           'face ' +
-          (plays.length && !destinationHint ? 'available ' : '') +
+          (plays.length && !dest ? 'available ' : '') +
           (f.uid === v.run?.ice && (v.run.phase === 'approach-ice' || v.run.phase === 'encounter-ice') ? 'encounter ' : '') +
-          (f.uid === chosen?.uid ? 'lit' : '')
+          (picked ? 'lit' : '')
         }
         onClick={(e) => {
           e.stopPropagation()
@@ -160,18 +101,17 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
           const placing = inHand && canDrag && !direct && !chosen
           if (e.detail > 1 && !placing && !(advance && repeat)) return
           lastClick.current = { uid: f.uid, advance }
-          if (direct && !e.shiftKey && !e.ctrlKey) {
-            if (direct === partial) controls.breakSelected(direct)
+          if (e.shiftKey || e.ctrlKey) showOptions()
+          else if (direct) {
+            if (intent.partial) controls.breakSelected(direct)
             else pressed(direct.key)
-          } else if (zone && (e.shiftKey || e.ctrlKey || (!fromPile && !plays.length && !f.hosted?.length)))
-            inspect({ ...zone, detail: f })
-          else if (chosen?.uid === f.uid) cancel()
+          } else if (zone && !plays.length && !f.hosted?.length) inspect({ ...zone, detail: f })
+          else if (picked) cancel()
           else select(f)
         }}
         onContextMenu={(e) => {
           e.preventDefault()
-          if (zone) inspect({ ...zone, detail: f })
-          else select(f)
+          showOptions()
         }}
       >
         {art ? (
@@ -183,28 +123,23 @@ export function BoardCard({ controls, face: f, handIndex: i, destination: dest, 
         )}
         {fromPile && <span className="pileTitle">{title(f)}</span>}
         {scoreRow && <strong className="scoreName">{title(f)}</strong>}
-        {chip && actionable && !dest && chosen?.uid !== f.uid && (
-          <span data-trash={!!trashResource || partial && breakPrice(partial.breakQuote, count) === 'Trash' || undefined}
-            className={activation || breakAll || partial || trashResource || advanceOrRez || only?.clickCost || selectable?.installCost != null ? 'cardChip activation' : 'cardChip'}>
-            {only?.clickCost && only.clickCost > 1
-              ? <>{only.clickCost}<Glyph name="diamond" /> </>
-              : activation && <><Glyph name="diamond" /> </>}
-            {chip}{!direct && !scored && <> <Glyph name="launch" /></>}
+        {intent?.badge && (
+          <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
+            {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}
+            {intent.badge}{review && <>&nbsp;<Glyph name="launch" /></>}
           </span>
         )}
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> Chosen</span>}
         <CardTokens stats={stats} />
       </button>
-      {!scoreRow && (direct || canAdvance || canRez || fromPile || (zone && plays.length > 0)) && (art || stats.length > 0) && (
+      {(intent || picked) && (art || stats.length > 0) && (
         <button
           className="peek"
-          aria-label={'Inspect ' + title(f)}
-          title={advanceOrRez ? 'Inspect · Advance or Rez' : 'Inspect without playing'}
+          aria-label={'Inspect ' + name}
+          title={picked ? 'Read card' : intent?.partial ? 'Review selected breaks' : 'Inspect without playing'}
           onClick={(e) => {
             e.stopPropagation()
-            if (zone) return inspect({ ...zone, detail: f })
-            select(f)
-            if (taught?.card === f.uid || chosen?.uid === f.uid) open('detail')
+            showOptions()
           }}
         >
           <Glyph name="info" />

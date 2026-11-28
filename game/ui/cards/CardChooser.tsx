@@ -7,7 +7,8 @@ import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
-import { InstallPreference, installIntent } from '../table/InstallPreference.tsx'
+import { InstallPreference } from '../table/InstallPreference.tsx'
+import { installIntent } from '../table/installIntent.ts'
 
 export function CardChooser({
   feedback, choices, view, close, choose, disabled, editInstall, setEditInstall,

@@ -8,6 +8,7 @@ import { Readout } from './Readout.tsx'
 import { keywordText } from './keywordText.tsx'
 import { glossaryEntry, type Term } from './lessonTerms.ts'
 import type { BoardControls } from './useTableControls.ts'
+import { breakPrice } from './presentation.ts'
 import './subroutines.css'
 
 type Offer = Action & { breakQuote: BreakQuote }
@@ -23,12 +24,6 @@ export function useBreakSelection(actions: Action[], chosen?: Face) {
     picked.includes(index) ? picked.filter(i => i !== index) : [...picked, index].sort((a, b) => a - b)
   )
   return { picked, sources, offers, pick, toggle, clear: () => pick(none) }
-}
-
-export function breakPrice(q: BreakQuote, n: number) {
-  if (q.otherCost) return q.otherCost.replace(/^trash .+/i, 'Trash').replace(/ counter$/, '')
-  const { credits, clicks } = breakCost(q, n)
-  return clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : credits + '₡'
 }
 
 const subroutine = glossaryEntry('Subroutine')!

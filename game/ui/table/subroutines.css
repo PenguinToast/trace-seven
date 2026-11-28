@@ -145,7 +145,6 @@ button.subNumber {
   .breakHeading { min-height: 26px; }
   .breakConfirm, .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 46px; padding-block: 3px; }
 }
-.cardChip.activation[data-trash] { background: var(--ember); }
 .breakOffers:has(> :nth-child(3):last-child) .breakConfirm {
   padding-inline: 2px;
   font-size: .94rem;
