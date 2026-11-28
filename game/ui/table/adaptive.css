@@ -93,15 +93,6 @@
     .table .tools button { padding-inline: 2px; }
   }
   .task .commands button { overflow-wrap: anywhere; }
-  .table.replay .scrub {
-    position: static;
-    grid-column: 1 / -1;
-    padding: 3px;
-    min-width: 0;
-  }
-  .scrub .timeline, .scrub input { min-width: 0; }
-  .tablePage .table.replay .desk { max-height: 23dvh; }
-
   @media (min-width: 680px), (orientation: landscape) and (min-width: 500px),
          (horizontal-viewport-segments: 2) {
     .tablePage .table {
@@ -112,13 +103,11 @@
     }
     .tablePage .table .players { max-height: calc(var(--mat-height) * .48); }
     .tablePage .table .desk,
-    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.accessFace,.lessonText,.cue,.finished)),
-    .tablePage .table.replay .desk { max-height: 100%; }
+    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.accessFace,.lessonText,.cue,.finished)) { max-height: 100%; }
     .tablePage .desk .task,
     .tablePage .desk .task:has(.lessonText) { max-height: none; }
     .table .task .commands { grid-template-columns: minmax(0, 1fr); }
     .table .focusCard img { width: auto; height: 70px; }
-    .table .scrub .timeline { order: 0; flex-basis: 250px; }
     @media (min-height: 940px) {
       .table .players { --tablet-scores: 2; }
       .table .scoreTray { display: flex; }
@@ -243,8 +232,6 @@
   .desk:has(.breakPicker) .puzzleDesk .puzzleActions button:first-child::before { content: "Goal & "; }
   .table .task:has(.clickCount) .commands { margin-top: 4px; }
   .players:not([data-expanded]) .objectiveTrack .checks { display: none; }
-  .table .scrub :is(select,button) { min-height: 34px; padding: 3px; }
-  .timeline button { flex-basis: 34px; }
 }
 @media (max-height: 650px) and (min-width: 500px) and (orientation: landscape),
        (vertical-viewport-segments: 2) and (min-width: 500px) {
@@ -262,8 +249,6 @@
     grid-template-columns: calc(env(viewport-segment-width 0 0) - env(safe-area-inset-left) - 2 * var(--gutter)) minmax(0, 1fr);
     column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 2 * var(--gutter));
   }
-  .table.replay .scrub { grid-column: 2; flex-wrap: wrap; }
-  .table.replay .scrub .timeline { order: 1; flex-basis: 100%; }
 }
 @media (vertical-viewport-segments: 2) {
   .tablePage .table {
@@ -274,8 +259,6 @@
   }
   .tablePage .table .desk { margin-top: var(--crease); max-height: 100%; }
   .tablePage .table .players { --tablet-scores: 0; max-height: calc(env(viewport-segment-height 0 0) * .43); }
-  .tablePage .table.replay .desk { padding-bottom: 110px; }
-  .tablePage .table.replay .scrub { position: fixed; padding-bottom: var(--bottom); }
 }
 /* At very short heights, give the decision the whole scrollport.
    Secondary tools follow it instead of covering the confirmation. */

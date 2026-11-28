@@ -114,29 +114,11 @@
   .tools button {
     min-width: max-content;
   }
-  .scrub {
-    flex-wrap: wrap;
-    gap: 5px;
-  }
-  .scrub > :is(select,button) {
-    padding: 6px;
-    min-height: 42px;
-  }
-  .scrub .timeline {
-    flex-basis: 100%;
-    order: 1;
-  }
   .divider small {
     font-size: 0.67rem;
   }
 }
 @media (max-width: 380px) {
-  .scrub {
-    font-size: 0.9rem;
-  }
-  .timeline button {
-    flex-basis: 36px;
-  }
   .avatar {
     display: none;
   }

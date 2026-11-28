@@ -2,27 +2,30 @@
 
 .practice.sheet {
   width: min(95%, 950px);
-  margin: 3vh auto;
-  padding: clamp(15px, 3vw, 34px);
+  margin: 1.7vh auto;
+  padding: clamp(10px, 2vw, 22px);
 }
-.practice header {
+.practice > header {
   flex-wrap: nowrap;
-  margin-bottom: 14px;
+  margin-bottom: 6px;
 }
 .practice h1 {
-  font-size: clamp(2.1rem, 5vw, 3.4rem);
+  font-size: clamp(2rem, 4vw, 2.65rem);
   margin: 0;
 }
 .practice > p {
   color: var(--dim);
   font-size: 0.93rem;
 }
-.practice-start {
-  align-items: flex-end;
+.practice .matchSeats { margin: 12px 0; gap: 12px; }
+.practice > p { margin-block: 8px; }
+.practice-start.row {
+  position: sticky; bottom: var(--safe-bottom); z-index: 2;
+  flex-wrap: nowrap; background: #0b1b28; padding-block: 8px;
+  border-top: 1px solid var(--line);
 }
-.practice-start label {
-  margin: 0;
-}
+.practice-start label:has(select) { display: flex; white-space: nowrap; margin: 0; }
+.practice-start select { min-width: 0; padding-inline: 6px; }
 .skillNote {
   margin: 0.7em 0 0;
   color: var(--dim);
@@ -41,46 +44,6 @@
 }
 .deck-modes button[aria-pressed='true'] {
   border-color: var(--c);
-}
-.factions {
-  gap: 3px;
-  margin: 9px 0 15px;
-}
-.factions button {
-  font-family: cond;
-  padding: 4px;
-  flex: auto;
-  white-space: nowrap;
-}
-.sparring > article,
-.spar-intro > div {
-  display: flex;
-  flex-direction: column;
-}
-.spar-intro {
-  flex: 1;
-  display: flex;
-  gap: 14px;
-  align-items: flex-start;
-  padding-bottom: 12px;
-}
-.spar-intro > div {
-  align-self: stretch;
-}
-.spar-intro .deck-inspect {
-  align-self: start;
-  margin-top: auto;
-}
-.spar-intro img {
-  height: clamp(104px, 14vw, 136px);
-}
-.spar-intro h2 {
-  font-size: 1.45rem;
-  margin: 0.12em 0;
-}
-.spar-intro p {
-  margin: 0.3em 0 0.15em;
-  line-height: 1.4;
 }
 .deck-inspect.bare {
   min-height: 34px;
@@ -147,17 +110,14 @@
   .practice.sheet {
     margin: 4px auto 24px;
   }
-  .practice header button {
+  .practice > header button {
     padding: 6px 8px;
   }
-  .practice-start label { flex: 1 1 176px; }
-  .practice-start .primary {
-    flex: 1 1 155px;
-    padding-inline: 10px;
-  }
+  .practice-start label { flex: 1; }
+  .practice-start .primary { padding-inline: 12px; }
 }
 @media (max-width: 425px) {
-  .practice header svg {
+  .practice > header svg, .practice-start svg, .deck-modes svg {
     display: none;
   }
   .deck-modes button {
@@ -165,29 +125,11 @@
   }
 }
 
-/* Match setup and saved games */
-.archivePage .list { overflow-wrap: anywhere; }
-.archivePage .sheet > h1 { font-size: clamp(2rem, 7vw, 3.45rem); }
-.archivePage .list > button {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-}
+/* Match setup */
 @media (max-width: 649px) {
-  .sparring { grid-template-columns: minmax(0, 1fr); }
+  .practice .matchSeats { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 599px), (horizontal-viewport-segments: 2) {
-  .archivePage .list > button {
-    grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 4px;
-  }
-  .archivePage .list svg { grid-row: span 2; }
-  .archivePage .list button small { margin-left: 0; }
-}
-.practice :is(.duel, .duel article, .spar-intro, .practice-start) > * { min-width: 0; }
-.practice .duel select { text-overflow: ellipsis; }
-.spar-intro img { flex: none; }
-.spar-intro > div { overflow-wrap: anywhere; }
-.practice .factions { flex-wrap: wrap; }
+.practice :is(.duel, .practice-start) > * { min-width: 0; }
 @media (min-width: 550px) and (max-height: 590px) {
   .practice.sheet {
     display: grid;
@@ -198,24 +140,23 @@
     gap: 6px 14px;
   }
   .practice h1 { font-size: 1.65rem; }
-  .practice header { margin: 0; }
-  .practice header :is(small,svg) { display: none; }
-  .practice :is(.deck-modes, header) button { padding: 7px; }
+  .practice > header { margin: 0; }
+  .practice > header :is(small,svg) { display: none; }
+  .practice > :is(.deck-modes, header) button { padding: 7px; }
   .practice .duel, .practice > p, .practice-start { grid-column: 1 / -1; margin: 0; }
   .practice .duel { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .skirmish article { column-gap: 9px; }
-  .skirmish article > img { grid-row: 1 / 4; height: 100px; }
-  .skirmish article > :is(label, button) { grid-column: 2; margin: 0; gap: 3px; }
-  .skirmish article > p { display: none; }
-  .skirmish select, .practice-start select { padding: 8px; }
-  .spar-intro { gap: 8px; display: block; }
-  .spar-intro > div { display:block }
-  .spar-intro img { height: 82px; float:left; margin: 0 10px 5px 0; }
-  .practice-start label { display: flex; flex: 1; white-space: nowrap; }
+  .practice-start select { padding: 8px; }
   .practice-start .primary { flex: none; padding: 7px 18px; }
 }
-@media (min-width: 550px) and (max-width: 620px) and (max-height: 590px) {
-  .practice-start label { display: grid; gap: 3px; }
+@media (max-width: 620px) {
+  .practice-start .primary { white-space: nowrap; }
+  .practice-start select { padding-inline: 3px; }
+  .practice-start.row { gap: 4px; }
+  .deck-modes svg { display: none; }
+}
+@media (max-width: 500px) {
+  .practice-start label span { display: none; }
+  .practice-start .primary { padding-inline: 8px; }
 }
 
 @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
@@ -244,19 +185,13 @@
     gap: 8px var(--hinge-gap);
     padding: 10px 7px;
   }
-  .practice header { margin: 0; flex-wrap: wrap; }
+  .practice > header { margin: 0; flex-wrap: wrap; }
   .practice h1 { font-size: 1.65rem; }
-  .practice header :is(small,svg) { display: none; }
+  .practice > header :is(small,svg) { display: none; }
   .practice .duel { grid-column: 1 / -1; grid-template-columns: subgrid; column-gap: normal; }
   .practice > p { grid-column: 1; }
-  .practice .practice-start { grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); }
-  .practice-start label { display: grid; }
-  .archivePage .sheet {
-    width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px);
-    margin: 4px 8px 14px;
-    padding: 12px;
-  }
-  .archivePage .sheet > h1 { font-size: 2rem; }
+  .practice .practice-start { position: static; grid-column: 2; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .practice-start label span { display: none; }
 }
 @media (vertical-viewport-segments: 2) {
   .editor.page {

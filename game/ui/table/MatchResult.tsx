@@ -87,6 +87,9 @@ export function MatchResult({
           </p>
         )}
         <div className="resultActions">
+          {nav.route.page === 'table' && nav.route.fromHistory && (
+            <button onClick={() => go('archive')}>Match history</button>
+          )}
           {b.runId === 'lessons' ? (
             <>
               {fromBriefing && !complete && <button onClick={() => go('camp')}>Return to briefing</button>}
@@ -110,7 +113,9 @@ export function MatchResult({
           <TableTalk snap={snap} offline={!online}
             opponentOnline={room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined} />
           <button onClick={finalBoard}>Final board</button>
-          <button disabled={!online} onClick={() => replay(b.side)}>Replay</button>
+          <button disabled={!online || review.loading} onClick={() => replay(b.side)}>
+            {review.loading ? 'Loading…' : 'Replay'}
+          </button>
         </div>
         {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={!online || !!snap.rewind} />}
       </article>

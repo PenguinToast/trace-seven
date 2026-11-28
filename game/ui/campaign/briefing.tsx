@@ -2,7 +2,8 @@ import { cards, fixedList, validate } from '../../catalog.ts'
 import { library as decks } from '../../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, type Brief } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
-import { InspectDeck, Selector, Level, SkillNote, filterDecks, type Library } from '../deckPicker.tsx'
+import { InspectDeck, Level, SkillNote, filterDecks, type Library } from '../deckPicker.tsx'
+import { ChangeDeck } from '../playDecks.tsx'
 import { identityName } from '../cards/names.ts'
 import type { StartSolo } from '../navigation.ts'
 import { Icon } from '../icons.tsx'
@@ -101,16 +102,9 @@ function Loadout({ chapter, save, attempt, all, solo, go, lesson }: BriefingProp
         {plan && <p><LessonText>{plan}</LessonText></p>}
         <div className="duel">
           <div>
-            {fixed ? (
-              <InspectDeck id={key} deck={all[key]} />
-            ) : (
-              <Selector
-                showIdentity={false}
-                lists={filterDecks(all, chapter.side, d => !fixedList(d.format))}
-                deck={key}
-                select={pick}
-              />
-            )}
+            {!fixed && <ChangeDeck side={chapter.side} selected={key} choose={pick}
+              lists={filterDecks(all, chapter.side, d => !fixedList(d.format))} />}
+            <InspectDeck id={key} deck={all[key]} />
           </div>
           <div>
             <Level value={skill} change={setLevel} caption="Opponent skill" />

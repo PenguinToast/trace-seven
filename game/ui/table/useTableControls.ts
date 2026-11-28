@@ -10,6 +10,7 @@ import { title } from '../shared.tsx'
 import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { LogReplay } from './matchLog.tsx'
+import type { Review } from './Review.tsx'
 import { describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
 import { discardButton, focusServer, followLesson, reveal } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
@@ -19,14 +20,13 @@ export type TableProps = {
   navigation?: { warning?: string; render: (close: () => void, log: () => void) => ReactNode }
   puzzle?: import('../puzzles.tsx').PuzzleControls
   logReplay?: LogReplay
-  recorded?: string
   snap: Snapshot
   chapter?: Chapter
   opponentOnline?: boolean
   waiting?: boolean
   command?: (key: string, plan?: MovePlan) => Promise<unknown>
   retry: () => void
-  review?: ReactNode
+  review?: Review
   result: ReactNode
 }
 

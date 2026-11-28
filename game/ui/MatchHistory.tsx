@@ -1,0 +1,124 @@
+import { useLayoutEffect, useMemo, useState } from 'react'
+import { cards } from '../catalog.ts'
+import { difficulty, playerName, retiredChapter, rival, type Brief } from '../protocol.ts'
+import { getChapter } from '../story/index.ts'
+import type { Side } from '../types.ts'
+import { identityName } from './cards/names.ts'
+import { Glyph } from './icons.tsx'
+import { matchTitle, type Navigation } from './navigation.ts'
+import { sideName } from './playerName.ts'
+import { normalize } from './workshop/search.ts'
+import './matchHistory.css'
+
+const batch = 30
+const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short' })
+
+function summary(game: Brief) {
+  const lesson = game.runId === 'lessons'
+  const chapter = !lesson && game.chapter && !retiredChapter(game) ? getChapter(game.chapter, game.storyFlags) : undefined
+  const mode = game.room ? 'Multiplayer · ' + game.title
+    : lesson ? 'Lesson · ' + matchTitle(game)
+    : game.chapter ? 'Chapter ' + game.chapter + ' · ' + matchTitle(game)
+    : 'Skirmish'
+  const opponent = game.opponent ? playerName(game.opponent)
+    : lesson ? 'Opponent' : chapter?.opponent ?? difficulty[game.level ?? 0]
+  const status = !game.winner ? 'In progress' : game.winner === game.side ? 'Victory' : 'Defeat'
+  const detail = game.winner ? game.reason?.split(' · ')[0]
+    : !game.score ? undefined : game.score.turn ? 'Turn ' + game.score.turn : 'Opening hands'
+  const identities = Object.values(game.identities ?? {}).map(id => cards[id]?.title)
+  const search = normalize([mode, chapter && 'campaign', opponent, game.side, status, detail, ...identities].join(' '))
+  return { game, mode, opponent, status, detail, search }
+}
+
+function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
+  const card = cards[g.identities?.[side] ?? '']
+  return <div className={'recordSeat ' + side}>
+    <span className="recordArt">
+      {card ? <img loading="lazy" src={card.art} alt="" /> : <Glyph name={side} />}
+    </span>
+    <div>
+      <span><bdi>{name}</bdi> · {sideName(side)}</span>
+      {card && <strong title={card.title}>{identityName(card.title)}</strong>}
+    </div>
+    {g.score && <b title="Agenda points" aria-label={g.score[side] + ' agenda points'}>
+      <Glyph name="points" /> {g.score[side]}
+    </b>}
+  </div>
+}
+
+export function MatchHistory({ nav, online }: { nav: Navigation; online: boolean }) {
+  const { route: { archive }, games } = nav
+  const [query, find] = useState(archive?.query ?? '')
+  const [status, filter] = useState(archive?.status ?? 0)
+  const [count, expand] = useState(archive?.count ?? batch)
+  const records = useMemo(() => games.map(summary), [games])
+  const terms = normalize(query).split(' ')
+  const hits = records.filter(r => terms.every(t => r.search.includes(t)))
+  const views = [hits, hits.filter(r => !r.game.winner), hits.filter(r => r.game.winner)]
+  const rows = views[status]
+  useLayoutEffect(() => {
+    if (archive) window.scrollTo(0, archive.top)
+  }, [archive])
+  function open(id: string, to: 'board' | 'replay') {
+    nav.historyMatch(id, to, { status, query, count, top: window.scrollY })
+  }
+  function search(value: string) {
+    find(value)
+    expand(batch)
+  }
+  return <main className="matchArchive">
+    <h1>Match history</h1>
+    {!games.length ? <div className="archiveEmpty">
+      {online ? <>
+        <p>No matches saved yet.</p>
+        <button onClick={() => nav.open('learn')}>Learn to play</button>
+        <button onClick={() => nav.go('practice')}>Play a skirmish</button>
+      </> : <p>Connecting to your saved games…</p>}
+    </div> : <>
+      <div className="archiveTools">
+        <div role="group" aria-label="Match status">
+          {['All', 'In progress', 'Finished'].map((s, i) =>
+            <button key={s} aria-pressed={status === i} onClick={() => { filter(i); expand(batch) }}>
+              {s} <span>{views[i].length}</span>
+            </button>
+          )}
+        </div>
+        <div className="ws-search">
+          <Glyph name="search" />
+          <input type="search" aria-label="Find matches" placeholder="Identity, opponent or mode"
+            value={query} onChange={e => search(e.target.value)} />
+          {query && <button aria-label="Clear search" onClick={() => search('')}><Glyph name="close" /></button>}
+        </div>
+      </div>
+      {!rows.length && <div className="archiveEmpty" role="status">
+        <p>No matching games.</p>
+        <button onClick={() => { filter(0); search('') }}>Show all matches</button>
+      </div>}
+      {rows.slice(0, count).map(({ game: g, mode, opponent, status, detail }) => (
+        <article className="matchRecord" key={g.id}>
+          <header>
+            <bdi>{mode}</bdi>
+            <time dateTime={new Date(g.at).toISOString()} title="Match started">
+              <span>{date.format(g.at)}</span> <span>{time.format(g.at)}</span>
+            </time>
+          </header>
+          <Seat g={g} side={g.side} name="You" />
+          <Seat g={g} side={rival(g.side)} name={opponent} />
+          <div className="recordStatus" data-status={status}><strong>{status}</strong>{detail}</div>
+          <footer>
+            <button className="recordOpen" disabled={!online} onClick={() => open(g.id, 'board')}>
+              {g.winner ? 'Result' : <><Glyph name="play" /> Resume</>}
+            </button>
+            {g.winner && <button disabled={!online} onClick={() => open(g.id, 'replay')}>
+              <Glyph name="replay" /> Replay
+            </button>}
+          </footer>
+        </article>
+      ))}
+      {count < rows.length && (
+        <button className="archiveMore" onClick={() => expand(count + batch)}>Show more matches</button>
+      )}
+    </>}
+  </main>
+}

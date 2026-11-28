@@ -6,8 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Choose an identity by how it plays',
+  title: 'Compare decks and revisit key moves',
   changes: [
+    'In Skirmish and multiplayer, compare identity abilities and game plans before choosing a deck. Search for a card you want to play or a tactic you want to face.',
+    'Find a game in Match history by identity, opponent or mode. Resume it, see the result or go straight to Replay.',
+    'In Replay, open Moves to browse a turn or jump to a gain in agenda points. Set the playback speed and switch available perspectives without losing your place.',
     'In the deck workshop, compare identities by ability, faction and deck limits. Try searching for tags or draw. Select the art to read the full card.',
     'Select your format to compare card pools and bans. In Filters, see how many cards match each faction, subtype or set before you choose.',
     'Adaptive now moves in half steps. As Runner you can also face an Intro Corp that favors cheap ice and protects its scoring server first. Check the opponent’s name for the current level.',

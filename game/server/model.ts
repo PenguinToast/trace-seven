@@ -146,6 +146,10 @@ export function brief(m: Match, s: Side): Brief {
     branch,
     winner,
     reason: m.reason,
+    identities: m.seats.corp.deck && m.seats.runner.deck ? {
+      corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,
+    } : undefined,
+    score: m.score,
     puzzle: m.puzzle,
     solved: m.solved,
     chapter,

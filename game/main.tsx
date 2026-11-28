@@ -17,6 +17,7 @@ import { Glyph, Icon } from './ui/icons.tsx'
 import { two } from './ui/shared.tsx'
 import { destinations, matchTitle, useNavigation } from './ui/navigation.ts'
 import { Frame } from './ui/Frame.tsx'
+import { MatchHistory } from './ui/MatchHistory.tsx'
 import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
 import './ui/style.css'
 
@@ -118,25 +119,7 @@ function App({ account }: { account: SessionControl }) {
           }}
         />
       )}
-      {page === 'archive' && (
-        <section className="narrow sheet">
-          <small>Saved on this server</small>
-          <h1>Match history</h1>
-          {!games.length && <p>No matches yet.</p>}
-          <div className="list">
-            {games.map((g) => (
-              <button key={g.id} onClick={() => watch(g.id)}>
-                <Icon name={g.side} />
-                {matchTitle(g)}
-                <small>
-                  {new Date(g.at).toLocaleDateString()} ·{' '}
-                  {!g.winner ? 'Resume' : g.side === g.winner ? 'Victory' : 'Defeat'}
-                </small>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
+      {page === 'archive' && <MatchHistory nav={nav} online={conn.online} />}
     </Frame>
   )
 }

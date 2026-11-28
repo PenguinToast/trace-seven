@@ -2,12 +2,11 @@ import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { useState } from 'react'
-import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
-import { library, sparring, sparringSets } from '../lists.ts'
+import { cards, deckStats, type Deck } from '../catalog.ts'
+import { sparring, sparringSets } from '../lists.ts'
 import { Glyph } from './icons.tsx'
 import { FormatLabel } from './formatRules.tsx'
-import { Details, identityName, Modal } from './shared.tsx'
-import { LessonText } from './table/LessonText.tsx'
+import { Details, Modal } from './shared.tsx'
 
 export type Library = Record<string, Deck>
 export type SparringSet = keyof typeof sparringSets
@@ -25,7 +24,7 @@ export const factions: Record<string, string> = {
   nbn: 'NBN',
   weyland_consortium: 'Weyland',
 }
-export const faction = (deck: Deck) => factions[cards[deck.identity].faction]
+export const faction = (deck: Deck) => factions[cards[deck.identity].faction] ?? 'Neutral'
 
 export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string }) {
   const [info, set] = useState('')
@@ -83,114 +82,6 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
   )
 }
 
-function DeckOptions({
-  lists,
-  showIdentity = true,
-}: {
-  lists: Library
-  showIdentity?: boolean
-}) {
-  const groups = new Map<string, [string, Deck][]>([
-    ['Saved decks', []],
-    ['Teaching decks', []],
-    [sparringLabels.faction, []],
-    [sparringLabels.advanced, []],
-  ])
-  for (const [k, v] of Object.entries(lists)) {
-    const tier = sparringSet(k)
-    const group = !library[k]
-      ? 'Saved decks'
-      : tier
-      ? sparringLabels[tier]
-      : fixedList(v.format)
-      ? 'Teaching decks'
-      : formats[v.format]
-    if (!groups.has(group)) groups.set(group, [])
-    groups.get(group)!.push([k, v])
-  }
-  return Array.from(groups, ([group, entries]) =>
-    entries.length ? (
-      <optgroup key={group} label={group}>
-        {entries.map(([k, v]) => {
-          const invalid = !library[k] && validate(v).length > 0
-          return (
-            <option key={k} value={k} disabled={invalid}>
-              {sparring[k] && faction(v) + ' · '}
-              {v.name}
-              {showIdentity && !sparring[k] && cards[v.identity] && ' · ' + identityName(cards[v.identity].title)}
-              {invalid && ' · Needs edits'}
-            </option>
-          )
-        })}
-      </optgroup>
-    ) : null,
-  )
-}
-
-export function Selector({
-  lists,
-  deck,
-  select,
-  caption = 'Your deck',
-  showIdentity = true,
-}: {
-  lists: Library
-  deck: string
-  select: (id: string) => void
-  caption?: string
-  showIdentity?: boolean
-}) {
-  return (
-    <>
-      <label>
-        {caption}
-        <select value={deck} onChange={(e) => select(e.target.value)}>
-          {!deck && <option value="">Select a deck</option>}
-          <DeckOptions lists={lists} showIdentity={showIdentity} />
-        </select>
-      </label>
-      {lists[deck] && <InspectDeck id={deck} deck={lists[deck]} />}
-    </>
-  )
-}
-
-export function SparringSeat({
-  id,
-  opponent = false,
-  select,
-}: {
-  id: string
-  opponent?: boolean
-  select: (id: string) => void
-}) {
-  const deck = library[id]
-  const identity = cards[deck.identity]
-  const caption = opponent ? 'AI opponent' : 'Your deck'
-  return (
-    <article className={deck.side}>
-      <small>{opponent ? 'AI opponent · How to face it' : 'Your deck · Game plan'}</small>
-      <div className="segments factions" role="group" aria-label={caption}>
-        {Object.entries(sparringSets[sparringSet(id)!])
-          .filter(([, d]) => d.side === deck.side)
-          .map(([k, d]) => (
-            <button key={k} aria-pressed={id === k} onClick={() => select(k)}>
-              {faction(d)}
-            </button>
-          ))}
-      </div>
-      <div className="spar-intro">
-        <img src={identity.art} alt={identity.title} data-preview={identity.art} />
-        <div>
-          <small>{identityName(identity.title)}</small>
-          <h2>{deck.name}</h2>
-          <p><LessonText>{opponent ? sparring[id].counter : deck.plan ?? ''}</LessonText></p>
-          <InspectDeck id={id} deck={deck} />
-        </div>
-      </div>
-    </article>
-  )
-}
-
 export function Level({
   value,
   change,
@@ -202,8 +93,8 @@ export function Level({
 }) {
   return (
     <label>
-      {caption}
-      <select value={value} onChange={(e) => change(+e.target.value)}>
+      <span>{caption}</span>
+      <select aria-label={caption} value={value} onChange={(e) => change(+e.target.value)}>
         {difficulty.map((t, i) => (
           <option key={i} value={i}>
             {t} · {skillLabels[i]}

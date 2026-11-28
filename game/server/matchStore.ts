@@ -90,12 +90,16 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   // A Match object belongs to one queued request. Reuse its frame for
   // validation, broadcasts to both seats and the AI, without another read.
   const heads = new WeakMap<Match, Head>()
+  function summarize(m: Match, game: Game) {
+    m.winner = game.winner
+    m.reason = game.reason
+    m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
+  }
   async function add(m: Match, game: Game, side?: Side, move?: Move) {
     const f = game.frame()
     const parent = m.head
     m.head = m.revision
-    m.winner = f.corp.winner
-    m.reason = f.corp.reason
+    summarize(m, game)
     if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') m.solved = true
     await db.query('INSERT INTO steps VALUES ($1,$2,$3,$4,$5,$6)', [
       m.id,
@@ -258,8 +262,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       delete m.swapSides
       m.shares = []
     }
-    m.winner = game.winner
-    m.reason = game.reason
+    summarize(m, game)
     botErrors.delete(m.id)
     await save(m)
   }

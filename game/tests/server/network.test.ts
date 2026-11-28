@@ -129,6 +129,10 @@ test(
     assert.equal(restored.side, 'runner')
     assert.equal(restored.seats.corp.deck, undefined)
     assert.equal(stranger.lobby().rooms.length, 0)
+    const saved = b.lobby().games.find((g: { id: string }) => g.id === match)
+    assert.deepEqual(saved.identities, { corp: first.corp.identity.id, runner: first.runner.identity.id })
+    assert.deepEqual(saved.score, { turn: before.view.turn, corp: before.view.corp.points, runner: before.view.runner.points })
+    assert(!stranger.lobby().games.some((g: { id: string }) => g.id === match))
     assert.deepEqual(await log(b), runnerLog)
     assert.equal(await a.send('move', receipt.request, receipt.id), receipt.revision)
     await assert.rejects(a.send('move', { ...receipt.request, key: 'concede' }, receipt.id))
@@ -659,6 +663,7 @@ test(
     const returned = await watch(a)
     assert.deepEqual(await memory(), {})
     assert.deepEqual(returned.view, opening.view)
+    assert.deepEqual(returned.brief.score, opening.brief.score)
     assert.equal(returned.rewind, undefined)
     assert.deepEqual((await deal()).view, state.view)
   },

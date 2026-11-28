@@ -1,155 +1,176 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { newEvents } from '../../logEvents.ts'
-import type { View } from '../../types.ts'
-import type { Brief } from '../../protocol.ts'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { rival, type Brief } from '../../protocol.ts'
 import { rpc } from '../client.ts'
-import { Icon } from '../shared.tsx'
-
-type Tape = { decisions: string[]; version: string; views: View[]; perspective: string; branch: number }
-function reviewLabel(tape: Tape, index: number) {
-  const label = tape.decisions[index]
-  if (!index || (label !== 'corp decision' && label !== 'runner decision')) return label
-  // A private decision may still have visible consequences. The log is a
-  // rolling window. Only show an entry added by this step, in this seat's view.
-  const events = newEvents(tape.views[index - 1], tape.views[index])
-  return events.findLast((entry) => !/^(corp|runner) wins ·/i.test(entry)) || label
-}
+import { Glyph } from '../icons.tsx'
+import { sideName } from '../playerName.ts'
+import { text } from '../shared.tsx'
+import { replayMoves, ReplayMoves, type Tape } from './ReplayMoves.tsx'
+import './review.css'
 
 type Selection = 'live' | 'final' | { tape: Tape; index: number }
 
-export function useReview(b: Brief, markReviewed: () => void) {
+export function useReview(b: Brief, markReviewed: () => void, direct: boolean, report: (message: string) => void) {
   const [selection, select] = useState<Selection>('live')
+  const [loading, load] = useState(direct && !!b.winner)
+  const [near, flip] = useState(b.side)
+  const [speed, setSpeed] = useState(1)
   const request = useRef(0)
-  // A rewind in another tab or by the other seat invalidates both the
-  // displayed result and any replay download still on its way.
+  // A rewind invalidates the result and any download in flight.
   useLayoutEffect(() => {
-    select('live')
+    closeReview()
     return () => { request.current++ }
   }, [b.branch])
+  useLayoutEffect(() => {
+    if (direct && b.winner) replay(b.side)
+  }, [direct])
   function closeReview() {
     request.current++
+    load(false)
     select('live')
   }
   function finalBoard() {
-    request.current++
+    closeReview()
     markReviewed()
     select('final')
   }
-  async function replay(perspective: string, previous = false) {
+  async function replay(perspective: Tape['perspective'], previous = false) {
     const serial = ++request.current
-    const tape = await rpc<Tape>('replay', { match: b.id, perspective })
-    if (serial !== request.current || tape.branch !== b.branch) return
-    markReviewed()
-    select(current => {
-      const last = tape.views.length - 1
-      const index = typeof current === 'object'
-        ? Math.min(current.index, last)
-        : previous ? Math.max(0, last - 1) : 0
-      return { tape, index }
-    })
+    load(true)
+    try {
+      const tape = await rpc<Tape>('replay', { match: b.id, perspective })
+      if (serial !== request.current || tape.branch !== b.branch) return
+      markReviewed()
+      if (perspective !== 'omni') flip(perspective)
+      select(current => {
+        const last = tape.views.length - 1
+        const index = typeof current === 'object'
+          ? Math.min(current.index, last)
+          : previous ? Math.max(0, last - 1) : 0
+        return { tape, index }
+      })
+    } catch (error) {
+      if (serial === request.current) report((error as Error).message)
+    } finally {
+      if (serial === request.current) load(false)
+    }
   }
   function seek(index: number) {
-    select(current => typeof current === 'object' ? { ...current, index } : current)
+    select(current => typeof current === 'object' && current.tape.views[index] ? { ...current, index } : current)
   }
   const playback = typeof selection === 'object' && selection.tape.branch === b.branch ? selection : undefined
-  const recorded = playback && (b.puzzle && !playback.index
-    ? 'Starting position'
-    : reviewLabel(playback.tape, playback.index))
-  return { active: !!b.winner && selection !== 'live', recorded, playback, closeReview, finalBoard, replay, seek }
+  const tape = playback?.tape
+  const view = playback?.tape.views[playback.index]
+  const shown = useMemo(() => tape?.perspective === 'omni' && view && view.side !== near
+    ? { ...view, side: near } : view, [tape, view, near])
+  const moves = useMemo(() => tape ? replayMoves(tape, !!b.puzzle) : [], [tape, b.puzzle])
+  return { active: !!b.winner && selection !== 'live', loading, playback, shown, moves, closeReview, finalBoard, replay, seek, near, flip, speed, setSpeed }
 }
 
 export type Review = ReturnType<typeof useReview>
 
-export function ReviewControls({ b, online, review }: { b: Brief; online: boolean; review: Review }) {
-  const { recorded, playback, closeReview, replay, seek } = review
-  const [speed, tick] = useState(0)
-  const tape = playback?.tape
+export function ReviewControls({ b, online, review, log, prose }: {
+  b: Brief; online: boolean; review: Review; log: () => void; prose: (label: string) => ReactNode
+}) {
+  const { playback, moves, closeReview, loading, replay, seek, near, flip, speed, setSpeed } = review
+  const [playing, play] = useState(false)
+  const [browse, showMoves] = useState(false)
+  const last = moves.length - 1
+  const markers = useMemo(() => moves.filter(m => m.score), [moves])
   const index = playback?.index ?? 0
   useEffect(() => {
-    if (!speed || !tape) return
-    if (index >= tape.views.length - 1) {
-      tick(0)
-      return
-    }
+    if (!playing) return
+    if (index === last) return play(false)
     const t = setTimeout(() => {
-      if (document.querySelector('dialog[open]')) tick(0)
+      if (document.hidden || document.querySelector('dialog[open]')) play(false)
       else seek(index + 1)
     }, 1150 / speed)
     return () => clearTimeout(t)
-  }, [tape, index, speed])
-  const step = (i: number) => {
-    tick(0)
-    seek(i)
+  }, [playing, moves, index, speed])
+  function step(i: number) { play(false); seek(i) }
+  function toggle() {
+    if (!playing && index === last) seek(0)
+    play(!playing)
   }
+  useEffect(() => {
+    if (!playback) return
+    function key(e: KeyboardEvent) {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || document.querySelector('dialog[open]')) return
+      const el = e.target as HTMLElement
+      if (el.closest('select, textarea, input:not([type=range]), [contenteditable]')) return
+      if (e.key === ' ' && !el.closest('button, a') && !e.repeat) toggle()
+      else if (e.key === 'ArrowLeft') step(index - 1)
+      else if (e.key === 'ArrowRight') step(index + 1)
+      else if (e.key === 'Home') step(0)
+      else if (e.key === 'End') step(last)
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [playback, playing])
   const offer = b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
     b.opponent?.share && !b.shared ? 'Full replay offered' : undefined
-  const result = (
-    <button onClick={closeReview} title={offer} aria-description={offer} data-offer={offer}>Result</button>
-  )
-  if (!tape) return (
-    <>
+  const result = <button onClick={closeReview} title={offer} aria-description={offer} data-offer={offer}>Result</button>
+  const events = <button aria-label="Match log" title="Match log" aria-haspopup="dialog" onClick={() => {
+    play(false)
+    log()
+  }}><Glyph name="log" /></button>
+  if (!playback) return <div className="scrub" role="group" aria-label="Final board">
+    <div className="reviewTools">
       {result}
-      <button autoFocus disabled={!online} onClick={() => replay(b.side, true)}>Previous move</button>
-    </>
-  )
-  return (
-    <>
-      {result}
-      <select
-        aria-label="Perspective"
-        value={tape.perspective}
-        onChange={(e) => { tick(0); replay(e.target.value) }}
-      >
-        {(b.shared ? ['corp', 'runner', 'omni'] : [b.side]).map((s) => (
-          <option key={s}>{s}</option>
-        ))}
-      </select>
-      <div className="timeline">
-        <button title="Previous move" aria-label="Previous move" disabled={!index} onClick={() => step(index - 1)}>
-          <Icon name="back" />
-        </button>
-        <button
-          aria-label={speed ? 'Pause' : 'Play'}
-          title={speed ? 'Pause' : 'Play'}
-          onClick={() => {
-            if (!speed && index === tape.views.length - 1) seek(0)
-            tick(speed ? 0 : 1)
-          }}
-        >
-          <Icon name={speed ? 'pause' : 'play'} />
-        </button>
-        <button
-          title="Next move" aria-label="Next move"
-          disabled={index === tape.views.length - 1}
-          onClick={() => step(index + 1)}
-        >
-          <Icon name="arrow" />
-        </button>
-        <button title="Fast forward" aria-label="Fast forward" onClick={() => tick(speed === 2 ? 4 : 2)}>
-          {speed > 1 ? speed + '×' : <Icon name="fastForward" />}
-        </button>
-        <input
-          autoFocus
-          aria-label="Decision"
-          aria-valuetext={recorded}
-          type="range"
-          value={index}
-          max={tape.views.length - 1}
-          onChange={(e) => step(+e.target.value)}
-        />
-        <small>{index + 1}/{tape.views.length}</small>
-      </div>
-      <button
-        onClick={() => {
-          const a = document.createElement('a')
-          a.download = 'netrunner-' + tape.perspective + '.json'
-          a.href = URL.createObjectURL(new Blob([JSON.stringify(tape)]))
-          a.click()
-          setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-        }}
-      >
-        Export
+      <button autoFocus disabled={!online || loading} onClick={() => replay(b.side, true)}>
+        {loading ? 'Loading…' : 'Previous move'}
       </button>
-    </>
-  )
+      {events}
+    </div>
+  </div>
+  const { tape } = playback
+  const move = moves[index]
+  const header = move.group + (move.actor ? ' · ' + sideName(move.actor) : '')
+  const both = tape.perspective === 'omni'
+  return <div className="scrub" role="group" aria-label="Match review">
+    <div className="replayCaption">
+      <small className={move.actor}>{header}</small>
+      <button className="bare" aria-haspopup="dialog" aria-label="Browse moves" onClick={() => {
+        play(false)
+        showMoves(true)
+      }}>Moves <Glyph name="chevron" /></button>
+    </div>
+    <div className="replayMove" key={index} aria-live="polite">{prose(move.label)}</div>
+    <div className="replayTrack">
+      <div aria-hidden="true">
+        <span style={{ width: 100 * index / (last || 1) + '%' }} />
+        {markers.map(m => <i key={m.index} className={m.score} style={{ left: 100 * m.index / last + '%' }} />)}
+      </div>
+      <input autoFocus aria-label="Replay move" aria-valuetext={index + ' of ' + last + ', ' + header + ', ' + text(move.label)}
+        title="Seek · Marks show agenda points gained" type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
+    </div>
+    <div className="replayTransport">
+      <select aria-label="Playback speed" value={speed} onChange={e => setSpeed(+e.target.value)}>
+        {[0.5, 1, 2, 4].map(s => <option key={s} value={s}>{s}×</option>)}
+      </select>
+      <button className="bare" title="Previous move (←)" aria-label="Previous move" disabled={!index}
+        onClick={() => step(index - 1)}><Glyph name="back" /></button>
+      <button className="playMove" aria-label={playing ? 'Pause' : 'Play'}
+        title={playing ? 'Pause' : index === last ? 'Play from start' : 'Play'}
+        disabled={!last || loading} onClick={toggle}>
+        <Glyph name={playing ? 'pause' : index === last ? 'replay' : 'play'} />
+      </button>
+      <button className="bare" title="Next move (→)" aria-label="Next move" disabled={index === last}
+        onClick={() => step(index + 1)}><Glyph name="arrow" /></button>
+      <span>{index}/{last}</span>
+    </div>
+    <div className="reviewTools">
+      {result}
+      {b.shared ? <select aria-label="Perspective" value={tape.perspective} disabled={!online || loading}
+        onChange={e => { play(false); replay(e.target.value as Tape['perspective']) }}>
+        <option value="corp">Corp view</option>
+        <option value="runner">Runner view</option>
+        <option value="omni">Both sides</option>
+      </select> : <span title="Both players must agree to share other views"><Glyph name="lock" /> {sideName(b.side)} view</span>}
+      {both && <button title="Flip board" aria-label="Flip board" onClick={() => flip(rival(near))}><Glyph name="swap" /></button>}
+      {events}
+    </div>
+    {browse && <ReplayMoves moves={moves} index={index} seek={step} tape={tape} close={() => showMoves(false)} />}
+  </div>
 }

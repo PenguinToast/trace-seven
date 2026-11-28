@@ -40,6 +40,8 @@ export type Brief = {
   title: string
   at: number
   side: Side
+  identities?: Record<Side, string>
+  score?: { turn: number; corp: number; runner: number }
   opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean }
   revision: number
   branch: number

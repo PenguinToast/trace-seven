@@ -179,37 +179,6 @@ dialog,
 .duel select {
   font-size: 0.97rem;
 }
-.skirmish article {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  align-items: center;
-  column-gap: 16px;
-}
-.skirmish article > :is(label, button, p) {
-  grid-column: 1 / -1;
-}
-.skirmish article > button {
-  justify-self: start;
-}
-.skirmish select {
-  text-overflow: ellipsis;
-}
-@media (max-width: 680px) {
-  .skirmish {
-    grid-template-columns: 1fr;
-  }
-  .skirmish article > img {
-    grid-row: 1 / 4;
-  }
-  .skirmish article > :is(label, button) {
-    margin: 4px 0;
-    grid-column: 2;
-  }
-  .skirmish article > p {
-    display: none;
-  }
-}
 dialog {
   width: min(94%, 620px);
   max-height: 89dvh;

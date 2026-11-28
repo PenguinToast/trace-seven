@@ -13,8 +13,7 @@ import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
-import { useReview, ReviewControls } from './table/Review.tsx'
-import { TableTalk } from './table/tableTalk.tsx'
+import { useReview } from './table/Review.tsx'
 
 export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapshot }) {
   const { nav, conn } = frame
@@ -68,10 +67,11 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const { nav, conn, profile, audio } = frame
   const { save, update } = profile
   const { brief: b, view } = snap
-  const review = useReview(b, markReviewed)
+  const fromHistory = nav.route.page === 'table' && nav.route.fromHistory
+  const review = useReview(b, markReviewed, fromHistory === 'replay', conn.report)
   useTableAudio(snap, review.active)
-  const { playback, recorded } = review
-  const shown = playback ? playback.tape.views[playback.index] : view
+  const { playback } = review
+  const shown = review.shown ?? view
 
   const chapter = useMemo(() => {
     if (b.runId === 'lessons' || !b.chapter || retiredChapter(b)) return
@@ -85,19 +85,25 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
   const opponentOffline = opponentOnline === false
   const warning = connectionWarning(conn.online, opponentOffline)
-  const backPage = b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : isStory ? 'camp' : 'home'
-  const toLessons = !fromBriefing && b.runId === 'lessons'
-  const destination = toLessons ? 'Lessons' : { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer' }[backPage]
+  const backPage = fromHistory ? 'archive' : b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : isStory ? 'camp' : 'home'
+  const toLessons = !fromHistory && !fromBriefing && b.runId === 'lessons'
+  const destination = toLessons ? 'Lessons' :
+    { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history' }[backPage]
   const title = (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
 
   function back() {
-    if (review.active) return review.closeReview()
+    if (review.active && !fromHistory) return review.closeReview()
     nav.go(backPage)
     if (toLessons) nav.open('learn')
   }
   function continueStory() {
     if (b.winner === b.side) update(finishChapter(save, view.reason))
     nav.go('camp')
+  }
+  if (fromHistory === 'replay' && !review.active && review.loading) {
+    return <Frame {...frame} title={title} back={back}>
+      <main className="sheet" role="status">Loading replay…</main>
+    </Frame>
   }
 
   return (
@@ -110,7 +116,8 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
       opponentOffline={opponentOffline}
     >
       <Table
-        snap={playback ? { ...snap, view: shown } : snap}
+        key={playback?.tape.perspective}
+        snap={playback ? { ...snap, view: shown, perspective: playback.tape.perspective } : snap}
         navigation={{
           warning,
           render: (close, log) => <PlayNavigation
@@ -126,14 +133,10 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         }}
         opponentOnline={opponentOnline}
         waiting={!conn.online}
-        recorded={recorded}
         logReplay={playback && { views: playback.tape.views, index: playback.index }}
         command={review.active || (b.winner && !puzzle) ? undefined : (key, plan) => sendMove(b, key, plan)}
         retry={() => conn.watch(b.id)}
-        review={review.active && <>
-          <ReviewControls b={b} online={conn.online} review={review} />
-          {snap.rewind && <TableTalk snap={snap} offline={!conn.online} />}
-        </>}
+        review={review.active ? review : undefined}
         result={b.winner && !puzzle && (
           <MatchResult
             {...{ snap, chapter, nav, review, reviewed, room }}

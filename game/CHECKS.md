@@ -1,5 +1,13 @@
 # Netrunner · Beta test results
 
+## Choosing decks, match history and replay
+
+Checked Skirmish and multiplayer with Chromium and temporary PostgreSQL schemas at 1280 × 840, 768 × 1024, 390 × 844, 320 × 568 and 568 × 320. Browsed saved, sparring, Worlds and teaching decks, inspected cards from plans, swapped sides and started a match. Two clients confirmed that each player’s choice stayed private in the waiting room. Checked a campaign deck substitution at 320 × 568. Touch was emulated.
+
+Checked history filters, resume, results, direct replay and return navigation on six layouts. Reviewed an agenda win and a flatline. Checked turn and point navigation, playback controls, perspective changes and private exports. Earlier records can lack scores. [Network tests](tests/server/network.test.ts) check history access and score restoration on rewind.
+
+Type checking, the voice check, the build and all 67 UI tests passed. All 30 network, recording and spectator tests passed across runs. One campaign rematch timed out while the build ran. The entire network suite then passed separately with unchanged timeouts. The rules fingerprint is unchanged.
+
 ## Browsing identities and filtering cards
 
 Verified the built workshop in Chromium at 1280 × 840, 768 × 1024, 390 × 844, 320 × 568 and 568 × 320 with a disposable PostgreSQL schema. Searched by ability, size and alternate title. Checked a banned identity, keyword help, full-card inspection, keyboard selection, format changes, cancel and apply. Switching identities kept the deck name and cards. Touch was emulated.
