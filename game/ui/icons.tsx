@@ -25,7 +25,9 @@ const paths = {
   points: 'M12 2 17 5V10L22 13V19L17 22 12 19 7 22 2 19V13L7 10V5ZM7 10l5 3 5-3M12 13v6',
   tags: 'M12 2v5m0 10v5M2 12h5m10 0h5M12 4a8 8 0 1 0 .01 0M12 11a1 1 0 1 0 .01 0',
   badPub: 'M12 3 2 20h20ZM12 9v4m0 3v.2',
-  memory: 'M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3',
+  // Printed memory chip, with a clipped lower corner and five contacts.
+  memory: 'M0 3.5h24v14.6h-4.6l-3.8 2.4H0Z M1.8 5.3v13.4h13.3l3.4-2.1V5.3Z' +
+    [5, 7.6, 10.2, 12.8, 15.4].map(y => `M20.2 ${y}h2.2v1.25h-2.2Z`).join(''),
   hand: 'M9 4h11v16H9zM6 18 2 7l4-1',
   click: 'M4.2 19.8a11 8 -45 1 1 15.6-15.6 11 8 -45 1 1-15.6 15.6ZM14 5l-2 7-5 4',
   recurringCredit: 'M22 6a15 15 0 0 0-20 0M3 2 2 6h4',
@@ -65,8 +67,8 @@ function Shape({ name }: { name: IconName }) {
     <path d={creditPath} transform="translate(2 4) scale(.83)" fill="currentColor" stroke="none" />
     <path d={paths.recurringCredit} />
   </>
-  return name === 'credits'
-    ? <path d={paths[name]} fill="currentColor" stroke="none" />
+  return name === 'credits' || name === 'memory'
+    ? <path d={paths[name]} fill="currentColor" stroke="none" fillRule={name === 'memory' ? 'evenodd' : undefined} />
     : <path d={paths[name]} />
 }
 

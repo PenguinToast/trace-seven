@@ -120,7 +120,7 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
       {card.type !== 'identity' && card.type !== 'agenda' &&
         <b>{statText(costLabel + ' ' + (card.cost ?? 'X') + '₡', costLabel === 'Play' ? 'Play cost' : costLabel)}</b>}
       {face?.strength === undefined && card.strength != null && <b>{statText('Strength ' + card.strength, 'Strength')}</b>}
-      {card.memory != null && <b>{statText('Memory ' + card.memory + '[mu]', 'Memory unit')}</b>}
+      {card.memory != null && <b>{statText('Uses ' + card.memory + '[mu]', 'Memory unit')}</b>}
       {requirement != null &&
         <b>{statText(requirement + (requirement === 1 ? ' advancement' : ' advancements') + ' to score', 'Advancement requirement')}</b>}
       {card.points != null &&
