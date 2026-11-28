@@ -1,0 +1,49 @@
+import type { Client } from 'pg'
+import { nextSkill, observePlayer, startAdaptive, startOpponentTurn, type Skill } from '../ai/adaptive.ts'
+import { adaptiveLevel } from '../protocol.ts'
+import type { MovePlan, Side, View } from '../types.ts'
+import { privateBoard, type Match } from './model.ts'
+
+// Reuse two numbers from the last normal finish on this side. No account
+// profile or live opponent state is needed. Rewound results stop qualifying.
+export async function initializeAdaptive(m: Match, db: Client) {
+  if (m.level !== adaptiveLevel) return
+  const side = m.seats.corp.owner === 'AI' ? 'runner' : 'corp'
+  const { rows } = await db.query<Skill & { winner: Side }>(
+    `SELECT (data::json->'adaptive'->>'estimate')::float8 AS estimate,
+       (data::json->'adaptive'->>'adjustment')::float8 AS adjustment, data::json->>'winner' AS winner
+     FROM matches WHERE ${side === 'corp' ? 'c' : 'r'}=$1 AND data::json->>'adaptiveFinished' IS NOT NULL
+     ORDER BY (data::json->>'adaptiveFinished')::bigint DESC, id LIMIT 1`,
+    [m.seats[side].owner],
+  )
+  const last = rows[0]
+  if (last) m.initialSkill = nextSkill(last, last.winner === side)
+  m.adaptive = startAdaptive(m.initialSkill)
+}
+
+export function trackAdaptive(m: Match, before: View, key: string, plan: MovePlan, active: Side, reason?: string) {
+  if (!m.adaptive) return
+  const s = before.side
+  if (m.seats[s].owner !== 'AI') {
+    const view = { ...privateBoard(before, s), decklist: m.seats[s].deck?.cards }
+    observePlayer(m.adaptive, view, key, !plan.trashInstalled?.length && !plan.breakPlan && !plan.discards)
+  }
+  if (before.active !== active && m.seats[active].owner === 'AI')
+    startOpponentTurn(m.adaptive)
+  if (!m.branch && !m.chapter && reason && ['Flatline', 'Agenda points', 'R&D exhausted'].includes(reason))
+    m.adaptiveFinished = Date.now()
+}
+
+export function checkpoint(m: Match) {
+  if (m.room) return null
+  return JSON.stringify(m.adaptive ? { bot: m.memory, adaptive: m.adaptive } : m.memory)
+}
+
+export function restoreCheckpoint(m: Match, data?: string) {
+  const saved = data ? JSON.parse(data) : {}
+  if (m.adaptive) {
+    delete m.adaptiveFinished
+    m.adaptive = saved.adaptive ?? startAdaptive(m.initialSkill)
+    m.memory = saved.bot ?? {}
+  } else m.memory = saved
+}

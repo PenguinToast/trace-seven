@@ -69,7 +69,7 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   }
 }
 
-export function rank(x: Context) {
+export function rank(x: Context, scores?: Map<string, number>) {
   if (x.v.side === 'runner' && x.v.focus?.id === 'tao_salonga_telepresence_magician') {
     const swap = taoSwap(x)
     if (swap) return swap
@@ -79,6 +79,7 @@ export function rank(x: Context) {
   // Preserve queue order on ties, including when restoring a saved menu.
   for (const action of x.v.actions) {
     const result = evaluate(x, action, scorePlay)
+    scores?.set(action.key, result.score)
     if (!best || result.score > best.score) best = { action, ...result }
   }
   return best && !x.easy && x.v.side === 'runner' ? prepareRemote(x, best) : best

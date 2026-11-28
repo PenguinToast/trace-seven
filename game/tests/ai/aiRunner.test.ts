@@ -192,6 +192,35 @@ test('Runner refuses lethal optional ice damage but takes a survivable hit to re
   }
 })
 
+test('Architect budgets for Semak Samun followed by a possible Fujii steal, even with Audrey charged', () => {
+  for (const grip of [4, 5]) {
+    const g = fixture('au_co_the_gold_standard_in_clones')
+    const agenda = add(g, 'fujii_asset_retrieval', 'deck')
+    rez(g, 'semak_samun', 'rd')
+    put(g, 'audrey_v2').counters.virus = 2
+    for (let i = 0; i < grip; i++) add(g, 'sure_gamble')
+    play(g.makeRun('rd'), policy(g, 'nrdb92519'))
+    assert.ok(!g.winner)
+    assert.equal(g.runner.scored.includes(agenda), grip === 5)
+    assert.equal(g.runner.hand.length, grip === 5 ? 0 : grip)
+  }
+})
+
+test('Architect trashes a charged Phật before using Conduit to steal Fujii', () => {
+  const g = fixture('au_co_the_gold_standard_in_clones')
+  const agenda = add(g, 'fujii_asset_retrieval', 'deck')
+  const asset = rez(g, 'phat_gioan_baotixita', 'new')
+  asset.counters.power = 2
+  put(g, 'conduit').counters.virus = 3
+  for (let i = 0; i < 4; i++) add(g, 'sure_gamble')
+  const decide = policy(g, 'adv-shaper')
+  play(action(g, decide).exec!(), decide)
+  assert.ok(g.corp.discard.includes(asset))
+  play(action(g, decide).exec!(), decide)
+  assert.ok(g.runner.scored.includes(agenda))
+  assert.ok(!g.winner)
+})
+
 test('Runner budgets for both ice and an advanced Jinteki root, and rechecks after damage', () => {
   const g = fixture('jinteki_restoring_humanity')
   const root = put(g, 'urtica_cipher', 'new')

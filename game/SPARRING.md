@@ -13,14 +13,87 @@ Use **All decks** to play across sets, for instance to defend against a mid-run 
 | Faction | Deck | Try this |
 | --- | --- | --- |
 | Anarch | Fault Line · Esa Afontov | Install Marrow before taking core damage. Play Finality for sabotage followed by a four-card R&D breach. An agenda the Corp lost to sabotage may still be waiting in Archives. |
-| Criminal | Blind Spot · Mercury | Run a central with S-Dobrado. Use Capybara to derez the ice you bypassed. Reach HQ or R&D without breaking a subroutine to get an extra access. |
+| Criminal | Blind Spot · Mercury | Install Swift. Make S-Dobrado your first run event of the turn. At threat 4, spend the click Swift gives you to bypass a second piece of ice. Derez one with Capybara and get an extra access if you broke no subroutines. |
 | Shaper | Wet Paint · Arissana | Wait for the encounter, then install Self-modifying Code from the grip with your identity. Trash it to find the breaker you need. The breaker stays after the run. |
 | Haas-Bioroid | Fourth Shift · Mirrormorph | Start with 6 credits. Take a credit, install Project Ingatan and play Nanomanagement. Use the identity’s bonus action to advance. Advance twice more and score. |
 | Jinteki | Gene Bank · AU Co. | When you rez Anemone on the Runner’s last click, trash Fujii Asset Retrieval from HQ. Score Regenesis on your turn *before* anything else goes to Archives to claim both agendas. |
 | NBN | Prime Time · Epiphany Analytica | Arrange R&D with Federal Fundraising. Install Kingmaking from R&D with your identity, then give it three counters with The Holo Man. Score it and add a 1-pointer from HQ. |
 | Weyland | Controlled Demolition · Bangun | Install an agenda faceup. A Runner who accesses it takes meat damage and a tag. If you score instead, use Malapert Data Vault to find the missing piece of a tag-and-damage combo. |
 
-### Advanced sparring results
+### Balancing advanced sparring
+
+The goal is a close game in each of the 12 faction pairings. An even split across the whole set can hide several one-sided matchups. We judge balance primarily by how far each pairing’s **Architect** win rate is from 50%. **Apprentice** and **Operator** play the same lists and get their own checks. Human tournament balance remains unmeasured.
+
+We first compared the pilots on unchanged lists. For instance, on 240 development deals against AU Co., Arissana’s flatline rate fell from 25% to 6% as the Runner learned to keep enough cards for damage on rez and on access. Mercury still won over 60% against every Corp in that sample. We then tried deck changes on these deals and checked the finalists on a separate set of 250 deals per affected pairing. We kept four substitutions across two lists.
+
+- **Blind Spot** swaps two Pennyshavers for two Swifts. Mercury can no longer bank a credit on every successful run. Its payoff is now an extra click on the first run event of the turn. All three copies of S-Dobrado stay. The [decision test](tests/ai/advancedSparring.test.ts) plays it on the last click and uses Swift to bypass two pieces of ice and steal twice from HQ.
+- **Gene Bank** trades two Urtica Ciphers for one Byte and one Manegarm Skunkworks. Byte threatens damage and a tag during HQ and R&D accesses. Manegarm charges the Runner at the server even if they bypassed all the ice. AU Co. keeps the Regenesis and Fujii combination.
+
+Other changes had trade-offs. Giving Bangun more damage operations helped against some Runners while increasing its edge over Esa. A version of Mercury with Masterwork lost too much ground against Bangun. The other five advanced lists and all beginner lists are unchanged.
+
+### Current results
+
+The [paired counts](bench/advanced-balance-03.csv) compare the AI and lists from `5966ae1`, the revised AI on those lists, and the revised AI on the final lists. Each row uses identical shuffle seeds across all three stages. Changing a deck changes which cards occupy the shuffled positions. Later random outcomes may also diverge. Both seats change policy together in the middle stage, so these results measure matchup balance. See [AI evaluation](AI.md) for comparisons against fixed opponents.
+
+**Corp wins with both seats on Architect**, 800 held-out deals per pairing.
+
+| Corp | Esa | Mercury | Arissana |
+| --- | ---: | ---: | ---: |
+| Mirrormorph | 45.4% | 48.4% | 46.8% |
+| AU Co. | 44.4% | 43.3% | 51.9% |
+| Epiphany Analytica | 50.1% | 51.0% | 46.5% |
+| Bangun | 54.1% | 50.5% | 42.5% |
+
+| Architect stage | Corp wins | Mean gap from 50% | Largest gap | Flatlines |
+| --- | ---: | ---: | ---: | ---: |
+| Previous AI and decks | 46.9% | 5.19 points | 10.13 points | 899 |
+| Revised AI, previous decks | 45.1% | 5.64 points | 16.50 points | 629 |
+| Revised AI and decks | 47.9% | 3.38 points | 7.50 points | 657 |
+
+Changing the AI alone made the biggest mismatch **worse**. Both Arissana and Mercury learned to survive AU Co. more often. That brought the Arissana matchup much closer, but Mercury already had an advantage. After the deck edits, AU Co. rose from 33.5% to 43.3% against Mercury. Bangun against Arissana is now the hardest Corp matchup. The final 9,600 games ended in 8,668 wins by points, 657 flatlines and 275 R&D exhaustions. A single win rate near 50% has about ±3.5 points of sampling uncertainty at 800 deals.
+
+Across all four Corps, the deck edits raised the Architect win rate against Mercury by 7.94 points (approximate paired 95% interval +5.69 to +10.19). The corresponding changes against Esa and Arissana were +0.03 and +0.50 points. In the CSV, gains and losses count shuffles where the Corp result switched relative to the preceding stage. We reused the AI-only results for the six pairings whose decks did not change.
+
+More even odds between decks do not guarantee a close finish. With both players on Architect, the losing side finished with at least five agenda points in 28.6% of games on the previous lists and 29.0% on the revised lists. This measure misses close finishes involving damage or an empty R&D.
+
+### Lower difficulty checks
+
+The first pass highlighted avoidable flatlines against Bangun at both lower difficulties and against AU Co. on Operator. In separate trials of 192 deals per row, we adjusted how these Runners respond to a lethal damage threat.
+
+| Corp | Both seats | Runner wins before → after | Flatlines before → after |
+| --- | --- | ---: | ---: |
+| Bangun | Apprentice | 57 → 70 | 105 → 67 |
+| Bangun | Operator | 49 → 75 | 97 → 51 |
+| AU Co. | Operator | 69 → 92 | 73 → 44 |
+
+The Worlds review also found that Apprentice could overlook an immediate score. It now considers operations and already-rezzed upgrades that can finish an agenda. On the final lists, Epiphany Analytica won 225 of 450 games on Apprentice, up from 177 before this change.
+
+We replayed the affected lower-level checks on the same 150 deals per pairing. These figures reflect that follow-up tuning. A single rate near 50% has about ±8 points of sampling uncertainty.
+
+| Both seats | Previous mean gap | Final mean gap | Final Corp wins | Flatlines before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Apprentice | 15.50 points | 10.22 points | 1,070 / 1,800 (59.4%) | 460 → 349 |
+| Operator | 10.61 points | 9.94 points | 1,051 / 1,800 (58.4%) | 401 → 290 |
+
+**Balance still depends on the pilot.** On Operator, the AI changes alone narrowed the mean gap to 8.44 points. The deck edits gave back some of that improvement. Arissana wins 57.5% against Bangun on Architect and only 27.3% on Operator. A faceup agenda can look easy to steal until the tag and damage costs leave no safe recovery.
+
+### Reproducing the comparisons
+
+To reproduce the results from `game/`, keep the catalog and engine fixed. The archived lists use the same deck keys. Set `LEVEL='easy medium'` and use 150 deals for the two lower levels. The development prefixes were `balance-study-01` and `balance-study-02`.
+
+```sh
+previous=$(mktemp -d)
+git archive 5966ae1 ai.ts ai/ | tar xf - -C "$previous"
+git show 5966ae1:game/data/advancedSparring.json > "$previous/advanced.json"
+for f in catalog.ts registry.ts story data; do ln -s "$PWD/$f" "$previous/$f"; done
+./with-bun bun build "$previous/ai.ts" --target bun --outfile "$previous/pilot.js"
+export SPARRING=1 SPARRING_SET=advanced OUTCOMES=1 LEVEL=hard
+BASELINE="$previous/pilot.js" LISTS="$previous/advanced.json" MODES="bb nn" \
+  ./with-bun bun policyEval.ts 800 balance-03
+MODES=nn ./with-bun bun policyEval.ts 800 balance-03
+```
+
+### Original advanced sparring results at `5966ae1`
 
 We froze the lists and policies, then played 300 fresh shuffles per pairing at Architect difficulty. The table shows the **Corp win rate**. See the [counts by matchup](bench/advanced-sparring.csv) for flatlines, R&D exhaustions and paired results.
 
@@ -51,7 +124,7 @@ We replayed each shuffle twice, substituting the AI from `046ee18` in one seat a
 
 The evidence for improved win rates is strongest for Arissana, Esa, Epiphany and AU Co. The intervals include zero for Mirrormorph, Bangun and Mercury. These results measure the full set of policy changes. The [advanced deck tests](tests/ai/advancedSparring.test.ts) and [Mirrormorph tests](tests/ai/mirrormorph.test.ts) also check whether the AI can execute individual combinations when the opportunity arises.
 
-From `game/`, this reproduces the 10,800 games using a temporary copy of the previous AI. To run just the matchup table, omit `BASELINE` and set `MODES=nn`. For a quick check of the seven decks at several difficulty levels, run `SPARRING=all SPARRING_SET=advanced ./with-bun bun selfplay.ts 4`. Both tools use the original seven decks when `SPARRING_SET` is omitted.
+From `game/` at `5966ae1`, this reproduces the original 10,800 games using a temporary copy of the previous AI. To run just the matchup table, omit `BASELINE` and set `MODES=nn`. For a quick check of the seven decks at several difficulty levels, run `SPARRING=all SPARRING_SET=advanced ./with-bun bun selfplay.ts 4`. Both tools use the original seven decks when `SPARRING_SET` is omitted.
 
 ```sh
 previous=$(mktemp -d)

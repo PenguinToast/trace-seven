@@ -14,6 +14,7 @@ import {
 import { deal, decode, encode, restoreGame, type Move, type Step } from './recording.ts'
 import { actionLabel, historyPoint, matchHistory } from './history.ts'
 import { check, Invalid } from './validation.ts'
+import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 export type MatchOptions = Partial<Pick<Match,
@@ -229,6 +230,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       ...extras,
     }
     if (m.lesson) m.seed = lessons[m.lesson].seed
+    await initializeAdaptive(m, db)
     const game = deal(m)
     await add(m, game)
     return m
@@ -243,7 +245,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       const { rows } = await db.query('SELECT memory FROM decisions WHERE id=$1 AND rev=$2', [m.id, to])
       // Initial deals and pre-index saves lack observations. Forget them
       // instead of carrying information from the abandoned line forward.
-      m.memory = rows[0]?.memory ? JSON.parse(rows[0].memory) : {}
+      restoreCheckpoint(m, rows[0]?.memory)
     }
     // Rebuild and verify the engine state before committing the pointer.
     // Old steps remain on disk, unreachable via history and replays.
@@ -295,6 +297,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
         'Keep at least one of each breaker named in this lesson',
       )
       const input = game.record(s, key, plan)
+      trackAdaptive(m, before, key, plan, game.active, game.reason)
       if (guided) {
         if (key === step?.key) m.lessonPos = pos + 1
         else m.unguided = true
@@ -306,7 +309,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
         v.turn,
         v.phase,
         actionLabel(before, key, plan),
-        m.room ? null : JSON.stringify(m.memory),
+        checkpoint(m),
       ])
       await add(m, game, s, { key, input })
     }

@@ -96,7 +96,10 @@ export function boardView(g: Board, viewer: Viewer) {
       handSize: g.handSize(s),
       ...(s === 'corp'
         ? { badPub: p.badPub, playedDouble: g.active === 'corp' && !!g.flags.double }
-        : { tags: p.tags, memory: g.memory(), maxMemory: g.maxMemory() }),
+        : {
+            tags: p.tags, memory: g.memory(), maxMemory: g.maxMemory(),
+            ...(viewer === s && g.active === s && g.flags.playedRunEvent ? { playedRunEvent: true } : {}),
+          }),
     }
   }
   return { face, pile, player }

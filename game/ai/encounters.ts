@@ -19,6 +19,7 @@ function iceTypes(ice: Face) {
   return ice.iceTypes ?? (ice.hosted?.some(f => f.id === 'chromatophores') ? coreIce : spec(ice)?.subtypes ?? [])
 }
 export function supports(id: string, ice: Face) {
+  if (ice.id === 'semak_samun' && classes[id] !== 'barrier') return false
   const sub = iceTypes(ice)
   return (
     classes[id] === 'ai' ||
@@ -199,10 +200,10 @@ export function price(x: Context, ice: Face, s?: Server, via = '') {
     x.v.rig.find((t) => t.id === 'endurance'),
     'power',
   )
-  if (
+  if (ice.id !== 'semak_samun' && (
     free + 2 * Math.floor(endurance / 2) >= n ||
     (free + 2 >= n && x.v.rig.some((f) => x.m.marks?.[f.uid] === ice.uid))
-  )
+  ))
     return 0
   let cheapest = Infinity
   for (const b of x.breakers) cheapest = Math.min(cheapest, activationCost(x, b, ice, n, s, via))
@@ -239,7 +240,7 @@ export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Serv
   }
   if (id === 'chromatophores')
     return setup + price(x, { ...ice, iceTypes: coreIce }, s)
-  if (id === 'botulus' && breaksNeeded(ice, s) === 1) return setup
+  if (id === 'botulus' && ice.id !== 'semak_samun' && breaksNeeded(ice, s) === 1) return setup
   return setup + breakCost(x, { id, uid: '' }, ice, s)
 }
 
@@ -294,7 +295,7 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     const n = clickCost * Math.ceil(dangerous / clickCost)
     if (clicks >= n) return { cost: 0, clicks: n, risk: n * 1.2, damage: 0 }
   }
-  if (effects.some(fx => subDanger(fx) >= 12)) return
+  if (effects.some(fx => subDanger(fx) >= 12 && !(fx?.end === 'unless' && fx.damage))) return
   const damage = effects.reduce((n, fx) => n + (fx?.damagePerTag ? v.runner.tags ?? 0 : fx?.damage ?? 0), 0)
   const tag = effects.some(fx => fx?.tag)
   return {

@@ -3,8 +3,9 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { iceThreat, protection, trap } from './defense.ts'
-import { corpInstall, defaultServer, seisPriority } from './install.ts'
+import { corpInstall, seisPriority } from './install.ts'
 import { canFeedRegenesis, regenesisChoice } from './regenesis.ts'
+import { defaultServer, recoverable } from './scoring.ts'
 import { bioroidCost } from './leo.ts'
 import { bonusAction, mirrormorph } from './mirrormorph.ts'
 import { acceleration, canFlatlineWithMindscaping } from './tactics.ts'
@@ -64,6 +65,8 @@ function retributionTarget(x: Context, f: Face): Plan {
 function boardChoice(x: Context, a: Action, f?: Face) {
   const { v } = x
   const source = v.focus?.id
+  if (x.hard && a.pickPurpose === 'install' && f && v.runner.scored.includes(f) && recoverable(x, f, true))
+    return plan(50, 'Recover the agenda you can score immediately.')
   if (f?.id && spec(f).type === 'operation' && (a.pickPurpose === 'playOperation' || a.pickPurpose === 'install')) {
     if (f.id === 'flood_the_market') return x.roots.some(isAgenda) ? plan(20, acceleration) : skip
     return plan(keep(x, f), 'Use the free operation while it is available.')
@@ -259,7 +262,7 @@ function paymentOrBid(x: Context, a: Action) {
   }
   if (a.pickPurpose === 'recoverAgenda')
     return plan(
-      v.runner.scored.some((t) => spec(t)?.points === numeric) ? numeric + 3 : -1,
+      v.runner.scored.some(t => spec(t)?.points === numeric && (!x.hard || recoverable(x, t))) ? numeric + 3 : -1,
       'Recover a stolen agenda.',
     )
   if (source === 'phat_gioan_baotixita' || source === 'reduced_service') return plan(numeric + 2, damage)

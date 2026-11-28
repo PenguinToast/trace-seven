@@ -5,8 +5,8 @@ import { missionPreparation } from './mission.ts'
 import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
 import { run } from './runs.ts'
-import { clicksToClear, responseRisk, tagPunishment } from './targets.ts'
-import { counters, has, plan, type Plan, remote, skip } from '../shared.ts'
+import { clicksToClear, facingBangun, responseRisk, scoreDamage, tagPunishment } from './targets.ts'
+import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
   const r = x.v.runner, hand = r.hand.length, money = r.credits
@@ -36,7 +36,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     const preparation = missionPreparation(x, a, id)
     if (preparation) return preparation
   }
-  if (hard && r.tags && hand < 4 && tagPunishment(v) && clicksToClear(r.tags, money) === r.clicks) {
+  if (r.tags && hand < 4 && (hard || facingBangun(v)) && tagPunishment(v) && clicksToClear(r.tags, money) === r.clicks) {
     const why = 'Use the last safe window to clear your tags before the Corp can play End of the Line.'
     if (a.kind === 'remove-tag') return plan(11, why)
     if (money < 2) {
@@ -55,6 +55,9 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       return plan(money < 2 ? 5 : money < 5 ? 3.5 : money < moneyGoal(x) ? (hard ? 3.5 : 2.4) : 0.8, moneyReason)
     case 'draw': {
       if (!r.deck) return skip
+      if (!easy && spec(v.corp.identity)?.faction === 'jinteki' &&
+          hand < Math.min(r.handSize, hard ? Math.max(3, 2 + scoreDamage(x)) : 3))
+        return plan(hand < 2 ? 10.1 : 6.6, 'Keep enough cards to survive damage from ice and agendas.')
       const danger =
         hard &&
         v.servers.some(

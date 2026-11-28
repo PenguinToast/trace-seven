@@ -1,4 +1,4 @@
-import { difficulty } from '../protocol.ts'
+import { adaptiveLevel, difficulty, skillLabels } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { cardMentions } from './cards/cardMentions.tsx'
 import { useState } from 'react'
@@ -206,12 +206,19 @@ export function Level({
       <select value={value} onChange={(e) => change(+e.target.value)}>
         {difficulty.map((t, i) => (
           <option key={i} value={i}>
-            {t} · {['Easy', 'Medium', 'Hard'][i]}
+            {t} · {skillLabels[i]}
           </option>
         ))}
       </select>
     </label>
   )
+}
+
+export function SkillNote({ value }: { value: number }) {
+  return value === adaptiveLevel && <p className="skillNote" role="status">
+    Starts at Medium. A separate AI reviews your choices and adjusts the opponent between turns.
+    It never shares your cards. Your results in Adaptive Skirmish carry over on this side.
+  </p>
 }
 
 export const filterDecks = (lists: Library, side: Side, test: (d: Deck) => boolean = () => true) =>

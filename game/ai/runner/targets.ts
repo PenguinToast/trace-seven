@@ -34,10 +34,19 @@ export function suitable(x: Context, id: string, s: Server) {
   return true
 }
 
-// In the event's target choice the play click has already been spent.
+function swiftRefund(v: View, via: string) {
+  return v.phase === 'action' && !v.runner.playedRunEvent &&
+    !!cards[via]?.subtypes.includes('run') && has(v.rig, 'swift')
+}
+
+// By the target choice both the play cost and Swift's refund have resolved.
+export function runClicks(v: View, via: string) {
+  return v.runner.clicks - Number(v.phase === 'action' && !swiftRefund(v, via))
+}
+
 export function bypassCount(v: View, via: string) {
   if (via !== 's_dobrado') return 0
-  return threat(v) >= 4 && v.runner.clicks > Number(v.phase === 'action') ? 2 : 1
+  return threat(v) >= 4 && runClicks(v, via) > 0 ? 2 : 1
 }
 
 export function centralBonus(x: Context, s: Server, via: string) {
@@ -137,7 +146,7 @@ export function runBonus(x: Context, s: Server, id: string) {
     case 'pinhole_threading':
       return -5 // Pinhole cannot steal the accessed agenda.
     default:
-      return cards[id]?.subtypes.includes('run') && has(v.rig, 'swift') && !m.success ? 1 : 0
+      return Number(swiftRefund(v, id))
   }
 }
 
@@ -153,6 +162,8 @@ export function valuable(id: string) {
   return 0
 }
 
+export const facingBangun = (v: View) => v.corp.identity.id === 'bangun_when_disaster_strikes'
+
 // An installed Cipher can flatline even if the Corp has no credits.
 // Reserve cards through the last ice, using only public evidence. A
 // revealed agenda shares its root only with upgrades, never this asset.
@@ -160,8 +171,7 @@ export function ambushBuffer(x: Context, s?: Server) {
   if (!s || !remote(s)) return 0
   const known = s.root.find((f) => f.id === 'urtica_cipher')
   if (known) return 2 + counters(known)
-  if (x.v.corp.identity.id === 'bangun_when_disaster_strikes' &&
-      s.root.some(f => isAgenda(f) && !f.facedown)) return 2
+  if (facingBangun(x.v) && s.root.some(f => isAgenda(f) && !f.facedown)) return 2
   if (spec(x.v.corp.identity)?.faction !== 'jinteki' && !has(x.v.corp.discard, 'urtica_cipher')) return 0
   if (s.root.some((f) => isAgenda(f) || spec(f)?.type === 'asset' || x.m.agendas?.includes(f.uid))) return 0
   // With an empty stack there may never be a safer check. Don't concede
@@ -188,7 +198,32 @@ export function responseRisk(x: Context, grip: number, credits: number, level = 
 }
 
 export const tagPunishment = (v: View) =>
-  spec(v.corp.identity)?.faction === 'weyland_consortium' || has(v.corp.discard, 'end_of_the_line')
+  spec(v.corp.identity)?.faction === 'weyland_consortium' || has(v.corp.discard, 'end_of_the_line') ||
+  has(v.corp.discard, 'oppo_research') || v.corp.identity.id === 'au_co_the_gold_standard_in_clones'
+
+export function scoreDamage(x: Context) {
+  let damage = 0
+  for (const card of x.roots)
+    if (card.id === 'phat_gioan_baotixita' && card.rezzed)
+      damage += 1 + Math.min(2, counters(card, 'power'))
+  return damage
+}
+
+// Estimate possible damage from an unknown access. The winning steal
+// ends play before scored/stolen triggers, but access ambushes fire first.
+export function centralRisk(x: Context, s: Server, grip: number, via: string): 'steal' | 'access' | undefined {
+  const { corp: c, runner: r } = x.v
+  if (remote(s) || !r.deck || spec(c.identity)?.faction !== 'jinteki') return
+  if (via === 'stargate' || via === 'chastushka' || via === 'pinhole_threading') return
+  const archives = s.id === 'archives' && via !== 'eru_ayase_pessoa' && via !== 'maintenance_access'
+  if (archives && !c.discard.some(f => !f.id || isAgenda(f))) return
+  const draws = via === 'bahia_bands' ? 2 : Number(via === 'jailbreak')
+  const remaining = grip + Math.min(draws, r.deck)
+  const pointsLeft = r.goal - r.points
+  const onSteal = (pointsLeft > 3 ? 2 : 0) + (pointsLeft > 1 ? scoreDamage(x) : 0)
+  if (remaining < onSteal) return 'steal'
+  if (!archives && c.credits >= 4 && remaining < 3) return 'access' // Byte
+}
 
 export const clicksToClear = (tags: number, credits: number) => tags + Math.max(0, tags * 2 - credits)
 
@@ -216,11 +251,11 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
   const points = spec(agenda).points ?? 0
   const total = r.points + (agenda.id === 'project_vacheron' ? 0 : points)
   if (total >= r.goal) return plan(48, 'Take the winning points before the Corp has another turn.')
-  if (agenda.id === 'fujii_asset_retrieval') hand -= 2
+  hand -= scoreDamage(x) + (agenda.id === 'fujii_asset_retrieval' ? 2 : 0)
   if (hand < 0) return
   const deniesWin = c.points + points >= c.goal && left(agenda) <= 3
   let bonus = points + (deniesWin ? 24 : 0)
-  const tags = (r.tags || 0) + Number(c.identity.id === 'bangun_when_disaster_strikes' && !agenda.facedown) +
+  const tags = (r.tags || 0) + Number(facingBangun(v) && !agenda.facedown) +
     Number(agenda.id === 'tomorrows_headline' || agenda.id === 'oracle_thinktank')
   const reserve = cash + budget.afterRun
   const clear = clicksToClear(tags, reserve)

@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
-import type { choose } from '../ai.ts'
+import type { Memory } from '../ai.ts'
+import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Side, Face, Frame, View } from '../types.ts'
 import { rival, sides, retiredChapter } from '../protocol.ts'
 import type { Brief, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot } from '../protocol.ts'
@@ -38,7 +39,10 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   seed: string
   version: string
   rulesRelease?: number
-  memory: Parameters<typeof choose>[2]
+  memory: Memory
+  adaptive?: Adaptation
+  initialSkill?: Skill
+  adaptiveFinished?: number
   chat?: ChatLine[]
   rewind?: Rewind
 }
@@ -60,7 +64,9 @@ export function sharedReplay(m: Match) {
   return (!m.room && !!seat(m, 'AI')) || sides.every((s) => m.shares.includes(s))
 }
 export function seatView(frame: Frame, s: Side): View {
-  const v = frame[s]
+  return privateBoard(frame[s], s)
+}
+export function privateBoard(v: View, s: Side): View {
   check(v?.side === s && !v.corp.deckOrder && !v.runner.deckOrder, 'Seat view unavailable')
   if (s === 'corp') return v
   // HQ has no public order. Put known cards first so accessing one never
@@ -229,6 +235,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
   const r = m.rewind
   return {
     brief: brief(m, s),
+    botTier: m.adaptive?.tier,
     viewing: m.spectators ? (m.listed ? 'public' : 'invite') : undefined,
     fullKey: m.spectators ? m.fullKey : undefined,
     step: prev.rev,

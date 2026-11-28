@@ -43,7 +43,7 @@
     "plan": "Use Anemone and Fujii Asset Retrieval to thin the grip. With AU Co., trashing from HQ and dealing damage both earn counters. Spend two to dig through R&D.",
     "opening": "Keep a money card and Anemone or Hafrún. Hold a spare card in HQ. You can trash it on rez even if the Runner plans to break every subroutine.",
     "watch": "Feed an agenda to Anemone or Anoetic Void on the Runner’s turn. Score Regenesis before you put anything in Archives on your turn. Even a resolved operation or using AU Co. would spoil the recovery.",
-    "counter": "Archives can hold an agenda the Corp plans to score with Regenesis. Breach it to foil the plan. Keep extra cards for damage when Anemone rezzes.",
+    "counter": "Breach Archives to steal an agenda before Regenesis can recover it. Elsewhere, keep a buffer. Even if you bypass the ice, Byte can deal 3 net damage and give you a tag on access.",
     "cards": {
       "regenesis": 3,
       "fujii_asset_retrieval": 3,
@@ -52,7 +52,7 @@
       "longevity_serum": 1,
       "bladderwort": 3,
       "nico_campaign": 3,
-      "urtica_cipher": 2,
+      "byte": 1,
       "spin_doctor": 3,
       "anemone": 3,
       "hafrun": 3,
@@ -63,6 +63,7 @@
       "hedge_fund": 3,
       "hansei_review": 3,
       "mindscaping": 2,
+      "manegarm_skunkworks": 1,
       "adrian_seis": 2,
       "anoetic_void": 2
     }
@@ -178,7 +179,7 @@
     "format": "standard",
     "plan": "Bypass ice with S-Dobrado. Once a turn, Mercury can see an extra card in HQ or R&D if you reach it without breaking a single subroutine.",
     "opening": "Look for a run event and Sure Gamble. Raid a thinly defended central, then use Mutual Favor to install a breaker for a tougher server.",
-    "watch": "Install Capybara before you bypass expensive ice. Remove it to derez the ice. Once either player reaches 4 points, save an extra click for S-Dobrado to bypass a second piece.",
+    "watch": "Install Swift and Capybara. Make S-Dobrado your first run event this turn. Once either player reaches 4 points, spend the click Swift gives you to bypass a second piece of ice. Remove Capybara to derez a piece you bypass.",
     "counter": "Distribute your ice across HQ and R&D. S-Dobrado skips the first encounter on a central. At 4 points on either side, an extra click buys a second bypass.",
     "cards": {
       "sure_gamble": 3,
@@ -194,7 +195,7 @@
       "reprise": 1,
       "capybara": 2,
       "backstitching": 2,
-      "pennyshaver": 2,
+      "swift": 2,
       "curupira": 2,
       "sang_kancil": 2,
       "carmen": 2,

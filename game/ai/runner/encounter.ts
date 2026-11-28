@@ -1,7 +1,7 @@
 import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { arissanaCost, breakCost, classes, encounterInstallCost, price, remaining, simulchipCost, supports } from '../encounters.ts'
-import { ambushBuffer, runFunding } from './targets.ts'
+import { ambushBuffer, centralRisk, facingBangun, runFunding } from './targets.ts'
 import { counters, has, plan, type Plan, skip, strength } from '../shared.ts'
 
 function partialBreak(a: Action, breaker: Face, ice: Face) {
@@ -16,8 +16,11 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   const { v, hard } = x
   const r = v.runner, hand = r.hand.length, id = f?.id ?? ''
   if (!v.run) return skip
-  if (hard && a.kind === 'jack-out' && hand < ambushBuffer(x, x.server(v.run.server)))
-    return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush.')
+  if (a.kind === 'jack-out' && (hard || facingBangun(v))) {
+    const s = x.server(v.run.server)
+    if (s && (hand < ambushBuffer(x, s) || centralRisk(x, s, hand, x.m.runCard ?? '') === 'steal'))
+      return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush or agenda.')
+  }
   const blocker = x.face(v.run.ice)
   if (!blocker || !f) return skip
   if (hard && blocker.id === 'envelopment' && supports(id, blocker) && classes[id]) {
