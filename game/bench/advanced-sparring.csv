@@ -1,0 +1,13 @@
+corp,runner,deals,corp_wins,runner_wins,flatlines,exhausted,old_corp_wins,corp_gains,corp_losses,old_runner_wins,runner_gains,runner_losses
+adv-hb,adv-anarch,300,134,166,33,9,119,69,54,135,65,34
+adv-hb,adv-criminal,300,134,166,17,4,152,46,64,164,48,46
+adv-hb,adv-shaper,300,142,158,28,2,156,36,50,128,63,33
+adv-jinteki,adv-anarch,300,144,156,30,35,124,49,29,124,59,27
+adv-jinteki,adv-criminal,300,139,161,55,4,125,35,21,175,24,38
+adv-jinteki,adv-shaper,300,177,123,69,9,163,40,26,107,52,36
+adv-nbn,adv-anarch,300,152,148,0,26,143,54,45,156,38,46
+adv-nbn,adv-criminal,300,126,174,0,5,108,55,37,185,26,37
+adv-nbn,adv-shaper,300,154,146,0,10,127,60,33,132,48,34
+adv-weyland,adv-anarch,300,152,148,40,6,154,8,10,104,73,29
+adv-weyland,adv-criminal,300,121,179,22,0,122,17,18,171,45,37
+adv-weyland,adv-shaper,300,139,161,47,2,132,21,14,108,82,29

@@ -12,8 +12,14 @@ for (const q of Object.values(cards)) {
   if (!q.subtypes.includes('icebreaker')) continue
   classes[q.id] = types[q.subtypes.find((t) => types[t]) || ''] || 'ai'
 }
+const coreIce = ['barrier', 'sentry', 'code gate']
+function iceTypes(ice: Face) {
+  // Live encounters carry current types. Between runs a hosted
+  // Chromatophores still opens this route to all three breaker classes.
+  return ice.iceTypes ?? (ice.hosted?.some(f => f.id === 'chromatophores') ? coreIce : spec(ice)?.subtypes ?? [])
+}
 export function supports(id: string, ice: Face) {
-  const sub = ice.iceTypes ?? spec(ice)?.subtypes ?? []
+  const sub = iceTypes(ice)
   return (
     classes[id] === 'ai' ||
     sub.includes(classes[id]) ||
@@ -41,6 +47,7 @@ function iceStrength(v: View, ice: Face, s?: Server) {
 function installBonus(x: Context, id: string) {
   switch (id) {
     case 'gauss': return 3
+    case 'living_mural': return threat(x.v) >= 4 ? 3 : 0
     case 'shibboleth': return threat(x.v) >= 4 ? -2 : 0
     case 'begemot': return 1
     case 'rising_tide': return x.v.runner.discard.filter((t) => classes[t.id || ''] === 'barrier').length
@@ -85,7 +92,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   const diff = Math.max(0, iceStrength(v, ice, s) - strength(b) - base)
   const emblems = counters(b, 'power')
   const virus = counters(b, 'virus')
-  const barrier = (ice.iceTypes ?? spec(ice).subtypes).includes('barrier')
+  const barrier = iceTypes(ice).includes('barrier')
   // Non-credit or variable abilities need seat-visible estimates below.
   // An unknown rate must never turn into a free break.
   let { cost = Infinity, batch = 0, boost = 0, fee = Infinity } = breakerRates[id] ?? {}
@@ -136,7 +143,7 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
       batch = 2
       break
     case 'euler':
-      if (fresh) cost = 0
+      if (fresh || b.installedThisTurn) cost = 0
       break
     case 'odore':
       if (subtypes(v, 'virtual') >= 3) cost = 0
@@ -210,6 +217,52 @@ export function subDanger(fx?: SubEffect): number {
   if (fx?.credit) return 4
   return 1
 }
+
+// Estimate a new program's install and break together. During the actual
+// search the menu supplies exact legal candidates and install prices.
+export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Server, installCost?: number): number {
+  const setup = installCost ?? cards[id].cost ?? 0
+  if (id === 'self_modifying_code') {
+    if (!x.v.runner.deck) return Infinity
+    const list = x.v.decklist
+    if (!list) return setup + 7
+    const { runner, rig, servers } = x.v
+    const known = [...runner.hand, ...runner.discard, ...runner.other, ...rig]
+    for (const site of servers) for (const host of site.ice) if (host.hosted) known.push(...host.hosted)
+    let best = Infinity
+    for (const program of Object.keys(list)) {
+      if (!supports(program, ice) && program !== 'chromatophores' && program !== 'botulus') continue
+      if (known.filter(f => f.id === program).length >= list[program]) continue
+      best = Math.min(best, setup + 2 + encounterInstallCost(x, program, ice, s))
+    }
+    return best
+  }
+  if (id === 'chromatophores')
+    return setup + price(x, { ...ice, iceTypes: coreIce }, s)
+  if (id === 'botulus' && breaksNeeded(ice, s) === 1) return setup
+  return setup + breakCost(x, { id, uid: '' }, ice, s)
+}
+
+export function simulchipCost(x: Context, ice: Face, s?: Server) {
+  let best = Infinity
+  for (const f of x.v.runner.discard) {
+    if (!f.id || spec(f)?.type !== 'program') continue
+    const setup = Math.max(0, (spec(f).cost ?? 0) - 3)
+    best = Math.min(best, encounterInstallCost(x, f.id, ice, s, setup))
+  }
+  return best
+}
+
+export function arissanaCost(x: Context, ice: Face, s?: Server) {
+  const { identity, hand } = x.v.runner
+  if (identity.id !== 'arissana_rocha_nahu_street_artist' || x.m.usedTools?.includes(identity.uid))
+    return Infinity
+  let best = Infinity
+  for (const f of hand)
+    if (spec(f)?.type === 'program') best = Math.min(best, encounterInstallCost(x, f.id!, ice, s))
+  return best
+}
+
 export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number) {
   const { v } = x
   if (ice.hosted?.some((f) => f.id === 'chisel') && (strength(ice) <= 0 || has(v.rig, 'devil_charm')))
@@ -226,12 +279,13 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
         (has(v.rig, 'devil_charm') ? 6 : 0)
   )
     return { cost: 2, clicks: 0, risk: 0.3, damage: 0 }
-  if (
-    has(v.rig, 'self_modifying_code') &&
-    (!v.decklist || Object.keys(v.decklist).some((id) => supports(id, ice))) &&
-    budget >= 7
-  )
-    return { cost: 7, clicks: 0, risk: 1, damage: 0 }
+  let install = arissanaCost(x, ice, s)
+  if (has(v.rig, 'self_modifying_code'))
+    install = Math.min(install, encounterInstallCost(x, 'self_modifying_code', ice, s, 0))
+  if (has(v.rig, 'simulchip') && (v.rig.some(f => spec(f).type === 'program') ||
+      v.actions.some(a => a.kind === 'ability' && a.id === 'simulchip')))
+    install = Math.min(install, simulchipCost(x, ice, s))
+  if (Number.isFinite(install) && install <= budget) return { cost: install, clicks: 0, risk: 1, damage: 0 }
   if (!ice.id) return
   const effects = iceEffects(ice, s)
   const clickCost = icePreview[ice.id]?.clicks

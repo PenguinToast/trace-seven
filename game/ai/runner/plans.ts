@@ -2,8 +2,10 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price } from '../encounters.ts'
+import { lethalCore } from './core.ts'
 import { missionRun } from './mission.ts'
 import { run } from './runs.ts'
+import { installedProgram } from './targets.ts'
 import { counters, has, isAgenda, plan, type Plan, remote, spec } from '../shared.ts'
 
 function swapPriority(x: Context, server: Server) {
@@ -45,7 +47,7 @@ export function taoSwap(x: Context) {
   return best
 }
 
-function preparationSteps(x: Context) {
+function preparationSteps(x: Context, needProgram: boolean) {
   const { v } = x
   type Step = { a: Action; income: number; draw?: boolean; use?: Face; install?: Face }
   const steps: Step[] = []
@@ -56,10 +58,11 @@ function preparationSteps(x: Context) {
     if (!f?.id) continue
     if (a.kind === 'ability' && f.id === 'pennyshaver') steps.push({ a, income: 1 + counters(f, 'credit') })
     if (a.kind === 'ability' && f.id === 'telework_contract') steps.push({ a, income: 3 })
-    if (a.kind !== 'play') continue
+    if (a.kind !== 'play' || lethalCore(v.runner, f.id, true)) continue
     if (f.id === 'sure_gamble' || f.id === 'strike_fund')
       steps.push({ a, use: f, income: f.id === 'sure_gamble' ? 4 : 3 })
-    if (classes[f.id] && !has(v.rig, f.id)) steps.push({ a, use: f, install: f, income: -(spec(f).cost ?? 0) })
+    if ((classes[f.id] && !has(v.rig, f.id)) || (needProgram && spec(f).type === 'program'))
+      steps.push({ a, use: f, install: f, income: -(a.creditCost ?? spec(f).cost ?? 0) })
   }
   return steps
 }
@@ -80,11 +83,12 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
   // run, or drawing against an ambush. Second steps model only basic actions.
   const events = ['', ...['overclock', 'tread_lightly', 'bravado'].filter((id) => has(v.runner.hand, id))]
   const more = x.hard && v.runner.clicks > 2 ? ['', 'credit', 'draw'] : ['']
-  for (const step of preparationSteps(x)) {
+  const needProgram = targets.some(s => has(s.root, 'sds_drone_deployment')) && !installedProgram(v)
+  for (const step of preparationSteps(x, needProgram)) {
     const h = v.runner.hand.filter((f) => f !== step.use)
     if (step.draw) h.push({ uid: '' })
     const rig = step.install ? [...v.rig, step.install] : v.rig
-    const breakers = step.install ? [...x.breakers, step.install] : x.breakers
+    const breakers = step.install && classes[step.install.id!] ? [...x.breakers, step.install] : x.breakers
     for (const extra of more) {
       if (extra === 'draw' && v.runner.deck < 1 + Number(!!step.draw)) continue
       const runner = {
@@ -109,9 +113,11 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
                   ? 'Prepare to breach ' + s.label + ' for this objective.'
                   : step.draw
                     ? 'Draw before the run to survive damage from a possible ambush.'
-                    : step.install
-                      ? 'Install a matching breaker before contesting the scoring remote.'
-                      : 'Fund an attack on this remote before the Corp gets another turn.',
+                    : step.install && needProgram && has(s.root, 'sds_drone_deployment')
+                      ? 'Install a program to pay the steal cost of SDS Drone Deployment.'
+                      : step.install
+                        ? 'Install a matching breaker before contesting the scoring remote.'
+                        : 'Fund an attack on this remote before the Corp gets another turn.',
             }
         }
       }

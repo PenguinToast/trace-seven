@@ -6,7 +6,7 @@
 // and shuffles. Each policy receives only the deciding seat's private view.
 import { resolve } from 'node:path'
 import { Match } from './engine.ts'
-import { constructedPairs, library, sparring } from './lists.ts'
+import { constructedPairs, library, sparringPool } from './lists.ts'
 import { choose, type Memory, type Difficulty } from './ai.ts'
 import type { Side } from './types.ts'
 
@@ -17,9 +17,10 @@ const levels = (process.env.LEVEL ?? 'easy medium hard').split(' ') as Difficult
 const modes = (process.env.MODES ?? (reference === choose ? 'nn' : 'bb nb bn nn')).split(' ')
 const samples = Number(process.argv[2] ?? 6),
   prefix = process.argv[3] ?? 'holdout'
+const maxDecisions = process.env.SPARRING_SET === 'advanced' ? 4000 : 1600
 if (!Number.isSafeInteger(samples) || samples < 1) throw Error('expected positive samples per pairing')
 const pairs = process.env.SPARRING
-  ? constructedPairs(sparring)
+  ? constructedPairs(sparringPool(process.env.SPARRING_SET))
   : [
       ['starter-corp', 'starter-runner'],
       ['boosted-corp', 'boosted-runner'],
@@ -52,7 +53,7 @@ for (const level of levels)
         const mem: Record<Side, Memory> = { corp: {}, runner: {} }
         let decisions = 0
         while (!m.winner) {
-          if (++decisions > 1600) throw Error('Possible stall ' + seed + ' ' + mode)
+          if (++decisions > maxDecisions) throw Error('Possible stall ' + seed + ' ' + mode)
           const seat = m.actingSeat
           const v = m.project(seat)
           const t = performance.now(),

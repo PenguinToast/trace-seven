@@ -173,7 +173,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   kingmaking: {
     score: function* (g, p) {
-      yield* g.draw('corp', yield* g.choose('corp', 'How many cards?', ['0', '1', '2', '3'], p))
+      yield* g.draw('corp', yield* g.choose('corp', 'How many cards?', ['0', '1', '2', '3'], p, 'draw'))
       const t = yield* g.pick(
         'corp',
         'Add an agenda to your score area',

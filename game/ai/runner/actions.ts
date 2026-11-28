@@ -5,7 +5,7 @@ import { missionPreparation } from './mission.ts'
 import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
 import { run } from './runs.ts'
-import { responseRisk } from './targets.ts'
+import { clicksToClear, responseRisk, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -35,6 +35,14 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
   if (v.mission) {
     const preparation = missionPreparation(x, a, id)
     if (preparation) return preparation
+  }
+  if (hard && r.tags && hand < 4 && tagPunishment(v) && clicksToClear(r.tags, money) === r.clicks) {
+    const why = 'Use the last safe window to clear your tags before the Corp can play End of the Line.'
+    if (a.kind === 'remove-tag') return plan(11, why)
+    if (money < 2) {
+      if (a.kind === 'credit') return plan(8.5, why)
+      if (a.kind === 'ability' && (id === 'telework_contract' || id === 'pennyshaver')) return plan(9, why)
+    }
   }
   if (m.success && hard) {
     const defense = defendResponse(x, a, f)

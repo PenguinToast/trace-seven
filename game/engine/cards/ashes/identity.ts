@@ -50,6 +50,7 @@ export const identityCards: Record<string, Definition> = {
             { value: 'action', label: 'Take a different action' },
           ],
           p,
+          'mode',
         )
       ) {
         g.distinctAction = { fallbackCredits: 1, source: p }

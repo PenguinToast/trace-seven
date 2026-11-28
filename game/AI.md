@@ -10,6 +10,16 @@ The Runner estimates break costs and tries preparatory plays before attacking. I
 
 **Apprentice** relies mainly on immediate plays. **Operator** considers a short preparation. **Architect** plans further, uses the asset bluff and incorporates the remote model. Difficulty is a policy choice. All levels use the same rules and information.
 
+## Advanced Runner play
+
+When a run depends on a mid-run install, [encounter estimates](ai/encounters.ts) include the cost of both installing the program and using it. Arissana can supply a program from the grip, Self-modifying Code can fetch one still in the stack and Simulchip can recover one from the heap. The Runner reevaluates the legal choices when the ice is revealed. It considers newly installed breakers, hosted programs and the option to trade a search program for the answer in the heap. It never reads the order of the stack.
+
+Mercury values a central breach more when it can actually earn an extra access. The Runner budgets for bypasses and for the cost of stealing a known agenda. Against Bangun it can save its last click to remove a tag, or risk retaliation to win now or deny a winning score. These are estimates. Hidden ice, a second encounter and restrictions on where credits can be spent can still spoil a plan.
+
+For [cards that deal core damage on play or install](ai/runner/core.ts), the Runner counts cards left in the grip when the damage resolves. Taking Begemot into hand after Mutual Favor can be safer than immediately installing it. Architect prefers to increase Esa’s hand limit early and spread her core damage over several turns so she can draw and sabotage each time. In an 800-deal development comparison, flatlines fell from 135 to 65 and wins rose from 347 to 383. This was before the added Mutual Favor safeguard.
+
+In a development comparison with fixed Corp opponents and 400 identical deals across four prototype lists, the revised Shaper used Simulchip during a run 197 times, up from zero. Uses outside runs fell from 350 to 48. Runner wins rose from 206 to 222, with flatlines rising from 46 to 50. Several Runner decisions changed together, so the win difference cannot be attributed to Simulchip alone. See [advanced sparring](SPARRING.md) for the separate evaluation of the final lists and [decision tests](tests/ai/advancedSparring.test.ts) for specific lines.
+
 ## Where decisions are made
 
 The game calls [choose and recommend](ai.ts) with a single seat's view. The bot updates its [observations](ai/memory.ts), [ranks legal actions](ai/policy.ts), then remembers the selected action. Hints use fresh memory. The owner’s view records which cards were installed this turn, so the Corp can identify fresh decoys and check individual agenda timing for Seamless Launch and Vulnerability Audit. Equal scores keep the original action order.
@@ -29,6 +39,28 @@ The game calls [choose and recommend](ai.ts) with a single seat's view. The bot 
 | Developing a rig or choosing a server | [Runner actions](ai/runner/actions.ts), [rig development](ai/runner/cards.ts), [preparation](ai/runner/plans.ts), [run planning](ai/runner/runs.ts), [targets](ai/runner/targets.ts), [choices](ai/runner/choices.ts) and [remote agenda estimates](ai/remoteBelief.ts) |
 | Estimating the cost of passing ice from either seat | [Shared pricing](ai/encounters.ts) and [Runner encounter tactics](ai/runner/encounter.ts) |
 | Pursuing a campaign objective | [Corp](ai/corp/mission.ts) and [Runner](ai/runner/mission.ts) mission decisions |
+
+## Haas-Bioroid identity decisions
+
+[Mirrormorph](ai/corp/mirrormorph.ts) favors useful actions that keep its bonus available. Two different operations still repeat the same basic action. Architect can gain a credit, install Project Ingatan, play Nanomanagement, take Advance as the distinct fourth action and advance twice more to score. It checks what the fourth action can accomplish before passing up the guaranteed credit. It tracks basic actions and Bass’s click ability. Other click abilities can still throw off the forecast. The engine determines which actions are legal.
+
+[LEO Construction](ai/corp/leo.ts) waits until the Runner approaches the server so the ice can stop the run or collect its tax first. It considers agendas at risk, repeat runs, multiaccess and a possible stop from Manegarm Skunkworks. When sacrificing a bioroid it estimates both the cost to replace it and how much it would cost the Runner to pass it again.
+
+We compared each change separately on identical deals against fixed Architect opponents, using Fourth Shift and all three advanced Runner lists. Only the LEO trial swapped the Corp identity. Each trial used a separate copy of the policies from that stage of development. The table gives Corp wins before and after each change.
+
+| Identity | Deals per opponent | Shaper | Anarch | Criminal | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mirrormorph | 128 | 51 → 60 | 67 → 70 | 57 → 60 | 175 → 190 of 384 |
+| LEO Construction | 72 | 27 → 37 | 28 → 38 | 13 → 29 | 68 → 104 of 216 |
+
+Mirrormorph triggered 1,598 times, up from 906. It chose the extra action 712 times, up from 396. Its gain of 3.9 percentage points remains uncertain (approximate paired 95% interval −1.9 to +9.7). LEO sacrificed 84 pieces of ice, down from 379, while stopping 63 runs on installed agendas, up from 56. Its gain was 16.7 points (+9.5 to +23.8). These comparisons measure bot play with specific lists. They do not establish balance for human players.
+
+The development runs used zero-based seeds `holdout-{i}-{runner}` for Mirrormorph and `hb-probe-{i}-{runner}` for LEO, where `runner` is the list ID. To compare policies on fresh paired deals, point `BASELINE` at a saved policy and run the following from `game/`. For LEO, use a scratch checkout and change only the `adv-hb` identity to `leo_construction_labor_solutions` in `data/advancedSparring.json`. Keep the production preset on Mirrormorph.
+
+```sh
+BASELINE=/path/to/earlier/game/ai.ts LEVEL=hard MODES='bb nb' OUTCOMES=1 \
+  SPARRING=1 SPARRING_SET=advanced CORP=adv-hb ./with-bun bun policyEval.ts 128 hb-check
+```
 
 ## Checking a refactor
 

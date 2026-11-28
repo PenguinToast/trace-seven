@@ -2,9 +2,67 @@
 
 After the teaching games, open **Skirmish → Faction sparring**. Pick a faction on each side and use **Guide & decklist** to inspect the cards and plan your opening. Switch seats to try the same matchup from the other side. In multiplayer, choose Core Sets, Startup or Standard and select a faction deck. The workshop can export a list or save your own version.
 
-All seven decks use System Gateway and Elevation and meet both [competitive ban lists](FORMATS.md). They play to seven agenda points, with normal flatline and R&D exhaustion rules. Each Runner has 40 cards, each Corp 44 cards and 18 agenda points. These are original teaching lists for the seven main factions. The neutral identities with singleton deck rules are outside this set.
+The seven **Faction sparring** decks use System Gateway and Elevation and meet both [competitive ban lists](FORMATS.md). They play to seven agenda points, with normal flatline and R&D exhaustion rules. Each Runner has 40 cards, each Corp 44 cards and 18 agenda points. These are original teaching lists for the seven main factions. The neutral identities with singleton deck rules are outside this set.
 
-## What to practice
+## Advanced sparring
+
+Ready to try another way to play your faction? Switch to **Advanced sparring** in Skirmish. Both seats keep their factions and get new identities. The rules and score target stay the same. Each Runner has 45 cards, each Corp 49 cards and 20 agenda points. The [seven lists](data/advancedSparring.json) use the full Standard card pool and obey the Standard ban list.
+
+Use **All decks** to play across sets, for instance to defend against a mid-run install with a Corp you already know. Both sets have an opening guide and advice on facing the opponent. They’re available in Standard and Open NSG multiplayer rooms. Search for “advanced” in the workshop to find, copy or export these lists.
+
+| Faction | Deck | Try this |
+| --- | --- | --- |
+| Anarch | Fault Line · Esa Afontov | Install Marrow before taking core damage. Play Finality for sabotage followed by a four-card R&D breach. An agenda the Corp lost to sabotage may still be waiting in Archives. |
+| Criminal | Blind Spot · Mercury | Run a central with S-Dobrado. Use Capybara to derez the ice you bypassed. Reach HQ or R&D without breaking a subroutine to get an extra access. |
+| Shaper | Wet Paint · Arissana | Wait for the encounter, then install Self-modifying Code from the grip with your identity. Trash it to find the breaker you need. The breaker stays after the run. |
+| Haas-Bioroid | Fourth Shift · Mirrormorph | Start with 6 credits. Take a credit, install Project Ingatan and play Nanomanagement. Use the identity’s bonus action to advance. Advance twice more and score. |
+| Jinteki | Gene Bank · AU Co. | When you rez Anemone on the Runner’s last click, trash Fujii Asset Retrieval from HQ. Score Regenesis on your turn *before* anything else goes to Archives to claim both agendas. |
+| NBN | Prime Time · Epiphany Analytica | Arrange R&D with Federal Fundraising. Install Kingmaking from R&D with your identity, then give it three counters with The Holo Man. Score it and add a 1-pointer from HQ. |
+| Weyland | Controlled Demolition · Bangun | Install an agenda faceup. A Runner who accesses it takes meat damage and a tag. If you score instead, use Malapert Data Vault to find the missing piece of a tag-and-damage combo. |
+
+### Advanced sparring results
+
+We froze the lists and policies, then played 300 fresh shuffles per pairing at Architect difficulty. The table shows the **Corp win rate**. See the [counts by matchup](bench/advanced-sparring.csv) for flatlines, R&D exhaustions and paired results.
+
+| Corp | Esa | Mercury | Arissana |
+| --- | ---: | ---: | ---: |
+| Mirrormorph | 44.7% | 44.7% | 47.3% |
+| AU Co. | 48.0% | 46.3% | 59.0% |
+| Epiphany Analytica | 50.7% | 42.0% | 51.3% |
+| Bangun | 50.7% | 40.3% | 46.3% |
+
+Corp won 1,714 games (47.6%) and Runner won 1,886. There were 3,147 wins by points, 341 flatlines and 112 R&D exhaustions. **These results measure AI play.** At 300 deals, a single rate near 50% has about ±5.7 percentage points of sampling uncertainty. Human balance is still unmeasured. For a tougher Corp matchup, try Bangun against Mercury. For a tougher Runner matchup, try Arissana against AU Co., which flatlined her in 69 of their 300 games.
+
+### Comparing the AI on the same deals
+
+We replayed each shuffle twice, substituting the AI from `046ee18` in one seat at a time and leaving the opponent on the current policy. The card catalog, rules and starting deck order were identical. Later random outcomes can diverge as the players take different actions. Gains and losses count deals that flipped in favor of or against the updated seat. The 95% intervals use the observed variation in paired win differences. Each Corp faced all three Runners and each Runner faced all four Corps.
+
+| Updated seat | Deals | Change in win rate, percentage points | 95% interval |
+| --- | ---: | ---: | ---: |
+| Mirrormorph | 900 | −1.89 | −5.78 to +2.00 |
+| AU Co. | 900 | +5.33 | +2.27 to +8.40 |
+| Epiphany Analytica | 900 | +6.00 | +2.35 to +9.65 |
+| Bangun | 900 | +0.44 | −1.60 to +2.49 |
+| **Corp overall** | **3,600** | **+2.47** | **+0.85 to +4.10** |
+| Esa | 1,200 | +8.25 | +5.14 to +11.36 |
+| Mercury | 1,200 | −1.25 | −4.08 to +1.58 |
+| Arissana | 1,200 | +9.42 | +6.29 to +12.54 |
+| **Runner overall** | **3,600** | **+5.47** | **+3.72 to +7.23** |
+
+The evidence for improved win rates is strongest for Arissana, Esa, Epiphany and AU Co. The intervals include zero for Mirrormorph, Bangun and Mercury. These results measure the full set of policy changes. The [advanced deck tests](tests/ai/advancedSparring.test.ts) and [Mirrormorph tests](tests/ai/mirrormorph.test.ts) also check whether the AI can execute individual combinations when the opportunity arises.
+
+From `game/`, this reproduces the 10,800 games using a temporary copy of the previous AI. To run just the matchup table, omit `BASELINE` and set `MODES=nn`. For a quick check of the seven decks at several difficulty levels, run `SPARRING=all SPARRING_SET=advanced ./with-bun bun selfplay.ts 4`. Both tools use the original seven decks when `SPARRING_SET` is omitted.
+
+```sh
+previous=$(mktemp -d)
+git archive 046ee18 ai.ts ai/ | tar xf - -C "$previous"
+for f in catalog.ts registry.ts story data; do ln -s "$PWD/$f" "$previous/$f"; done
+./with-bun bun build "$previous/ai.ts" --target bun --outfile "$previous/pilot.js"
+BASELINE="$previous/pilot.js" SPARRING=hard SPARRING_SET=advanced LEVEL=hard \
+  MODES="nn bn nb" OUTCOMES=1 ./with-bun bun policyEval.ts 300 adv-pair-02
+```
+
+## Faction sparring
 
 | Faction | Deck | Try this |
 | --- | --- | --- |
@@ -30,7 +88,9 @@ For a first pairing, try Zahya against Precision Design. You can see why protect
 
 **Both Corps.** An open R&D can supply credits as well as agendas. A second affordable layer can make repeated runs too expensive. Watch for Red Team before committing spare ice to Archives. Wait until the start of your turn to rez Nico Campaign so you keep your credits if the Runner trashes it before the first payout.
 
-## Current sparring balance
+## Original faction sparring balance study
+
+The following comparisons describe the original seven lists and the AI at the time they were tuned. Later AI and engine changes can change these rates.
 
 After the fixed-deck Corp comparison below, we replaced two copies of N-Pot with Flyswatter in NBN and one in Jinteki. Both keep their agenda mix, ice count and signature plays. Flyswatter is cheap to rez and easy to break with a decoder. Rezzing it during a run against its server purges virus counters, which gives the Corp an answer to a growing Conduit. The five other lists are unchanged.
 

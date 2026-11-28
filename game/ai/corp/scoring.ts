@@ -3,6 +3,8 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { serverDefense, rezPrice } from './defense.ts'
+import { extraAdvance } from './mirrormorph.ts'
+import { archivePrize } from './regenesis.ts'
 
 export const fortress = (x: Context) => x.hard && x.m.corpStyle?.fortress
 export const incomeOnAdvance = (x: Context) =>
@@ -46,7 +48,8 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
     // counters don't earn a refund for the first basic advance.
     const steps = Math.max(0, needed - t.amount)
     const fee = Math.max(steps ? 1 : 0, steps - (t.amount ? 0 : refund))
-    if (t.clicks + steps <= clicks && (t.clicks >= 0 || clicks >= 1) && bank >= t.cost + fee)
+    const bonus = steps && extraAdvance(x, p, install) ? 1 : 0
+    if (t.clicks + steps <= clicks + bonus && (t.clicks >= 0 || clicks >= 1) && bank >= t.cost + fee)
       best = t
   }
   return best
@@ -190,7 +193,8 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const { corp: c, runner: r } = x.v
   const needed = left(f)
   if (findScoringLine(x, s, f, true)) {
-    const points = spec(f).points ?? 0
+    const bonus = f.id === 'kingmaking' && c.hand.some(t => isAgenda(t) && spec(t).points === 1)
+    const points = (spec(f).points ?? 0) + Number(bonus)
     return plan(27 + points + (points + c.points >= c.goal ? 12 : 0), 'Install, advance and score in one turn.')
   }
   if (!s.ice.length && !s.root.length) {
@@ -227,6 +231,7 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
   score += Math.min(12, guard.tax) * 0.13
   if (x.hard) {
+    if (f.id === 'regenesis') score += archivePrize(x)
     const later = needed - now
     const nextActions = Math.max(Math.ceil(later / 2), later - bonusAdvance(x))
     const after = reserve - guard.paid + c.clicks - 1 - now + (incomeOnAdvance(x) ? 1 : 0)
