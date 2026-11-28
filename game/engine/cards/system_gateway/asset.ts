@@ -20,6 +20,8 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   spin_doctor: {
+    smartRez: ({ game, window }) =>
+      window === 'approach-server' && game.run?.server === 'archives' && game.corp.discard.length > 0,
     smartStop: (ctx) => {
       const { game: g, window } = ctx
       if (corpTiming.beforeDraw(ctx)) return !g.corp.deck.length && g.corp.discard.length > 0

@@ -5,6 +5,7 @@ import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } fr
 import { serverDefense, rezPrice } from './defense.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
+import { immediateIncome } from './turnAssets.ts'
 
 export const defaultServer: Server = { id: 'new', label: 'New remote', root: [], ice: [] }
 
@@ -117,7 +118,15 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
       return x.roots.includes(p) ? tool(-1, 0) : undefined
     case 'moon_pool':
       if (!x.roots.includes(p)) return
-      return tool(0, Math.min(2, corp.hand.filter((q) => q.uid !== agenda.uid && isAgenda(q)).length))
+      return tool(0, Math.min(2, corp.hand.filter((q) => q.uid !== agenda.uid && isAgenda(q)).length +
+        corp.discard.filter(q => q.facedown && isAgenda(q)).length))
+    case 'synchrocyclotron': {
+      if (p.rezzed || !x.roots.includes(p) || corp.playedDouble) return
+      const flood = corp.hand.find(t => t.id === 'flood_the_market')
+      if (!flood) return
+      const double = accelerator(x, flood, target)!
+      if (double.clicks === 2 && double.amount) return tool(1, double.amount, double.cost)
+    }
   }
 }
 
@@ -165,8 +174,11 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   if (!installed || !location) return
   const { corp: c, runner: r } = x.v
   const money = c.credits
-  if (line?.uid && a.card === line.uid && ['play', 'ability', 'rez'].includes(a.kind))
+  if (line?.uid && a.card === line.uid && ['play', 'ability', 'rez'].includes(a.kind)) {
+    // Payouts, bonus clicks and the mandatory draw can make this tool redundant.
+    if (a.kind === 'rez' && x.v.window === 'start-window' && line.clicks !== 0) return skip
     return plan(29, 'Use this accelerator to finish the agenda before the Runner has another turn.')
+  }
   // Public Trail is offered only after a successful run. If the agenda
   // will score now, its ice no longer needs a reserve. Prefer the tag
   // before the score, unless the points already win the game.
@@ -177,7 +189,11 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
     left(installed) < c.clicks && money >= 4 + Math.max(0, left(installed))
   )
     return plan(42, 'Give a tag before scoring Orbital Superiority, or make the Runner pay eight credits.')
-  const cost = optionalCost(a, location, installed, f)
+  // An off-server defense can protect this agenda after the last ice.
+  // The on-demand policy still checks that the effect is actually useful.
+  if (a.kind === 'rez' && x.v.window === 'approach-server' && x.v.run?.server === location.id) return
+  const cost = optionalCost(a, location, installed, f) -
+    (a.kind === 'rez' && f ? immediateIncome(x, f) : 0)
   if (cost > 0 && money - cost < fullBudget) return skip
 }
 

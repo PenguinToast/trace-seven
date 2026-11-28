@@ -47,11 +47,13 @@ const installRez: Effect = function* (g, p) {
 
 export const upgradeCards: Record<string, Definition> = {
   vovo_ozetti: {
+    smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
     mod: { rezCost: (g, p, t) => (t && t.server === p.server && (ice(t) || threat(g) >= 4) ? -2 : 0) },
     when: { turnEnd: own },
     on: { turnEnd: move },
   },
   adrian_seis: {
+    smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
     when: { turnEnd: own, success: attacks },
     on: {
       turnEnd: move,
@@ -148,6 +150,9 @@ export const upgradeCards: Record<string, Definition> = {
     ),
   },
   isaac_liberdade: {
+    smartRez: ({ game, source, window }) =>
+      (window === 'end-window' && game.active === C) ||
+      (window === 'approach-ice' && attacks(game, source) && !!game.run!.ice?.counters.advancement),
     mod: { strength: (_g, p, t) => (t && ice(t) && t.server === p.server && t.counters.advancement ? 2 : 0) },
     when: { turnEnd: own, moveGrid: (_g, p, t) => p === t },
     on: { turnEnd: move, moveGrid: movedCard },

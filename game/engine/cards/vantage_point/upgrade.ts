@@ -19,6 +19,7 @@ import {
 
 export const upgradeCards: Record<string, Definition> = {
   perfect_recall: {
+    smartRez: ({ game, window }) => window === 'approach-server' && !!game.corp.hand.length,
     smartStop: ({ window }) => window === 'approach-server',
 
     rez: earned,
@@ -27,7 +28,7 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: ability(
       'Spend 1 power to protect copies of a revealed HQ card',
       function* (g, p) {
-        const q = yield* g.pick(C, 'Choose a card to protect', g.corp.hand)
+        const q = yield* g.pick(C, 'Choose a card to protect', g.corp.hand, false, p)
         if (q) {
           increase(p, 'power', -1)
           g.revealCards(C, [q])
@@ -39,6 +40,7 @@ export const upgradeCards: Record<string, Definition> = {
     ),
   },
   the_red_room: {
+    smartRez: ({ game, window }) => window === 'approach-server' && !game.flags.steal,
     smartStop: corpTiming.endRunWindow,
 
     location: central,
@@ -55,6 +57,7 @@ export const upgradeCards: Record<string, Definition> = {
     ),
   },
   hype_machine: {
+    smartRez: ({ game, window }) => window === 'end-window' && !!(game.flags.score || game.flags.steal),
     smartStop: corpTiming.advanceRoot,
 
     cost: (g) => (g.flags.score || g.flags.steal ? -6 : 0),
@@ -87,6 +90,9 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   shackleton_grid: {
+    smartRez: ({ game, source, window }) =>
+      window === 'approach-ice' && attacks(game, source) && !!game.run!.ice?.rezzed &&
+      (!!game.run!.credits || game.activeCards('runner').some(t => !!t.counters.credit)),
     when: { spendOutside: (g, p) => attacks(g, p) && once(g, p) },
     on: {
       spendOutside: function* (g, p) {

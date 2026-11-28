@@ -36,6 +36,8 @@ Generate every legal option in `abilities`. For an ability whose timing merits s
 
 Keep pause tests pure. An opponent can see when a player stops. Avoid basing a pause on private card identities. [Buffer Drive](ashes/hardware.ts) checks whether the Runner's identity reads the stack at turn start. [Audrey v2](liberation/program.ts) uses `pumpBenefit` to highlight a useful grip trash in an already open menu. It cannot announce the contents of the grip by opening a window.
 
+Use `smartRez` when a legal rez needs an extra stop. It is independent of `smartStop` for an active ability. The ordinary stops before the Corp turn and at the attacked root already cover most cards, even when the facedown card is an agenda. For exceptions, choose the narrowest useful window and check public conditions. [Spin Doctor](system_gateway/asset.ts) can defend Archives from another server, and [Dr. Vientiane Keeling](borealis/asset.ts) can force a discard after the Runner's last click. These extra pauses can give a timing clue. Keep tactical decisions about HQ, hidden agendas and whether to pay in the [Corp policy](../../AI.md#when-the-corp-rezzes).
+
 Use `onSmartPass` for temporary reminders such as declining tag removal until a new tag arrives. The engine can call this for multiple legal modes of one card. Keep it idempotent. For combinations, a card can advertise a turn-start effect or its contribution to removing ice. The shared timing helpers combine these hints.
 
 ### Simultaneous abilities

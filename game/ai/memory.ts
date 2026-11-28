@@ -7,6 +7,7 @@ import { isAgenda, runServer } from './shared.ts'
 import { runTarget } from './runner/targets.ts'
 import { esa } from './runner/core.ts'
 import { actionType, mirrormorph } from './corp/mirrormorph.ts'
+import { wageKey } from './corp/rezAssets.ts'
 
 // Persisted with the match and restored on rewind. Tactical estimates
 // belong to Context. Only facts available to this seat belong here.
@@ -25,6 +26,7 @@ export interface Memory {
   marks?: Record<string, string>
   installedHQ?: boolean
   mirrorActions?: string[]
+  wageActions?: Record<string, number>
   corpStyle?: CorpStyle
   usedTools?: string[]
   cannotScore?: boolean
@@ -40,6 +42,8 @@ function beginTurn(view: View, m: Memory) {
     m.cannotScore = false
     m.installedHQ = false
     if (view.corp.identity.id === mirrormorph) m.mirrorActions = []
+    if (view.decklist?.wage_workers || view.servers.some(s => s.root.some(t => t.id === 'wage_workers')))
+      m.wageActions = {}
     if (m.disguised && !view.servers.some((s) => s.root.some(isAgenda))) m.bluffFailed = true
     m.disguised = false
     // Use shuffled HQ order as private entropy. Opaque handles can change on replay.
@@ -110,6 +114,10 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
 }
 
 function rememberCorp(view: View, a: Action, m: Memory) {
+  if (m.wageActions && view.phase === 'action') {
+    const type = wageKey(a)
+    if (type) m.wageActions[type] = (m.wageActions[type] ?? 0) + 1
+  }
   if (m.mirrorActions && m.mirrorActions.length < 3 && view.phase === 'action') {
     const type = actionType(a)
     if (type) m.mirrorActions.push(type)

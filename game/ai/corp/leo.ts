@@ -16,10 +16,6 @@ export function leoStop(x: Context) {
   // Another ability can open an earlier window. Let the ice fire or
   // collect its tax before deciding whether to spend this once-per-turn stop.
   if (!s || v.window !== 'approach-server') return skip
-  const gate = s.root.find(f => f.id === 'manegarm_skunkworks')
-  if (gate && (gate.rezzed || v.actions.some(a => a.kind === 'rez' && a.card === gate.uid)) &&
-      runner.clicks < 2 && runner.credits + (v.run?.credits ?? 0) < 5)
-    return skip
   if (s.root.some(isAgenda) || (s.id === 'archives' && corp.discard.some(isAgenda)))
     return plan(15, 'Spend a bioroid to keep the Runner from reaching a known agenda.')
 

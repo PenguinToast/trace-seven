@@ -2,6 +2,8 @@ import { goal } from '../story/setup.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { corpPolicy } from './corp/actions.ts'
+import { prepareAsset } from './corp/rezAssets.ts'
+import { prepareUpgrade } from './corp/rezUpgrades.ts'
 import { runnerRedraw } from './decks.ts'
 import { runner } from './runner/actions.ts'
 import { prepareRemote, taoSwap } from './runner/plans.ts'
@@ -82,5 +84,10 @@ export function rank(x: Context, scores?: Map<string, number>) {
     scores?.set(action.key, result.score)
     if (!best || result.score > best.score) best = { action, ...result }
   }
-  return best && !x.easy && x.v.side === 'runner' ? prepareRemote(x, best) : best
+  if (best && x.v.side === 'corp') {
+    const prepared = prepareUpgrade(x, prepareAsset(x, best))
+    if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
+    return prepared
+  }
+  return best && !x.easy ? prepareRemote(x, best) : best
 }

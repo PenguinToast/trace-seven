@@ -74,7 +74,11 @@ export const assetCards: Record<string, Definition> = {
       turnStart: gain(3),
     },
   },
-  tiered_subscription: { when: { runStart: (g) => g.flags.runs === 1 }, on: { runStart: gain(1) } },
+  tiered_subscription: {
+    smartRez: ({ game, window }) => own(game) && window === 'end-window',
+    when: { runStart: (g) => g.flags.runs === 1 },
+    on: { runStart: gain(1) },
+  },
   roughneck_repair_squad: {
     abilities: ability('Gain 6 and remove bad publicity', 3, function* (g, p) {
       g.gain(C, 6)
@@ -122,6 +126,8 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   prana_condenser: {
+    smartRez: ({ game, window }) => window === 'approach-ice' && !!game.run?.ice?.rezzed &&
+      game.subs(game.run.ice).some(s => !!s.effect.subEffect?.damage && !s.effect.subEffect.core),
     when: { beforeDamage: (g) => g.flags['damage:net'] > 0 },
     on: {
       beforeDamage: function* (g, p) {

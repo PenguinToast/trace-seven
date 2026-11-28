@@ -35,7 +35,7 @@ export function shouldPause(
 export function recordRunPass(game: Game, window: Stop, options: Option[]) {
   for (const option of options) {
     const source = option[sourcePiece]
-    if (source) def(source).onSmartPass?.({ game, source, window, option })
+    if (source && option.kind !== 'rez') def(source).onSmartPass?.({ game, source, window, option })
   }
 }
 
@@ -45,7 +45,7 @@ function smartStop(game: Game, side: Side, option: Option, window: Stop) {
   if (option.secondary) return false
   if (option.dynamic !== 'pump' && window === 'response' && side === game.active) return true
   const source = option[sourcePiece]
-  const hook = source && def(source).smartStop
+  const hook = source && (option.kind === 'rez' ? def(source).smartRez : def(source).smartStop)
   if (hook) return hook({ game, source, window, option })
   // Unresolved subroutines already guarantee an encounter stop.
   return option.kind !== 'rez' && option.dynamic !== 'pump'

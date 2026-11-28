@@ -13,6 +13,8 @@ const vera: Effect = orderAs(g => g.runner.hand.length ? undefined : 'noTargets'
 export const assetCards: Record<string, Definition> = {
   refuge_campaign: atStart(gain(2)),
   trieste_model_bioroids: {
+    smartRez: ({ game, window }) => window === 'approach-ice' && !!game.run?.ice?.rezzed &&
+      game.subtype(game.run.ice, 'bioroid'),
     rez: function* (g, p) {
       const t = yield* g.pick(
         C,
@@ -32,6 +34,8 @@ export const assetCards: Record<string, Definition> = {
     if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
   })),
   moon_pool: {
+    smartRez: ({ game, window }) => window === 'approach-server' && game.run?.server === 'archives' &&
+      game.corp.discard.some(t => !t.faceup),
     smartStop: (ctx) => {
       if (corpTiming.beforeDraw(ctx)) return !ctx.game.corp.deck.length || corpTiming.earlyAdvance(ctx.game)
       return corpTiming.approachingCentral(ctx) || corpTiming.threatened(ctx)
@@ -139,6 +143,8 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   dr_vientiane_keeling: {
+    smartRez: ({ game, window }) => window === 'response' && game.active === R && !game.runner.clicks &&
+      game.runner.hand.length >= game.handSize(R),
     rez: power,
     ...atStart(power),
     mod: { opposingHandSize: (g, p) => -(p.counters.power || 0) },
@@ -165,8 +171,10 @@ export const assetCards: Record<string, Definition> = {
     }
     g.shuffle(C)
   }),
-  vera_ivanovna_shuyskaya: { on: { score: vera, steal: vera } },
+  vera_ivanovna_shuyskaya: { smartRez: corpTiming.approachingCentral, on: { score: vera, steal: vera } },
   hostile_architecture: {
+    smartRez: ({ game, window }) => window === 'approach-server' && !game.flags.firstInstalledCorpTrash &&
+      game.servers.some(s => s.id === game.run?.server && s.root.some(t => t.card.trash != null)),
     oncePerTrash: true,
     when: { trash: firstInstalledCorpTrash },
     on: {
