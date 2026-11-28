@@ -1,15 +1,14 @@
 import { useState } from 'react'
-import { fixedList, formats } from '../../catalog.ts'
+import { fixedList } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { rpc } from '../client.ts'
-import { FormatRules } from '../formatRules.tsx'
+import { defaultFormat, FormatSelect } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import { useStored } from '../storage.ts'
 import { sideName } from '../playerName.ts'
 
-export const points = (format: string) => format === 'starter' ? '6 points' : '7 points'
 export function formatNote(format: string) {
   if (fixedList(format)) return 'Both players get a preset deck.'
   if (format === 'system_gateway') return 'Choose a System Gateway deck.'
@@ -34,7 +33,7 @@ export function CreateRoom({ user, close, enter, online }: {
 }) {
   const { name, field } = usePlayer(user)
   const [side, choose] = useState<Side>('runner')
-  const [format, select] = useState('starter')
+  const [format, select] = useState(defaultFormat)
   const [listed, list] = useState(false)
   const [busy, wait] = useState(false)
   const [error, report] = useState('')
@@ -59,15 +58,7 @@ export function CreateRoom({ user, close, enter, online }: {
               <Icon name={s} />{sideName(s)}
             </button>)}
         </div>
-        <label>Format
-          <select value={format} onChange={e => select(e.target.value)}>
-            {Object.entries(formats).map(([id, text]) => <option key={id} value={id}>{text}</option>)}
-          </select>
-        </label>
-        <div className="mpRules">
-          Play to {points(format)}. {formatNote(format)}
-          <FormatRules format={format} />
-        </div>
+        <FormatSelect format={format} onChange={select} describe includeFixed />
         <div role="group" aria-label="Who can join" className="mpPair">
           <button aria-pressed={!listed} onClick={() => list(false)}><Glyph name="lock" />Invite only</button>
           <button aria-pressed={listed} onClick={() => list(true)}><Glyph name="lobby" />Public</button>

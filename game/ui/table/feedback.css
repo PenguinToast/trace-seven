@@ -169,9 +169,6 @@ textarea {
   margin: 4px 0;
 }
 
-.gallery img {
-  aspect-ratio: 0.715;
-}
 .candidate {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 42px;

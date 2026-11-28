@@ -1,3 +1,5 @@
+@import './workshop/style.css';
+
 .practice.sheet {
   width: min(95%, 950px);
   margin: 3vh auto;
@@ -105,19 +107,6 @@
   display: block;
   padding-right: 28px;
 }
-.editor select {
-  text-overflow: ellipsis;
-}
-.workshop-heading {
-  gap: 4px;
-  flex-wrap: wrap;
-}
-.workshop-heading h2 {
-  font-size: 1.42rem;
-}
-.workshop-heading button {
-  font-size: 0.91rem;
-}
 .ban-sides {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -167,93 +156,6 @@
   .deck-modes button {
     padding-inline: 10px;
   }
-}
-
-/* Keep both scroll regions mounted when switching views or rotating the device. */
-.deckPage { container-type: inline-size; }
-.editor.page {
-  --pad: clamp(10px, 1.6vw, 22px);
-  display: grid;
-  grid-template:
-    "deck catalog" minmax(0, 1fr)
-    "save catalog" auto / clamp(290px, 33%, 420px) minmax(0, 1fr);
-  gap: 0 10px;
-  height: calc(100dvh - var(--nav) - var(--safe-bottom));
-  padding: 0 clamp(6px, 2vw, 42px) 8px;
-}
-.workshop-nav.segments { display: none; }
-.workshop-nav.segments button { text-transform: none; padding-inline: 6px; }
-.workshop-nav span { color: #ffc38e; }
-.editor .panel { min-width: 0; min-height: 0; padding: var(--pad); animation: none; }
-.editor .myDeck { grid-area: deck; overflow: auto; }
-.editor .myDeck select { margin: 3px 0; }
-.myDeck > .list .row { flex-wrap: nowrap; }
-.myDeck > .list button:first-child { padding-inline: 10px; overflow-wrap: anywhere; }
-.myDeck > .list button:not(:first-child) { justify-content: center; padding: 0; width: 42px; }
-.workshop-save {
-  grid-area: save;
-  padding: 8px var(--pad);
-  background: #102432;
-  border: 1px solid var(--line);
-  border-top: none;
-}
-.workshop-save p { margin: 0 0 6px; font-size: .95rem; }
-.workshop-save .row { gap: 6px; flex-wrap: nowrap; }
-.workshop-save .primary { flex: 1; }
-.workshop-save button { padding: 8px 12px; }
-.workshop-issue {
-  color: #ffc38e;
-  justify-content: space-between;
-  width: 100%;
-  text-align: left;
-}
-.workshop-issue span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.workshop-issue b { color: inherit; }
-.editor .collection {
-  grid-area: catalog;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  padding: 0;
-}
-.collectionFilters {
-  padding: 10px var(--pad) 0;
-  border-bottom: 1px solid var(--line);
-}
-.collectionFilters .row { gap: 6px; flex-wrap: nowrap; }
-.collectionFilters label { margin: 0; min-height: 40px; font-size: .95rem; gap: 5px; }
-.collectionFilters select { margin: 0; width: 7.25em; flex: none; padding-inline: 6px; }
-.gallery {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(clamp(102px, 13vw, 138px), 1fr));
-  align-content: start;
-  align-items: start;
-  grid-auto-rows: max-content;
-  gap: var(--pad);
-  overflow: auto;
-  padding: var(--pad);
-}
-.gallery > p { grid-column: 1 / -1; }
-.gallery > div { display: grid; text-align: center; }
-.gallery button { padding-inline: 4px; }
-.gallery button:not(.bare) { gap: 4px; }
-.gallery button.bare { padding: 0; }
-.gallery img { display: block; width: 100%; aspect-ratio: 5/7; border-radius: 8px; }
-@media (hover: hover) {
-  .gallery img { transition: scale 0.23s; }
-  .gallery img:hover { scale: 1.04; }
-}
-@container (max-width: 599px) {
-  .editor.page {
-    grid-template:
-      "tabs" auto
-      "deck" minmax(0, 1fr)
-      "save" auto / minmax(0, 1fr);
-  }
-  .workshop-nav.segments { grid-area: tabs; display: flex; margin-bottom: 5px; }
-  .editor .collection { grid-area: 2 / 1 / 4 / 2; }
-  /* Visibility preserves scroll positions and keeps hidden controls out of the tab order. */
-  .editor[data-pane='deck'] .collection,
-  .editor[data-pane='catalog'] :is(.myDeck, .workshop-save) { visibility: hidden; }
 }
 
 /* Match setup and saved games */
@@ -309,33 +211,10 @@
   .practice-start label { display: grid; gap: 3px; }
 }
 
-/* A short window can show a complete catalog entry beside its Add button. */
-.gallery button.bare span { display: none; }
-@media (max-height: 440px), (vertical-viewport-segments: 2) and (max-height: 840px) {
-  .collectionFilters { padding-top: 5px; }
-  .collectionFilters :is(input, select) { padding-block: 7px; }
-  .collectionFilters label { min-height: 34px; }
-  .gallery {
-    grid-template-columns: repeat(auto-fill, minmax(min(236px, 100%), 1fr));
-    gap: 5px;
-    padding-block: 6px;
-  }
-  .gallery > div {
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-  }
-  .gallery .bare { justify-content: start; text-align: left; }
-  .gallery img { width: 52px; border-radius: 3px; }
-  .gallery button.bare span { display: block; overflow-wrap: anywhere; }
-  .gallery button:not(.bare) { min-width: 66px; }
-  .gallery .legality { max-width: 8em; }
-  .workshop-save { padding-block: 5px; }
-  .workshop-save p { margin: 0; }
-}
-
 @media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
   .workshop-nav.segments { display: none; }
   .editor .collection { grid-area: catalog; }
+  .editor.page .workshop-save > .row { display: flex; }
   .editor.page[data-pane] :is(.myDeck, .workshop-save, .collection) { visibility: visible; }
 }
 @media (horizontal-viewport-segments: 2) {

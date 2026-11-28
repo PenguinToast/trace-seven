@@ -1,8 +1,103 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { banLists, cardLegality, cards, fixedList, formats, type Card } from '../catalog.ts'
 import { sides } from '../protocol.ts'
 import { Glyph } from './icons.tsx'
 import { Details, Modal } from './shared.tsx'
+import { Readout } from './table/Readout.tsx'
+import './formats.css'
+
+export const defaultFormat = 'standard'
+export const points = (format: string) => format === 'starter' ? '6 agenda points' : '7 agenda points'
+
+// Pools match the shipped catalog. Ban counts and restrictions come from
+// the same balance updates that the deck validator uses.
+const summaries: Record<string, string> = {
+  standard: 'Tournament play with a broad card pool and the Standard ban list.',
+  startup: 'A smaller tournament pool with its own bans and a limit on high-value agendas.',
+  core: 'Combine System Gateway and Elevation. No ban list.',
+  system_gateway: 'Build your first faction deck using just System Gateway. No ban list.',
+  open: 'A house format with every constructed card in the game. No bans. Normal deckbuilding limits still apply.',
+  starter: 'Learn with two short, preset System Gateway decks. The first to 6 agenda points wins.',
+  boosted: 'Add the System Gateway boosters to the First game decks. Both decks are preset. Play to 7 agenda points.',
+}
+
+function rules(format: string) {
+  const pool = format === 'standard'
+    ? 'The main tournament pool includes System Gateway, Elevation, Vantage Point, Ashes, Borealis and Liberation.'
+    : format === 'startup'
+    ? 'A smaller tournament pool of System Gateway, Elevation and Vantage Point.'
+    : summaries[format]
+  return [pool, ...(banLists[format]?.restrictions ?? [])].join(' ')
+}
+
+type FormatChoice = {
+  format: string
+  onChange: (format: string) => void
+  includeFixed?: boolean
+  original?: string
+  describe?: boolean
+}
+
+function FormatHelp({ format, options, onChange }: {
+  format: string
+  options: string[]
+  onChange?: FormatChoice['onChange']
+}) {
+  const [open, show] = useState(false)
+  const list = banLists[format]
+  const label = formats[format]
+  return <>
+    <Readout className={onChange ? 'formatInfo' : 'bare formatLabel'}
+      label={label + ' · ' + points(format)}
+      aria-label={label + ' · Compare formats'}
+      help={<>{rules(format)} {list && `${list.banned.length} cards banned.`}
+        <span className="formatHint">Select to compare formats.</span></>}
+      open={() => show(true)}>
+      {!onChange && label}<Glyph name="info" />
+    </Readout>
+    {open && createPortal(
+      <Modal label="Game formats" close={() => show(false)}>
+        <div className="formatGuide">
+          <h2>Game formats</h2>
+          <p>The format determines which cards you can use. Play to 7 agenda points{options.includes('starter') && ', or 6 in First game'}.</p>
+          {[format, ...options.filter(id => id !== format)].map(id =>
+            <section key={id} data-current={id === format || undefined}>
+              <h3>{formats[id]}</h3>
+              {id === format ? <small><Glyph name="check" /> Current</small> :
+                onChange && <button aria-label={'Use ' + formats[id]} onClick={() => {
+                  onChange(id)
+                  show(false)
+                }}>Use</button>}
+              <p>{rules(id)}</p>
+              <FormatRules format={id} />
+            </section>)}
+        </div>
+      </Modal>, document.body)}
+  </>
+}
+
+export function FormatLabel({ format }: { format: string }) {
+  return <FormatHelp format={format} options={Object.keys(summaries)} />
+}
+
+export function FormatSelect({ format, onChange, includeFixed, original, describe }: FormatChoice) {
+  const id = useId()
+  const options = Object.keys(summaries).filter(k => includeFixed || !fixedList(k) || k === format || k === original)
+  return (
+    <div className="formatSelect">
+      {describe && <label htmlFor={id}>Format</label>}
+      <div className="formatSelectRow">
+        <select id={id} aria-label="Format" aria-describedby={describe ? id + '-help' : undefined}
+          value={format} onChange={e => onChange(e.target.value)}>
+          {options.map(k => <option key={k} value={k}>{formats[k]}</option>)}
+        </select>
+        <FormatHelp format={format} options={options} onChange={onChange} />
+      </div>
+      {describe && <span id={id + '-help'}>{summaries[format]}</span>}
+    </div>
+  )
+}
 
 export function LegalityBadge({ card, format }: { card: Card; format: string }) {
   if (fixedList(format)) return null
@@ -23,8 +118,9 @@ export function FormatRules({ format }: { format: string }) {
   if (!list) return null
   return (
     <>
-      <button className="bare deck-inspect" aria-haspopup="dialog" onClick={() => setOpen(true)}>
-        {list.name} <Glyph name="launch" />
+      <button className="bare deck-inspect" aria-haspopup="dialog" onClick={() => setOpen(true)}
+        aria-label={`View ${list.banned.length} banned cards in ${formats[format]}`}>
+        View {list.banned.length} banned cards <Glyph name="chevron" />
       </button>
       {open && (
         <Modal label={list.name} close={() => setOpen(false)} wide>

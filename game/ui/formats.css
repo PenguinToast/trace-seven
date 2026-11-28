@@ -1,0 +1,58 @@
+.formatSelect {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  align-content: start;
+}
+.formatSelect > label { margin: 0; }
+.formatSelect > span, .formatHint { color: var(--dim); }
+.formatSelectRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+}
+.formatSelectRow select { padding-inline: 10px 4px; }
+button.formatInfo {
+  padding: 0;
+  margin-left: -1px;
+  color: var(--dim);
+  background: #142632;
+}
+button.bare.formatLabel {
+  gap: .35em;
+  min-height: 28px;
+  padding: 2px 1px;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  white-space: nowrap;
+}
+.formatLabel svg { width: 16px; height: 16px; }
+.formatHint { display: block; margin-top: 6px; }
+.formatGuide section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+  border-top: 1px solid var(--line);
+  padding: 12px;
+}
+.formatGuide section[data-current] {
+  border-color: transparent;
+  background: #73f5d711;
+  box-shadow: inset 3px 0 var(--mint);
+}
+.formatGuide section > small { white-space: nowrap; letter-spacing: .03em; }
+.formatGuide section > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  line-height: 1.35;
+}
+.formatGuide section > .deck-inspect {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 36px;
+  padding-inline: 0;
+}
+@media (pointer: coarse) {
+  button.bare.formatLabel { min-height: 36px; }
+}

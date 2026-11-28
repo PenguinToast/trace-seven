@@ -23,7 +23,11 @@ export function useDeckDraft(all: Library, save: (key: string, deck: Deck) => vo
   }, [draft.d, latest, base])
 
   function edit(patch: Partial<Deck>) {
-    setDraft({ key, base: conflict ? base : latest, d: { ...deck, ...patch, plan: undefined } })
+    const source = conflict ? base : latest
+    const d = { ...deck, ...patch }
+    // Restore the play guide if the player puts the original list back.
+    d.plan = source?.identity === d.identity && sameJson(source.cards, d.cards) ? source.plan : undefined
+    setDraft({ key, base: source, d })
   }
 
   function setCount(id: string, count: number) {
@@ -36,18 +40,19 @@ export function useDeckDraft(all: Library, save: (key: string, deck: Deck) => vo
     setDraft({ key: id, d: all[id], base: all[id] })
   }
 
-  function loadImport(imported: Deck) {
-    setDraft({ key: 'imported', d: imported })
+  function start(deck: Deck) {
+    setDraft({ key: 'draft', d: deck })
   }
 
   function commit(duplicate: boolean) {
     const copy = duplicate || conflict
-    const id = copy || library[key] || key === 'imported' ? uid() : key
-    const value = copy || library[key]?.name === deck.name ? { ...deck, name: deck.name + ' +' } : deck
+    const id = copy || library[key] || !latest ? uid() : key
+    const value = copy || library[key]?.name === deck.name
+      ? { ...deck, name: deck.name.slice(0, 113).trim() + ' (copy)' } : deck
     save(id, value)
     setDraft({ key: id, d: value, base: value })
     return id
   }
 
-  return { key, deck, conflict, edit, setCount, load, loadImport, commit }
+  return { key, deck, dirty: !sameJson(deck, latest), conflict, edit, setCount, load, start, commit }
 }

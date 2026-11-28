@@ -1,0 +1,39 @@
+import { useState } from 'react'
+import { deckStats, fixedList, formats, type Deck } from '../../catalog.ts'
+import { Glyph } from '../icons.tsx'
+import { Modal } from '../shared.tsx'
+
+export function Budget({ deck, errors }: { deck: Deck; errors: string[] }) {
+  const [open, show] = useState(false)
+  const { size, influence, limit, points, minimum, required } = deckStats(deck)
+  const fixed = fixedList(deck.format)
+  const corp = deck.side === 'corp'
+  const label = errors.length ? 'Deck needs edits' : 'Deck is legal'
+  return <>
+    <button className="bare ws-budget" aria-haspopup="dialog" aria-label={label} onClick={() => show(true)}>
+      <span data-over={!fixed && size < minimum}>Cards<b>{size}{!fixed && ' / ' + minimum + '+'}</b></span>
+      {!fixed && <span data-over={limit != null && influence > limit}>Influence<b>{influence} / {limit ?? '∞'}</b></span>}
+      {corp && <span data-over={!fixed && (points < required || points > required + 1)}>Points
+        <b>{points}{!fixed && ' / ' + required + '–' + (required + 1)}</b>
+      </span>}
+      <span className="ws-status" data-over={!!errors.length}>
+        <Glyph name={errors.length ? 'badPub' : 'check'} />
+        {errors.length ? errors.length + (errors.length > 1 ? ' issues' : ' issue') : 'Legal'}
+        <Glyph name="chevron" />
+      </span>
+    </button>
+    {open && <Modal close={() => show(false)} label={label}>
+      <h2>{label}</h2>
+      {errors.length ? <>
+        <p>Save this deck as a draft anytime. To play it in {formats[deck.format]}, fix the following.</p>
+        <ul className="issues">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+      </> : <p>This deck is ready to play in {formats[deck.format]}.</p>}
+      {fixed ? <p>Both decks are preset. Choose a constructed format to edit the cards.</p> : <>
+        <p>Your identity requires at least {minimum} cards and {limit === null ? 'has unlimited influence' : 'allows ' + limit + ' influence'}.
+          {' '}Every copy of a card from outside your faction counts its printed influence.</p>
+        {corp && <p>At {Math.max(size, minimum)} cards, your deck needs {required} or {required + 1} agenda points.
+          {' '}The requirement rises by two points every five cards.</p>}
+      </>}
+    </Modal>}
+  </>
+}

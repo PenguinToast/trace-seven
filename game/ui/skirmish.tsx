@@ -1,11 +1,12 @@
 import { useState } from 'react'
-import { cards, formats, fixedList, validate } from '../catalog.ts'
+import { cards, fixedList, validate } from '../catalog.ts'
 import { library, skirmishOpponents, sparring } from '../lists.ts'
 import { sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { filterDecks, Level, Selector, SparringSeat, type Library } from './deckPicker.tsx'
 import type { StartSolo } from './navigation.ts'
 import { Icon } from './icons.tsx'
+import { FormatLabel, points } from './formatRules.tsx'
 import { identityName } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
 
@@ -13,7 +14,7 @@ const firstSparringDeck = (side: Side) => Object.keys(sparring).find((k) => spar
 
 export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo; initial: string }) {
   const [key, setDeck] = useState(() =>
-    all[initial] && !validate(all[initial]).length ? initial : 'starter-runner',
+    all[initial] && !validate(all[initial]).length ? initial : firstSparringDeck('runner'),
   )
   const [enemy, setEnemy] = useState('')
   const [level, setLevel] = useState(1)
@@ -81,7 +82,7 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
                 data-preview={cards[d.identity].art}
               />
               <div>
-                <small>{formats[d.format]}</small>
+                <small><FormatLabel format={d.format} /></small>
                 <h3>{identityName(cards[d.identity].title)}</h3>
               </div>
               <Selector
@@ -97,11 +98,12 @@ export function Practice({ all, solo, initial }: { all: Library; solo: StartSolo
         </div>
       )}
       {spar && (
-        <p>Play to 7 <LessonText>agenda points</LessonText>. These Core Sets decks are legal in Startup and Standard. Customize a copy in the Deck workshop.</p>
+        <p><FormatLabel format={deck.format} /> · Play to 7 <LessonText>agenda points</LessonText>. These decks are also legal in Core Sets and Startup.</p>
       )}
       {fixedList(deck.format) && (
-        <p>Teaching decks come in pairs. Try Faction sparring to learn each faction in a full match.</p>
+        <p>Teaching decks come in pairs. Play to <LessonText>{points(deck.format)}</LessonText>.</p>
       )}
+      {deck.format !== bots[against].format && <p>Skirmish checks each deck against its own format. Play to 7 agenda points.</p>}
       <div className="row practice-start">
         <Level value={level} change={setLevel} />
         <button

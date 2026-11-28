@@ -1,116 +1,138 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { cardLegality, cards, fixedList, type Card, type Deck } from '../catalog.ts'
-import { supported } from '../registry.ts'
-import { LegalityBadge } from './formatRules.tsx'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { cards, formats, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
+import { useStored } from './storage.ts'
+import { byTitle, CardRow, prettify, restriction, type CardActions } from './workshop/cards.tsx'
+import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp } from './workshop/filters.tsx'
+import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
 
-const pool = Object.values(cards)
-const types = [...new Set(pool.map((card) => card.type))]
+const pool = Object.values(cards).sort(byTitle)
+const batch = 48
 
-export function playableCards(deck: Deck) {
-  const fixed = fixedList(deck.format)
-  return new Set(
-    pool.filter((card) => {
-      if (card.side !== deck.side || !supported.has(card.id)) return false
-      if (fixed) return card.id === deck.identity || card.id in deck.cards
-      return cardLegality(card, deck.format) === 'legal'
-    }),
-  )
-}
+export function DeckCatalog({ actions, input, focus }: {
+  actions: CardActions; input: RefObject<HTMLInputElement | null>; focus: () => void
+}) {
+  const { deck, inspect } = actions
+  const [query, find] = useState('')
+  const [filters, change] = useState(emptyFilters)
+  const [sort, order] = useState('best')
+  const [gallery, view] = useStored('workshop-gallery', false)
+  const [dialog, open] = useState('')
+  const [limit, expand] = useState(batch)
+  const scroll = useRef<HTMLDivElement>(null)
+  const close = () => open('')
+  const chips = filterChips(filters)
+  const owned = filters.owned ? deck.cards : null
+  const scope = useMemo(() => filters.all ? pool : pool.filter(c => c.side === deck.side), [filters.all, deck.side])
+  const types = useMemo(() => [...new Set(scope.map(c => c.type))].sort(), [scope])
+  const type = (value: string) => change({ ...filters, type: value })
+  const { matches, suggestion } = useMemo(() => {
+    const candidates = scope.filter(c => fits(c, filters) && (!owned || owned[c.id] || deck.identity === c.id))
+    const faction = cards[deck.identity].faction
+    const priority = (c: Card) => c.faction === faction ? 0 : c.faction.startsWith('neutral') ? 1 : 2
+    const usable = (c: Card) => filters.all || filters.owned || !restriction(deck, c)
+    const eligible = candidates.filter(usable)
+    // Include restricted titles when explicitly sought. Rank them alongside
+    // eligible hits so a banned exact match still beats incidental rules text.
+    const named = query ? searchTitles(query, candidates.filter(c => !usable(c))) : []
+    const sorted = [...eligible, ...named].sort((a, b) => priority(a) - priority(b))
+    const matches = searchCards(query, sorted)
+    if (sort === 'name') matches.sort(byTitle)
+    if (sort === 'cost') matches.sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity) || byTitle(a, b))
+    return { matches, suggestion: matches.length ? undefined : suggestTitle(query, candidates) }
+  }, [scope, deck.identity, deck.format, filters, owned, query, sort])
 
-function searchCards(deck: Deck, playable: Set<Card>, showAll: boolean, type: string, search: string) {
-  const query = search.toLowerCase().trim()
-  // Searching by name explains a ban even when browsing only legal cards.
-  const namedBans =
-    !showAll && query && !fixedList(deck.format)
-      ? pool.filter(
-          (card) =>
-            card.side === deck.side &&
-            card.title.toLowerCase().includes(query) &&
-            cardLegality(card, deck.format) === 'banned',
-        )
-      : []
-  const candidates = showAll ? pool : [...playable, ...namedBans]
-  return candidates.filter((card) => {
-    if (type && type !== card.type) return false
-    if (!query) return true
-    const fields = [card.title, card.faction, card.set, card.text, ...card.subtypes]
-    return fields.join(' ').toLowerCase().includes(query)
-  })
-}
-
-type CatalogProps = {
-  deck: Deck
-  playable: Set<Card>
-  type: string
-  filter: (type: string) => void
-  focus: () => void
-  inspect: (id: string) => void
-  setCount: (id: string, count: number) => void
-}
-
-export function DeckCatalog({ deck, playable, type, filter, focus, inspect, setCount }: CatalogProps) {
-  const [search, find] = useState('')
-  const [showAll, setShowAll] = useState(false)
-  const isFixed = fixedList(deck.format)
-  const selected = useMemo(
-    () => searchCards(deck, playable, showAll, type, search),
-    [deck, playable, showAll, type, search],
-  )
-  const gallery = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (gallery.current) gallery.current.scrollTop = 0
-  }, [search, showAll, type, deck.format, deck.side])
+    scroll.current!.scrollTop = 0
+    expand(batch)
+  }, [query, filters, sort, deck.format, deck.identity, gallery])
 
-  return (
-    <article className="panel collection" aria-label="Catalog" onFocusCapture={focus}>
-      <div className="collectionFilters">
-        <div className="row">
-          <input
-            placeholder="Find cards"
-            aria-label="Search name, faction, subtype or text"
-            type="search"
-            value={search}
-            onChange={(e) => find(e.target.value)}
-          />
-          <select aria-label="Type" value={type} onChange={(e) => filter(e.target.value)}>
-            <option value="">All types</option>
-            {types.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented ||
+          document.querySelector('dialog[open]') ||
+          (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]'))) return
+      e.preventDefault()
+      focus()
+      requestAnimationFrame(() => { input.current?.focus(); input.current?.select() })
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [input, focus])
+
+  function reset(q = '') {
+    change(emptyFilters)
+    order('best')
+    find(q)
+  }
+
+  return <article className="panel collection" aria-label="Catalog">
+    <div className="ws-tools">
+      <div className="ws-search">
+        <Glyph name="search" />
+        <input ref={input} type="search" aria-label="Search cards" placeholder="Search cards or rules"
+          value={query} onChange={e => find(e.target.value)}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing) return
+            if (e.key === 'Escape') { e.preventDefault(); find('') }
+            if (e.key === 'Enter' && matches.length) {
+              e.preventDefault()
+              inspect(matches[0].id)
+            }
+          }} />
+        {query ? <button aria-label="Clear search" onClick={() => { find(''); input.current?.focus() }}>
+          <Glyph name="close" />
+        </button> : <kbd>/</kbd>}
+        <button aria-label="Search help" title="Search examples and shortcuts" onClick={() => open('help')}>
+          <Glyph name="info" /><span>Search tips</span>
+        </button>
+      </div>
+      <div className="ws-filters">
+        <div className="ws-types" role="group" aria-label="Card type" data-all={filters.all}>
+          {['', ...types].map(t => <button key={t} aria-pressed={filters.type === t}
+            onClick={() => type(t)}>{t ? prettify(t) : 'All'}</button>)}
         </div>
-        <label>
-          <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
-          Show all sets and banned cards
-        </label>
+        <select aria-label="Type" value={filters.type} onChange={e => type(e.target.value)}>
+          <option value="">All types</option>
+          {types.map(t => <option key={t} value={t}>{prettify(t)}</option>)}
+        </select>
+        <button aria-label="Filters" onClick={() => open('filters')}>
+          <Glyph name="settings" /> Filters{chips.length > 0 && ' · ' + chips.length}
+        </button>
       </div>
-      <div ref={gallery} className="gallery">
-        {!selected.length && <p>No matching cards.</p>}
-        {selected.map((c) => (
-          <div key={c.id}>
-            <button className="bare" data-preview={c.art} onClick={() => inspect(c.id)}>
-              <img loading="lazy" src={c.art} alt={c.title} />
-              <span aria-hidden="true">{c.title}</span>
-            </button>
-            <LegalityBadge card={c} format={deck.format} />
-            {!supported.has(c.id) ? (
-              <small>Catalog only</small>
-            ) : (
-              !isFixed &&
-              playable.has(c) &&
-              c.type !== 'identity' && (
-                <button
-                  aria-label={'Add ' + c.title}
-                  onClick={() => setCount(c.id, (deck.cards[c.id] || 0) + 1)}
-                >
-                  <Glyph name="plus" /> Add {deck.cards[c.id] ? ' · ' + deck.cards[c.id] : ''}
-                </button>
-              )
-            )}
-          </div>
-        ))}
+      {chips.length > 0 && <div className="ws-chips">{chips.map(([key, label]) =>
+        <button key={key} aria-label={'Clear ' + label} onClick={() => change({
+          ...filters, [key]: emptyFilters[key], ...(key === 'all' ? { type: '' } : {}),
+        })}>{label}<Glyph name="close" /></button>
+      )}</div>}
+      <div className="ws-count">
+        <span aria-live="polite" aria-atomic="true">{matches.length} {matches.length === 1 ? 'card' : 'cards'}
+          {!filters.all && <span> · {prettify(deck.side)} · {formats[deck.format]}</span>}
+        </span>
+        <select aria-label="Sort cards" value={sort} onChange={e => order(e.target.value)}>
+          <option value="best">{query ? 'Best match' : 'My faction'}</option>
+          <option value="name">Name</option><option value="cost">Cost</option>
+        </select>
+        {[false, true].map(g => <button key={String(g)} aria-pressed={gallery === g}
+          title={g ? 'Gallery view' : 'List view'} aria-label={g ? 'Gallery view' : 'List view'}
+          onClick={() => view(g)}><Glyph name={g ? 'grid' : 'log'} /></button>)}
       </div>
-    </article>
-  )
+    </div>
+    <div ref={scroll} className="ws-results" data-gallery={gallery} onScroll={e => {
+      const node = e.currentTarget
+      if (limit < matches.length && node.scrollHeight - node.scrollTop < node.clientHeight + 250) expand(limit + batch)
+    }}>
+      {!matches.length && <div className="ws-empty">
+        <h3>No matching cards</h3>
+        {suggestion && <button onClick={() => find(suggestion)}>Try {suggestion}</button>}
+        {!filters.all && <button onClick={() => change({ ...emptyFilters, all: true })}>Search entire catalog</button>}
+        <button onClick={() => reset()}>Clear search and filters</button>
+      </div>}
+      {matches.slice(0, limit).map(card => <CardRow key={card.id} card={card} actions={actions} />)}
+      {limit < matches.length && <button className="ws-more" onClick={() => expand(limit + batch)}>More cards</button>}
+    </div>
+    {dialog === 'help' && <SearchHelp runner={deck.side === 'runner'} example={reset} close={close} />}
+    {dialog === 'filters' && <FilterDialog scope={scope} f={filters}
+      change={next => change(next.all === filters.all ? next : { ...next, type: '' })} count={matches.length} close={close} />}
+  </article>
 }
