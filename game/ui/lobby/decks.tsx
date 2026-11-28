@@ -3,6 +3,7 @@ import { cards, decks, fixedList, formats, validate, type Deck } from '../../cat
 import { library, sparring } from '../../lists.ts'
 import type { Side } from '../../types.ts'
 import { faction, InspectDeck, type Library } from '../deckPicker.tsx'
+import { FormatLabel } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { identityName, Modal } from '../shared.tsx'
 import { sameJson } from '../storage.ts'
@@ -70,7 +71,7 @@ export function RoomDeck({ all, deck, side, format, disabled, choose, workshop }
     )}
     {show && <Modal close={() => open(false)} label="Choose deck">
       <div className={'mpPicker ' + side}>
-        <small>{sideName(side)} · {formats[format]}</small>
+        <small>{sideName(side)} · <FormatLabel format={format} /></small>
         <h2>Choose deck</h2>
         {groups.map(([label, ids]) => !!ids.length && <section key={label}>
           <h3>{label}</h3>

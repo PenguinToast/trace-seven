@@ -6,8 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Meet at the table',
+  title: 'Build your next deck',
   changes: [
+    'Start with a blank deck, edit a copy or return to an unfinished list. Adjust quantities in the catalog and see cards, influence and agenda points update as you build. Select the totals to see what needs fixing.',
+    'Try “criminal decoder” or “agenda points=2” in the new workshop search. Filter by faction, subtype, set and cost, or switch to a gallery of full cards.',
+    'New decks, multiplayer rooms and Skirmish default to Standard. Select the format info icon to compare card pools, point targets and ban lists.',
     'Multiplayer now groups your games, rooms and rematch offers separately from public seats. First game and Boosted starter come with preset decks. In other formats, browse legal decks by identity and faction.',
     'See who you’re waiting for and keep chatting after the result. Offer a rematch on the same sides or swap Corp and Runner by agreement. Decklists stay private.',
     'The music picks up during runs and settles under dialogue. Listen for ice rezzing, subroutines breaking and distinct endings for a successful run, a jack out or a stop.',

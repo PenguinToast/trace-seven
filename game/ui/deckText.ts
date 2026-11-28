@@ -28,7 +28,9 @@ export function parseList(text: string, format: string): Deck {
       identity = entry.card.id
     } else if (count && !/^\d+ (influence|cards|agenda points)\b/.test(line)) {
       if (!entry) throw Error('Unknown card · ' + raw)
-      counts[entry.card.id] = (counts[entry.card.id] || 0) + Number(count[1])
+      const n = (counts[entry.card.id] || 0) + Number(count[1])
+      if (!Number(count[1]) || n > 99) throw Error('Check the quantity for ' + entry.card.title + '.')
+      counts[entry.card.id] = n
     } else if (entry) throw Error('Add a quantity before ' + entry.card.title)
   }
   if (!identity) throw Error('Include the complete identity title.')

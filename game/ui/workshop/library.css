@@ -1,0 +1,77 @@
+dialog[open]:has(> div > .ws-library) {
+  --pad: clamp(12px, 3vmin, 24px);
+  padding: var(--pad);
+}
+.ws-library {
+  container-type: inline-size;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  height: min(680px, calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px));
+  gap: 10px;
+}
+.ws-library h2 { margin: 0 36px 0 0; }
+.ws-library h2 span { color: var(--dim); font: .93rem bar; margin-left: .5em; }
+.ws-library-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.ws-library-filters .segments button { padding-inline: 12px; }
+.ws-library-results {
+  overflow: auto;
+  padding: 5px;
+  margin-inline: -5px;
+  scrollbar-gutter: stable;
+}
+.ws-library-results section + section { margin-top: 20px; }
+.ws-library-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 7px 12px 7px 8px;
+  margin-top: 6px;
+  column-gap: 10px;
+  color: var(--dim);
+  font-size: .92rem;
+}
+.ws-library-row > button {
+  justify-content: start;
+  padding: 0;
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.ws-library-row > button, .ws-library-row > button:hover:not(:disabled) { background: none; }
+/* The row loads a deck except for its independent format-help button. */
+.ws-library-row > button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid var(--line);
+  background: #91c5da0b;
+}
+.ws-library-row > button:is([aria-current], :hover, :focus-visible)::after {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 6%, transparent);
+}
+.ws-library-row > button:active:not(:disabled) { scale: none; }
+.ws-library-row > button > *, .ws-library-row .formatLabel { position: relative; z-index: 1; }
+.ws-library-row img { width: 44px; aspect-ratio: 5/7; border-radius: 5%; }
+.ws-library-row strong { display: block; color: #f0f6f3; font-size: 1.21rem; }
+.ws-library-row strong svg { color: var(--c); }
+.ws-library-row button b { display: block; color: #ffdf84; }
+.ws-library-row > div { display: grid; justify-items: end; }
+@container (max-width: 480px) {
+  .ws-library-filters, .ws-library-row { grid-template-columns: minmax(0, 1fr); }
+  .ws-library-row:has(img) { padding-left: 66px; }
+  .ws-library-row > button > img { position: absolute; left: 8px; top: 7px; width: 48px; }
+  .ws-library-row > button { min-height: 42px; }
+  .ws-library-row > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 6px;
+  }
+}

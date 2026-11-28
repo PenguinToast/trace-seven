@@ -84,6 +84,15 @@ export function cardLegality(card: Card, format: string): 'legal' | 'banned' | '
 const ampere = 'ampere_cybernetics_for_anyone'
 const nova = 'nova_initiumia_catalyst_impetus'
 
+export function copyLimit(identity: Card, card: Card) {
+  return identity.id === ampere || identity.id === nova ? 1 : card.copies
+}
+
+export function factionLocked(identity: Card, card: Card) {
+  return card.faction !== identity.faction && card.influence === null &&
+    !(identity.id === ampere && card.type === 'agenda')
+}
+
 export function deckStats(deck: Deck) {
   const id = cards[deck.identity]
   let size = 0,
@@ -156,12 +165,12 @@ export function validate(deck: Deck): string[] {
     }
     if (c.type === 'identity' || c.side !== side) errors.push(`Remove ${c.title} from your ${side} deck.`)
     checkCard(c)
-    const cap = id.id === ampere || id.id === nova ? 1 : c.copies
+    const cap = copyLimit(id, c)
     if (!Number.isSafeInteger(n) || n < 1 || n > cap)
       errors.push(`${c.title} requires a whole quantity of 1 to ${cap}, or remove it.`)
     if (c.type === 'agenda' && (c.points ?? 0) >= 3) big += n
     if (c.faction !== id.faction && c.influence === null) {
-      if (id.id !== ampere || c.type !== 'agenda') errors.push(`${c.title} is faction-only.`)
+      if (factionLocked(id, c)) errors.push(`${c.title} is faction-only.`)
       else factionAgendas.set(c.faction, (factionAgendas.get(c.faction) ?? 0) + 1)
     }
   }

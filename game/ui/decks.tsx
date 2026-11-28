@@ -1,13 +1,19 @@
-import { useMemo, useState } from 'react'
-import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
+import { useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import { cards, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
-import { DeckCatalog, playableCards } from './deckCatalog.tsx'
+import type { RoomInfo } from '../protocol.ts'
+import { DeckCatalog } from './deckCatalog.tsx'
 import { useDeckDraft } from './deckDraft.ts'
-import { DeckOptions, InspectDeck, type Library } from './deckPicker.tsx'
+import { InspectDeck, type Library } from './deckPicker.tsx'
 import { parseList, exportList } from './deckText.ts'
-import { FormatRules, LegalityBadge } from './formatRules.tsx'
+import { defaultFormat, FormatSelect } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
-import { Modal, Details } from './shared.tsx'
+import { Modal, Details, identityName } from './shared.tsx'
+import { Budget } from './workshop/budget.tsx'
+import { byTitle, CardRow, factionName, prettify, Quantity, restriction } from './workshop/cards.tsx'
+import { DeckSetup } from './workshop/DeckSetup.tsx'
+import { LibraryPicker } from './workshop/LibraryPicker.tsx'
 
 function DeckTextModal({ deck, load, close }: { deck: Deck; load: (d: Deck) => void; close: () => void }) {
   const [listText, editText] = useState(() => exportList(deck))
@@ -31,8 +37,9 @@ function DeckTextModal({ deck, load, close }: { deck: Deck; load: (d: Deck) => v
         className="primary"
         onClick={() => {
           try {
-            load(parseList(listText, deck.format))
-            close()
+            const list = parseList(listText, deck.format)
+            if (fixedList(list.format) && validate(list).length) list.format = defaultFormat
+            load(list)
           } catch (e) {
             setError(String(e))
           }
@@ -44,181 +51,123 @@ function DeckTextModal({ deck, load, close }: { deck: Deck; load: (d: Deck) => v
   )
 }
 
-export function Editor({
-  all,
-  save,
-  play,
-}: {
+export function Editor({ all, save, play, room }: {
   all: Library
   save: (k: string, d: Deck) => void
   play: (k: string) => void
+  room?: RoomInfo
 }) {
   const draft = useDeckDraft(all, save)
-  const { deck, key, conflict, edit, setCount } = draft
+  const { deck, key, dirty, conflict, edit, setCount } = draft
   const [info, inspect] = useState('')
-  const [type, filter] = useState('')
-  const [saved, note] = useState('')
+  const [dialog, open] = useState('')
+  const [pending, confirm] = useState<string | Deck>()
+  const [session, reset] = useState(0)
   const [pane, setPane] = useState<'deck' | 'catalog'>('deck')
-  const [issues, showIssues] = useState(false)
-  const [editingText, showText] = useState(false)
-  const isFixed = fixedList(deck.format)
-  const playable = useMemo(() => playableCards(deck), [deck])
-  const otherIdentities = [...playable].filter((c) => c.type === 'identity' && c.id !== deck.identity)
+  const search = useRef<HTMLInputElement>(null)
+  const identity = cards[deck.identity]
   const errors = useMemo(() => validate(deck), [deck])
-  const stats = useMemo(() => deckStats(deck), [deck])
-
-  function commit(copy = false) {
-    const id = draft.commit(copy)
-    note('Saved')
-    setTimeout(() => note(''), 1700)
-    return id
+  const groups = useMemo(() => {
+    const entries = Object.keys(deck.cards).map(id => cards[id]).sort(byTitle)
+    return [...new Set(entries.map(c => c.type))].sort().map(type => {
+      const group = entries.filter(c => c.type === type)
+      return { type, group, count: group.reduce((sum, c) => sum + deck.cards[c.id], 0) }
+    })
+  }, [deck.cards])
+  const actions = { deck, setCount, inspect, choose: (identity: string) => edit({ identity }) }
+  const close = () => open('')
+  const catalog = () => setPane('catalog')
+  const copy = conflict || !!library[key]
+  const saveLabel = copy ? 'Save copy' : !dirty ? 'Saved' : errors.length ? 'Save draft' : 'Save'
+  function replace(next: string | Deck) {
+    confirm(undefined)
+    if (typeof next === 'string') draft.load(next)
+    else draft.start(next)
+    reset(session + 1)
+    setPane('deck')
+  }
+  function load(next: string | Deck) {
+    close()
+    if (dirty) confirm(next)
+    else replace(next)
   }
 
-  return (
-    <section className="editor page" data-pane={pane}>
-      <div className="workshop-nav segments" role="group" aria-label="Deck workshop">
-        <button aria-pressed={pane === 'deck'} onClick={() => setPane('deck')}>
-          My deck · {stats.size}
-          {!!errors.length && <span role="img" aria-label="Deck needs edits"><Glyph name="badPub" /></span>}
-        </button>
-        <button aria-pressed={pane === 'catalog'} onClick={() => setPane('catalog')}>Catalog</button>
+  return <section className={'editor page ' + deck.side} data-pane={pane}>
+    <div className="workshop-nav segments" role="group" aria-label="Deck workshop">
+      <button aria-pressed={pane === 'deck'} onClick={() => setPane('deck')}>
+        <Glyph name="deck" /> My deck · {deckStats(deck).size}
+      </button>
+      <button aria-pressed={pane === 'catalog'} onClick={catalog}><Glyph name="search" /> Catalog</button>
+    </div>
+    <article key={'deck' + session} className="panel myDeck" aria-label="My deck">
+      <div className="ws-links">
+        <button aria-label="Decks" onClick={() => open('library')}><Glyph name="deck" /> Decks</button>
+        <button aria-label="New deck" onClick={() => open('new')}><Glyph name="plus" /> New</button>
+        <button className="bare" onClick={() => open('text')}>Import / Export</button>
       </div>
-      <article className="panel myDeck" aria-label="My deck" onFocusCapture={() => setPane('deck')}>
-        <div className="row workshop-heading">
-          <h2>Deck workshop</h2>
-          <button className="bare" onClick={() => showText(true)}>
-            Import / Export
-          </button>
-        </div>
-        {editingText && (
-          <DeckTextModal
-            deck={deck}
-            close={() => showText(false)}
-            load={(imported) => {
-              draft.loadImport(imported)
-              filter('')
-            }}
-          />
-        )}
-        <select
-          aria-label="Load deck"
-          value={key}
-          onChange={(e) => {
-            draft.load(e.target.value)
-            filter('')
-          }}
-        >
-          {key === 'imported' && (
-            <option value="imported" disabled>
-              Imported draft
-            </option>
-          )}
-          <DeckOptions lists={all} showIdentity={false} editor />
-        </select>
-        {sparring[key] && deck === all[key] && <InspectDeck id={key} deck={deck} />}
-        <label>
-          Name
-          <input value={deck.name} onChange={(e) => edit({ name: e.target.value })} />
-        </label>
-        <select aria-label="Format" value={deck.format} onChange={(e) => edit({ format: e.target.value })}>
-          {Object.entries(formats)
-            .filter(([k]) => k === deck.format || !fixedList(k))
-            .map(([k, n]) => (
-              <option key={k} value={k}>
-                {n}
-              </option>
-            ))}
-        </select>
-        <FormatRules format={deck.format} />
-        <select aria-label="Identity" value={deck.identity} onChange={(e) => edit({ identity: e.target.value })}>
-          {[cards[deck.identity], ...otherIdentities].map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.title}
-            </option>
-          ))}
-        </select>
-        {conflict && (
-          <p role="status">This deck changed elsewhere. Save or Test will keep your draft as a new copy.</p>
-        )}
-        <div className="list">
-          {Object.entries(deck.cards)
-            .sort(([a], [b]) => cards[a].type.localeCompare(cards[b].type))
-            .map(([k, n]) => (
-              <div className="row" key={k}>
-                <button data-preview={cards[k].art} onClick={() => inspect(k)}>
-                  <b>{n}</b>
-                  <span>
-                    {cards[k].title}
-                    <LegalityBadge card={cards[k]} format={deck.format} />
-                  </span>
-                </button>
-                {!isFixed && (
-                  <>
-                    <button aria-label={'Remove ' + cards[k].title} onClick={() => setCount(k, n - 1)}>
-                      <Glyph name="minus" />
-                    </button>
-                    <button
-                      disabled={!playable.has(cards[k])}
-                      aria-label={'Add ' + cards[k].title}
-                      onClick={() => setCount(k, n + 1)}
-                    >
-                      <Glyph name="plus" />
-                    </button>
-                  </>
-                )}
-              </div>
-            ))}
-        </div>
-      </article>
-      <footer className="workshop-save" onFocusCapture={() => setPane('deck')}>
-        <p>
-          {stats.size} cards · {stats.influence} / {stats.limit ?? '∞'} influence{' '}
-          {deck.side === 'corp' && ' · ' + stats.points + ' points'}
-        </p>
-        {errors.length ? (
-          <button className="workshop-issue" aria-haspopup="dialog" onClick={() => showIssues(true)}>
-            <span>{errors[0]}</span>
-            <b>{errors.length > 1 ? '+' + (errors.length - 1) : <Glyph name="launch" />}</b>
-          </button>
-        ) : (
-          <div className="row">
-            <button className="primary" onClick={() => commit()}>
-              {conflict || library[key] ? 'Save copy' : saved || 'Save'}
-            </button>
-            {!library[key] && !conflict && (
-              <button onClick={() => commit(true)}>
-                Copy
-              </button>
-            )}
-            <button onClick={() => play(deck === all[key] ? key : commit())}>
-              Test
-            </button>
+      <div className="ws-hero">
+        <button className="ws-id" data-preview={identity.art} aria-label={'Inspect ' + identity.title}
+          onClick={() => inspect(identity.id)}><img src={identity.art} alt="" /></button>
+        <div>
+          <span>{prettify(deck.side)} · {factionName(identity.faction)}</span>
+          <button className="ws-name bare" aria-label="Edit deck" title="Edit name, identity or format"
+            onClick={() => open('edit')}><strong>{deck.name || 'Untitled deck'}</strong><Glyph name="edit" /></button>
+          {deck.name !== identityName(identity.title) && <div>{identityName(identity.title)}</div>}
+          {restriction(deck, identity) && <button className="ws-warning bare" onClick={() => open('edit')}>Change ineligible identity</button>}
+          <div className="ws-format">
+            <FormatSelect format={deck.format} onChange={format => edit({ format })} />
+            {sparring[key] && !dirty && <InspectDeck id={key} deck={deck} compact />}
           </div>
-        )}
-      </footer>
-      {issues && (
-        <Modal close={() => showIssues(false)} label="Deck needs edits">
-          <h2>Deck needs edits</h2>
-          <p>Fix these issues to save or test your deck.</p>
-          <ul className="issues">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
-        </Modal>
-      )}
-      <DeckCatalog
-        deck={deck}
-        playable={playable}
-        type={type}
-        filter={filter}
-        focus={() => setPane('catalog')}
-        inspect={inspect}
-        setCount={setCount}
-      />
-      {info && (
-        <Modal close={() => inspect('')} wide>
-          <Details card={cards[info]}>
-            <LegalityBadge card={cards[info]} format={deck.format} />
-          </Details>
-        </Modal>
-      )}
-    </section>
-  )
+        </div>
+      </div>
+      {fixedList(deck.format) && <p>Preset list. Change format to customize it.</p>}
+      {conflict && <p role="status">This deck changed elsewhere. Save or Test will keep your draft as a new copy.</p>}
+      {!groups.length && <div className="ws-empty">
+        <p>Choose cards for {identityName(identity.title)}. Use <Glyph name="plus" /> to add a copy.</p>
+        <button onClick={() => { catalog(); requestAnimationFrame(() => search.current?.focus()) }}>
+          <Glyph name="search" /> Find cards
+        </button>
+      </div>}
+      {groups.map(({ type, group, count }) => <section className="ws-group" key={type}>
+        <h3>{prettify(type)}<span>{count}</span></h3>
+        {group.map(card => <CardRow key={card.id} card={card} actions={actions} compact />)}
+      </section>)}
+    </article>
+    <footer className="workshop-save">
+      <Budget deck={deck} errors={errors} />
+      <div className="row">
+        <button className="primary" disabled={!dirty && !copy} onClick={() => draft.commit(false)}>{saveLabel}</button>
+        {!copy && all[key] && <button aria-label="Copy deck" title="Save as a new copy" onClick={() => draft.commit(true)}>
+          <Glyph name="copy" />
+        </button>}
+        <button disabled={!!errors.length} title={errors.length ? 'Resolve deck issues to play' : 'Test in Skirmish'}
+          onClick={() => {
+            // Persist the new draft key before navigation unmounts the workshop.
+            play(dirty ? flushSync(() => draft.commit(false)) : key)
+          }}><Glyph name="play" /> Test</button>
+      </div>
+    </footer>
+    <DeckCatalog key={session} actions={actions} input={search} focus={catalog} />
+    {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load} close={close} />}
+    {dialog === 'text' && <DeckTextModal deck={deck} load={load} close={close} />}
+    {dialog === 'new' && <DeckSetup room={room} apply={load} close={close} />}
+    {dialog === 'edit' && <DeckSetup deck={deck} apply={next => { edit(next); close() }} close={close} />}
+    {pending && <Modal close={() => confirm(undefined)} label="Unsaved changes">
+      <h2>Save changes?</h2>
+      <p>Switching decks will replace your draft of {deck.name}.</p>
+      <div className="row wrap">
+        <button className="primary" onClick={() => { draft.commit(false); replace(pending) }}>{saveLabel} &amp; switch</button>
+        <button onClick={() => replace(pending)}>Discard changes</button>
+        <button onClick={() => confirm(undefined)}>Keep editing</button>
+      </div>
+    </Modal>}
+    {info && <Modal close={() => inspect('')} wide label={cards[info].title}>
+      <Details card={cards[info]}>
+        <div className="ws-detail">
+          <Quantity {...actions} card={cards[info]} />
+          <span className="ws-warning">{restriction(deck, cards[info])}</span>
+        </div>
+      </Details>
+    </Modal>}
+  </section>
 }

@@ -106,6 +106,7 @@ function App({ account }: { account: SessionControl }) {
       {page === 'lobby' && <Lobby {...{ conn, all, nav }} target={room} />}
       {page === 'deck' && (
         <Editor
+          room={room ? conn.lobby.rooms.find(r => r.id === room) : undefined}
           all={all}
           save={(k, d) => put({ ...custom, [k]: d })}
           play={(k) => {

@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { decks, fixedList, formats, validate } from '../../catalog.ts'
+import { decks, fixedList, validate } from '../../catalog.ts'
 import { rival, type RoomInfo, type SeatInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { cue } from '../audio.ts'
 import { rpc, type Connection } from '../client.ts'
 import type { Library } from '../deckPicker.tsx'
-import { FormatRules } from '../formatRules.tsx'
+import { FormatLabel, points } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import type { Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
 import { Modal } from '../shared.tsx'
 import { RoomDeck } from './decks.tsx'
-import { formatNote, points, usePlayer } from './setup.tsx'
+import { formatNote, usePlayer } from './setup.tsx'
 
 function Invite({ id }: { id: string }) {
   const [copied, setCopied] = useState(false)
@@ -107,7 +107,7 @@ export function WaitingRoom({ conn, nav, room: r, all, refresh }: Props) {
     <header>
       <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {r.private ? 'Invite only' : 'Public room'}</small>
       <h1>{r.title}</h1>
-      <div className="mpMeta">{formats[r.format]} · {points(r.format)}<FormatRules format={r.format} /></div>
+      <div className="mpMeta"><FormatLabel format={r.format} /> · {points(r.format)}</div>
     </header>
     <section className="mpPair" aria-label="Players" aria-live="polite">
       <Seat side={first} seat={r.seats[first]} mine={!!r.side} />

@@ -5,12 +5,13 @@ import { useState } from 'react'
 import { cards, formats, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
 import { Glyph } from './icons.tsx'
+import { FormatLabel } from './formatRules.tsx'
 import { Details, identityName, Modal } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
 
 export type Library = Record<string, Deck>
 
-const factions: Record<string, string> = {
+export const factions: Record<string, string> = {
   anarch: 'Anarch',
   criminal: 'Criminal',
   shaper: 'Shaper',
@@ -39,7 +40,7 @@ export function DeckList({ deck: d, guideKey }: { deck: Deck; guideKey?: string 
         </div>
       )}
       <small>
-        {deckStats(d).size} cards · {formats[d.format]}
+        {deckStats(d).size} cards · <FormatLabel format={d.format} />
       </small>
       <div className="list">
         {[d.identity, ...Object.keys(d.cards)].map((k) => (
@@ -76,14 +77,12 @@ export function InspectDeck({ id, deck, compact }: { id: string; deck: Deck; com
   )
 }
 
-export function DeckOptions({
+function DeckOptions({
   lists,
   showIdentity = true,
-  editor = false,
 }: {
   lists: Library
   showIdentity?: boolean
-  editor?: boolean
 }) {
   const groups = new Map<string, [string, Deck][]>([
     ['Saved decks', []],
@@ -107,8 +106,7 @@ export function DeckOptions({
         {entries.map(([k, v]) => {
           const invalid = !library[k] && validate(v).length > 0
           return (
-            <option key={k} value={k} disabled={invalid && !editor}>
-              {editor && v.side + ' · '}
+            <option key={k} value={k} disabled={invalid}>
               {sparring[k] && faction(v) + ' · '}
               {v.name}
               {showIdentity && !sparring[k] && cards[v.identity] && ' · ' + identityName(cards[v.identity].title)}

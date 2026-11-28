@@ -1,5 +1,11 @@
 # Netrunner · Beta test results
 
+## Deck workshop and formats
+
+Checked the workshop in Chromium on desktop, tablet and phones down to 320 × 568 and 568 × 320. The ten layouts included four simulated foldable configurations. Checked both list and gallery views, keyboard search, hover and long press, filters, imports, quantity limits and editable drafts. On short landscape screens, open Filters to see the active selections. A full result row remains visible at 568 × 320. Touch and hinges were emulated.
+
+Retested Enter when opening a second dialog, preserving unsaved changes while switching decks, and Test followed by a return to the workshop. Verified Standard defaults, explicit teaching pairs and a new Corp deck inheriting a System Gateway room’s format. All 613 cards ranked first for their own printed title in the full catalog. [Search tests](tests/ui/workshopSearch.test.ts) cover alternate faces, spelling, phrases and printed stats. [Import tests](tests/ui/deckText.test.ts) cover repairable and unsavable quantities. Build, type and voice checks and all 1,084 tests passed.
+
 ## Multiplayer rooms, live play and results
 
 Exercised private invites and public seats with separate Chromium profiles and temporary PostgreSQL games. Checked 1440 × 900 desktop and emulated touch at 320 × 568, 390 × 844, 568 × 320, 844 × 390 and 768 × 1024. Tried guest and account seats, denied clipboard access, same-tab invite links, invalid and closed rooms, competing joins, preset and constructed decks, deck inspection, workshop return and reserved seats across reconnects. Long names can be shortened on the board and room tiles. Chat shows the opponent’s full name.
