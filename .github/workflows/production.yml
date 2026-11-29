@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/production.yml'
       - 'game/**'
+      - '!game/monitoring/**'
       - '!game/**/*.md'
       - 'library/art/objects/**'
       - 'library/rules/offline.html'
