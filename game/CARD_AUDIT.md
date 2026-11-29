@@ -1,5 +1,7 @@
 # Engine and card interaction audit
 
+For the subsequent review of multi-step choices across 63 cards, see the [walkthroughs and follow-up changes](CHOICE_AUDIT.md). The full-pool results below describe the earlier build.
+
 November 29, 2026 · Rules fingerprint `2-e9de1b755eb7660c`
 
 We reviewed all 613 canonical cards in the [bundled catalog](data/cards.json), including flip sides, against their definitions and shared engine behavior. The rules baseline is [Comprehensive Rules 26.03](../library/rules/comprehensive-rules-v26.03.txt) and the [NetrunnerDB rulings](../library/raw/netrunnerdb-rulings.json) in the November 16 snapshot. The build links 859 gameplay ruling records to passing named tests. The other five records concern etiquette, illustrations or flavor text. One test can cover several records. A reference does not establish that every variant in a ruling was tested.

@@ -62,6 +62,13 @@ export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>
       : 'No bonus access yet · May add 1 virus when a successful R&D run ends'
   }
   switch (id) {
+    case 'bahia_bands': {
+      const held = v.runner.other.find(f => f.uid === uid)?.counters?.credit
+      if (held) return held + '₡ left for trash costs this run'
+      return v.run?.phase === 'breach' || v.run?.phase === 'run-end' ? undefined : reminders[id]
+    }
+    case 'into_the_depths':
+      return v.run?.phase === 'breach' || v.run?.phase === 'run-end' ? undefined : reminders[id]
     case 'overclock':
     case 'concerto':
     case 'debbie_downtown_moreira':

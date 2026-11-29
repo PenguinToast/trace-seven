@@ -9,12 +9,14 @@ import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
+import { InvalidPick, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { Action, CardAccess, CascadeRow, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   Piece,
   PickDetails,
+  Question,
   PlayerState,
   Site,
   Run,
@@ -42,7 +44,7 @@ import {
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup } from './rez.ts'
 import { accessAudience, boardView, decisionView, isVisible, runSource, runView, type Viewer } from './projection.ts'
-import { accessOrigin, def, sub, title, action, modifierSources } from './pieces.ts'
+import { accessOrigin, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
 import { responseKey, recordRunPass, shouldPause } from './priority.ts'
@@ -297,7 +299,7 @@ export class Match implements Game {
   private appendActiveCards(cards: Piece[], side: Side) {
     if (!this.flags.blank) cards.push(this[side].identity)
     if (side === 'runner') {
-      for (const p of this.rig) cards.push(p)
+      for (const p of this.rig) if (p.faceup) cards.push(p)
     } else {
       this.appendServerCards(cards, true)
       for (const p of this.corp.scored) cards.push(p)
@@ -358,7 +360,7 @@ export class Match implements Game {
     )
   }
   memory() {
-    return this.rig.reduce((sum, p) => sum + (p.card.memory ?? 0), 0)
+    return this.rig.reduce((sum, p) => sum + (printed(p)?.memory ?? 0), 0)
   }
   maxMemory() {
     return 4 + this.mod('mu', undefined, 'runner')
@@ -442,12 +444,13 @@ export class Match implements Game {
     if (side === 'runner' && this.run && focus?.card.type === 'hardware' && focus.zone === 'installed')
       this.payments.note('usedHardware')
   }
-  *yes(side: Side, msg: string, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean> {
+  *yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean> {
+    const { prompt, yes, no } = typeof question === 'string' ? { prompt: question, yes: 'Yes', no: 'No' } : question
     // A declined optional response applies only to identical opportunities
     // inside this one shortcut. A fresh activation always asks again.
     const declined =
       focus && this.policy(side, 'encounter-ice') === 'smart' ? this.declinedDuringBreak : undefined
-    const key = declined ? side + focus!.uid + msg : ''
+    const key = declined ? side + focus!.uid + prompt : ''
     const skip =
       this.route && focus && this.declinedDuringBreak
         ? this.route.decide('repeat/' + side + '/' + focus.uid, () => !!declined?.has(key))
@@ -455,10 +458,10 @@ export class Match implements Game {
     if (skip) return false
     const accepted = (yield {
       side, phase: 'choice', focus,
-      prompt: declined ? msg + ' (No skips repeats during this break.)' : msg,
+      prompt: declined ? prompt + ' (' + no + ' skips repeats during this break.)' : prompt,
       options: [
-        { kind: 'choice', label: 'Yes', answer: true, pickPurpose, [choiceValue]: 'yes' },
-        { kind: 'choice', label: 'No', answer: false, pickPurpose, [choiceValue]: 'no' },
+        { kind: 'choice', label: yes, answer: true, pickPurpose, [choiceValue]: 'yes' },
+        { kind: 'choice', label: no, answer: false, pickPurpose, [choiceValue]: 'no' },
       ],
     }) === 0
     if (!accepted) declined?.add(key)
@@ -487,6 +490,8 @@ export class Match implements Game {
     const options: Option[] = list.map((p) => {
       if (!isVisible(side, p)) return { kind: 'select', label: this.hiddenName(p), card: p.uid }
       const a = action('select', title(p), p)
+      if (details?.gain) a.pickGain = details.gain(p)
+      if (details?.visibleVerb) a.pickVerb = details.visibleVerb(p)
       if (details?.fromTop?.includes(p)) a.deckPosition = details.fromTop.indexOf(p) + 1
       if (details?.discardCount) a.discardCount = details.discardCount
       if (side === p.owner && details?.installDiscount !== undefined) {
@@ -496,10 +501,11 @@ export class Match implements Game {
       }
       return a
     })
+    if (details?.verb) for (const a of options) a.pickVerb ??= details.verb
     if (optional) options.push({ kind: 'choice', label: details?.declineLabel ?? 'Decline', mode: 'decline', [choiceValue]: 'decline' })
     const purpose = details?.purpose ?? (details?.installDiscount !== undefined ? 'install' : undefined)
     if (purpose) for (const a of options) a.pickPurpose = purpose
-    const i = yield { side, phase: 'choice', prompt: msg, focus, options, pickProgress: details?.progress }
+    const i = yield { side, phase: 'choice', prompt: msg, focus, options, pickGroup: details?.group, pickHint: details?.hint, pickProgress: details?.progress }
     const selected = list[i]
     if (selected && optional) this.usedOptional(side, focus)
     return selected
@@ -510,7 +516,7 @@ export class Match implements Game {
     if (++this.transitions > 512) throw Error('Excessive simultaneous ability resolutions · ' + window.event)
     yield* resolveReactions(this, window, this.delayed)
   }
-  reactionOrder(side: Side, smart: () => number | undefined, menu: () => Decision) {
+  effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision) {
     const choose = () => this.manualWindows[side] || this.holds[side] ? undefined : smart()
     return this.route ? this.route.order(choose, () => semanticIds(menu())) : choose()
   }
@@ -1431,7 +1437,10 @@ export class Match implements Game {
     this.route = new TimingRoute()
     try {
       const { trashInstalled, breakPlan, discards } = plan
+      const menu = plan.pickKeys && this.menu()
+      const picks = plan.pickKeys?.map(k => menu![this.wireIndex(side, k)])
       this.apply(side, key, plan)
+      if (input.choice !== undefined && picks) return { choice: input.choice, picks, route: this.route.points }
       if (input.choice !== undefined && discards !== undefined)
         return { choice: input.choice, discards: discards.slice(), route: this.route.points }
       if (input.choice !== undefined && breakPlan !== undefined)
@@ -1464,7 +1473,9 @@ export class Match implements Game {
     }
     this.route = new TimingRoute(input.route)
     try {
+      const menu = 'picks' in input && input.picks ? this.menu() : undefined
       this.apply(side, key, {
+        pickKeys: 'picks' in input ? input.picks?.map(id => this.generation + '.' + menu!.indexOf(id)) : undefined,
         trashInstalled: input.trashInstalled ?? input.trashIce,
         breakPlan: input.breakPlan, discards: input.discards,
       })
@@ -1473,7 +1484,10 @@ export class Match implements Game {
       this.route = undefined
     }
   }
-  apply(side: Side, key: string, { trashInstalled, breakPlan, discards }: MovePlan = {}) {
+  apply(side: Side, key: string, { trashInstalled, breakPlan, discards, pickKeys }: MovePlan = {}) {
+    if (pickKeys !== undefined && (pickKeys[0] !== key || control(key) ||
+        discards !== undefined || breakPlan !== undefined || trashInstalled !== undefined))
+      throw new InvalidPick('Invalid card selection')
     if (discards !== undefined && (breakPlan !== undefined || trashInstalled !== undefined || control(key)))
       throw new InvalidDiscard('Invalid discard plan')
     if (this.winner) throw Error('Match finished')
@@ -1510,12 +1524,22 @@ export class Match implements Game {
       const i = this.order?.[wire] ?? wire
       const option = d.options[i]
       const barrier = this.disclosure
+      const picks = pickKeys && planPicks(d, pickKeys.map(k => {
+        const pos = this.wireIndex(side, k)
+        return d.options[this.order?.[pos] ?? pos]
+      }))
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
       this.resources.reset()
       this.cascades.reset()
-      if (discards !== undefined) {
+      if (picks) {
+        for (let step = 0; ; step++) {
+          const target = picks(this.current, step)
+          if (target < 0) break
+          this.next(target)
+        }
+      } else if (discards !== undefined) {
         if (option.kind === 'end-turn') this.next(i)
         // Feed the ordinary discard choices in order. A lone forced card
         // may already have been picked. Never consume an unrelated prompt.

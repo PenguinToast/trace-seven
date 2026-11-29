@@ -223,7 +223,7 @@ test('Smart skips stack setup alone but keeps both cards playable at encounters 
       }
     }
     if (d.options.some((o) => o.kind === 'jack-out')) jacks++
-    if (d.prompt === 'Return a trashed card to the bottom of your stack') recovered = true
+    if (d.focus === buffer && d.options.some(o => o.pickPurpose === 'recover')) recovered = true
     n = run.next(Math.max(i, 0))
   }
   assert.deepEqual(windows, ['encounter-ice', 'encounter-ice'])

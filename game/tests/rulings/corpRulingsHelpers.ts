@@ -4,7 +4,7 @@ import { cards, decks } from '../../catalog.ts'
 import { discardEvents, registry } from '../../registry.ts'
 import type { Piece, Decision, Flow, Run } from '../../engine/api.ts'
 
-const fixture = () => new Match('rules', decks['starter-corp'], decks['starter-runner'])
+const fixture = (spectators = false) => new Match('rules', decks['starter-corp'], decks['starter-runner'], undefined, undefined, spectators)
 function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
   const p: Piece = {
     id,
@@ -82,8 +82,10 @@ export function pick(d: Decision, ...keys: (string | Piece | RegExp)[]) {
   }
   return 0
 }
-export const pass = (d: Decision) =>
-  pick(d, 'Decline', 'No', /^(Pass priority|Continue|Approach|Leave unrezzed|Resolve remaining)/)
+export const pass = (d: Decision) => {
+  const decline = d.options.findIndex(o => o.mode === 'decline')
+  return decline >= 0 ? decline : pick(d, 'Decline', 'No', /^(Pass priority|Continue|Approach|Leave unrezzed|Resolve remaining)/)
+}
 export function use(g: Match, p: Piece, select: (d: Decision) => number = pass, index = 0) {
   const opts = registry[p.id].abilities!(g, p, p.owner, 'action')
   assert.ok(opts[index], p.card.title)

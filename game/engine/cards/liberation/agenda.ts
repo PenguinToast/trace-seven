@@ -1,5 +1,6 @@
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { psiResult } from '../shared/events.ts'
+import { selectCards } from '../shared/selection.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
@@ -106,36 +107,26 @@ export const agendaCards: Record<string, Definition> = {
     on: {
       runStart: function* (g, p) {
         const server = g.run!.server
-        if (!(yield* g.yes('corp', 'Spend a counter to rez up to 2 ice?', p))) return
+        if (!(yield* g.yes('corp', 'Spend 1 counter to rez up to 2 ice for free? Derez 2 here at turn end.', p))) return
         p.counters.agenda--
         p.marks.used = g.serial
         p.marks['ice:' + server] = g.serial
-        const picked: Piece[] = []
-        for (let i = 0; i < 2; i++) {
-          const t = yield* g.pick(
-            'corp',
-            'Rez for free',
-            iceAt(g, server).filter((t) => !t.rezzed && !picked.includes(t)),
-            true,
-            p,
-          )
-          if (!t) break
-          picked.push(t)
-        }
+        const ice = iceAt(g, server).filter(t => !t.rezzed)
+        const picked = yield* selectCards(g, 'corp', 'Rez up to 2 pieces of ice for free', ice, 2, {
+          focus: p, optional: true, verb: 'Rez',
+          hint: 'At turn end, choose any 2 pieces of ice on this server to derez.',
+        })
         yield* g.rezFreeGroup(picked)
       },
       turnEnd: orderAs((g, p) => laboratorySite(g, p)?.ice.some(t => t.rezzed) ? undefined : 'noTargets', function* (g, p) {
         const site = laboratorySite(g, p)
-        for (let i = 0; site && i < 2; i++) {
-          const t = yield* g.pick(
-            'corp',
-            'Derez ice',
-            site.ice.filter((t) => t.rezzed),
-            false,
-            p,
-          )
-          if (t) yield* derez(g, t)
-        }
+        if (!site) return
+        const ice = site.ice.filter(t => t.rezzed)
+        const picked = yield* selectCards(g, 'corp', 'Derez ice protecting ' + site.label, ice, 2, {
+          focus: p, purpose: 'derez', verb: 'Derez',
+          hint: 'Choose any 2 rezzed ice on this server.',
+        })
+        for (const t of picked) yield* derez(g, t)
       }),
     },
   },

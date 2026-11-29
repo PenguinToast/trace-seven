@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'board-and-card-audit'
+const notesId = 'editable-card-choices'
 const notes: ReleaseNotes = {
-  title: 'Guided tables and clearer card choices',
+  title: 'See what happens next',
   changes: [
-    'The first two lessons start with your hand and the scores. Clicks, credits, servers and ice appear as you need them.',
-    'When you reorder cards, you can see their positions and the order you’ve chosen. On landscape phones, the controls stay beside the list.',
-    'Corrected the subroutine text on Starlit Knight and Winchester, and when Banner protects a run. Biawak now labels the option to end the run.',
-    'Cards such as Neurospike can be played without a useful effect. Check the warning in the card’s options before spending a click.',
+    'Revise groups of cards before you confirm. Gachapon shows which cards leave the game, and realloc() shows the credits you’ll gain.',
+    'Drag cards or use the arrows to arrange the top of R&D. Check the board and come back without losing your order.',
+    'When an ability offers several effects, resolved choices stay in place. Warnings flag missing targets and draws that would lose the game.',
+    'Longevity Serum and Moon Pool trash the selected HQ cards together. Then you can choose among the eligible cards in Archives.',
   ],
 }
 

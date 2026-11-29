@@ -8,7 +8,17 @@ export const def = (p: Piece): Definition => {
   if (p.marks.suppressHost > 0) return { subs: d.printedSubs ?? d.subs }
   return d
 }
-export const sub = (p: Piece, t: string) => p.card.subtypes.includes(t)
+// CR 8.1.4. This exception applies only to installed Runner cards.
+// Uninstalled hosted cards and unrezzed Corp cards keep their characteristics.
+export const printed = (p: Piece) =>
+  p.owner === 'runner' && p.zone === 'installed' && !p.faceup ? undefined : p.card
+
+export function hasPrintedType(p: Piece | undefined, type: string) {
+  const card = p && printed(p)
+  return card?.type === type || !!card?.subtypes.includes(type)
+}
+
+export const sub = (p: Piece, t: string) => !!printed(p)?.subtypes.includes(t)
 export const title = (p: Piece) => p.card.title
 export function accessOrigin(p: Piece) {
   if (p.zone === 'installed') return p.server

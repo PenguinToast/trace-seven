@@ -6,6 +6,7 @@ import { ambushAsset, board, isCardPick, panelActions } from './board.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
+import { EffectLabel, EffectStep, ResolvedEffect, effectHint, effectSlots } from './EffectChoices.tsx'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
@@ -43,6 +44,7 @@ export function DecisionPanel({ match, controls }: Props) {
   const { covered, busy, onMove, back } = controls
   const { instruction, scripted, tip } = controls.lesson
   const { more, setMore, advice, requestHint } = controls.options
+  const draft = controls.board.selection
   const { picks, showPicks } = controls.picker
   const { priority, phase, stage, focus, attention, choosingSite, pointer } = controls.decision
   const {
@@ -89,15 +91,20 @@ export function DecisionPanel({ match, controls }: Props) {
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
+  const compactSource = !chosen && !access && focus && v.pickGroup && !opponentMove && !instruction && !review && !waiting
+  const effects = !guide && !chosen ? v.effectChoices : undefined
   const labels = commandLabels(v, list, chosen, controls.board.editInstall)
   const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
   const holdHint = v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel (H).'
     : 'Pause once at your next chance to act, even if Smart would skip it (H).'
   function btn(a: Action) {
-    const { label, spoken } = labels(a)
+    const toggle = draft && isCardPick(a)
+    const override = toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
+    const { label, spoken } = override ? { label: override, spoken: override } : labels(a)
+    const row = effects?.rows.find(r => r.mode === a.mode)
     const hint = a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
-      : a.kind === 'continue' ? passDescription : undefined
+      : a.kind === 'continue' ? passDescription : effectHint(row)
     const fires = a.kind === 'continue' && priority?.fires
     return (
       <button
@@ -122,12 +129,12 @@ export function DecisionPanel({ match, controls }: Props) {
         data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
         aria-label={text(spoken)}
         {...here(guide?.action === a.key)}
-        disabled={!!guide && a !== taught}
+        disabled={(!!guide && a !== taught) || (toggle && draft.blocked(a))}
         {...preview.link(targetSite(a), a.card)}
         onClick={(e) => { if (e.detail < 2 || !fires) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
-        {richText(label)}
+        {row ? <EffectLabel label={label} row={row} /> : richText(label)}
       </button>
     )
   }
@@ -167,6 +174,10 @@ export function DecisionPanel({ match, controls }: Props) {
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
+          ) : compactSource ? (
+            <button className="bare pickContext" data-preview={faceArt(focus)} onClick={() => open('detail')}>
+              {title(focus)} <Glyph name="info" />
+            </button>
           ) : (
             <small>
               {b.room && waiting ? 'Reconnecting…' : instruction
@@ -184,6 +195,8 @@ export function DecisionPanel({ match, controls }: Props) {
                     label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : 'Priority'} help={passDescription}>
                     Your chance to act
                   </Readout>
+                : effects
+                ? <EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} />
                 : snap.independent || b.runId === 'lessons'
                 ? 'Your choice' + (!v.mission ? ' · Play to ' + our.goal : '')
                 : v.phase === 'action'
@@ -209,7 +222,7 @@ export function DecisionPanel({ match, controls }: Props) {
             </button>
           )}
         </div>}
-        {focus && !trace && !(reading && reading.card === focus.id) && (
+        {focus && !compactSource && !trace && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
@@ -223,7 +236,7 @@ export function DecisionPanel({ match, controls }: Props) {
               </button>
             )}
             {chosen && <TokenSummary stats={cardStats(focus, { strength: true })} />}
-            {focus.hosted?.map((f) => (
+            {focus.hosted?.filter(f => chosen || !v.pickProgress?.picked.includes(f.uid)).map((f) => (
               <button key={f.uid} data-preview={faceArt(f)} onClick={() => select(f)}>
                 {title(f)}
               </button>
@@ -264,16 +277,16 @@ export function DecisionPanel({ match, controls }: Props) {
               <Glyph name="arrow" /> <span>{prose(guide.hint, true)}</span>
             </div>
           )}
+          {v.pickHint && <div className="pickHint">{prose(v.pickHint)}</div>}
           {!chosen && encountered?.id && (
-            <small className="iceStats"><IceStats ice={encountered} /></small>
+            <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{title(encountered)} · </b>}<IceStats ice={encountered} /></small>
           )}
           {!picker && !chosen && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
         {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
-        {v.pickProgress && !chosen && <PickProgress view={v} />}
         <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
-        {pointer && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {pointer && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             {prose(pointer)}
           </p>
@@ -291,13 +304,20 @@ export function DecisionPanel({ match, controls }: Props) {
         )}
         {basicTurn && resolution}
         <fieldset className="commands" disabled={disabled}
-          data-pair={list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
+          data-effects={!!effects || undefined}
+          data-pair={!effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
+          {!chosen && draft && !picks?.automatic && (draft.keys.length > 0 || !picks?.alternatives.length) &&
+            <button className="primary" data-commit-picks disabled={!draft.canCommit}
+              onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(draft.label)}</button>}
           {!chosen && picks && (picks.automatic || picks.items.length > 4) && (
             <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
-              {picks.automatic ? 'Choose a card' : 'View eligible cards'} · {picks.items.length}
+              {v.pickProgress?.orderedPrints ? 'Arrange R&D' :
+                draft?.keys.length ? 'Review selection' :
+                picks.automatic ? (v.pickGroup ? 'Choose cards' : 'Choose a card') : 'View eligible cards'} · {draft?.keys.length || picks.items.length}
             </button>
           )}
-          {list.map((a) =>
+          {effectSlots(effects, draft?.keys.length ? list.filter(a => a.mode !== 'decline') : list).map((a) =>
+            'taken' in a ? <ResolvedEffect key={a.mode} row={a} /> :
             a.kind === 'select' && a.id && !chosen ? (
               <div className="candidate" key={a.key}>
                 {btn(a)}
@@ -319,6 +339,7 @@ export function DecisionPanel({ match, controls }: Props) {
             </button>
           )}
         </fieldset>
+        {v.pickProgress && !chosen && <PickProgress view={v} draft={draft} disabled={disabled} />}
         {chosen && ambushAsset(chosen.id) && list.some(a => a.kind === 'rez') && (
           <p className="cue">{prose('This ambush works while facedown. Rezzing reveals it to the Runner.')}</p>
         )}

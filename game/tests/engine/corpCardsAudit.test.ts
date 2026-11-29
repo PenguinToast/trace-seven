@@ -1,6 +1,47 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { add, agenda, exercise, fixture, identity, install, live, run, pass, pick, scored, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, identity, install, live, run, pass, pick, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+
+test('Mitosis remembers the first install privately and advances it even if the Corp skips the second', () => {
+  const g = fixture(true)
+  const op = add(g, 'mitosis'), trap = add(g, 'urtica_cipher')
+  add(g, 'offworld_office')
+  start(g)
+  step(g, 'play', op)
+  step(g, 'select', trap)
+  const view = g.project('corp')
+  assert.ok(view.pickHint?.includes(trap.card.title))
+  for (const side of ['runner', 'spectator'] as const) {
+    const other = g.project(side)
+    assert.equal(other.pickHint, undefined)
+    assert.ok(!JSON.stringify(other).includes(trap.card.title))
+  }
+  assert.equal(trap.counters.advancement ?? 0, 0)
+  const finish = view.actions.find(a => a.mode === 'decline')!
+  g.apply('corp', finish.key)
+  assert.equal(trap.counters.advancement, 2)
+  assert.equal(trap.marks.noScoreRez, g.serial)
+  assert.ok(!g.project('corp').actions.some(a => a.card === trap.uid && a.kind === 'rez'))
+})
+
+test('Moon Pool trashes both HQ cards together and can reveal both to advance one target twice', () => {
+  const g = fixture(), pool = live(g, 'moon_pool'), target = install(g, 'urtica_cipher', 'new')
+  const pair = [add(g, 'offworld_office'), add(g, 'greenmail')]
+  const open = add(g, 'send_a_message', 'discard')
+  open.faceup = true
+  use(g, pool, d => {
+    const action = d.options[0].pickPurpose
+    if (action === 'trash') assert.ok(pair.every(c => c.zone === 'hand'))
+    if (action === 'recycle') {
+      assert.ok(pair.every(c => c.zone === 'discard' && !c.faceup))
+      assert.equal(pair[0].marks.trashBatch, pair[1].marks.trashBatch)
+      assert.ok(!d.options.some(o => o.card === open.uid))
+    }
+    return pick(d, ...pair, target)
+  })
+  assert.ok(pair.every(c => g.corp.deck.includes(c)))
+  assert.equal(target.counters.advancement, 2)
+})
 
 test('Lotus Haze moves Isaac Liberdade with his ability active in the new root', () => {
   const g = fixture(), haze = scored(g, 'lotus_haze', 3)
@@ -17,7 +58,7 @@ test('Plutus forfeits Greenmail as an additional cost and grants the Corp 4 cred
   const g = fixture(), plutus = install(g, 'plutus', 'new')
   const greenmail = scored(g, 'greenmail')
   g.corp.credits = 0
-  exercise(g.rez(plutus), (d) => pick(d, 'Yes', greenmail))
+  exercise(g.rez(plutus), d => d.options[0].answer === true ? 0 : pick(d, greenmail))
   assert.equal(plutus.rezzed, true)
   assert.equal(greenmail.zone, 'other')
   assert.equal(g.corp.credits, 4)
@@ -214,7 +255,7 @@ test('Into the Depths counts the unrezzed ice passed after Yagi interrupts an en
   g.runner.credits = 1
   exercise(g.play(add(g, 'into_the_depths')), (d) => {
     if (d.phase === 'encounter-ice' && d.side === 'corp') return pick(d, yagi, 'Pass priority')
-    return pick(d, 'R&D', old, replacement, 'No', 'Pass priority', /^Approach/, /Gain 4 credits/)
+    return pick(d, 'R&D', old, replacement, 'No', 'Pass priority', /^Approach/, /^Gain 4/)
   })
   assert.equal(old.zone, 'hand')
   assert.equal(g.flags.encounters, 1)

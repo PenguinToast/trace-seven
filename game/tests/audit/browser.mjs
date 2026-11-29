@@ -13,14 +13,15 @@ const js = await build({
     resolveDir: process.cwd(), loader: 'tsx', contents: `
       import { createRoot } from 'react-dom/client'
       import { flushSync } from 'react-dom'
+      import { CardPreview } from './ui/cards/cardPreview.tsx'
       import { Table } from './ui/table/Table.tsx'
       const root = createRoot(document.querySelector('main'))
-      window.show = view => {
+      window.show = (view, match, revision = 0) => {
         window.moved = []
-        const brief = {id: crypto.randomUUID(), revision: 0, side: view.side, level: 0}
-        const snap = {view, brief, chat: [], step: 0}
-        flushSync(() => root.render(<Table key={brief.id} snap={snap}
-          command={async (key, plan) => window.moved.push({key, plan})} />))
+        const brief = {id: match || crypto.randomUUID(), revision, side: view.side, level: 0}
+        const snap = {view, brief, chat: [], step: revision}
+        flushSync(() => root.render(<>{match && <CardPreview />}<Table key={brief.id} snap={snap}
+          command={async (key, plan) => window.moved.push({key, plan})} /></>))
       }`
   },
   loader: {'.css': 'empty'}, bundle: true, write: false, jsx: 'automatic', format: 'iife',
@@ -29,13 +30,16 @@ const js = await build({
 stop()
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
 const ids = process.argv.slice(2)
-const pool = ids.length ? ids.map(id => cards[id]) : Object.values(cards)
+const sequences = ids[0] === '--sequences'
+const sizes = [[1440,900],[390,844]]
+if (sequences) sizes.push([568,320])
+const pool = sequences ? [] : ids.length ? ids.map(id => cards[id]) : Object.values(cards)
 let failures = 0
-console.log('card,width,path,follow')
+if (!sequences) console.log('card,width,path,follow')
 try {
-  await Promise.all([[1440,900],[390,844]].map(async ([width, height]) => {
+  await Promise.all(sizes.map(async ([width, height]) => {
     const touch = width < 600
-    const p = await browser.newPage({ viewport: {width, height}, hasTouch: touch, reducedMotion: 'reduce' })
+    const p = await browser.newPage({ viewport: {width, height}, hasTouch: touch, reducedMotion: sequences ? 'no-preference' : 'reduce' })
     p.setDefaultTimeout(1500)
     const errors = []
     p.on('pageerror', e => errors.push(e.message))
@@ -50,6 +54,15 @@ try {
     await p.addScriptTag({content: js.outputFiles[0].text})
     const press = control => touch ? control.tap() : control.click()
     const sent = () => p.evaluate(() => window.moved)
+    if (sequences) {
+      const { walkthrough } = await import('./browserSequences.mjs')
+      await p.evaluate(() => document.documentElement.classList.remove('still'))
+      await walkthrough(p, press, sent, touch)
+      assert.deepEqual(errors, [])
+      console.log(width + ' × ' + height + ' choices resolved')
+      await p.close()
+      return
+    }
     async function render(view) {
       const overflow = await p.evaluate(v => {
         window.show(v)
@@ -109,8 +122,17 @@ try {
         // A picker in the top layer makes the board inert. Prefer choosing
         // a card over declining the effect when both buttons are available.
         const zone = await p.locator('dialog[open]').count() ? 'dialog[open]' : '.table'
-        const button = p.locator(zone + ' [data-action]:enabled:visible').first()
-        await press(button)
+        const commit = p.locator(zone + ' [data-commit-picks]:visible:enabled')
+        if (view.pickGroup && view.pickProgress.limit > 1) {
+          // Optional and required groups can be edited until confirmation.
+          const buttons = p.locator(zone + ' [data-action]:enabled:visible:not([aria-pressed=true])')
+          for (let i = 0; !await commit.count() && i < view.pickProgress.limit; i++) {
+            await press(buttons.first())
+          }
+          await press(commit.first())
+        } else {
+          await press(p.locator(zone + ' [data-action]:enabled:visible').first())
+        }
       }
       const moves = await sent()
       assert.equal(moves.length, 1, 'Expected one ' + path)

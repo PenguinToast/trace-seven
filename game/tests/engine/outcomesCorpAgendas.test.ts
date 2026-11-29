@@ -74,13 +74,16 @@ test('Above the Law and SDS trash different installed card types without requiri
 test('Kimberlite uses printed costs even when Palisade was rezzed free', () => {
   const g = fixture(), ice = live(g, 'palisade', 'hq')
   const breaker = install(g, 'cleaver'), console = install(g, 'carnivore')
+  const hidden = install(g, 'leech')
+  hidden.faceup = false
   exercise(g.score(agenda(g, 'kimberlite_field')), (d) => {
-    assert.ok(!d.options.some((o) => o.card === console.uid))
+    assert.ok(!d.options.some((o) => o.card === console.uid || o.card === hidden.uid))
     return pick(d, ice, breaker)
   })
   assert.equal(ice.zone, 'discard')
   assert.equal(breaker.zone, 'discard')
   assert.equal(console.zone, 'installed')
+  assert.equal(hidden.zone, 'installed')
 })
 
 test('Let Them Dream reveals an agenda from Archives and can bury it under R&D', () => {

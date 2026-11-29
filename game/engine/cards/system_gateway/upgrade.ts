@@ -1,5 +1,6 @@
+import { trashFromHand } from '../shared/selection.ts'
 import { orderAs, type Definition } from '../../api.ts'
-import { attacked, trashPair } from '../shared/gateway.ts'
+import { attacked } from '../shared/gateway.ts'
 
 export const upgradeCards: Record<string, Definition> = {
   manegarm_skunkworks: {
@@ -27,10 +28,13 @@ export const upgradeCards: Record<string, Definition> = {
           !g.run!.ended &&
           g.corp.hand.length >= 2 &&
           g.corp.credits >= 2 &&
-          (yield* g.yes('corp', 'End the run for 2 credits and 2 cards from HQ?', p))
+          (yield* g.yes('corp', {
+            prompt: 'Pay 2₡ and trash 2 cards from HQ to end the run?',
+            yes: 'Pay 2₡ and choose cards', no: 'Decline',
+          }, p))
         ) {
           yield* g.fund('corp', 2)
-          yield* trashPair(g, p)
+          yield* trashFromHand(g, p, 2, { hint: 'You paid 2₡. Trash these cards to end the run.' })
           g.endRun()
         }
       },

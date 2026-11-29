@@ -205,7 +205,7 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
       let index = 0
       if (list.length > 1) {
         const menu = () => reactionMenu(g, side, list, !!batch)
-        index = g.reactionOrder(side, () => smartOrder(g, list), menu) ?? (yield menu())
+        index = g.effectOrder(side, () => smartOrder(g, list), menu) ?? (yield menu())
       }
       const { card, target, effect } = list.splice(index, 1)[0]
       changed = true

@@ -42,8 +42,12 @@ type EventLog = {
   firstEvent: Map<number, string>
 }
 
-export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards }: MovePlan = {}) {
+export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys }: MovePlan = {}) {
   const a = v.actions.find((a) => a.key === key)
+  if (pickKeys && v.pickGroup) {
+    const cards = pickKeys.map(k => v.actions.find(o => o.key === k)!.label)
+    return (v.pickProgress?.orderedPrints ? 'R&D order' : v.pickGroup.commit) + ' · ' + cards.join(', ')
+  }
   if (discards) {
     const hand = v[v.side].hand
     const names = discards.map(uid => cards[hand.find(f => f.uid === uid)!.id!].title)

@@ -4,7 +4,7 @@ import { choiceValue, sourcePiece, type Piece, type Option } from './api.ts'
 import { breakers, rankPumps } from './breakers.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
-import { action, def, priced, title } from './pieces.ts'
+import { action, def, priced, printed, title } from './pieces.ts'
 import { canRez, rezFee } from './rez.ts'
 import { runCosts } from './run.ts'
 
@@ -136,7 +136,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
             }), 1),
           )
     if (g.runner.tags > 0 && pl.credits >= 2)
-      for (const p of g.rig.filter((t) => t.card.type === 'resource'))
+      for (const p of g.rig.filter((t) => printed(t)?.type === 'resource'))
         if (pl.hand.length >= g.mod('trashResource', p))
           add(
             priced(action('trash-resource', 'Trash ' + title(p), p, function* () {

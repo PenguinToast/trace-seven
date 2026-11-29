@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { add, agenda, exercise, fixture, install, live, pass, pick } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, install, live, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('Argus Crackdown damages successes protected even by unrezzed ice, but leaves bare servers alone', () => {
   const g = fixture(), op = add(g, 'argus_crackdown')
@@ -23,7 +23,7 @@ test('Bigger Picture transfers only the credits the Runner actually loses', () =
   g.runner.credits = 7
   exercise(g.play(op), (d) => pick(d, 'Give 1 tag'))
   assert.equal(g.runner.tags, 3)
-  exercise(g.play(add(g, 'bigger_picture')), (d) => pick(d, /^Remove tags/, '2'))
+  exercise(g.play(add(g, 'bigger_picture')), (d) => d.options.findIndex(o => o.mode === 'take' || o.mode === 2))
   assert.equal(g.runner.tags, 1)
   assert.equal(g.runner.credits, 0)
   assert.equal(g.corp.credits, 12)
@@ -138,12 +138,32 @@ test('Measured Response requires threat and a recent success; the Runner can buy
   }
 })
 
+test('Install warnings about HQ are private even when the Corp plays a public operation', () => {
+  const g = fixture(true), op = add(g, 'red_level_clearance')
+  start(g)
+  step(g, 'play', op)
+  const corp = g.project('corp')
+  assert.equal(corp.effectChoices?.limit, 2)
+  g.apply('corp', corp.actions.find(a => a.mode === 'gain-1-click')!.key)
+  assert.equal(g.project('corp').effectChoices?.step, 2)
+  assert.equal(g.project('runner').effectChoices, undefined)
+  assert.equal(g.project('spectator').effectChoices, undefined)
+})
+
 test('Red Level Clearance can draw then install one of the newly drawn non-agendas', () => {
   const g = fixture(), target = add(g, 'nico_campaign', 'deck')
+  g.corp.hand = []
   const excluded = add(g, 'bellona', 'deck')
   exercise(g.play(add(g, 'red_level_clearance')), (d) => {
     assert.ok(!d.options.some((o) => o.card === excluded.uid))
-    return pick(d, 'Draw 2 cards', 'Install a non-agenda', target, 'New remote')
+    const modes = d.effectChoices
+    if (modes) {
+      const install = modes.rows.find(r => r.mode === 'install-a-non-agenda')
+      assert.equal(Boolean(install?.warning), modes.step === 1)
+      assert.equal(modes.rows.find(r => r.mode === 'draw-2-cards')?.taken, modes.step - 1)
+      return d.options.findIndex(o => o.mode === (modes.step === 1 ? 'draw-2-cards' : 'install-a-non-agenda'))
+    }
+    return pick(d, target, 'New remote')
   })
   assert.equal(excluded.zone, 'hand')
   assert.equal(target.zone, 'installed')

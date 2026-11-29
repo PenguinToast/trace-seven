@@ -6,6 +6,35 @@ import { decks } from '../../catalog.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { localServer, session } from './testServer.ts'
 
+test('a grouped Business As Usual pick resumes as one move and can rewind to a different selection', async t => {
+  const { peer, restart } = await localServer(t)
+  let player = await peer('a')
+  const game = session(await player.send('solo', { puzzle: 'low-tide' }))
+  const watch = () => game.watch(player)
+  const counters = async () => (await watch()).view.servers.flatMap(s =>
+    s.root.filter(f => f.id !== 'moon_pool').map(f => f.counters?.advancement ?? 0))
+  await game.move(player, (await watch()).view.actions.find(a => a.id === 'business_as_usual')!.key)
+  await game.move(player, (await watch()).view.actions.find(a => a.mode === 'advance')!.key)
+  const before = await watch()
+  const pickKeys = before.view.actions.filter(a => a.kind === 'select').map(a => a.key)
+  const plan = { ...game.stamp(before), key: movePrefix.pick + pickKeys[0], pickKeys }
+  await assert.rejects(player.send('move', { ...plan, key: pickKeys[0] }))
+  await assert.rejects(player.send('move', { ...plan, pickKeys: undefined }))
+  await assert.rejects(player.send('move', { ...plan, pickKeys: [pickKeys[0], pickKeys[0]] }))
+  assert.deepEqual((await watch()).view, before.view)
+  assert.equal(await player.send('move', plan), before.brief.revision + 1)
+  await assert.rejects(player.send('move', plan), /board changed/)
+  await restart()
+  player = await peer('a')
+  await game.move(player, 'credit')
+  assert.deepEqual(await counters(), [2, 1])
+  await player.send('rewind', { ...game.stamp(await watch()), to: before.step })
+  const back = await watch()
+  assert.deepEqual(back.view.actions, before.view.actions)
+  await player.send('move', { ...plan, ...game.stamp(back), pickKeys: [pickKeys[0]] })
+  assert.deepEqual(await counters(), [2, 0])
+})
+
 test('A Jailbreak drop records the play and destination once, and can rewind to the choice', async t => {
   const { peer, restart } = await localServer(t)
   let player = await peer('a')

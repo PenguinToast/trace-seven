@@ -76,7 +76,6 @@ function serviceEntrance(fundFailedRun: boolean) {
   move(g, 'continue')
   move(g, /Install a resource/)
   move(g, 'select', 'eru_ayase_pessoa')
-  move(g, /Install a program/)
   move(g, 'select', 'baker')
   move(g, 'ability', 'baker')
   move(g, 'select', 'docklands_pass')
@@ -142,7 +141,7 @@ test('Scar Tissue draws a third time from two copies of Steelskin and funds four
   assert.equal(g.runner.credits, 10)
   for (let i = 0; i < 3; i++) {
     move(g, /^Steal/)
-    if (g.project('runner').prompt === 'Use Strike Fund?') move(g, /^Yes/)
+    if (g.project('runner').focus?.id === 'strike_fund') move(g, /^Yes/)
   }
   assert.deepEqual([g.runner.hand.length, g.runner.credits], [0, 3])
   move(g, /^Steal/)
@@ -189,7 +188,6 @@ test('Leapfrog chains two full breaks into a bypass, three rewards and a fourth 
   move(g, /^Gain 4/)
   move(g, /^Charge/)
   assert.equal(g.rig.find(p => p.id === 'the_twinning')!.counters.power, 2)
-  move(g, /^Install a program/)
   move(g, 'select', 'devadatta_drone')
   move(g, /^The Twinning/)
   move(g, /^2$/)

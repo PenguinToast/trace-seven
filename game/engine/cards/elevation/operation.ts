@@ -6,6 +6,8 @@ import {
   R,
   advance,
   advanceable,
+  amounts,
+  drawWarning,
   gain,
   hasTag,
   ice,
@@ -47,10 +49,10 @@ export const operationCards: Record<string, Definition> = {
       if (
         !(yield* g.choose(
           C,
-          p.card.title,
+          'Add a tag or take credits from the Runner?',
           [
             { value: 'tag', label: 'Give 1 tag' },
-            { value: 'take', label: 'Remove tags and take credits' },
+            { value: 'take', label: 'Remove tags · take up to 5₡ each' },
           ],
           p,
           'mode',
@@ -58,7 +60,11 @@ export const operationCards: Record<string, Definition> = {
       )
         yield* g.tag(1)
       else {
-        const n = yield* number(g, C, 'Remove how many tags?', g.runner.tags, 'removeTags')
+        const choices = amounts(g.runner.tags).map(a => ({
+          ...a, label: a.mode === 0 ? 'Keep all tags'
+            : 'Remove ' + a.mode + ' · take ' + Math.min(g.runner.credits, 5 * a.mode) + '₡',
+        }))
+        const n = yield* g.choose(C, 'How many tags will you remove?', choices, undefined, 'removeTags')
         yield* g.removeTags(n, p)
         const before = g.runner.credits
         g.gain(R, -5 * n)
@@ -125,10 +131,11 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       yield* modes(g, p, 2, {
         'draw-and-shuffle': {
-          label: 'Draw 1 card, then shuffle 1 from HQ into R&D',
+          label: 'Draw 1, then shuffle 1 from HQ into R&D',
+          warning: drawWarning(g, 1),
           effect: function* (g) {
             yield* g.draw(C, 1)
-            const q = yield* g.pick(C, 'Shuffle into R&D', g.corp.hand, false, undefined, { purpose: 'recycle' })
+            const q = yield* g.pick(C, 'Choose 1 card in HQ to shuffle into R&D', g.corp.hand, false, undefined, { purpose: 'recycle', verb: 'Shuffle in' })
             if (q) {
               g.move(q, 'deck')
               g.shuffle(C)
@@ -136,13 +143,18 @@ export const operationCards: Record<string, Definition> = {
           },
         },
         'install-ice-for-free': {
-          label: 'Install ice for free',
+          label: 'Install ice from HQ for free',
+          warning: () => g.corp.hand.some(t => ice(t) && g.canInstall(t, Infinity)) ? undefined : 'No eligible ice',
           effect: function* (g) {
             yield* install(g, C, g.corp.hand.filter(ice), Infinity, false)
           },
         },
-        'place-1-advancement-counter': { label: 'Place 1 advancement counter', effect: advance(1) },
-        'gain-2-credits': { label: 'Gain 2 credits', effect: gain(C, 2) },
+        'place-1-advancement-counter': {
+          label: 'Place 1 advancement',
+          warning: () => g.installed(C).some(advanceable) ? undefined : 'No target',
+          effect: advance(1),
+        },
+        'gain-2-credits': { label: 'Gain 2₡', effect: gain(C, 2) },
       })
     },
   },

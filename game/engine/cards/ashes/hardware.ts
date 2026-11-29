@@ -1,6 +1,7 @@
+import { selectCards } from '../shared/selection.ts'
 import { creditText } from '../../pieces.ts'
 import type { Definition, Effect } from '../../api.ts'
-import { abilityMode, orderAs } from '../../api.ts'
+import { abilityMode, orderAs, registry } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import {
   alone,
@@ -130,39 +131,38 @@ export const hardwareCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      'Trash to set aside 6 stack cards',
+      'Trash Gachapon · Choose which of the top 6 to keep',
       function* (g, p) {
         yield* g.trash(p)
         const options = g.runner.deck.slice(0, 6)
         for (const t of options) faced(g, t)
         const q = yield* g.pick(
           'runner',
-          'Install for 2 credits less',
+          'Install one for 2₡ less?',
           options.filter(
             (t) => (program(t) || (is(t, 'resource') && is(t, 'virtual'))) && g.canInstall(t, 2),
           ),
           true,
           p,
-          { installDiscount: 2 },
+          {
+            installDiscount: 2, declineLabel: 'Skip install',
+            hint: options.length > 3 ? 'Next, shuffle 3 back into your stack. Remove any cards left over from the game.'
+              : 'Any cards left over go back into your stack.',
+          },
         )
         if (q) {
           options.splice(options.indexOf(q), 1)
           yield* g.install(q, undefined, 2)
         }
         const n = Math.min(3, options.length)
-        for (let i = 0; i < n; i++) {
-          const q = (yield* g.pick(
-            'runner',
-            'Shuffle into stack · ' + (n - i) + ' remaining',
-            options,
-            false,
-            p,
-          ))!
-          options.splice(options.indexOf(q), 1)
-          g.move(q, 'deck')
-        }
+        const removed = options.length - n
+        const kept = yield* selectCards(g, 'runner', 'Shuffle ' + n + ' back into your stack', options, n, {
+          focus: p, verb: 'Shuffle', remainder: 'Remove from game',
+          hint: removed ? 'The other ' + (removed === 1 ? 'card is' : removed + ' cards are') + ' removed from the game.' : undefined,
+        })
+        for (const t of kept) g.move(t, 'deck')
         g.shuffle('runner')
-        for (const t of options) remove(g, t)
+        for (const t of options) if (!kept.includes(t)) remove(g, t)
       },
       (g) => !!g.runner.deck.length,
     ),
@@ -269,22 +269,23 @@ export const hardwareCards: Record<string, Definition> = {
   simulchip: {
     smartStop: (ctx) =>
       runnerTiming.installWindow(ctx, ({ game: g }) =>
-        [...g.runner.discard, ...(g.flags.trashedProgram ? [] : g.rig)].filter(
-          (p) => p.card.type === 'program',
-        ),
+        [...g.runner.discard, ...(g.flags.trashedProgram ? [] : g.rig)].filter(program),
       ),
 
     abilities: paid(
-      'Trash to install a program from the heap',
+      g => 'Trash Simulchip' + (g.flags.trashedProgram ? '' : ' and a program') + ' · Install from heap for 3₡ less',
       function* (g, p) {
         if (!g.flags.trashedProgram) {
-          const q = yield* g.pick('runner', 'Trash an installed program', g.rig.filter(program), false, p, { purpose: 'trash' })
+          const q = yield* g.pick('runner', 'Trash a program with Simulchip', g.rig.filter(program), false, p, {
+            purpose: 'trash',
+            hint: 'Then install a program from your heap for 3₡ less. You can pick the one you just trashed.',
+          })
           if (q) yield* g.trash(q)
         }
         yield* g.trash(p)
         const q = yield* g.pick(
           'runner',
-          'Install a program for 3 credits less',
+          'Install from your heap for 3₡ less',
           g.runner.discard.filter((q) => program(q) && g.canInstall(q, 3)),
           false,
           p,
@@ -300,7 +301,7 @@ export const hardwareCards: Record<string, Definition> = {
 
     oncePerTrash: true,
     abilities: paid(
-      'Remove Buffer Drive to recover a card from the heap',
+      'Remove Buffer Drive from the game · Put a heap card on top of your stack',
       function* (g, p) {
         remove(g, p)
         const q = yield* g.pick(
@@ -309,7 +310,7 @@ export const hardwareCards: Record<string, Definition> = {
           g.runner.discard,
           false,
           p,
-          { purpose: 'recover' },
+          { purpose: 'recover', verb: 'To top' },
         )
         if (q) g.move(q, 'deck')
       },
@@ -323,13 +324,18 @@ export const hardwareCards: Record<string, Definition> = {
     on: {
       trash: function* (g, p) {
         const batch = g.flags.firstStackOrGripTrash
+        const cards = g.runner.discard.filter(c => c.marks.trashedFromHandOrDeck && c.marks.trashBatch === batch)
         const q = yield* g.pick(
           'runner',
-          'Return a trashed card to the bottom of your stack',
-          g.runner.discard.filter((c) => c.marks.trashedFromHandOrDeck && c.marks.trashBatch === batch),
+          'Move one to the bottom of your stack?',
+          cards,
           true,
           p,
-          { purpose: 'recover' },
+          {
+            purpose: 'recover', verb: 'To bottom', declineLabel: 'Leave in heap',
+            hint: cards.some(t => registry[t.id].trash)
+              ? 'Moving it now cancels any unresolved trash ability on that card.' : undefined,
+          },
         )
         if (q) {
           g.move(q, 'deck')

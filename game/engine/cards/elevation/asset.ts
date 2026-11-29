@@ -1,6 +1,7 @@
 import { amounts } from '../shared/events.ts'
-import { orderAs, type Definition, type Effect, type Piece } from '../../api.ts'
+import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
+import { selectCards } from '../shared/selection.ts'
 import {
   C,
   R,
@@ -106,22 +107,17 @@ export const assetCards: Record<string, Definition> = {
       const agendas = g.corp.scored.filter((c) => !c.marks.noForfeit)
       if (
         agendas.length &&
-        (g.corp.hand.length < 3 || (yield* g.yes(C, 'Forfeit an agenda instead of 3 HQ cards?', p, 'forfeit')))
+        (g.corp.hand.length < 3 || (yield* g.yes(C, {
+          prompt: 'How will you pay the extra rez cost?',
+          yes: 'Forfeit an agenda', no: 'Reveal and trash 3 from HQ',
+        }, p, 'forfeit')))
       ) {
         const q = (yield* g.pick(C, 'Forfeit an agenda', agendas, false, p))!
         return () => forfeit(g, q)
       }
-      const chosen: Piece[] = []
-      for (let i = 0; i < 3; i++)
-        chosen.push(
-          (yield* g.pick(
-            C,
-            'Choose 3 HQ cards',
-            g.corp.hand.filter((t) => !chosen.includes(t)),
-            false,
-            p,
-          ))!,
-        )
+      const chosen = yield* selectCards(g, C, 'Reveal and trash 3 cards from HQ', g.corp.hand, 3, {
+        focus: p, purpose: 'trash', verb: 'Trash', hint: 'This pays the extra cost to rez Plutus.',
+      })
       return function* () {
         g.revealCards(C, chosen)
         yield* g.trashMany(chosen, C, true)

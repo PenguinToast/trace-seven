@@ -1,5 +1,6 @@
+import { shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
 import { orderAs, type Definition, type Effect, type Game } from '../../api.ts'
-import { gain, ice, tag, toDeck, trashRunner } from '../shared/gateway.ts'
+import { gain, ice, tag, trashRunner } from '../shared/gateway.ts'
 
 const both = (f: Effect): Definition => ({ score: f, steal: f })
 
@@ -24,12 +25,10 @@ export const agendaCards: Record<string, Definition> = {
   },
   longevity_serum: {
     score: function* (g, p) {
-      while (g.corp.hand.length) {
-        const t = yield* g.pick('corp', 'Trash a card from HQ?', g.corp.hand, true, p, { purpose: 'trash' })
-        if (!t) break
-        yield* g.trash(t)
-      }
-      yield* toDeck('discard', 3)(g, p)
+      yield* trashFromHand(g, p, Infinity, {
+        optional: true, hint: 'Next, shuffle up to 3 cards from Archives into R&D, including cards you trash now.',
+      })
+      yield* shuffleIntoRD(g, p, 'discard', 3, { optional: true })
     },
   },
   tomorrows_headline: both(tag),

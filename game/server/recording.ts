@@ -43,7 +43,7 @@ export function deal(m: Match) {
 // views. Older recordings lack it, including those with positional menus.
 // Resource changes describe how the balances changed; verify the balances themselves.
 // Install timing and run-event history are derived from replaying the inputs.
-const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid']
+const feedback = ['effectChoices', 'pickHint', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
   ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'breakQuote', 'subIndex', 'emptyPurge',
@@ -110,7 +110,7 @@ export async function restoreGame(
       // every selection and limit present before order and hosting summaries.
       for (const seat of ['corp', 'runner', 'omni'] as const) {
         const view = actual[seat], saved = recorded.frame[seat]?.pickProgress
-        if (!view?.pickProgress || !(view.pickProgress.orderedPrints || view.actions[0]?.pickPurpose === 'host')) continue
+        if (!view?.pickProgress) continue
         if (!saved) delete view.pickProgress
         else if (!saved.orderedPrints && view.pickProgress.orderedPrints)
           view.pickProgress = { picked: view.pickProgress.picked, limit: view.pickProgress.limit }

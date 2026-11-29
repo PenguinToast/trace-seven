@@ -1,3 +1,5 @@
+import { selectCards, trashFromHand } from '../shared/selection.ts'
+import { printed } from '../../pieces.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition } from '../../api.ts'
 import {
@@ -15,7 +17,6 @@ import {
   freeRun,
   runOn,
   runAt,
-  select,
   setAsideAccess,
 } from '../shared/events.ts'
 
@@ -61,7 +62,7 @@ export const eventCards: Record<string, Definition> = {
     on: {
       install: function* (g, p) {
         yield* modes(g, p, 1, {
-          'gain-1-credit': { label: 'Gain 1 credit', effect: gain(R, 1) },
+          'gain-1-credit': { label: 'Gain 1₡', effect: gain(R, 1) },
           'draw-1-card': { label: 'Draw 1 card', effect: draw(R, 1) },
         })
       },
@@ -73,19 +74,19 @@ export const eventCards: Record<string, Definition> = {
       replaceBreach: function* (g) {
         if (g.run?.server !== 'rd') return
         g.run.flags.noBreach = 1
-        const costs = [...new Set(g.rig.map((q) => q.card.cost || 0).filter((n) => n > 0))].sort(
-          (a, b) => a - b,
-        )
-        const label = [...costs.map((n) => String(n)), 'Unmatched cost']
-        const cost =
-          costs[
-            yield* g.choose(
-              R,
-              'Choose an install cost',
-              label.map((label, i) => ({ value: costs[i] ?? 'unmatched', label })),
-            )
-          ]
-        yield* setAsideAccess(g, Math.min(6, g.rig.filter((t) => t.card.cost === cost).length))
+        const counts = new Map<number, number>()
+        for (const t of g.rig) {
+          const cost = printed(t)?.cost ?? 0
+          if (cost > 0) counts.set(cost, (counts.get(cost) ?? 0) + 1)
+        }
+        const costs = [...counts].sort(([a], [b]) => a - b).map(([value, matches]) => {
+          const count = Math.min(6, matches, g.corp.deck.length)
+          return { value, count, label: value + '₡ · Set aside ' + count }
+        })
+        const prompt = 'Match a printed cost in your rig without paying it. ' +
+          (g.run.flags.onlyAccess ? 'You can set cards aside but not access them.' : 'Access 1 of the cards set aside.')
+        const selected = yield* g.choose(R, prompt, [...costs, { value: 'unmatched', label: 'No match · No access' }])
+        yield* setAsideAccess(g, costs[selected]?.count ?? 0)
       },
     },
   },
@@ -106,7 +107,10 @@ export const eventCards: Record<string, Definition> = {
   rejig: {
     canPlay: (g) => g.rig.some(hwProg),
     payExtra: function* (g, p) {
-      const q = (yield* g.pick(R, 'Return a card to the grip', g.rig.filter(hwProg)))!
+      const q = (yield* g.pick(R, 'Return a card to the grip', g.rig.filter(hwProg), false, undefined, {
+        visibleVerb: t => 'Return −' + (t.card.cost ?? 0) + '₡',
+        hint: 'Rejig discounts your next install by the printed cost. You can reinstall the same card.',
+      }))!
       p.marks.discount = q.card.cost ?? 0
       yield* g.uninstall(q, 'hand')
     },
@@ -116,8 +120,8 @@ export const eventCards: Record<string, Definition> = {
   },
   moshing: {
     canPlay: (g, p) => g.runner.hand.length >= 3 + Number(p.zone === 'hand'),
-    payExtra: function* (g) {
-      yield* g.trashMany(yield* select(g, R, 'Trash 3 cards', g.runner.hand, 3, false), R)
+    payExtra: function* (g, p) {
+      yield* trashFromHand(g, p, 3, { hint: 'Then gain 3₡ and draw 3 cards.' })
     },
     play: function* (g) {
       g.gain(R, 3)
@@ -135,15 +139,10 @@ export const eventCards: Record<string, Definition> = {
   },
   harmony_ar_therapy: {
     play: function* (g, p) {
-      const targets = yield* select(
-        g,
-        R,
-        'Shuffle up to five different cards into the stack',
-        g.runner.discard,
-        5,
-        true,
-        true,
-      )
+      const targets = yield* selectCards(g, R, 'Shuffle up to five different cards into the stack', g.runner.discard, 5, {
+        optional: true, distinctTitles: true, verb: 'Shuffle', purpose: 'recover',
+        hint: 'Choose one copy per title. Remove Harmony AR Therapy from the game afterward.',
+      })
       for (const q of targets) g.move(q, 'deck')
       g.shuffle(R)
       remove(g, p)

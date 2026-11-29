@@ -230,7 +230,7 @@ export const hardwareCards: Record<string, Definition> = {
         yield* expend(g, p)
         const top = g.corp.deck.slice(0, 4)
         g.log('Top of R&D · ' + top.map((t) => t.card.title).join(', '), 'runner')
-        const result = yield* arrangeRD(g, 'runner', top, p)
+        const result = yield* arrangeRD(g, 'runner', top, p, undefined, 'This replaces the breach. You won’t access these cards now.')
         for (const t of result.reverse()) g.move(t, 'deck')
       },
     },

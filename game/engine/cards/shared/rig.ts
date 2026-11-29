@@ -1,9 +1,10 @@
+import { hasPrintedType as is } from '../../pieces.ts'
 import { central as isCentral } from '../../state.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import { sabotage as doSabotage } from '../shared/events.ts'
 
-export const is = (p: Piece | undefined, t: string) => p?.card.type === t || !!p?.card.subtypes.includes(t)
+export { is }
 
 export const own = (g: Game) => g.active === 'runner'
 
@@ -73,9 +74,11 @@ export const click =
       : []
 
 export const paid =
-  (label: string, fx: Effect, ok = (g: Game, p: Piece) => true): NonNullable<Definition['abilities']> =>
+  (label: string | ((g: Game) => string), fx: Effect, ok = (g: Game, p: Piece) => true): NonNullable<Definition['abilities']> =>
   (g, p, s) =>
-    s === 'runner' && ok(g, p) ? [{ kind: 'ability', label, exec: () => fx(g, p) }] : []
+    s === 'runner' && ok(g, p)
+      ? [{ kind: 'ability', label: typeof label === 'string' ? label : label(g), exec: () => fx(g, p) }]
+      : []
 
 export const both =
   (...choices: NonNullable<Definition['abilities']>[]): Definition['abilities'] =>

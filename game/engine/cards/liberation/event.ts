@@ -1,3 +1,4 @@
+import { selectCards } from '../shared/selection.ts'
 import type { Definition } from '../../api.ts'
 import { choosePrints, duringRun, orderAs } from '../../api.ts'
 import {
@@ -24,7 +25,6 @@ import {
   runOn,
   sample,
   search,
-  select,
   site,
   threat,
   trashHand,
@@ -34,7 +34,7 @@ export const eventCards: Record<string, Definition> = {
   strike_fund: {
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: gain(R, 4),
-    trash: trashHand(gain(R, 2)),
+    trash: trashHand('Gain 2₡ for trashing Strike Fund?', gain(R, 2)),
   },
   the_price: {
     play: function* (g, p) {
@@ -48,6 +48,7 @@ export const eventCards: Record<string, Definition> = {
         true,
         undefined,
         p,
+        { prompt: 'Install one of the cards just trashed?' },
       )
     },
   },
@@ -100,19 +101,21 @@ export const eventCards: Record<string, Definition> = {
         yield* modes(g, p, 2, {
           'draw-2-cards': { label: 'Draw 2 cards', effect: draw(R, 2) },
           'install-at-a-1-credit-discount': {
-            label: 'Install at a 1-credit discount',
+            label: 'Install from your grip for 1₡ less',
+            warning: () => g.runner.hand.some(t => g.canInstall(t, 1)) ? undefined : 'Nothing to install',
             effect: function* (g) {
               yield* install(g, R, g.runner.hand, 1, false)
             },
           },
           'remove-1-tag': {
             label: 'Remove 1 tag',
+            warning: () => g.runner.tags ? undefined : 'No tags',
             effect: function* (g, p) {
               yield* g.removeTags(1, p)
             },
           },
           'get-4-credits-for-trashing': {
-            label: 'Get 4 credits for trashing',
+            label: '4₡ for trash costs this run',
             effect: function* (g, p) {
               g.store(p, 4)
             },
@@ -161,24 +164,28 @@ export const eventCards: Record<string, Definition> = {
       tag: function* (g, p) {
         const options = {
           'install-a-resource': {
-            label: 'Install a resource',
+            label: 'Install a resource from the heap for 2₡ less',
+            warning: () => g.runner.discard.some(t => t.card.type === 'resource' && g.canInstall(t, 2)) ? undefined : 'No eligible resource',
             effect: function* () {
               yield* install(
                 g,
                 R,
                 g.runner.discard.filter((q) => q.card.type === 'resource'),
-                2,
+                2, true, undefined, undefined, { prompt: 'Install a resource from your heap?' },
               )
             },
           },
           'install-a-program': {
-            label: 'Install a program',
+            label: 'Install a program from the heap',
+            warning: () => g.runner.discard.some(t => prog(t) && g.canInstall(t)) ? undefined : 'No eligible program',
             effect: function* () {
-              yield* install(g, R, g.runner.discard.filter(prog))
+              yield* install(g, R, g.runner.discard.filter(prog), 0, true, undefined, undefined, {
+                prompt: 'Install a program from your heap?',
+              })
             },
           },
         }
-        if (threat(g) >= 3) yield* modes(g, p, 2, options)
+        if (threat(g) >= 3) yield* modes(g, p, 2, options, { first: 'Choose the order. You can skip either install.' })
         else yield* options['install-a-resource'].effect()
       },
     },
@@ -187,7 +194,7 @@ export const eventCards: Record<string, Definition> = {
     play: function* (g, p) {
       const sub = (yield* g.choose(
         R,
-        'Choose a subtype',
+        'Choose a subtype. You can fetch one resource, then reveal cards for 1₡ each.',
         [
           { value: 'connection', label: 'Connection' },
           { value: 'virtual', label: 'Virtual' },
@@ -196,14 +203,15 @@ export const eventCards: Record<string, Definition> = {
       ))
         ? 'virtual'
         : 'connection'
-      if (yield* g.yes(R, 'Search your stack?', p))
-        yield* search(g, R, (q) => q.card.type === 'resource' && g.subtype(q, sub))
-      const list = yield* select(
+      if (yield* g.yes(R, 'Search your stack for a ' + sub + ' resource before revealing from your grip?', p))
+        yield* search(g, R, (q) => q.card.type === 'resource' && g.subtype(q, sub), { prompt: 'Find a ' + sub + ' resource' })
+      const list = yield* selectCards(
         g,
         R,
-        'Reveal cards for credits',
+        'Reveal ' + sub + ' cards for 1₡ each',
         g.runner.hand.filter((q) => g.subtype(q, sub)),
         g.runner.hand.length,
+        { optional: true, verb: 'Reveal', gain: () => 1, hint: 'Show them to the Corp. They stay in your grip.' },
       )
       reveal(g, list)
       g.gain(R, list.length)
@@ -237,17 +245,21 @@ export const eventCards: Record<string, Definition> = {
         g.run.flags.noBreach = 1
         const list = sample(g, g.corp.hand, 3)
         reveal(g, list)
-        for (let i = 0; i < 2 && list.length; i++) {
-          const idx = yield* choosePrints(R, 'Put a revealed card in R&D', list)
+        const total = Math.min(2, list.length)
+        let placed: { name: string; bottom: boolean } | undefined
+        for (let i = 0; i < total; i++) {
+          const hint = placed
+            ? placed.name + ' is on the ' + (placed.bottom ? 'bottom' : 'top') + ' of R&D.'
+            : 'Choose a card, then put it on top or bottom. Any card left over stays in HQ.'
+          const idx = yield* choosePrints(R, 'Move a card to R&D · ' + (i + 1) + ' of ' + total, list, undefined, undefined, { hint })
           const q = list.splice(idx, 1)[0]
-          if (
-            yield* g.choose(R, 'Place in R&D', [
-              { value: 'top', label: 'Top' },
-              { value: 'bottom', label: 'Bottom' },
-            ])
-          )
-            bottom(g, q)
+          const toBottom = !!(yield* g.choose(R, 'Where in R&D should ' + q.card.title + ' go?', [
+            { value: 'top', label: placed && !placed.bottom ? 'Top · above ' + placed.name : 'Top' },
+            { value: 'bottom', label: placed?.bottom ? 'Bottom · below ' + placed.name : 'Bottom' },
+          ]))
+          if (toBottom) bottom(g, q)
           else g.move(q, 'deck')
+          placed = { name: q.card.title, bottom: toBottom }
         }
       },
     },

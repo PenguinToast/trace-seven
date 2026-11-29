@@ -28,6 +28,62 @@ test('Rejig takes Touchstone out of play before the first-event trigger', () => 
   assert.equal(hardware.zone, 'installed')
 })
 
+test('Khusyuk counts printed costs of faceup cards and charges no additional credits', () => {
+  const g = fixture()
+  installed(g, 'cleaver')
+  installed(g, 'unity')
+  installed(g, 'cleaver').faceup = false
+  const third = create(g, 'palisade', 'deck')
+  const agenda = create(g, 'offworld_office', 'deck')
+  const top = create(g, 'hedge_fund', 'deck')
+  const before = g.runner.credits
+  const event = play(g, 'khusyuk', d => {
+    if (d.options.some(o => o.kind === 'select' && o.card === agenda.uid)) {
+      assert.deepEqual(d.options.map(o => o.card), [top.uid, agenda.uid])
+      return 1
+    }
+  })
+  assert.equal(g.runner.credits, before - event.card.cost!)
+  assert.deepEqual(g.runner.scored, [agenda])
+  assert.deepEqual(new Set(g.corp.deck), new Set([third, top]))
+})
+
+test('CR 8.1.4 · A facedown installed card cannot pay Rejig or Spec Work costs', () => {
+  const g = fixture()
+  const hidden = installed(g, 'unity'), rejig = create(g, 'rejig'), spec = create(g, 'spec_work')
+  hidden.faceup = false
+  assert.equal(g.memory(), 0)
+  assert.ok(!g.activeCards('runner').includes(hidden))
+  assert.ok(!g.canPlay(rejig) && !g.canPlay(spec))
+  const visible = installed(g, 'cleaver')
+  advance(g.play(rejig), d => {
+    assert.ok(d.options.every(o => o.card !== hidden.uid))
+    return d.options.findIndex(o => o.card === visible.uid)
+  })
+  assert.equal(visible.zone, 'installed')
+  hidden.faceup = true
+  assert.equal(g.memory(), visible.card.memory! + hidden.card.memory!)
+  assert.ok(g.activeCards('runner').includes(hidden))
+})
+
+test('Tag punishment cannot identify or trash facedown cards by type', () => {
+  const g = fixture('corp')
+  g.runner.tags = 1
+  const resource = installed(g, 'daily_casts'), program = installed(g, 'cleaver')
+  resource.faceup = program.faceup = false
+  assert.ok(!g['basics']('corp').some(o => o.kind === 'trash-resource'))
+  const asset = create(g, 'nico_campaign')
+  g.move(asset, 'discard')
+  for (const id of ['trust_operation', 'retribution'])
+    play(g, id, d => {
+      assert.ok(d.options.every(o => o.card !== resource.uid && o.card !== program.uid))
+      return undefined
+    })
+  assert.equal(asset.rezzed, true)
+  assert.equal(resource.zone, 'installed')
+  assert.equal(program.zone, 'installed')
+})
+
 test('Backroom Machinations pays its tag before the operation is played', () => {
   const g = fixture('corp')
   identity(g, 'synapse_global_faster_than_thought')

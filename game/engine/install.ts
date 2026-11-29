@@ -1,7 +1,7 @@
 import type { Flow, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { affordableInstall, conflicts, installFee, installHosts, canHostOnIce } from './installPlan.ts'
-import { def, sub, title } from './pieces.ts'
+import { def, printed, sub, title } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { bag } from './state.ts'
 
@@ -199,7 +199,7 @@ function* makeRoomForProgram(g: Match, p: Piece, discount: number): Flow {
       required ? 'Free memory · Trash a program' : 'Trash a program before installing?',
       g.rig.filter(
         (r) =>
-          r.card.type === 'program' &&
+          printed(r)?.type === 'program' &&
           r !== p.host &&
           !replacing.includes(r) &&
           affordableInstall(g, p, discount, [...replacing, r]),

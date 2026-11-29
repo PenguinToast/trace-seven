@@ -190,7 +190,18 @@ export function CurrentResources({ view }: { view: View }) {
   if (!view.resources?.length && !view.cascades?.length) return null
   const { rows } = summarizeChanges(undefined, view)
   return <div className="choiceChanges">
-    {view.cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
+    {view.cascades?.map(c => {
+      if (view.phase !== 'choice') return <IceCascade key={c.seq} cascade={c} />
+      const i = c.rows.findIndex(row => row.status === 'resolving')
+      const next = i < 0 ? undefined : c.rows.slice(i + 1).find(row => row.status === 'live')
+      return <details key={c.seq} className="pickCascade">
+        <summary>{view.focus?.uid === c.ice.uid ? 'Subroutine' : cards[c.ice.id].title}
+          {i >= 0 && !c.standalone && ' #' + (i + 1)}
+          {next && <> · Next {richText(next.label)}</>}
+        </summary>
+        <IceCascade cascade={c} />
+      </details>
+    })}
     {rows.map((row, i) => <FullChange key={i} row={row} />)}
   </div>
 }

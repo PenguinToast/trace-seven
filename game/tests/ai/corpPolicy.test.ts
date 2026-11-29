@@ -32,6 +32,7 @@ function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}) 
         decide(d.options, {
           phase: d.phase,
           prompt: d.prompt,
+          pickProgress: d.pickProgress,
           focus: d.focus && { uid: d.focus.uid, id: d.focus.id },
         }),
       )

@@ -1,3 +1,4 @@
+import { selectCards } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition, Site } from '../../api.ts'
 import {
@@ -13,7 +14,6 @@ import {
   run,
   runAt,
   runOn,
-  select,
   site,
 } from '../shared/events.ts'
 
@@ -23,7 +23,9 @@ export const eventCards: Record<string, Definition> = {
   chain_reaction: {
     canPlay: allCentrals,
     play: function* (g) {
-      const targets = yield* select(g, R, 'Trash 2 installed Corp cards', g.installed(C), 2, false)
+      const targets = yield* selectCards(g, R, 'Trash 2 installed Corp cards', g.installed(C), 2, {
+        verb: 'Trash', purpose: 'trash', hint: 'Then the Corp chooses 1 of your installed cards to trash.',
+      })
       yield* g.trashMany(targets, R)
       const q = yield* g.pick(C, 'Trash an installed Runner card', g.rig, false, undefined, { purpose: 'trash' })
       if (q) yield* g.trashMany([q], C)

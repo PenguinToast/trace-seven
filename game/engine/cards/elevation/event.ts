@@ -74,16 +74,16 @@ export const eventCards: Record<string, Definition> = {
       if (
         (yield* g.choose(
           R,
-          p.card.title,
+          'Choose one effect',
           [
             { value: 'draw', label: 'Draw 4 cards' },
-            { value: 'remove-tags', label: 'Remove up to 2 tags' },
+            { value: 'remove-tags', label: g.runner.tags ? 'Remove up to 2 tags' : 'Remove tags · no tags' },
           ],
-          p,
+          p, 'mode',
         )) === 0
       )
         yield* g.draw(R, 4)
-      else yield* g.removeTags(yield* number(g, R, 'How many tags?', Math.min(g.runner.tags, 2)), p)
+      else yield* g.removeTags(yield* number(g, R, 'How many tags will you remove?', Math.min(g.runner.tags, 2)), p)
     },
   },
   maintenance_access: {

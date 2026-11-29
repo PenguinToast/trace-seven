@@ -99,7 +99,7 @@ test('Low Tide earns both Issuaq discounts by placing counters and changing the 
     move(g, 'select', split ? 'blood_in_the_water' : 'fujii_asset_retrieval')
     move(g, 'select', 'fujii_asset_retrieval')
     move(g, 'play', 'business_as_usual')
-    move(g, /^Add advancements$/)
+    move(g, /^Place 1 advancement/)
     move(g, 'select', 'blood_in_the_water')
     move(g, 'select', 'fujii_asset_retrieval')
     move(g, 'play', 'seamless_launch')

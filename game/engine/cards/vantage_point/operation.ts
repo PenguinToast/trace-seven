@@ -1,15 +1,16 @@
+import { selectCards } from '../shared/selection.ts'
 import type { Definition } from '../../api.ts'
-import { C, R, actionChange, advance, arrangeRD, defended, hasTag, ice, install, select } from '../shared/events.ts'
+import { C, R, actionChange, advance, arrangeRD, defended, hasTag, ice, install } from '../shared/events.ts'
 
 export const operationCards: Record<string, Definition> = {
   caveat_emptor: {
     play: function* (g, p) {
       const more = yield* g.choose(
         C,
-        p.card.title,
+        'Adjust the Runner’s next turn',
         [
-          { value: 'lose-click', label: 'Gain 6 · Runner loses a click next turn' },
-          { value: 'gain-click', label: 'Gain 10 · Runner gains a click next turn' },
+          { value: 'lose-click', label: 'Gain 6₡ · Runner gets 1 fewer click' },
+          { value: 'gain-click', label: 'Gain 10₡ · Runner gets 1 extra click' },
         ],
         p,
       )
@@ -19,13 +20,17 @@ export const operationCards: Record<string, Definition> = {
   },
   realloc: {
     play: function* (g, p) {
-      const targets = yield* select(
+      const targets = yield* selectCards(
         g,
         C,
-        'Refund and derez 2 ice',
+        'Choose 2 pieces of ice to derez',
         g.installed(C).filter((c) => ice(c) && c.rezzed),
         2,
-        false,
+        {
+          verb: 'Derez', purpose: 'derez',
+          gain: c => c.card.cost ?? 0,
+          hint: 'Gain the printed rez cost of each in credits.',
+        },
       )
       for (const q of targets) {
         yield* g.gainFrom(p, q.card.cost ?? 0)
@@ -50,12 +55,15 @@ export const operationCards: Record<string, Definition> = {
       const list = g.corp.deck.slice(0, 5)
       if (!list.length) return
       g.log('Top of R&D · ' + list.map((q) => q.card.title).join(', '), C)
-      const discarded = yield* g.pick(C, 'Trash a card from R&D', list, false, undefined, { purpose: 'trash', fromTop: list })
+      const discarded = yield* g.pick(C, 'Trash a card from R&D', list, false, undefined, { purpose: 'trash', fromTop: list,
+        hint: 'Then add one of the remaining cards to HQ and arrange the rest on top of R&D.' })
       if (discarded) yield* g.trash(discarded)
       const rest = list.filter(t => t.zone === 'deck')
-      const q = yield* g.pick(C, 'Add a card to HQ', rest, false, undefined, { fromTop: rest })
+      const q = yield* g.pick(C, 'Add a card to HQ', rest, false, undefined, { fromTop: rest, verb: 'To HQ',
+        hint: 'You trashed ' + discarded!.card.title + '. Next, arrange the rest on top of R&D.' })
       if (q) g.move(q, 'hand')
-      const order = yield* arrangeRD(g, C, list.filter(t => t.zone === 'deck'), undefined, 'pickLast')
+      const order = yield* arrangeRD(g, C, list.filter(t => t.zone === 'deck'), undefined, 'pickLast',
+        q && q.card.title + ' went to HQ. ' + discarded!.card.title + ' went to Archives.')
       for (const t of order.reverse()) g.move(t, 'deck')
     },
   },
@@ -97,17 +105,17 @@ export const operationCards: Record<string, Definition> = {
       if (
         !(yield* g.choose(
           R,
-          p.card.title,
+          'Choose what the Corp gets to do',
           [
-            { value: 'publicity', label: 'Remove 2 bad publicity' },
-            { value: 'shuffle', label: 'Corp chooses one of your installed cards to shuffle away' },
+            { value: 'publicity', label: 'Remove ' + Math.min(g.corp.badPub, 2) + ' bad publicity' },
+            { value: 'shuffle', label: g.rig.length ? 'Corp picks 1 installed card to shuffle into your stack' : 'Shuffle into stack · nothing installed' },
           ],
           p,
         ))
       )
         yield* g.badPublicity(-2)
       else {
-        const q = yield* g.pick(C, 'Shuffle a Runner card into the stack', g.rig)
+        const q = yield* g.pick(C, 'Shuffle a Runner card into the stack', g.rig, false, undefined, { verb: 'Shuffle in' })
         if (q) {
           yield* g.uninstall(q, 'deck')
           g.shuffle(R)

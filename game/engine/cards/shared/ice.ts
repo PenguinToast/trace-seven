@@ -1,11 +1,10 @@
-import { creditText } from '../../pieces.ts'
+import { creditText, hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece, Value } from '../../api.ts'
 import { orderAs, choiceValue, duringRun, registry } from '../../api.ts'
 import { singleBreak } from '../../breakers.ts'
 
-export const is = (p: Piece | undefined, type: string) =>
-  p?.card.type === type || !!p?.card.subtypes.includes(type)
+export { is }
 
 export const attacked = (g: Game, p: Piece) => duringRun(g) && p.server === g.run!.server
 

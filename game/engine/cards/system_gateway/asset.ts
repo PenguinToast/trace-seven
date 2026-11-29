@@ -1,6 +1,7 @@
+import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs, type Definition } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { click, load, ownerTurn, take, toDeck } from '../shared/gateway.ts'
+import { click, load, ownerTurn, take } from '../shared/gateway.ts'
 
 export const assetCards: Record<string, Definition> = {
   nico_campaign: {
@@ -43,7 +44,7 @@ export const assetCards: Record<string, Definition> = {
               label: 'Remove from game · recycle up to 2 cards',
               exec: function* () {
                 g.removeFromGame(p)
-                yield* toDeck('discard', 2)(g, p)
+                yield* shuffleIntoRD(g, p, 'discard', 2, { optional: true })
               },
             },
           ]

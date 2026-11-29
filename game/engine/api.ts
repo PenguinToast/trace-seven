@@ -70,7 +70,10 @@ export type Decision = {
   options: Option[]
   prompt?: string
   focus?: Piece
+  pickHint?: string
+  pickGroup?: View['pickGroup']
   pickProgress?: View['pickProgress']
+  effectChoices?: View['effectChoices']
   traceBid?: View['traceBid']
   phase: string
   window?: import('./timing.ts').Stop
@@ -107,7 +110,14 @@ export type SmartContext = {
   option: Option
   window: Stop
 }
+export type Question = string | { prompt: string; yes: string; no: string }
 export type PickDetails = {
+  // Share one group only across an uninterrupted selection of cards.
+  group?: View['pickGroup']
+  verb?: string
+  gain?: (p: Piece) => number
+  visibleVerb?: (p: Piece) => string
+  hint?: string
   declineLabel?: string
   purpose?: Action['pickPurpose']
   installDiscount?: number
@@ -125,7 +135,7 @@ export function* choosePrints(
   prints: (Card | Piece)[],
   focus?: Piece,
   alternative?: string,
-  details?: Pick<PickDetails, 'fromTop' | 'progress'>,
+  details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'hint'>,
 ): Flow<number> {
   const options: Option[] = prints.map((print) => {
     const { id, title } = 'uid' in print ? print.card : print
@@ -134,7 +144,7 @@ export function* choosePrints(
     return option
   })
   if (alternative) options.push({ kind: 'choice', label: alternative, mode: 'decline', [choiceValue]: 'decline' })
-  return yield { side, phase: 'choice', prompt, focus, options, pickProgress: details?.progress }
+  return yield { side, phase: 'choice', prompt, focus, options, pickGroup: details?.group, pickHint: details?.hint, pickProgress: details?.progress }
 }
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
@@ -287,6 +297,7 @@ export interface Game {
   activeCards(side?: Side): Piece[]
   strength(p: Piece): number
   boost(p: Piece, n: number): void
+  effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision): number | undefined
   choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], traceBid?: View['traceBid']): Flow<number>
   pick(
     side: Side,
@@ -303,7 +314,7 @@ export interface Game {
     discount?: number,
     split?: boolean,
   ): Flow<string>
-  yes(side: Side, msg: string, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean>
+  yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean>
   revealCards(side: Side, pieces: Piece[]): void
   log(text: string, audience?: Side): void
   report(event: PlayEvent, text: string, audience?: Side): void

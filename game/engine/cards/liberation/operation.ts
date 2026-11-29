@@ -1,3 +1,4 @@
+import { selectCards } from '../shared/selection.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -5,13 +6,13 @@ import {
   actionChange,
   advanceable,
   agenda,
+  drawWarning,
   hasTag,
   install,
   modes,
   reveal,
   sample,
   search,
-  select,
   threat,
 } from '../shared/events.ts'
 
@@ -33,8 +34,12 @@ export const operationCards: Record<string, Definition> = {
   greasing_the_palm: {
     play: function* (g, p) {
       yield* g.gainFrom(p, 5)
-      const q = yield* install(g, C, g.corp.hand)
-      if (q && hasTag(g) && (yield* g.yes(C, 'Remove a tag for an advancement?', p))) {
+      const q = yield* install(g, C, g.corp.hand, 0, true, undefined, undefined, {
+        prompt: 'Install a card from HQ?',
+        hint: hasTag(g) ? 'Then you may remove 1 tag to place an advancement counter on it.' : undefined,
+        declineLabel: 'Skip install',
+      })
+      if (q && hasTag(g) && (yield* g.yes(C, 'Remove 1 tag to place 1 advancement counter on ' + q.card.title + '?', p))) {
         yield* g.removeTags(1, p)
         g.placeAdvancement(q, 1, p)
       }
@@ -44,17 +49,19 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       yield* modes(g, p, 1, {
         'gain-4-credits-draw-2-return-1-to-r-d': {
-          label: 'Gain 4 credits, draw 2, return 1 to R&D',
+          label: 'Gain 4₡, draw 2, then put 1 on top of R&D',
+          warning: drawWarning(g, 2),
           effect: function* (g) {
             g.gain(C, 4)
             yield* g.draw(C, 2)
             yield* g.emit('agendaOpCredit', p)
-            const q = yield* g.pick(C, 'Put on top of R&D', g.corp.hand, false, undefined, { purpose: 'returnToDeck' })
+            const q = yield* g.pick(C, 'Put on top of R&D', g.corp.hand, false, undefined, { purpose: 'returnToDeck', verb: 'Put on top' })
             if (q) g.move(q, 'deck')
           },
         },
         'deal-net-damage-per-tag-up-to-3': {
-          label: 'Deal net damage per tag, up to 3',
+          label: 'Deal ' + Math.min(g.runner.tags, 3) + ' net damage',
+          warning: () => g.runner.tags ? undefined : 'No tags',
           effect: function* (g, p) {
             yield* g.damage(Math.min(g.runner.tags, 3), 'net', p)
           },
@@ -82,7 +89,13 @@ export const operationCards: Record<string, Definition> = {
   },
   pivot: {
     play: function* (g) {
-      yield* search(g, C, (t) => agenda(t) || t.card.type === 'operation')
+      yield* search(g, C, (t) => agenda(t) || t.card.type === 'operation', {
+        prompt: 'Reveal an agenda or operation from R&D',
+        hint: threat(g) >= 3
+          ? 'Add it to HQ. Then you may play or install any eligible card from HQ.'
+          : 'Add it to HQ and shuffle R&D.',
+        verb: 'Reveal',
+      })
       if (threat(g) < 3) return
       const q = yield* g.pick(
         C,
@@ -90,7 +103,7 @@ export const operationCards: Record<string, Definition> = {
         g.corp.hand.filter((t) => g.canPlay(t) || g.canInstall(t)),
         true,
         undefined,
-        { purpose: 'install' },
+        { purpose: 'install', hint: 'Use any eligible card in HQ and pay its usual costs.', declineLabel: 'Finish Pivot' },
       )
       if (q) {
         if (q.card.type === 'operation') yield* g.play(q)
@@ -148,40 +161,46 @@ export const operationCards: Record<string, Definition> = {
   },
   business_as_usual: {
     play: function* (g, p) {
+      const targets = () => [...g.installed(C), ...g.rig].filter(t => t.counters.virus > 0)
+      const label = (i: number) => {
+        if (i === 1) return targets().length
+          ? 'Remove all virus counters from 1 card' : 'Remove virus counters (none on the board)'
+        return g.installed(C).some(advanceable)
+          ? 'Place 1 advancement on each of up to 2 cards' : 'Place advancements (no eligible cards)'
+      }
       const opts: Effect[] = [
         function* (g) {
-          for (const t of yield* select(
+          for (const t of yield* selectCards(
             g,
             C,
             'Add an advancement counter',
             g.installed(C).filter(advanceable),
             2,
-            true,
-            false,
-            'advance',
+            { optional: true, purpose: 'advance', verb: 'Advance' },
           ))
             g.placeAdvancement(t, 1, p)
         },
         function* (g) {
           const q = yield* g.pick(
             C,
-            'Remove virus counters',
-            [...g.installed(C), ...g.rig].filter((t) => t.counters.virus > 0),
+            'Remove all virus counters from which card?',
+            targets(), false, undefined, { verb: 'Clear viruses' },
           )
           if (q) delete q.counters.virus
         },
       ]
       const i = yield* g.choose(
         C,
-        p.card.title,
+        threat(g) >= 3 ? 'Choose one effect. Then you may use the other.' : 'Choose one effect',
         [
-          { value: 'advance', label: 'Add advancements' },
-          { value: 'remove-virus', label: 'Remove virus counters' },
+          { value: 'advance', label: label(0) },
+          { value: 'remove-virus', label: label(1) },
         ],
         p,
+        'mode',
       )
       yield* opts[i](g, p)
-      if (threat(g) >= 3 && (yield* g.yes(C, 'Resolve the other mode?', p))) yield* opts[1 - i](g, p)
+      if (threat(g) >= 3 && (yield* g.yes(C, 'Threat 3 · ' + label(1 - i) + '?', p))) yield* opts[1 - i](g, p)
     },
   },
 }

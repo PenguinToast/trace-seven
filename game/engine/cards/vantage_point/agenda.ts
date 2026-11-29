@@ -30,9 +30,12 @@ export const agendaCards: Record<string, Definition> = {
 
     score: count(3),
     abilities: paid(
-      'Move a rezzed upgrade',
+      'Spend 1 agenda counter to move a rezzed upgrade',
       function* (g, p) {
-        const t = yield* g.pick('corp', 'Move a rezzed upgrade', grids(g), false, p)
+        const t = yield* g.pick('corp', 'Choose an upgrade to move', grids(g), false, p, {
+          verb: 'Move',
+          hint: 'Choose its new server next. The upgrade stays rezzed.',
+        })
         if (!t) return
         const list = gridTargets(g, t)
         const to =
@@ -90,12 +93,12 @@ export const agendaCards: Record<string, Definition> = {
     score: function* (g, p) {
       const n = yield* g.choose(
         'corp',
-        'Search for an agenda',
+        'Which central server will you search for an agenda?',
         [
           { value: 'hq', label: 'HQ' },
           { value: 'rd', label: 'R&D' },
           { value: 'archives', label: 'Archives' },
-          { value: 'decline', label: 'Decline' },
+          { value: 'decline', label: 'Skip search' },
         ],
         p,
       )
@@ -106,6 +109,11 @@ export const agendaCards: Record<string, Definition> = {
         [g.corp.hand, g.corp.deck, g.corp.discard][n].filter((t) => t.card.type === 'agenda'),
         true,
         p,
+        {
+          verb: 'Reveal',
+          hint: 'Then choose HQ or the bottom of R&D.',
+          declineLabel: n === 1 ? 'Shuffle only' : 'Reveal none',
+        },
       )
       if (n === 1) g.shuffle('corp')
       if (t) {
@@ -113,9 +121,9 @@ export const agendaCards: Record<string, Definition> = {
         if (
           yield* g.choose(
             'corp',
-            'Where?',
+            'Where should the revealed agenda go?',
             [
-              { value: 'hq', label: 'HQ' },
+              { value: 'hq', label: n === 0 ? 'Keep in HQ' : 'Add to HQ' },
               { value: 'bottom', label: 'Bottom of R&D' },
             ],
             t,

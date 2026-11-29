@@ -1,4 +1,4 @@
-import { creditText } from '../../pieces.ts'
+import { creditText, printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
 import { duringRun, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
@@ -63,54 +63,22 @@ export const load = (n: number): Effect =>
     g.store(p, n)
   })
 
-export const trashPair: Effect = function* (g, p) {
-  const side = p.owner,
-    label = side === 'corp' ? 'Trash from HQ' : 'Trash from grip'
-  const hand = g[side].hand
-  const first = (yield* g.pick(side, label, hand, false, p, { purpose: 'trash' }))!
-  const second = (yield* g.pick(
-    side,
-    label,
-    hand.filter((t) => t !== first),
-    false,
-    p,
-    { purpose: 'trash' },
-  ))!
-  yield* g.trashMany([first, second], side)
-}
-
 export const opMoney = (n: number): Definition => ({ play: gain(n) })
 
-export const trashRunner = (types: string[], optional = false): Effect =>
-  orderAs(g => g.rig.some(q => !q.faceup || types.includes(q.card.type)) ? undefined : 'noTargets', risk({ trash: true }, function* (g, p) {
+export function trashRunner(types: string[], optional = false): Effect {
+  const matches = (p: Piece) => types.includes(printed(p)?.type ?? '')
+  return orderAs(g => g.rig.some(matches) ? undefined : 'noTargets', risk({ trash: true }, function* (g, p) {
     const t = yield* g.pick(
       'corp',
       'Trash an installed Runner card',
-      g.rig.filter((q) => types.includes(q.card.type)),
+      g.rig.filter(matches),
       optional,
       p,
       { purpose: 'trash' },
     )
     if (t) yield* g.trash(t)
   }))
-
-export const toDeck = (zone: 'hand' | 'discard', max: number, optional = true): Effect =>
-  function* (g, p) {
-    for (let n = 0; n < max; n++) {
-      const t = yield* g.pick(
-        'corp',
-        'Shuffle a card from ' + (zone === 'hand' ? 'HQ' : 'Archives') + ' into R&D?',
-        g.corp[zone],
-        optional,
-        p,
-        { purpose: 'recycle' },
-      )
-      if (!t) break
-      g.move(t, 'deck')
-    }
-    g.shuffle('corp')
-    g.report({ kind: 'shuffle', side: 'corp' }, 'Corp shuffles R&D')
-  }
+}
 
 export const tagUnless = (cost: number): Effect =>
   risk({ tag: true }, function* (g, p) {

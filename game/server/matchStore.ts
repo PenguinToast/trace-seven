@@ -293,7 +293,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
           v.actions.some((a) => a.key === key),
         'That action is unavailable',
       )
-      const refresh = needsProjection(m) || plan.breakPlan || plan.discards ||
+      const refresh = needsProjection(m) || plan.pickKeys || plan.breakPlan || plan.discards ||
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       const game = await restore(m)
       const before = refresh ? game.project(s, false) : v

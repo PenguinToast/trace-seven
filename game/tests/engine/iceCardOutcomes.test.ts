@@ -56,6 +56,23 @@ test('Ansel and Trebuchet can trash installed hardware, and Trebuchet gives bad 
   }
 })
 
+test('Ansel can trash a facedown installed Runner card without identifying it before the choice', () => {
+  const g = fixture(), ice = rez(g, 'ansel_1_0')
+  const hidden = put(g, 'unity'), other = put(g, 'daily_casts')
+  hidden.faceup = false
+  run(g, ice)
+  fire(g, ice, 0, d => {
+    const i = d.options.findIndex(o => o.card === hidden.uid)
+    assert.ok(i >= 0)
+    assert.equal(d.options[i].id, undefined)
+    assert.ok(!d.options[i].label.includes(hidden.card.title))
+    return i
+  })
+  assert.equal(hidden.zone, 'discard')
+  assert.equal(hidden.faceup, true)
+  assert.equal(other.zone, 'installed')
+})
+
 test('Ansel 2.0 pays to install ice over another piece while Mycoweb ignores that cost', () => {
   for (const [id, index, cost] of [['ansel_2_0', 2, 1], ['mycoweb', 0, 0]] as const) {
     const g = fixture(), ice = rez(g, id)
