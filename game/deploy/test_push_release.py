@@ -3,11 +3,12 @@ import os
 import unittest
 from unittest.mock import patch
 
-from push_release import ApiError, DEPLOYMENT, IMAGE, INTENT, TOKEN, deploy, receipt, record
+from push_release import ApiError, DEPLOYMENT, IMAGE_REPOSITORY, INTENT, TOKEN, deploy, receipt, record
 
 
 DIGEST = "sha256:" + "a" * 64
 OTHER = "sha256:" + "b" * 64
+IMAGE = IMAGE_REPOSITORY + "@" + DIGEST
 
 
 class ReleaseTests(unittest.TestCase):
@@ -29,7 +30,8 @@ class ReleaseTests(unittest.TestCase):
             return {"metadata": {"annotations": {"trace7.net/release-run": "10"}}}
 
         settings = {"GITHUB_RUN_NUMBER": "9", "RELEASE_DIGEST": DIGEST, "TRACE7_ISSUER_TOKEN": "issuer",
-                    "TRACE7_API_SERVER": "https://test.invalid", "TRACE7_CA_PEM": "test-ca"}
+                    "TRACE7_API_SERVER": "https://test.invalid", "TRACE7_CA_PEM": "test-ca",
+                    "TRACE7_IMAGE_REPOSITORY": IMAGE_REPOSITORY}
         with patch.dict(os.environ, settings), patch('push_release.api_client', return_value=request):
             self.assertEqual(deploy(), "superseded")
         self.assertEqual(calls, [("POST", TOKEN, "issuer"), ("GET", INTENT, "release"),
@@ -65,19 +67,20 @@ class ReleaseTests(unittest.TestCase):
         deployment = {
             "metadata": {"generation": 4, "annotations": {"trace7.net/release-run": "9"}},
             "spec": {"replicas": 1, "template": {"spec": {
-                "initContainers": [{"name": "init-schema", "image": IMAGE + DIGEST}],
-                "containers": [{"name": "game", "image": IMAGE + DIGEST}],
+                "initContainers": [{"name": "init-schema", "image": IMAGE}],
+                "containers": [{"name": "game", "image": IMAGE}],
             }}},
             "status": {"observedGeneration": 4, "replicas": 1, "updatedReplicas": 1,
                        "readyReplicas": 1, "availableReplicas": 1},
         }
-        self.assertEqual(receipt(deployment, 9, DIGEST), "ready")
-        self.assertEqual(receipt(deployment, 8, OTHER), "superseded")
-        self.assertIsNone(receipt(deployment, 10, OTHER))
+        self.assertEqual(receipt(deployment, 9, IMAGE), "ready")
+        self.assertEqual(receipt(deployment, 8, IMAGE), "superseded")
+        self.assertIsNone(receipt(deployment, 10, IMAGE))
         for key, value in (("observedGeneration", 3), ("replicas", 2), ("availableReplicas", 0)):
             pending = copy.deepcopy(deployment)
             pending["status"][key] = value
-            self.assertIsNone(receipt(pending, 9, DIGEST))
-        deployment["spec"]["template"]["spec"]["initContainers"][0]["image"] = IMAGE + OTHER
-        with self.assertRaises(ValueError):
-            receipt(deployment, 9, DIGEST)
+            self.assertIsNone(receipt(pending, 9, IMAGE))
+        for image in (IMAGE_REPOSITORY + "@" + OTHER, "ghcr.io/penguintoast/netrunner@" + DIGEST):
+            deployment["spec"]["template"]["spec"]["initContainers"][0]["image"] = image
+            with self.assertRaises(ValueError):
+                receipt(deployment, 9, IMAGE)
