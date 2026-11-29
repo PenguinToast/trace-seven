@@ -2,7 +2,7 @@
 
 ## Per-build changelog
 
-All 1,221 tests passed, along with TypeScript, the production build and eight Bun initializer checks. [Release history tests](tests/server/initialize.test.ts) cover repeated and reordered bullets, skipped builds, restarts, rollbacks and the oldest visible entry. In Chromium at 390 × 844 and 1440 × 900, checked the collapsed history, per-build changes and unchanged rebuild message with synthetic PostgreSQL history supplied to a local connection.
+All 1,221 tests passed, along with TypeScript, the production build, eight Bun initializer checks and 13 deployment tests. [Release history tests](tests/server/initialize.test.ts) upgrade a disposable schema from migration 5, check older entries beyond the display window, and verify original timestamps, commits and bullet order. They also cover competing replicas, restarts, skipped builds, repeated note IDs and intentional reuse of text in a new edition. Checked collapsed history, per-build changes and the unchanged rebuild message in Chromium at 390 × 844 and 1440 × 900 using migrated test data supplied to a local connection.
 
 ## Temporary guest games and sign-in
 

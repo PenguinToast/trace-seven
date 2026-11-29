@@ -3,39 +3,37 @@ import type { Client } from 'pg'
 import type { Release, ReleaseInfo, ReleaseNotes } from '../protocol.ts'
 import { releaseNumber } from '../version.ts'
 
-// Replace these highlights for each rollout. Earlier builds have their own
-// snapshots in game_releases, so this list only covers the upcoming build.
+// Assign a new ID and replace the highlights when publishing player-facing
+// changes. Rebuilding the same edition only adds a build stamp.
+const notesId = 'changelog-history'
 const notes: ReleaseNotes = {
-  title: 'A shorter changelog',
+  title: 'Changelog history',
   changes: [
-    'What’s new shows only the changes for the build you’re playing. Expand Earlier builds to see previous updates.',
+    'Older entries now list the updates introduced in each build. Rebuilds keep their date and commit even when there are no new notes.',
   ],
 }
 
-export async function recordRelease(db: Client, release: Release): Promise<Release[]> {
+export async function recordRelease(db: Client, release: Release, notesId: string): Promise<Release[]> {
   const { number, commit, notes } = release
-  // Concurrent pods and retries of one workflow must keep the first timestamp.
-  await db.query(`
-    INSERT INTO game_releases(number, commit_sha, notes) VALUES ($1, $2, $3)
-    ON CONFLICT (number) DO NOTHING`, [number, commit, notes])
-  // Fetch one extra snapshot to compare even the oldest visible build with
-  // its predecessor. Workflow numbers can skip builds that never went live.
-  const visible = 8
+  // Both number and notes_id are unique. Only the first build to go live
+  // with these notes publishes them, even when replicas start together.
+  const published = await db.query(`
+    INSERT INTO game_releases(number, commit_sha, notes, notes_id) VALUES ($1, $2, $3, $4)
+    ON CONFLICT DO NOTHING`, [number, commit, notes, notesId])
+  if (!published.rowCount) {
+    // A new build using a published ID gets a stamp. A restart keeps its row.
+    await db.query(`
+      INSERT INTO game_releases(number, commit_sha, notes) VALUES ($1, $2, '{"title":"","changes":[]}')
+      ON CONFLICT (number) DO NOTHING`, [number, commit])
+  }
   const { rows } = await db.query<{
     number: string; commit_sha: string; notes: ReleaseNotes; first_live: Date
   }>(`SELECT number, commit_sha, notes, first_live FROM game_releases
-      WHERE number <= $1 ORDER BY number DESC LIMIT $2`, [number, visible + 1])
+      WHERE number <= $1 ORDER BY number DESC LIMIT 8`, [number])
   if (rows[0]?.commit_sha !== commit) throw Error('Build number reused for a different commit')
-  return rows.slice(0, visible).map((row, index) => {
-    // Older snapshots accumulated bullets. Compare original lists before
-    // sending them to players, preserving the ledger and the author's order.
-    const previous = new Set(rows[index + 1]?.notes.changes)
-    const changes = [...new Set(row.notes.changes)].filter(change => !previous.has(change))
-    return {
-      number: Number(row.number), commit: row.commit_sha, firstLive: row.first_live.getTime(),
-      notes: { title: changes.length ? row.notes.title : '', changes },
-    }
-  })
+  return rows.map(row => ({
+    number: Number(row.number), commit: row.commit_sha, notes: row.notes, firstLive: row.first_live.getTime(),
+  }))
 }
 
 // Called once after the socket starts listening. Local games don't require
@@ -52,6 +50,6 @@ export async function servingRelease(db?: Client): Promise<ReleaseInfo> {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
-  const [live, ...earlier] = db && releaseNumber ? await recordRelease(db, current) : [current]
+  const [live, ...earlier] = db && releaseNumber ? await recordRelease(db, current, notesId) : [current]
   return { live, earlier, started, browser }
 }
