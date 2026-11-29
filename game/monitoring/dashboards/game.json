@@ -1,0 +1,543 @@
+{
+  "uid": "trace7-game",
+  "title": "Trace Seven application",
+  "tags": [
+    "trace7"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "title": "Service overview",
+      "type": "link",
+      "url": "/d/trace7-overview",
+      "keepTime": true
+    }
+  ],
+  "panels": [
+    {
+      "type": "timeseries",
+      "id": 1,
+      "title": "HTTP request rate by route",
+      "description": "Route labels are bounded categories from the application.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "sum by (route) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "{{route}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 2,
+      "title": "HTTP p95 by route",
+      "description": "Response duration across instances, calculated from cumulative histogram buckets.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(trace7_http_request_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
+          "legendFormat": "{{route}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 3,
+      "title": "HTTP response classes",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "sum by (status_class) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "{{status_class}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 4,
+      "title": "HTTP request rate by replica",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "sum by (service_instance_id, service_version) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 5,
+      "title": "Open WebSockets by replica",
+      "description": "A reported zero means an idle instance; an absent series means no recent gauge.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"} and on(service_instance_id,service_version) (time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90)",
+          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 6,
+      "title": "Age of application telemetry",
+      "description": "Seconds since the SDK produced its last WebSocket gauge sample.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"})",
+          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 7,
+      "title": "WebSocket command outcomes",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "sum by (kind, outcome) (rate(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "{{kind}} · {{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 8,
+      "title": "WebSocket p95 queue and command duration",
+      "description": "Queue wait combines all operations. Command duration is grouped by operation.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
+          "legendFormat": "queue wait",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
+          "legendFormat": "command · {{kind}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 9,
+      "title": "HTTP requests and failures over time",
+      "description": "Five-minute service-wide rates from long-term Prometheus. Failures include server errors and aborted requests.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus-longterm"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus-longterm"
+          },
+          "expr": "trace7_service_http_requests_per_second:5m{cluster=\"trace7-production\"}",
+          "legendFormat": "requests",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus-longterm"
+          },
+          "expr": "trace7_service_http_errors_per_second:5m{cluster=\"trace7-production\"}",
+          "legendFormat": "5xx or aborted",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 10,
+      "title": "HTTP p95 over time",
+      "description": "Five-minute service-wide latency from long-term Prometheus.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus-longterm"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 12,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus-longterm"
+          },
+          "expr": "trace7_service_http_request_duration_seconds:p95_5m{cluster=\"trace7-production\"}",
+          "legendFormat": "HTTP p95",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "type": "timeseries",
+      "id": 11,
+      "title": "Average open WebSockets over time",
+      "description": "Five-minute service-wide connection count from long-term Prometheus.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trace7-prometheus-longterm"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "trace7-prometheus-longterm"
+          },
+          "expr": "trace7_service_websocket_connections:avg5m{cluster=\"trace7-production\"}",
+          "legendFormat": "open WebSockets",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+name: Trace Seven dashboards
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'game/monitoring/**'
+      - 'game/deploy/push_release.py'
+      - '.github/workflows/dashboards.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'game/monitoring/**'
+      - 'game/deploy/push_release.py'
+      - '.github/workflows/dashboards.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /game/monitoring/
+            /game/deploy/push_release.py
+      - name: Check dashboard definitions and publisher
+        run: |
+          python3 -B game/monitoring/publish_dashboards.py check
+          python3 -B -m unittest discover -s game/monitoring
+
+  publish:
+    if: github.repository == 'PenguinToast/netrunner' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: netrunner-k3s
+    environment: trace7-dashboards
+    concurrency:
+      group: trace7-grafana-dashboards
+      cancel-in-progress: false
+    timeout-minutes: 12
+    steps:
+      # Also reconcile the current definitions when an older run is retried.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        id: checkout
+        with:
+          ref: refs/heads/main
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /game/monitoring/
+            /game/deploy/push_release.py
+      - name: Check dashboard definitions and publisher
+        run: |
+          python3 -B game/monitoring/publish_dashboards.py check
+          python3 -B -m unittest discover -s game/monitoring
+      - name: Publish dashboards to home Grafana
+        env:
+          TRACE7_DASHBOARD_REVISION: ${{ steps.checkout.outputs.commit }}
+          TRACE7_DASHBOARD_CA_PEM: ${{ vars.TRACE7_DASHBOARD_CA_PEM }}
+          TRACE7_DASHBOARD_ISSUER_TOKEN: ${{ secrets.TRACE7_DASHBOARD_ISSUER_TOKEN }}
+        run: python3 -B game/monitoring/publish_dashboards.py publish
