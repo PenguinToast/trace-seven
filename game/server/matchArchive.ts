@@ -1,0 +1,81 @@
+import type { Client } from 'pg'
+import { matchSearchText } from '../matchSearch.ts'
+import { campaignId, matchPageSize, replayExpired, type Brief, type MatchHistoryPage } from '../protocol.ts'
+import { normalize } from '../searchText.ts'
+import { lobbyGames } from './lobbyGames.ts'
+import { brief, seat, type Match } from './model.ts'
+
+type Stamp = { id: string; xmin: string }
+type Entry = { xmin: string; game: Brief; text?: string }
+
+// Use the read transaction's list of owned rows every time. xmin changes
+// on updates by any replica, including sharing votes, seat claims and
+// cleanup that don't advance the board revision. Cache only seat briefs.
+export function matchArchive(db: Client) {
+  const cache = new Map<string, Entry>()
+  async function index(owner: string) {
+    const { rows } = await db.query<Stamp>('SELECT id, xmin::text FROM matches WHERE c=$1 OR r=$1', [owner])
+    const entries: Entry[] = []
+    const missing: string[] = []
+    const now = Date.now()
+    for (const { id, xmin } of rows) {
+      const key = owner + '/' + id
+      const hit = cache.get(key)
+      if (!hit || hit.xmin !== xmin || replayExpired(hit.game, now) !== !!hit.game.replayExpired) {
+        missing.push(id)
+        continue
+      }
+      cache.delete(key)
+      cache.set(key, hit)
+      entries.push(hit)
+    }
+    // Large matches can include chat, both decks and AI state. Load
+    // changed rows in batches and never read recording frames here.
+    for (let i = 0; i < missing.length; i += 128) {
+      const batch = await db.query<Stamp & { data: string }>(
+        'SELECT id, xmin::text, data FROM matches WHERE id=ANY($1::text[]) AND (c=$2 OR r=$2)',
+        [missing.slice(i, i + 128), owner],
+      )
+      for (const { id, xmin, data } of batch.rows) {
+        const m: Match = JSON.parse(data)
+        const side = seat(m, owner)
+        if (!side) continue
+        const entry = { xmin, game: brief(m, side) }
+        const key = owner + '/' + id
+        cache.delete(key)
+        cache.set(key, entry)
+        if (cache.size > 8192) cache.delete(cache.keys().next().value!)
+        entries.push(entry)
+      }
+    }
+    // Tie-break simultaneous starts so page boundaries are deterministic.
+    return entries.sort(({ game: a }, { game: b }) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+  }
+
+  async function page(owner: string, query: string, status: number, requested: number): Promise<MatchHistoryPage> {
+    const terms = normalize(query).split(' ').filter(Boolean)
+    const counts: MatchHistoryPage['counts'] = [0, 0, 0]
+    const hits: Brief[] = []
+    for (const entry of await index(owner)) {
+      const { game } = entry
+      if (game.puzzle) continue
+      if (terms.length) {
+        const text = entry.text ??= matchSearchText(game)
+        if (!terms.every(term => text.includes(term))) continue
+      }
+      const group = game.winner ? 2 : 1
+      counts[0]++
+      counts[group]++
+      if (status === 0 || status === group) hits.push(game)
+    }
+    const page = Math.min(requested, Math.max(0, Math.ceil(hits.length / matchPageSize) - 1))
+    return { counts, page, games: hits.slice(page * matchPageSize, (page + 1) * matchPageSize) }
+  }
+
+  return {
+    page,
+    lobbyGames: async (owner: string) => lobbyGames((await index(owner)).map(entry => entry.game)),
+    chapterAttempt: async (owner: string, runId: string, chapter: number) => (await index(owner))
+      .find(({ game }) => game.campaign === campaignId && game.runId === runId && game.chapter === chapter)?.game,
+  }
+}

@@ -117,6 +117,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
           close(msg.viewingClosed)
         }
         if (msg.lobby) setLobby(msg.lobby)
+        if (msg.games) setLobby(l => ({ ...l, games: msg.games }))
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
         if (job) {

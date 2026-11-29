@@ -1,4 +1,5 @@
 .matchArchive {
+  position: relative;
   container: archive / inline-size;
   width: min(1040px, calc(100% - 24px));
   margin: min(3vh, 28px) auto;
@@ -19,6 +20,18 @@
 .archiveTools [role=group] { display: flex; }
 .archiveTools [role=group] button { flex: auto; gap: 6px; }
 .archiveTools [role=group] span { font-size: .86rem; color: var(--dim); }
+.archivePages {
+  display: flex; justify-content: center; align-items: center; gap: 12px;
+  margin-top: 12px; font-variant-numeric: tabular-nums; color: var(--dim);
+}
+.archivePages button { gap: 5px; min-width: 6.5rem; padding-inline: 10px; }
+.archivePages > span { text-align: center; min-width: 7rem; }
+.archiveResults[aria-busy=true] { opacity: .5; }
+.archiveLoading {
+  position: absolute; z-index: 1; left: 50%; translate: -50%;
+  padding: 10px 18px; background: #102432; border: 1px solid var(--line);
+  white-space: nowrap;
+}
 .matchRecord {
   position: relative; margin-top: 10px; padding: 12px 16px; background: #102432ed;
   display: grid; align-items: center; gap: 6px 22px; overflow-wrap: anywhere;
@@ -53,8 +66,7 @@
 @media (hover: hover) {
   .matchRecord:has(button):hover { border-color: #91c5da80; }
 }
-.archiveEmpty, .archiveMore { background: #102432ed; width: 100%; text-align: center; margin-top: 12px; }
-.archiveEmpty { padding: 22px 8px; }
+.archiveEmpty { background: #102432ed; width: 100%; text-align: center; margin-top: 12px; padding: 22px 8px; }
 .archiveEmpty button { margin: 4px; }
 @container archive (max-width: 840px) {
   .matchRecord { grid-template-columns: 1fr 1fr; }
@@ -64,6 +76,9 @@
   .archiveTools [role=group] button { padding: 4px; font-size: .96rem; }
 }
 @container archive (max-width: 480px) {
+  .archiveTools [role=group] button { flex: 1; flex-direction: column; gap: 2px; }
+  .archivePages button { min-width: 42px; }
+  .archivePages button span { display: none; }
   .archiveHeading { gap: 8px; }
   .archiveHeading button { padding-inline: 9px; gap: 6px; }
   .matchRecord { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; padding: 10px; }

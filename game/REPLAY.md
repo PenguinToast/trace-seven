@@ -27,6 +27,14 @@ The server closes access to the recording at the deadline, including replay, log
 
 The match row keeps the seats, identities, start date, mode, winner, reason, turn, score, cosmetics and progression metadata, including lesson and puzzle completion and Adaptive difficulty. Expired results are still searchable in Match history. The history entry no longer opens a playable table. No change to the database schema or operator-managed cron job is required.
 
+## Match limits and history
+
+On public servers, each player has 2,000 recording slots, including up to 16 unfinished matches. Each multiplayer game counts once for each participant. Solo games, puzzles and lessons also use slots. An expired result takes no slot even if the cleanup job hasn't run. Reopening a finished match uses its existing slot and requires room under the unfinished-match limit. The separate [server storage limit](SECURITY.md) still applies.
+
+Match history shows 30 results per page, newest start first, with the match ID breaking ties. Search and status counts apply across the entire history. Puzzles have their own library. Signing in loads recent games, open tables, rematch offers and the results needed for progression. Reopening a match refreshes progress, and a campaign briefing can look up an earlier story run separately.
+
+The [archive reader](server/matchArchive.ts) checks the player's current row ownership and PostgreSQL row version on every request. It caches up to 8,192 seat-specific summaries per server process and fetches changed match rows in batches. The cache contains no private decks or frames. Search and sorting run on the server across that player's summaries, so cost can still grow with lifetime history. The browser receives only the requested page.
+
 ## Portable file format
 
 Choose **Export replay** beside a finished game in Match history, or **Moves → Export replay** during playback. Select the view you want to keep. Each file contains one authorized perspective along the current branch. **Both** includes both hands and deck order. Anyone with a file can see everything it contains.

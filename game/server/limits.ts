@@ -24,15 +24,20 @@ export function limits(db: Client) {
     if (!publicOrigin) return
     for (const owner of [...new Set(owners)].sort()) {
       await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':match-quota'), hashtext($1))", [owner])
+      // Match replayExpired(): a finished recording stops using a slot at
+      // its deadline, even before cleanup. Undated legacy saves still count.
       const { rows } = await db.query(
-        `SELECT count(*) AS total, count(*) FILTER (WHERE data::json->>'winner' IS NULL) AS active
-         FROM matches WHERE c=$1 OR r=$1`,
-        [owner],
+        `SELECT count(*) AS retained, count(*) FILTER (WHERE winner IS NULL) AS active
+         FROM matches CROSS JOIN LATERAL json_to_record(data::json)
+           AS recording(winner text, "replayExpired" boolean, "replayExpiresAt" bigint)
+         WHERE (c=$1 OR r=$1) AND (winner IS NULL OR
+           ("replayExpired" IS NOT TRUE AND ("replayExpiresAt" IS NULL OR "replayExpiresAt" > $2)))`,
+        [owner, Date.now()],
       )
       check(Number(rows[0].active) < 16, 'A player has 16 open matches. Finish or concede one first.')
       check(
-        !newMatch || Number(rows[0].total) < 500,
-        'A player has reached the match storage limit. Contact the operator.',
+        !newMatch || Number(rows[0].retained) < 2000,
+        'A player has 2,000 unexpired matches. A slot opens when a replay expires.',
       )
     }
   }

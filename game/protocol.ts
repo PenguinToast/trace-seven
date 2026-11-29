@@ -135,3 +135,11 @@ export type Snapshot = {
   rewind?: Rewind
 }
 export type Lobby = { rooms: RoomInfo[]; games: Brief[] }
+
+export const matchPageSize = 30
+export const matchQueryLimit = 120
+export type MatchHistoryPage = {
+  games: Brief[]
+  counts: [all: number, unfinished: number, finished: number]
+  page: number
+}

@@ -1,4 +1,5 @@
-import { movePrefix, replayExpired, rewindBlock, rival, type Tape } from '../protocol.ts'
+import { matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type Tape } from '../protocol.ts'
+import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { MovePlan, Side } from '../types.ts'
 import type { Limits } from './limits.ts'
@@ -16,6 +17,7 @@ const write = { access: 'write', cost: 1, lobby: false } as const
 const lobby = { ...write, lobby: true }
 const operations = {
   playSpeed: read,
+  matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
   solo: { ...write, cost: 20 },
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
@@ -131,10 +133,10 @@ async function decide(
       await store.answerRewind(m, side, p.proposal, p.agree)
   }
   const listingChanged = !!m.room && (finished ? !m.winner : !!m.winner && !!m.spectators)
-  return { match: m, value: m.revision, rooms: listingChanged }
+  return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
 }
 
-type Reply = { value?: unknown; rooms?: boolean; match?: Match; gzipReplay?: Tape }
+type Reply = { value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape }
 export type PlayerConnection = {
   owner: string; speed: PlaySpeed; speedSetAt: number
   following?: Subscription
@@ -170,6 +172,17 @@ export async function handleCommand(
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
 
   switch (op) {
+    case 'matchHistory': {
+      const { query, page, status } = p
+      check(plain(query, matchQueryLimit) && (status === 0 || status === 1 || status === 2))
+      check(typeof page === 'number' && Number.isSafeInteger(page) && page >= 0)
+      return { value: await store.archive.page(owner, query, status, page) }
+    }
+    case 'chapterAttempt': {
+      const { runId, chapter } = p
+      check(identifier(runId) && typeof chapter === 'number' && Number.isInteger(chapter) && chapter > 0 && chapter <= chapterCount)
+      return { value: await store.archive.chapterAttempt(owner, runId, chapter) }
+    }
     case 'unfollow':
       if (connection.following?.match === p.match) delete connection.following
       return {}

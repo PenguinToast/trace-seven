@@ -64,9 +64,9 @@ test('remote game updates follow commits and never echo locally', { timeout: 500
   }, url)
   try {
     await db.query('BEGIN')
-    await a.changed(db, undefined, false)
+    await a.changed(db, { rooms: false })
     await db.query('ROLLBACK')
-    await a.changed(db, undefined, true)
+    await a.changed(db, { rooms: true })
     await committed
     assert.deepEqual(remoteChanges, [true])
     assert.deepEqual(localChanges, [])

@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getChapter, chapterCount, storyVersion } from '../../story/index.ts'
 import { library as decks } from '../../lists.ts'
-import type { Brief } from '../../protocol.ts'
+import { campaignId, type Brief } from '../../protocol.ts'
+import { rpc } from '../client.ts'
 import { Glyph } from '../icons.tsx'
 import { two, Modal } from '../shared.tsx'
 import { DeckList, type Library } from '../deckPicker.tsx'
@@ -14,11 +15,41 @@ import { pointOfView } from './mission.tsx'
 import { fresh, isCurrentChapter, type Save } from './save.ts'
 import { Scene } from './scene.tsx'
 
+function useChapterAttempt(save: Save, games: Brief[], online: boolean) {
+  const { id: runId, number: chapter, phase } = save
+  const current = phase === 'brief' ? games.find(g => isCurrentChapter(save, g)) : undefined
+  // The lobby includes every open match and the latest campaign result per
+  // chapter. A different story run may have displaced this run's result.
+  const latest = phase === 'brief' && games.find(g =>
+    g.campaign === campaignId && g.chapter === chapter && g.winner &&
+    g.runId && g.runId !== 'lessons' && g.runId !== 'practice')
+  const lookup = !!latest && latest.runId !== runId && (!current || latest.at >= current.at)
+  const [result, found] = useState<{ runId: string; chapter: number; attempt?: Brief; error?: string }>()
+  const match = lookup && result?.runId === runId && result.chapter === chapter ? result : undefined
+  useEffect(() => {
+    if (!lookup || !online) return found(undefined)
+    if (match) return
+    let active = true
+    rpc<Brief | null>('chapterAttempt', { runId, chapter }).then(
+      attempt => { if (active) found({ runId, chapter, attempt: attempt ?? undefined }) },
+      error => { if (active) found({ runId, chapter, error: error.message }) },
+    )
+    return () => { active = false }
+  }, [lookup, online, runId, chapter, match])
+  return {
+    attempt: match?.attempt && current?.id !== match.attempt.id ? match.attempt : current,
+    checking: lookup && !match,
+    error: match?.error,
+    retry: () => found(undefined),
+  }
+}
+
 export function Campaign({
   save,
   update,
   all,
   games,
+  online,
   solo,
   startLesson,
   watch,
@@ -29,6 +60,7 @@ export function Campaign({
   update: (s: Save) => void
   all: Library
   games: Brief[]
+  online: boolean
   solo: StartSolo
   startLesson: Navigation['startLesson']
   watch: (m: string) => void
@@ -39,7 +71,7 @@ export function Campaign({
   const [journal, read] = useState(0)
   const [review, setReview] = useState('')
   const [restart, setRestart] = useState(false)
-  const attempt = phase === 'brief' ? games.find(g => isCurrentChapter(save, g)) : undefined
+  const { attempt, checking, error, retry } = useChapterAttempt(save, games, online)
   const reason = phase === 'brief' ? attempt?.reason : save.outcomes?.[number]
   const chapter = useMemo(() => getChapter(number, flags, reason), [number, flags, reason])
   const { choice, side } = chapter
@@ -81,6 +113,11 @@ export function Campaign({
             Revisit the story
           </button>
           <button onClick={() => setRestart(true)}>Start a new story</button>
+        </article>
+      ) : checking || error ? (
+        <article className="narrow panel briefing" role="status">
+          {error ? <><p>{error}</p><button onClick={retry}>Retry</button></>
+            : <p>{online ? 'Checking chapter progress…' : 'Reconnecting…'}</p>}
         </article>
       ) : phase === 'brief' ? (
         <Briefing {...{ chapter, save, attempt, all, solo, go, watch, update, voiceLevel }}

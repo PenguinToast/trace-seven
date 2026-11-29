@@ -1,10 +1,9 @@
 import type { Card } from '../../catalog.ts'
+import { normalize } from '../../searchText.ts'
 import { text } from '../symbols.ts'
 
-export function normalize(value: string) {
-  return value.replace(/™/g, '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
-    .replace(/['’ʼ]/g, '').replace(/r&d/g, 'rd').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-}
+export { normalize }
+
 const compact = (value: string) => value.replaceAll(' ', '')
 function plural(word: string) {
   if (/[^aeiou]y$/.test(word)) return word.slice(0, -1) + 'ies'

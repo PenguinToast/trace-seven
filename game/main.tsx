@@ -116,7 +116,8 @@ function App({ account }: { account: SessionControl }) {
           </footer>
         </main>
       )}
-      {page === 'camp' && <Campaign startLesson={nav.startLesson} {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
+      {page === 'camp' && <Campaign startLesson={nav.startLesson} online={conn.online}
+        {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
       {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
       {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} />}

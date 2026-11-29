@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { retiredChapter, type Brief, type CardBack, type Perspective } from '../protocol.ts'
-import { getChapter, type Flags } from '../story/index.ts'
-import { exercise, pendingLesson, type Exercise } from '../story/course.ts'
+import type { Brief, CardBack, Perspective } from '../protocol.ts'
+import type { Flags } from '../story/index.ts'
+import { pendingLesson, type Exercise } from '../story/course.ts'
 import { boardCommand, rpc, type Connection } from './client.ts'
 import { invitedRoom, validRoom, watchLink, watchPath } from './lobby/invite.ts'
 import { tab } from './storage.ts'
 import { importReplay } from './table/importReplay.ts'
 import type { ReplayFile } from './table/replayFile.ts'
+
+export { matchTitle } from '../matchSearch.ts'
 
 export const destinations = {
   practice: 'Skirmish',
@@ -18,7 +20,7 @@ export const destinations = {
   archive: 'Match history',
 }
 type Menu = keyof typeof destinations | 'home' | 'camp'
-export type ArchivePosition = { query: string; status: number; count: number; top: number }
+export type ArchivePosition = { query: string; status: number; page: number; top: number }
 type Route = { page: Menu; room?: string; archive?: ArchivePosition } | {
   page: 'file'; file: ReplayFile; archive: ArchivePosition
 } | {
@@ -50,12 +52,6 @@ function initialRoute(): Route {
 
 function spectatorRoute(match: string, fullKey?: string, perspective: Perspective = fullKey ? 'omni' : 'public'): Route {
   return { page: 'table', match, fromBriefing: false, viewing: { fullKey, perspective } }
-}
-
-export function matchTitle(b: Brief) {
-  if (retiredChapter(b)) return 'The Last Address · ' + b.title
-  if (b.runId === 'lessons') return exercise(b)?.name ?? b.title
-  return b.chapter ? getChapter(b.chapter, b.storyFlags).title : b.title
 }
 
 export function useNavigation(conn: Connection, cardBack: CardBack) {

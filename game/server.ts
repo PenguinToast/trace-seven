@@ -7,7 +7,7 @@ import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
-import { replayExpired, rival, type ReleaseInfo } from './protocol.ts'
+import { replayExpired, rival, type Brief, type ReleaseInfo } from './protocol.ts'
 import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
@@ -59,7 +59,7 @@ function online(owner: string) {
   }
   return latest
 }
-async function publish(matchId: string) {
+async function publish(matchId: string, reopened = false) {
   await store.read(async () => {
     const m = await store.get('matches', matchId)
     if (replayExpired(m)) return
@@ -68,11 +68,17 @@ async function publish(matchId: string) {
     if (recipients.size) {
       const prev = await store.displayHead(m)
       const boards = new Map<Perspective, Snapshot>()
+      // Reopening a result can reveal earlier wins or lesson completions
+      // omitted from the compact lobby. Refresh once per affected seat.
+      const progress = reopened ? new Map<Side, Brief[]>() : undefined
       for (const ws of recipients) {
         const c = connections.get(ws)
         if (!c) continue
         const s = seat(m, c.owner)
-        if (s) send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id)) })
+        if (s) {
+          if (progress && !progress.has(s)) progress.set(s, await store.archive.lobbyGames(c.owner))
+          send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id)), games: progress?.get(s) })
+        }
         if (c.following?.match !== m.id) continue
         if (!permitsViewing(m, c.following) || !prev.frame.spectator || s) {
           delete c.following
@@ -90,7 +96,7 @@ async function publish(matchId: string) {
   })
 }
 // Match snapshots update the two players' game lists. Only a newly
-// connected client needs its full archive, even if many tables are open.
+// connected client needs the recent and resumable games and progress.
 let trackedRoomOwners: string[] = []
 let trackedOnline = new Set<string>()
 async function roomsChanged(initial?: WebSocket, starting?: string) {
@@ -102,7 +108,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string) {
     const recipients = await auth.authorizedSockets([...connections.keys()], db)
     const connected = new Set([...recipients].flatMap(ws => connections.get(ws)?.owner ?? []))
     const owner = initial && recipients.has(initial) && connections.get(initial)?.owner
-    const games = owner ? await store.lobbyGames(owner) : undefined
+    const games = owner ? await store.archive.lobbyGames(owner) : undefined
     const all = await store.listRooms([...connected], starting)
     trackedRoomOwners = [...new Set(seatOwners(all))]
     trackedOnline = await cluster.present(trackedRoomOwners, !!publicOrigin)
@@ -150,7 +156,7 @@ async function playBot(scheduled: Match, side: Side) {
       const tier = current.adaptive?.tier ?? current.level!
       const key = lessonStep(current, view)?.key ?? choose(view, tier, current.memory)
       await store.move(current, side, key)
-      await cluster.changed(db, current)
+      await cluster.changed(db, { match: current })
       return current
     })
   } catch (e) {
@@ -222,13 +228,13 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       const reply = await handleCommand(commands, command.op, p, connection, auth.user(ws))
       const response = { id: p.id, value: reply.value ?? null }
       await db.query('INSERT INTO receipts VALUES ($1,$2,$3,$4)', [o, p.id, hash, JSON.stringify(response)])
-      await cluster.changed(db, reply.match, reply.rooms)
+      await cluster.changed(db, reply)
       return { reply, response }
     }, ws)
     if (!result) return
     const { reply, response } = result
     if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room)
-    if (reply?.match) await publish(reply.match.id)
+    if (reply?.match) await publish(reply.match.id, reply.reopened)
     send(ws, response)
   } catch (e) {
     if (!requestId) {
@@ -250,7 +256,7 @@ const cluster = await clusterEvents(db, change => {
     if (change.rooms) await roomsChanged(undefined, change.starting)
     // Recheck subscriptions after any in-flight spectate request on this pod.
     if (change.match && [...connections.values()].some(c =>
-      c.following?.match === change.match || change.seats?.includes(c.owner))) await publish(change.match)
+      c.following?.match === change.match || change.seats?.includes(c.owner))) await publish(change.match, change.reopened)
   })
 })
 // PostgreSQL releases the presence locks of a crashed pod, even though the

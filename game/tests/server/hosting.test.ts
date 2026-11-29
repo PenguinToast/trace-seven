@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { request } from 'node:http'
 import test from 'node:test'
 import { WebSocket } from 'ws'
-import { localServer, verifiedSignup } from './testServer.ts'
+import { localServer, session, verifiedSignup } from './testServer.ts'
 
 const origin = 'https://table.example.org'
 const proxy = {
@@ -46,15 +46,19 @@ test('local play accepts the loopback authority only and refuses proxy headers',
   assert.equal((await call(health, { 'x-forwarded-proto': 'https' })).status, 403)
 })
 
-test('public table quotas follow an account and preserve valid receipts and open seats', async (t) => {
-  const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_REGISTRATION: '1' })
+async function register(url: string) {
   const created = await call(
-    url() + '/api/register',
+    url + '/api/register',
     { ...proxy, origin, 'content-type': 'application/json' },
     { ...await verifiedSignup(db, 'tester'), password: 'a table by the fire' },
   )
   assert.equal(created.status, 200)
-  const cookie = created.headers['set-cookie'][0].split(';')[0]
+  return created.headers['set-cookie'][0].split(';')[0]
+}
+
+test('public table quotas follow an account and preserve valid receipts and open seats', async (t) => {
+  const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_REGISTRATION: '1' })
+  const cookie = await register(url())
   const a = await signed('tester', cookie)
   const b = await signed('tester', cookie)
   const table = { side: 'runner', format: 'starter' }
@@ -66,4 +70,35 @@ test('public table quotas follow an account and preserve valid receipts and open
   await b.send('leave', { room: first })
   await a.send('room', table)
   assert.equal((await db.query('SELECT * FROM rooms')).rowCount, 4)
+})
+
+test('public players have 2,000 recording slots across both seats and regain slots at expiry', async t => {
+  const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_REGISTRATION: '1' })
+  const player = await signed('tester', await register(url()))
+  const start = () => player.send('solo', { side: 'corp', chapter: 4, level: 0 })
+  const game = session(await start())
+  await game.move(player, 'concede')
+  const result = await game.watch(player)
+
+  // Add 1,998 dated recordings, one undated legacy recording and one pruned result.
+  await db.query(`
+    INSERT INTO matches(id,c,r,data)
+    SELECT 'old-' || n, corp, runner, json_strip_nulls(json_build_object(
+      'id','old-' || n, 'at',n, 'title','Game', 'winner','corp', 'shares',ARRAY[]::text[], 'votes',ARRAY[]::text[],
+      'seats',json_build_object('corp',json_build_object('owner',corp), 'runner',json_build_object('owner',runner)),
+      'replayExpired',n=2000, 'replayExpiresAt',CASE WHEN n<=1998 THEN $2::bigint END))::text
+    FROM (SELECT n, CASE WHEN n % 2 = 0 THEN c ELSE r END AS corp, CASE WHEN n % 2 = 0 THEN r ELSE c END AS runner
+          FROM matches CROSS JOIN generate_series(1,2000) n WHERE id=$1) AS seats`,
+    [result.brief.id, result.brief.replayExpiresAt])
+  await assert.rejects(start(), /2,000 unexpired/)
+  // Rewinding reuses a recording slot. Expiry frees one before the next sweep.
+  await player.send('rewind', { ...game.stamp(result), to: 0 })
+  assert.ok(player.lobby().games.some((g: { id: string }) => g.id === 'old-2000'))
+  await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{replayExpiresAt}',$1)::text WHERE id='old-1'", [Date.now()])
+  await start()
+
+  // Two live games so far. Even a stale deadline never exempts an unfinished game.
+  await db.query(`UPDATE matches SET data=(data::jsonb - 'winner' || '{"replayExpiresAt":1}')::text
+    WHERE id IN (SELECT 'old-' || n FROM generate_series(2,15) n)`)
+  await assert.rejects(start(), /16 open matches/)
 })
