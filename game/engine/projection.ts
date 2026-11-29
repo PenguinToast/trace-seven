@@ -163,9 +163,12 @@ function publicAction(g: Game, option: Option, key: string): Action {
 export function decisionView(
   g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
   revealed: Piece | undefined, generation: number, order?: number[],
-): Pick<View, 'actions' | 'prompt' | 'focus' | 'pickHint' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
+): Pick<View, 'actions' | 'pause' | 'prompt' | 'focus' | 'pickHint' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
   if (side !== d.side) return { actions: [] }
+  const index = d.pause?.option && d.options.indexOf(d.pause.option)
+  const key = index === undefined ? undefined : generation + '.' + (order ? order.indexOf(index) : index)
   return {
+    ...(d.pause && { pause: { reason: d.pause.reason, key } }),
     prompt: d.prompt,
     ...(d.effectChoices && { effectChoices: d.effectChoices }),
     ...(d.pickGroup ? { pickGroup: { ...d.pickGroup } } : {}),

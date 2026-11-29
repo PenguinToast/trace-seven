@@ -45,7 +45,7 @@ export function priorityStep(v: View): PriorityStep | undefined {
         detail: 'The discard step is over. End-of-turn effects come next.',
       }
     case 'initiation':
-      return { phase, label: 'Continue run' }
+      return { phase, label: v.run?.position ? 'Approach first ice' : 'Proceed to jack-out decision' }
     case 'approach-ice':
     case 'encounter-ice': {
       // Bypassing ice or redirecting a run can leave the original window
@@ -55,16 +55,17 @@ export function priorityStep(v: View): PriorityStep | undefined {
         : undefined
       if (!ice) return { phase: forced ? 'Encounter ends' : 'Movement', label: forced ? 'Finish encounter' : 'Continue run' }
       if (window === 'approach-ice')
-        return { phase, label: ice.rezzed ? 'Encounter ice' : runner ? 'Let Corp decide' : 'Leave unrezzed' }
+        return { phase, label: ice.rezzed ? 'Encounter ice' : runner ? 'Let Corp decide on rez' : 'Leave unrezzed' }
       const live = ice.subs?.filter(s => !s.broken && !s.fired).length
       if (live === 0) return { phase, label: forced ? 'Finish encounter' : 'Continue past ice' }
-      if (!runner || !live) return { phase, label: 'Continue encounter' }
+      if (!live) return { phase, label: 'Continue encounter' }
+      if (!runner) return { phase, label: 'Continue to subroutines' }
       return { phase, label: 'Let ' + live + (live === 1 ? ' subroutine fire' : ' subroutines fire'), fires: true }
     }
     case 'movement':
       return {
-        phase: 'Before the jack-out decision',
-        label: runner ? 'Choose whether to continue' : 'Let Runner decide',
+        phase: 'Before jack out',
+        label: runner ? 'Proceed to jack-out decision' : 'Let Runner decide',
         detail: 'The Runner can still jack out at the next step.',
       }
     case 'inward':
@@ -72,7 +73,8 @@ export function priorityStep(v: View): PriorityStep | undefined {
     case 'approach-server':
       return v.run?.phase === 'movement'
         ? { phase: 'Movement', label: 'Continue run' }
-        : { phase, label: runner ? 'Continue to server' : 'Let Runner approach' }
+        : { phase: 'Before server effects', label: runner ? 'Approach server' : 'Let Runner approach',
+            detail: 'Resolve approach effects next. If the run continues, successful-run effects come before access.' }
   }
 }
 

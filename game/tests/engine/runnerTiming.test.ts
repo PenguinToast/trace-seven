@@ -85,7 +85,8 @@ test('After a full break, Leech invites another play only when it can reach a de
       if (d.window !== 'encounter-ice') return
       if (!g.run!.subs[0].broken) return d.options.findIndex((o) => o.dynamic === 'auto-pump-and-break')
       afterBreak++
-      return label(d, 'spend a virus') ?? label(d, 'derez if strong enough')
+      const use = d.options.findIndex(o => o.id === 'leech')
+      return use >= 0 ? use : d.options.findIndex(o => o.id === 'baklan_bochkin')
     })
     assert.equal(afterBreak, counters ? 2 : 0)
     assert.equal(ice.rezzed, !counters)

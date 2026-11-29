@@ -53,14 +53,19 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   chrysopoeian_skimming: {
-    play: function* (g) {
-      const q = yield* g.pick(C, 'Reveal an agenda?', g.corp.hand.filter(agenda), true)
+    play: function* (g, p) {
+      const q = yield* g.pick(C, 'Reveal an agenda from HQ?', g.corp.hand.filter(agenda), true, p, {
+        verb: 'Reveal',
+        declineLabel: 'Allow R&D peek',
+        hint: 'If you reveal it, the Runner gains 1 click and draws 1 card. Otherwise they look at the top 3 cards of R&D.',
+      })
       if (q) {
         g.revealCards(C, [q])
         g.runner.clicks++
         yield* g.draw(R, 1)
       } else
-        g.log(
+        g.report(
+          { kind: 'reveal', side: R },
           'Top of R&D · ' +
             g.corp.deck
               .slice(0, 3)
@@ -80,7 +85,7 @@ export const eventCards: Record<string, Definition> = {
           p.marks.encounters === 2 &&
           threat(g) >= 4 &&
           g.runner.clicks &&
-          (yield* g.yes(R, 'Spend 1 click to bypass?', p))
+          (yield* g.yes(R, 'Spend 1 click to bypass ' + g.run!.ice!.card.title + '?', p))
         ) {
           g.runner.clicks--
           g.run!.flags.bypass = 1
@@ -139,9 +144,10 @@ export const eventCards: Record<string, Definition> = {
         ? [
             {
               kind: 'choice',
-              label: 'Trash a card from your grip to trash this card',
+              label: 'Trash a card from your grip to trash this card · Eye for an Eye',
+              pickVerb: 'Trash this + 1 from grip',
               exec: function* () {
-                const q = yield* g.pick(R, 'Trash from the grip', g.runner.hand, false, undefined, { purpose: 'trash' })
+                const q = yield* g.pick(R, 'Trash 1 from your grip to trash ' + t.card.title, g.runner.hand, false, undefined, { purpose: 'trash' })
                 if (q) {
                   yield* g.trash(q)
                   yield* g.trash(t, true)
@@ -219,12 +225,17 @@ export const eventCards: Record<string, Definition> = {
   },
   window_of_opportunity: {
     play: function* (g, p) {
-      yield* install(g, R, g.runner.hand.filter(hwProg))
-      yield* run(g, p)
+      yield* install(g, R, g.runner.hand.filter(hwProg), 0, true, undefined, undefined, {
+        prompt: 'Install a program or hardware before the run?',
+        hint: 'Then choose a server and derez 1 ice there if you can.',
+      })
+      yield* run(g, p, undefined, { prompt: 'Where will you run and derez ice?' })
     },
     on: {
       runStart: function* (g, p) {
-        const q = yield* g.pick(R, 'Derez protecting ice', site(g)?.ice.filter((t) => t.rezzed) ?? [])
+        const q = yield* g.pick(R, 'Derez 1 ice on ' + site(g)!.label, site(g)!.ice.filter(t => t.rezzed), false, undefined, {
+          purpose: 'derez', hint: 'The Corp may pay to rez it again on approach, or rez it for free when the run ends.',
+        })
         if (q) {
           p.marks[q.uid] = 1
           q.rezzed = false
@@ -285,16 +296,20 @@ export const eventCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              label: 'Move an installed trojan',
+              label: 'Spend 1 power counter to move an installed trojan',
               exec: function* () {
                 const q = yield* g.pick(
                   R,
-                  'Choose a trojan',
+                  'Move a trojan to ice on ' + site(g)!.label,
                   g.rig.filter((t) => g.subtype(t, 'trojan')),
+                  false,
+                  undefined,
+                  { verb: 'Move', hint: 'Then choose its host. The trojan keeps its counters.' },
                 )
                 if (q) {
                   counter(p, -1, 'power')
-                  const host = yield* g.pick(R, 'Host on ice', site(g)!.ice)
+                  const host = yield* g.pick(R, 'Host ' + q.card.title + ' on which ice?', site(g)!.ice,
+                    false, undefined, { purpose: 'hostOnIce' })
                   if (host) rehostTrojan(q, host)
                 }
               },
@@ -308,7 +323,11 @@ export const eventCards: Record<string, Definition> = {
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.servers.some(remote) },
     on: {
       runEnd: function* (g, p) {
-        if (yield* g.yes(R, 'Run a remote server?', p)) {
+        if (yield* g.yes(R, {
+          prompt: `Run a remote server? Trick Shot has ${p.counters.credit ?? 0}₡ left.`,
+          yes: 'Choose remote',
+          no: 'Skip second run',
+        }, p)) {
           p.marks.again = 1
           yield* run(g, p, remote)
         }

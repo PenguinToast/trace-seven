@@ -211,6 +211,7 @@ export const programCards: Record<string, Definition> = {
               kind: 'choice',
               creditCost: 1,
               label: 'Host on Cupellation · 1₡',
+              pickVerb: 'Host for 1₡',
               exec: function* () {
                 yield* pay(g, p, 1)
                 for (const h of g.hosted(t)) yield* g.trash(h)
@@ -241,12 +242,14 @@ export const programCards: Record<string, Definition> = {
         const spend = alone(g, p) && g.strength(t) <= 3
         const banish = Math.max(g.corp.points, g.runner.points) >= 4
         const opts = [
-          { value: 'decline', label: 'Decline' },
-          ...(spend ? [{ value: 'spend', label: 'Spend 1 power counter' }] : []),
-          ...(banish ? [{ value: 'remove', label: 'Remove Malandragem' }] : []),
+          { value: 'decline', label: 'Don’t bypass' },
+          ...(spend ? [{ value: 'spend', label: p.counters.power === 1
+            ? 'Spend last counter' : 'Spend 1 power counter' }] : []),
+          ...(banish ? [{ value: 'remove', label: 'Remove Malandragem from game' }] : []),
         ]
         if (opts.length === 1) return
-        const i = yield* g.choose('runner', 'Bypass ' + t.card.title + '?', opts, p)
+        const warning = spend && p.counters.power === 1 ? ' Spending the last counter removes Malandragem from the game.' : ''
+        const i = yield* g.choose('runner', 'Bypass ' + t.card.title + '?' + warning, opts, p)
         if (!i) return
         if (i === 1 && spend) {
           p.marks.used = g.serial
@@ -266,7 +269,7 @@ export const programCards: Record<string, Definition> = {
           t &&
           !g.subtype(t, 'barrier') &&
           money(g, p) >= n &&
-          (yield* g.yes('runner', 'Pay ' + n + ' to bypass?', p))
+          (yield* g.yes('runner', 'Pay ' + n + '₡ to bypass ' + t.card.title + '?', p))
         ) {
           yield* pay(g, p, n)
           g.run!.flags.bypass = 1

@@ -115,7 +115,7 @@ test('NRDB 613 614 615 618 1334 1335 · Light the Fire trashes hidden blocked ag
       on: {
         runStart: function* (g) {
           assert.ok(!g.activeCards('corp').includes(ask))
-          g.run!.flags['block:bellona'] = 1
+          g.run!.protectedTitles = new Map([['bellona', 'Perfect Recall']])
         },
         replaceBreach: function* (g) {
           if (replace) {
@@ -320,7 +320,7 @@ test('NRDB 659 660 661 662 · Into the Depths counts repeated passes including u
     },
   })
   const e = play(g, 'into_the_depths', (d) => {
-    if ((d.prompt === 'Secret Psi bid' && d.side === 'corp') || d.prompt === 'Jack out?') return 1
+    if ((d.options[0]?.pickPurpose === 'psiBid' && d.side === 'corp') || d.options[0]?.pickPurpose === 'jackOut') return 1
     return label(d, 'Charge') ?? label(d, 'Hyperbaric') ?? label(d, 'Gain 4')
   })
   assert.equal(ice.zone, 'discard')

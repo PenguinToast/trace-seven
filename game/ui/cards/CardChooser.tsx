@@ -10,6 +10,8 @@ import { cardStats } from './cardStats.ts'
 import { InstallPreference } from '../table/InstallPreference.tsx'
 import { installIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
+import { IceStats } from '../table/Subroutines.tsx'
+import { programRole } from '../table/runWindows.ts'
 import { DeckOrder } from './DeckOrder.tsx'
 import { PickProgress } from './PickProgress.tsx'
 
@@ -40,6 +42,9 @@ export function CardChooser({
     const card = cards[face.id || '']
     return !needle || [text(a.label), zone, card?.type, ...(card?.subtypes || [])].join(' ').toLowerCase().includes(needle)
   })
+  const installing = items.some(({ a }) => a.pickPurpose === 'install')
+  const ice = installing && view.run && ['approach-ice', 'encounter-ice'].includes(view.run.phase)
+    ? view.servers.flatMap(s => s.ice).find(f => f.uid === view.run?.ice && f.rezzed && f.id) : undefined
   const large = items.length > 6
   return (
     <Modal close={close} wide={large} label={ordering ? 'Arrange R&D' : view.prompt}>
@@ -55,6 +60,12 @@ export function CardChooser({
             </button>
           )}
           <h2>{ordering ? 'Arrange the top of R&D' : richText(view.prompt || 'Choose a card')}</h2>
+          {ice && <div className="pickIce">
+            <button className="bare" data-preview={cards[ice.id!]?.art} onClick={() => inspect(ice)}>
+              {title(ice)} <Glyph name="info" />
+            </button>
+            <IceStats ice={ice} />
+          </div>}
           {view.pickHint && <div className="pickHint">{richText(view.pickHint)}</div>}
           {(!draft || draft.fixed > 0) && <PickProgress view={view} />}
           {ordering ? <div className="pickHint">Drag a number or use the arrows.</div> : draft ?
@@ -112,7 +123,7 @@ export function CardChooser({
                   {art ? <img src={art} alt="" loading="lazy" width="58" height="81" /> : <span aria-hidden="true"><Glyph name="outlineDiamond" /></span>}
                   <span>
                     <strong>{richText(a.label)}</strong>
-                    <small>{[note, c?.type].filter(Boolean).join(' · ')}</small>
+                    <small>{[note, (installing && c && programRole(c.id)) || c?.type].filter(Boolean).join(' · ')}</small>
                     {move && <b data-trash={move === 'Trash' || move === group?.remainder || undefined}>
                       {picked && <Glyph name="check" />} {richText(move)}
                     </b>}

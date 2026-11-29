@@ -1,0 +1,46 @@
+# Following a run from both seats
+
+November 29, 2026 · Rules fingerprint `2-53a3747a80f30447`
+
+We set up positions in the engine and played through the animated Chromium table, keeping separate Corp and Runner views open. Each choice updates both tables. We checked the decision, what the waiting player could see, and the resulting cards, payments, damage, counters or run position. We used a desktop and simulated touch in portrait, with a subset in short landscape. These are selected paths through the [card pool](CARD_AUDIT.md). They complement the [multi-step choice walkthroughs](CHOICE_AUDIT.md).
+
+## What players see
+
+- When a card opens a Smart timing window, review the specific ability that caused the pause. Other legal plays are still available. Passing describes the next step, including when you can still jack out. The opponent sees the stage of the run.
+- The Corp sees a shortfall when ice costs too much to rez. A pause at a facedown card can be necessary even with nothing to rez. The Corp gets an explanation. Giving the Runner the same waiting message either way helps preserve the bluff.
+- Program choices show breaker types alongside the current rezzed ice and its strength. A rapid second tap landing on a breaker as the install picker closes offers a review before spending.
+- Secret bids explain the stakes. Once both bids resolve, Recent changes shows both amounts, even for a pair of zeros.
+- Access shows the actual location, progress when known, alternative tools, additional costs and restrictions. The Runner can tell a second copy from the previous access. In Archives a missed steal leaves a private explanation without another confirmation. Public access effects can identify the card to the waiting player. Unrevealed R&D titles stay private.
+
+## Paths played
+
+| Situation | Cards and outcomes checked |
+| --- | --- |
+| Timing and passing | Flip Switch and No Free Lunch remove a tag before B-1001. Pass instead and lose the run. Spin Doctor shuffles away a target before an Archives breach. The Red Room ends a run from another server. Stoneship Chart Room draws before access. Tread Lightly raises Palisade’s rez cost. |
+| Mid-run installs | Simulchip, Buffer Drive, Saci, Self-modifying Code, Arissana Rocha Nahu: Street Artist, Gauss, Botulus, Window of Opportunity and Jeitinho. Check which card opened the window, what was trashed, where a program went and whether it stays installed. |
+| Altering an encounter | “Baklan” Bochkin, Arruaceiras Crew, Pelangi, Malandragem, Capybara, Physarum Entangler, Afterimage, Laser Pointer, Fransofia Ward, Backstitching, Curupira, Alarm Clock, Cordyceps and Spree. Follow weakening, changing a subtype, spending the last counter, bypassing, swapping and moving a hosted card. |
+| Continuing or changing runs | Always Have a Backup Plan, S-Dobrado, Baker, Maintenance Access, Mu Safecracker, Trick Shot, Aircheck and Beta Build. Follow a retry, redirection, extra accesses and a second run. |
+| Corp responses | ZATO City Grid, Nanisivik Grid, Brasília Government Grid, Tributary, Tatu-Bola and M.I.C. Resolve a chosen subroutine, turn over ice in Archives, derez or swap ice, and spend a click after a full break. Pay or decline the tolls on Cayambe Grid and Manegarm Skunkworks. |
+| Secret bids | Adrian Seis, Letheia Nisei, Konjin, Hyoubu Precog Manifold and See How They Run. Check matching and different bids, access limits, a second encounter, a successful run ending before access, tags and core damage. |
+| Breach and private information | Stargate, The Twinning, Conduit, Jailbreak, Prognostic Q-Loop, Cataloguer, Chrysopoeian Skimming and Blueberry!™ Diesel. Check private peeks, replacements, extra cards and repeated breaches. |
+| Access effects | Ganked!, Mr. Hendrik, Mavirus, Angelique Garza Correa and Urtica Cipher. Follow forced encounters, purging, lost clicks and damage through the next decision. |
+| Costs and restrictions | Bellona, SDS Drone Deployment, Méliès City Luxury Line, Offworld Office and Nico Campaign. Pay, decline, or lack credits, clicks or a program. Check Daniela Jorge Inácio’s extra grip cost, Ansel 1.0’s prohibition, Mahkota Langit Grid with Demolisher after trashing the grid, Perfect Recall across copies, and Pinhole Threading across servers. |
+| Alternate access tools | Cupellation hosts an asset, Gourmand trashes and draws, a second Lampades spends stealth, Eye for an Eye trashes a grip card, and Carnivore trashes two. Continue the breach and verify which copy was stolen or left behind. |
+
+## Repeatable checks
+
+Use the [Chromium setup](CARD_AUDIT.md) from this directory. Finish the build before running the server tests, which compare the shell with exact bundle hashes.
+
+```sh
+npm run build
+npm run check
+npm test
+node --experimental-strip-types tests/audit/runSequences.mjs
+node --experimental-strip-types tests/audit/browser.mjs --sequences
+node --experimental-strip-types tests/audit/interactionRoutes.mjs 1200 1
+WINDOWS=1 MANUAL=1 node --experimental-strip-types tests/audit/interactionRoutes.mjs 120 4001
+```
+
+The [two-seat sequences](tests/audit/runSequences.mjs) repeat Simulchip into Saci before rez, a Self-modifying Code install during an encounter, and a Gourmand trash followed by two costly Bellonas. They run at 1440 × 900, 390 × 844 and 568 × 320. The remaining browser paths above were exploratory. [Timing](tests/ui/prioritySteps.test.ts) and [access](tests/engine/decisionMetadata.test.ts) regressions also check the private data sent to each seat.
+
+Long private reveals can still be abbreviated in compact Recent changes. Expand them for the complete text. These checks don't measure player comprehension, cover every combination or simulate network latency.

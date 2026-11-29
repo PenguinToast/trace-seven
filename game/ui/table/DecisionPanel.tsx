@@ -46,7 +46,7 @@ export function DecisionPanel({ match, controls }: Props) {
   const { more, setMore, advice, requestHint } = controls.options
   const draft = controls.board.selection
   const { picks, showPicks } = controls.picker
-  const { priority, phase, stage, focus, attention, choosingSite, pointer } = controls.decision
+  const { priority, phase, stage, focus, attention, choosingSite, pointer, opportunity } = controls.decision
   const {
     v, chosen, guide, taught, menu, preview, control,
     pressed, select, cancel, open,
@@ -91,9 +91,11 @@ export function DecisionPanel({ match, controls }: Props) {
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
-  const compactSource = !chosen && !access && focus && v.pickGroup && !opponentMove && !instruction && !review && !waiting
+  const compactSource = !chosen && !access && focus && (v.pickGroup || v.run && v.phase === 'choice' && !v.effectChoices && !trace) && !opponentMove && !instruction && !review && !waiting
   const effects = !guide && !chosen ? v.effectChoices : undefined
   const labels = commandLabels(v, list, chosen, controls.board.editInstall)
+  const windowAction = !guide && !advice && !picker && opportunity?.source
+  const source = windowAction && menu.cards.get(windowAction)
   const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
   const holdHint = v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel (H).'
@@ -102,6 +104,10 @@ export function DecisionPanel({ match, controls }: Props) {
     const toggle = draft && isCardPick(a)
     const override = toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
     const { label, spoken } = override ? { label: override, spoken: override } : labels(a)
+    const tool = a.accessSource && cards[a.accessSource]
+    const advanceAccess = a.access === 'leave' && v.actions.length === 1
+      ? reveal?.total && reveal.index < reveal.total ? 'Next access' : 'Finish access'
+      : undefined
     const row = effects?.rows.find(r => r.mode === a.mode)
     const hint = a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
       : a.kind === 'continue' ? passDescription : effectHint(row)
@@ -126,15 +132,18 @@ export function DecisionPanel({ match, controls }: Props) {
         title={hint}
         aria-description={hint}
         data-access={a.access}
-        data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
-        aria-label={text(spoken)}
+        data-access-tool={!!tool || undefined}
+        data-preview={tool ? tool.art : a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
+        aria-label={text(advanceAccess ? advanceAccess + ' · ' + spoken : spoken)}
         {...here(guide?.action === a.key)}
         disabled={(!!guide && a !== taught) || (toggle && draft.blocked(a))}
-        {...preview.link(targetSite(a), a.card)}
+        {...preview.link(targetSite(a), a.card ?? a.accessUid)}
         onClick={(e) => { if (e.detail < 2 || !fires) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
-        {row ? <EffectLabel label={label} row={row} /> : richText(label)}
+        {row ? <EffectLabel label={label} row={row} /> : tool && a.pickVerb ? (
+          <span className="accessTool"><b>{tool.title}</b>{richText(label)}</span>
+        ) : richText(advanceAccess ?? label)}
       </button>
     )
   }
@@ -191,9 +200,9 @@ export function DecisionPanel({ match, controls }: Props) {
                 : access
                 ? accessLabel(reveal)
                 : priority
-                ? <Readout className="lessonTerm" aria-label="Your chance to act"
+                ? <Readout className="lessonTerm" aria-label={opportunity?.heading || 'Your chance to act'}
                     label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : 'Priority'} help={passDescription}>
-                    Your chance to act
+                    {opportunity?.heading || 'Your chance to act'}
                   </Readout>
                 : effects
                 ? <EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} />
@@ -281,12 +290,20 @@ export function DecisionPanel({ match, controls }: Props) {
           {!chosen && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{title(encountered)} · </b>}<IceStats ice={encountered} /></small>
           )}
-          {!picker && !chosen && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
+          {!picker && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
         {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
         <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
-        {pointer && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {source && windowAction && (
+          <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)}
+            data-card-name={title(source)} onClick={() => select(source)}
+            aria-label={'Review ' + title(source) + ' · ' + text(windowAction.label)}>
+            <span>{title(source)} <Glyph name="launch" /></span>
+            <span>{richText(windowAction.label)}</span>
+          </button>
+        )}
+        {pointer && !source && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             {prose(pointer)}
           </p>

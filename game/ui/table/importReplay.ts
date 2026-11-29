@@ -66,7 +66,7 @@ const action = shape({
   runTargets: opt(list(token)), iceHosts: opt(list(token)),
   creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
   clickCost: opt(integer), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickPurpose: opt(token), mode: opt(v => text(v) || integer(v)),
-  access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), answer: opt(bool),
+  access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
   abilityIndex: opt(integer), deckPosition: opt(count),
   breakQuote: opt(shape({
     ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
@@ -81,12 +81,14 @@ const action = shape({
 const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: text }
 const damage = { type: damageType, amount: count, source: opt(card) }
 const run = { server: token, sourceUid: opt(token), sourceId: opt(card) }
+const cardAccess = opt(shape({ id: card, from: opt(token), index: count, total: opt(count) }))
 const outcome = opt(shape({ ...run, kind: oneOf('success', 'jack', 'stop', 'ice'), iceAhead: count }))
 const piece = shape({ id: card, uid: token })
 const movement = { side, id: opt(card), uid: opt(token), zone: opt(token) }
 const event = (fields: Record<string, Rule>) => shape({ kind: token, at: count, offset: opt(count), ...fields })
 const award = event({ side, id: card, uid: opt(token), from: opt(token), points: opt(integer) })
 const simple = event({ side })
+const psiBid = (n: unknown) => n === 0 || n === 1 || n === 2
 const events = {
   score: award, steal: award, mulligan: simple, reveal: simple, aside: simple, shuffle: simple, purge: simple,
   play: event({ ...movement, id: card }),
@@ -98,12 +100,13 @@ const events = {
   discard: event({ side, count }),
   draw: event({ side, count, uids: opt(list(token)) }),
   damage: event({ ...damage, lethal: bool, lost: list(shape({ id: card, uid: opt(token) })) }),
+  psi: event({ id: card, uid: token, corp: psiBid, runner: psiBid }),
   trace: event({ ...trace, corp: integer, runner: integer, success: bool }),
   successfulRun: event({ remote: bool, outcome }),
   run: event({
-    side, outcome, start: opt(shape(run)),
+    side, outcome, start: opt(shape(run)), blockedSteal: opt(card),
     break: opt(shape({ source: piece, ice: piece, indices: list(count), live: count, full: bool })),
-    access: opt(shape({ id: card, from: opt(token), index: count, total: opt(count) })),
+    access: cardAccess,
   }),
 } satisfies Record<BoardEvent['kind'], Rule>
 
@@ -130,10 +133,12 @@ const view = shape({
   decklist: opt(dictionary(card, count)), prompt: opt(text), focus: opt(face), traceBid: opt(shape(trace)),
   pickGroup: opt(shape({ commit: text, distinct: opt(bool), remainder: opt(text) })),
   pickHint: opt(text),
+  pause: opt(shape({ reason: oneOf('held', 'always', 'able', 'board', 'ability'), key: opt(text) })),
   pickProgress: opt(shape({ picked: list(text), limit: count, orderedPrints: opt(list(card)) })),
   effectChoices: opt(shape({ step: count, limit: opt(count),
     rows: list(shape({ mode: text, label: text, taken: count, warning: opt(text) }), 16),
   })),
+  accessing: cardAccess,
   runSource: opt(piece),
   run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer),
     ice: opt(token), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),

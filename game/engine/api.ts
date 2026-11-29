@@ -42,6 +42,10 @@ export type Run = {
   // Snapshots of trashed cards whose listed abilities last for this run.
   persistent?: Piece[]
   freeStealTitles?: Set<string>
+  protectedTitles?: Map<string, string>
+  protectedAccess?: { card: Piece; source: string }
+  // Public ice whose effect prevents steals and trashes for the run.
+  accessLock?: string
   server: string
   phase: RunPhase
   position: number
@@ -71,6 +75,7 @@ export type Decision = {
   prompt?: string
   focus?: Piece
   pickHint?: string
+  pause?: { reason: NonNullable<View['pause']>['reason']; option?: Option }
   pickGroup?: View['pickGroup']
   pickProgress?: View['pickProgress']
   effectChoices?: View['effectChoices']

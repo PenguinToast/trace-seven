@@ -182,7 +182,7 @@ test('Access order links exposed and facedown root slots without identifying cen
     activate(g, known)
     let checked = false
     exercise(g.makeRun(server), (d) => {
-      if (d.prompt === 'Choose the next card to access' && !checked) {
+      if (d.options[0].pickPurpose === 'access' && !checked) {
         checked = true
         const concealed = d.options.find((o) => o.card === hidden.uid)!
         assert.equal(concealed.cardPick, true)
@@ -198,6 +198,54 @@ test('Access order links exposed and facedown root slots without identifying cen
       return pass(d)
     })
     assert.ok(checked)
+  }
+})
+
+test('An unaffordable steal explains its cost only to the Runner and leaves R&D untouched', () => {
+  const g = fixture(true)
+  runnerTurn(g)
+  const top = add(g, 'bellona', 'deck')
+  g.runner.credits = 4
+  const action = g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!
+  g.apply('runner', action.key)
+  step(g, 'continue')
+  const v = g.project('runner')
+  assert.equal(v.phase, 'access')
+  assert.match(v.pickHint!, /5₡.*4₡/)
+  assert.deepEqual(v.actions.map(a => a.access), ['leave'])
+  for (const viewer of ['corp', 'spectator'] as const) {
+    const other = g.project(viewer)
+    assert.equal(other.pickHint, undefined)
+    assert.equal(other.focus, undefined)
+    assert.equal(other.accessing, undefined)
+    assert.deepEqual(other.actions, [])
+    assert.ok(!other.events?.some(e => e.kind === 'run' && e.access))
+  }
+  g.apply('runner', v.actions[0].key)
+  assert.equal(g.corp.deck[0], top)
+  assert.equal(g.runner.credits, 4)
+  assert.equal(g.runner.points, 0)
+})
+
+test('Archives reports a missed steal only to the Runner and still batches the remaining cards', () => {
+  const g = fixture(true)
+  const r = run(g)
+  r.server = 'archives'
+  g.runner.credits = 4
+  for (let i = 0; i < 7; i++) add(g, 'hedge_fund', 'discard')
+  const agenda = add(g, 'bellona', 'discard')
+  let choices = 0
+  exercise(g.breach('archives'), d => {
+    choices++
+    return d.options.findIndex(o => o.card === agenda.uid && o.pickPurpose === 'access')
+  })
+  assert.equal(choices, 1)
+  assert.equal(r.accessed, 8)
+  assert.equal(agenda.zone, 'discard')
+  for (const seat of ['runner', 'corp', 'spectator'] as const) {
+    const view = g.project(seat)
+    assert.equal(view.events!.some(e => e.kind === 'run' && e.blockedSteal === agenda.id), seat === 'runner')
+    assert.equal(view.log.some(line => /Bellona.*5₡.*4₡/.test(line)), seat === 'runner')
   }
 })
 

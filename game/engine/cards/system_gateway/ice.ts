@@ -1,7 +1,7 @@
 import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { attacked, central, gain, tag, tagUnless, trashRunner } from '../shared/gateway.ts'
-import { eligible, end, net, trash } from '../shared/ice.ts'
+import { eligible, end, lockAccess, net, trash } from '../shared/ice.ts'
 
 const bran: Effect = function* (g, p) {
   if (p.zone !== 'installed') return
@@ -32,12 +32,7 @@ export const iceCards: Record<string, Definition> = {
         )
         if (t) yield* g.install(t)
       },
-      risk({ noSteal: true }, function* (g) {
-        if (g.run) {
-          g.run.flags.noSteal = 1
-          g.run.flags.noTrash = 1
-        }
-      }),
+      lockAccess,
     ],
   },
   bran_1_0: { subs: [bran, end, end], iceBreakCost: -1 },

@@ -79,7 +79,7 @@ test('Spree can move Hush in approach and strip Echo of every end-the-run subrou
   play(g.play(spree), (d) => {
     if (d.phase === 'approach-ice' && d.side === 'runner' && hush.host === old) {
       assert.equal(spree.counters.power, 3)
-      return label(d, /Move an installed trojan/)
+      return d.options.findIndex(o => o.kind === 'ability' && o.card === spree.uid)
     }
     return next(d)
   })

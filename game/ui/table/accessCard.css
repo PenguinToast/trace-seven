@@ -89,8 +89,20 @@
   text-transform: none;
   letter-spacing: 0;
 }
-.table .task[data-accessing] .commands:has([data-access=leave]:first-child + [data-access=trash]:last-child) {
+.table .task[data-accessing] .commands:has([data-access]:nth-child(2)) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.task[data-accessing] .commands [data-access]:first-child:has(+ [data-access-tool]),
+.task[data-accessing] .commands:has([data-access-tool]:nth-child(2)) [data-access-tool]:last-child:nth-child(even),
+.task[data-accessing] .commands:not(:has([data-access-tool]:nth-child(2))) [data-access-tool]:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.task[data-accessing] .accessTool {
+  font: .96rem/1.15 bar;
+}
+.accessTool b {
+  display: block;
+  font: 1.07rem cond;
 }
 .task[data-accessing] .commands [data-access=trash] {
   color: #ffbf8f;
@@ -98,11 +110,11 @@
   border-color: #dc946a88;
 }
 .task[data-accessing] .commands [data-access=trash]:hover:not(:disabled) { background: #593432; }
-.task[data-accessing] .commands [data-access=leave]:first-child {
+.task[data-accessing] .commands [data-access=leave]:first-child:not(:has(+ [data-access=steal])) {
   background: var(--mint);
   color: #0b2432;
 }
-.task[data-accessing] .commands [data-access=leave]:first-child:hover:not(:disabled) { background: white; }
+.task[data-accessing] .commands [data-access=leave]:first-child:hover:not(:disabled):not(:has(+ [data-access=steal])) { background: white; }
 .accessBeam {
   position: fixed;
   inset: 0;

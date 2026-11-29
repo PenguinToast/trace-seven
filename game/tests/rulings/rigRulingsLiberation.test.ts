@@ -39,7 +39,7 @@ test('NRDB 834 · ZATO declares a subroutine before Airblade interrupts the gran
   const r = run(m, ice)
   const order: string[] = []
   play(m.encounterIce(ice), (d) => {
-    if (d.prompt?.includes('subroutine for Zato')) order.push('target')
+    if (d.options[0]?.pickPurpose === 'fireSub') order.push('target')
     if (d.prompt?.startsWith('Prevent the encounter')) order.push('prevent')
     return next(d)
   })

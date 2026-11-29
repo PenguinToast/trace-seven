@@ -100,8 +100,17 @@ const quantity = (unit: string) =>
 
 export const number = quantity('')
 export const bid = quantity('₡')
-export const psiResult = (corp: number, runner: number) =>
-  'Psi bids · Corp ' + creditText(corp) + ' / Runner ' + creditText(runner)
+// Nothing public (even credit totals) changes until both bids are locked.
+export function* resolvePsi(g: Game, p: Piece, corp: number, runner: number): Flow<boolean> {
+  yield* g.fund(C, corp)
+  yield* g.fund(R, runner)
+  const outcome = corp === runner ? 'match' : 'differ'
+  g.report(
+    { kind: 'psi', id: p.id, uid: p.uid, corp, runner },
+    p.card.title + ' · Psi bids ' + outcome + ' · Corp ' + creditText(corp) + ' / Runner ' + creditText(runner),
+  )
+  return corp !== runner
+}
 
 type PickCopy = Pick<PickDetails, 'hint' | 'verb' | 'declineLabel'> & { prompt?: string }
 

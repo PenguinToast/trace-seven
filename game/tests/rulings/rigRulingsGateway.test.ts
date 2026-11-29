@@ -66,7 +66,7 @@ test('NRDB 489 · Conduit places its virus after a one-card breach', () => {
     p = put(m, 'conduit')
   let count = 0
   use(m, p, 'action', (d) => {
-    if (d.prompt?.includes('virus to Conduit')) {
+    if (d.phase === 'choice' && d.focus === p) {
       assert.equal(m.run!.phase, 'run-end')
       count = m.run!.accessed
     }

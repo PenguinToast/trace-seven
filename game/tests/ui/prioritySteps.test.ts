@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { decks } from '../../catalog.ts'
 import { decisionLabel, priorityStep } from '../../decisionLabels.ts'
-import { put, rez } from '../rulings/rigCases.ts'
+import { add, put, rez } from '../rulings/rigCases.ts'
 
 function game() {
   const m = new Match('phases', decks['starter-corp'], decks['starter-runner'])
@@ -62,4 +62,53 @@ test('Only a live encounter warns about firing. Passing during movement still al
   assert.equal(priorityStep(view()), undefined)
   choose('jack-out')
   assert.ok(!view().run)
+})
+
+test('Smart identifies the tag-removal play across a reordered menu without exposing it to the Corp', () => {
+  for (const id of ['flip_switch', 'no_free_lunch']) {
+    const { m, choose, view } = game()
+    put(m, id)
+    choose('keep')
+    choose('keep')
+    for (let i = 0; i < 3; i++) choose('credit')
+    choose('end-turn')
+    choose(view().actions[0].kind)
+    m.runner.tags = 1
+    choose('run', 'rd')
+    m.restoreMenu(m.menu().reverse())
+    const v = m.project('runner')
+    assert.equal(v.window, 'initiation')
+    const action = v.actions.find(a => a.key === v.pause?.key)!
+    assert.equal(action.abilityMode, 'remove-tag')
+    assert.equal(m.project('corp').pause, undefined)
+    m.apply('runner', action.key)
+    assert.equal(m.runner.tags, 0)
+    assert.equal(view().pause, undefined)
+    choose('jack-out')
+  }
+})
+
+test('Neither the Corp’s rez shortfall nor an unrevealed R&D access crosses seats', () => {
+  const { m, choose, view } = game()
+  put(m, 'palisade', 'rd')
+  choose('keep')
+  choose('keep')
+  for (let i = 0; i < 3; i++) choose('credit')
+  choose('end-turn')
+  choose(view().actions[0].kind)
+  m.corp.credits = 1
+  const agenda = add(m, 'offworld_office', 'deck')
+  choose('run', 'rd')
+  assert.equal(m.project('corp').pause?.reason, 'board')
+  assert.match(m.project('corp').pickHint!, /2₡/)
+  assert.equal(m.project('runner').pickHint, undefined)
+  assert.equal(m.project('runner').pause, undefined)
+  choose('continue')
+  choose('continue')
+  const access = m.project('runner').accessing!
+  assert.equal(access.id, agenda.id)
+  assert.equal(m.project('corp').accessing, undefined)
+  m.apply('runner', view().actions.find(a => a.access === 'steal')!.key)
+  assert(m.runner.scored.includes(agenda))
+  assert.equal(m.project('runner').accessing, undefined)
 })

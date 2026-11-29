@@ -13,6 +13,7 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'choice',
               label: 'Trash Gourmand to trash this card and draw 1',
+              pickVerb: 'Trash both · draw 1',
               exec: function* () {
                 yield* g.trash(p)
                 yield* g.trash(t, true)

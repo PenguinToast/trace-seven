@@ -69,6 +69,11 @@ export function* breachCards(g: Match, server: string): Flow {
       )
       break
     }
+    // Recompute each time. A triggered effect can change the available
+    // cards, and restrictions can make a final count unpredictable.
+    const accessed = r.accessed - start
+    const total = limited || r.flags.accessLimit ? undefined
+      : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
     let i = 0
     if (visible.length + Number(!!hidden.length) > 1) {
       // Root cards have public board slots even while unrezzed. Central
@@ -87,14 +92,12 @@ export function* breachCards(g: Match, server: string): Flow {
           label: server === 'hq' ? 'Random card from HQ' : 'Next card from R&D',
           [choiceValue]: 'central/' + server,
         })
-      i = yield { side: 'runner', phase: 'choice', prompt: 'Choose the next card to access', options }
+      i = yield {
+        side: 'runner', phase: 'choice', options,
+        prompt: site.label + ' · Choose access ' + (accessed + 1) + (total ? ' of ' + total : ''),
+        pickHint: limited ? title(limited) + ' limits you to 1 other card.' : undefined,
+      }
     }
-    // Count only this breach. Re-evaluate the available accesses each
-    // time, as effects can change the server or end the breach early.
-    const accessed = r.accessed - start
-    const total = limited || r.flags.accessLimit || server === 'archives'
-      ? undefined
-      : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
     let p = visible[i]
     if (!p) {
       p = hidden[server === 'hq' ? g.random(hidden.length) : 0]
@@ -113,7 +116,25 @@ export function payGrip(g: Game, n: number) {
   }
 }
 
-const describeGrip = (n: number) => n ? ' · return ' + n + ' random grip cards' : ''
+const describeGrip = (n: number) => n ? ' · return ' + n + ' random cards' : ''
+
+function lockHint(g: Match, p: Piece, verb: 'steal' | 'trash') {
+  const r = g.run
+  if (r?.accessLock) return r.accessLock + ' prevents stealing and trashing this run.'
+  const source = g.protectedBy(p)
+  if (source) return r?.protectedAccess?.card === p
+    ? source + ' prevents stealing or trashing this agenda on this access.'
+    : source + ' protects every copy of ' + title(p) + ' for the rest of the run.'
+  return 'You can’t ' + verb + ' this card on this access.'
+}
+
+function gripHint(g: Match, verb: 'steal' | 'trash', grip: number, sources: Piece[]) {
+  const source = sources.map(title).join(', ')
+  const cost = grip + ' random cards from your grip'
+  return g.runner.hand.length < grip
+    ? 'Can’t ' + verb + ' · ' + source + ' requires ' + grip + ' cards in your grip.'
+    : source + ' · To ' + verb + ', put ' + cost + ' on the bottom of your stack.'
+}
 
 function basicAccess(access: 'leave' | 'steal' | 'trash') {
   return { kind: 'choice', access, [choiceValue]: access }
@@ -121,20 +142,31 @@ function basicAccess(access: 'leave' | 'steal' | 'trash') {
 
 // A free steal is mandatory. Offer a decline only when there is an
 // additional cost. Card abilities can still replace the normal access.
-function stealOptions(g: Match, p: Piece): Option[] {
+function stealOptions(g: Match, p: Piece, notes: string[]): Option[] {
   const leave: Option = { ...basicAccess('leave'), label: 'Leave card' }
-  if (p.card.type !== 'agenda' || g.protectedFromRunner(p) || g.run?.flags.noSteal) return [leave]
+  if (p.card.type !== 'agenda') return [leave]
+  if (g.protectedBy(p) || g.run?.flags.noSteal) {
+    notes.push(lockHint(g, p, 'steal'))
+    return [leave]
+  }
   const d = g.abilitiesOf(p)
-  const grip = g.mod('stealGrip', p)
+  const sources: Piece[] = []
+  const grip = g.mod('stealGrip', p, undefined, sources)
   const printed = d.stealFee?.(g, p) ?? 0
   const fees = printed ? [p] : []
   const fee = printed + g.mod('stealCost', p, undefined, fees)
-  if (grip > g.runner.hand.length || g.money('runner') < fee || d.canSteal?.(g, p) === false)
-    return [leave]
+  if (grip) notes.push(gripHint(g, 'steal', grip, sources))
+  const extraFees = fees.filter(t => t !== p)
+  if (extraFees.length) notes.push(extraFees.map(title).join(', ') + ' · +' + (fee - printed) + '₡ to steal.')
+  const available = g.money('runner')
+  const blocked = d.canSteal?.(g, p) === false
+  if (available < fee) notes.push('Can’t steal · need ' + fee + '₡ · ' + available + '₡ available.')
+  if (blocked) notes.push(d.stealLabel ? 'Can’t steal · you must ' + d.stealLabel + '.' : lockHint(g, p, 'steal'))
+  if (grip > g.runner.hand.length || available < fee || blocked) return [leave]
   const steal: Option = {
     ...basicAccess('steal'),
     creditCost: fee,
-    label: 'Steal ' + title(p) + describeGrip(grip) + (d.stealLabel ?? '') + (fee ? ' · ' + fee + '₡' : ''),
+    label: 'Steal ' + title(p) + (fee ? ' · ' + fee + '₡' : '') + (d.stealLabel ? ' · ' + d.stealLabel : '') + describeGrip(grip),
     exec: function* () {
       payGrip(g, grip)
       yield* g.payFee(fee, fees, 'steal')
@@ -144,26 +176,36 @@ function stealOptions(g: Match, p: Piece): Option[] {
   return fee || grip || d.beforeSteal ? [steal, leave] : [steal]
 }
 
-function offerAccessAbilities(g: Match, p: Piece, options: Option[]) {
+function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: string[]) {
   const r = g.run
-  const grip = g.mod('trashGrip', p)
-  const canTrash = p.zone !== 'discard' && grip <= g.runner.hand.length && !g.mod('cannotTrash', p)
+  const sources: Piece[] = []
+  const grip = g.mod('trashGrip', p, undefined, sources)
+  const prohibited = !!g.mod('cannotTrash', p)
+  const canTrash = p.zone !== 'discard' && grip <= g.runner.hand.length && !prohibited
+  if (p.zone !== 'discard' && p.card.trash != null) {
+    if (prohibited) notes.push(lockHint(g, p, 'trash'))
+    else if (grip) notes.push(gripHint(g, 'trash', grip, sources))
+  }
   if (canTrash && p.card.trash != null) {
-    const cost = Math.max(0, p.card.trash + g.mod('trashCost', p))
+    const fees: Piece[] = []
+    const cost = Math.max(0, p.card.trash + g.mod('trashCost', p, undefined, fees))
+    const change = cost - p.card.trash
+    if (change) notes.push(fees.map(title).join(', ') + ' · ' + (change > 0 ? '+' : '') + change + '₡ to trash.')
     const bonus = Math.min(cost, r?.flags.trashCredits || 0)
-    if (g.money('runner', 'trash', p) >= cost - bonus)
-      options.push({
-        ...basicAccess('trash'),
-        creditCost: cost - bonus,
-        label: 'Trash · ' + cost + '₡' + describeGrip(grip),
-        exec: function* () {
-          payGrip(g, grip)
-          if (bonus && r) r.flags.trashCredits -= bonus
-          yield* g.fund('runner', cost - bonus, 'trash', p)
-          yield* g.trash(p, true)
-          if (p.faceup) g.resources.publish(p, 'Access')
-        },
-      })
+    const available = g.money('runner', 'trash', p) + bonus
+    if (available < cost) notes.push('Trash costs ' + cost + '₡ · ' + available + '₡ available.')
+    else options.push({
+      ...basicAccess('trash'),
+      creditCost: cost - bonus,
+      label: 'Trash · ' + cost + '₡' + describeGrip(grip),
+      exec: function* () {
+        payGrip(g, grip)
+        if (bonus && r) r.flags.trashCredits -= bonus
+        yield* g.fund('runner', cost - bonus, 'trash', p)
+        yield* g.trash(p, true)
+        if (p.faceup) g.resources.publish(p, 'Access')
+      },
+    })
   }
   for (const tool of g.activeCards('runner')) {
     const d = def(tool)
@@ -176,9 +218,11 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[]) {
         ...option,
         access: d.nonTrashAccess ? 'ability' : 'trash',
         accessSource: tool.id,
+        accessUid: tool.uid,
         [sourcePiece]: tool,
         [choiceValue]: JSON.stringify(['use', tool.uid, option[choiceValue]]),
         label: option.label + describeGrip(cost),
+        pickVerb: option.pickVerb && option.pickVerb + describeGrip(cost),
         exec: () => {
           payGrip(g, cost)
           if (tool.card.type === 'hardware') g.payments.note('usedHardware')
@@ -190,11 +234,21 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[]) {
 }
 
 export function* accessDecision(g: Match, p: Piece): Flow {
-  const options = stealOptions(g, p)
-  offerAccessAbilities(g, p, options)
-  if (p.zone === 'discard' && options.length === 1 && !options[0].exec && !g.manualWindows.runner)
+  const notes: string[] = []
+  const options = stealOptions(g, p, notes)
+  offerAccessAbilities(g, p, options, notes)
+  if (p.zone === 'discard' && options.length === 1 && !options[0].exec && !g.manualWindows.runner) {
+    if (p.card.type === 'agenda') g.report(
+      { kind: 'run', side: 'runner', blockedSteal: p.id },
+      title(p) + ' · ' + notes.join(' '),
+      'runner',
+    )
     return
-  const i = yield { phase: 'access', side: 'runner', prompt: 'Access · ' + title(p), focus: p, options }
+  }
+  const i = yield {
+    phase: 'access', side: 'runner', prompt: 'Access · ' + title(p), focus: p, options,
+    pickHint: notes.length ? notes.join(' ') : undefined,
+  }
   const chosen = options[i]
   if (!chosen.exec) return
   // Keep the originating effect's attribution when paying an imposed fee.

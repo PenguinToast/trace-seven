@@ -1,34 +1,9 @@
 // From game/ after npm run build. Optional external Playwright installation.
 // No test routes or synthetic decisions ship with the game.
 import assert from 'node:assert/strict'
-import { build, stop } from 'esbuild-wasm'
-import { readFile } from 'node:fs/promises'
 import { cards } from '../../catalog.ts'
-import { printedEmphasis } from '../../ui/cards/printedEmphasis.ts'
 import { deal, follow } from './browserDeals.mjs'
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
-const prints = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json')).data
-const js = await build({
-  stdin: {
-    resolveDir: process.cwd(), loader: 'tsx', contents: `
-      import { createRoot } from 'react-dom/client'
-      import { flushSync } from 'react-dom'
-      import { CardPreview } from './ui/cards/cardPreview.tsx'
-      import { Table } from './ui/table/Table.tsx'
-      const root = createRoot(document.querySelector('main'))
-      window.show = (view, match, revision = 0) => {
-        window.moved = []
-        const brief = {id: match || crypto.randomUUID(), revision, side: view.side, level: 0}
-        const snap = {view, brief, chat: [], step: revision}
-        flushSync(() => root.render(<>{match && <CardPreview />}<Table key={brief.id} snap={snap}
-          command={async (key, plan) => window.moved.push({key, plan})} /></>))
-      }`
-  },
-  loader: {'.css': 'empty'}, bundle: true, write: false, jsx: 'automatic', format: 'iife',
-  define: { 'process.env.NODE_ENV': '"production"', CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, prints)) },
-})
-stop()
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM })
+import { browser, tablePage } from './browserTable.mjs'
 const ids = process.argv.slice(2)
 const sequences = ids[0] === '--sequences'
 const sizes = [[1440,900],[390,844]]
@@ -38,25 +13,9 @@ let failures = 0
 if (!sequences) console.log('card,width,path,follow')
 try {
   await Promise.all(sizes.map(async ([width, height]) => {
-    const touch = width < 600
-    const p = await browser.newPage({ viewport: {width, height}, hasTouch: touch, reducedMotion: sequences ? 'no-preference' : 'reduce' })
-    p.setDefaultTimeout(1500)
-    const errors = []
-    p.on('pageerror', e => errors.push(e.message))
-    // Serve the same art, typefaces and CSS as a build without opening a port.
-    await p.route('**/*', async route => {
-      const path = new URL(route.request().url()).pathname
-      if (path === '/') return route.fulfill({ contentType: 'text/html', body:
-        '<!doctype html><html class="still"><link rel="stylesheet" href="/game.css"><main class="tablePage"></main></html>' })
-      return route.fulfill({ path: (path.startsWith('/art/objects/') ? '../library' : 'public') + path })
-    })
-    await p.goto('http://localhost/')
-    await p.addScriptTag({content: js.outputFiles[0].text})
-    const press = control => touch ? control.tap() : control.click()
-    const sent = () => p.evaluate(() => window.moved)
+    const { p, press, sent, touch, errors } = await tablePage(width, height, sequences)
     if (sequences) {
       const { walkthrough } = await import('./browserSequences.mjs')
-      await p.evaluate(() => document.documentElement.classList.remove('still'))
       await walkthrough(p, press, sent, touch)
       assert.deepEqual(errors, [])
       console.log(width + ' × ' + height + ' choices resolved')

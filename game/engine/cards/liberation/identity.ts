@@ -52,16 +52,16 @@ export const identityCards: Record<string, Definition> = {
     },
 
     abilities: clicks(
-      'Install a program during the run',
+      'Install a program during the run · Only trojans stay',
       0,
       function* (g, p) {
         const q = (yield* g.pick(
           R,
-          'Install a program',
+          'Install a program from your grip',
           g.runner.hand.filter((t) => type(t, 'program') && g.canInstall(t)),
           false,
           p,
-          { installDiscount: 0 },
+          { installDiscount: 0, hint: 'When the run ends, trash it unless it’s a trojan.' },
         ))!
         const marks = q.marks
         yield* g.install(q)

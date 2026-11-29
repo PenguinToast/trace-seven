@@ -93,9 +93,9 @@ export const agendaCards: Record<string, Definition> = {
   },
   sds_drone_deployment: {
     canSteal: (g) => programs(g).length > 0,
-    stealLabel: ' · trash 1 program',
+    stealLabel: 'trash 1 installed program',
     beforeSteal: function* (g, p) {
-      yield* g.trash((yield* g.pick('runner', 'Trash a program', programs(g), false, p, { purpose: 'trash' }))!)
+      yield* g.trash((yield* g.pick('runner', 'Trash 1 installed program to steal ' + p.card.title, programs(g), false, p, { purpose: 'trash' }))!)
     },
     score: orderAs(g => programs(g).length ? undefined : 'noTargets', function* (g, p) {
       const t = yield* g.pick('corp', 'Trash a program', programs(g), false, p, { purpose: 'trash' })

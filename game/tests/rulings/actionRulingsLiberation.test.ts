@@ -242,7 +242,7 @@ test('NRDB 959 · Adrian psi limits an opponent unable to spend credits to zero 
   g.flags.freezePool = 1
   let bid = false
   advance(g.makeRun('hq'), (d) => {
-    if (d.prompt === 'Secret Psi bid' && d.side === 'runner') {
+    if (d.options[0]?.pickPurpose === 'psiBid' && d.side === 'runner') {
       assert.deepEqual(
         d.options.map((o) => o.mode),
         [0],

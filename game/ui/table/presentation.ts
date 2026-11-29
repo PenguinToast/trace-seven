@@ -5,6 +5,7 @@ import { sides } from '../../protocol.ts'
 import { title } from '../cards/names.ts'
 import { text } from '../symbols.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
+import { runWindow } from './runWindows.ts'
 import { priorityStep } from '../../decisionLabels.ts'
 import { resolvingCard } from './choiceLabels.ts'
 import { discardName } from './piles.ts'
@@ -125,15 +126,16 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const focus = chosen || autoFocus || (v.pickGroup ? resolvingCard(v) : undefined)
   // A decision before passing can be easy to miss when the card is offscreen.
   const ready = Array.from(menu.cards.keys()).filter((a) => !a.secondary)
-  const attention =
+  const opportunity = !chosen && priority ? runWindow(v, menu) : undefined
+  const attention = opportunity?.source || opportunity?.attention ||
     ready.find((a) => a.kind === 'score') ||
     ready.find((a) => a.kind === 'rez' && a.card === v.run?.ice) ||
     ready.find((a) => isCardPick(a) || a.dynamic === 'auto-pump-and-break') ||
-    (priority && ready[0])
+    (priority && !opportunity?.cue ? ready[0] : undefined)
   const choosingSite = menu.targets.size > 0 && (chosen || v.phase === 'choice')
   const piles = sides.filter((s) => menu.piles[s].size).map(discardName).join(' or ')
   const onlyPiles = ready.length && ready.every((a) => !!pileOf(menu, a))
-  const pointer = choosingSite
+  const pointer = opportunity?.cue ?? (choosingSite
     ? chosen || !v.prompt
       ? chosen && menu.primary.some(a => a.kind === 'expend')
         ? 'Install at a server or expend from HQ.'
@@ -141,6 +143,8 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
       : ''
     : attention?.kind === 'score'
     ? 'Ready to score · ' + title(menu.cards.get(attention)!)
+    : attention?.pickPurpose === 'access' && menu.primary.some(a => a.pickPurpose === 'access' && !a.card)
+    ? 'Access a highlighted root card or the central card below.'
     : attention && isCardPick(attention)
     ? onlyPiles
       ? 'Choose a card in ' + piles
@@ -155,7 +159,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ? 'You can rez highlighted cards before turn-start effects resolve.'
     : priority && attention
     ? 'Abilities on highlighted cards'
-    : ''
+    : '')
 
-  return { priority, phase, stage, focus, attention, choosingSite, pointer }
+  return { priority, phase, stage, focus, attention, choosingSite, pointer, opportunity }
 }

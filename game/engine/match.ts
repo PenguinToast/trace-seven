@@ -42,12 +42,12 @@ import {
   planServerInstall, quoteInstall,
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
-import { rez, rezFreeGroup } from './rez.ts'
+import { rez, rezFreeGroup, rezShortfall } from './rez.ts'
 import { accessAudience, boardView, decisionView, isVisible, runSource, runView, type Viewer } from './projection.ts'
 import { accessOrigin, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
-import { responseKey, recordRunPass, shouldPause } from './priority.ts'
+import { responseKey, recordRunPass, priorityStop } from './priority.ts'
 import { semanticIds } from './choices.ts'
 import { TimingRoute, wireOrder, type ReplayInput } from './replay.ts'
 
@@ -91,7 +91,8 @@ export class Match implements Game {
   private current!: Decision
   private route?: TimingRoute
   private order?: number[]
-  private reveal?: Piece
+  private accessing?: { piece: Piece; access: CardAccess; audience?: 'runner' }
+  private get reveal() { return this.accessing?.piece }
   private mission?: Mission
   private objective?: Objective
   private accessedRoot?: string
@@ -307,20 +308,17 @@ export class Match implements Game {
     }
     for (const p of this[side].other) if (p.marks.resolving) cards.push(p)
   }
-  protectedFromRunner(p: Piece) {
-    // Title restrictions (Perfect Recall) cannot prevent blind trashing.
-    // A revealed access is visible for the duration of that access.
-    const flags = this.run?.flags
-    return (
-      !!flags &&
-      duringRun(this) &&
-      (!!flags['block:' + p.id] || (!!flags.blockAgenda && p.card.type === 'agenda')) &&
-      (this.reveal === p || isVisible('runner', p))
-    )
+  protectedBy(p: Piece) {
+    const r = this.run
+    if (!r || !duringRun(this)) return
+    // A hidden title cannot prevent blind trashing. During an access the
+    // Runner knows the card, even when the Corp does not.
+    if (this.reveal !== p && !isVisible('runner', p)) return
+    return r.protectedAccess?.card === p ? r.protectedAccess.source : r.protectedTitles?.get(p.id)
   }
   mod(key: string, target?: Piece, side?: Side, contributors?: Piece[]): number {
     if (key === 'cannotTrash' && target?.owner === 'corp') {
-      if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedFromRunner(target)) return 1
+      if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedBy(target)) return 1
     }
     let total = 0
     for (const p of modifierSources(this, key, side)) {
@@ -1075,8 +1073,14 @@ export class Match implements Game {
         (allPumps || (r && this.rig.some((p) => def(p).mod?.retainBoost)))
       )
         options.push(...outsidePumps(this, allPumps))
-      const pause = () => shouldPause(this, side, mode, window, options, !!displaced)
+      const reason = () => this.holds[side] ? { reason: 'held' as const }
+        : priorityStop(this, side, mode, window, options, !!displaced)
+      let stop: Decision['pause']
+      const pause = () => !!(stop = reason())
       if (this.route?.decide(side + '/' + window, pause) ?? pause()) {
+        // The recorded route owns the stop. Restore its explanation when
+        // today's policy still calls for it, before consuming Pause next.
+        if (r && !stop) stop = reason()
         this.holds[side] = false
         options.push(
           action(
@@ -1092,7 +1096,11 @@ export class Match implements Game {
               : 'Pass priority',
           ),
         )
-        const o = options[yield { side, phase, options, window }]
+        const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
+        const short = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
+          ? rezShortfall(this, ice) : 0
+        const pickHint = short ? 'You need ' + short + '₡ more to rez this ice.' : undefined
+        const o = options[yield { side, phase, options, window, pause: r ? stop : undefined, pickHint }]
         if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
         if (phase === 'response' && side !== this.active)
           this.responsePass = o.kind === 'continue' ? responseKey(this, side, options.slice(0, -1)) : ''
@@ -1352,12 +1360,10 @@ export class Match implements Game {
     const access = Object.freeze({ id: p.id, from: accessOrigin(p), index, total })
     if (!this.mission) return yield* this.accessCard(p, access)
     this.mission.begin()
-    const source = this.accessedRoot,
-      reveal = this.reveal
+    const source = this.accessedRoot
     this.accessedRoot = this.servers.find((s) => s.root.includes(p))?.id
     yield* this.accessCard(p, access)
     this.accessedRoot = source
-    this.reveal = reveal
     this.mission.resolve(this)
   }
   private *accessCard(p: Piece, access: CardAccess): Flow {
@@ -1370,21 +1376,23 @@ export class Match implements Game {
     this.flags.accessed = 1
     if (zone === 'hand' && r?.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
     if (r) r.accessed++
-    this.reveal = p
-    this.report({ kind: 'run', side: 'runner', access }, 'Access ' + title(p), accessAudience(p))
+    const previous = this.accessing
+    const audience = accessAudience(p)
+    this.accessing = { piece: p, access, audience }
+    this.report({ kind: 'run', side: 'runner', access }, 'Access ' + title(p), audience)
     this.disclosure++
     if (p.card.type === 'agenda' && r?.freeStealTitles?.delete(p.id)) {
       // The next matching access consumes the waiver even if stealing is prohibited.
-      if (!r.flags.noSteal && !this.protectedFromRunner(p)) {
+      if (!r.flags.noSteal && !this.protectedBy(p)) {
         yield* this.agenda(p, 'runner', true)
-        this.reveal = undefined
+        this.accessing = previous
         return
       }
     }
     yield* this.triggers({ event: 'access', target: p, extra: this.abilitiesOf(p).access })
     if (p.zone === zone && !r?.ended)
       yield* accessDecision(this, p)
-    this.reveal = undefined
+    this.accessing = previous
   }
   private next(input = 0) {
     try {
@@ -1622,6 +1630,10 @@ export class Match implements Game {
       ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),
       runSource: runSource(this, d),
+      // Capture visibility at access time. A later trash or zone change
+      // cannot widen the audience for a hidden R&D access.
+      ...(this.accessing && (!this.accessing.audience || viewer === 'runner' || viewer === 'omni') &&
+        { accessing: this.accessing.access }),
       ...(viewer === 'spectator' ? { actions: [] } : decisionView(this, d, side, face, this.reveal, this.generation, this.order)),
     }
   }

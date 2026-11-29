@@ -37,7 +37,11 @@ export const eventCards: Record<string, Definition> = {
       },
       runEnd: function* (g, p) {
         const retry = g.servers.find((s) => s.id === g.run!.server)
-        if (retry && (yield* g.yes(R, 'Run ' + retry.label + ' again?', p))) {
+        if (!retry) return
+        const last = g.installed(C).find(t => p.marks[t.uid] && t.rezzed)
+        const prompt = 'Run ' + retry.label + ' again for free?' +
+          (last ? ' Bypass ' + last.card.title + ' if you encounter it again.' : '')
+        if (yield* g.yes(R, prompt, p)) {
           p.marks.retry = 1
           yield* g.makeRun(retry.id, p, { flags: { freeRun: 1 } })
         }
@@ -45,10 +49,12 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   blueberry_diesel: {
-    play: function* (g) {
+    play: function* (g, p) {
       const list = g.runner.deck.slice(0, 2)
       if (list.length) g.log('Top of stack · ' + list.map((c) => c.card.title).join(', '), R)
-      const q = yield* g.pick(R, 'Put one on the bottom of the stack?', list, true, undefined, { purpose: 'discard', fromTop: list })
+      const q = yield* g.pick(R, 'Put one on the bottom of the stack?', list, true, p, {
+        purpose: 'discard', verb: 'Move to bottom', fromTop: list, declineLabel: 'Keep on top', hint: 'Then draw 2 cards.',
+      })
       if (q) bottom(g, q)
       yield* g.draw(R, 2)
     },

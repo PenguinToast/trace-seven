@@ -61,7 +61,7 @@ export const eventCards: Record<string, Definition> = {
   pinhole_threading: {
     play: freeRun,
     on: {
-      replaceBreach: function* (g) {
+      replaceBreach: function* (g, p) {
         const r = g.run!
         r.flags.noBreach = 1
         if (r.flags.onlyAccess) return
@@ -69,12 +69,12 @@ export const eventCards: Record<string, Definition> = {
           R,
           'Access a card in the root of another server',
           g.servers.filter((s) => s.id !== r.server).flatMap((s) => s.root),
-          false, undefined, { purpose: 'access' },
+          false, p, { purpose: 'access', hint: 'If you find an agenda, you can’t steal or trash it on this access.' },
         )
         if (q) {
-          r.flags.blockAgenda = 1
+          if (q.card.type === 'agenda') r.protectedAccess = { card: q, source: p.card.title }
           yield* g.access(q)
-          r.flags.blockAgenda = 0
+          delete r.protectedAccess
         }
       },
     },

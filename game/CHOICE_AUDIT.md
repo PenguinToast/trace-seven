@@ -4,6 +4,8 @@ November 29, 2026 · Rules fingerprint `2-beb255e77252ffc4`
 
 This pass follows [the full-pool control and outcome checks](CARD_AUDIT.md). We prepared positions for 63 cards, drove their choices through the animated table in Chromium and checked the resulting positions. Desktop and simulated touch were the primary inputs. We also tried short landscape screens, and tested R&D ordering down to 320 × 568. These walkthroughs cover selected branches. They don't establish how easy every card is for a first-time player, or cover every interaction with the other 612 cards.
 
+The [run and access audit](RUN_AUDIT.md) continues these walkthroughs from both seats.
+
 ## What changed
 
 - One selection can be revised on the board or in the eligible-card list. The source stays available for inspection. The confirmation names the action, count and any quoted credit return. On Gachapon the remaining cards are explicitly marked for removal. On a phone the source and its inspection button share the heading.

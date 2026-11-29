@@ -1,0 +1,85 @@
+import type { Action, View } from '../../types.ts'
+import { cards } from '../../catalog.ts'
+import type { board } from './board.ts'
+
+// The engine names the play that opened a Smart window. Other legal
+// abilities (including ones the player usually skips) remain available.
+export function runWindow(v: View, menu: ReturnType<typeof board>) {
+  if (!v.pause || !v.run || !v.window) return
+  const { reason, key } = v.pause
+  const plays = v.actions.filter(a => a.kind !== 'continue')
+  const site = v.servers.find(s => s.id === v.run?.server)
+  const rootRez = (a: Action) => a.kind === 'rez' && site?.root.some(f => f.uid === a.card)
+  const source = key && plays.find(a => a.key === key)
+  const heading = reason === 'held' ? 'Pause next' : reason === 'always' ? 'Always pause'
+    : reason === 'able' ? 'If able' : undefined
+  if (source && menu.cards.has(source)) return { heading, source }
+  if (v.side === 'corp') {
+    if (v.run.phase === 'approach-ice') {
+      const ice = site?.ice.find(f => f.uid === v.run?.ice)
+      if (ice && !ice.rezzed) {
+        const rez = plays.find(a => a.kind === 'rez' && a.card === ice.uid)
+        const cue = rez ? 'Select the ice to rez it. Otherwise the Runner passes it.'
+          : (v.pickHint ? '' : 'No legal rez. ') + 'This pause keeps the ice hidden.'
+        return { heading, cue, attention: rez }
+      }
+    }
+    if (v.run.phase === 'approach-server' && site?.root.some(f => f.facedown)) {
+      const here = plays.filter(rootRez)
+      const cue = here.length ? 'You can rez in ' + site.label + ' before the Runner arrives.'
+        : 'Nothing to rez here. This pause keeps the card type secret.'
+      return { heading, cue, attention: here[0] }
+    }
+  }
+  if (!plays.length && heading) return { heading, cue: 'No abilities available here.' }
+  if (v.run.phase === 'encounter-ice' && v.side === 'runner' && !plays.length)
+    return { cue: 'No break available. Unbroken subroutines fire in order.' }
+  return { heading }
+}
+
+// Do not consult private prompts, legal actions, or unrevealed card names.
+// A pass-only Corp stop must look just like a real rez opportunity.
+export function waitingOnRun(v: View) {
+  const r = v.run
+  if (!r) return
+  if (v.phase === 'access') return 'Resolving access'
+  if (v.phase === 'choice') {
+    switch (r.phase) {
+      case 'initiation': return 'Resolving a run-start effect'
+      case 'approach-ice': return 'Resolving an effect before the encounter'
+      case 'encounter-ice': return 'Resolving an encounter effect'
+      case 'movement': return 'Resolving a movement effect'
+      case 'approach-server': return 'Resolving a server approach effect'
+      case 'success': return 'Resolving a successful-run effect'
+      case 'access': return 'Resolving an access effect'
+      case 'breach': return 'Resolving the breach'
+      case 'run-end': return 'Resolving a run-end effect'
+    }
+  }
+  switch (v.window) {
+    case 'initiation': return 'Responding as the run begins'
+    case 'movement': return 'Responding before the jack-out decision'
+    case 'inward': return 'Responding before the next ice'
+    case 'approach-server': return r.phase === 'approach-server' ? 'Responding before server effects' : undefined
+    case 'approach-ice': {
+      const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === r.ice)
+      if (!ice || r.phase !== 'approach-ice') return
+      return v.decision === 'corp' && !ice.rezzed ? 'Deciding whether to rez the ice'
+        : ice.rezzed ? 'Responding before the encounter' : 'Responding before the rez decision'
+    }
+    case 'encounter-ice':
+      if (r.phase === 'encounter-ice') {
+        const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === r.ice)
+        if (!ice?.subs?.some(s => !s.broken && !s.fired)) return 'Responding before the encounter ends'
+        return v.decision === 'runner' ? 'Choosing how to face the ice' : 'Responding before subroutines fire'
+      }
+  }
+}
+
+// Printed subtype describes the tool, without promising a break (cost,
+// strength, restrictions and changing ice types all still matter).
+export function programRole(id: string) {
+  const types = cards[id]?.subtypes
+  if (!types?.includes('icebreaker')) return
+  return types.filter(t => ['fracter', 'decoder', 'killer', 'ai'].includes(t)).join(' · ') || 'icebreaker'
+}

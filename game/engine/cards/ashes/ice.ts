@@ -1,7 +1,8 @@
 import { conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
-import { amounts, psiResult, resolveTrace } from '../shared/events.ts'
+import { psi } from '../shared/resources.ts'
+import { resolveTrace } from '../shared/events.ts'
 import {
   adv,
   bounce,
@@ -14,6 +15,7 @@ import {
   gain,
   installFrom,
   is,
+  lockAccess,
   loss,
   oncePass,
   payEnd,
@@ -125,12 +127,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       trash(),
-      trace(6, 'Stop the Runner from stealing or trashing Corp cards this run', risk({ noSteal: true }, function* (g) {
-        if (g.run) {
-          g.run.flags.noSteal = 1
-          g.run.flags.noTrash = 1
-        }
-      })),
+      trace(6, 'Stop the Runner from stealing or trashing Corp cards this run', lockAccess),
     ],
   },
   rime: {
@@ -167,27 +164,14 @@ export const iceCards: Record<string, Definition> = {
   engram_flush: { encounter: chooseType, subs: [reveal, reveal] },
   konjin: {
     encounter: function* (g, p) {
-      const choice = (s: 'corp' | 'runner') =>
-        g.choose(
-          s,
-          'Psi game · secretly bid credits',
-          amounts(Math.min(2, g.money(s)), '₡'),
-          p,
-          'psiBid',
-        )
-      // Neither pool, log nor projection changes until both bids are locked.
-      const corp = yield* choice('corp')
-      const runner = yield* choice('runner')
-      yield* g.fund('corp', corp)
-      yield* g.fund('runner', runner)
-      g.log(psiResult(corp, runner))
-      if (corp !== runner) {
+      if (yield* psi(g, p, 'If bids differ, the Corp may force an encounter with another rezzed ice.', p)) {
         const q = yield* g.pick(
           'corp',
           'Force an encounter with another rezzed ice',
           defenses(g).filter((t) => t.rezzed && t !== p),
           true,
           p,
+          { verb: 'Encounter', hint: 'Afterward, if the run continues, the Runner returns to Konjin.' },
         )
         if (q) yield* g.encounterIce(q)
       }

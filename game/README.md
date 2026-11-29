@@ -116,6 +116,8 @@ When an effect asks for a group of cards, tap the cards to select them. Tap a se
 
 Drag a run event from your grip or an installed card like **Conduit** onto a highlighted server. The ribbon previews the run privately. Once you play, both players can see which card started the run, the current server and a reminder of the effect. Hover over the name or tap it for the full card. You can still click to play or use **Inspect** and select a highlighted server.
 
+During a run, tap the ability named in the timing panel to review it without paying. Other legal abilities stay available on the board. At access, check the location and any added cost or restriction above the choices. A missed steal in Archives appears in **Recent changes** even when play continues automatically. See the [run and access walkthroughs](RUN_AUDIT.md).
+
 For other plays, drag a Runner card to the rig, an ice-hosted program onto highlighted ice, a Corp operation onto the play area, or a Corp install to a server or **New remote**. Use the server’s **Trash installed…** tab to review optional removals. On touch, start by dragging upward. Hold near the edge of a crowded row to scroll. Release outside a highlighted destination or press Escape to cancel.
 
 A shortcut can choose the first destination immediately after playing. Extra fees, reactions, guided choices and later runs still have their own prompts. When a play and its destination are separate decisions, they remain separate in replay and rewind. Discards and required replacements keep their confirmation steps.

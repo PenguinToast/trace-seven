@@ -110,7 +110,10 @@ export const programCards: Record<string, Definition> = {
         if (!top.length) return
         const prints = top.map((t) => t.card)
         g.report({ kind: 'run', side: 'runner' }, 'Stargate reveals ' + prints.map((c) => c.title).join(', '))
-        const i = yield* choosePrints('runner', 'Trash one of these cards', top, p, undefined, { fromTop: top })
+        const i = yield* choosePrints('runner', 'Trash one of these cards', top, p, undefined, {
+          fromTop: top,
+          hint: 'Both players see these cards. This replaces the breach, so you can’t steal an agenda here. The rest stay in order on R&D.',
+        })
         yield* g.trash(top[i], true)
       },
     },
@@ -145,8 +148,10 @@ export const programCards: Record<string, Definition> = {
       function* (g, p) {
         p.marks.used = g.serial
         p.counters.virus--
-        const i = yield* g.choose('runner', 'Which subtype should the encountered ice gain?', iceKinds, p)
         const r = g.run!
+        const target = r.ice!
+        const i = yield* g.choose('runner', 'Which subtype should ' + target.card.title + ' gain for this encounter?',
+          iceKinds.map(value => ({ value, label: g.subtype(target, value) ? value + ' · already present' : value })), p)
         r.boosts['type:' + iceKinds[i] + ':' + r.ice!.uid] = 1
         g.log(r.ice!.card.title + ' gains ' + iceKinds[i] + ' this encounter')
       },
@@ -166,7 +171,7 @@ export const programCards: Record<string, Definition> = {
       encounter: function* (g, p) {
         if (
           extraBreak(g, p, 2, 'stealth') &&
-          (yield* g.yes('runner', 'Pay 2 stealth credits to bypass?', p))
+          (yield* g.yes('runner', 'Pay 2 stealth credits to bypass ' + g.run!.ice!.card.title + '?', p))
         ) {
           p.marks.used = g.serial
           yield* g.fund('runner', 2, 'stealth', p)
@@ -189,13 +194,17 @@ export const programCards: Record<string, Definition> = {
       success: function* (g, p) {
         const a = yield* g.pick(
           'runner',
-          'Spend 1 virus counter to swap ice',
+          'Spend 1 virus counter to swap ice?',
           ice(g).filter((q) => q.server === g.run!.server && swapTargets(g, q).length),
           true,
           p,
+          { verb: 'Swap', declineLabel: 'Keep counter', hint: 'Pick ice here, then the ice it trades places with.' },
         )
         if (!a) return
-        const b = yield* g.pick('runner', 'Swap with which ice?', swapTargets(g, a), false, p)
+        const site = g.servers.find(s => s.id === a.server)!
+        const from = site.label + ' · ice ' + (site.ice.indexOf(a) + 1)
+        const b = yield* g.pick('runner', 'Swap with ' + (a.rezzed ? a.card.title + ' on ' : '') + from,
+          swapTargets(g, a), false, p, { verb: 'Swap' })
         if (b) {
           p.marks.used = g.serial
           p.counters.virus--
@@ -235,11 +244,11 @@ export const programCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      'Trash to search for a program · 2₡',
+      'Trash Self-modifying Code · Pay 2₡ plus the program’s install cost',
       function* (g, p) {
         yield* pay(g, p, 2)
         yield* g.trash(p)
-        yield* searchAndInstall(g, g.runner.deck.filter(program), 0, p, 'Choose a card from the stack')
+        yield* searchAndInstall(g, g.runner.deck.filter(program), 0, p, 'Install a program from your stack')
       },
       (g, p) => money(g, p) >= 2 && !!g.runner.deck.length,
     ),

@@ -88,9 +88,12 @@ export function choiceLabels(v: View, actions: Action[]) {
       continue
     }
     const details = group.map(a => {
-      const spot = a.card && (locations ??= cardLocations(v)).get(a.card)
+      const uid = a.card ?? a.accessUid
+      const spot = uid && (locations ??= cardLocations(v)).get(uid)
       if (!spot) return ''
-      return [spot.zone, ...cardStats(spot.face).map((s) => s.description)].join(' · ')
+      const stats = cardStats(spot.face).map((s) => s.description)
+      if (a.accessUid) return stats.length ? 'Has ' + stats.join(', ') : ''
+      return [spot.zone, ...stats].join(' · ')
     })
     group.forEach((a, i) => {
       const detail = details[i]

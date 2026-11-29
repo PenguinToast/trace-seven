@@ -17,7 +17,7 @@ const grids = (g: Game) =>
 export const agendaCards: Record<string, Definition> = {
   melies_city_luxury_line: {
     canSteal: (g) => g.runner.clicks > 0,
-    stealLabel: ' · 1 click',
+    stealLabel: 'spend 1 click',
     beforeSteal: function* (g) {
       g.runner.clicks--
     },

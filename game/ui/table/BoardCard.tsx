@@ -107,7 +107,12 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           const previous = lastClick.current
           const repeat = previous?.uid === f.uid ? previous.advance : f.installedThisTurn
           const placing = inHand && canDrag && !direct && !chosen
-          if (e.detail > 1 && !draft && !placing && !(advance && repeat)) return
+          if (e.detail > 1 && !draft && !placing && !(advance && repeat)) {
+            // A touch picker can close over the new breaker's button.
+            // A rapid tap there reviews the price without paying it.
+            if (direct?.dynamic === 'auto-pump-and-break') showOptions()
+            return
+          }
           lastClick.current = { uid: f.uid, advance }
           if (e.shiftKey || e.ctrlKey) showOptions()
           else if (blocked) showOptions()

@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Runs and access · November 29, 2026
+
+All 1,341 tests passed with temporary PostgreSQL after the build finished. Running the tests during the build had failed the exact bundle hash check. TypeScript, the 473-clip voice check and production build passed.
+
+The [run and access audit](RUN_AUDIT.md) lists 81 cards involved in selected walkthroughs from both seats. Three repeatable run sequences and the four earlier multi-step choice sequences passed with animations enabled on desktop and portrait and landscape phone layouts. Smart timing covered 228,688 decisions and 1,375,184 offers. Manual timing covered 84,346 decisions and 221,499 offers. The two checks overlap. Neither found an inaccessible action or indistinguishable label.
+
 ## Multi-step card choices · November 29, 2026
 
 All 1,336 tests passed, including WebSocket and recovery tests on temporary PostgreSQL. TypeScript, the voice check and production build passed. The [choice audit](CHOICE_AUDIT.md) lists 63 cards played through, branches checked, limitations and four repeatable animated Chromium sequences. All four passed on desktop and portrait and landscape phones with simulated touch.

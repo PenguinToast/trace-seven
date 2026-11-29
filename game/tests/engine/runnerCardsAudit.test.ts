@@ -50,6 +50,29 @@ test('A late Aniccam and Buffer Drive miss this turn’s first trash, but can ac
   assert.equal(g.runner.deck.at(-1), b)
 })
 
+test('Cordyceps swaps unrezzed ice without revealing either name during the two picks', () => {
+  const g = fixture()
+  const from = put(g, 'palisade', 'hq')
+  const to = put(g, 'whitespace', 'rd')
+  const virus = put(g, 'cordyceps')
+  const picks = [from, to]
+  play(g.makeRun('hq'), (d) => {
+    if (d.focus !== virus) return next(d)
+    const target = picks.shift()!
+    const i = d.options.findIndex(o => o.card === target.uid)
+    assert.equal(d.options[i].id, undefined)
+    for (const piece of [from, to]) {
+      assert.ok(!d.prompt?.includes(piece.card.title))
+      assert.ok(!d.options[i].label.includes(piece.card.title))
+    }
+    return i
+  })
+  assert.equal(picks.length, 0)
+  assert.equal(from.server, 'rd')
+  assert.equal(to.server, 'hq')
+  assert.equal(virus.counters.virus, 1)
+})
+
 test('The Nihilist counts virus installs before it enters play', () => {
   const g = fixture()
   put(g, 'pelangi')

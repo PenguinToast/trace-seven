@@ -95,7 +95,7 @@ export type BreakQuote = {
 }
 type ChoicePurpose =
   | 'access' | 'markIce' | 'hostOnIce' | 'host' | 'install' | 'replace' | 'trash' | 'discard'
-  | 'recover' | 'order' | 'run' | 'targetServer' | 'mode' | 'jackOut'
+  | 'recover' | 'order' | 'run' | 'targetServer' | 'mode' | 'jackOut' | 'fireSub'
   | 'playOperation' | 'moveUpgrade' | 'advance' | 'removeAdvancement' | 'derez'
   | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'removeTags' | 'recoverAgenda' | 'purge'
 
@@ -149,6 +149,7 @@ export type Action = {
   mode?: string | number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
   accessSource?: string
+  accessUid?: string
   answer?: boolean
   abilityIndex?: number
   id?: string
@@ -236,6 +237,7 @@ export type TraceBid = {
   consequence: string
 }
 export type PlayEvent =
+  | { kind: 'psi'; id: string; uid: string; corp: number; runner: number }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string }
   | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed' }
@@ -246,7 +248,7 @@ export type PlayEvent =
   | { kind: 'score' | 'steal'; side: Side; id: string; uid?: string; from?: string; points?: number }
   | { kind: 'discard'; side: Side; count: number }
   | { kind: 'mulligan' | 'reveal' | 'aside' | 'shuffle' | 'purge'; side: Side }
-  | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; access?: CardAccess }
+  | { kind: 'run'; side: Side; start?: RunStart; outcome?: RunOutcome; break?: SubroutineBreak; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
 export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | InstallEvent
 // Ordinals count only this viewer's log entries. An offset orders silent
@@ -317,6 +319,7 @@ export type View = {
   pickHint?: string
   pickProgress?: { picked: string[]; limit: number; orderedPrints?: string[] }
   focus?: Face
+  accessing?: CardAccess
   // Public source while choosing a server and throughout the resulting run.
   runSource?: Readonly<{ uid: string; id: string }>
   run?: {
@@ -329,6 +332,8 @@ export type View = {
     // Off-run encounters and breaches have no path. Older frames omit it.
     traversal?: { iceAhead: number; reached: boolean } | null
   }
+  // Only the deciding seat sees which policy or legal play opened a run window.
+  pause?: { reason: 'held' | 'always' | 'able' | 'board' | 'ability'; key?: string }
   holding?: boolean
   manualFunding?: boolean
   manualWindows?: boolean

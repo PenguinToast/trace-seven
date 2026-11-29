@@ -1,4 +1,4 @@
-import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import type { Definition, Effect, Game, Piece, Subroutine } from '../../api.ts'
 import { orderAs } from '../../api.ts'
 import { hasPurgeEffect } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -34,6 +34,11 @@ const payout: Effect = orderAs('fixed', function* (g) {
   g.gain(C, 2)
 })
 
+const subChoices = (source: Piece, list: Subroutine[]) =>
+  list.map((s, i) => ({
+    value: 'sub/' + source.uid + '/' + i, mode: i, label: '#' + (i + 1) + ' · ' + s.label, subEffect: s.effect.subEffect,
+  }))
+
 export const upgradeCards: Record<string, Definition> = {
   mavirus: {
     smartRez: ctx => corpTiming.beforeIceOrAccess(ctx) && hasPurgeEffect(ctx.game),
@@ -41,7 +46,10 @@ export const upgradeCards: Record<string, Definition> = {
     smartStop: ctx => corpTiming.beforeIceOrAccess(ctx) && hasPurgeEffect(ctx.game),
 
     access: function* (g, p) {
-      if (yield* g.yes(C, 'Purge virus counters?', p, 'purge')) yield* purge(g, p)
+      if (yield* g.yes(C, {
+        prompt: p.rezzed ? 'Purge virus counters? Mavirus does 1 net damage either way.' : 'Purge virus counters?',
+        yes: 'Purge', no: 'Decline',
+      }, p, 'purge')) yield* purge(g, p)
       if (p.rezzed) yield* g.damage(1, 'net', p)
     },
     abilities: ability('Trash to purge virus counters', function* (g, p) {
@@ -91,11 +99,19 @@ export const upgradeCards: Record<string, Definition> = {
       if (
         p.zone !== 'installed' ||
         g.money(C) < 2 ||
-        !(yield* g.yes(C, 'Pay 2 credits to do 1 core damage?', p))
+        !(yield* g.yes(C, {
+          prompt: 'Pay 2₡ to do 1 core damage? ' + (g.runner.clicks
+            ? 'The Runner can lose all remaining clicks to prevent it.'
+            : 'The Runner has no clicks left.'),
+          yes: 'Pay 2₡', no: 'Skip damage',
+        }, p))
       )
         return
       yield* g.fund(C, 2)
-      if (g.runner.clicks > 0 && (yield* g.yes(R, 'Lose all clicks to prevent 1 core damage?', p)))
+      if (g.runner.clicks > 0 && (yield* g.yes(R, {
+        prompt: 'Lose all remaining clicks to prevent 1 core damage?',
+        yes: 'Lose ' + g.runner.clicks + (g.runner.clicks === 1 ? ' click' : ' clicks'), no: 'Take 1 core damage',
+      }, p)))
         g.runner.clicks = 0
       else yield* g.damage(1, 'core', p)
     },
@@ -106,28 +122,20 @@ export const upgradeCards: Record<string, Definition> = {
       approachServer: function* (g, p) {
         const q = yield* g.pick(
           C,
-          'Reveal ice to resolve one subroutine?',
+          'Turn ice faceup in Archives?',
           g.corp.discard.filter((t) => ice(t) && !t.faceup),
           true,
           p,
+          { verb: 'Turn faceup', hint: 'Choose one of its subroutines to resolve next. The ice stays in Archives.' },
         )
         if (!q) return
         g.revealCards(C, [q])
         q.faceup = true
         q.server = 'archives'
         const list = g.subs(q)
-        if (list.length)
-          yield* g.fireSub(
-            q,
-            list[
-              yield* g.choose(
-                C,
-                'Resolve a subroutine',
-                list.map((s, i) => ({ value: 'sub/' + q.uid + '/' + i, label: s.label, subEffect: s.effect.subEffect })),
-                q,
-              )
-            ],
-          )
+        if (!list.length) return
+        const i = yield* g.choose(C, 'Choose a subroutine to resolve now', subChoices(q, list), q, 'fireSub')
+        yield* g.fireSub(q, list[i])
       },
     },
   },
@@ -142,20 +150,19 @@ export const upgradeCards: Record<string, Definition> = {
         if (!t) return
         const list = g.run!.subs
         if (!list.length) return
-        const sub =
-          list[
-            yield* g.choose(
-              C,
-              'Choose a subroutine for Zato City Grid',
-              list.map((s, i) => ({ value: 'sub/' + t.uid + '/' + i, label: s.label, subEffect: s.effect.subEffect })),
-              p,
-            )
-          ]
+        const i = yield* g.choose(
+          C, 'Choose a subroutine. You may then trash ' + t.card.title + ' to resolve it now.',
+          subChoices(t, list), p, 'fireSub',
+        )
+        const sub = list[i]
         g.run!.flags.preventEncounter = 0
         g.log('ZATO City Grid targets ' + sub.label)
         yield* g.emit('beforeEncounter', t)
         if (g.run!.flags.preventEncounter) return
-        if (yield* g.yes(C, 'Trash ' + t.card.title + ' to resolve ' + sub.label + '?', p)) {
+        if (yield* g.yes(C, {
+          prompt: 'Trash ' + t.card.title + ' to resolve #' + (i + 1) + '? “' + sub.label + '”',
+          yes: 'Trash ice', no: 'Keep ice',
+        }, p)) {
           yield* g.trash(t)
           yield* g.fireSub(t, sub)
         }

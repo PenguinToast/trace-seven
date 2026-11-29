@@ -58,7 +58,7 @@ export const upgradeCards: Record<string, Definition> = {
     on: {
       turnEnd: move,
       success: function* (g, p) {
-        if (yield* psi(g)) {
+        if (yield* psi(g, p, 'If bids match, the Runner skips Adrian Seis. If they differ, only Adrian Seis can be accessed.')) {
           g.run!.flags.onlyAccess = 1
           g.run!.flags['only:' + p.uid] = 1
         } else g.run!.flags['skip:' + p.uid] = 1
@@ -92,7 +92,9 @@ export const upgradeCards: Record<string, Definition> = {
           ]
         : [],
     access: function* (g, p) {
-      if (p.rezzed && g.money(C) >= 2 && (yield* g.yes(C, 'Pay 2 credits to do 2 meat damage?', p))) {
+      if (p.rezzed && g.money(C) >= 2 && (yield* g.yes(C, {
+        prompt: 'Pay 2₡ to do 2 meat damage?', yes: 'Pay 2₡', no: 'Skip damage',
+      }, p))) {
         yield* g.fund(C, 2)
         yield* g.damage(2, 'meat', p)
       }
@@ -110,10 +112,11 @@ export const upgradeCards: Record<string, Definition> = {
       rez: orderAs((g, _p, t) => otherRezzedIce(g, t).length ? undefined : 'noTargets', function* (g, p, t) {
         const q = yield* g.pick(
           C,
-          'Derez another piece of ice for +3 strength?',
+          'Derez another ice to give ' + t!.card.title + ' +3 strength for this run?',
           otherRezzedIce(g, t),
           true,
           p,
+          { verb: 'Derez', declineLabel: 'Skip boost' },
         )
         if (q && t) {
           used(g, p)

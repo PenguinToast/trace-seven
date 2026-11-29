@@ -204,7 +204,7 @@ test('NRDB 1294 1295 1296 1297 · Baker redirects after paid windows even if tra
       if (changed) assert.ok(!d.options.some((o) => o.kind === 'rez'))
       if (d.prompt?.includes('Manegarm')) check = true
       if (d.focus?.id === 'hedge_fund' && d.phase === 'access') accesses++
-      if (d.prompt === 'Choose the next card to access' && label(d, /Random card/) >= 0)
+      if (d.options[0].pickPurpose === 'access' && label(d, /Random card/) >= 0)
         return label(d, /Random card/)
       return next(d)
     })

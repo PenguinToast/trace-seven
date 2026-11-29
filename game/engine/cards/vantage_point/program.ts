@@ -38,7 +38,8 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'choice',
               creditCost: cost,
-              label: 'Trash with Lampades · ' + creditText(cost, 'stealth'),
+              label: 'Trash with Lampades · 1 power counter and ' + creditText(cost, 'stealth'),
+              pickVerb: 'Trash · 1 power + ' + cost + '₡ stealth',
               exec: function* () {
                 yield* pay(g, p, cost, true)
                 p.counters.power--
@@ -60,7 +61,7 @@ export const programCards: Record<string, Definition> = {
       beforeApproach: function* (g, p) {
         const i = yield* g.choose(
           'runner',
-          'Pay 1 stealth credit to redirect the run?',
+          'Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?',
           [
             { value: 'archives', label: 'Stay on Archives' },
             { value: 'hq', label: 'HQ' },
@@ -72,6 +73,7 @@ export const programCards: Record<string, Definition> = {
         if (i) {
           yield* pay(g, p, 1, true)
           g.run!.server = i === 1 ? 'hq' : 'rd'
+          g.report({ kind: 'run', side: 'runner' }, 'Baker redirects the run to ' + (i === 1 ? 'HQ' : 'R&D'))
         }
       },
     },
