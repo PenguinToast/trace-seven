@@ -446,7 +446,7 @@ On macOS arm64, all 1,004 tests passed with PostgreSQL. TypeScript, the 462 voic
 
 In a staged release with development dependencies pruned, all 55 server tests passed with npm `ws` available only to the Node test clients. Bun passed 16 isolated server tests. With Node absent from PATH, Bun initialized the schema in a fresh PostgreSQL 14 database under a non-admin database owner, published byte-verified bundles, and started two public-mode replicas under a restricted login. Both passed the Bun health probe. Initialization also succeeded with both replicas running. The test database had the [documented restrictions on PUBLIC grants](SECURITY.md#database-permissions).
 
-The [production build](deploy/Dockerfile) checks that neither a Node command nor npm `ws` is available to the server. [CI](../.github/workflows/production.yml) exercises the initializer and replicas in read-only containers before publishing. The Linux image and standalone systemd unit were not started locally. See the [init container change](README.md#tailnet-deployment) before deploying.
+The [production build](deploy/Dockerfile) checks that neither a Node command nor npm `ws` is available to the server. [CI](../.github/workflows/production.yml) exercises the initializer and replicas in read-only containers before publishing. The Linux image and standalone systemd unit were not started locally. See the [init container change](README.md#building-and-running-the-production-image) before deploying.
 
 ## Simultaneous abilities
 
