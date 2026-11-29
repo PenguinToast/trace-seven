@@ -118,6 +118,10 @@ export type Action = {
   installCost?: number
   // An effect can fix the destination while the player chooses a card.
   fixedServer?: string
+  // First-run destinations for a play or ability with predictable targeting.
+  runTargets?: string[]
+  // Public board addresses only, including the backs of unrezzed ice.
+  iceHosts?: string[]
   // Trashing during a Corp install. Minimum is for ice affordability.
   // Required identifies conflicting root cards. Cost assumes keeping every
   // optional card, and is omitted when splitting an install/rez discount.
@@ -302,6 +306,8 @@ export type View = {
   traceBid?: TraceBid
   pickProgress?: { picked: string[]; limit: number }
   focus?: Face
+  // Public source while choosing a server and throughout the resulting run.
+  runSource?: Readonly<{ uid: string; id: string }>
   run?: {
     server: string
     phase: string

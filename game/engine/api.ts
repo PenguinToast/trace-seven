@@ -61,6 +61,7 @@ export type Run = {
   boosts: Record<string, number>
   flags: Record<string, number>
   source?: Piece
+  publicSource?: View['runSource']
 }
 export type Flow<T = void> = Generator<Decision, T, number>
 export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
@@ -138,6 +139,9 @@ export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
   order?: OrderHint
   subEffect?: SubEffect
+  // Initial run destinations at the quoted play/ability cost. The effect
+  // still rechecks the server and pays any run fees during resolution.
+  runTargets?: (g: Game, clicks: number, credits?: number, blanksIdentities?: boolean) => string[]
 }
 export function orderAs(order: OrderHint, effect: Effect): Effect {
   // Another card may reuse the same effect under different conditions.

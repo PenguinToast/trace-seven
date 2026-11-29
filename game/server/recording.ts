@@ -43,16 +43,17 @@ export function deal(m: Match) {
 // views. Older recordings lack it, including those with positional menus.
 // Resource changes describe how the balances changed; verify the balances themselves.
 // Install timing and run-event history are derived from replaying the inputs.
-const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'playedRunEvent', 'traversal', 'otherZone', 'traceBid']
+const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
-  ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'breakQuote', 'subIndex', 'emptyPurge',
+  ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'breakQuote', 'subIndex', 'emptyPurge',
   'discardCount', 'pickPurpose', 'mode', 'access', 'accessSource', 'answer', 'creditCost', 'breakCount', 'abilityMode',
 ])
 function positionalFrame(frame: Frame) {
   return JSON.stringify(frame, function (key, value) {
     // Basic runs and modal costs gained quotes. Keep checking other click costs.
-    if (key === 'clickCost' && (this.kind === 'run' || this.kind === 'choice')) return undefined
+    if (key === 'clickCost' && (this.kind === 'run' || this.kind === 'choice' ||
+        (this.kind === 'ability' && this.runTargets))) return undefined
     return hints.has(key) ? undefined : value
   })
 }

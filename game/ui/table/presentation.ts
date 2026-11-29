@@ -1,4 +1,4 @@
-import { board, isCardPick } from './board.ts'
+import { board, isCardPick, runDestination } from './board.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, BreakQuote, Face, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
@@ -83,7 +83,7 @@ export function guidePoint(v: View, a: Action, chosen: Face | undefined, site?: 
   }
   if (site) {
     const label = v.servers.find((s) => s.id === site)?.label || 'New remote'
-    const what = a.kind === 'run' ? ' to run' : a.kind === 'play' ? ' to install' : ''
+    const what = runDestination(a) ? ' to run' : a.kind === 'play' ? ' to install' : ''
     return { server: site, hint: 'Select ' + label + what }
   }
   return { action: a.key }
@@ -118,7 +118,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ? runPhases[v.run.phase] ?? capitalize(clean(v.run.phase))
     : capitalize(clean(v.phase))
   const stage = v.run
-    ? (v.servers.find((s) => s.id === v.run!.server)?.label ?? 'Former remote') + '　/　' + phase
+    ? (v.servers.find((s) => s.id === v.run!.server)?.label ?? 'Former remote') + (v.runSource ? ' · ' : '　/　') + phase
     : phase
   const autoFocus = v.focus?.id ? v.focus : undefined
   const focus = chosen || autoFocus

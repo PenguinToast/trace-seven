@@ -25,7 +25,7 @@ import type {
   Subroutine,
 } from './api.ts'
 import { actionKey, basics, paidAbilities, sameAbility } from './actions.ts'
-import { makeRun, reportRunStop, runFee } from './run.ts'
+import { makeRun, reportRunStop, runCosts } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
 import { Transcript } from './transcript.ts'
 import { Resources } from './resources.ts'
@@ -41,7 +41,7 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup } from './rez.ts'
-import { accessAudience, boardView, decisionView, isVisible, runView, type Viewer } from './projection.ts'
+import { accessAudience, boardView, decisionView, isVisible, runSource, runView, type Viewer } from './projection.ts'
 import { accessOrigin, def, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
@@ -1299,7 +1299,7 @@ export class Match implements Game {
     if (!r.flags.preventEnd) this.stopRun(r, source, row)
   }
   runFee(server: string) {
-    return runFee(this, server)
+    return runCosts(this, server).fee
   }
   // Keep first encounters live across nested encounters, but only while
   // that same ice remains installed and rezzed (Bankhar, ZATO).
@@ -1589,6 +1589,7 @@ export class Match implements Game {
       ...(d.traceBid && { traceBid: { ...d.traceBid } }),
       ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),
+      runSource: runSource(this, d),
       ...(viewer === 'spectator' ? { actions: [] } : decisionView(this, d, side, face, this.reveal, this.generation, this.order)),
     }
   }

@@ -108,22 +108,6 @@ export const bid = quantity('₡')
 export const psiResult = (corp: number, runner: number) =>
   'Psi bids · Corp ' + creditText(corp) + ' / Runner ' + creditText(runner)
 
-export function* run(g: Game, p: Piece, filter?: (s: Site) => boolean): Flow {
-  const targets = filter ? g.servers.filter(filter) : g.servers
-  if (!targets.length) return
-  const s =
-    targets[
-      yield* g.choose(
-        R,
-        'Choose a server',
-        targets.map((t) => ({ value: t.id, label: t.label })),
-        p,
-        'run',
-      )
-    ]
-  yield* g.makeRun(s.id, p)
-}
-
 export function* install(
   g: Game,
   side: Side,
@@ -195,14 +179,7 @@ export const gain = (side: Side, n: number): Effect =>
     else g.gain(side, n)
   }
 
-export const freeRun: Effect = function* (g, p) {
-  yield* run(g, p)
-}
-
-export const runAt = (id: string): Effect =>
-  function* (g, p) {
-    yield* g.makeRun(id, p)
-  }
+export { run, freeRun, runOn, runAt } from './runs.ts'
 
 export const additionalCost = (type: string, payout: number, draws: number): Definition => ({
   canPlay: (g) => g.rig.some((q) => q.card.type === type),

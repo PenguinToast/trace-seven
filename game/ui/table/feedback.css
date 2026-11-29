@@ -135,10 +135,6 @@ dialog.touchPreview[open] {
   }
 }
 
-.rig.drops {
-  box-shadow: inset 0 0 28px #64ffca50;
-  outline: 1px solid var(--mint);
-}
 details {
   margin-bottom: 12px;
 }

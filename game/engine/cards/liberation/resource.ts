@@ -23,24 +23,8 @@ import {
   threat,
   used,
 } from '../shared/resources.ts'
+import { runAt, runOn } from '../shared/runs.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
-
-const chooseSite: Effect = function* (g, p) {
-  const options = g.servers.filter((s) => remote(s.id))
-  if (options.length) {
-    const s =
-      options[
-        yield* g.choose(
-          R,
-          'Run a remote',
-          options.map((s) => ({ value: s.id, label: s.label })),
-          p,
-          'run',
-        )
-      ]
-    yield* g.makeRun(s.id, p)
-  }
-}
 
 const alternateRAndD = (bonus: (g: Game) => number): Effect =>
   function* (g) {
@@ -78,11 +62,14 @@ export const resourceCards: Record<string, Definition> = {
         'run',
         ability(
           'Spend and regain 1 click to run a remote',
-          function* (g, p) {
-            used(g, p)
-            g.runner.clicks++
-            yield* chooseSite(g, p)
-          },
+          runOn(s => remote(s.id), {
+            prompt: 'Run a remote',
+            refund: 1,
+            before: function* (g, p) {
+              used(g, p)
+              g.runner.clicks++
+            },
+          }),
           1,
           (g, p) => once(g, p) && thereIsRemote(g),
         ),
@@ -127,28 +114,14 @@ export const resourceCards: Record<string, Definition> = {
     creditFor: (g, p) => duringRun(g) && ownRun(g, p),
     abilities: ability(
       'Spend 1 click to run with hosted credits',
-      function* (g, p) {
-        const s =
-          g.servers[
-            yield* g.choose(
-              R,
-              'Run a server',
-              g.servers.map((s) => ({ value: s.id, label: s.label })),
-              p,
-              'run',
-            )
-          ]
-        yield* g.makeRun(s.id, p)
-      },
+      runOn(undefined, { prompt: 'Run a server' }),
       1,
     ),
   },
   beatriz_friere_gonzalez: {
     abilities: ability(
       'Spend 2 clicks to run HQ and breach R&D',
-      function* (g, p) {
-        yield* g.makeRun('hq', p)
-      },
+      runAt('hq'),
       2,
     ),
     when: { replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === 'hq' },

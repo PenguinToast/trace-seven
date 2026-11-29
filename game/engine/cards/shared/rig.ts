@@ -63,6 +63,7 @@ export const click =
           {
             kind: 'ability',
             label,
+            ...(fx.runTargets && { runTargets: fx.runTargets(g, 1) }),
             exec: function* () {
               g.runner.clicks--
               yield* fx(g, p)

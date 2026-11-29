@@ -3,6 +3,7 @@ import { orderAs } from '../../api.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { breaker, stealthPump } from '../shared/ice.ts'
 import { alone, at, click, earn, ice, money, paid, pay, place, swap, turn } from '../shared/rig.ts'
+import { runAt } from '../shared/runs.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const turnHand: Effect = orderAs(
@@ -51,10 +52,7 @@ export const programCards: Record<string, Definition> = {
   baker: {
     abilities: click(
       'Run Archives · may redirect for 1 stealth credit',
-      function* (g, p) {
-        p.marks.used = g.serial
-        yield* g.makeRun('archives', p, { flags: { useSource: 1 } })
-      },
+      runAt('archives', function* (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
       (g, p) => alone(g, p) && g.money('runner') >= g.runFee('archives'),
     ),
     when: { beforeApproach: (g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0 },

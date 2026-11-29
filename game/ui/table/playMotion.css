@@ -39,6 +39,7 @@
   transform: none !important;
 }
 .flash[data-compact] .playFace { display: none; }
+.flash[data-relay] .playFace { height: clamp(94px, 15vh, 142px); }
 .flash[data-compact] strong { font-size: 1rem; padding: 5px 22px; }
 @media (max-height: 650px) and (min-width: 500px) and (orientation: landscape) {
   .flash[data-compact] { left: 80%; width: 38%; }

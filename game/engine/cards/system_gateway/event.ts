@@ -1,6 +1,7 @@
 import type { Definition } from '../../api.ts'
 import { duringRun, orderAs } from '../../api.ts'
-import { gain, opMoney, runEvent, source } from '../shared/gateway.ts'
+import { gain, opMoney, source } from '../shared/gateway.ts'
+import { runEvent } from '../shared/runs.ts'
 
 export const eventCards: Record<string, Definition> = {
   wildcat_strike: {
@@ -61,7 +62,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   jailbreak: {
-    play: runEvent(['hq', 'rd']),
+    play: runEvent(s => s.id === 'hq' || s.id === 'rd'),
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
     on: {
       success: orderAs('runnerDraw', function* (g) {

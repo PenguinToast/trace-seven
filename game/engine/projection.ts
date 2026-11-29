@@ -28,6 +28,18 @@ export function isVisible(viewer: Viewer, p: Piece) {
   )
 }
 
+export function publicCard(p?: Piece): p is Piece {
+  return !!p && p.zone !== 'deck' && p.zone !== 'hand' && isVisible('spectator', p)
+}
+
+export function runSource(g: Game, d: Decision): View['runSource'] {
+  if (g.run) return g.run.publicSource
+  const p = d.focus
+  if (d.side === 'runner' && d.phase === 'choice' && publicCard(p) && d.options.length &&
+      d.options.every(a => a.pickPurpose === 'run' && g.servers.some(s => s.id === a.mode)))
+    return { uid: p.uid, id: p.id }
+}
+
 export function hqVisible(g: Game, p: Piece): boolean {
   const r = g.run
   return (
@@ -133,6 +145,8 @@ export function runView(g: Game, r: Run): View['run'] {
 function publicAction(g: Game, option: Option, key: string): Action {
   const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
   const { breakQuote, serverInstall } = action
+  if (action.runTargets) action.runTargets = action.runTargets.slice()
+  if (action.iceHosts) action.iceHosts = action.iceHosts.slice()
   const purge = action.kind === 'purge' || (action.pickPurpose === 'purge' && action.answer)
   if (purge && !hasPurgeEffect(g)) action.emptyPurge = true
   if (breakQuote) {

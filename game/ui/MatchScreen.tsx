@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react'
-import { movePrefix, retiredChapter, rival, type Brief, type Snapshot } from '../protocol.ts'
+import { movePrefix, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
-import type { MovePlan, Side } from '../types.ts'
+import type { Side } from '../types.ts'
 import { Glyph } from './icons.tsx'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
 import { useTableAudio } from './audio.ts'
@@ -50,9 +50,10 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
   </Frame>
 }
 
-function sendMove(b: Brief, key: string, plan: MovePlan = {}) {
+function sendMove(b: Brief, key: string, plan: BoardPlan = {}) {
   if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0 })
-  const prefix = plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break : ''
+  const prefix = plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break
+    : plan.runServer ? movePrefix.run : plan.iceHost ? movePrefix.host : ''
   return boardCommand(b, 'move', { key: prefix + key, ...plan })
 }
 

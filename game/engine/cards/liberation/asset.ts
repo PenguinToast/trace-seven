@@ -1,5 +1,6 @@
 import type { Definition, Game, Piece } from '../../api.ts'
 import { orderAs, abilityMode, registry } from '../../api.ts'
+import { central } from '../../state.ts'
 import { C, ability, adv, atStart, install, mayDraw, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
@@ -20,7 +21,7 @@ export const assetCards: Record<string, Definition> = {
   front_company: {
     canRez: own,
     smartRez: ({ window }) => window === 'end-window',
-    mod: { 'runCost:remote': (g) => (g.flags.runs ? 0 : Infinity) },
+    runCost: (g, _p, server) => g.flags.runs || central(server) ? 0 : Infinity,
     when: { runStart: (g, p) => g.run?.server === 'archives' && g.flags['ran:archives'] === 1 },
     on: {
       runStart: orderAs((g, p) => bare(g, p) ? undefined : 'noTargets', function* (g, p) {

@@ -12,7 +12,8 @@ import {
   install,
   modes,
   remove,
-  run,
+  freeRun,
+  runOn,
   runAt,
   select,
   setAsideAccess,
@@ -21,9 +22,7 @@ import {
 export const eventCards: Record<string, Definition> = {
   isolation: additionalCost('resource', 7, 0),
   always_have_a_backup_plan: {
-    play: function* (g, p) {
-      yield* run(g, p)
-    },
+    play: freeRun,
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.retry && !g.run.successful },
     on: {
       encounter: function* (g, p, q) {
@@ -93,15 +92,16 @@ export const eventCards: Record<string, Definition> = {
   spec_work: additionalCost('program', 4, 2),
   direct_access: {
     blanksIdentities: true,
-    play: function* (g, p) {
-      yield* run(g, p)
-      if (yield* g.yes(R, 'Shuffle Direct Access into the stack?', p)) {
-        g.move(p, 'deck')
-        g.shuffle(R)
-      }
-      g.flags.blank = 0
-      yield* g.emit('unblanked')
-    },
+    play: runOn(undefined, {
+      after: function* (g, p) {
+        if (yield* g.yes(R, 'Shuffle Direct Access into the stack?', p)) {
+          g.move(p, 'deck')
+          g.shuffle(R)
+        }
+        g.flags.blank = 0
+        yield* g.emit('unblanked')
+      },
+    }),
   },
   rejig: {
     canPlay: (g) => g.rig.some(hwProg),
@@ -126,9 +126,7 @@ export const eventCards: Record<string, Definition> = {
   },
   bravado: {
     canPlay: (g) => g.servers.some(iced),
-    play: function* (g, p) {
-      yield* run(g, p, iced)
-    },
+    play: runOn(iced),
     on: {
       runEnd: orderAs('fixed', function* (g) {
         g.gain(R, 6 + Object.keys(g.run!.flags).filter((key) => key.startsWith('passed:')).length)

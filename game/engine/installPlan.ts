@@ -190,6 +190,8 @@ export function offerInstalls(g: Game, side: Side, p: Piece, add: (a: Option) =>
     const a = priced(action('play', 'Install ' + title(p), p, () => g.install(p)), installFee(g, p))
     const replacing = conflicts(g, p)
     if (replacing.length) a.replaces = replacing.map(title)
+    if (def(p).hostIce && !replacing.length && !installHosts(g, p).length)
+      a.iceHosts = g.servers.flatMap(s => s.ice.filter(canHostOnIce).map(ice => ice.uid))
     add(a)
     return
   }

@@ -95,10 +95,10 @@ export const identityCards: Record<string, Definition> = {
   gamenet_where_dreams_are_real: { mod: { corpDemand: () => 1 } },
   earth_station_sea_headquarters: unblank(
     {
-      mod: {
-        remoteLimit: () => 1,
-        'runCost:hq': (g, p) => +!p.marks.face,
-        'runCost:remote': (g, p) => (p.marks.face ? 6 : 0),
+      mod: { remoteLimit: () => 1 },
+      runCost: (_g, p, server) => {
+        if (p.marks.face) return central.includes(server) ? 0 : 6
+        return server === 'hq' ? 1 : 0
       },
       abilities: clicks(
         'Flip Earth Station',

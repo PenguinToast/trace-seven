@@ -1,0 +1,64 @@
+.arena .face[data-draggable] {
+  touch-action: pan-x pinch-zoom;
+  touch-action: pan-x pan-up pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.arena .face[data-dragging] { opacity: .35; }
+.arena:has([data-dragging]) .peek { visibility: hidden; }
+.arena .sites:has(.site[data-drop]) .site:not([data-drop]) { opacity: .55; }
+.arena .sites:has([data-ice-host]) .icebank > div:not([data-ice-host]) .face { opacity: .55; }
+.arena [data-ice-host] .face { outline: 2px solid var(--c); }
+.arena [data-ice-host].dragOver .cardWrap { z-index: 6; }
+.arena [data-ice-host].dragOver .face {
+  outline: 2px solid white;
+  box-shadow: 0 0 22px var(--c);
+}
+/* Keep the label on the exposed strip of stacked ice. */
+.arena [data-ice-host].dragOver .cardWrap::after {
+  content: 'Host here';
+  position: absolute;
+  z-index: 1;
+  right: -18%;
+  top: 15%;
+  padding: 1px 4px;
+  font: 14px cond;
+  white-space: nowrap;
+  color: #071923;
+  background: var(--c);
+}
+.arena:has([data-dragging]), .arena:has([data-dragging]) button { cursor: grabbing; }
+.dragFace {
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 12;
+  border-radius: 6%;
+  aspect-ratio: 5 / 7;
+  opacity: .84;
+  box-shadow: 0 9px 26px #000a;
+}
+.dragFace[data-valid] { box-shadow: 0 0 0 2px var(--c), 0 4px 19px var(--c); }
+.playDrop {
+  position: sticky;
+  z-index: 12;
+  left: 0;
+  top: 0;
+  flex: 0 0 100%;
+  margin-right: -100%;
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  background: #051621ac;
+  color: var(--c);
+  border: 1px dashed currentColor;
+  text-align: center;
+}
+.playDrop > span {
+  padding: 2px 10px;
+  background: #0b202c;
+  font: 16px cond;
+}
+.playDrop.dragOver { border-style: solid; box-shadow: inset 0 0 26px color-mix(in srgb, var(--c) 30%, transparent); }
+.playDrop.dragOver > span { color: #071923; background: var(--c); }

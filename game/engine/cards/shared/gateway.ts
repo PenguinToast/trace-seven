@@ -40,6 +40,7 @@ export const click =
           {
             kind: 'ability',
             label,
+            ...(exec.runTargets && { runTargets: exec.runTargets(g, 1) }),
             exec: function* () {
               g[side].clicks--
               p.marks.used = g.serial
@@ -77,21 +78,6 @@ export const trashPair: Effect = function* (g, p) {
   ))!
   yield* g.trashMany([first, second], side)
 }
-
-export const runEvent = (ids?: string[], bonus = 0): Effect =>
-  function* (g, p) {
-    const sites = g.servers.filter((s) => !ids || ids.includes(s.id))
-    const i = yield* g.choose(
-      'runner',
-      'Choose a server to run',
-      sites.map((s) => ({ value: s.id, label: s.label })),
-      p,
-      'run',
-    )
-    if (bonus) g.store(p, bonus)
-    const flags = Object.fromEntries(sites.map((s) => ['eligible:' + s.id, 1]))
-    yield* g.makeRun(sites[i].id, p, { flags })
-  }
 
 export const opMoney = (n: number): Definition => ({ play: gain(n) })
 

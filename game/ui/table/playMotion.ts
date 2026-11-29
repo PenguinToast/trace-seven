@@ -5,6 +5,7 @@ import { duration } from '../animationSpeed.ts'
 import { clearOnInteraction, midX, midY, previousFace, visibleBox } from './motionElements.ts'
 import { departureBox, smallCard } from './pileAnchor.ts'
 import { landCards } from './playLanding.ts'
+import { relayArrival, relayBox } from './runUplink.ts'
 import './playMotion.css'
 
 type Play = Extract<BoardEvent, { kind: 'play' }>
@@ -18,7 +19,7 @@ function identityBox(table: Element, side: Side) {
 // Keep the caption as a source for the run and advancement trails.
 // Never cover their targets with an enlarged card.
 function fitFlash(flash: HTMLElement) {
-  if (flash.hasAttribute('data-compact')) return
+  if (flash.hasAttribute('data-compact') || flash.hasAttribute('data-relay')) return
   const table = flash.parentElement!
   if (table.querySelector('.runTracer, .traceBid')) {
     flash.dataset.compact = ''
@@ -49,39 +50,53 @@ function reveal(table: Element, play: Play, from: DOMRect | undefined, compact: 
   card.append(image)
   tile.append(card, title)
   table.append(tile)
-  if (compact) tile.dataset.compact = ''
+  // A run event lands in the ribbon and leaves its effect readable.
+  // Rise from the Runner side so the live server controls stay clear.
+  const relay = !compact && relayBox(table, play.uid)
+  if (relay) {
+    tile.dataset.relay = ''
+    tile.style.left = midX(relay) + 'px'
+    tile.style.top = midY(relay) + 'px'
+    title.hidden = true
+  } else if (compact) tile.dataset.compact = ''
   else fitFlash(tile)
 
   const moves: Animation[] = []
   // From a concealed pile, turn the back over as it rises.
   // A public card from Archives stays faceup.
-  const hidden = !table.classList.contains(play.side) && (play.zone === 'hand' || play.zone === 'deck')
+  const opponent = !table.classList.contains(play.side)
+  const hidden = opponent && (play.zone === 'hand' || play.zone === 'deck')
   const dx = from ? midX(from) - tile.offsetLeft : 0
   const dy = from ? midY(from) - tile.offsetTop : 38
   const scale = hidden ? .22 : .8
-  const hold = tile.animate([
+  const holdTime = relay ? relayArrival + 80 : 830
+  const hold = tile.animate(relay ? [
+    { opacity: .5, transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(${hidden ? 11 : -5}deg)`, easing: 'ease-out' },
+    { opacity: 1, transform: `translateY(${opponent ? '-' : ''}38%) scale(1)`, offset: .55, easing: 'ease-in-out' },
+    { opacity: 0, transform: `scale(${relay.width / card.offsetWidth})` },
+  ] : [
     { opacity: 0, transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(${hidden ? 11 : -5}deg)`, easing: 'ease' },
     { opacity: 1, transform: 'scale(1.035)', offset: .286, easing: 'ease' },
     { transform: 'none', offset: .4 }, {},
-  ], duration(830))
+  ], duration(holdTime))
   moves.push(hold)
   if (hidden && !tile.hasAttribute('data-compact')) {
     const back = previousFace(play.side)
     card.prepend(back)
+    const flip = relay ? .65 : 1
     moves.push(
       back.animate([{ opacity: 1 }, { transform: 'perspective(620px) rotateY(-90deg)', opacity: 1 }],
-        { delay: duration(68), duration: duration(97), fill: 'backwards', easing: 'ease-in' }),
+        { delay: duration(68 * flip), duration: duration(97 * flip), fill: 'backwards', easing: 'ease-in' }),
       image.animate([{ transform: 'perspective(620px) rotateY(90deg)', opacity: 0 }, { opacity: 1, offset: .02 }, {}],
-        { delay: duration(165), duration: duration(121), fill: 'backwards', easing: 'ease-out' }),
+        { delay: duration(165 * flip), duration: duration(121 * flip), fill: 'backwards', easing: 'ease-out' }),
       title.animate([{ opacity: 0 }, { opacity: 1 }],
         { delay: duration(165), duration: duration(105), fill: 'backwards' }),
     )
   }
-  const fade = tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
-    { delay: duration(830), duration: duration(250), easing: 'ease', fill: 'forwards' })
-  moves.push(fade)
+  if (!relay) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
+    { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
   for (const move of moves) move.id = 'boardMotion'
-  const stop = clearOnInteraction(fade, () => {
+  const stop = clearOnInteraction(relay ? hold : moves.at(-1)!, () => {
     tile.remove()
     for (const move of moves) move.cancel()
   }, table)
@@ -98,7 +113,7 @@ function reveal(table: Element, play: Play, from: DOMRect | undefined, compact: 
     landing = landCards(table, play.side, destination.destination, [{ box, face: destination }], hurry)
     destination = undefined
   }
-  hold.onfinish = () => finish()
+  if (!relay) hold.onfinish = () => finish()
   return {
     tile, play,
     stop() {
@@ -124,10 +139,12 @@ function reveal(table: Element, play: Play, from: DOMRect | undefined, compact: 
 export class PlayMotion {
   private face?: ReturnType<typeof reveal>
   private stops: (() => void)[] = []
+  private relay?: { uid: string; box: DOMRect }
 
   clear() {
     this.face?.stop()
     this.face = undefined
+    this.relay = undefined
     for (const stop of this.stops.splice(0)) stop()
   }
 
@@ -139,6 +156,7 @@ export class PlayMotion {
   // title or count: another copy or another pile can change mid-effect.
   update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, hand?: DOMRect) {
     const table = document.querySelector('.table')!
+    const beforeRelay = this.relay
     const play = events.findLast(e => e.kind === 'play')
     const resolutions = events.filter(e => e.kind === 'resolve')
     const removed = events.filter(e => e.kind === 'remove' || e.kind === 'trash' || e.kind === 'forfeit')
@@ -150,6 +168,9 @@ export class PlayMotion {
     else if (resolutions.length || removed.length) {
       for (const stop of this.stops.splice(0)) stop()
     }
+    const uid = after.runSource?.uid
+    const box = uid && relayBox(table, uid)
+    this.relay = box ? { uid, box } : undefined
     if (outgoing) this.stops.push(outgoing)
     if (!play && !resolutions.length && !removed.length) return
     const arena = table.querySelector('.arena')!.getBoundingClientRect()
@@ -159,7 +180,9 @@ export class PlayMotion {
     }
     for (const event of resolutions) {
       const face = this.face
-      if (face?.tile.isConnected && face.play.uid === event.uid && face.play.side === event.side) {
+      if (beforeRelay?.uid === event.uid) {
+        this.stops.push(landCards(table, event.side, event.destination, [{ box: smallCard(beforeRelay.box), face: event }]))
+      } else if (face?.tile.isConnected && face.play.uid === event.uid && face.play.side === event.side) {
         face.resolve(event)
       } else if (!play) {
         // After a run, a choice or an interruption, the spotlight is
