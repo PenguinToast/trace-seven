@@ -17,7 +17,7 @@ import {
   used,
 } from '../shared/resources.ts'
 
-const move: Effect = orderAs(g => g.observes('moveGrid') ? undefined : 'soloChoice', function* (g, p) {
+const move: Effect = orderAs(g => g.observes('moveGrid') ? undefined : 'moveGrid', function* (g, p) {
   yield* moveGrid(g, p)
 })
 

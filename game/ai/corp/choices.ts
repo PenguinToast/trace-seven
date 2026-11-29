@@ -70,7 +70,8 @@ function boardChoice(x: Context, a: Action, f?: Face) {
   const source = v.focus?.id
   if (source === 'trieste_model_bioroids' && f && f.uid === v.run?.ice)
     return plan(20, 'Protect the bioroid the Runner is about to encounter.')
-  if (source === 'prana_condenser' && a.answer && !v.runner.hand.length) return skip
+  if (source === 'prana_condenser' && a.answer && v.incomingDamage &&
+      v.incomingDamage.amount > v.runner.hand.length) return skip
   if (x.hard && a.pickPurpose === 'install' && f && v.runner.scored.includes(f) && recoverable(x, f, true))
     return plan(50, 'Recover the agenda you can score immediately.')
   if (f?.id && spec(f).type === 'operation' && (a.pickPurpose === 'playOperation' || a.pickPurpose === 'install')) {

@@ -1,5 +1,6 @@
 export type Side = 'corp' | 'runner'
 export type MissionId =
+  | 'theft'
   | 'receipt'
   | 'terms'
   | 'license'
@@ -97,7 +98,7 @@ type ChoicePurpose =
   | 'access' | 'markIce' | 'hostOnIce' | 'host' | 'install' | 'replace' | 'trash' | 'discard'
   | 'recover' | 'order' | 'run' | 'targetServer' | 'mode' | 'jackOut' | 'fireSub'
   | 'playOperation' | 'moveUpgrade' | 'advance' | 'removeAdvancement' | 'derez'
-  | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'removeTags' | 'recoverAgenda' | 'purge'
+  | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'preventDamage' | 'removeTags' | 'recoverAgenda' | 'purge'
 
 export type Action = {
   key: string
@@ -147,6 +148,9 @@ export type Action = {
   // Public intent for this seat. Private rule values are never projected.
   pickGain?: number
   pickVerb?: string
+  // The matching event, only on simultaneous ability choices.
+  trigger?: string
+  triggerText?: string
   pickPurpose?: ChoicePurpose
   mode?: string | number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
@@ -203,6 +207,7 @@ export type CardAccess = Readonly<{
   total?: number
 }>
 export type DrawEvent = {
+  source?: string
   kind: 'draw'
   side: Side
   count: number
@@ -243,6 +248,7 @@ export type TraceBid = {
   consequence: string
 }
 export type PlayEvent =
+  | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string }
@@ -315,12 +321,16 @@ export type View = {
   logCount?: number
   events?: BoardEvent[]
   prompt?: string
+  reaction?: { ordering?: boolean; source?: string; parent?: string; pending?: string[] }
   effectChoices?: {
     step: number
     limit?: number
     rows: { mode: string; label: string; taken: number; warning?: string }[]
   }
   traceBid?: TraceBid
+  // During an interrupt, amount is the damage still pending. An unknown
+  // source stays anonymous under the same rule as the final damage receipt.
+  incomingDamage?: { type: DamageType; amount: number; prevented: number; source?: string }
   psiBid?: PsiBid
   pickGroup?: { commit: string; distinct?: boolean; remainder?: string }
   pickHint?: string
@@ -333,6 +343,7 @@ export type View = {
   // Public source while choosing a server and throughout the resulting run.
   runSource?: Readonly<{ uid: string; id: string }>
   run?: {
+    preventedStop?: boolean
     server: string
     phase: string
     position: number

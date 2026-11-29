@@ -30,10 +30,15 @@ export const assetCards: Record<string, Definition> = {
     mod: { preventBreak: (g, p, t) => p.marks['trieste:' + t?.uid] || 0 },
   },
   // Other mandatory payouts cannot bring the pool back under the damage threshold.
-  bladderwort: atStart(orderAs(g => g.corp.credits >= 4 ? 'fixed' : undefined, function* (g, p) {
-    yield* gain(1)(g, p)
-    if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
-  })),
+  bladderwort: {
+    orderText: { turnStart: g => 'Gain 1₡. ' + (g.corp.credits < 4
+      ? 'Resolve now to do 1 net damage. Above 4₡, no damage.'
+      : 'No damage above 4₡.') },
+    ...atStart(orderAs(g => g.corp.credits >= 4 ? 'fixed' : undefined, function* (g, p) {
+      yield* gain(1)(g, p)
+      if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
+    })),
+  },
   moon_pool: {
     smartRez: ({ game, window }) => window === 'approach-server' && game.run?.server === 'archives' &&
       game.corp.discard.some(t => !t.faceup),

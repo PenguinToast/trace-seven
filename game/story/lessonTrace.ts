@@ -29,7 +29,7 @@ export const runnerTrace: Lesson = {
     corp('end-turn'),
     spotlight('badPub', runner(
       'Who pays for your run?',
-      'Vulture Fund gave the Corp 1 bad publicity. That gives you 1 extra credit on every run. Install Marjanah, a breaker for barriers. It costs no credits.',
+      'Vulture Fund gave the Corp bad publicity. That gives you 1 extra credit on each run. Expect Ping at HQ again. It’s a barrier. Install Marjanah for free.',
       'play', 'marjanah',
     )),
     spotlight('turn', runner(

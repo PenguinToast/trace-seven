@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'cards-in-motion'
+const notesId = 'defend-and-break'
 const notes: ReleaseNotes = {
-  title: 'Follow each card choice',
+  title: 'Learn both sides of a run',
   changes: [
-    'A brief trail connects your breaker to the ice. You can still break with one tap.',
-    'During a breach, see the previous card’s fate and where each choice sends the current card. Costs show the credits left when the payment is certain.',
-    'Secret bids reveal together with the effect they trigger. Counter bonuses and prevented damage are easier to follow.',
-    'Tap two cards to swap their order in R&D, or drag a number to move one. Compare every face of an identity in the inspector.',
+    'Steal an unguarded agenda, switch to Corp to defend it, then get past that defense as the Runner. Peek at both hands through lesson 3.',
+    'Smart timing skips more independent abilities. When order matters, see what each one does and which is still pending.',
+    'Watch incoming damage fall as it’s prevented. Both players can see how many cards are at risk, even when no damage gets through.',
+    'Lucky Charm and Shred now respect the first attempt to stop a run. Ice abilities that need Threat 4 no longer offer prevention below that threshold.',
   ],
 }
 

@@ -176,7 +176,7 @@ export const resourceCards: Record<string, Definition> = {
       effect: function* (g, ice) { yield* g.damage(1, 'net', ice) },
     },
     on: {
-      turnStart: function* (g, p) {
+      turnStart: orderAs('assignment', function* (g, p) {
         const s =
           g.servers[
             yield* g.choose(
@@ -194,7 +194,7 @@ export const resourceCards: Record<string, Definition> = {
           g.flags[p.uid + s.id] = 1
           g.log('Bankhar · ' + s.label)
         }
-      },
+      }),
     },
   },
   asmund_pudlat: {

@@ -35,6 +35,12 @@ export function noteOccurrence(g: Game, event: string, target?: Piece) {
     case 'runEnd':
       if (g.run && f['mark:' + g.run.server]) f.endedOnMark = (f.endedOnMark || 0) + 1
       break
+    case 'wouldEndRun':
+      // CR 9.9.5a. Count the imminent effect even when another
+      // interrupt prevents it before an ordinal ability can resolve.
+      if (g.run && !g.run.flags.runnerEnd)
+        g.run.flags.corpEndAttempts = (g.run.flags.corpEndAttempts || 0) + 1
+      break
     case 'usedHardware':
       if (duringRun(g)) f.hardwareUsesInRun = (f.hardwareUsesInRun || 0) + 1
       break

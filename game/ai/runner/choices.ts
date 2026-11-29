@@ -77,6 +77,8 @@ function accessChoice(x: Context, a: Action, source: string) {
 
 function abilityChoice(x: Context, a: Action, source: string, id: string) {
   const { v } = x, r = v.runner
+  if (a.pickPurpose === 'preventDamage' && typeof a.mode === 'number')
+    return plan(a.mode * 5, 'Spend power counters to protect the grip.')
   if (source === 'baker' && a.pickPurpose === 'mode') {
     const hq = a.mode === 'hq'
     if (a.mode === 'archives')

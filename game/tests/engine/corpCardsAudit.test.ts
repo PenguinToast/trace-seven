@@ -2,6 +2,22 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { add, agenda, exercise, fixture, identity, install, live, run, pass, pick, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
+test('A transaction played by Plutus owns its draw, while only the Corp sees the drawn copies', () => {
+  const g = fixture(true)
+  live(g, 'plutus')
+  const op = add(g, 'predictive_planogram', 'discard')
+  const drawn = g.corp.deck.slice(0, 3)
+  exercise(g.emit('turnStart'), d => d.focus === op ? d.options.findIndex(a => a.mode === 'draw') : pick(d, op))
+  assert.equal(op.zone, 'other')
+  for (const p of drawn) assert.ok(g.corp.hand.includes(p))
+  for (const side of ['runner', 'corp', 'spectator'] as const) {
+    const event = g.project(side).events!.findLast(e => e.kind === 'draw')!
+    assert.equal(event.source, op.id)
+    assert.equal(event.count, 3)
+    assert.deepEqual(event.uids, side === 'corp' ? drawn.map(p => p.uid) : undefined)
+  }
+})
+
 test('Mitosis remembers the first install privately and advances it even if the Corp skips the second', () => {
   const g = fixture(true)
   const op = add(g, 'mitosis'), trap = add(g, 'urtica_cipher')

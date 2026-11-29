@@ -1,5 +1,5 @@
 import type { Definition, Piece } from '../../api.ts'
-import { priced } from '../../pieces.ts'
+import { prevented, priced } from '../../pieces.ts'
 import { choosePrints } from '../../api.ts'
 import {
   C,
@@ -161,9 +161,13 @@ export const operationCards: Record<string, Definition> = {
   measured_response: {
     canPlay: (g) => threat(g) >= 4 && !!g.flags.lastSuccess,
     play: function* (g, p) {
-      if (g.money(R) >= 8 && (yield* g.yes(R, 'Pay 8 credits to prevent 4 meat damage?', p)))
+      if (g.money(R) >= 8 && (yield* g.yes(R, {
+        prompt: 'Prevent 4 meat damage? You have ' + g.runner.hand.length + ' in grip.',
+        yes: 'Pay 8₡', no: g.runner.hand.length < 4 ? 'Take 4 · flatline' : 'Take 4',
+      }, p))) {
         yield* g.fund(R, 8)
-      else yield* g.damage(4, 'meat', p)
+        prevented(g, p, 'Prevented 4 meat damage', R)
+      } else yield* g.damage(4, 'meat', p)
     },
   },
   petty_cash: {

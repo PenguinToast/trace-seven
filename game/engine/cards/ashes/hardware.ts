@@ -1,7 +1,7 @@
 import { selectCards } from '../shared/selection.ts'
-import { creditText } from '../../pieces.ts'
+import { creditText, def, prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
-import type { Definition, Effect } from '../../api.ts'
+import type { Definition, Effect, Game } from '../../api.ts'
 import { abilityMode, orderAs, registry } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import {
@@ -23,6 +23,10 @@ import {
   remove,
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
+
+// Flip Switch is a paid interrupt. Choosing the copy pays the trash cost.
+const switches = (g: Game) =>
+  g.activeCards('runner').filter(q => q.id === 'flip_switch' && def(q).on?.beforeTrace)
 
 const keiko: Effect = orderAs('fixed', function* (g, p) {
   g.gain('runner', 1)
@@ -61,27 +65,38 @@ export const hardwareCards: Record<string, Definition> = {
         ),
       ),
     ),
-    when: { beforeTrace: own },
+    when: { beforeTrace: (g, p) => own(g) && !!g.flags.trace && switches(g)[0] === p },
     on: {
-      beforeTrace: function* (g, p) {
-        if (yield* g.yes('runner', 'Trash Flip Switch to reduce the base trace to 0?', p)) {
-          yield* g.trash(p)
-          g.flags.trace = 0
-        }
+      beforeTrace: function* (g, p, t) {
+        const copies = switches(g)
+        const prompt = (t ? t.card.title + ' · ' : '') + 'Trash Flip Switch to reduce base trace ' +
+          g.flags.trace + ' to 0? The Corp can still boost it.'
+        const tool = copies.length > 1
+          ? yield* g.pick('runner', prompt, copies, true, p, { verb: 'Trash', declineLabel: 'Keep all' })
+          : (yield* g.yes('runner', { prompt, yes: 'Trash Flip Switch', no: 'Keep it' }, p)) ? p : undefined
+        if (!tool) return
+        yield* g.trash(tool)
+        g.flags.trace = 0
+        prevented(g, tool, 'Base trace reduced to 0')
       },
     },
   },
   lucky_charm: {
+    orderText: { wouldEndRun: 'May remove from the game to continue.' },
     mod: { interceptEndRun: (g) => (g.flags['success:hq'] ? 1 : 0) },
     when: {
       wouldEndRun: (g) => !!g.flags['success:hq'] && !g.run?.flags.runnerEnd && !g.run?.flags.preventEnd,
     },
     on: {
-      wouldEndRun: orderAs(g => g.run?.flags.preventEnd ? 'inert' : undefined, function* (g, p) {
+      wouldEndRun: orderAs(g => g.run?.flags.preventEnd ? 'inert' : undefined, function* (g, p, t) {
         if (
           !g.run?.flags.preventEnd &&
-          (yield* g.yes('runner', 'Remove Lucky Charm to prevent ending the run?', p))
+          (yield* g.yes('runner', {
+            prompt: (t?.card.title ?? 'The Corp') + ' would end the run. Remove Lucky Charm from the game to stop this effect only?',
+            yes: 'Remove · continue', no: 'Keep Lucky Charm',
+          }, p))
         ) {
+          prevented(g, p, 'Prevented one end the run effect')
           remove(g, p)
           g.run!.flags.preventEnd = 1
         }

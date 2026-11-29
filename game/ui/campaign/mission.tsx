@@ -5,6 +5,7 @@ import { Glyph } from '../icons.tsx'
 import { LessonText } from '../table/LessonText.tsx'
 
 const milestones: Record<MissionId, string> = {
+  theft: 'First points stolen',
   receipt: 'Beto’s call recovered',
   terms: 'Beto’s rescuer is on the line',
   license: 'The doctor answers',
@@ -45,6 +46,7 @@ export function MissionStory({ chapter, journal }: { chapter: Chapter; journal?:
 }
 
 const instructions: Record<MissionId, string> = {
+  theft: 'Steal an agenda to earn your first points.',
   receipt: 'Breach HQ, then Archives, even if they’re empty.',
   terms: `Breach R&D ${g.terms} times. Only the first breach each round counts.`,
   license: `Breach HQ on your turn. End that turn with no tags and at least ${g.license} agenda points. Points from earlier turns count.`,
@@ -127,6 +129,8 @@ function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean
     state: n ? 'danger' : undefined,
   })
   switch (id) {
+    case 'theft':
+      return { title: 'Steal an agenda', checks: [flag('First points', a > 0)] }
     case 'receipt':
       return {
         title: (campaign ? 'Breach ' : 'Get into ') + (a < 1 ? 'HQ' : 'Archives'),

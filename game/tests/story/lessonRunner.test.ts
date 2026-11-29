@@ -5,7 +5,8 @@ import { library } from '../../lists.ts'
 import { choose } from '../../ai.ts'
 import { coach } from '../../story/coach.ts'
 import { getChapter } from '../../story/index.ts'
-import { runnerIntro, runnerTerms } from '../../story/lessonRunner.ts'
+import { course } from '../../story/course.ts'
+import { firstRun, runnerIntro, runnerTerms } from '../../story/lessonRunner.ts'
 import type { Lesson } from '../../story/lessons.ts'
 
 function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
@@ -24,6 +25,14 @@ function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
       assert.equal(step.text, undefined)
     } else {
       assert.ok(step.title && step.text)
+      if (lesson === runnerIntro && action.id === 'cleaver' && action.kind === 'play') {
+        const defense = v.servers.find(s => s.id === 'hq')!.ice[0]
+        assert.equal(defense.id, 'palisade', 'The failed probe revealed the defense')
+        assert.equal(v.run, undefined)
+        assert.equal(v.runner.points, 0)
+        assert.equal(v.runner.clicks, 3)
+        assert.deepEqual(v.mission?.progress, [0], 'No breach until the breaker gets the Runner past the ice')
+      }
       // The free-play coach must recognize real installation options from hand.
       if (action.kind === 'play' && ['cleaver', 'unity', 'conduit'].includes(action.id!))
         assert.ok(
@@ -37,7 +46,32 @@ function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
   return game
 }
 
-test('The first lesson steals one agenda from HQ and breaks Palisade to steal the discard', () => {
+test('One unguarded HQ run earns the first points without playing a card or spending credits', () => {
+  const { setup } = course.find(e => e.key === 'firstRun')!
+  assert.ok(setup && setup !== 'starter')
+  const game = new Match(firstRun.seed, library[setup.enemyDeck], library[setup.deck], setup.mission)
+  for (const step of firstRun.steps) {
+    const v = game.project(game.actingSeat)
+    const action = step.pick(v)
+    assert.ok(action, step.title)
+    assert.equal(v.winner, undefined, 'Reaching HQ alone does not finish the lesson')
+    if (action.kind === 'run') {
+      assert.equal(action.server, 'hq')
+      assert.equal(v.servers.find(s => s.id === 'hq')!.ice.length, 0)
+    }
+    game.apply(v.side, action.key)
+  }
+  const v = game.project('runner')
+  assert.equal(v.winner, 'runner')
+  assert.equal(v.reason, 'Mission complete')
+  assert.equal(v.runner.scored[0].id, 'offworld_office')
+  assert.equal(v.runner.points, 2)
+  assert.equal(v.runner.credits, 5)
+  assert.equal(v.runner.clicks, 3)
+  assert.equal(v.rig.length, 0)
+})
+
+test('Palisade stops the first run before Cleaver breaks a barrier at each central to steal two agendas', () => {
   const totals: number[] = []
   const g = learn(1, runnerIntro, game => {
     const { runner } = game.project('runner')
@@ -50,8 +84,8 @@ test('The first lesson steals one agenda from HQ and breaks Palisade to steal th
   assert.deepEqual(v.runner.scored.map(f => f.id), ['offworld_office', 'superconducting_hub'])
   assert.equal(v.runner.points, 3)
   // Neither side gets the 7-credit scoring bonus when Offworld Office is stolen.
-  assert.equal(v.runner.credits, 5)
-  assert.equal(v.corp.credits, 5)
+  assert.equal(v.runner.credits, 0)
+  assert.equal(v.corp.credits, 0)
   assert.deepEqual(v.mission?.progress, [2])
 })
 

@@ -1,4 +1,5 @@
 import { orderAs } from '../../api.ts'
+import { prevented } from '../../pieces.ts'
 import type { Definition } from '../../api.ts'
 import {
   C,
@@ -51,20 +52,36 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   shred: {
+    orderText: { wouldEndRun: g => {
+      const n = site(g)?.root.length ?? 0
+      if (!n) return 'Empty root. The Corp can end the run for free.'
+      if (n > g.corp.hand.length) return 'Too few HQ cards for the Corp to pay. Keep running.'
+      return 'To end the run, Corp must reveal and trash ' + n + ' random ' + (n === 1 ? 'card' : 'cards') + ' from HQ.'
+    } },
     play: freeRun,
-    mod: { interceptEndRun: (_g, p) => (p.marks.used ? 0 : 1) },
+    mod: { interceptEndRun: (g) => g.run?.flags.corpEndAttempts ? 0 : 1 },
+    when: { wouldEndRun: (g) => !g.run?.flags.runnerEnd && g.run?.flags.corpEndAttempts === 1 },
     on: {
       wouldEndRun: function* (g, p) {
-        p.marks.used = 1
         const n = site(g)?.root.length ?? 0
+        const count = n + ' random HQ ' + (n === 1 ? 'card' : 'cards')
         if (
           n <= g.corp.hand.length &&
-          (yield* g.yes(C, 'Reveal and trash ' + n + ' random cards from HQ to end the run?', p))
+          (yield* g.yes(C, {
+            prompt: n
+              ? 'Reveal and trash ' + count + ' to get past Shred? That’s one card for each in the root.'
+              : 'The root is empty. Shred costs you no HQ cards. Let the run end?',
+            yes: n ? 'Reveal and trash ' + count : 'Let the run end',
+            no: 'Let the run continue',
+          }, p))
         ) {
           const set = sample(g, g.corp.hand, n)
           g.revealCards(C, set)
           yield* g.trashMany(set, C, true)
-        } else g.run!.flags.preventEnd = 1
+        } else {
+          g.run!.flags.preventEnd = 1
+          prevented(g, p, 'Prevented one end the run effect')
+        }
       },
     },
   },

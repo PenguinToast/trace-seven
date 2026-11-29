@@ -2,7 +2,7 @@
 // fast repeat can fade the entire gesture, including notes yet to sound.
 export type Cue =
   | 'select' | 'draw' | 'install' | 'play' | 'discard' | 'trash' | 'remove' | 'shuffle'
-  | 'access' | 'run' | 'success' | 'jack' | 'stop' | 'rez' | 'derez' | 'break' | 'fire' | 'damage'
+  | 'access' | 'run' | 'success' | 'jack' | 'stop' | 'rez' | 'derez' | 'break' | 'fire' | 'damage' | 'prevent'
   | 'score' | 'steal' | 'credit' | 'spend' | 'advance' | 'counter' | 'tag' | 'clear'
   | 'mark' | 'purge' | 'turn' | 'win' | 'loss' | 'rewind' | 'request'
   | 'traceHit' | 'traceEvade'
@@ -200,6 +200,11 @@ export function createEffects(ctx: BaseAudioContext, out: AudioNode) {
         tone(0, 620, .182, .316, 98)
         noise(0, 2630, .224, .27, 280)
         tone(.089, 147, .14, .33)
+        break
+      case 'prevent':
+        tone(0, 245, .13, .15, 370)
+        glass(.04, 740, .1, .31, -.23)
+        glass(.09, 1110, .07, .35, .23)
         break
       case 'damage':
         tone(0, 131, .28, .67, 65)

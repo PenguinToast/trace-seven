@@ -201,7 +201,13 @@ export const programCards: Record<string, Definition> = {
     ...switchPump('all', 1, 1),
     when: { turnStart: (g) => g.active === 'runner' },
     on: {
-      turnStart: orderAs((g, p) => g.hosted(p).some(q => !q.faceup) ? undefined : 'noTargets', function* (g, p) {
+      turnStart: orderAs((g, p) => {
+        const hosted = g.hosted(p)
+        // A turn-start run can flip a copy facedown. Adding the first
+        // copy, however, requires a click action outside this window.
+        if (!hosted.length) return 'inert'
+        if (!hosted.some(q => !q.faceup)) return 'noTargets'
+      }, function* (g, p) {
         for (const q of g.hosted(p)) q.faceup = true
       }),
     },

@@ -70,10 +70,10 @@ export class Transcript {
     else for (const history of this.histories) history.silent(event)
   }
 
-  draw(side: Side, uids: string[]) {
+  draw(side: Side, uids: string[], source?: string) {
     const count = uids.length
     const text = side + ' draws ' + count + (count === 1 ? ' card' : ' cards')
-    const event: DrawEvent = { kind: 'draw', side, count }
+    const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source }) }
     for (const history of this.histories)
       history.push(text, history.viewer === side ? { ...event, uids: Object.freeze(uids) } : event)
   }

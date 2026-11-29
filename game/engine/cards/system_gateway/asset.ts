@@ -1,14 +1,16 @@
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs, type Definition } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { click, load, ownerTurn, take } from '../shared/gateway.ts'
+import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
 
 export const assetCards: Record<string, Definition> = {
   nico_campaign: {
+    orderText: { turnStart: (_g, p) => p.counters.credit > 3
+      ? 'Take 3₡.' : 'Take the last ' + p.counters.credit + '₡, trash Nico and draw 1.' },
     rez: load(9),
     when: { turnStart: ownerTurn },
     on: {
-      turnStart: orderAs((_g, p) => p.counters.credit > 3 ? 'fixed' : undefined, function* (g, p) {
+      turnStart: orderAs(campaignOrder(3, true), function* (g, p) {
         yield* take(3, true)(g, p)
         if (p.zone === 'discard') yield* g.draw('corp', 1)
       }),

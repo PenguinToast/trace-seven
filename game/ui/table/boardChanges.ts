@@ -24,6 +24,7 @@ export type BoardChange = {
   break?: SubroutineBreak
   outcome?: RunOutcome
   bidResult?: boolean
+  prevention?: boolean
   psi?: Extract<BoardEvent, { kind: 'psi' }>
   blockedSteal?: string
   award?: Award
@@ -219,6 +220,10 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
           label: eventCaption(current, event) ?? compactLabel })
         break
       }
+      case 'prevent':
+        changes.push({ side: event.side, target: 'card', uid: event.uid, prevention: true,
+          label: event.effect + ' · ' + cards[event.id].title })
+        break
       case 'damage': {
         const source = event.source ? ' · ' + cards[event.source].title : ''
         const formula = damageCalculation(event)
@@ -229,7 +234,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
         draws[event.side] += event.count
         changes.push({
           side: event.side, target: 'hand', drawn: drawnCards(event, current),
-          label: 'Draws ' + event.count + (event.count === 1 ? ' card' : ' cards'),
+          label: 'Draws ' + event.count + (event.count === 1 ? ' card' : ' cards') + (event.source ? ' · ' + cards[event.source].title : ''),
         })
         pulse('deck')
         break

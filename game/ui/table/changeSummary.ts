@@ -16,6 +16,7 @@ export type ChangeRow = {
   award?: Award
   outcome?: RunOutcome
   bidResult?: boolean
+  prevention?: boolean
   psi?: BoardChange['psi']
   blockedSteal?: string
   drawn?: Face[]
@@ -83,7 +84,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // Payments identify a source by title. When a skipped decision or
   // nested play repeats it, keep the individual destinations separate.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, compactLabel, played, break: hit, award, outcome, bidResult, psi, blockedSteal, drawn, advanceFrom, destination } of targets) {
+  for (const { side, label, compactLabel, played, break: hit, award, outcome, prevention, bidResult, psi, blockedSteal, drawn, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
@@ -98,6 +99,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
       if (played) row.label = cards[played].title
     }
     if (outcome) row.outcome = outcome
+    if (prevention) row.prevention = true
     if (bidResult) row.bidResult = true
     if (psi) row.psi = psi
     if (blockedSteal) row.blockedSteal = blockedSteal
@@ -144,7 +146,7 @@ export function seatSummary(history: ChangeStep[], side: Side) {
   const batch = latestForSeat(history, side)
   const rows = batch?.rows.filter(r => r.side === side) ?? []
   const named = rows.filter(r => r.label !== 'Balance change')
-  const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named.findLast(r => r.bidResult || r.blockedSteal) ?? named[0] ?? rows[0]
+  const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named.findLast(r => r.bidResult || r.prevention || r.blockedSteal) ?? named[0] ?? rows[0]
   const resolved = named.findLast(r => (r.break || r.award) && r !== primary)
     ?? named.findLast(r => r.outcome && r !== primary)
     ?? named.findLast(r => r.advanceSource && r !== primary)

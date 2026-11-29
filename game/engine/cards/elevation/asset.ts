@@ -1,6 +1,7 @@
 import { amounts } from '../shared/events.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
+import { campaignOrder } from '../shared/gateway.ts'
 import { selectCards } from '../shared/selection.ts'
 import {
   C,
@@ -51,7 +52,7 @@ export const assetCards: Record<string, Definition> = {
     rez: orderAs('fixed', function* (g, p) {
       g.store(p, 6)
     }),
-    ...atStart(orderAs((_g, p) => p.counters.credit > 2 ? 'fixed' : undefined, function* (g, p) {
+    ...atStart(orderAs(campaignOrder(2), function* (g, p) {
       g.gain(C, Math.min(2, p.counters.credit))
       if (g.store(p, -2) <= 0) {
         yield* g.trash(p)

@@ -229,7 +229,7 @@ test('NRDB 1197 · Banner prohibition leaves Shred available at the next ice', (
   installed(g, 'palisade', 'hq')
   let n = 0
   play(g, 'shred', (d) => {
-    if (d.prompt?.includes('random cards from HQ')) {
+    if (d.focus?.id === 'shred' && d.side === 'corp') {
       assert.equal(g.flags.encounters, 2)
       n++
       return 1

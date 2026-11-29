@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Chained abilities, prevention and nine lessons · November 29, 2026
+
+Rules fingerprint `2-35c0dbc8d83dd966`. All 1,353 tests passed with temporary PostgreSQL. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings, with 5 documented exceptions.
+
+[Eleven repeatable positions](REACTION_AUDIT.md) passed from both seats in animated Chromium at 1440 × 900, 390 × 844 and 568 × 320. All nine [lesson scripts](story/RULES.md) passed through their guided controls at each size, including the first real failed run and the independent-play handoffs. We have yet to evaluate this sequence with first-time players.
+
+Using the same 1,200 randomized game seeds starting at 1, the order resolver opened 1,763 menus, down from 2,353 before this pass. Those counts include menu visits during replay verification. Individual games diverged. The reduction applies to this sample. All 60 replay checks passed.
+
+The previous run and card selection walkthroughs and offer checks passed before the final change to draw attribution. Smart timing covered 227,330 decisions and 1,370,472 offers. Manual timing covered 84,392 decisions and 221,744 offers. The checks overlap. Neither found any unreachable actions or indistinguishable labels.
+
 ## Card decisions in motion · November 29, 2026
 
 Rules fingerprint `2-db144506770eb7c0`. All 1,344 tests passed with temporary PostgreSQL. TypeScript, the production build and the 473-clip voice check passed. The [timing and access](RUN_AUDIT.md) and [selection](CHOICE_AUDIT.md) notes cover the controls and decisions.

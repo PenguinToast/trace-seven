@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game, Piece, Subroutine } from '../../api.ts'
 import { orderAs } from '../../api.ts'
+import { prevented } from '../../pieces.ts'
 import { hasPurgeEffect } from '../../purge.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
@@ -110,10 +111,12 @@ export const upgradeCards: Record<string, Definition> = {
       yield* g.fund(C, 2)
       if (g.runner.clicks > 0 && (yield* g.yes(R, {
         prompt: 'Lose all remaining clicks to prevent 1 core damage?',
-        yes: 'Lose ' + g.runner.clicks + (g.runner.clicks === 1 ? ' click' : ' clicks'), no: 'Take 1 core damage',
-      }, p)))
+        yes: 'Lose ' + g.runner.clicks + (g.runner.clicks === 1 ? ' click' : ' clicks'),
+        no: g.runner.hand.length ? 'Take 1 core damage' : 'Take 1 · flatline',
+      }, p))) {
         g.runner.clicks = 0
-      else yield* g.damage(1, 'core', p)
+        prevented(g, p, 'Prevented 1 core damage', R)
+      } else yield* g.damage(1, 'core', p)
     },
   },
   nanisivik_grid: {
@@ -157,7 +160,9 @@ export const upgradeCards: Record<string, Definition> = {
         const sub = list[i]
         g.run!.flags.preventEncounter = 0
         g.log('ZATO City Grid targets ' + sub.label)
+        g.run!.encounterInstruction = 'ZATO City Grid lets the Corp trash this ice to fire #' + (i + 1) + ' · ' + sub.label
         yield* g.emit('beforeEncounter', t)
+        delete g.run!.encounterInstruction
         if (g.run!.flags.preventEncounter) return
         if (yield* g.yes(C, {
           prompt: 'Trash ' + t.card.title + ' to resolve #' + (i + 1) + ' now?',

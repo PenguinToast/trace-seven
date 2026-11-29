@@ -8,6 +8,7 @@ import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
+import { ReactionPath } from '../table/Reaction.tsx'
 import { InstallPreference } from '../table/InstallPreference.tsx'
 import { installIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
@@ -65,7 +66,7 @@ export function CardChooser({
       <div className="pickSheet" ref={sheet} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
           {source?.id && (
-            <button className="bare pickSource" aria-label={'Inspect ' + title(source)} aria-description={pile?.title}
+            <button key={source.uid} data-reacting={!!view.reaction?.source || undefined} className="bare pickSource" aria-label={'Inspect ' + title(source)} aria-description={pile?.title}
               data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
               {title(source)} <Glyph name="info" />
               {pile && <span className="changeDestination" data-destination={source.otherZone}>
@@ -73,6 +74,7 @@ export function CardChooser({
               </span>}
             </button>
           )}
+          <ReactionPath view={view} named={source?.id} />
           {steps && <PickSteps steps={steps} />}
           <h2>{ordering ? 'Arrange the top of R&D' : richText(view.prompt || 'Choose a card')}</h2>
           {ice && <div className="pickIce">

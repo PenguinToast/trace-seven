@@ -134,7 +134,10 @@ export const assetCards: Record<string, Definition> = {
       beforeDamage: function* (g, p) {
         if (
           g.flags['damage:net'] > 0 &&
-          (yield* g.yes(C, 'Prevent 1 net damage for 3 credits and a power counter?', p))
+          (yield* g.yes(C, {
+            prompt: 'Prevent 1 to gain 3₡ and add 1 power counter?',
+            yes: 'Prevent 1', no: 'Decline',
+          }, p))
         ) {
           g.flags['damage:net']--
           plus(p)

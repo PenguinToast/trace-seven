@@ -1,0 +1,43 @@
+# Following triggers and prevention
+
+November 29, 2026 · [Check results](CHECKS.md)
+
+We set up card combinations in the engine and took actions at two animated Chromium tables, one per seat. These walkthroughs cover selected interactions. Random games, outcome tests and the full [card audit](CARD_AUDIT.md) cover different ground.
+
+## Choosing which ability resolves next
+
+The timing heading identifies the shared event. Read the outcome beside each card, hover for its art, or use the info button for the full rules. Select the row to resolve it. With quick play on, a card with a single **Resolve** action also works directly on the board. An optional ability can still ask whether to pay its cost.
+
+A short highlight follows the current source into the decision panel and card picker. **During** identifies an enclosing effect. **Pending** names one remaining source and counts any others, without promising that they'll all fire. Only the seat that saw the order menu sees this reminder. Waiting players can see a public source. A nested draw names the card responsible in Recent changes. Only the drawing player sees which copies entered their hand.
+
+Smart timing reevaluates the remaining abilities after each resolution. Known independent choices go straight to their targets. An unknown combination can still prompt. This preserves control where order could change what a player learns, pays or can do. **Stop at all windows** keeps manual ordering. See the [card authoring notes](engine/cards/README.md) for the guarantees behind each shortcut.
+
+## Positions played
+
+| Position | Outcome checked |
+| --- | --- |
+| Longevity Serum and Precision Design | Empty Archives can become a valid source. Trash Seamless Launch and Hedge Fund from HQ, shuffle one into R&D and recover the other. The Runner sees the resolving ability without seeing the private picks. |
+| Nico Campaign and Bladderwort | At 3 credits, resolving Bladderwort first deals damage. At 4 credits, both payouts can resolve without an order menu. |
+| The Nihilist and Fermenter | The first virus counter isn't enough. Resolve Fermenter first, spend both counters, then let the Corp decide whether to stop the draw. |
+| Joy Ride, Zenit Chip and The Class Act | The order sets the size of the first draw. Put Unity on the bottom, keep Cleaver and finish both draws. Neither the offer nor the hidden copies leak to the Corp. |
+| Shred, Lucky Charm and two Palisades | Spend the Charm first and the second ice stops the run. Try Shred first, have the Corp decline to trash from HQ and keep the Charm for the inner barrier. |
+| Urtica Cipher, AirbladeX and Prāna Condenser | With 2 advancements, 4 net damage is incoming. Prevention switches seats, lowers the remaining amount and updates flatline risk. Checked both partial and full prevention. |
+| ZATO City Grid, Palisade, AirbladeX and Lucky Charm | Interrupting ZATO leaves the ice and its ordinary subroutine intact. Prevent the subsequent stop and jack out. |
+| Trebuchet, Buffer Drive and two Flip Switches | Trash Buffer Drive, choose which Switch to pay with, reduce the base to zero and tie the trace. The Corp still gets to bid. |
+
+Additional walkthroughs covered paying to avoid Measured Response, losing clicks instead of taking core damage with Mr. Hendrik, and saving selected programs from Game Over. Engine tests cover the alternative orders, nested transactions, moving upgrades out of a remote, exhausting R&D, and Threat 4 abilities on Jaguarundi and Starlit Knight.
+
+Under [NSG Comprehensive Rules 9.9.4–5](https://rules.nullsignal.games/), preventing the first imminent stop still uses up Shred's opportunity. Interrupts that no longer apply cannot charge the Corp or consume another tool. The reminder on the run reflects that first stop. Zero damage means no hit or damage reaction.
+
+## Repeat the walkthroughs
+
+From this directory, build the game and use the Chromium setup in [the card audit](CARD_AUDIT.md). These scripts need no account or database.
+
+```sh
+npm run build
+node --experimental-strip-types tests/audit/reactionSequences.mjs
+node --experimental-strip-types tests/audit/preventionSequences.mjs
+node --experimental-strip-types tests/audit/lessonSequences.mjs
+```
+
+The last script follows highlighted board controls through all nine guided lessons. It stops when each objective is met or independent play starts. Set `SHOTS` to an output directory to review the initial three lessons step by step.

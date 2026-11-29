@@ -96,6 +96,8 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     }
   }
 
+  if (only?.trigger) return shortcut(only, 'Resolve', 'Resolve next · ' + (only.triggerText ?? only.label))
+
   // Selected subroutines take precedence. Never fall through to Break all.
   if (picked && sources) {
     const matching = sources.filter(a => a.card === f.uid)

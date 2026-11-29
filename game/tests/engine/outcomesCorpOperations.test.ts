@@ -132,7 +132,7 @@ test('Measured Response requires threat and a recent success; the Runner can buy
     assert.equal(g.canPlay(op), false)
     g.flags.lastSuccess = 1
     g.runner.credits = credits
-    exercise(g.play(op), (d) => pick(d, 'Yes'))
+    exercise(g.play(op), d => d.options.findIndex(a => a.answer))
     assert.equal(g.runner.credits, credits === 8 ? 0 : 7)
     assert.equal(g.runner.hand.length, credits === 8 ? 5 : 1)
   }

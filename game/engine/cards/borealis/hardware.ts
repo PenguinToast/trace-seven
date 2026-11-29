@@ -102,6 +102,7 @@ export const hardwareCards: Record<string, Definition> = {
     on: { success: increment, breach: extra(3) },
   },
   zenit_chip_jz_2mj: {
+    orderText: { success: 'Draw 1 card.' },
     install: hurt('core'),
     when: { success: (g) => central(g) && successes(g) === 1 },
     on: { success: oneCard },

@@ -19,7 +19,7 @@ test('Lucky Charm either lets Palisade end the run or gives the Runner a chance 
     exercise(g.makeRun('rd'), d => {
       if (d.focus === charm) {
         assert.deepEqual(outcomes(g.project('runner')), [])
-        return pick(d, prevent ? 'Yes' : 'No')
+        return d.options.findIndex(a => a.answer === prevent)
       }
       return d.options.some(o => o.kind === 'jack-out') ? pick(d, 'Jack out') : pass(d)
     })

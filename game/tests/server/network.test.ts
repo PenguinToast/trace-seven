@@ -400,12 +400,14 @@ test(
     await follow(first)
     const attack = await runnerDecision(match)
     assert.equal(attack.instruction?.number, 2)
-    assert.deepEqual(attack.lessonBoard, ['hq', 'clicks'])
+    assert.deepEqual(attack.lessonBoard, ['hq', 'ice', 'clicks', 'credits', 'bothCredits'])
+    assert.equal(attack.view.servers.find(s => s.id === 'hq')!.ice[0].id, undefined)
     assert.ok(attack.view.corp.hand.every(f => f.id && f.id !== 'superconducting_hub'))
     assert.equal(attack.view.corp.discard[0].id, undefined)
     await follow(attack)
-    const hq = await watch(a)
+    const hq = await runnerDecision(match)
     assert.equal(hq.instruction?.number, 3)
+    assert.equal(hq.view.servers.find(s => s.id === 'hq')!.ice[0].id, 'palisade')
     assert.equal(hq.view.runner.clicks, 3)
 
     await move(a, 'concede')
@@ -417,6 +419,7 @@ test(
     assert.deepEqual(back.lessonBoard, attack.lessonBoard)
     await assert.rejects(follow(attack))
     await follow(back)
+    await runnerDecision(match)
     await restart()
     a = await peer('a')
     const resumed = await watch(a)
@@ -430,7 +433,7 @@ test(
     assert.ok(!free.openHands)
     assert.equal(free.lessonBoard, undefined)
     assert.deepEqual(free.view, withHandClosed(resumed))
-    await move(a, 'jack-out')
+    await move(a, 'continue')
     assert.deepEqual((await watch(a)).view.mission?.progress, [0])
 
     // Older clients requested guidance by default when starting a campaign.

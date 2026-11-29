@@ -66,6 +66,9 @@ export function coach(v: View): string | undefined {
     }
     if (steal) return 'Steal this agenda to put it in your score area. You get its points even if the Corp never advanced it.'
     if (trash) return 'Trashing sends this card to Archives, the Corp’s discard pile. Check the cost before deciding whether to leave it.'
+    if (mission === 'terms' && v.runSource?.id === 'conduit' && v.accessing?.from === 'rd' &&
+        v.accessing.index > 1)
+      return 'This is an extra card from Conduit. Leaving it keeps it in R&D. You keep your virus counters too.'
     if (site?.id === 'rd' && !v.servers.some(s => s.root.some(f => f.uid === v.focus?.uid)))
       return 'Leaving this card keeps it in R&D. If you run again before the Corp draws, you may see the same card.'
     if (v.actions.some(a => a.access === 'leave'))
@@ -132,6 +135,8 @@ export function coach(v: View): string | undefined {
     return 'You got into HQ, have enough points and cleared your tags. End your turn now to win.'
   if (!player.clicks)
     return 'Out of clicks. End your turn when ready. Your credits carry over and you’ll get fresh clicks next turn.'
+  if (mission === 'receipt' && canInstall('cleaver') && targets.some(s => s.ice.some(f => f.id === 'palisade')))
+    return 'Install Cleaver for 3 credits. Save 1 more to get past Palisade.'
   if (v.turn === 1 && can('play', economy))
     return 'Select ' + cards[economy].title + ' in your hand while you have 5 credits. It pays 9.'
   if (runner && can('remove-tag'))
@@ -156,6 +161,8 @@ export function coach(v: View): string | undefined {
   }
   const open = targets.find((s) => !s.ice.length)
   switch (mission) {
+    case 'theft':
+      return 'Try a run on HQ. You see one random card from the Corp’s hand each time you get in.'
     case 'receipt':
       if (count === 0) {
         if (targets[0]?.ice.some((f) => f.id === 'bran_1_0'))

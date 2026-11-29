@@ -279,3 +279,21 @@ test('Returning rezzed Descent to HQ makes the game trash its hosted Botulus', (
   assert.equal(trojan.zone, 'discard')
   assert.equal(trojan.marks.byGame, 1)
 })
+
+test('Multiple Flip Switches offer one paid interrupt and trash only the chosen copy', () => {
+  for (const decline of [false, true]) {
+    const g = fixture()
+    const first = put(g, 'flip_switch')
+    const second = put(g, 'flip_switch')
+    g.flags.trace = 6
+    let choices = 0
+    play(g.emit('beforeTrace'), d => {
+      choices++
+      return d.options.findIndex(a => decline ? a.mode === 'decline' : a.card === second.uid)
+    })
+    assert.equal(choices, 1)
+    assert.equal(first.zone, 'installed')
+    assert.equal(second.zone, decline ? 'installed' : 'discard')
+    assert.equal(g.flags.trace, decline ? 6 : 0)
+  }
+})

@@ -99,9 +99,10 @@ test('Hybrid Release order cannot disclose whether a facedown Archives card is i
 })
 
 test('Cyberdex payouts keep the order choice when Zwicky opens a nested draw', () => {
-  for (const observer of [false, true]) {
+  for (const observer of ['none', 'ready', 'spent']) {
     const g = fixture()
-    if (observer) identity(g, 'the_zwicky_group_invisible_hands')
+    if (observer !== 'none') identity(g, 'the_zwicky_group_invisible_hands')
+    if (observer === 'spent') exercise(g.gainFrom(add(g, 'hedge_fund'), 9))
     const first = scored(g, 'cyberdex_sandbox')
     const second = scored(g, 'cyberdex_sandbox')
     const before = g.corp.credits
@@ -115,8 +116,8 @@ test('Cyberdex payouts keep the order choice when Zwicky opens a nested draw', (
       assert.equal(g.corp.credits, before + 4)
       return pick(d, 'Yes')
     })
-    assert.equal(orders, Number(observer))
+    assert.equal(orders, Number(observer === 'ready'))
     assert.equal(g.corp.credits, before + 8)
-    assert.equal(g.corp.hand.length, cards + Number(observer))
+    assert.equal(g.corp.hand.length, cards + Number(observer === 'ready'))
   }
 })

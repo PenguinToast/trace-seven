@@ -1,6 +1,7 @@
 import { cards } from '../../catalog.ts'
 import type { View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { reactionName } from './Reaction.tsx'
 import { waitingOnRun } from './runWindows.ts'
 import { capitalize } from './presentation.ts'
 
@@ -21,7 +22,11 @@ export function OpponentStatus({ view: v, phase, paused, name, offline }: {
   const server = v.servers.find(s => s.id === (access?.from ?? v.run?.server))?.label
   const decision = turn ? seat + '’s turn' : 'Waiting for ' + seat
   const heading = paused ? 'Play paused' : name || decision
-  const activity = v.psiBid ? 'Choosing a secret bid' : card
+  const resolving = v.reaction?.source
+  const activity = v.incomingDamage ? 'Damage prevention' : v.psiBid ? 'Choosing a secret bid'
+    : v.reaction?.ordering ? 'Choosing which ability resolves next'
+    : resolving ? 'Resolving ' + reactionName(resolving)
+    : card
     ? (v.phase === 'access' ? 'Accessing ' : 'Access effect · ') + card.title
     : waitingOnRun(v) ?? (turn && clicks ? clicks + (clicks === 1 ? ' click left' : ' clicks left')
     : turn ? 'After the last click'
@@ -45,7 +50,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline }: {
       </span>
       <div>
         <strong>{heading}</strong>
-        <span data-preview={paused || offline ? undefined : card?.art}>{name && !paused && !offline && decision + ' · '}{detail}</span>
+        <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>{name && !paused && !offline && decision + ' · '}{detail}</span>
       </div>
     </div>
   )

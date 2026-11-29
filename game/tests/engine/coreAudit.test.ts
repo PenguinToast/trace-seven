@@ -134,8 +134,9 @@ test('CR 1.10.5b · Cezve has its recurring credits before Lilypad reacts to the
   assert.equal(draws, 1)
 })
 
-test('CR 9.2.8d · distinguish two Nico Campaigns when choosing which resolves first', () => {
+test('CR 9.2.8d · manual timing distinguishes two Nico Campaigns even on a routine payout', () => {
   const g = fixture()
+  g.manualWindows.corp = true
   const a = live(g, 'nico_campaign'),
     b = live(g, 'nico_campaign')
   b.counters.credit = 3

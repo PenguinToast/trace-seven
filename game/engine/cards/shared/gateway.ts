@@ -1,11 +1,26 @@
 import { creditText, printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
-import { duringRun, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
+import { duringRun, orderAs, type Definition, type Effect, type Game, type OrderHint, type Piece } from '../../api.ts'
 import { agendaGainOrder } from './extras.ts'
 
 const gainOrder = (g: Game, p: Piece) =>
   p.card.type === 'agenda' || p.card.type === 'operation' ? agendaGainOrder(g) : 'fixed'
+
+// Turn-start income that trashes its own source on the last installment.
+export function campaignOrder(installment: number, finalDraw = false): OrderHint {
+  return (g, p) => {
+    if (p.counters.credit > installment) return 'fixed'
+    if (g.hosted(p).length || g.observes('trash')) return
+    if (finalDraw) {
+      if (g.observes('beforeDraw', g.corp.identity) || g.observes('draw', g.corp.identity)) return
+      // Budget for every copy still due to draw, without looking at R&D.
+      const copies = g.activeCards('corp').filter(t => t.id === p.id && t.counters.credit <= installment)
+      if (g.corp.deck.length < copies.length) return
+    }
+    return 'finalPayout'
+  }
+}
 
 export const gain = (n: number): Effect =>
   orderAs(gainOrder, risk({ credit: true }, function* (g, p) {

@@ -80,10 +80,11 @@ export const identityCards: Record<string, Definition> = {
     readsStackAtTurnStart: (g, p) => !!p.marks.face,
     when: { turnStart: (g, p) => own(g, p) && !!p.marks.face, turnEnd: own },
     on: {
-      turnStart: function* (g) {
+      // At zero, drawing before income also prevents the loss of a credit.
+      turnStart: orderAs(g => g.runner.credits ? 'runnerDraw' : undefined, function* (g) {
         yield* g.draw(R, 1)
         g.gain(R, -1)
-      },
+      }),
       turnEnd: orderAs((g, p) => !!g.flags.accessed === !!p.marks.face ? 'noTargets' : 'fixed', function* (g, p) {
         if (!!g.flags.accessed !== !!p.marks.face) {
           if (!p.marks.face) g.gain(R, 2)

@@ -1,6 +1,6 @@
 import { choiceValue, type Flow, type Game, type Piece, type Run, type Subroutine, type Option } from './api.ts'
 import type { Match } from './match.ts'
-import { def, sub, title } from './pieces.ts'
+import { def, encounterAbility, sub, title } from './pieces.ts'
 import { bag, offRun } from './state.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { isVisible } from './projection.ts'
@@ -159,7 +159,7 @@ export function* encounterIce(g: Match, ice: Piece, firstEncounters: Piece[]): F
   if (first) firstEncounters.push(ice)
   g.report({ kind: 'run', side: 'runner' }, 'Encounter ' + title(ice))
   r.flags.preventEncounter = 0
-  yield* g.triggers({ event: 'encounter', target: ice, extra: def(ice).encounter })
+  yield* g.triggers({ event: 'encounter', target: ice, extra: encounterAbility(g, ice) })
   yield* g.window('encounter-ice')
   if (r.flags.bypass) yield* g.emit('bypass', ice)
   else {

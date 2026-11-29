@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import type { View, DamageHit } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cards } from '../../catalog.ts'
@@ -69,6 +69,25 @@ export function useDamageCue() {
     return () => clearTimeout(timer)
   }, [impact])
   return { impact, show, reset: () => set(undefined) }
+}
+
+// Keep the actual hit separate from damage that is still being modified.
+export function IncomingDamage({ threat, grip, source }: {
+  threat: NonNullable<View['incomingDamage']>
+  grip: number
+  source?: ReactNode
+}) {
+  const { amount, type, prevented } = threat
+  return <div className="incomingDamage" role="status" data-damage={type}>
+    {source && <div>{source}</div>}
+    <b key={amount}>{amount} {type} damage incoming</b>
+    <div>{prevented > 0 && <span>{prevented} prevented · </span>}
+      {grip} in grip{amount > grip && <b> · Flatline risk</b>}
+    </div>
+    <i key={'bar' + amount} aria-hidden="true" style={{
+      '--pending': amount / (amount + prevented || 1),
+    } as CSSProperties} />
+  </div>
 }
 
 function Trace({ lethal }: { lethal: boolean }) {

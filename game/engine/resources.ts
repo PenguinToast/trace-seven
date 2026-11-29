@@ -56,8 +56,14 @@ export class Resources {
   }
 
   card(p: Piece, fallback = 'Card ability'): Name {
-    const audience = this.audience(p)
-    return audience ? { card: p, title: title(p), audience, fallback } : title(p)
+    return { card: p, title: title(p), audience: this.audience(p), fallback }
+  }
+
+  // A nested operation temporarily becomes the source of its own draws
+  // and choices. Use the audience captured before the ability resolves.
+  get publicSource() {
+    const name = this.current
+    if (typeof name === 'object' && !name.audience) return name.card.id
   }
 
   cause(p: Piece): Name {

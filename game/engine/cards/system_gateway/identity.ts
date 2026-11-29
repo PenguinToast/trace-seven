@@ -81,6 +81,8 @@ export const identityCards: Record<string, Definition> = {
   },
   tao_salonga_telepresence_magician: { on: { score: swap, steal: swap } },
   haas_bioroid_precision_design: {
+    orderText: { score: g => g.corp.discard.length
+      ? 'May return 1 card from Archives to HQ.' : 'Archives is empty. Resolving now returns nothing.' },
     mod: { handSize: () => 1 },
     on: {
       score: orderAs(g => g.corp.discard.length ? 'recover' : 'noTargets', function* (g, p) {

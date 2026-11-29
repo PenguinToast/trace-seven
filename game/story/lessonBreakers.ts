@@ -10,8 +10,8 @@ export const runnerBreakers: Lesson = {
   steps: [
     corp('keep'),
     spotlight('hand', runner(
-      'Which cards are worth keeping?',
-      'Get into HQ, then Archives, to win this lesson. Keep this hand. It has a way past each of the three most common types of ice.',
+      'No more peeking',
+      'Hands are private now. Keep this hand. It has a way past each of the three main types of ice. Get into HQ, then Archives, to finish this lesson.',
       'keep',
     )),
     corp('play', 'hedge_fund'),
@@ -19,11 +19,11 @@ export const runnerBreakers: Lesson = {
     corp(v => v.actions.find(a => a.pickPurpose === 'replace' && a.mode === 'decline')),
     corp('credit'),
     corp('end-turn'),
-    runner(
+    read({ card: 'sure_gamble', part: 'cost' }, runner(
       'Two unknowns at Archives',
-      'Each facedown piece of ice might call for a different breaker. Play Sure Gamble so you can afford to install more than one.',
+      'You might need two different breakers. Play Sure Gamble to fund them. Like Hedge Fund, it costs 5 and pays 9. A one-use Runner card like this is called an event.',
       'play', 'sure_gamble',
-    ),
+    )),
     runner(
       'Fracters break barriers',
       'Look under the art on Cleaver. “Fracter” means it can break the subroutines on barriers like Palisade. Install Cleaver.',
@@ -31,7 +31,7 @@ export const runnerBreakers: Lesson = {
     ),
     runner(
       'Decoders break code gates',
-      'Cleaver can’t break Whitespace, however strong it gets. That code gate calls for a decoder like Unity. Keep Unity in hand and draw 1 card.',
+      'A code gate like Whitespace calls for a decoder like Unity. Cleaver won’t work. Keep Unity. Spend a click on Draw 1 to find more options.',
       'draw',
     ),
     read({ card: 'carmen', part: 'type' }, runner(
@@ -42,7 +42,7 @@ export const runnerBreakers: Lesson = {
     {
       ...runner(
         'Choose 2 cards to discard',
-        'Your hand limit is 5. Keep a Carmen and a Unity. Your deck has no more copies. Mark 2 cards to send to your heap, then choose Discard & end turn.',
+        'You can keep 5. Save a Carmen and a Unity. There are none left in your deck. Mark 2 cards for your discard pile (heap), then choose Discard & end turn.',
         'end-turn',
       ),
       keep: ['unity', 'carmen'],
@@ -63,7 +63,7 @@ export const runnerBreakers: Lesson = {
     ),
     runner(
       'Can you spare 3 credits?',
-      'You could pay 3 credits to trash this asset. You’ll need that money for Carmen. Choose Leave in HQ.',
+      'This asset can earn the Corp money. Pay 3 credits to trash it and it goes to Archives. You need those credits for Carmen, so choose Leave in HQ.',
       access('regolith_mining_license', 'leave'),
     ),
     runner(
@@ -84,7 +84,7 @@ export const runnerBreakers: Lesson = {
     corp('rez', 'tithe'),
     read({ card: 'carmen', part: 'break' }, runner(
       'Sentry · Carmen',
-      'Carmen’s strength is 2. Tithe’s is 1. Use Break all for 2 credits. You avoid losing a random card to damage and stop the Corp from gaining 1 credit.',
+      'Carmen is strong enough. Tithe’s first line deals damage. You’d lose a random card from your hand. Use Break all for 2 credits to stop both lines.',
       'dynamic-ability', 'carmen',
     )),
     runner(

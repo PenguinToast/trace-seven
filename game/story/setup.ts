@@ -28,6 +28,8 @@ export function selectSetup(
   const hand = (...cards: string[]) => ({ hand: cards })
   const tool = runner.cards.conduit ? 'conduit' : 'docklands_pass'
   switch (id) {
+    case 'theft':
+      return {}
     case 'receipt':
       return {
         runner: hand('sure_gamble', 'cleaver', 'unity'),
