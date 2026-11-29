@@ -1,5 +1,6 @@
+import { trashFromHand } from '../shared/selection.ts'
 import type { Definition, Effect } from '../../api.ts'
-import { click, gain, load, once, take, trashPair } from '../shared/gateway.ts'
+import { click, gain, load, once, take } from '../shared/gateway.ts'
 
 const mu = () => 1
 
@@ -27,7 +28,7 @@ export const hardwareCards: Record<string, Definition> = {
               label: 'Carnivore · trash 2 cards from grip to trash this card',
               exec: function* () {
                 p.marks.used = g.serial
-                yield* trashPair(g, p)
+                yield* trashFromHand(g, p, 2, { hint: 'Pay this cost to trash ' + target.card.title + '.' })
                 yield* g.trash(target, true)
               },
             },

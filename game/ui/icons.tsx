@@ -66,6 +66,7 @@ const paths = {
   diamond: 'M12 3l9 9-9 9-9-9z',
   outlineDiamond: 'M12 3l9 9-9 9-9-9z',
   branch: 'M5 4v11h15m-6-6 6 6-6 6',
+  handle: 'M5 9h14M5 15h14',
   chevron: 'M9 5l7 7-7 7',
   previous: 'M15 5l-7 7 7 7',
   swap: 'M3 8h18l-5-5M21 16H3l5 5',

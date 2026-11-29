@@ -1,7 +1,7 @@
 import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { attacked, central, gain, tag, tagUnless, trashRunner } from '../shared/gateway.ts'
-import { end, net } from '../shared/ice.ts'
+import { eligible, end, net, trash } from '../shared/ice.ts'
 
 const bran: Effect = function* (g, p) {
   if (p.zone !== 'installed') return
@@ -20,7 +20,7 @@ export const iceCards: Record<string, Definition> = {
   ansel_1_0: {
     iceBreakCost: -1,
     subs: [
-      trashRunner(['hardware', 'program', 'resource']),
+      trash(),
       function* (g, p) {
         const t = yield* g.pick(
           'corp',
@@ -87,7 +87,7 @@ export const iceCards: Record<string, Definition> = {
   ballista: {
     subs: [
       risk({ trash: true, end: 'run' }, function* (g, p) {
-        const programs = g.rig.filter((c) => c.card.type === 'program')
+        const programs = eligible(g, 'program')
         if (
           programs.length &&
           (yield* g.choose(

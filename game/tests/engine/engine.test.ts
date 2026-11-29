@@ -556,7 +556,7 @@ test('NRDB 510 526 527 · root upgrade rez follows the jack-out choice, Anoetic 
         assert.ok(approached)
         return d.options.findIndex((o) => o.kind === 'rez')
       }
-      if (d.prompt === 'Trash from HQ') {
+      if (d.focus === p && d.options[0].pickPurpose === 'trash') {
         assert.ok(!d.options.some((o) => o.card === p.uid))
         paid++
       }
@@ -662,7 +662,7 @@ test('NRDB 611 850 · Buffer Drive can resolve before or after both grip-loss pa
           assert.equal(other.zone, 'discard')
           return d.options.findIndex((o) => o.label === (recoverFirst ? buffer : t).card.title)
         }
-        if (d.prompt?.startsWith('Use ')) {
+        if (d.focus === t) {
           payouts++
           return 0
         }
@@ -686,7 +686,7 @@ test('NRDB 853 854 · The Price trashes four cards before Steelskin draws the fi
     .map((id) => add(g, id, 'deck'))
     .reverse()
   exercise(g.play(price), (d) => {
-    if (d.prompt?.startsWith('Use ')) {
+    if (d.focus === top[0]) {
       assert.ok(top.slice(0, 4).every((t) => g.runner.discard.includes(t)))
       return 0
     }

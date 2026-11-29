@@ -1,3 +1,4 @@
+import { drawWarning, modes } from '../shared/events.ts'
 import { orderAs, type Definition } from '../../api.ts'
 import {
   C,
@@ -149,28 +150,22 @@ export const assetCards: Record<string, Definition> = {
   },
   wall_to_wall: atStart(function* (g, p) {
     const count = g.activeCards(C).some((t) => t.card.type === 'asset' && t !== p) ? 1 : 3
-    const modes = [
-      { value: 'draw', label: 'Draw 1' },
-      { value: 'gain', label: 'Gain 1 credit' },
-      ...(ice(g).length ? [{ value: 'advance', label: 'Advance ice' }] : []),
-      { value: 'return', label: 'Return to HQ' },
-    ]
-    for (let i = 0; i < count; i++) {
-      const k = yield* g.choose(
-        C,
-        'Choose an effect',
-        count === 1 ? modes : [...modes, { value: 'done', label: 'Done' }],
-        p,
-      )
-      const mode = modes.splice(k, 1)[0]
-      if (!mode) break
-      if (mode.value === 'draw') yield* g.draw(C, 1)
-      if (mode.value === 'gain') g.gain(C, 1)
-      if (mode.value === 'advance') {
-        const q = yield* g.pick(C, 'Place an advancement on ice', ice(g), false, p, { purpose: 'advance' })
-        if (q) g.placeAdvancement(q, 1, p)
-      }
-      if (mode.value === 'return') g.move(p, 'hand')
-    }
+    yield* modes(g, p, count, {
+      draw: { label: 'Draw 1 card', warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
+      gain: { label: 'Gain 1₡', effect: function* () { g.gain(C, 1) } },
+      ...(ice(g).length && {
+        advance: {
+          label: 'Place 1 advancement on ice',
+          effect: function* () {
+            const q = yield* g.pick(C, 'Place an advancement on ice', ice(g), false, p, { purpose: 'advance' })
+            if (q) g.placeAdvancement(q, 1, p)
+          },
+        },
+      }),
+      return: { label: 'Return Wall to Wall to HQ', effect: function* () { g.move(p, 'hand') } },
+    }, {
+      first: count === 1 ? 'Another asset is rezzed. Choose one effect.' : 'Choose up to 3 different effects',
+      optional: count > 1,
+    })
   }),
 }

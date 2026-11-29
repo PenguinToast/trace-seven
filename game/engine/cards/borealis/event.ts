@@ -49,7 +49,7 @@ export const eventCards: Record<string, Definition> = {
   steelskin_scarring: {
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
     play: draw(R, 3),
-    trash: trashHand(draw(R, 2)),
+    trash: trashHand('Draw 2 cards for trashing Steelskin Scarring?', draw(R, 2)),
   },
   carpe_diem: {
     play: function* (g, p) {
@@ -89,16 +89,22 @@ export const eventCards: Record<string, Definition> = {
     play: freeRun,
     on: {
       success: function* (g, p) {
-        yield* modes(g, p, g.run!.flags.passed || 0, {
-          'gain-4-credits': { label: 'Gain 4 credits', effect: gain(R, 4) },
+        const passed = g.run!.flags.passed || 0
+        yield* modes(g, p, passed, {
+          'gain-4-credits': { label: 'Gain 4₡', effect: gain(R, 4) },
           'install-a-program-from-the-stack': {
             label: 'Install a program from the stack',
+            warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : 'Shuffle only',
             effect: function* (g) {
-              yield* searchAndInstall(g, g.runner.deck.filter(prog))
+              yield* searchAndInstall(g, g.runner.deck.filter(prog), 0, undefined, 'Install a program from the stack?')
             },
           },
-          'charge-an-installed-card': { label: 'Charge an installed card', effect: chargeOne },
-        })
+          'charge-an-installed-card': {
+            label: 'Charge · add 1 power counter',
+            warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : 'No card to charge',
+            effect: chargeOne,
+          },
+        }, { first: passed === 1 ? 'Passed 1 ice. Choose one effect.' : 'Passed ' + passed + ' ice. Choose the first effect.' })
       },
     },
   },

@@ -851,7 +851,7 @@ test('NRDB 1186 1187 1188 · Phoenix triggers before breach and only on success 
   assert.equal(g.corp.hand.length, 5)
   live(g, 'tithe', 'hq')
   exercise(g.makeRun('hq'), (d) => {
-    if (d.prompt === 'Trash from HQ') assert.equal(g.run!.phase, 'success')
+    if (d.focus?.id === 'anoetic_void' && d.options[0].pickPurpose === 'trash') assert.equal(g.run!.phase, 'success')
     if (d.phase === 'access') assert.equal(g.corp.hand.length, 4)
     return pass(d)
   })

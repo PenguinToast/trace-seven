@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
+import { pickDraft } from '../cards/pickDraft.ts'
 import { board, canKeepAll, cardChoices, discardPrompt, isCardPick } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
@@ -73,6 +74,10 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [editDecision, setEditDecision] = useState<string>()
   const editInstall = editDecision === decisionId
   const setEditInstall = (edit: boolean) => setEditDecision(edit ? decisionId : undefined)
+  const [draft, setDraft] = useState<{ decision: string; keys: string[] }>()
+  const draftKeys = draft?.decision === decisionId ? draft.keys : undefined
+  const editDraft = (keys: string[]) => setDraft({ decision: decisionId, keys })
+  const selection = pickDraft(v, picks, draftKeys, editDraft)
   const [picker, setPicker] = useState<{ decision: string; shown: boolean }>()
   const showPicks = (shown: boolean) => setPicker({ decision: decisionId, shown })
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
@@ -105,6 +110,13 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const pressed = (key: string, confirmed = false, plan: BoardPlan = {}, drop?: DOMRect) => {
     if (!command || busy || waiting || snap.rewind) return
     const a = allActions.find((a) => a.key === key)
+    if (a && selection && isCardPick(a) && !plan.pickKeys) {
+      selection.toggle(a)
+      inspect(undefined)
+      cancel()
+      if (picks?.automatic) showPicks(true)
+      return
+    }
     if (a?.serverInstall && plan.trashInstalled === undefined) {
       if (!canKeepAll(a) || (editInstall && isCardPick(a))) return chooseInstall(a)
       // Includes selecting a card when an effect supplies the destination.
@@ -320,7 +332,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   return {
     board: {
       v, actions, menu, chosen, zone, quick, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
-      discard, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
+      discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },

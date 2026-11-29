@@ -163,11 +163,15 @@ export const programCards: Record<string, Definition> = {
       success: function* (g, p) {
         const old = yield* g.pick(
           'runner',
-          'Trash an installed card to replace it',
+          'Trash a card to search your stack?',
           g.rig.filter((t) => p !== t),
           true,
           p,
-          { purpose: 'trash' },
+          {
+            purpose: 'trash', declineLabel: 'Keep your cards',
+            hint: 'Install a card of the same type for 3₡ less.' +
+              (g.rig.some(t => !t.faceup) ? ' Facedown cards have no type.' : ''),
+          },
         )
         if (!old) return
         const type = old.faceup ? old.card.type : undefined
@@ -185,7 +189,8 @@ export const programCards: Record<string, Definition> = {
           yield* g.trash(over)
         }
         yield* searchAndInstall(
-          g, g.runner.deck.filter(t => type === t.card.type), 3, p, 'Install from the stack with a 3-credit discount',
+          g, g.runner.deck.filter(t => type === t.card.type), 3, p,
+          'Replace ' + old.card.title + ' for 3₡ less',
         )
       },
     },

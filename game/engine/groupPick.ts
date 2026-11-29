@@ -1,0 +1,27 @@
+import { choiceValue, type Decision, type Option } from './api.ts'
+
+export class InvalidPick extends Error {}
+const copy = (a: Option) => a.card ?? a[choiceValue]
+
+// Validate the entire selection before advancing the generator. The client
+// sends ordinary action keys, even for R&D choices with masked copy handles.
+export function planPicks(d: Decision, selected: Option[]) {
+  const group = d.pickGroup, progress = d.pickProgress
+  if (d.phase !== 'choice' || !group || !progress) throw new InvalidPick('Choose cards one at a time here')
+  const left = progress.limit - (progress.orderedPrints ?? progress.picked).length
+  const partial = selected.length < left
+  if (!selected.length || selected.length > left ||
+      partial && !d.options.some(a => a.mode === 'decline') ||
+      selected.some(a => !(a.kind === 'select' || a.cardPick) || !copy(a)) ||
+      new Set(selected.map(a => group.distinct ? a.id : copy(a))).size !== selected.length)
+    throw new InvalidPick('Choose distinct eligible cards within the limit')
+
+  // Group identity belongs to this invocation of the effect. Even when the
+  // last card auto-resolves, a plan cannot answer the next effect or reaction.
+  return (next: Decision, step: number) => {
+    if (next.side !== d.side || next.pickGroup !== group) return -1
+    if (step >= selected.length)
+      return partial && step === selected.length ? next.options.findIndex(a => a.mode === 'decline') : -1
+    return next.options.findIndex(a => (a.kind === 'select' || a.cardPick) && copy(a) === copy(selected[step]))
+  }
+}

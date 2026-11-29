@@ -1,0 +1,46 @@
+# Playing through multi-step card choices
+
+November 29, 2026 · Rules fingerprint `2-beb255e77252ffc4`
+
+This pass follows [the full-pool control and outcome checks](CARD_AUDIT.md). We prepared positions for 63 cards, drove their choices through the animated table in Chromium and checked the resulting positions. Desktop and simulated touch were the primary inputs. We also tried short landscape screens, and tested R&D ordering down to 320 × 568. These walkthroughs cover selected branches. They don't establish how easy every card is for a first-time player, or cover every interaction with the other 612 cards.
+
+## What changed
+
+- One selection can be revised on the board or in the eligible-card list. The source stays available for inspection. The confirmation names the action, count and any quoted credit return. On Gachapon the remaining cards are explicitly marked for removal. On a phone the source and its inspection button share the heading.
+- A choice among effects stays in place as effects resolve. Checkmarks and counts show past choices, including repeats. Smart timing can advance through a final compulsory effect. It still stops to ask which card to target, or whether to take an optional effect.
+- R&D ordering starts with the actual top-to-bottom order. Drag a numbered handle or use the arrows, inspect a card, switch to the board, then apply the order or keep it. A visible position distinguishes identical copies. The Runner never receives a persistent copy handle for cards inspected inside R&D.
+- Cards now explain the next instruction, the cost already paid, or what declining leaves in play. For example, Anoetic Void asks you to pay 2 credits before choosing two HQ cards. Selecting and deselecting those cards cannot undo that payment. Plutus names both ways to pay its extra cost.
+- Khusyuk shows how many cards each printed cost sets aside and excludes facedown installed Runner cards. Type and cost restrictions now share that check. Unrestricted trash effects still work on those cards. Prepared rules fixtures also check faceup and hosted cards.
+
+## Walkthrough inventory
+
+| Cards | Decisions followed through resolution |
+| --- | --- |
+| Mitosis, Shipment from Vladisibirsk, Greasing the Palm, Trust Operation, Pivot, Project Yagi-Uda, Mitra Aman | Skip, repeat or split an install or advancement. Remove a tag, replace ice or a root card, then decide whether to continue the run. |
+| Chastushka, realloc(), Mutually Assured Destruction, Simulation Reset, Kakurenbo, Let Them Dream, Kimberlite Field, Game Over | Mix HQ and blind R&D trashes, preview a refund, reuse an Archives card, sacrifice a card or pay to save individual cards. |
+| Lotus Haze, Project Ingatan, Sericulture Expansion, Embedded Reporting, Off the Books | Move an upgrade, spend or keep a counter, advance, choose the top card or take an install. |
+| The Price, Simulchip, Gachapon, Rejig, Madani, Meeting of Minds, World Tree | Follow a trash or return through replacement, discount, shuffle, reveal or removal. Include Strike Fund and Buffer Drive before The Price’s install. |
+| Burner, Detente, Khusyuk, Deep Dive | Change destinations, return hosted cards to hidden HQ, choose a printed cost or take a second access. |
+| Red Level Clearance, Key Performance Indicators, Bahia Bands, Into the Depths, Fully Operational, Business As Usual, Wall to Wall, Bigger Picture, Lie Low, Caveat Emptor, Scapegoat, Wildcat Strike, Cohort Guidance Program, Privileged Access, Mindscaping, Predictive Planogram | Choose effects in order, repeat where permitted, see options with no target, and follow decisions handed to the opponent. |
+| Cultivate, Federal Fundraising, Cataloguer, Knowledge Seeker, Harmony AR Therapy, Chain Reaction, Moshing | Reorder identical copies, take or decline a draw, revise distinct titles across filters, hand off a trash or pay a multi-card cost. |
+| Sprint, Spin Doctor, Longevity Serum, Anoetic Void, Carnivore | Choose which cards to shuffle or trash. Check the subsequent draw, access, run end or removal. |
+| Moon Pool, Next Big Thing, Plutus, Lightning Laboratory | Skip or reveal facedown cards and place both counters on one card, keep new draws, compare both rez costs or derez different ice at turn end. |
+
+## Where the shared logic stops
+
+[Selection helpers](engine/cards/shared/selection.ts) serve 20 cards. Each instruction gets its own set of targets. Longevity Serum and Moon Pool now trash the HQ choices together, following [rules 1.15.2 and 9.12.2](../library/rules/comprehensive-rules-v26.03.txt). The next Archives decision sees the just-trashed cards. The Corp AI accounts for its pending choices before committing another agenda. Moon Pool filters and reveals cards on its own terms. Game Over still charges separately for each card saved. Hidden deck ordering uses its own private options.
+
+The [board and list share a local draft](ui/cards/pickDraft.ts). Viewing the board preserves it. Refreshing or changing the match revision clears unsubmitted edits. A confirmed set becomes one input for rewind. The [server validates the selection](engine/groupPick.ts), records semantic choices and stops when the instruction changes. Recorded replay frames remain independent of the current rules. Older live saves that relied on a changed intermediate decision or illegal target may fail to resume.
+
+## Repeatable checks
+
+From this directory run the following using the Playwright and Chromium setup in [the full card audit](CARD_AUDIT.md).
+
+```sh
+npm run check
+npm run build
+npm test
+node --experimental-strip-types tests/audit/browser.mjs --sequences
+```
+
+The last command repeats four sequences with animations enabled at 1440 × 900, 390 × 844 and 568 × 320. It checks the exact order after Cultivate, a revised ice selection and credit refund for realloc(), separate HQ and Archives choices for Simulation Reset, and draw followed by an extra click for Red Level Clearance. The other walkthroughs above were exploratory. [Engine checks](tests/engine/groupPick.test.ts) cover illegal submissions, private copies, partial selections and separate instructions. [Network checks](tests/server/runDrops.test.ts) cover restart and rewind.

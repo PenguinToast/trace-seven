@@ -1,15 +1,16 @@
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
 import { all, both, count, gain, iceAt, paid } from '../shared/extras.ts'
+import { shuffleIntoRD } from '../shared/selection.ts'
 
-const dividends = (n: number, fn: Effect): Definition => ({
+const dividends = (n: number, benefit: string, fn: Effect): Definition => ({
   score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
     p.counters.agenda = p.marks.excess * n
   }),
   when: { turnEnd: (g, p) => g.active === 'corp' && p.counters.agenda > 0 },
   on: {
     turnEnd: function* (g, p) {
-      if (yield* g.yes('corp', 'Spend an agenda counter?', p)) {
+      if (yield* g.yes('corp', 'Spend 1 agenda counter to ' + benefit + '?', p)) {
         p.counters.agenda--
         yield* fn(g, p)
       }
@@ -31,10 +32,10 @@ export const agendaCards: Record<string, Definition> = {
       },
     },
   },
-  project_ingatan: dividends(1, function* (g, p) {
+  project_ingatan: dividends(1, 'install a card from Archives for free', function* (g, p) {
     const t = yield* g.pick(
       'corp',
-      'Install from Archives',
+      'Install from Archives for free',
       g.corp.discard.filter((t) => g.canInstall(t, Infinity)),
       false,
       p,
@@ -69,20 +70,23 @@ export const agendaCards: Record<string, Definition> = {
         ),
     ),
   },
-  sericulture_expansion: dividends(1, function* (g, p) {
-    const t = yield* g.pick('corp', 'Place 2 advancement counters', all(g), false, p, { purpose: 'advance' })
+  sericulture_expansion: dividends(1, 'place 2 advancement counters', function* (g, p) {
+    const t = yield* g.pick('corp', 'Place 2 advancement counters', all(g), false, p, {
+      purpose: 'advance', hint: 'You can’t score the chosen card this turn.',
+    })
     if (t) {
       g.placeAdvancement(t, 2, p)
       t.marks.noScore = g.serial
     }
   }),
-  embedded_reporting: dividends(2, function* (g, p) {
+  embedded_reporting: dividends(2, 'find an operation and put it on top of R&D', function* (g, p) {
     const t = yield* g.pick(
       'corp',
       'Reveal an operation',
       g.corp.deck.filter((t) => t.card.type === 'operation'),
       true,
       p,
+      { verb: 'Reveal', hint: 'Shuffle R&D and put the revealed operation on top.', declineLabel: 'Shuffle only' },
     )
     g.shuffle('corp')
     if (t) {
@@ -94,27 +98,26 @@ export const agendaCards: Record<string, Definition> = {
     stolenActive: true,
     ...both(count(1)),
     abilities: paid(
-      'Draw 4 and shuffle cards into R&D',
+      'Spend 1 click and 1 agenda counter to draw 4 and shuffle cards into R&D',
       function* (g, p) {
         yield* g.draw('corp', 4)
-        for (;;) {
-          const t = yield* g.pick('corp', 'Shuffle into R&D', g.corp.hand, true, p, { purpose: 'recycle' })
-          if (!t) break
-          g.move(t, 'deck')
-        }
-        g.shuffle('corp')
+        yield* shuffleIntoRD(g, p, 'hand', Infinity, {
+          optional: true, hint: 'You can choose cards you just drew, too.',
+        })
       },
       () => true,
       true,
     ),
   },
   greenmail: { score: gain(2), on: { forfeit: gain(4) }, when: { forfeit: (g, p, t) => p === t } },
-  off_the_books: dividends(1, function* (g, p) {
-    const t = yield* g.pick('corp', 'Search R&D', g.corp.deck, true, p)
+  off_the_books: dividends(1, 'find a card in R&D and install it for free or add it to HQ', function* (g, p) {
+    const t = yield* g.pick('corp', 'Reveal a card from R&D', g.corp.deck, true, p, {
+      verb: 'Reveal', hint: 'Then you can install it for free or add it to HQ.', declineLabel: 'Shuffle only',
+    })
     g.shuffle('corp')
     if (t) {
       g.revealCards('corp', [t])
-      if (g.canInstall(t, Infinity) && (yield* g.yes('corp', 'Install for free?', t)))
+      if (g.canInstall(t, Infinity) && (yield* g.yes('corp', 'Install for free? If you decline, add it to HQ.', t)))
         yield* g.install(t, undefined, Infinity)
       else g.move(t, 'hand')
     }

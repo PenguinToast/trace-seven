@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Multi-step card choices · November 29, 2026
+
+All 1,336 tests passed, including WebSocket and recovery tests on temporary PostgreSQL. TypeScript, the voice check and production build passed. The [choice audit](CHOICE_AUDIT.md) lists 63 cards played through, branches checked, limitations and four repeatable animated Chromium sequences. All four passed on desktop and portrait and landscape phones with simulated touch.
+
+Smart timing covered 228,647 decisions and 1,374,883 offers. Manual timing covered 84,305 decisions and 221,198 offers. These checks overlap and found no inaccessible actions or indistinguishable labels.
+
 ## Progressive lessons and full card audit · November 29, 2026
 
 All 1,323 tests passed including the PostgreSQL tests, up from 1,221. TypeScript, the 473-clip campaign voice check and the production build passed. The [card audit](CARD_AUDIT.md) includes the exact commands, links to named assertion failures from isolated omissions and a [per-card browser report](bench/card-audit.csv).

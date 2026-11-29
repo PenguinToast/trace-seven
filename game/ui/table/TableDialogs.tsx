@@ -215,6 +215,8 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
             <CurrentResources view={v} />
           </>}
           editInstall={editInstall} setEditInstall={setEditInstall}
+          draft={controls.board.selection}
+          commit={pickKeys => pressed(pickKeys[0], false, { pickKeys })}
           choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
       )}
       {(popup === 'rd' || popup === 'stack') && (

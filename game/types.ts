@@ -76,7 +76,7 @@ export type Server = { marked?: boolean; id: string; label: string; ice: Face[];
 // Indices always refer to the complete list on this ice, including broken rows.
 export type BreakPlan = { ice: string; subs: number[] }
 // Only one plan may accompany a move. IDs refer to physical cards.
-export type MovePlan = { trashInstalled?: string[]; breakPlan?: BreakPlan; discards?: string[] }
+export type MovePlan = { pickKeys?: string[]; trashInstalled?: string[]; breakPlan?: BreakPlan; discards?: string[] }
 
 export type BreakQuote = {
   ice: string
@@ -143,6 +143,8 @@ export type Action = {
   // One-based position in an explicitly viewed top-of-deck group, never in a search.
   deckPosition?: number
   // Public intent for this seat. Private rule values are never projected.
+  pickGain?: number
+  pickVerb?: string
   pickPurpose?: ChoicePurpose
   mode?: string | number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
@@ -305,7 +307,14 @@ export type View = {
   logCount?: number
   events?: BoardEvent[]
   prompt?: string
+  effectChoices?: {
+    step: number
+    limit?: number
+    rows: { mode: string; label: string; taken: number; warning?: string }[]
+  }
   traceBid?: TraceBid
+  pickGroup?: { commit: string; distinct?: boolean; remainder?: string }
+  pickHint?: string
   pickProgress?: { picked: string[]; limit: number; orderedPrints?: string[] }
   focus?: Face
   // Public source while choosing a server and throughout the resulting run.

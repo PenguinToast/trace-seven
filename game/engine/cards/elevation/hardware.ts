@@ -1,3 +1,4 @@
+import { selectCards } from '../shared/selection.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
@@ -46,13 +47,13 @@ export const hardwareCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              label: 'Spend 1 click to return 2 Détente cards to HQ',
+              label: 'Spend 1 click to return 2 cards to HQ · Runner may access 1',
               exec: function* () {
                 g[s].clicks--
-                for (let n = 0; n < 2; n++) {
-                  const q = yield* g.pick(s, 'Return a card to HQ', g.hosted(p), false, p)
-                  if (q) g.move(q, 'hand')
-                }
+                const returned = yield* selectCards(g, s, 'Return 2 hosted cards to HQ', g.hosted(p), 2, {
+                  focus: p, verb: 'Return', hint: 'Then the Runner may access 1 random card from HQ.',
+                })
+                for (const q of returned) g.move(q, 'hand')
                 if (yield* g.yes('runner', 'Access a card from HQ at random?', p))
                   yield* g.access(g.corp.hand[g.random(g.corp.hand.length)])
               },
@@ -103,18 +104,22 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'host',
         click(
-          'Host programs from the grip · keep uninstalled',
+          'Spend 1 click to host programs from your grip',
           function* (g, p) {
             const picked: string[] = []
             for (;;) {
               const programs = g.runner.hand.filter(t => is(t, 'program'))
               const q = yield* g.pick(
                 'runner',
-                'Host a program on Madani? It stays inactive until you install it.',
+                picked.length ? 'Host another program?' : 'Host programs on Madani',
                 programs,
                 true,
                 p,
-                { purpose: 'host', progress: { picked: picked.slice(), limit: programs.length + picked.length } },
+                {
+                  purpose: 'host', declineLabel: picked.length ? undefined : 'Host none',
+                  hint: picked.length ? undefined : 'They stay inactive. Once per turn you can pay to install one.',
+                  progress: { picked: picked.slice(), limit: programs.length + picked.length },
+                },
               )
               if (!q) break
               g.host(p, q)
@@ -127,12 +132,12 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'install',
         paid(
-          'Install a hosted program · pay its install cost',
+          'Install a hosted program · once per turn',
           function* (g, p) {
             p.marks.used = g.serial
             const q = yield* g.pick(
               'runner',
-              'Install a hosted program',
+              'Install one this turn',
               g.hosted(p).filter((t) => g.canInstall(t)),
               false,
               p,

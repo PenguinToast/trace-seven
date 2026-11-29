@@ -168,3 +168,36 @@ test('Replay rejects missing or misaligned timing decisions', () => {
     assert.throws(() => restored.resume(second.side, { ...second.input, route }), /timing/)
   }
 })
+
+test('Privileged Access skips a forced second effect in Smart but preserves both optional installs and a saved manual stop', () => {
+  function offer() {
+    const g = new Match('two installs', decks['starter-corp'], {
+      ...decks['starter-runner'], cards: { privileged_access: 1, daily_casts: 1, unity: 1, sure_gamble: 10 },
+    })
+    g.active = 'runner'
+    g.runner.extraPoints = 3
+    g.runner.credits = 10
+    for (const p of [...g.runner.deck, ...g.runner.hand]) {
+      if (p.id === 'privileged_access') g.move(p, 'hand')
+      if (['daily_casts', 'unity'].includes(p.id)) g.move(p, 'discard')
+    }
+    act(g, 'keep')
+    act(g, 'keep')
+    act(g, a => a.id === 'privileged_access')
+    act(g, 'continue')
+    act(g, a => a.mode === 'install-a-resource')
+    return g
+  }
+  for (const manual of [false, true]) {
+    const g = offer(), restored = offer()
+    g.manualWindows.runner = manual
+    const { side, input } = act(g, a => a.mode === 'decline')
+    restored.resume(side, input)
+    assert.deepEqual(restored.menu(), g.menu())
+    if (manual) act(restored, a => a.mode === 'install-a-program')
+    assert.ok(restored.project('runner').actions.some(a => a.mode === 'decline'))
+    act(restored, a => a.id === 'unity')
+    assert.ok(restored.runner.discard.some(p => p.id === 'daily_casts'))
+    assert.ok(restored.rig.some(p => p.id === 'unity'))
+  }
+})

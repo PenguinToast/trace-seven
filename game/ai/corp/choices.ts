@@ -318,7 +318,9 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
   if (x.hard && source === 'longevity_serum' && a.pickPurpose === 'trash' && f?.id) {
     // Only three cards can return from Archives. Keep a scoring target,
     // bury surplus agendas and leave the defenses in hand.
-    if (isAgenda(f) && c.hand.filter(isAgenda).length > 1 && c.discard.filter(isAgenda).length < 3)
+    const agendas = c.hand.filter(isAgenda)
+    const committed = agendas.filter(t => v.pickProgress?.picked.includes(t.uid)).length
+    if (isAgenda(f) && agendas.length - committed > 1 && c.discard.filter(isAgenda).length + committed < 3)
       return plan(6 - (spec(f).points ?? 0), protect)
     return skip
   }

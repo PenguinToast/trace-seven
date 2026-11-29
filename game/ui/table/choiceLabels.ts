@@ -5,13 +5,21 @@ import { extraPile, extraPiles } from './piles.ts'
 
 type Spot = { face: Face; zone: string; onBoard: boolean }
 
+// A nested play can leave more than one operation resolving. Only use the
+// pile as context when it identifies a single, already visible card.
+export function resolvingCard(v: View) {
+  const resolving = v[v.side].other.filter(f => f.otherZone === 'resolving')
+  return resolving.length === 1 && resolving[0].id ? resolving[0] : undefined
+}
+
 // Some purposes cover several outcomes (e.g. recovery to hand or deck).
 // Leave those to the effect prompt instead of guessing from a card name.
 export function pickVerb(v: View, a: Action) {
+  if (a.pickVerb) return a.pickVerb + (a.pickGain != null ? ' +' + a.pickGain + '₡' : '')
   switch (a.pickPurpose) {
     case 'access': return 'Access'
     case 'playOperation': return 'Play'
-    case 'install': return 'Install'
+    case 'install': return a.id && cards[a.id]?.type === 'operation' ? 'Play' : 'Install'
     case 'markIce': return 'Mark'
     case 'hostOnIce': return 'Host here'
     case 'host': return 'Host'
@@ -28,7 +36,8 @@ export function pickVerb(v: View, a: Action) {
 export function pickCompletion(v: View, a: Action) {
   if (a.mode !== 'decline') return
   if (a.pickPurpose === 'replace') return 'Continue install'
-  if (v.pickProgress?.picked.length) return 'Done'
+  if (v.pickGroup && a.label === 'Decline') return v.pickGroup.commit + ' ' + (v.pickProgress?.picked.length || 'none')
+  if (v.pickProgress?.picked.length && a.label === 'Decline') return 'Done'
 }
 
 // Use only the acting player's projection, including for the names of hosts.
@@ -95,7 +104,8 @@ export function choiceLabels(v: View, actions: Action[]) {
 
 export function pickedCards(v: View): { name: string; id?: string }[] {
   const progress = v.pickProgress
-  if (progress?.orderedPrints) return progress.orderedPrints.map(id => ({ id, name: cards[id]?.title ?? id }))
+  const prints = progress?.orderedPrints
+  if (prints) return prints.map(id => ({ id, name: cards[id]?.title ?? id }))
   if (!progress?.picked.length) return []
   const places = cardLocations(v)
   return progress.picked.map(uid => {

@@ -83,13 +83,14 @@ test('NRDB 446 · Wall to Wall chooses distinct modes sequentially and keeps res
     pool = g.corp.credits
   let n = 0
   exercise(g.emit('turnStart'), (d) => {
-    if (!n++) return idx(d, 'Return to HQ')
+    const option = (mode: string) => d.options.findIndex(o => o.mode === mode)
+    if (!n++) return option('return')
     assert.equal(p.zone, 'hand')
-    assert.equal(idx(d, 'Return to HQ'), -1)
-    if (n === 2) return idx(d, 'Gain 1 credit')
-    assert.equal(idx(d, 'Gain 1 credit'), -1)
+    assert.equal(option('return'), -1)
+    if (n === 2) return option('gain')
+    assert.equal(option('gain'), -1)
     assert.equal(g.corp.credits, pool + 1)
-    return idx(d, 'Draw 1')
+    return option('draw')
   })
   assert.equal(n, 3)
   assert.equal(g.corp.hand.length, hand + 2)

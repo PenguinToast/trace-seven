@@ -70,7 +70,11 @@ test('Longevity Serum can supply a Precision Design target even when Archives st
       recovered = true
       return idx(d, operation)
     }
-    return operation.zone === 'hand' ? idx(d, operation) : idx(d, 'Decline')
+    if (d.options[0].pickPurpose === 'trash') {
+      assert.equal(operation.zone, 'hand')
+      if (!d.pickProgress?.picked.length) return idx(d, operation)
+    }
+    return d.options.findIndex(o => o.mode === 'decline')
   })
   assert.equal(recovered, true)
   assert.equal(operation.zone, 'hand')

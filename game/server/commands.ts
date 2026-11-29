@@ -72,6 +72,12 @@ function parseMove(side: Side, p: Fields) {
       'Invalid ice host')
     plan.iceHost = p.iceHost
   }
+  if (prefix === movePrefix.pick || p.pickKeys !== undefined) {
+    check(prefix === movePrefix.pick && trashInstalled === undefined && Array.isArray(p.pickKeys) &&
+      p.pickKeys.length && key === p.pickKeys[0] && p.pickKeys.every(k => typeof k === 'string' && /^\d+\.\d+$/.test(k)),
+      'Invalid card selection')
+    plan.pickKeys = p.pickKeys
+  }
   if (discard || discards !== undefined) {
     check(
       discard && /^\d+\.\d+$/.test(key) && trashInstalled === undefined &&

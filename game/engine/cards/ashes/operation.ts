@@ -1,4 +1,6 @@
+import { trashFromHand } from '../shared/selection.ts'
 import { cards } from '../../../catalog.ts'
+import { printed } from '../../pieces.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
 import {
@@ -9,6 +11,7 @@ import {
   central,
   defended,
   draw,
+  drawWarning,
   gain,
   ice,
   install,
@@ -20,7 +23,6 @@ import {
   resolveTrace,
   reveal,
   search,
-  select,
   site,
   stolen,
   types,
@@ -32,19 +34,20 @@ export const operationCards: Record<string, Definition> = {
   fully_operational: {
     play: function* (g, p) {
       const options = {
-        'gain-2-credits': { label: 'Gain 2 credits', effect: gain(C, 2) },
-        'draw-2-cards': { label: 'Draw 2 cards', effect: draw(C, 2) },
+        'gain-2-credits': { label: 'Gain 2₡', effect: gain(C, 2) },
+        'draw-2-cards': { label: 'Draw 2 cards', warning: drawWarning(g, 2), effect: draw(C, 2) },
       }
-      yield* modes(g, p, 1, options)
-      const count = defended(g)
-      for (let i = 0; i < count; i++) yield* modes(g, p, 1, options)
+      yield* modes(g, p, 1, options, {
+        first: 'Choose once, then once per remote with ice and a card in its root',
+        repeatAfterFirst: () => defended(g),
+      })
     },
   },
   red_level_clearance: {
     play: function* (g, p) {
       yield* modes(g, p, 2, {
-        'gain-2-credits': { label: 'Gain 2 credits', effect: gain(C, 2) },
-        'draw-2-cards': { label: 'Draw 2 cards', effect: draw(C, 2) },
+        'gain-2-credits': { label: 'Gain 2₡', effect: gain(C, 2) },
+        'draw-2-cards': { label: 'Draw 2 cards', warning: drawWarning(g, 2), effect: draw(C, 2) },
         'gain-1-click': {
           label: 'Gain 1 click',
           effect: function* (g) {
@@ -52,7 +55,8 @@ export const operationCards: Record<string, Definition> = {
           },
         },
         'install-a-non-agenda': {
-          label: 'Install a non-agenda',
+          label: 'Install a non-agenda from HQ',
+          warning: () => g.corp.hand.some(t => !agenda(t) && g.canInstall(t)) ? undefined : 'Nothing to install',
           effect: function* (g) {
             yield* install(
               g,
@@ -107,15 +111,23 @@ export const operationCards: Record<string, Definition> = {
   game_over: {
     canPlay: stolen,
     play: function* (g) {
-      const type = types[yield* g.choose(C, 'Choose a Runner card type', types)]
-      const targets = g.rig.filter((q) => q.card.type === type && !g.subtype(q, 'icebreaker'))
+      const type = types[yield* g.choose(C, 'Trash which type of installed Runner cards? Icebreakers are safe.', types)]
+      const group = type === 'hardware' ? type : type + 's'
+      const targets = g.rig.filter((q) => printed(q)?.type === type && !g.subtype(q, 'icebreaker'))
       const spared: Piece[] = []
       while (g.money(R) >= 3) {
         const q = yield* g.pick(
           R,
-          'Pay 3 credits to save this card?',
+          'Game Over · Save any ' + group + ' for 3₡ each?',
           targets.filter((t) => !spared.includes(t)),
           true,
+          undefined,
+          {
+            verb: 'Pay 3₡',
+            hint: 'Pay as you choose. Any you don’t save are trashed. Icebreakers are safe.',
+            progress: { picked: spared.map(t => t.uid), limit: targets.length },
+            declineLabel: 'Trash ' + (targets.length - spared.length) + ' remaining',
+          },
         )
         if (!q) break
         yield* g.fund(R, 3)
@@ -185,13 +197,15 @@ export const operationCards: Record<string, Definition> = {
   },
   kakurenbo: {
     play: function* (g, p) {
-      const list = yield* select(g, C, 'Trash cards from HQ?', g.corp.hand, g.corp.hand.length, true, false, 'trash')
-      yield* g.trashMany(list, C)
+      yield* trashFromHand(g, p, Infinity, {
+        optional: true,
+        hint: 'All of Archives turns facedown. Then you may install a card from there with 2 advancement counters.',
+      })
       for (const t of g.corp.discard.slice()) {
         t.faceup = false
         g.move(t, 'discard')
       }
-      const q = yield* installRemote(g, g.corp.discard)
+      const q = yield* installRemote(g, g.corp.discard, 'The card gets 2 advancement counters. Then Kakurenbo leaves the game.')
       if (q) g.placeAdvancement(q, 2, p)
       remove(g, p)
     },

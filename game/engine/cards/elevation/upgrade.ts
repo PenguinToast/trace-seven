@@ -32,9 +32,15 @@ export const upgradeCards: Record<string, Definition> = {
         g.gain(C, 3)
         const q = yield* g.pick(
           C,
-          'Swap an ice with ' + old.card.title + '?',
+          'Replace ' + old.card.title + '?',
           [...g.corp.hand, ...g.corp.discard].filter(ice),
           true,
+          undefined,
+          {
+            verb: 'Swap in',
+            hint: 'The old ice goes to HQ or Archives, wherever the new ice came from. You keep the 3 credits either way.',
+            declineLabel: 'Keep current ice',
+          },
         )
         if (!q) return
         yield* g.swapCorpCard(old, q)

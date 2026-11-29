@@ -10,6 +10,7 @@ import { fullBreakLabel, resourceTrashLabel } from './presentation.ts'
 export function commandLabels(v: View, list: Action[], chosen?: Face, editInstall = false) {
   const notes = choiceLabels(v, list)
   function shortLabel(a: Action) {
+    if (a.pickPurpose === 'jackOut' && a.answer != null) return a.answer ? 'Jack out' : 'Continue run'
     if (a.mode === 'decline') return pickCompletion(v, a)
     if (chosen && isCardPick(a) && a.card === chosen.uid) {
       const install = installIntent(v, a, editInstall)
@@ -40,7 +41,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     const label = a.emptyPurge
       ? a.clickCost ? 'Purge 0 virus counters · ' + a.clickCost + '\u00a0clicks' : 'Purge 0'
       : [source, move, notes.get(a), clicks].filter(Boolean).join(' · ')
-    const spoken = a.kind === 'expend' && short ? short : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
+    const spoken = (a.kind === 'expend' || a.answer !== undefined) && short ? short : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
       ? resourceTrashLabel(a, chosen)
       : short && !notes.has(a) && a.mode !== 'decline'
         ? [isCardPick(a) ? short : undefined, a.label, clicks].filter(Boolean).join(' · ')

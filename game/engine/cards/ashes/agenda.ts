@@ -1,9 +1,10 @@
+import { printed } from '../../pieces.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, agendaGainOrder, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
-const programs = (g: Game) => g.rig.filter((t) => t.card.type === 'program')
+const programs = (g: Game) => g.rig.filter((t) => printed(t)?.type === 'program')
 const otherQualifier = (g: Game, p: Piece) =>
   [...g.corp.scored, ...g.runner.scored].some(t => t !== p && t.id === 'megaprix_qualifier')
 
@@ -36,12 +37,20 @@ export const agendaCards: Record<string, Definition> = {
       p.counters.agenda = Math.max(0, p.marks.advanced - 3)
     }),
     abilities: paid(
-      'Swap with a card from HQ',
+      'Spend 1 agenda counter to swap with HQ',
       function* (g, p) {
-        const a = (yield* g.pick('corp', 'Swap out', swappable(g), false, p))!
-        const b = (yield* g.pick('corp', 'Swap in', replacements(g, a), false, p))!
+        const site = g.servers.find(s => s.id === g.run!.server)!
+        const a = (yield* g.pick('corp', 'Return which card to HQ?', swappable(g), false, p, {
+          verb: 'To HQ',
+          hint: 'Next, choose its replacement from HQ. The Runner may then jack out.',
+        }))!
+        const slot = a.card.type === 'ice' ? 'ice ' + (site.ice.indexOf(a) + 1) : 'root ' + (site.root.indexOf(a) + 1)
+        const b = (yield* g.pick('corp', 'Choose a replacement from HQ', replacements(g, a), false, p, {
+          verb: 'Swap in',
+          hint: 'Replace ' + a.card.title + ' in ' + site.label + ' · ' + slot + '.',
+        }))!
         yield* g.swapCorpCard(a, b)
-        if (yield* g.yes('runner', 'Jack out after the swap?', p, 'jackOut')) yield* g.jackOut()
+        if (yield* g.yes('runner', 'Corp replaced ' + slot + ' in ' + site.label + '. Jack out?', p, 'jackOut')) yield* g.jackOut()
       },
       (g) => !!g.run && swappable(g).length > 0,
     ),
@@ -88,7 +97,7 @@ export const agendaCards: Record<string, Definition> = {
     beforeSteal: function* (g, p) {
       yield* g.trash((yield* g.pick('runner', 'Trash a program', programs(g), false, p, { purpose: 'trash' }))!)
     },
-    score: orderAs(g => g.rig.some(t => !t.faceup) || programs(g).length ? undefined : 'noTargets', function* (g, p) {
+    score: orderAs(g => programs(g).length ? undefined : 'noTargets', function* (g, p) {
       const t = yield* g.pick('corp', 'Trash a program', programs(g), false, p, { purpose: 'trash' })
       if (t) yield* g.trash(t)
     }),

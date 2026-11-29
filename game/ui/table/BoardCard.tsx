@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties } from 'react'
 import { cardIntent } from './cardIntent.ts'
-import { iceDropHosts, playDrop } from './board.ts'
+import { iceDropHosts, isCardPick, playDrop } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
@@ -44,6 +44,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     picked: controls.breaks.picked.length, sources: controls.breaks.sources,
   })
   const direct = intent?.action
+  const draft = direct && isCardPick(direct) ? controls.selection : undefined
+  const staged = !!(direct && draft?.picked(direct))
+  const blocked = !!(direct && draft?.blocked(direct))
   const review = !direct || intent?.dialog
   const canRez = plays.some(a => a.kind === 'rez')
   const runDrag = plays.some(a => a.runTargets?.length && (!taught || a.runTargets.length === 1))
@@ -59,7 +62,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
     hosted: true,
   })
-  const actionHint = picked ? 'Back to board' : dest?.runHint ?? intent?.note
+  const actionHint = staged ? 'Deselect' : blocked ? 'Deselect another card first' : picked ? 'Back to board' : dest?.runHint ?? intent?.note
   const name = title(f)
   const showOptions = () => {
     if (picked) return open('detail')
@@ -86,7 +89,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
         aria-label={!actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint}
         aria-description={[...stats.map(s => s.description), intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
-        aria-pressed={picked}
+        aria-pressed={picked || staged}
+        data-staged={staged || undefined}
+        data-blocked={blocked || undefined}
         data-draggable={canDrag || undefined}
         className={
           'face ' +
@@ -102,9 +107,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           const previous = lastClick.current
           const repeat = previous?.uid === f.uid ? previous.advance : f.installedThisTurn
           const placing = inHand && canDrag && !direct && !chosen
-          if (e.detail > 1 && !placing && !(advance && repeat)) return
+          if (e.detail > 1 && !draft && !placing && !(advance && repeat)) return
           lastClick.current = { uid: f.uid, advance }
           if (e.shiftKey || e.ctrlKey) showOptions()
+          else if (blocked) showOptions()
           else if (direct) {
             if (dest) controls.playAt(direct, dest.site)
             else if (intent.partial) controls.breakSelected(direct)
@@ -126,10 +132,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {fromPile && <span className="pileTitle">{title(f)}</span>}
         {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{title(f)}</strong>}
-        {intent?.badge && (
+        {intent?.badge && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
             {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}
-            {intent.badge}{review && <>&nbsp;<Glyph name="launch" /></>}
+            {staged ? <><Glyph name="check" /> Chosen</> : intent.badge}{review && <>&nbsp;<Glyph name="launch" /></>}
           </span>
         )}
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> Chosen</span>}

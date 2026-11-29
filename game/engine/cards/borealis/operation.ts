@@ -1,3 +1,5 @@
+import { selectCards, shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
+import { printed } from '../../pieces.ts'
 import type { Definition, Piece } from '../../api.ts'
 import {
   C,
@@ -7,7 +9,6 @@ import {
   hasTag,
   install,
   remove,
-  select,
   stolen,
 } from '../shared/events.ts'
 
@@ -35,7 +36,12 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       const targets: Piece[] = []
       for (let i = 0; i < 2; i++) {
-        const q = yield* install(g, C, g.corp.hand, 0, true, 'new')
+        const q = yield* install(g, C, g.corp.hand, 0, true, 'new', undefined, {
+          prompt: i ? 'Install a second card from HQ?' : 'Install up to 2 cards from HQ',
+          hint: (i ? 'Installed ' + targets[0].card.title + '. ' : '') +
+            'Once you finish, each gets 2 advancement counters. You can’t score or rez them this turn.',
+          declineLabel: i ? 'Finish with 1' : 'Install none',
+        })
         if (!q) break
         targets.push(q)
       }
@@ -76,7 +82,10 @@ export const operationCards: Record<string, Definition> = {
   mutually_assured_destruction: {
     play: function* (g) {
       const list = g.installed(C).filter((t) => t.rezzed)
-      const targets = yield* select(g, C, 'Trash rezzed cards for tags', list, list.length, true, false, 'trash')
+      const targets = yield* selectCards(g, C, 'Choose rezzed cards to trash', list, list.length, {
+        optional: true, purpose: 'trash', verb: 'Trash',
+        hint: 'Give the Runner 1 tag for each card trashed.',
+      })
       yield* g.trashMany(targets, C)
       if (targets.length) yield* g.tag(targets.length)
     },
@@ -87,19 +96,19 @@ export const operationCards: Record<string, Definition> = {
       const q = yield* g.pick(
         C,
         'Trash a resource',
-        g.rig.filter((t) => t.card.type === 'resource'),
+        g.rig.filter((t) => printed(t)?.type === 'resource'),
         false,
         undefined,
-        { purpose: 'trash' },
+        { purpose: 'trash', hint: 'Then install and rez a card from Archives for free.' },
       )
       if (q) yield* g.trash(q)
       const card = yield* g.pick(
         C,
-        'Choose a card to install',
+        'Install and rez from Archives for free',
         g.corp.discard.filter((t) => g.canInstall(t, Infinity)),
         false,
         undefined,
-        { installDiscount: Infinity },
+        { installDiscount: Infinity, hint: 'Choose a server next. If the card can’t be rezzed, reveal it.' },
       )
       if (card) yield* g.installAndRez(card, Infinity)
     },
@@ -120,20 +129,12 @@ export const operationCards: Record<string, Definition> = {
   },
   simulation_reset: {
     play: function* (g, p) {
-      const list = yield* select(g, C, 'Trash up to 5 cards in HQ', g.corp.hand, 5, true, false, 'trash')
-      yield* g.trashMany(list, C)
-      const saved = yield* select(
-        g,
-        C,
-        'Shuffle cards from Archives into R&D',
-        g.corp.discard,
-        list.length,
-        false,
-        false,
-        'recycle',
-      )
-      for (const c of saved) g.move(c, 'deck')
-      g.shuffle(C)
+      const list = yield* trashFromHand(g, p, 5, {
+        optional: true, hint: 'Then shuffle that many cards from Archives into R&D and draw that many.',
+      })
+      yield* shuffleIntoRD(g, p, 'discard', list.length, {
+        hint: 'Then draw ' + list.length + ' and remove Simulation Reset from the game.',
+      })
       if (list.length) yield* g.draw(C, list.length)
       remove(g, p)
     },
@@ -150,7 +151,10 @@ export const operationCards: Record<string, Definition> = {
   shipment_from_vladisibirsk: {
     canPlay: (g) => g.runner.tags >= 2,
     play: function* (g, p) {
-      for (let i = 0; i < 4; i++) yield* advance(1)(g, p)
+      for (let i = 1; i <= 4; i++) yield* advance(1, {
+        prompt: 'Place advancement counter ' + i + ' of 4',
+        hint: 'You can split the counters or keep choosing the same card.',
+      })(g, p)
     },
   },
   end_of_the_line: {

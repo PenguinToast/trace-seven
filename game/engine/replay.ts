@@ -4,7 +4,7 @@ import type { MovePlan } from '../types.ts'
 // one player input and the next prompt. Never include this in a seat's view.
 type Point = [site: string, taken: boolean] | [site: 'order', identity: string]
 export type ReplayInput = (
-  | (MovePlan & { choice: string; trashIce?: string[] }) // trashIce is read-only legacy input
+  | (Omit<MovePlan, 'pickKeys'> & { choice: string; picks?: string[]; trashIce?: string[] }) // trashIce is read-only legacy input
   | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never; discards?: never }
 ) & { route: Point[] }
 

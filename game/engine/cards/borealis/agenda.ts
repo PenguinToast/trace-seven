@@ -1,3 +1,4 @@
+import { printed } from '../../pieces.ts'
 import { orderAs, type Definition, type Game } from '../../api.ts'
 import { derez } from '../shared/extras.ts'
 
@@ -86,18 +87,23 @@ export const agendaCards: Record<string, Definition> = {
     score: orderAs(needsRez, function* (g, p) {
       const q = yield* g.pick(
         'corp',
-        'Trash a rezzed card',
+        'Trash one of your rezzed cards?',
         g.installed('corp').filter((t) => t.rezzed),
         true,
         p,
-        { purpose: 'trash' },
+        {
+          purpose: 'trash',
+          hint: 'Then trash a Runner card. Its printed install cost can’t exceed your card’s printed rez cost.',
+          visibleVerb: q => 'Limit ' + (q.card.cost ?? 0) + '₡',
+          declineLabel: 'Trash nothing',
+        },
       )
       if (!q) return
       yield* g.trash(q)
       const t = yield* g.pick(
         'corp',
-        'Trash a Runner card',
-        g.rig.filter((t) => (t.card.cost ?? Infinity) <= (q.card.cost ?? 0)),
+        'Trash a Runner card costing ' + (q.card.cost ?? 0) + '₡ or less',
+        g.rig.filter((t) => (printed(t)?.cost ?? Infinity) <= (q.card.cost ?? 0)),
         false,
         p,
         { purpose: 'trash' },

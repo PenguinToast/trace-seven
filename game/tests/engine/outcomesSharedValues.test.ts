@@ -204,7 +204,7 @@ test('Bahia Bands pays only trash costs while Trick Shot pays any run cost', () 
         assert.equal(g.money('runner', 'ability'), id === 'trick_shot' ? 6 : 0)
         return label(d, /^Trash/)
       }
-      const selection = label(d, /^(Get 4 credits|R&D$|Draw 2 cards)/)
+      const selection = d.options.findIndex(o => o.mode === 'get-4-credits-for-trashing' || o.label === 'R&D' || o.mode === 'draw-2-cards')
       return selection < 0 ? next(d) : selection
     })
     assert.equal(target.zone, 'discard')

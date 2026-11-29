@@ -16,7 +16,7 @@ import {
   act,
   identity,
 } from './actionCases.ts'
-import type { Decision } from '../../engine/api.ts'
+import { choiceValue, type Decision } from '../../engine/api.ts'
 
 test('NRDB 844 845 1011 · Beatriz and WAKE access R&D three times on HQ for Amelia but not Conduit', () => {
   const g = fixture(),
@@ -404,7 +404,7 @@ test('NRDB 1015 1016 · Burner controls placement and order for both revealed ca
       b = create(g, 'hedge_fund'),
       c = create(g, 'tithe', 'deck')
     let step = 0
-    play(g, 'burner', (d) => (d.prompt === 'Place in R&D' ? how[step++] : label(d, 'Hedge Fund')))
+    play(g, 'burner', (d) => (d.options[0][choiceValue] === 'top' ? how[step++] : label(d, 'Hedge Fund')))
     const want = [c]
     for (const [i, q] of [b, a].entries()) how[i] ? want.push(q) : want.unshift(q)
     assert.deepEqual(g.corp.deck, want)

@@ -1,0 +1,52 @@
+.modeLabel {
+  display: block;
+  text-wrap: pretty;
+}
+.modeWarning {
+  display: block;
+  margin-top: 2px;
+  color: var(--gold, #ffd790);
+  font-size: .9em;
+}
+.commands button:has(.modeWarning) {
+  color: var(--dim);
+}
+.commands button.modeResolved {
+  opacity: 1;
+  background: transparent;
+  color: var(--dim);
+  border-style: dashed;
+  cursor: default;
+}
+.modeTaken {
+  display: inline-flex;
+  gap: 2px;
+  color: var(--mint, #68eedb);
+  vertical-align: middle;
+  margin-left: 5px;
+  align-items: center;
+  animation: effectTaken .32s ease-out both;
+}
+.modeTaken svg { width: 1em; }
+/* On a landscape phone, leave room for the entire menu. Keep the
+   source and inspect action without reserving a tall card thumbnail. */
+@media (max-height: 460px) {
+  .task:has([data-effects]) .focusCard img { display: none; }
+  .task:has([data-effects]) .focusCard > div { display: flex; align-items: center; gap: 6px; }
+  .task:has([data-effects]) .focusCard h3 { margin: 0; }
+  .task:has([data-effects]) .focusCard small { font-size: 0; }
+  .task:has([data-effects]) .focusCard svg { width: 14px; height: 14px; }
+  .table .task .commands[data-effects]:has(> :nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .commands[data-effects] button { padding: 3px 5px; }
+  .commands[data-effects] > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@keyframes effectTaken {
+  from { transform: scale(.7); opacity: .3; }
+}
+.still .modeTaken { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .modeTaken { animation: none; }
+}

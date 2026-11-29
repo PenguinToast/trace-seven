@@ -24,7 +24,7 @@ function baseInstallCost(g: Game, p: Piece, server?: string) {
 
 export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
   const perProgram = def(p).discountPerProgram
-  if (perProgram) for (const q of g.rig) discount += perProgram(q)
+  if (perProgram) for (const q of g.rig) if (q.faceup) discount += perProgram(q)
   return Math.max(0, baseInstallCost(g, p, server) - discount)
 }
 
@@ -39,7 +39,7 @@ export function destinations(g: Game, p: Piece) {
 
 export function installHosts(g: Game, p: Piece) {
   if (p.host && p.zone !== 'hosted') return []
-  return g.rig.filter((h) => h !== p && (def(h).hostDiscount?.(g, h, p) ?? 0) > 0)
+  return g.rig.filter((h) => h.faceup && h !== p && (def(h).hostDiscount?.(g, h, p) ?? 0) > 0)
 }
 
 export function affordableInstall(g: Match, p: Piece, discount: number, removed?: Piece[]) {
@@ -57,7 +57,7 @@ export function affordableInstall(g: Match, p: Piece, discount: number, removed?
   const sources = g.sources('runner', 'install', p)
   const best = new Array<number>(available + 1).fill(0)
   for (const q of g.rig) {
-    if (q.card.type !== 'program') continue
+    if (!q.faceup || q.card.type !== 'program') continue
     const hosted = sources.includes(q) ? q.counters.credit : 0
     needed += hosted
     const value = hosted + (def(p).discountPerProgram?.(q) ?? 0)
@@ -72,7 +72,7 @@ export function conflicts(g: Game, p: Piece, server?: string): Piece[] {
   if (p.owner === 'runner')
     return g.rig.filter(
       (old) =>
-        old !== p && ((p.card.unique && p.id === old.id) || (sub(p, 'console') && sub(old, 'console'))),
+        old.faceup && old !== p && ((p.card.unique && p.id === old.id) || (sub(p, 'console') && sub(old, 'console'))),
     )
   if (p.card.type === 'ice') return []
   return (

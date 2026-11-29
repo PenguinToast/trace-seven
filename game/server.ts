@@ -5,6 +5,7 @@ import pg from 'pg'
 import { servingRelease } from './server/releases.ts'
 import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
+import { InvalidPick } from './engine/groupPick.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
 import { InvalidBreak } from './engine/breakers.ts'
 import { replayExpired, rival, type Brief, type ReleaseInfo } from './protocol.ts'
@@ -288,7 +289,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     send(ws, response)
     outcome = 'ok'
   } catch (e) {
-    const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard
+    const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard || e instanceof InvalidPick
     outcome = invalid || (e instanceof SyntaxError && kind === 'invalid') ? 'rejected' : 'error'
     if (!requestId) {
       ws.close(1008, 'Invalid request')

@@ -63,7 +63,7 @@ test('Bahia Bands can install the card just drawn with its second mode', () => {
   const g = fixture(), event = add(g, 'bahia_bands'), top = add(g, 'cleaver', 'deck')
   g.runner.credits = event.card.cost! + 2
   play(g.play(event), (d) => {
-    const i = label(d, /Draw 2 cards|Install at a 1-credit/)
+    const i = d.options.findIndex(o => o.mode === 'draw-2-cards' || o.mode === 'install-at-a-1-credit-discount')
     return i === -1 ? next(d) : i
   })
   assert.equal(top.zone, 'installed')

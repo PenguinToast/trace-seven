@@ -1,8 +1,9 @@
+import { printed } from '../../pieces.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { orderAs, abilityMode, registry } from '../../api.ts'
 import { central } from '../../state.ts'
 import { arrangeRD } from '../shared/events.ts'
-import { C, ability, adv, atStart, install, mayDraw, own, paidTrap, plus, power } from '../shared/assets.ts'
+import { C, ability, adv, atStart, install, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
 const bare = (g: Game, p: Piece) => !g.servers.find((s) => s.id === p.server)?.ice.length
@@ -66,12 +67,15 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   federal_fundraising: atStart(function* (g, p) {
+    let known: string | undefined
     if (g.corp.deck.length && (yield* g.yes(C, 'Look at and arrange the top 3 of R&D?', p))) {
       const list = g.corp.deck.slice(0, 3)
       g.log('R&D · ' + list.map((q) => q.card.title).join(', '), C)
-      yield* arrangeRD(g, C, list, p, 'inPlace')
+      yield* arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? 'Next, you may draw the top card.' : undefined)
+      known = g.corp.deck[0].card.title
     }
-    if (bare(g, p)) yield* mayDraw(g, p)
+    if (bare(g, p) && (yield* g.yes(C, 'Draw ' + (known ?? 'a card') + ' before your mandatory draw?', p, 'draw')))
+      yield* g.draw(C, 1)
   }),
   cybersand_harvester: {
     smartStop: (ctx) => !!ctx.source.counters.credit && corpTiming.threatened(ctx),
@@ -156,7 +160,7 @@ export const assetCards: Record<string, Definition> = {
             const t = yield* g.pick(
               C,
               'Return a resource to the top of the stack',
-              g.rig.filter((t) => t.card.type === 'resource'),
+              g.rig.filter((t) => printed(t)?.type === 'resource'),
               false,
               p,
             )
@@ -190,14 +194,21 @@ export const assetCards: Record<string, Definition> = {
     ),
   },
   cohort_guidance_program: atStart(function* (g, p) {
-    const cards = [...g.corp.hand, ...g.corp.discard.filter((t) => !t.faceup)]
+    const archived = g.corp.discard.filter(t => !t.faceup)
+    const held = g.corp.hand
+    const fromHQ = 'Trash from HQ to gain 2₡ and draw 1.'
+    const fromArchives = 'Turn a card faceup in Archives to place 1 advancement.'
     const t = yield* g.pick(
       C,
-      'Trash from HQ for money and a draw, or reveal in Archives for advancement?',
-      cards,
+      held.length && archived.length ? 'Choose 1 card in HQ or Archives' : 'Choose 1 card',
+      [...held, ...archived],
       true,
       p,
-      { purpose: 'trash' },
+      {
+        purpose: 'trash', declineLabel: 'Skip',
+        visibleVerb: t => t.zone === 'hand' ? 'Trash' : 'Turn faceup',
+        hint: [held.length && fromHQ, archived.length && fromArchives].filter(Boolean).join(' '),
+      },
     )
     if (t?.zone === 'hand') {
       yield* g.trash(t)

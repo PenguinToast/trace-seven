@@ -1,8 +1,8 @@
-import { creditText } from '../../pieces.ts'
+import { creditText, printed } from '../../pieces.ts'
 import { centralIds as central } from '../../state.ts'
 import type { Action, Side } from '../../../types.ts'
-import type { Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
-import { choosePrints, orderAs, registry } from '../../api.ts'
+import type { Definition, Effect, Flow, Game, PickDetails, Piece, Site } from '../../api.ts'
+import { choiceValue, choosePrints, orderAs, registry } from '../../api.ts'
 
 export const C = 'corp'
 
@@ -38,7 +38,7 @@ export const defended = (g: Game) => g.servers.filter((s) => remote(s) && iced(s
 
 export const types = ['event', 'hardware', 'program', 'resource']
 
-export const hwProg = (p: Piece) => ['program', 'hardware'].includes(p.card.type)
+export const hwProg = (p: Piece) => ['program', 'hardware'].includes(printed(p)?.type ?? '')
 
 export const prog = (p: Piece) => p.card.type === 'program'
 
@@ -65,40 +65,15 @@ export function sample(g: Game, pieces: Piece[], n: number) {
   return out
 }
 
-export function* select(
-  g: Game,
-  side: Side,
-  msg: string,
-  pieces: Piece[],
-  n: number,
-  optional = true,
-  distinct = false,
-  purpose?: Action['pickPurpose'],
-): Flow<Piece[]> {
-  const out: Piece[] = []
-  const limit = Math.min(n, distinct ? new Set(pieces.map((t) => t.id)).size : pieces.length)
-  while (out.length < n) {
-    const q = yield* g.pick(
-      side,
-      msg,
-      pieces.filter((c) => !out.some((o) => (distinct ? o.id === c.id : o === c))),
-      optional,
-      undefined,
-      { purpose, progress: { picked: out.map((t) => t.uid), limit } },
-    )
-    if (!q) break
-    out.push(q)
-  }
-  return out
-}
-
 // Keep copy handles private when the Runner arranges the Corp's deck.
 // Cultivate also selects the last card, allowing a stop in manual timing.
-export function* arrangeRD(g: Game, side: Side, top: Piece[], focus?: Piece, mode?: 'pickLast' | 'inPlace'): Flow<Piece[]> {
+export function* arrangeRD(g: Game, side: Side, top: Piece[], focus?: Piece, mode?: 'pickLast' | 'inPlace', hint?: string): Flow<Piece[]> {
+  const group = { commit: 'Apply order' }
   const remaining = top.slice(), order: Piece[] = []
   while (remaining.length > (mode === 'pickLast' ? 0 : 1)) {
     const prompt = order.length ? 'Which card goes in position ' + (order.length + 1) + '?' : 'Which card goes on top of R&D?'
     const details = {
+      group, hint,
       fromTop: mode === 'inPlace' ? order.concat(remaining) : top,
       progress: { picked: side === 'corp' ? order.map(p => p.uid) : [], limit: top.length, orderedPrints: order.map(p => p.id) },
     }
@@ -128,6 +103,8 @@ export const bid = quantity('₡')
 export const psiResult = (corp: number, runner: number) =>
   'Psi bids · Corp ' + creditText(corp) + ' / Runner ' + creditText(runner)
 
+type PickCopy = Pick<PickDetails, 'hint' | 'verb' | 'declineLabel'> & { prompt?: string }
+
 export function* install(
   g: Game,
   side: Side,
@@ -136,16 +113,23 @@ export function* install(
   optional = true,
   server?: string,
   source?: Piece,
+  copy?: PickCopy,
 ): Flow<Piece | undefined> {
   const q = yield* g.pick(
     side,
-    'Choose a card to install',
+    copy?.prompt ?? 'Choose a card to install',
     list.filter(
       (t) => g.canInstall(t, discount) && (!server || g.destinations(t).some((s) => s.id === server)),
     ),
     optional,
     source,
-    { installDiscount: discount, server },
+    {
+      installDiscount: discount, server,
+      declineLabel: 'Skip install',
+      hint: side === R && discount > 0 && Number.isFinite(discount)
+        ? 'Costs shown include the ' + discount + '₡ discount.' : undefined,
+      ...copy,
+    },
   )
   if (q) yield* g.install(q, server, discount)
   return q
@@ -160,7 +144,7 @@ export function rehostTrojan(p: Piece, host: Piece) {
   p.host = host
 }
 
-export function* installRemote(g: Game, list: Piece[]): Flow<Piece | undefined> {
+export function* installRemote(g: Game, list: Piece[], hint?: string): Flow<Piece | undefined> {
   const destinations = (t: Piece) => g.destinations(t).filter((s) => !central.includes(s.id))
   const q = yield* g.pick(
     C,
@@ -168,23 +152,59 @@ export function* installRemote(g: Game, list: Piece[]): Flow<Piece | undefined> 
     list.filter((t) => root(t) && g.canInstall(t) && destinations(t).length),
     true,
     undefined,
-    { installDiscount: 0 },
+    { installDiscount: 0, hint, declineLabel: 'Skip install' },
   )
   if (!q) return
   yield* g.install(q, yield* g.installDestination(q, 'Choose a remote', destinations(q)))
   return q
 }
 
+export const drawWarning = (g: Game, count: number) => () =>
+  g.corp.deck.length < count ? 'Too few in R&D · risk defeat' : undefined
+
 export function* modes(
   g: Game,
   p: Piece,
   count: number,
-  choices: Record<string, { label: string; effect: Effect }>,
+  choices: Record<string, { label: string; effect: Effect; warning?: () => string | undefined }>,
+  { first, optional, repeatAfterFirst }: { first?: string; optional?: boolean; repeatAfterFirst?: () => number } = {},
 ): Flow {
-  const options = Object.entries(choices).map(([value, mode]) => ({ value, label: mode.label }))
-  for (let i = 0; i < count && options.length; i++) {
-    const { value } = options.splice(yield* g.choose(p.owner, p.card.title, options, p, 'mode'), 1)[0]
-    yield* choices[value].effect(g, p)
+  const entries = Object.entries(choices)
+  const taken = new Map<string, number>()
+  let limit = Math.min(count, entries.length)
+  for (let step = 1; step <= limit; step++) {
+    // Draws, installs and their reactions can change the next selection's
+    // targets. Recompute warnings without changing legal options or IDs.
+    const rows = entries.map(([mode, { label, warning }]) => ({
+      mode, label, taken: taken.get(mode) ?? 0,
+      warning: taken.has(mode) && !repeatAfterFirst ? undefined : warning?.(),
+    }))
+    const available = rows.filter(row => repeatAfterFirst || !row.taken)
+    const options = available.map(({ mode, label }) => ({
+      kind: 'choice' as const, pickPurpose: 'mode' as const, label, mode, [choiceValue]: mode,
+    }))
+    if (optional) options.push({
+      kind: 'choice', pickPurpose: 'mode', label: step === 1 ? 'Skip all' : 'Done', mode: 'done', [choiceValue]: 'done',
+    })
+    const prompt = step === 1
+      ? first ?? (limit === 1 ? 'Choose one effect' : 'Choose what happens first')
+      : repeatAfterFirst ? 'Repeat or switch effects'
+      : options.length === 1 ? 'Resolve the last effect' : 'Choose a different effect'
+    const menu = {
+      side: p.owner, phase: 'choice', prompt, focus: p, options,
+      effectChoices: { step, limit: repeatAfterFirst && step === 1 ? undefined : limit, rows },
+    }
+    // No remaining order to decide. Smart advances to the effect itself,
+    // preserving optional targets, manual stops and recorded order choices.
+    const forced = step > 1 && !optional && options.length === 1
+    const next = forced ? g.effectOrder(p.owner, () => 0, () => menu) : undefined
+    if (next !== undefined) g.log(p.card.title + ' · ' + options[next].label, p.owner)
+    const selected = next ?? (yield menu)
+    if (selected === available.length) break
+    const row = available[selected]
+    taken.set(row.mode, row.taken + 1)
+    yield* choices[row.mode].effect(g, p)
+    if (repeatAfterFirst && step === 1) limit += repeatAfterFirst()
   }
 }
 
@@ -202,12 +222,12 @@ export const gain = (side: Side, n: number): Effect =>
 export { run, freeRun, runOn, runAt } from './runs.ts'
 
 export const additionalCost = (type: string, payout: number, draws: number): Definition => ({
-  canPlay: (g) => g.rig.some((q) => q.card.type === type),
+  canPlay: (g) => g.rig.some((q) => printed(q)?.type === type),
   payExtra: function* (g, p) {
     const q = yield* g.pick(
       R,
       'Trash an installed ' + type,
-      g.rig.filter((t) => t.card.type === type),
+      g.rig.filter((t) => printed(t)?.type === type),
       false,
       p,
       { purpose: 'trash' },
@@ -220,15 +240,15 @@ export const additionalCost = (type: string, payout: number, draws: number): Def
   },
 })
 
-export const advance = (n: number): Effect =>
+export const advance = (n: number, details?: { prompt: string; hint: string }): Effect =>
   function* (g, p) {
     const q = yield* g.pick(
       C,
-      'Place ' + n + ' advancement counters',
+      details?.prompt ?? 'Place ' + n + ' advancement counter' + (n === 1 ? '' : 's'),
       g.installed(C).filter(advanceable),
       false,
       p,
-      { purpose: 'advance' },
+      { purpose: 'advance', hint: details?.hint },
     )
     if (q) g.placeAdvancement(q, n, p)
   }
@@ -242,13 +262,22 @@ export function* sabotage(g: Game, n: number, detonating?: Piece): Flow {
   for (let i = 0; i < n; i++) {
     const rest = g.corp.hand.filter((t) => !hand.includes(t))
     if (!rest.length) break
+    const remaining = n - i
+    const needHQ = Math.min(rest.length, remaining - g.corp.deck.length)
     const q = yield* g.pick(
       C,
-      'Sabotage · trash from HQ or decline to trash the rest from R&D',
+      'Sabotage ' + n + ' · Choose cards to trash',
       rest,
-      g.corp.deck.length >= n - i,
+      needHQ <= 0,
       undefined,
-      { purpose: 'trash' },
+      {
+        purpose: 'trash',
+        progress: { picked: hand.map(t => t.uid), limit: Math.min(n, g.corp.hand.length + g.corp.deck.length) },
+        hint: needHQ > 0
+          ? 'R&D has too few cards. Choose at least ' + needHQ + (i ? ' more' : '') + ' from HQ.'
+          : 'Pick from HQ. Any remaining cards come from the top of R&D, unseen.',
+        declineLabel: (i ? 'Trash ' + i + ' from HQ + ' : 'Trash ') + remaining + ' from R&D',
+      },
     )
     if (!q) break
     hand.push(q)
@@ -259,8 +288,12 @@ export function* sabotage(g: Game, n: number, detonating?: Piece): Flow {
   yield* g.trashMany(trash, detonating ? (t) => t === detonating ? R : C : C)
 }
 
-export function* search(g: Game, side: Side, matches: (p: Piece) => boolean) {
-  const card = yield* g.pick(side, 'Search for a card to reveal', g[side].deck.filter(matches), true, undefined, { purpose: 'recover' })
+export function* search(g: Game, side: Side, matches: (p: Piece) => boolean, copy?: PickCopy) {
+  const card = yield* g.pick(side, copy?.prompt ?? 'Search for a card to reveal', g[side].deck.filter(matches), true, undefined, {
+    purpose: 'recover', verb: 'Reveal', declineLabel: 'Shuffle only',
+    hint: 'Reveal one and add it to ' + (side === R ? 'your grip' : 'HQ') + '.',
+    ...copy,
+  })
   if (card) g.move(card, 'other')
   g.shuffle(side)
   if (card) {
@@ -285,7 +318,7 @@ export function* searchAndInstall(
     list.filter((t) => g.canInstall(t, discount)),
     true,
     source,
-    { installDiscount: discount },
+    { installDiscount: discount, declineLabel: 'Shuffle only' },
   )
   if (q) g.move(q, 'other')
   g.shuffle(R)
@@ -300,7 +333,12 @@ export function* setAsideAccess(g: Game, n: number, twice = false) {
     q.marks.setAsideRD = 1
   }
   if (set.length) g.report({ kind: 'aside', side: set[0].owner }, 'Set aside faceup · ' + set.map((q) => q.card.title).join(', '))
-  const q = g.run?.flags.onlyAccess ? undefined : yield* g.pick(R, 'Access one of the set-aside cards', set)
+  const q = g.run?.flags.onlyAccess ? undefined : yield* g.pick(R, 'Access one of the set-aside cards', set, false, undefined, {
+    verb: 'Access',
+    hint: twice && set.length > 1
+      ? 'A second access costs 1 click. Cards left here shuffle back into R&D.'
+      : 'Cards left here shuffle back into R&D.',
+  })
   if (q) yield* g.access(q)
   if (twice && g.runner.clicks > 0) {
     const extra = yield* g.pick(
@@ -308,6 +346,8 @@ export function* setAsideAccess(g: Game, n: number, twice = false) {
       'Spend one click to access a second card?',
       set.filter((t) => t !== q && t.zone === 'other'),
       true,
+      undefined,
+      { verb: 'Access', declineLabel: 'Keep click', hint: 'Cards left here shuffle back into R&D.' },
     )
     if (extra) {
       g.runner.clicks--
@@ -323,9 +363,9 @@ export function* setAsideAccess(g: Game, n: number, twice = false) {
 
 export const stolen = (g: Game) => !!g.flags.lastSteal
 
-export const trashHand = (payout: Effect): Effect =>
+export const trashHand = (prompt: string, payout: Effect): Effect =>
   function* (g, p) {
-    if (p.marks.trashedFromHandOrDeck && (yield* g.yes(R, 'Use ' + p.card.title + '?', p)))
+    if (p.marks.trashedFromHandOrDeck && (yield* g.yes(R, prompt, p)))
       yield* payout(g, p)
   }
 

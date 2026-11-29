@@ -6,6 +6,7 @@ import { title } from '../cards/names.ts'
 import { text } from '../symbols.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { priorityStep } from '../../decisionLabels.ts'
+import { resolvingCard } from './choiceLabels.ts'
 import { discardName } from './piles.ts'
 
 type Menu = ReturnType<typeof board>
@@ -121,7 +122,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ? (v.servers.find((s) => s.id === v.run!.server)?.label ?? 'Former remote') + (v.runSource ? ' · ' : '　/　') + phase
     : phase
   const autoFocus = v.focus?.id ? v.focus : undefined
-  const focus = chosen || autoFocus
+  const focus = chosen || autoFocus || (v.pickGroup ? resolvingCard(v) : undefined)
   // A decision before passing can be easy to miss when the card is offscreen.
   const ready = Array.from(menu.cards.keys()).filter((a) => !a.secondary)
   const attention =

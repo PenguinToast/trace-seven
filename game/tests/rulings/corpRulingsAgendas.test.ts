@@ -49,7 +49,7 @@ test('NRDB 387 · Yagi swaps an installed position, preserves the approach and o
     r.ice = a
     let jack = false
     use(g, y, (d) => {
-      if (d.prompt === 'Swap out')
+      if (d.options.some(o => o.card === a.uid))
         assert.deepEqual(
           d.options.map((o) => o.card),
           [a.uid],

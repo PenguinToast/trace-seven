@@ -45,7 +45,7 @@ function advance<T>(flow: Flow<T>, pick?: Pick) {
       pick?.(d) ??
       Math.max(
         0,
-        d.options.findIndex((o) => o.kind === 'continue' || o.label === 'Decline'),
+        d.options.findIndex((o) => o.kind === 'continue' || o.mode === 'decline' || o.label === 'Decline'),
       )
     assert.ok(d.options[i], d.prompt || d.phase)
     step = flow.next(i)

@@ -217,7 +217,13 @@ test('NRDB 386 · Fully Operational counts defended occupied remotes after the f
       },
     },
   })
-  play(g, 'fully_operational', choose('Draw 2'))
+  play(g, 'fully_operational', d => {
+    if (d.effectChoices) {
+      assert.equal(d.effectChoices.limit, n ? 2 : undefined)
+      assert.equal(d.effectChoices.rows.find(r => r.mode === 'draw-2-cards')?.taken, n)
+    }
+    return label(d, 'Draw 2')
+  })
   assert.equal(n, 2)
   assert.equal(g.corp.hand.length, 4)
 })

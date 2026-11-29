@@ -2,6 +2,7 @@ import type { Definition, Effect } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
 import { C, R, ability, adv, atStart, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
+import { selectCards, trashFromHand } from '../shared/selection.ts'
 
 const vera: Effect = orderAs(g => g.runner.hand.length ? undefined : 'noTargets', function* (g, p) {
   if (!g.runner.hand.length || !(yield* g.yes(C, 'Reveal the grip and trash 1 card?', p))) return
@@ -43,35 +44,30 @@ export const assetCards: Record<string, Definition> = {
 
     abilities: ability('Remove · recycle cards and advance', 0, function* (g, p) {
       g.removeFromGame(p)
-      for (let i = 0; i < 2; ++i) {
-        const c = yield* g.pick(C, 'Trash a card from HQ?', g.corp.hand, true, p, { purpose: 'trash' })
-        if (!c) break
-        yield* g.trash(c)
-      }
-      let agendas = 0
-      for (let i = 0; i < 2; ++i) {
-        const c = yield* g.pick(
-          C,
-          'Reveal a facedown card and shuffle it into R&D?',
-          g.corp.discard.filter((t) => !t.faceup),
-          true,
-          p,
-          { purpose: 'recycle' },
-        )
-        if (!c) break
-        g.revealCards(C, [c])
-        if (c.card.type === 'agenda') agendas++
-        g.move(c, 'deck')
-      }
+      yield* trashFromHand(g, p, 2, {
+        optional: true,
+        hint: 'Next, shuffle up to 2 facedown cards from Archives into R&D. Each agenda revealed lets you place 1 advancement counter.',
+      })
+      const facedown = g.corp.discard.filter(t => !t.faceup)
+      const cards = yield* selectCards(g, C, 'Reveal up to 2 facedown cards from Archives', facedown, 2, {
+        focus: p, optional: true, purpose: 'recycle', verb: 'Reveal',
+        hint: 'Shuffle them into R&D. For each agenda you reveal, you may place 1 advancement counter.',
+      })
+      const agendas = cards.filter(t => t.card.type === 'agenda').length
+      if (cards.length) g.revealCards(C, cards)
+      for (const c of cards) g.move(c, 'deck')
       g.shuffle(C)
       for (let i = 0; i < agendas; i++) {
         const t = yield* g.pick(
           C,
-          'Place an advancement?',
+          agendas === 1 ? 'Place 1 advancement counter?' : 'Place advancement counter ' + (i + 1) + ' of 2?',
           [...g.installed(C), ...g.rig],
           true,
           p,
-          { purpose: 'advance' },
+          {
+            purpose: 'advance', declineLabel: 'Skip this counter',
+            hint: agendas === 2 ? 'You can choose the same card for both counters.' : undefined,
+          },
         )
         if (t) g.placeAdvancement(t, 1, p)
       }

@@ -1,3 +1,4 @@
+import { printed } from './pieces.ts'
 import type { Flow, Game, Piece } from './api.ts'
 
 // CR 10.3.1e. A set is inclusion-minimal when removing even the
@@ -27,7 +28,7 @@ function canCompleteSelection(remaining: Piece[], candidate: Piece, excess: numb
 export function* enforceMemory(g: Game): Flow {
   let excess = g.memory() - g.maxMemory()
   if (excess <= 0) return
-  const programs = g.rig.filter((p) => (p.card.memory ?? 0) > 0)
+  const programs = g.rig.filter((p) => (printed(p)?.memory ?? 0) > 0)
   const selected = new Set<Piece>()
   let smallest = Infinity
   while (excess > 0) {
