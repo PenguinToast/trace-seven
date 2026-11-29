@@ -4,18 +4,29 @@ on: workflow_dispatch
 
 permissions: {}
 
+# Maintenance can queue behind a waiting deployment without displacing it.
+concurrency:
+  group: netrunner-production
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   maintain:
     if: github.repository == 'PenguinToast/netrunner' && github.ref == 'refs/heads/main'
-    # A manual request can wait behind a queued deployment. New game pushes
-    # keep the production workflow's existing newest-pending-release policy.
-    concurrency:
-      group: netrunner-production
-      queue: max
+    runs-on: netrunner-k3s
+    environment: trace7-registry-retention
+    timeout-minutes: 35
     permissions:
       actions: read
       contents: read
       packages: read
-    uses: ./.github/workflows/registry-retention.yml
-    with:
-      postdeploy: false
+    steps:
+      - name: Run registry maintenance
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TRACE7_BOOTSTRAP_DIGEST: ${{ vars.TRACE7_BOOTSTRAP_DIGEST }}
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_RETENTION_OBSERVER_TOKEN: ${{ secrets.TRACE7_RETENTION_OBSERVER_TOKEN }}
+          TRACE7_REGISTRY_RETENTION_TOKEN: ${{ secrets.TRACE7_REGISTRY_RETENTION_TOKEN }}
+        run: python3 -B /etc/trace7-retention/ci.py --phase maintenance --apply
