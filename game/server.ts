@@ -15,6 +15,7 @@ import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { clientNetwork, publicOrigin } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
+import { createTelemetry, type CommandKind, type CommandOutcome } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
 import { matchStore } from './server/matchStore.ts'
@@ -180,6 +181,9 @@ const commands = {
 }
 
 async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
+  const started = performance.now()
+  let kind: CommandKind = 'invalid'
+  let outcome: CommandOutcome = 'disconnected'
   let requestId: string | undefined
   try {
     const p: unknown = JSON.parse(raw)
@@ -187,11 +191,17 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     const connection = connections.get(ws)
     if (!connection) {
       check(p.op === 'hello' && p.protocol === 1)
+      kind = 'hello'
       const player = await auth.hello(ws, req, p)
-      if (!player || ws.readyState !== WebSocket.OPEN) return
+      if (!player) {
+        outcome = 'rejected'
+        return
+      }
+      if (ws.readyState !== WebSocket.OPEN) return
       // A guest still has a connection budget but can't be present in an old room.
       const presence = player.user ? player.owner : 'guest:' + player.owner
       if ((publicOrigin && !refreshes(player.owner)) || !await cluster.join(ws, presence, !!publicOrigin)) {
+        outcome = 'rejected'
         ws.close(1013, 'Too many connections')
         return
       }
@@ -206,22 +216,29 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         if ((await auth.authorizedSockets([ws], db)).has(ws))
           send(ws, { lobby: { games: await store.archive.lobbyGames(player.owner, true), rooms: [] } })
       })
+      outcome = 'ok'
       return
     }
     const o = connection.owner
     check(identifier(p.id))
     requestId = p.id
     const command = commandPolicy(p.op, !connection.user)
+    kind = command.access
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
     if (command.access === 'read') {
       const reply = await store.read(async () => {
         if (!(await auth.authorizedSockets([ws], db)).has(ws)) return
         return handleCommand(commands, command.op, p, connection)
       })
-      if (!reply || ws.readyState !== WebSocket.OPEN) return
+      if (!reply) {
+        outcome = 'rejected'
+        return
+      }
+      if (ws.readyState !== WebSocket.OPEN) return
       // Release the read transaction before compressing a completed replay.
       const value = reply.gzipReplay ? await compressReplay(reply.gzipReplay) : reply.value ?? null
       send(ws, { id: p.id, value })
+      outcome = 'ok'
       return
     }
     // A reconnect can repeat the same wire request on a different worker
@@ -261,22 +278,30 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       await cluster.changed(db, reply)
       return { reply, response }
     }, ws)
-    if (!result) return
+    if (!result) {
+      outcome = 'rejected'
+      return
+    }
     const { reply, response } = result
     if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room)
     if (reply?.match) await publish(reply.match.id, reply.reopened)
     send(ws, response)
+    outcome = 'ok'
   } catch (e) {
+    const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard
+    outcome = invalid || (e instanceof SyntaxError && kind === 'invalid') ? 'rejected' : 'error'
     if (!requestId) {
       ws.close(1008, 'Invalid request')
       return
     }
-    const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard
     if (!invalid) report(e)
     send(ws, {
       id: requestId,
       error: invalid ? e.message : 'Could not apply this decision. Reopen the saved board.',
     })
+  } finally {
+    if (outcome === 'ok' && ws.readyState !== WebSocket.OPEN) outcome = 'disconnected'
+    telemetry.command(kind, outcome, performance.now() - started)
   }
 }
 
@@ -302,10 +327,11 @@ const assetPool = multiActive ? new pg.Pool({ connectionString: process.env.DATA
   max: 2, connectionTimeoutMillis: 3000 }) : undefined
 assetPool?.on('error', () => console.error('PostgreSQL browser asset connection lost.'))
 let release: ReleaseInfo
+const telemetry = createTelemetry()
 const stopListening = await listen(port, {
   async onBound() { release = await servingRelease(multiActive ? db : undefined) },
   findBundle: assetPool && archivedBundles(assetPool),
-  http: auth.http, enqueue, message,
+  http: auth.http, enqueue, message, telemetry,
   authenticated: ws => connections.has(ws),
   close(ws) {
     const player = connections.get(ws)
@@ -332,10 +358,12 @@ stopRuntime = async () => {
   clearInterval(presenceCheck)
   clearInterval(replayCheck)
   await stopListening(tail)
+  const flush = telemetry.shutdown().catch(() => {})
   await assetPool?.end()
   await cluster.close()
   await auth.close()
   await db.end()
+  await flush
 }
 
 async function shutdown() {
