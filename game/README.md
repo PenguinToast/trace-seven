@@ -112,6 +112,12 @@ Anyone who receives the full-info link can see secrets, including a player using
 
 ### Controls and timing
 
+Drag a run event from your grip or an installed card like **Conduit** onto a highlighted server. The ribbon previews the run privately. Once you play, both players can see which card started the run, the current server and a reminder of the effect. Hover over the name or tap it for the full card. You can still click to play or use **Inspect** and select a highlighted server.
+
+For other plays, drag a Runner card to the rig, an ice-hosted program onto highlighted ice, a Corp operation onto the play area, or a Corp install to a server or **New remote**. Use the server’s **Trash installed…** tab to review optional removals. On touch, start by dragging upward. Hold near the edge of a crowded row to scroll. Release outside a highlighted destination or press Escape to cancel.
+
+A shortcut can choose the first destination immediately after playing. Extra fees, reactions, guided choices and later runs still have their own prompts. When a play and its destination are separate decisions, they remain separate in replay and rewind. Discards and required replacements keep their confirmation steps.
+
 On a small screen, **Menu** in the match controls replaces the top bar and **Match** button. It includes navigation, connection status, settings, the field guide and match controls. In short landscape windows, **Servers**, **Rig** and **Grip** or **HQ** move the board without making a play. Replays and results keep the top bar. On narrow screens the deck workshop keeps your place when you switch between **My deck** and **Catalog**. Split displays use separate panes when the browser reports a hinge.
 
 Both identities, agenda points, credits, clicks, tags, memory and bad publicity are visible during play. Tap an identity for its actions or the arrow beside it to expand player details and piles. Tap a hand count or score to inspect those cards directly. When the identity is named after its faction, the panel uses the distinguishing name, such as **Precision Design**. In the campaign, the character’s name appears separately.

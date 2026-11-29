@@ -12,6 +12,7 @@ import {
   remove,
   run,
   runAt,
+  runOn,
   select,
   site,
 } from '../shared/events.ts'
@@ -30,10 +31,7 @@ export const eventCards: Record<string, Definition> = {
   },
   take_a_dive: {
     when: { success: (g) => g.run?.server === 'rd' || g.run?.server === 'hq' },
-    play: function* (g, p) {
-      yield* run(g, p, main)
-      remove(g, p)
-    },
+    play: runOn(main, { after: function* (g, p) { remove(g, p) } }),
     on: {
       success: orderAs(g => g.run?.flags.resolved ? undefined : 'inert', function* (g) {
         if (g.run?.flags.resolved) yield* g.badPublicity(1)
@@ -42,10 +40,7 @@ export const eventCards: Record<string, Definition> = {
   },
   kompromat: {
     canPlay: (g) => g.servers.some(iced),
-    play: function* (g, p) {
-      yield* run(g, p, iced)
-      remove(g, p)
-    },
+    play: runOn(iced, { after: function* (g, p) { remove(g, p) } }),
     on: {
       runEnd: orderAs(g => g.run?.successful ? undefined : 'inert', function* (g, p) {
         if (!g.run?.successful) return
@@ -75,12 +70,14 @@ export const eventCards: Record<string, Definition> = {
   },
   aircheck: {
     creditFor: () => true,
-    play: function* (g, p) {
-      g.flags.freezePool = 1
-      g.store(p, 4)
-      yield* run(g, p, main)
-      g.flags.freezePool = 0
-    },
+    play: runOn(main, {
+      budget: 4,
+      before: function* (g, p) {
+        g.flags.freezePool = 1
+        g.store(p, 4)
+      },
+      after: function* (g) { g.flags.freezePool = 0 },
+    }),
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.run.successful && g.servers.some(remote) },
     on: {
       runEnd: function* (g, p) {

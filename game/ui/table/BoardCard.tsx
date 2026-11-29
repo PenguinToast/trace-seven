@@ -1,5 +1,6 @@
 import { useRef, type CSSProperties } from 'react'
 import { cardIntent } from './cardIntent.ts'
+import { iceDropHosts, playDrop } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
@@ -17,7 +18,7 @@ type Props = {
   face: Face
   owner?: Side
   handIndex?: number
-  destination?: Action
+  destination?: { action: Action; site: string; runHint?: string }
   inZone?: boolean
   scoreRow?: boolean
 }
@@ -28,7 +29,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
     v, menu, chosen, quick, guide, taught, control,
-    pressed, select, cancel, inspect, open, setDrag,
+    pressed, select, cancel, inspect, open,
   } = controls
   const our = v[v.side]
   const art = faceArt(f)
@@ -39,13 +40,18 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
   const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
   const intent = picked ? undefined : cardIntent(v, f, plays, {
-    quick, taught, destination: dest, inHand, fromPile: !!fromPile, scored, editInstall: controls.editInstall,
+    quick, taught, destination: dest?.action, inHand, fromPile: !!fromPile, scored, editInstall: controls.editInstall,
     picked: controls.breaks.picked.length, sources: controls.breaks.sources,
   })
   const direct = intent?.action
   const review = !direct || intent?.dialog
   const canRez = plays.some(a => a.kind === 'rez')
-  const canDrag = i !== undefined && plays.some(a => a.kind === 'play')
+  const runDrag = plays.some(a => a.runTargets?.length && (!taught || a.runTargets.length === 1))
+  const drop = i !== undefined ? playDrop(v, plays, f.uid) : undefined
+  const canDrag = !controls.disabled && !inZone && !scoreRow && (runDrag ||
+    (i !== undefined && (plays.some(a => a.kind === 'play' && a.server) || !!drop)))
+  const dragHint = canDrag && (runDrag ? 'Drag to a server to run'
+    : iceDropHosts(drop, taught)?.length ? 'Drag onto ice to install' : undefined)
   const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
   const stats = cardStats(f, {
     strength: i === undefined && (f.rezzed || cards[f.id ?? '']?.side === 'runner'),
@@ -53,7 +59,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
     hosted: true,
   })
-  const actionHint = picked ? 'Back to board' : intent?.note
+  const actionHint = picked ? 'Back to board' : dest?.runHint ?? intent?.note
   const name = title(f)
   const showOptions = () => {
     if (picked) return open('detail')
@@ -65,7 +71,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     <span
       className={'cardWrap' + (picked ? ' picked' : '')}
       data-preview={art ?? (stats.length ? '' : undefined)}
-      data-action-note={actionHint}
+      data-action-note={dragHint ? [actionHint, dragHint].filter(Boolean).join(' · ') : actionHint}
       data-alternatives={intent?.alternatives || undefined}
       style={
         i !== undefined
@@ -81,13 +87,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         aria-label={!actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint}
         aria-description={[...stats.map(s => s.description), intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked}
-        draggable={canDrag}
-        onDragStart={(e) => {
-          e.dataTransfer.setData('text/plain', f.uid)
-          setDrag(f.uid)
-          select(f)
-        }}
-        onDragEnd={() => setDrag('')}
+        data-draggable={canDrag || undefined}
         className={
           'face ' +
           (plays.length && !dest ? 'available ' : '') +
@@ -106,7 +106,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           lastClick.current = { uid: f.uid, advance }
           if (e.shiftKey || e.ctrlKey) showOptions()
           else if (direct) {
-            if (intent.partial) controls.breakSelected(direct)
+            if (dest) controls.playAt(direct, dest.site)
+            else if (intent.partial) controls.breakSelected(direct)
             else pressed(direct.key)
           } else if (zone && !plays.length && !f.hosted?.length) inspect({ ...zone, detail: f })
           else if (picked) cancel()

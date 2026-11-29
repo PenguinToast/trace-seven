@@ -1,0 +1,70 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { cards } from '../../catalog.ts'
+import { Glyph } from '../icons.tsx'
+import { Details, Modal } from '../shared.tsx'
+import { keywordText } from './keywordText.tsx'
+import { capitalize } from './presentation.ts'
+import { runReminder } from './runReminder.ts'
+import type { View } from '../../types.ts'
+import type { BoardControls } from './useTableControls.ts'
+import './relay.css'
+
+type Props = { controls: BoardControls; stage: string }
+
+function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNullable<View['runSource']> }) {
+  const [detail, inspect] = useState(false)
+  const card = cards[source.id]
+  const reminder = runReminder(v, source)
+  const targets = v.run ? [] : v.servers.filter(s => {
+    const a = menu.targets.get(s.id)
+    return a?.pickPurpose === 'run' || (a?.card === source.uid && a.runTargets?.includes(s.id))
+  })
+  const prompt = !targets.length ? 'Runner choosing a server' : targets.length <= 2
+    ? 'Run ' + targets.map(s => s.label).join(' or ')
+    : targets.length === v.servers.length ? 'Run any server' : 'Choose a server'
+  return <>
+    <small className="runphase relay" data-run-source={source.uid} data-tentative={!v.runSource || undefined}>
+      <span className="relayHeading">
+        <button className="relaySource" data-preview={card.art} onClick={() => inspect(true)}
+          aria-label={'Inspect ' + card.title} aria-haspopup="dialog">
+          <span className="relayArt" style={{ backgroundImage: `url("${card.art}")` }} />
+          {card.title}
+        </button>
+        <Glyph name="arrow" />
+        {v.run ? <span>{keywordText(stage)}</span> :
+          <span className="relayTargets">
+            <span>{prompt}</span>
+            {targets.map(s => <span key={s.id} data-run-target={s.id}>Run {s.label}</span>)}
+          </span>}
+      </span>
+      {reminder && <span className="relayEffect">{keywordText(reminder)}</span>}
+    </small>
+    {!!targets.length && <svg className="relayAim" aria-hidden><path /></svg>}
+    {detail && createPortal(<Modal label={card.title} wide close={() => inspect(false)}>
+      <Details card={card} face={v.rig.find(f => f.uid === source.uid) ?? v.runner.other.find(f => f.uid === source.uid)} />
+    </Modal>, document.body)}
+  </>
+}
+
+export function TurnRibbon({ controls, stage }: Props) {
+  const { v, chosen, menu } = controls
+  const turn = v.phase === 'mulligan' ? 'Opening hands'
+    : v.phase === 'start-window' || v.phase === 'end-window' ? stage
+    : capitalize(v.active) + ' turn' + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + stage)
+  // A local selection can preview the run before payment. Only the
+  // public projection supplies the source once the card is played.
+  const source = v.runSource ?? (!v.run && chosen?.id &&
+    Array.from(menu.targets.values()).some(a => a.card === chosen.uid && a.runTargets?.length)
+    ? { uid: chosen.uid, id: chosen.id } : undefined)
+  return <div className={'divider ' + v.active}>
+    <span className="turnRail" aria-hidden />
+    {source && cards[source.id] ? <Relay key={source.uid} source={source} controls={controls} stage={stage} /> :
+      <small className={v.run ? 'runphase' : ''}>
+        {v.run
+          ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> Run　/　</>}{keywordText(stage)}</>
+          : <span className="turnTitle">{turn}</span>}
+      </small>}
+    <span className="turnRail" aria-hidden />
+  </div>
+}

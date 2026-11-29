@@ -1,4 +1,4 @@
-import { searchAndInstall } from '../shared/events.ts'
+import { runAt, searchAndInstall } from '../shared/events.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode, choosePrints, registry } from '../../api.ts'
 import {
@@ -98,10 +98,7 @@ export const programCards: Record<string, Definition> = {
   stargate: {
     abilities: click(
       'Run R&D · reveal 3 and trash 1',
-      function* (g, p) {
-        p.marks.used = g.serial
-        yield* g.makeRun('rd', p)
-      },
+      runAt('rd', function* (g, p) { p.marks.used = g.serial }),
       (g, p) => p.marks.used !== g.serial && g.money('runner') >= g.runFee('rd'),
     ),
     when: { replaceBreach: (g, p) => g.run?.source === p && at('rd')(g) },

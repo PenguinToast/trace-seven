@@ -2,8 +2,8 @@ import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode }
 import { board, canKeepAll, cardChoices, isCardPick } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
-import type { Action, MovePlan, Face, Side } from '../../types.ts'
-import { sides, type Snapshot, retiredChapter } from '../../protocol.ts'
+import type { Action, Face, Side } from '../../types.ts'
+import { sides, type BoardPlan, type Snapshot, retiredChapter } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import { recommend } from '../../ai.ts'
 import { title } from '../shared.tsx'
@@ -24,7 +24,7 @@ export type TableProps = {
   chapter?: Chapter
   opponentOnline?: boolean
   waiting?: boolean
-  command?: (key: string, plan?: MovePlan) => Promise<unknown>
+  command?: (key: string, plan?: BoardPlan) => Promise<unknown>
   retry?: () => void
   review?: Review
   result: ReactNode
@@ -67,7 +67,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     return { end, choices, count: choices[0].discardCount!, coachingDeck, required: instruction?.keep }
   }, [allActions, instruction, v, side, coachingDeck])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
-  const menu = useMemo(() => board(v, actions, chosen), [v, actions, chosen])
+  const menu = useMemo(() => board(v, actions, chosen, !!instruction), [v, actions, chosen, !!instruction])
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const decisionId = b.id + ':' + b.branch + ':' + b.revision
@@ -106,7 +106,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (!command || busy || waiting || snap.rewind || !action.serverInstall || !actions.includes(action)) return
     setReplace(action)
   }
-  const pressed = (key: string, confirmed = false, plan: MovePlan = {}) => {
+  const pressed = (key: string, confirmed = false, plan: BoardPlan = {}, drop?: DOMRect) => {
     if (!command || busy || waiting || snap.rewind) return
     const a = allActions.find((a) => a.key === key)
     if (a?.serverInstall && plan.trashInstalled === undefined) {
@@ -120,7 +120,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     }
     setReplace(undefined)
     if (a && keyboardMove.current) focusAfter.current = b.revision
-    motion.rememberPlay(a, plan.trashInstalled)
+    motion.rememberPlay(a, plan.trashInstalled, drop)
     setPending(decisionId)
     // Hold the selected destination layout until its replacement arrives.
     // Clearing it here collapses New remote and the hand between frames.
@@ -132,6 +132,10 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const breakSelected = (source: Action) => {
     const offer = breaks.sources.find(a => a === source)
     if (offer) pressed(offer.key, false, { breakPlan: { ice: offer.breakQuote.ice, subs: breaks.picked } })
+  }
+  const playAt = (a: Action, site?: string, drop?: DOMRect) => {
+    if (site && a.runTargets && !a.runTargets.includes(site)) return
+    pressed(a.key, false, site && a.runTargets ? { runServer: site } : {}, drop)
   }
   const select = (f: Face) => {
     inspect(undefined)
@@ -322,7 +326,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       v, actions, menu, chosen, zone, quick, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
-      pressed, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
+      pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted },

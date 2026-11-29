@@ -6,7 +6,7 @@ import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import { action, def, priced, title } from './pieces.ts'
 import { canRez, rezFee } from './rez.ts'
-import { runClicks } from './run.ts'
+import { runCosts } from './run.ts'
 
 // A basic action is the same regardless of its target. An ability belongs
 // to a specific copy and mode. Neither depends on the button's wording.
@@ -80,20 +80,21 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     options.push(...(d.handAbilities?.(g, p, side, 'action') ?? []))
     if (['operation', 'event'].includes(p.card.type)) {
       const cost = g.playCost(p)
-      if (g.canPlay(p))
-        add(
-          priced(action('play', 'Play ' + title(p), p, () => g.operation(p, cost)), d.variableCost ? null : cost),
-          1 + g.extraClicks(p),
-        )
+      if (g.canPlay(p)) {
+        const clicks = 1 + g.extraClicks(p)
+        const play = priced(action('play', 'Play ' + title(p), p, () => g.operation(p, cost)), d.variableCost ? null : cost)
+        if (d.play?.runTargets) play.runTargets = d.play.runTargets(g, clicks, cost, d.blanksIdentities)
+        add(play, clicks)
+      }
     } else if (g.canInstall(p)) {
       offerInstalls(g, side, p, add)
     }
   }
   for (const p of pl.discard) options.push(...(def(p).discardAbilities?.(g, p) ?? []))
   if (side === 'runner') {
+    const corp = g.activeCards('corp')
     for (const s of g.servers) {
-      const fee = g.runFee(s.id),
-        clicks = runClicks(g, s.id)
+      const { fee, clicks } = runCosts(g, s.id, corp)
       if (fee <= g.money('runner') && clicks < pl.clicks) {
         const run = action('run', 'Run ' + s.label, undefined, () => g.makeRun(s.id), s.id)
         if (fee) priced(run, fee)

@@ -1,0 +1,73 @@
+/* Keep both lines within the usual turn ribbon, with a single inspect
+   target across the art and title. Timing terms still have their own tips. */
+.table .divider:has(.relay) { margin-block: 1px; position: relative; }
+.table .divider small.relay {
+  --art: 47px;
+  display: grid;
+  align-content: center;
+  min-height: 38px;
+  max-width: 100%;
+  padding: 3px 10px 3px calc(var(--art) + 9px);
+  color: var(--mint);
+  font: 16px/1.12 cond;
+  letter-spacing: 0;
+  text-transform: none;
+  text-align: left;
+  clip-path: none;
+  border: 1px solid #5dc5b6;
+  border-radius: 5px;
+  background: linear-gradient(105deg,#1a4348,#102934 55%,#0e2331);
+}
+.table .divider small.relay[data-tentative] { border-style: dashed; }
+.relayHeading { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.relayHeading .glyph { flex: none; }
+.relay .relaySource {
+  min-height: 0;
+  background: transparent;
+  padding: 0;
+  border: none;
+  color: #f3fbff;
+  text-align: left;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.relaySource:active:not(:disabled) { scale: none; }
+.relayArt {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--art);
+  background-position: center 23%;
+  background-size: auto 258%;
+  border-radius: 4px 0 0 4px;
+  border-right: 1px solid #429f97;
+}
+.relaySource:is(:hover,:focus-visible) .relayArt { filter: brightness(1.25); }
+.relayEffect { color: #cfdae3; font-size: 14px; }
+.relayTargets { display: grid; }
+.relayTargets > span { grid-area: 1 / 1; }
+.relayTargets:has([data-aimed]) > span:first-child,
+.relayTargets [data-run-target]:not([data-aimed]) { visibility: hidden; }
+.relayAim {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+  stroke: var(--mint);
+  stroke-width: 1.5;
+  fill: none;
+}
+.relayAim path { filter: drop-shadow(0 0 3px var(--mint)); }
+.relayAim + .turnRail { transform: scaleX(-1); }
+@media (max-width: 700px), (max-height: 580px) {
+  .table .divider small.relay {
+    --art: 36px;
+    padding: 2px 6px 2px calc(var(--art) + 6px);
+    font-size: 14px;
+    min-height: 33px;
+  }
+  .relayHeading { gap: 4px; }
+  .relayEffect { font-size: 13px; }
+}

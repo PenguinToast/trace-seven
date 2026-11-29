@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { board, cardChoices, clickAbility, corpShortcut } from '../../ui/table/board.ts'
+import { board, cardChoices, clickAbility, corpShortcut, iceDropHosts, playDrop } from '../../ui/table/board.ts'
 import { fixture, add, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
 
 test('Repeated clicks advance Urtica facedown, and a final tap cannot reveal it', () => {
@@ -48,6 +48,9 @@ test('Conduit uses its own run, while trash costs and competing abilities stay e
   const activations = (p: typeof conduit) => v.actions.filter((a) => a.card === p.uid)
   const run = activations(conduit)[0]
   assert.ok(v.actions.some((a) => a.kind === 'run' && a.server === 'rd' && a !== run))
+  const selected = v.rig.find(f => f.uid === conduit.uid)!
+  assert.deepEqual([...board(v, v.actions, selected).targets], [['rd', run]])
+  assert.equal(playDrop(v, v.actions, conduit.uid), undefined)
   assert.ok(clickAbility(v, run, conduit.card.text))
   assert.equal(clickAbility(v, activations(fermenter)[0], fermenter.card.text), undefined)
   assert.equal(activations(artist).length, 2)
@@ -55,6 +58,37 @@ test('Conduit uses its own run, while trash costs and competing abilities stay e
   g.apply('runner', run.key)
   assert.equal(g.run?.server, 'rd')
   assert.equal(g.run?.source, conduit)
+})
+
+test('A grip drop uses that copy and its legal destinations, without bypassing lesson choices', () => {
+  const g = fixture()
+  add(g, 'jailbreak')
+  const source = add(g, 'jailbreak')
+  const botulus = add(g, 'botulus')
+  const ice = [install(g, 'palisade', 'rd'), install(g, 'palisade', 'rd')]
+  start(g)
+  for (let i = 0; i < 3; i++) step(g, 'credit')
+  step(g, 'end-turn')
+  step(g, 'select')
+  const v = g.project('runner')
+  const hosted = playDrop(v, v.actions, botulus.uid)!
+  assert.deepEqual(iceDropHosts(hosted), ice.map(i => i.uid))
+  assert.equal(iceDropHosts(hosted, hosted), undefined)
+  const card = v.runner.hand.find(f => f.uid === source.uid)!
+  const play = playDrop(v, v.actions, card.uid)!
+  const destinations = board(v, v.actions, card).targets
+  assert.deepEqual([...destinations.keys()].sort(), ['hq', 'rd'])
+  assert.equal(destinations.get('hq'), play)
+  assert.equal(board(v, [play], card, true).targets.size, 0)
+  assert.equal(playDrop(v, [], card.uid), undefined)
+  const ambiguous = { ...v, actions: [...v.actions, { ...play, key: 'another mode' }] }
+  assert.equal(playDrop(ambiguous, [play], card.uid), undefined)
+  assert.equal(board(ambiguous, [play], card).targets.size, 0)
+  g.apply('runner', play.key)
+  const choice = g.project('runner')
+  g.apply('runner', board(choice, choice.actions).targets.get('hq')!.key)
+  assert.equal(g.run?.server, 'hq')
+  assert.equal(g.run?.source, source)
 })
 
 test('Petty Cash in HQ cannot hide the independent play from Archives', () => {

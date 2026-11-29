@@ -62,6 +62,8 @@ const single = (g: Game, p: Piece, label: string, fx: Effect, clicks = 0): Optio
     card: p.uid,
     id: p.id,
     ...(clicks && p.owner === R ? { dynamic: 'resource-action' } : {}),
+    ...(fx.runTargets && { runTargets: fx.runTargets(g, clicks) }),
+    ...(fx.runTargets && clicks > 1 ? { clickCost: clicks } : {}),
     exec: function* () {
       g[p.owner].clicks -= clicks
       yield* fx(g, p)

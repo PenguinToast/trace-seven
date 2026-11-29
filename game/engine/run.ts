@@ -2,12 +2,8 @@ import type { Flow, Game, Piece, Run, Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { RunOutcome } from '../types.ts'
 import { action, creditText, def, title } from './pieces.ts'
-import { iceAhead, isVisible } from './projection.ts'
-import { bag, central, createRun, other } from './state.ts'
-
-function publicCard(p?: Piece): p is Piece {
-  return !!p && p.zone !== 'deck' && p.zone !== 'hand' && isVisible(other(p.owner), p)
-}
+import { iceAhead, publicCard } from './projection.ts'
+import { bag, central, createRun } from './state.ts'
 
 // Preserve the actual stopping point before a forced encounter unwinds
 // or a run-end ability moves the ice. Success has already been reported
@@ -29,25 +25,25 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
   r.flags.reportedStop = 1
 }
 
-export function runFee(g: Match, server: string, fees?: Piece[]) {
-  let total = g.mod(central(server) ? 'runCost:' + server : 'runCost:remote', undefined, undefined, fees)
-  for (const p of g.activeCards('corp')) {
-    const cost = def(p).runCost?.(g, p, server) ?? 0
+// Menu quotes reuse the active cards across servers. Execution always
+// recalculates both costs after the event or ability has been paid for.
+export function runCosts(g: Game, server: string, sources = g.activeCards('corp'), fees?: Piece[]) {
+  let total = 0, clicks = 0
+  for (const p of sources) {
+    const rule = def(p)
+    const cost = rule.runCost?.(g, p, server) ?? 0
     if (cost) fees?.push(p)
     total += cost
+    clicks += rule.runClicks?.(g, p, server) ?? 0
   }
-  return Math.max(0, total)
-}
-export function runClicks(g: Game, server: string) {
-  return g.activeCards('corp').reduce((n, p) => n + (def(p).runClicks?.(g, p, server) ?? 0), 0)
+  return { fee: Math.max(0, total), clicks }
 }
 export function* makeRun(g: Match, server: string, source?: Piece, props?: Partial<Run>): Flow {
   const site = g.servers.find((s) => s.id === server)
   if (!site) return
   if (!props?.flags?.freeRun) {
     const fees: Piece[] = []
-    const cost = runFee(g, server, fees),
-      clicks = runClicks(g, server)
+    const { fee: cost, clicks } = runCosts(g, server, undefined, fees)
     if (g.money('runner') < cost || g.runner.clicks < clicks) return
     if (source && (cost || clicks)) {
       const price = [cost && creditText(cost), clicks && (clicks === 1 ? '1 click' : clicks + ' clicks')]
@@ -63,6 +59,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   r.credits += g.corp.badPub
   g.resources.record('runner', 'runCredits', g.corp.badPub, 'Bad publicity')
   const publicSource = publicCard(source)
+  if (publicSource) r.publicSource = Object.freeze({ uid: source.uid, id: source.id })
   const start = Object.freeze(publicSource ? { server, sourceUid: source.uid, sourceId: source.id } : { server })
   const via = publicSource ? ' · ' + title(source) : ''
   g.report({ kind: 'run', side: 'runner', start }, 'Runner runs ' + site.label + via)

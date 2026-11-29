@@ -1,20 +1,23 @@
 import type { Action } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { runDestination } from './board.ts'
 import type { installIntent } from './installIntent.ts'
 import { priceLabel } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
 function destinationLabel(a: Action) {
-  const verb = a.kind === 'run' ? 'Run'
+  const run = runDestination(a)
+  const verb = run ? 'Run'
     : a.replaces?.length ? 'Replace'
     : a.kind === 'play' || a.installCost != null ? 'Install'
     : 'Select'
   const price = priceLabel(a)
+  const clicks = run && a.clickCost
   return <span>
-    {a.kind === 'run' && <><Glyph name="up" /> </>}{verb}
+    {run && <><Glyph name="up" /> </>}{verb}
     {price && ' · ' + price}
-    {a.kind === 'run' && !!a.clickCost && <> · {a.clickCost}<Glyph name="diamond" /></>}
+    {!!clicks && (a.kind === 'run' || clicks > 1) && <> · {clicks}<Glyph name="diamond" /></>}
   </span>
 }
 
@@ -30,7 +33,7 @@ type Props = {
 // The section handles primary clicks and drops. Its name button provides
 // the same action to keyboard users. Only optional trash is a second target.
 export function ServerTabs({ controls, name, dest, install, pile, running }: Props) {
-  const { drag, setDrag, chooseInstall, zone, v } = controls
+  const { chooseInstall, zone, v } = controls
   if (dest && install) {
     return <div className="siteEdge installActions" title={install.hint}>
       <span className="siteVerb" aria-hidden="true">{install.label}</span>
@@ -40,22 +43,11 @@ export function ServerTabs({ controls, name, dest, install, pile, running }: Pro
           aria-label={install.secondary + ' · ' + name}
           aria-description={install.manage}
           title={install.manage}
+          data-drop={controls.drag && controls.drag === dest.card ? dest.key : undefined}
           aria-haspopup="dialog"
           onClick={e => {
             e.stopPropagation()
             if (e.detail <= 1) chooseInstall(dest)
-          }}
-          onDragEnter={e => {
-            if (drag && drag === dest.card) e.currentTarget.classList.add('dragOver')
-          }}
-          onDragLeave={e => e.currentTarget.classList.remove('dragOver')}
-          onDrop={e => {
-            if (!drag || drag !== dest.card) return
-            e.preventDefault()
-            e.stopPropagation()
-            e.currentTarget.classList.remove('dragOver')
-            setDrag('')
-            chooseInstall(dest)
           }}
         >{install.secondary}</button>
       )}

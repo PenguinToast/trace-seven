@@ -60,7 +60,7 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
   useLayoutEffect(() => {
     if (playback) return () => { stopPan(); stopBoardAnimations() }
   }, [timeline])
-  function rememberPlay(a?: Action, trashInstalled?: string[]) {
+  function rememberPlay(a?: Action, trashInstalled?: string[], drop?: DOMRect) {
     // The player may have scrolled to the card since the last frame.
     for (const uid of [a?.card, ...(trashInstalled ?? a?.replaces ?? [])]) {
       if (!uid || !positions.current.has(uid)) continue
@@ -68,7 +68,7 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
       if (el) positions.current.set(uid, flightTile(el).getBoundingClientRect())
     }
     if (a?.kind === 'play' && a.card && positions.current.has(a.card)) {
-      flight.current = { uid: a.card, box: positions.current.get(a.card)! }
+      flight.current = { uid: a.card, box: drop ?? positions.current.get(a.card)! }
     } else if (v.phase === 'action') flight.current = undefined
   }
 

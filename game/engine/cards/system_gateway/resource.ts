@@ -1,5 +1,8 @@
-import type { Definition } from '../../api.ts'
-import { add, central, click, load, once, ownerTurn, runEvent, source, take } from '../shared/gateway.ts'
+import type { Definition, Game, Site } from '../../api.ts'
+import { add, central, click, load, once, ownerTurn, source, take } from '../shared/gateway.ts'
+import { runEvent } from '../shared/runs.ts'
+
+const freshCentral = (s: Site, g: Game) => central(s.id) && !g.flags['ran:' + s.id]
 
 export const resourceCards: Record<string, Definition> = {
   cookbook: {
@@ -16,13 +19,8 @@ export const resourceCards: Record<string, Definition> = {
     on: { success: take(3, true) },
     abilities: click(
       'Run a new central · take 3₡ on success',
-      function* (g, p) {
-        yield* runEvent(g.servers.filter((s) => central(s.id) && !g.flags['ran:' + s.id]).map((s) => s.id))(
-          g,
-          p,
-        )
-      },
-      (g) => g.servers.some((s) => central(s.id) && !g.flags['ran:' + s.id]),
+      runEvent(freshCentral),
+      g => g.servers.some(s => freshCentral(s, g)),
     ),
   },
   telework_contract: { install: load(9), abilities: click('Take 3 credits', take(3, true), once) },

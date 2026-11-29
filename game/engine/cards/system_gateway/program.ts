@@ -3,6 +3,7 @@ import type { Definition, Effect, Game, Value } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { add, central, click, gain, ownerTurn, source } from '../shared/gateway.ts'
 import { derez } from '../shared/rig.ts'
+import { runAt } from '../shared/runs.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const breakers = (g: Game) => g.rig.filter((t) => t.card.subtypes.includes('icebreaker')).length
@@ -80,9 +81,7 @@ export const programCards: Record<string, Definition> = {
     )),
   },
   conduit: {
-    abilities: click('Run R&D · extra access per virus', function* (g, p) {
-      yield* g.makeRun('rd', p)
-    }),
+    abilities: click('Run R&D · extra access per virus', runAt('rd')),
     mod: {
       access: (g, p) =>
         source(g, p) && g.run!.successful && g.run!.flags['breaching:rd'] ? p.counters.virus || 0 : 0,

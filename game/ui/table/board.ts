@@ -66,21 +66,37 @@ const cardMoves = new Set([
   'trash-resource',
 ])
 
-function serverTargets(v: View, actions: Action[], chosen?: Face) {
+export const runDestination = (a: Action) => a.kind === 'run' || a.pickPurpose === 'run' || !!a.runTargets?.length
+
+function serverTargets(v: View, actions: Action[], chosen?: Face, guided = false) {
   // Check the *whole* legal menu for ambiguity, even during a guided match.
   const targets = new Map<string, Action>()
   if (!actions.length) return targets
   for (const s of [...v.servers, { id: 'new', label: 'New remote' }]) {
     const matches = v.actions.filter((a) =>
       chosen
-        ? a.kind === 'play' && a.card === chosen.uid && a.server === s.id
+        ? a.card === chosen.uid && ((a.kind === 'play' && a.server === s.id) ||
+          (a.runTargets?.includes(s.id) && (!guided || a.runTargets.length === 1)))
         : (a.kind === 'run' && a.server === s.id && s.id !== 'new') ||
-          (v.phase === 'choice' && a.kind === 'choice' && !a.card && a.label === s.label),
+          (v.phase === 'choice' && a.kind === 'choice' && !a.card &&
+            (a.pickPurpose === 'run' && a.mode !== undefined ? a.mode === s.id : a.label === s.label)),
     )
     if (matches.length !== 1 || !actions.includes(matches[0])) continue
     targets.set(s.id, matches[0])
   }
   return targets
+}
+
+// Dropping on the rig plays or installs from hand. Never infer an ability
+// from that drop, or choose between two play modes, even in a lesson.
+export function playDrop(v: View, actions: readonly Action[], uid: string) {
+  if (!uid || !v[v.side].hand.some(f => f.uid === uid)) return
+  const plays = v.actions.filter(a => a.card === uid && a.kind === 'play' && !a.server)
+  if (plays.length === 1 && actions.includes(plays[0])) return plays[0]
+}
+
+export function iceDropHosts(play?: Action, taught?: Action) {
+  if (!taught && !play?.replaces?.length) return play?.iceHosts
 }
 
 function cardTargets(v: View, targets: Map<string, Action>) {
@@ -110,8 +126,8 @@ function cardTargets(v: View, targets: Map<string, Action>) {
   return { faces, discards }
 }
 
-export function board(v: View, actions: Action[], chosen?: Face) {
-  const targets = serverTargets(v, actions, chosen)
+export function board(v: View, actions: Action[], chosen?: Face, guided = false) {
+  const targets = serverTargets(v, actions, chosen, guided)
   const routed = new Set(targets.values())
   const direct = v.phase !== 'access' && actions.length ? cardTargets(v, targets) : undefined
   const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
@@ -127,7 +143,9 @@ export function board(v: View, actions: Action[], chosen?: Face) {
       if (options) options.push(a)
       else plays.set(a.card, [a])
     }
-    if (routed.has(a)) continue
+    // Inspecting the source still offers its ordinary activation. Picking
+    // a destination on the board is an optional shortcut to that play.
+    if (routed.has(a) && !a.runTargets) continue
     const face = a.card && direct?.faces.get(a.card)
     const onCard = face && (cardMoves.has(a.kind) || a.cardPick)
     const discard = onCard && direct?.discards.get(face.uid)

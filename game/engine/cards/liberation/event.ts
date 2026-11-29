@@ -21,6 +21,7 @@ import {
   reveal,
   run,
   runAt,
+  runOn,
   sample,
   search,
   select,
@@ -69,9 +70,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   s_dobrado: {
-    play: function* (g, p) {
-      yield* run(g, p, centralSite)
-    },
+    play: runOn(centralSite),
     on: {
       encounter: function* (g, p) {
         p.marks.encounters = (p.marks.encounters || 0) + 1
@@ -268,10 +267,7 @@ export const eventCards: Record<string, Definition> = {
       )
     },
 
-    play: function* (g, p) {
-      counter(p, 3, 'power')
-      yield* run(g, p)
-    },
+    play: runOn(undefined, { before: function* (_g, p) { counter(p, 3, 'power') } }),
     abilities: (g, p, s) =>
       s === R && p.counters.power > 0 && site(g)?.ice.length && g.rig.some((t) => g.subtype(t, 'trojan'))
         ? [
@@ -296,10 +292,7 @@ export const eventCards: Record<string, Definition> = {
   },
   trick_shot: {
     creditFor: duringRun,
-    play: function* (g, p) {
-      g.store(p, 4)
-      yield* g.makeRun('rd', p)
-    },
+    play: runAt('rd', function* (g, p) { g.store(p, 4) }),
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.servers.some(remote) },
     on: {
       runEnd: function* (g, p) {

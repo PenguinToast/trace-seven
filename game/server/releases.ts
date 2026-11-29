@@ -6,8 +6,10 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Clearer turns and private bug reports',
+  title: 'Drag to run and follow the card that started it',
   changes: [
+    'Drag Jailbreak to HQ or R&D, or Conduit straight to R&D. During the run, both players can see the source card, its effect and the current server. Tap its name to read the full card.',
+    'Drag cards to play or install on the board, including programs that host on ice. On touch, start by dragging up. Slide to the edge to reach more servers, or release outside a target to cancel.',
     'When play pauses for abilities, the button names the next step. Start turn costs no click and still lets your opponent respond. Hover or tap Your chance to act to see what happens next.',
     'Use Pause next to stop at your next opportunity. Card choices show actions such as Trash or Derez, and inspecting a card keeps the question in view.',
     'Choose Report a bug in Settings, Match or Menu, or on the result screen. You can link the exact position in your game or replay for the server operator to review privately.',

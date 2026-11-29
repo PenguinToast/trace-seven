@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Card runs and drag controls
+
+All 1,202 tests passed with PostgreSQL, along with TypeScript, 473 campaign clip checks and the production build. [Card targets](tests/engine/runTargets.test.ts) cover Red Team, Hannah, Overclock and Direct Access. [Server tests](tests/server/runDrops.test.ts) check illegal, repeated and stale moves, rewinding to a server choice across a restart, run fees and choosing between identical unrezzed ice. The [Conduit test](tests/ui/runReminder.test.ts) compares both players’ displayed bonus with the actual number of accesses when two copies have different counters.
+
+In Chromium with a disposable database, played Jailbreak and Conduit by drag, keyboard or tap. Checked that aiming is private in a two-player room and that both decisions survive replay export and import. Board fixtures covered desktop, portrait and landscape, including stacked ice, offscreen remotes, optional trash, long-press previews, edge scrolling, cancellation and reduced motion. Touch was emulated. No production database or physical mobile device was used.
+
 ## Bug reports and decision prompts
 
 All 1,193 tests passed with PostgreSQL, alongside TypeScript, 473 campaign clip checks and the production build. The [report tests](tests/server/bugReports.test.ts) cover seat privacy, abandoned branches, duplicate requests and competing replicas at the daily limit. Checked the runtime grants separately with a restricted role. The [timing tests](tests/ui/prioritySteps.test.ts) exercise responses before the free draw, live and broken subroutines and jacking out after movement. A [card choice regression](tests/ui/cardIntent.test.ts) distinguishes trashing from HQ and revealing a copy in Archives.

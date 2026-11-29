@@ -1,8 +1,10 @@
 import { useMemo, type CSSProperties } from 'react'
 import { Glyph } from '../icons.tsx'
-import { Icon, text } from '../shared.tsx'
-import { capitalize, centrals, drawOrder, serverOrder, here, priceLabel } from './presentation.ts'
-import { keywordText } from './keywordText.tsx'
+import { Icon, richText, text } from '../shared.tsx'
+import { board, iceDropHosts, playDrop } from './board.ts'
+import { useCardDrag } from './useCardDrag.ts'
+import { centrals, drawOrder, serverOrder, here, priceLabel } from './presentation.ts'
+import { TurnRibbon } from './TurnRibbon.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import { installIntent } from './installIntent.ts'
@@ -18,9 +20,11 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
   useServerMotion(controls)
   const {
     v, menu, siteRow, preview, drag, guide, guidedPile, zone,
-    control, pressed, inspect, setDrag,
+    control, pressed, inspect, playAt,
   } = controls
   const side = v.side
+  const play = playDrop(v, controls.actions, drag)
+  const hosts = iceDropHosts(play, controls.taught)
   const sites = useMemo(() => serverOrder(v.servers, side), [v.servers, side])
   const newRemote = menu.targets.get('new')
   const newPrice = newRemote && priceLabel(newRemote)
@@ -30,6 +34,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
+      {side === 'corp' && drag && <PlayTarget controls={controls} />}
       <div
         className="sites"
         style={layout}
@@ -46,6 +51,9 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
           const dest = menu.targets.get(s.id)
           const install = installIntent(v, dest)
           const installHint = install?.hint
+          const runHint = dest?.runTargets ? 'Run ' + s.label + ' · ' + text(dest.label)
+            : dest?.pickPurpose === 'run' ? 'Run ' + s.label : undefined
+          const destination = dest && { action: dest, site: s.id, runHint }
           const archives = s.id === 'archives'
           const available = archives && !dest && menu.piles.corp.size > 0
           const central = centrals[s.id]
@@ -76,6 +84,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
             <section
               key={s.id}
               data-site={s.id}
+              data-drop={drag && drag === dest?.card ? dest.key : undefined}
               data-central={central ? s.id : undefined}
               data-server-install={dest?.serverInstall?.zone}
               data-objective={missionTarget || undefined}
@@ -88,23 +97,10 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                 (guide?.server === s.id ? 'aimed' : '')
               }
               {...preview.link(dest && s.id)}
-              onDragOver={(e) => {
-                if (drag && drag === dest?.card) {
-                  e.preventDefault()
-                  preview.show(e)
-                }
-              }}
-              onDrop={(e) => {
-                if (drag && drag === dest?.card) {
-                  e.preventDefault()
-                  setDrag('')
-                  pressed(dest.key)
-                }
-              }}
               onClick={(e) => {
                 e.stopPropagation()
                 if (e.detail > 1) return
-                if (dest && !e.shiftKey) pressed(dest.key)
+                if (dest && !e.shiftKey) playAt(dest, s.id)
                 else inspectSite()
               }}
             >
@@ -117,7 +113,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
                   dest
-                    ? (dest.kind === 'choice' ? 'Select ' : '') + text(dest.label)
+                    ? runHint ?? (dest.kind === 'choice' ? 'Select ' : '') + text(dest.label)
                     : available
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
                     : 'Inspect ' + s.label
@@ -129,7 +125,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
               </button>
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>
                 {s.root.length ? (
-                  s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={dest} />)
+                  s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={destination} />)
                 ) : (
                   <div aria-hidden="true" className="node">
                     <span>
@@ -142,11 +138,13 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
               <span className="serverDivider" aria-hidden="true" />
               <div className={ice.length > 1 ? 'icebank iceStack' : 'icebank'}>
                 {ice.length ? (
-                  ice.map((f, i) => (
-                    <div key={f.uid} data-run-ice={iceState(i)}>
-                      <BoardCard face={f} controls={controls} destination={dest} />
+                  ice.map((f, i) => {
+                    const host = hosts?.includes(f.uid)
+                    return <div key={f.uid} data-run-ice={iceState(i)}
+                      data-ice-host={host ? f.uid : undefined} data-drop={host ? play?.key : undefined}>
+                      <BoardCard face={f} controls={controls} destination={destination} />
                     </div>
-                  ))
+                  })
                 ) : (
                   <small><Glyph name="outlineDiamond" /> No ice</small>
                 )}
@@ -168,19 +166,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
             {...here(guide?.server === 'new')}
             {...preview.link('new')}
             onClick={() => pressed(newRemote.key)}
-            onDragOver={(e) => {
-              if (drag && drag === newRemote.card) {
-                e.preventDefault()
-                preview.show(e)
-              }
-            }}
-            onDrop={(e) => {
-              if (drag && drag === newRemote.card) {
-                e.preventDefault()
-                setDrag('')
-                pressed(newRemote.key)
-              }
-            }}
+            data-drop={drag && drag === newRemote.card ? newRemote.key : undefined}
           >
             <strong><Glyph name="plus" /></strong> New remote
             {newPrice && <span className="siteEdge" aria-hidden="true">
@@ -195,27 +181,31 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
 
 type Props = { controls: BoardControls; covered: boolean; stage: string }
 
-export function Arena({ controls, covered, stage }: Props) {
-  const { v, drag, actions, setDrag, pressed } = controls
+function PlayTarget({ controls: { v, actions, drag } }: Pick<Props, 'controls'>) {
+  const a = playDrop(v, actions, drag)
+  if (!a) return null
+  return <span className="playDrop" data-drop={a.key}>
+    <span>{richText(a.label)}{a.iceHosts?.length ? ' · Choose ice' : ''}</span>
+  </span>
+}
+
+export function Arena({ controls: live, covered, stage }: Props) {
+  const { v, drag, actions, taught } = live
+  // Only the mat previews a drag. Opening the card panel mid-gesture
+  // would resize the mat and move the destination under the finger.
+  const selection = useMemo(() => {
+    if (!drag) return
+    const chosen = v[v.side].hand.find(f => f.uid === drag) ?? v.rig.find(f => f.uid === drag)
+    if (chosen) return { chosen, menu: board(v, actions, chosen, !!taught) }
+  }, [v, drag, actions, taught])
+  const controls = selection ? { ...live, ...selection } : live
+  const dragControls = useCardDrag(controls)
   const side = v.side
   const our = v[side]
-  const turn = v.phase === 'mulligan' ? 'Opening hands'
-    : v.phase === 'start-window' || v.phase === 'end-window' ? stage
-    : capitalize(v.active) + ' turn' + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + stage)
   const corp = <Servers controls={controls} />
   const rig = (
-    <div
-      className={drag && side === 'runner' ? 'rig drops' : 'rig'}
-      onDragOver={(e) => {
-        if (drag && side === 'runner') e.preventDefault()
-      }}
-      onDrop={(e) => {
-        e.preventDefault()
-        const options = v.actions.filter((a) => a.card === drag && a.kind === 'play' && !a.server)
-        setDrag('')
-        if (options.length === 1 && actions.includes(options[0]) && side === 'runner') pressed(options[0].key)
-      }}
-    >
+    <div className="rig">
+      {side === 'runner' && drag && <PlayTarget controls={controls} />}
       {v.rig.length ? (
         <div>{v.rig.map((f) => <BoardCard key={f.uid} face={f} controls={controls} owner="runner" />)}</div>
       ) : (
@@ -224,17 +214,9 @@ export function Arena({ controls, covered, stage }: Props) {
     </div>
   )
   return (
-    <main className="arena" inert={covered}>
+    <main className="arena" inert={covered} {...dragControls}>
       {side === 'runner' ? corp : rig}
-      <div className={'divider ' + v.active}>
-        <span className="turnRail" aria-hidden />
-        <small className={v.run ? 'runphase' : ''}>
-          {v.run
-            ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> Run　/　</>}{keywordText(stage)}</>
-            : <span className="turnTitle">{turn}</span>}
-        </small>
-        <span className="turnRail" aria-hidden />
-      </div>
+      <TurnRibbon controls={controls} stage={stage} />
       {side === 'runner' ? rig : corp}
       {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand">
         <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} owner={side} />)}</div>

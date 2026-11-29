@@ -3,6 +3,13 @@ import { duration } from '../animationSpeed.ts'
 import { afterBoardScroll, midX, midY, visibleBox } from './motionElements.ts'
 import { runLight, runnerBox, serverFrame } from './runLight.ts'
 
+// In a direct run the event arrives at the ribbon as the signal leaves it.
+export const relayArrival = 265
+
+export function relayBox(table: Element, uid?: string) {
+  if (uid) return visibleBox(table.querySelector('[data-run-source="' + CSS.escape(uid) + '"] .relayArt'))
+}
+
 function origin(table: Element, start: RunStart) {
   const card = start.sourceUid && table.querySelector(
     ':is(.arena, .pilot) [data-uid="' + CSS.escape(start.sourceUid) + '"]')
@@ -10,8 +17,10 @@ function origin(table: Element, start: RunStart) {
     const box = visibleBox(card.querySelector('.avatar')) ?? visibleBox(card)
     if (box) return box
   }
-  // A run event may already have left the hand, or the rig may be scrolled
-  // away. Never substitute a different installed copy of the same card.
+  // The exact installed copy takes precedence. Events and cards that
+  // left play or scrolled offscreen can launch from the ribbon instead.
+  const relay = relayBox(table, start.sourceUid)
+  if (relay) return relay
   const play = start.sourceId && table.querySelector(
     '.flash[data-compact][data-play-id="' + CSS.escape(start.sourceId) + '"]')
   return (play && visibleBox(play)) || runnerBox(table)
@@ -31,17 +40,19 @@ export function animateRunStart(start: RunStart) {
     if (!visibleBox(target, new DOMRect(x - 1, y - 1, 2, 2))) return
     const from = origin(table, start)
     const { path, ring, streak, moves, finish } = runLight('runUplink')
+    const arriving = table.querySelector<HTMLElement>('.flash[data-relay]')?.dataset.playUid
+    const launch = arriving && arriving === start.sourceUid ? relayArrival : 0
 
     if (from) {
       const sx = midX(from), sy = midY(from)
       const bend = table.classList.contains('corp') ? -8 : 8
       const dy = (y - sy) / 3
       const curve = `M${sx} ${sy} C${sx} ${sy + dy + bend},${x} ${y - dy + bend},${x} ${y}`
-      ring(sx, sy, 0, 178)
-      streak(curve, 425)
+      ring(sx, sy, launch, 178)
+      streak(curve, 425, launch)
     }
 
-    const delay = from ? 225 : 0
+    const delay = from ? launch + 225 : 0
     const impact = { delay: duration(delay), duration: duration(200), easing: 'ease-out' }
     ring(x, y, delay, 200)
     const sweep = path(`M${x} ${y}H${right}`, 1.7, true)
