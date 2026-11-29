@@ -58,14 +58,21 @@ Use `onSmartPass` for temporary reminders such as declining tag removal until a 
 | --- | --- |
 | `inert` | No meaningful effect throughout this window, even if an unknown ability resolves first. Safe to take out of any ordering question. |
 | `dormant` | Does nothing now. Even a credit or a counter could enable it. Only pair with other currently inactive effects. |
-| `noTargets` | Inactive now and remains so alongside fixed effects or Archives recovery. Check only public information. |
+| `noTargets` | Inactive now and remains so alongside fixed effects, Archives recovery, identifying the mark, assignments or simple grid moves. Check only public information. |
 | `fixed` | A mandatory, independent change. No choice, nested response, random result, win, change of zone, or dependency on the other payouts, counters, marks or Runner draws. |
 | `recover` | May return a card from Archives to HQ. Safe after fixed effects and public no-target checks. |
 | `soloChoice` | A decision that can safely follow fixed effects. The player still makes that decision. |
-| `mark` | Identifies the shared mark. Only pair with additional mark effects or fixed effects. |
+| `assignment` | Choose a target or make a plan without learning new information, opening a nested response or affecting another assignment or grid move. Fixed effects and no-target checks resolve first. |
+| `moveGrid` | Move an upgrade without opening a nested reaction. Uses the assignment rules, but multiple moves need an order if a destination could disappear. |
+| `mark` | Identifies the shared mark. Pair with additional mark effects, fixed effects or no-target checks. |
 | `runnerDraw` | Mandatory Runner draw of a fixed number. Only pair with fixed effects or other such draws if no draw ability can intervene. |
+| `finalPayout` | Mandatory last payment that trashes its source and may grant clicks or draw. Pair only with fixed effects or other such payouts. Use `campaignOrder` for income that cannot trigger a self-trash ability. It checks hosted cards, observers and the number of cards left in R&D. |
 
-Use `g.observes(event)` to check for nested responses without evaluating their conditions prematurely. An income effect that can empty and trash its source needs a separate check for its last payout. Avoid probing hidden identities, simulating a generator or consuming randomness to predict the outcome. Test at least one state where the order matters and check the resulting board.
+Use `g.observes(event, target?)` to check for nested responses without evaluating their conditions prematurely. A card's optional `couldReact` predicate may return false when that card cannot possibly react to the upcoming event, even after another ability in this group. For instance, The Class Act cannot intervene in a Corp draw or after the Runner's first draw this turn. Only `when` decides whether a trigger actually matches. Avoid probing hidden identities, simulating a generator or consuming randomness to predict the outcome. Test at least one state where the order matters and check the resulting board.
+
+For interrupts that apply to the first imminent effect, count the attempt even if another interrupt prevents it. Once Lucky Charm prevents the run from ending, Shred cannot ask the Corp to trash HQ cards for the same stop or apply to a later stop. See [Comprehensive Rules 9.9.4c and 9.9.5a](https://rules.nullsignal.games/).
+
+Use `orderText[event]` for a short explanation of a difficult choice, especially a cost or a missing target. A function can read the current state visible to the deciding seat. Without a note, the table uses printed text or a known no-effect warning. The choice and saved order are independent of all display text. Use `prevented` only to report prevention by a public card. Damage prevention already records the amount in the engine. See the [walkthroughs](../../REACTION_AUDIT.md).
 
 Manual timing retains the full menu. Automatic choices use the same private semantic identities as manual play. Saved orders replay even if new hints change. A previously open order menu retains its original keys.
 

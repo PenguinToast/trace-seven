@@ -35,7 +35,7 @@ import { Cascades } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { breachCards, accessDecision, payGrip } from './access.ts'
 import { bag, offRun, central, centralIds, other, remove, sides, type Occurrence } from './state.ts'
-import { observes, resolveReactions, type ReactionWindow } from './reactions.ts'
+import { observes, reactionView, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
@@ -44,7 +44,7 @@ import {
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { accessAudience, boardView, decisionView, isVisible, runSource, runView, type Viewer } from './projection.ts'
-import { accessOrigin, def, printed, sub, title, action, modifierSources } from './pieces.ts'
+import { accessOrigin, prevented, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
 import { responseKey, recordRunPass, priorityStop } from './priority.ts'
@@ -96,9 +96,11 @@ export class Match implements Game {
   private mission?: Mission
   private objective?: Objective
   private accessedRoot?: string
+  resolving?: Resolving
   private delayed: Piece[] = []
   private reversible = false
   private agendaWin?: View['agendaWin']
+  private incoming?: { type: DamageType; amount: number; id?: string; audience?: Viewer }
   private failedDraw?: number
   goal: number
   corp: PlayerState
@@ -521,8 +523,8 @@ export class Match implements Game {
   emit(event: string, target?: Piece): Flow {
     return this.triggers({ event, target })
   }
-  observes(event: string) {
-    return observes(this, event, this.delayed)
+  observes(event: string, target?: Piece) {
+    return observes(this, event, this.delayed, target)
   }
   *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string, subroutine?: { row?: CascadeRow }): Flow {
     const previous = this.effectSide
@@ -712,7 +714,7 @@ export class Match implements Game {
       this.move(card, 'hand')
       uids.push(card.uid)
     }
-    this.transcript.draw(side, uids)
+    this.transcript.draw(side, uids, this.resources.publicSource)
   }
   *drawTogether(): Flow {
     const players = [this.active, other(this.active)]
@@ -750,7 +752,7 @@ export class Match implements Game {
   }
   // CR 9.2.9. Pending conditional interrupts may resolve once. Paid
   // interrupts remain available if priority returns after the other side acts.
-  private *preventDamage(key: string): Flow {
+  private *preventDamage(key: string, type: DamageType): Flow {
     const eligible = (p: Piece) => def(p).on?.beforeDamage && def(p).when?.beforeDamage?.(this, p) !== false
     const pending = new Map(
       this.activeCards()
@@ -775,6 +777,9 @@ export class Match implements Game {
         const before = this.flags[key]
         yield* this.controlled(side, () => def(p).on!.beforeDamage(this, p), p)
         if (before !== this.flags[key]) {
+          if (before > this.flags[key])
+            prevented(this, p, (this.flags[key] ? '' : 'No hit · ') +
+              'Prevented ' + (before - this.flags[key]) + ' ' + type + ' damage')
           pending.delete(p)
           passes = 0
           this.check()
@@ -791,6 +796,14 @@ export class Match implements Game {
     if (p.zone === 'deck') return 'omni'
     return isVisible(other(p.owner), p) ? undefined : p.owner
   }
+  private incomingDamage(viewer: Viewer): View['incomingDamage'] {
+    const { type, amount, id, audience } = this.incoming!
+    const left = this.flags['damage:' + type]
+    return {
+      type, amount: left, prevented: Math.max(0, amount - left),
+      ...(id && (!audience || viewer === audience || viewer === 'omni') && { source: id }),
+    }
+  }
   *damage(amount: number | DamageFormula, type: DamageType = 'net', source?: Piece, cost = false): Flow<Piece[]> {
     const lost: Piece[] = []
     let n = typeof amount === 'number' ? amount : amount.base + amount.bonus
@@ -801,7 +814,15 @@ export class Match implements Game {
     const key = 'damage:' + type
     const previous = this.flags[key] || 0
     this.flags[key] = n
-    if (!cost) yield* this.preventDamage(key)
+    if (!cost) {
+      const outer = this.incoming
+      this.incoming = { type, amount: n, id: origin?.id, audience }
+      try {
+        yield* this.preventDamage(key, type)
+      } finally {
+        this.incoming = outer
+      }
+    }
     n = this.flags[key]
     this.flags[key] = previous
     const grip = this.runner.hand.length
@@ -1318,8 +1339,9 @@ export class Match implements Game {
     const { source, row } = r.wouldEnd
     r.wouldEnd = undefined
     r.flags.preventEnd = 0
-    yield* this.emit('wouldEndRun')
+    yield* this.emit('wouldEndRun', source && !this.sourceAudience(source) ? source : undefined)
     if (!r.flags.preventEnd) this.stopRun(r, source, row)
+    else if (!r.flags.runnerEnd) r.flags.preventedStop = 1
   }
   runFee(server: string) {
     return runCosts(this, server).fee
@@ -1634,8 +1656,10 @@ export class Match implements Game {
       log, logCount, events,
       ...(d.psiBid && { psiBid: { ...d.psiBid } }),
       ...(d.traceBid && { traceBid: { ...d.traceBid } }),
+      ...(this.incoming && !this.winner && { incomingDamage: this.incomingDamage(viewer) }),
       ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),
+      reaction: reactionView(this, viewer, d),
       runSource: runSource(this, d),
       // Capture visibility at access time. A later trash or zone change
       // cannot widen the audience for a hidden R&D access.

@@ -132,6 +132,7 @@ export function runView(g: Game, r: Run): View['run'] {
     : 0
   return {
     server: r.server, position: r.position, ice: r.ice?.uid,
+    ...(r.flags.preventedStop && { preventedStop: true }),
     phase: r.phase, credits: r.credits + eventCredits,
     traversal: r.flags.offRun ? null : {
       iceAhead: iceAhead(g, r),

@@ -142,6 +142,23 @@ test('Jaguarundi taxes a click at threat 4, then its tag enables core damage', (
   }
 })
 
+test('AirbladeX can interrupt a Threat 4 encounter ability only once it is active', () => {
+  for (const id of ['jaguarundi', 'starlit_knight']) {
+    for (const points of [3, 4]) {
+      const g = fixture()
+      const shield = put(g, 'airbladex_jsrf_ed')
+      g.corp.points = g.corp.extraPoints = points
+      g.runner.tags = 1
+      rez(g, id)
+      add(g, 'sure_gamble')
+      play(g.makeRun('hq'))
+      assert.equal(shield.counters.power, points === 4 ? 2 : 3)
+      assert.equal(g.runner.clicks, 4)
+      assert.equal(g.flags['success:hq'], 1)
+    }
+  }
+})
+
 test('Lamplighter can end the run with its own tag. Only the scored server loses its ice', () => {
   const g = fixture()
   const agenda = put(g, 'offworld_office', 'new')

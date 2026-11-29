@@ -1,19 +1,24 @@
 import { selectCards } from '../shared/selection.ts'
-import type { Definition, Effect } from '../../api.ts'
+import type { Definition, Effect, Piece } from '../../api.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const hostBreaker: Effect = function* (g, p) {
-  const q = yield* g.pick(
-    'runner',
-    'Host GameDragon Pro on an icebreaker',
-    g.rig.filter((t) => is(t, 'icebreaker') && !is(t, 'ai')),
-    true,
-    p,
-  )
-  if (q) p.host = q
-}
+const newHost = (p: Piece, t: Piece) => t !== p.host && is(t, 'icebreaker') && !is(t, 'ai')
+const hostBreaker: Effect = orderAs(
+  (g, p) => g.rig.some(t => newHost(p, t)) ? 'assignment' : 'noTargets',
+  function* (g, p) {
+    const q = yield* g.pick(
+      'runner',
+      'Give a non-AI icebreaker +1 strength and keep its boosts for the run?',
+      g.rig.filter(t => newHost(p, t)),
+      true,
+      p,
+      { verb: 'Host on', declineLabel: p.host ? 'Keep on ' + p.host.card.title : 'Decline' },
+    )
+    if (q) p.host = q
+  },
+)
 
 export const hardwareCards: Record<string, Definition> = {
   bling: {

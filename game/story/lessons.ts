@@ -1,7 +1,7 @@
 import type { Action, View } from '../types.ts'
 import type { Deck } from '../catalog.ts'
 import type { Reading } from './cardReadings.ts'
-import { runnerIntro, runnerTerms } from './lessonRunner.ts'
+import { firstRun, runnerIntro, runnerTerms } from './lessonRunner.ts'
 import { runnerBreakers } from './lessonBreakers.ts'
 import { runnerTrace } from './lessonTrace.ts'
 import { runnerGame } from './lessonRemote.ts'
@@ -20,5 +20,5 @@ export type Lesson = {
 
 // Match decisions from both seats share one position. Only instructions for
 // the human seat are sent to the client. All inputs use the ordinary engine.
-export const lessons = { runnerIntro, runnerTerms, runnerBreakers, runnerTrace, runnerGame, corpIntro, corpFlatline, corpGame }
+export const lessons = { firstRun, runnerIntro, runnerTerms, runnerBreakers, runnerTrace, runnerGame, corpIntro, corpFlatline, corpGame }
 export type LessonKey = keyof typeof lessons

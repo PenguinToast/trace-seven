@@ -34,7 +34,7 @@ const reminders: Record<string, string> = {
   raindrops_cut_stone: 'At run end, draw 1 per power counter · Gain 3₡',
   red_team: 'On success, take 3₡ from Red Team',
   s_dobrado: 'Bypass the first ice you encounter',
-  shred: 'To end the run the first time, Corp trashes 1 from HQ per root card',
+  shred: 'First Corp stop · Reveal and trash 1 random HQ card per root card or the run continues',
   spree: 'Spend power counters to host trojans on ice',
   stargate: 'Instead of breaching R&D, reveal 3 · Trash 1',
   tailgate: 'On HQ breach, access +2',
@@ -62,6 +62,8 @@ export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>
       : 'No bonus access yet · May add 1 virus when a successful R&D run ends'
   }
   switch (id) {
+    case 'shred':
+      return v.run?.preventedStop ? 'First stop prevented · Shred won’t apply again this run' : reminders[id]
     case 'bahia_bands': {
       const held = v.runner.other.find(f => f.uid === uid)?.counters?.credit
       if (held) return held + '₡ left for trash costs this run'

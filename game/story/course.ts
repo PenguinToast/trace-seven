@@ -19,26 +19,32 @@ export type Exercise = {
 export const course: Exercise[] = [
   {
     section: 'See both hands',
-    key: 'runnerIntro', side: 'runner', chapter: 1,
-    name: 'Steal your first agendas',
-    learns: 'Find two agendas. You can see both hands while you learn.',
+    key: 'firstRun', side: 'runner',
+    setup: { mission: 'theft', deck: 'boosted-runner', enemyDeck: 'boosted-corp' },
+    name: 'Steal your first agenda',
+    learns: 'Attack the Corp’s unguarded hand. One theft finishes this lesson.',
   },
   {
     key: 'corpIntro', side: 'corp', chapter: 4,
     name: 'Protect an agenda',
-    learns: 'Guard Offworld Office and score its 2 points before the Runner can steal it.',
+    learns: 'How could you have stopped that theft? Put a defense in the Runner’s way and score Offworld Office.',
+  },
+  {
+    key: 'runnerIntro', side: 'runner', chapter: 1,
+    name: 'Get past a barrier',
+    learns: 'This time the Corp guards its hand. Find out what stops you and come back with a tool that gets you through.',
   },
   {
     section: 'Private hands',
-    key: 'runnerTerms', side: 'runner', chapter: 2,
-    name: 'Build your toolkit',
-    learns: 'Hands are private now. Use a program called Conduit to see more of the Corp’s deck.',
-  },
-  {
     key: 'runnerBreakers', side: 'runner',
     setup: { mission: 'receipt', deck: 'boosted-runner', enemyDeck: 'boosted-corp' },
     name: 'Match breakers to ice',
-    learns: 'Choose two cards to discard. Get past a sentry and a barrier on the same run.',
+    learns: 'Hands are private now. Keep a way past each kind of ice, then use two breakers on one run.',
+  },
+  {
+    key: 'runnerTerms', side: 'runner', chapter: 2,
+    name: 'Search the Corp’s deck',
+    learns: 'Try the third kind of breaker. Use Conduit to see more of the Corp’s deck and plan a run yourself.',
   },
   {
     section: 'Tags and damage',

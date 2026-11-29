@@ -117,7 +117,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
   la_costa_grid: {
     location: remote,
-    ...onStart(function* (g, p) {
+    ...onStart(orderAs('soloChoice', function* (g, p) {
       const q = yield* g.pick(
         C,
         'Advance a card in this root',
@@ -127,12 +127,12 @@ export const upgradeCards: Record<string, Definition> = {
         { purpose: 'advance' },
       )
       if (q) g.placeAdvancement(q, 1, p)
-    }),
+    })),
   },
   cayambe_grid: {
     when: { turnStart: own, approachServer: attacks },
     on: {
-      turnStart: orderAs((g, p) => server(g, p)?.ice.length ? undefined : 'noTargets', function* (g, p) {
+      turnStart: orderAs((g, p) => server(g, p)?.ice.length ? 'assignment' : 'noTargets', function* (g, p) {
         const q = yield* g.pick(
           C,
           'Advance protecting ice',

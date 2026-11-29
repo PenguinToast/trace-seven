@@ -13,12 +13,13 @@ function attempt(lesson: NonNullable<Brief['lesson']>, changes: Partial<Brief> =
 }
 
 test('A seat switch resumes the right save and skips exercises already won in the separate tracks', () => {
-  const first = attempt('runnerIntro')
+  const first = attempt('firstRun')
   const priorDeal = attempt('runnerIntro', { olderLessonDeal: true })
   assert.equal(pendingLesson([{ ...priorDeal, winner: undefined }], 'runnerIntro'), undefined)
-  assert.equal(nextLesson(priorDeal, [])?.key, 'corpIntro')
+  assert.equal(nextLesson(first, [])?.key, 'corpIntro')
+  assert.equal(nextLesson(attempt('corpIntro'), [])?.key, 'runnerIntro')
   const saves = [
-    first, attempt('runnerTerms'), attempt('corpIntro', { winner: undefined }),
+    first, priorDeal, attempt('runnerTerms'), attempt('corpIntro', { winner: undefined }),
     attempt('corpIntro', { runId: 'story' }), attempt('corpFlatline', { campaign: undefined }),
   ]
   const next = nextLesson(first, saves)!
@@ -27,7 +28,7 @@ test('A seat switch resumes the right save and skips exercises already won in th
   assert.equal(nextLesson(attempt('corpIntro'), saves)?.key, 'runnerBreakers')
   assert.equal(nextLesson(attempt('runnerBreakers'), saves)?.key, 'corpFlatline')
   assert.equal(nextLesson(attempt('corpFlatline'), saves)?.key, 'runnerTrace')
-  assert.equal(courseProgress(saves).size, 2)
+  assert.equal(courseProgress(saves).size, 3)
 })
 
 test('Both starter games count on a normal loss. A concession or a failed objective still needs a retry', () => {
@@ -36,7 +37,7 @@ test('Both starter games count on a normal loss. A concession or a failed object
     attempt(e.key, { winner: rival(e.side), reason: 'Agenda points' }))
   assert.equal(nextLesson(games[0], exercises)?.key, 'runnerGame')
   assert.equal(nextLesson(games[1], [...exercises, ...games]), undefined)
-  assert.equal(nextLesson(games[1], [...exercises.slice(1), ...games])?.key, 'runnerIntro')
+  assert.equal(nextLesson(games[1], [...exercises.slice(1), ...games])?.key, 'firstRun')
   assert.equal(courseProgress([
     { ...games[0], reason: 'Concession' }, attempt('runnerTerms', { winner: 'corp', reason: 'Agenda points' }),
     attempt('runnerBreakers', { winner: 'corp', reason: 'Flatline' }),
@@ -51,7 +52,9 @@ test('A standalone exercise resumes independently of both older Runner saves and
   ]
   for (const key of ['runnerIntro', 'runnerGame', 'runnerBreakers'] as const)
     assert.equal(pendingLesson(saves, key)?.id, key)
-  const previous = course.filter(e => e.key !== 'runnerBreakers').map(e => attempt(e.key, { lesson: undefined }))
+  const previous = course.filter(e => e.chapter || e.setup === 'starter').map(e => attempt(e.key, { lesson: undefined }))
+  assert.equal(nextLesson(attempt('runnerGame'), previous)?.key, 'firstRun')
+  previous.push(attempt('firstRun'))
   assert.equal(nextLesson(attempt('runnerGame'), previous)?.key, 'runnerBreakers')
   assert.equal(nextLesson(attempt('runnerBreakers'), previous), undefined)
 })

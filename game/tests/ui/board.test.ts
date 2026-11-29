@@ -190,11 +190,12 @@ test('Choosing an agenda keeps both the install destination and the expend abili
   assert.deepEqual(guided.primary, [alternate])
 })
 
-test('Both Nico Campaigns remain explicit choices when one will trash itself and draw', () => {
+test('Both Nico Campaigns remain explicit choices when a final payout would exhaust R&D', () => {
   const g = fixture()
   live(g, 'nico_campaign').counters.credit = 3
   live(g, 'nico_campaign')
   step(g, 'keep')
+  g.corp.deck.length = 0
   step(g, 'keep')
   const v = g.project('corp')
   assert.equal(v.phase, 'choice')

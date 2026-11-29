@@ -44,6 +44,8 @@ export type Run = {
   freeStealTitles?: Set<string>
   protectedTitles?: Map<string, string>
   protectedAccess?: { card: Piece; source: string }
+  // A granted encounter ability can have a declared public target.
+  encounterInstruction?: string
   // Public ice whose effect prevents steals and trashes for the run.
   accessLock?: string
   server: string
@@ -157,7 +159,9 @@ export function* choosePrints(
 }
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
-export type OrderClass = 'inert' | 'dormant' | 'noTargets' | 'fixed' | 'recover' | 'soloChoice' | 'mark' | 'runnerDraw'
+export type OrderClass =
+  | 'inert' | 'dormant' | 'noTargets' | 'fixed' | 'recover' | 'soloChoice'
+  | 'mark' | 'runnerDraw' | 'finalPayout' | 'assignment' | 'moveGrid'
 export type OrderHint = OrderClass | ((g: Game, p: Piece, target?: Piece) => OrderClass | undefined)
 export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
@@ -176,6 +180,8 @@ export function orderAs(order: OrderHint, effect: Effect): Effect {
 }
 export type Value = (g: Game, p: Piece, target?: Piece) => number
 export type Definition = {
+  // Optional concise consequences for the deciding seat's order menu.
+  orderText?: Record<string, string | ((g: Game, p: Piece) => string)>
   // Only consulted for legal plays. A false result never removes the play.
   smartStop?: (ctx: SmartContext) => boolean
   // A facedown card can matter outside the ordinary public rez stops.
@@ -268,6 +274,9 @@ export type Definition = {
   additionalRezCost?: (g: Game, p: Piece) => Flow<() => Flow>
   canRez?: (g: Game, p: Piece, discount?: number) => boolean
   when?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
+  // Smart-order prediction only. False guarantees no nested reaction to a
+  // future occurrence, before its ordinal has been counted by the engine.
+  couldReact?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   nonTrashAccess?: boolean
   oncePerTrash?: boolean
   accessAbilities?: (g: Game, p: Piece, target: Piece) => Option[]
@@ -365,7 +374,7 @@ export interface Game {
   endRun(): void
   breakSubs(p: Piece, n: number, auto?: true | Run['subs']): Flow
   emit(event: string, target?: Piece): Flow
-  observes(event: string): boolean
+  observes(event: string, target?: Piece): boolean
 }
 
 // Populated by registry.ts before any effects run. Keep pack imports acyclic.

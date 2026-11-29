@@ -1,3 +1,4 @@
+import { encounterAbility } from '../../pieces.ts'
 import { registry, type Game, type Piece, type SmartContext } from '../../api.ts'
 
 // Smart passes are visible to both seats. Don't look at facedown ice,
@@ -5,7 +6,7 @@ import { registry, type Game, type Piece, type SmartContext } from '../../api.ts
 export function encounterEffect(g: Game, ice: Piece | undefined) {
   return (
     !!ice?.rezzed &&
-    (!!registry[ice.id].encounter ||
+    (!!encounterAbility(g, ice) ||
       g.servers.some((s) => s.id === ice.server && s.root.some((p) => p.rezzed && p.id === 'zato_city_grid')))
   )
 }

@@ -12,6 +12,8 @@ type Cause = { source?: string; message: ReactNode }
 
 function completed({ id, progress: [a, b] }: MissionView): string {
   switch (id) {
+    case 'theft':
+      return 'The Runner earned their first agenda points.'
     case 'receipt':
       return 'The Runner breached HQ, then Archives.'
     case 'terms':
@@ -51,6 +53,11 @@ function thefts({ points, scored }: View['runner']) {
 
 function lessonGoal(v: View, lesson: Exercise): Cause | undefined {
   switch (v.mission?.id) {
+    case 'theft':
+      return {
+        source: v.runner.scored[0]?.id,
+        message: 'You stole ' + quantity(v.runner.points, 'point') + '. The Corp can’t score this copy. One theft finishes this lesson. In a standard game, you keep going until one side reaches 7.',
+      }
     case 'receipt':
       return { message: 'You got into HQ and then Archives.' + (lesson.key === 'runnerBreakers'
         ? ' Before discarding a breaker, check that you still have a way past barriers, code gates and sentries.'

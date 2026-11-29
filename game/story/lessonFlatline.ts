@@ -44,14 +44,14 @@ export const corpFlatline: Lesson = {
     )),
     spotlight('tags', corp(
       'Your identity rewards you',
-      'Reality Plus lets you draw 2 cards or gain 2 credits the first time each turn the Runner takes a tag. You have the card you need. Choose Gain 2 credits.',
+      'Your identity card gives you a special ability. Reality Plus rewards you for the first tag each turn. Choose Gain 2 credits to pay for your attack.',
       v => v.focus?.id === 'nbn_reality_plus' ? v.actions.find(a => a.mode === 'gain') : undefined,
     )),
     runner('continue'),
     runner('end-turn'),
     spotlight('tags', corp(
       'The tag outlasts the run',
-      'Any Corp can trash a tagged Runner’s resource for 1 click and 2 credits. Try Trash on Telework Contract and confirm. They lose that income and keep the tag.',
+      'Check the type on Telework Contract. Any Corp can trash a tagged Runner’s resource for 1 click and 2 credits. Select it, then Trash. The tag stays.',
       'trash-resource', 'telework_contract',
     )),
     spotlight('runnerHand', corp(

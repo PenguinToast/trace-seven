@@ -1,13 +1,13 @@
 import { discardEvents } from '../registry.ts'
-import type { Side } from '../types.ts'
-import { choiceValue, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
+import type { Side, View } from '../types.ts'
+import { choiceValue, sourcePiece, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
 import { noteOccurrence } from './turnHistory.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import type { Match } from './match.ts'
 import { enforceMemory } from './memory.ts'
 import { action, def, title } from './pieces.ts'
-import { isVisible } from './projection.ts'
-import { other, sides, type Occurrence } from './state.ts'
+import { isVisible, publicCard, type Viewer } from './projection.ts'
+import { central, other, sides, type Occurrence } from './state.ts'
 
 // CR 9.12.2. Occurrences of one instruction share one reaction window.
 export type ReactionWindow = Occurrence & {
@@ -61,13 +61,16 @@ function eventSources(g: Match, common: Piece[], event: string, retained?: Piece
 
 // A conservative query for events emitted by a nested effect. Even a
 // currently false "when" may match later. Don't inspect private discards.
-export function observes(g: Match, event: string, delayed: Piece[]) {
+export function observes(g: Match, event: string, delayed: Piece[], target?: Piece) {
   if (discardEvents.has(event)) return true
   const sources = eventSources(g, g.activeCards(), event)
   sources.push(...delayed)
   if (g.run?.flags.useSource && g.run.source) sources.push(g.run.source)
   if (event === 'runEnd' && g.run?.deferred) sources.push(...g.run.deferred)
-  return sources.some(p => !!def(p).on?.[event])
+  return sources.some(p => {
+    const d = def(p)
+    return d.on?.[event] && d.couldReact?.[event]?.(g, p, target) !== false
+  })
 }
 
 function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pending[] {
@@ -130,6 +133,7 @@ function windowClosed(g: Match, event: string) {
   const r = g.run
   if (!r) return false
   if (event === 'replaceBreach') return !!r.flags.noBreach
+  if (event === 'wouldEndRun') return !!r.flags.preventEnd
   if (event === 'encounter' && r.flags.bypass) return true
   return (r.ended || !!r.flags.redirected) &&
     (event === 'encounter' || event === 'approachIce' || event === 'approachServer' || event === 'runStart')
@@ -138,19 +142,30 @@ function windowClosed(g: Match, event: string) {
 // Decide one resolution at a time, after source validation. A missing target
 // may appear after another reaction, so only invariant no-ops can be taken
 // out of a group containing an unknown or interactive effect.
+function orderHint(g: Match, { effect, card, target, rule }: Pending) {
+  // An ice's own encounter instruction also opens an interrupt window.
+  if (rule === 'encounter') return undefined
+  return typeof effect.order === 'function' ? effect.order(g, card, target) : effect.order
+}
+
 function smartOrder(g: Match, list: Pending[]) {
-  const hints = list.map(({ effect, card, target, rule }) => {
-    // An ice's own encounter instruction also opens an interrupt window.
-    if (rule === 'encounter') return undefined
-    return typeof effect.order === 'function' ? effect.order(g, card, target) : effect.order
-  })
+  const hints = list.map(p => orderHint(g, p))
   const inert = hints.indexOf('inert')
   if (inert >= 0) return inert
   if (hints.every(h => h === 'noTargets' || h === 'dormant')) return 0
-  if (hints.every(h => h === 'fixed' || h === 'noTargets')) return 0
-  if (hints.every(h => h === 'mark' || h === 'fixed')) return 0
+  if (hints.every(h => h === 'mark' || h === 'fixed' || h === 'noTargets')) return 0
+  if (hints.every(h => h === 'finalPayout' || h === 'fixed')) return 0
   if (hints.every(h => h === 'runnerDraw' || h === 'fixed') &&
-      !g.observes('beforeDraw') && !g.observes('draw')) return 0
+      !g.observes('beforeDraw', g.runner.identity) && !g.observes('draw', g.runner.identity)) return 0
+  // Separate assignments can each go straight to their own target picker.
+  // Two moves compete if the first can remove the other's destination.
+  if (hints.every(h => h === 'assignment' || h === 'moveGrid' || h === 'fixed' || h === 'noTargets')) {
+    const automatic = hints.findIndex(h => h === 'fixed' || h === 'noTargets')
+    if (automatic >= 0) return automatic
+    if (hints.indexOf('moveGrid') === hints.lastIndexOf('moveGrid')) return 0
+    const movers = new Set(list.flatMap((e, i) => hints[i] === 'moveGrid' ? [e.card] : []))
+    if (g.servers.every(s => central(s.id) || s.ice.length || s.root.some(p => !movers.has(p)))) return 0
+  }
   // Put mandatory changes before a choice that can't interfere with them.
   // Archives recovery is also safe alongside the public no-target checks.
   const choice = hints.findIndex(h => h === 'recover' || h === 'soloChoice')
@@ -158,6 +173,66 @@ function smartOrder(g: Match, list: Pending[]) {
   const independent = hints.every((h, i) =>
     i === choice || h === 'fixed' || (h === 'noTargets' && hints[choice] === 'recover'))
   if (independent) return hints.findIndex((_, i) => i !== choice)
+}
+
+// A nested window suspends the current ability. Keep only the path to
+// the current decision, never the full history or a promised future order.
+export type Resolving = {
+  source?: string
+  pending?: Pending[]
+  owner: Side
+  event: string
+  parent?: Resolving
+}
+
+export function reactionView(g: Match, viewer: Viewer, d: Decision): View['reaction'] {
+  const current = g.resolving
+  const ordering = !!d.options[0]?.trigger
+  if (d.phase !== 'choice' || (!current && !ordering)) return
+  const view: NonNullable<View['reaction']> = {}
+  if (ordering && (viewer === d.side || viewer === 'omni' || d.options.every(o => publicCard(o[sourcePiece]))))
+    view.ordering = true
+  if (current?.source) view.source = g.resources.publicSource ?? current.source
+  const parent = view.source !== current?.source ? current?.source : current?.parent?.source
+  if (parent && parent !== view.source) view.parent = parent
+  // Restate only choices this seat already saw. An install, derez or
+  // bypass during the chosen ability can invalidate the rest.
+  if (!ordering && (viewer === d.side || viewer === 'omni')) {
+    for (let step = current; step; step = step.parent) {
+      if (step.owner !== d.side || !step.pending?.length || windowClosed(g, step.event)) continue
+      const active = g.activeCards(step.owner)
+      const left = step.pending.filter(p => sourceValid(p, active)).map(p => p.card.id)
+      if (left.length) {
+        view.pending = left
+        break
+      }
+    }
+  }
+  return view.ordering || view.source || view.parent || view.pending ? view : undefined
+}
+
+// Only decorate a menu that actually opens. Semantic IDs for an automatic
+// resolution use the same menu without building explanations.
+function explainOrder(g: Match, d: Decision, list: Pending[]): Decision {
+  let draws = 0
+  for (const [i, option] of d.options.entries()) {
+    const p = list[i]
+    const hint = orderHint(g, p)
+    if (hint === 'runnerDraw') draws++
+    const note = def(p.card).orderText?.[option.trigger!]
+    if (note) option.triggerText = typeof note === 'function' ? note(g, p.card) : note
+    else if (hint === 'dormant' || hint === 'noTargets' || hint === 'inert')
+      option.triggerText = 'No effect if resolved now.'
+  }
+  if (draws > 1) {
+    const before = g.activeCards('runner').find(p => def(p).on?.beforeDraw &&
+      def(p).couldReact?.beforeDraw?.(g, p, g.runner.identity))
+    const text = before && def(before).orderText?.beforeDraw
+    if (before && text) d.pickHint = title(before) + ' · ' + (typeof text === 'function' ? text(g, before) : text)
+  }
+  if (d.options.every(a => a.trigger === 'wouldEndRun'))
+    d.pickHint = 'Only one can prevent this ' + (list[0].target ? title(list[0].target) + ' effect.' : 'stop.')
+  return d
 }
 
 function reactionMenu(g: Match, side: Side, list: Pending[], grouped: boolean): Decision {
@@ -168,7 +243,11 @@ function reactionMenu(g: Match, side: Side, list: Pending[], grouped: boolean): 
       label += ' · ' + (card.owner === 'corp' ? g.hiddenName(card) : 'Rig ' + (g.rig.indexOf(card) + 1))
     if (grouped && target && list.some((o) => o !== reaction && o.card === card) && isVisible(side, target))
       label += ' · ' + title(target)
-    return { ...action('choice', label, card), pickPurpose: 'order' as const, [choiceValue]: JSON.stringify([rule, target?.uid]) }
+    return {
+      ...action('choice', label, card), pickPurpose: 'order' as const,
+      trigger: rule.startsWith('on/') ? rule.slice(3) : rule,
+      [sourcePiece]: card, [choiceValue]: JSON.stringify([rule, target?.uid]),
+    }
   })
   return { side, phase: 'choice', prompt: 'Resolve which ability first?', options }
 }
@@ -195,6 +274,7 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
 
   for (const side of [g.active, other(g.active)]) {
     let list = queue.filter((e) => e.card.owner === side)
+    let ordered = false
     while (list.length) {
       if (windowClosed(g, event)) return
       if (changed) {
@@ -205,7 +285,11 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
       let index = 0
       if (list.length > 1) {
         const menu = () => reactionMenu(g, side, list, !!batch)
-        index = g.effectOrder(side, () => smartOrder(g, list), menu) ?? (yield menu())
+        const automatic = g.effectOrder(side, () => smartOrder(g, list), menu)
+        if (automatic === undefined) {
+          ordered = true
+          index = yield explainOrder(g, menu(), list)
+        } else index = automatic
       }
       const { card, target, effect } = list.splice(index, 1)[0]
       changed = true
@@ -216,7 +300,18 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
         yield* g.emit('beforeEncounter', card)
         if (g.run.flags.preventEncounter) continue
       }
-      yield* g.controlled(card.owner, () => effect(g, card, target), card)
+      const parent = g.resolving
+      g.resolving = {
+        // Capture visibility now. Later movement must not reveal an
+        // unrevealed R&D access or link a hidden card to an installed copy.
+        source: publicCard(card) ? card.id : undefined,
+        owner: side, event, pending: ordered ? list : undefined, parent,
+      }
+      try {
+        yield* g.controlled(card.owner, () => effect(g, card, target), card)
+      } finally {
+        g.resolving = parent
+      }
       yield* g.resolveEndRun()
       g.check()
     }

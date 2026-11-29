@@ -1,6 +1,6 @@
 import { trashFromHand } from '../shared/selection.ts'
 import { cards } from '../../../catalog.ts'
-import { printed } from '../../pieces.ts'
+import { prevented, printed } from '../../pieces.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
 import {
@@ -109,10 +109,15 @@ export const operationCards: Record<string, Definition> = {
   },
   game_over: {
     canPlay: stolen,
-    play: function* (g) {
-      const type = types[yield* g.choose(C, 'Trash which type of installed Runner cards? Icebreakers are safe.', types)]
+    play: function* (g, p) {
+      const groups = types.map(type => g.rig.filter(q => printed(q)?.type === type && !g.subtype(q, 'icebreaker')))
+      const index = yield* g.choose(C,
+        'Game Over · Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.',
+        types.map((type, i) => ({ value: type, mode: type, label: type + ' · ' + groups[i].length })),
+      )
+      const type = types[index]
       const group = type === 'hardware' ? type : type + 's'
-      const targets = g.rig.filter((q) => printed(q)?.type === type && !g.subtype(q, 'icebreaker'))
+      const targets = groups[index]
       const spared: Piece[] = []
       while (g.money(R) >= 3) {
         const q = yield* g.pick(
@@ -131,6 +136,7 @@ export const operationCards: Record<string, Definition> = {
         if (!q) break
         yield* g.fund(R, 3)
         spared.push(q)
+        prevented(g, p, 'Saved ' + q.card.title + ' for 3₡', R)
       }
       yield* g.trashMany(
         targets.filter((t) => !spared.includes(t) && t.zone === 'installed'),

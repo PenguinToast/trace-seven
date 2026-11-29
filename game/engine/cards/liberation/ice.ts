@@ -85,7 +85,8 @@ export const iceCards: Record<string, Definition> = {
     subs: [end],
   },
   jaguarundi: {
-    encounter: when((g) => threat(g) >= 4, spendOr('Take 1 tag', tag())),
+    when: { encounter: g => threat(g) >= 4 },
+    encounter: spendOr('Take 1 tag', tag()),
     subs: [tag(), when((g) => g.runner.tags > 0, core())],
   },
   m_i_c: {
@@ -141,8 +142,9 @@ export const iceCards: Record<string, Definition> = {
     subs: [end],
   },
   starlit_knight: {
+    when: { encounter: g => threat(g) >= 4 },
     encounter: function* (g, p) {
-      if (threat(g) >= 4) for (let i = 0; i < g.runner.tags; i++) grantSub(g, p, eSub)
+      for (let i = 0; i < g.runner.tags; i++) grantSub(g, p, eSub)
     },
     subs: [tag(), tag()],
   },

@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs } from '../../api.ts'
+import { prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import { arrangeRD } from '../shared/events.ts'
 import {
@@ -80,8 +81,8 @@ export const hardwareCards: Record<string, Definition> = {
     paidPrevention: true,
     install: place(3),
     when: {
-      beforeDamage: (g) => runCredit(g) && g.flags['damage:net'] > 0,
-      beforeEncounter: (g) => !g.run?.flags.preventEncounter,
+      beforeDamage: (g, p) => !!p.counters.power && runCredit(g) && g.flags['damage:net'] > 0,
+      beforeEncounter: (g, p) => !!p.counters.power && !g.run?.flags.preventEncounter,
     },
     on: {
       beforeDamage: function* (g, p) {
@@ -89,9 +90,12 @@ export const hardwareCards: Record<string, Definition> = {
         if (!n) return
         const i = yield* g.choose(
           'runner',
-          'Spend counters to prevent net damage?',
-          Array.from({ length: n + 1 }, (_, i) => String(i)),
-          p,
+          '1 power per damage. Spending all ' + p.counters.power + ' trashes this card.',
+          Array.from({ length: n + 1 }, (_, i) => ({
+            value: String(i), mode: i,
+            label: i ? 'Prevent ' + i + (i === p.counters.power ? ' [trash]' : '') : 'Spend none',
+          })),
+          p, 'preventDamage',
         )
         g.flags['damage:net'] -= i
         p.counters.power -= i
@@ -101,8 +105,14 @@ export const hardwareCards: Record<string, Definition> = {
       beforeEncounter: orderAs(g => g.run?.flags.preventEncounter ? 'inert' : undefined, function* (g, p, t) {
         if (
           !g.run?.flags.preventEncounter &&
-          (yield* g.yes('runner', 'Prevent the encounter ability on ' + t!.card.title + '?', p))
+          (yield* g.yes('runner', {
+            prompt: 'Prevent the encounter ability on ' + t!.card.title + '? ' +
+              (g.run?.encounterInstruction ?? 'This does not break subroutines.'),
+            yes: p.counters.power === 1 ? 'Spend last power · trash' : 'Spend 1 power',
+            no: 'Let it resolve',
+          }, p))
         ) {
+          prevented(g, p, 'Prevented encounter ability on ' + t!.card.title)
           yield* expend(g, p)
           g.run!.flags.preventEncounter = 1
         }

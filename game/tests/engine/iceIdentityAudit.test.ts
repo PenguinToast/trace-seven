@@ -140,7 +140,7 @@ test('Cloud Eater and Seraph damage costs cannot be prevented and do not pay AU 
     play(g.encounterIce(ice), d => {
       if (d.prompt === ice.card.title) return label(d, /^Suffer/)
       if (d.phase === 'encounter-ice') for (const s of r.subs) s.broken = true
-      if (d.focus === tool) return label(d, /^No$/)
+      if (d.focus === tool) return d.options.findIndex(a => a.answer === false)
       return next(d)
     })
     assert.equal(tool.counters.power, 3)

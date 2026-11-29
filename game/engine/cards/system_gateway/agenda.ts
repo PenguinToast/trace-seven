@@ -24,6 +24,7 @@ export const agendaCards: Record<string, Definition> = {
     }),
   },
   longevity_serum: {
+    orderText: { score: 'Trash any cards from HQ, then shuffle up to 3 from Archives into R&D.' },
     score: function* (g, p) {
       yield* trashFromHand(g, p, Infinity, {
         optional: true, hint: 'Next, shuffle up to 3 cards from Archives into R&D, including cards you trash now.',

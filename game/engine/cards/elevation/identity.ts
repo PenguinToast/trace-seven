@@ -28,6 +28,7 @@ function untaianOrder(g: Game) {
   if (g.corp.hand.length > 3 || !g.installed(C).some(t => !t.rezzed)) return 'noTargets'
   // Income from another turn-end ability might pay for advancement.
   if (!g.corp.credits) return 'dormant'
+  return 'assignment'
 }
 
 const canFlipDewi = (g: Game, back: number) =>
@@ -242,11 +243,14 @@ export const identityCards: Record<string, Definition> = {
       },
     },
   },
-  the_zwicky_group_invisible_hands: first(
-    'agendaOpCredit',
-    function* (g, p) {
-      if (yield* g.yes(C, 'Draw 1 card?', p, 'draw')) yield* g.draw(C, 1)
-    },
-    g => g.flags.agendaOpCredit === 1,
-  ),
+  the_zwicky_group_invisible_hands: {
+    couldReact: { agendaOpCredit: g => !g.flags.agendaOpCredit },
+    ...first(
+      'agendaOpCredit',
+      function* (g, p) {
+        if (yield* g.yes(C, 'Draw 1 card?', p, 'draw')) yield* g.draw(C, 1)
+      },
+      g => g.flags.agendaOpCredit === 1,
+    ),
+  },
 }

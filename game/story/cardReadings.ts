@@ -12,6 +12,16 @@ const price: Box = [4, 2, 20, 15]
 const programCost: Box = [4, 2, 20, 20]
 
 export const cardReadings = {
+  hedge_fund: {
+    cost: {
+      label: 'Cost', cue: 'Pay 5[credit] · Gain 9[credit]', boxes: [[3, 1, 19, 15], [11, 60, 19, 5]],
+      help: 'The circled 5 is the cost. You need 5 credits to play Hedge Fund. Then you gain 9. You come out 4 credits ahead.',
+    },
+    type: {
+      label: 'Type', boxes: [[11, 54, 26, 5]],
+      help: 'An operation is a one-use Corp card. Spend a click to play it. After it takes effect it goes to Archives, the Corp’s discard pile.',
+    },
+  },
   sure_gamble: {
     cost: {
       label: 'Cost', boxes: [price, [8, 66, 20, 5]], cue: 'Pay 5[credit] · Gain 9[credit]',
@@ -95,9 +105,24 @@ export const cardReadings = {
       help: '“Interface” means Carmen must be at least as strong as the ice. If it’s a sentry, pay 1 credit per subroutine you want to break. Two cost 2 credits.',
     },
   },
-  whitespace: {
+  palisade: {
     rez: {
       label: 'Rez', boxes: [[1, 0, 19, 14]],
+      help: 'Palisade starts facedown and off. On a run, the Corp can pay 3 credits to turn it on as the Runner approaches.',
+    },
+    stop: {
+      label: 'Arrow', cue: 'Barrier · [subroutine] End the run', boxes: [[4, 14, 7, 18], [17, 20, 31, 6]],
+      excerpt: { line: 1 },
+      help: 'Palisade is a barrier. The arrow marks its one subroutine. If it fires, the run ends here. A breaker for barriers can cancel it for this encounter.',
+    },
+    strength: {
+      label: 'Strength', boxes: [[0, 86, 16, 14], [17, 11, 68, 9]], excerpt: { line: 0 },
+      help: 'The 2 at the bottom is Palisade’s usual strength. Guarding a remote server, it has 4 instead. Check the strength badge on the table before you pay to break.',
+    },
+  },
+  whitespace: {
+    rez: {
+      label: 'Rez', cue: 'Install facedown · 2[credit] to rez', boxes: [[1, 0, 19, 14]],
       help: 'On ice, the top-left number is the rez cost. The Corp pays 2 credits to switch Whitespace on. It stays on for future runs.',
     },
     type: {

@@ -244,7 +244,7 @@ test('AirbladeX can prevent more damage when priority returns after Prāṇa Con
   const condenser = rez(g, 'prana_condenser', 'new')
   play(g.draw('runner', 3))
   run(g)
-  play(g.damage(3, 'net'), d => d.side === 'corp' ? label(d, /^Yes/) : label(d, /^1$/))
+  play(g.damage(3, 'net'), d => d.options.findIndex(a => d.side === 'corp' ? a.answer : a.mode === 1))
   assert.equal(condenser.counters.power, 1)
   assert.equal(shield.counters.power, 1)
   assert.equal(g.runner.hand.length, 3)

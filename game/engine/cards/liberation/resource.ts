@@ -26,6 +26,8 @@ import {
 import { runAt, runOn } from '../shared/runs.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
+const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g.subtype(t, 'virus'))
+
 const alternateRAndD = (bonus: (g: Game) => number): Effect =>
   function* (g) {
     g.run!.flags.noBreach = 1
@@ -129,11 +131,11 @@ export const resourceCards: Record<string, Definition> = {
   },
   urban_art_vernissage: {
     creditFor: (_g, _p, k) => k === 'install',
-    ...onStart(function* (g, p) {
+    ...onStart(orderAs(g => muralTargets(g).length ? undefined : 'noTargets', function* (g, p) {
       const q = yield* g.pick(
         R,
         'Return a non-virus trojan to the grip?',
-        g.rig.filter((t) => g.subtype(t, 'trojan') && !g.subtype(t, 'virus')),
+        muralTargets(g),
         true,
         p,
         { purpose: 'recover' },
@@ -142,7 +144,7 @@ export const resourceCards: Record<string, Definition> = {
         yield* g.uninstall(q, 'hand')
         g.store(p, 2)
       }
-    }),
+    })),
   },
   arruaceiras_crew: {
     smartStop: runnerTiming.canAffectIce,

@@ -121,6 +121,9 @@ export class Mission {
     if (this.pending) return
     const won = (s: Side) => g.finish(s, 'Mission complete')
     switch (this.id) {
+      case 'theft':
+        if (g.runner.points > 0) won('runner')
+        break
       case 'receipt':
         if (this.breaches >= 2) won('runner')
         break
@@ -179,6 +182,8 @@ export class Mission {
         .filter((s) => remote(s.id) && !this.visits.has(s.id) && (id !== 'envelopes' || s.root.length))
         .map((s) => s.id)
     switch (id) {
+      case 'theft':
+        return state([g.runner.points])
       case 'receipt':
         return state([this.breaches], ['hq', 'archives'].slice(this.breaches, this.breaches + 1))
       case 'terms':

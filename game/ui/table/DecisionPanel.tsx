@@ -2,6 +2,7 @@ import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
 import type { Feedback } from './ChangeFeedback.tsx'
 import { useLayoutEffect } from 'react'
+import { IncomingDamage } from './DamageFeedback.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
@@ -10,6 +11,8 @@ import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
+import { ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
+import { cardLocations } from './choiceLabels.ts'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
@@ -82,6 +85,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
       desk.current?.querySelector('.psiResult')?.setAttribute('data-reveal', '')
     }
   }, [result])
+  const incoming = !chosen && v.incomingDamage
   const sub = trace && cascade && cascade.ice.uid === trace.uid && !cascade.standalone
     ? cascade.rows.findIndex(r => r.status === 'resolving') : -1
   const discardOnly = !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
@@ -106,8 +110,13 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
-  const compactSource = !psi && !chosen && !access && focus && (v.pickGroup || v.run && v.phase === 'choice' && !v.effectChoices && !trace) && !opponentMove && !instruction && !review && !waiting
+  const cardChoice = v.phase === 'choice' && !trace && (v.reaction?.source || (v.run && !v.effectChoices))
+  const compactSource = focus && (v.pickGroup || incoming || cardChoice) &&
+    !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
   const effects = !guide && !chosen ? v.effectChoices : undefined
+  const ordering = list.some(a => !!a.trigger)
+  const locations = ordering ? cardLocations(v) : undefined
+  const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const labels = commandLabels(v, list, chosen, controls.board.editInstall)
   const windowAction = !guide && !advice && !picker && opportunity?.source
   const source = windowAction && menu.cards.get(windowAction)
@@ -130,7 +139,11 @@ export function DecisionPanel({ match, controls, changes }: Props) {
     const tool = a.accessSource && cards[a.accessSource]
     const route = accessCommand(a, reveal, label, v.actions.length === 1)
     const row = effects?.rows.find(r => r.mode === a.mode)
-    const hint = a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
+    const left = incoming && a.pickPurpose === 'preventDamage' && typeof a.mode === 'number'
+      ? incoming.amount - a.mode : undefined
+    const description = a.trigger && orderDescription(a, actionFace(a))
+    const hint = left != null ? left + ' incoming'
+      : a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
       : a.access && a.poolAfter !== undefined ? 'Pool after payment, before other effects.'
       : a.kind === 'continue' ? passDescription : effectHint(row)
     const fires = a.kind === 'continue' && priority?.fires
@@ -153,10 +166,10 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
         title={hint}
-        aria-description={hint}
+        aria-description={description ? text(description) : hint}
         data-access={a.access}
         data-access-tool={!!tool || undefined}
-        data-preview={tool ? tool.art : a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
+        data-preview={tool ? tool.art : a.id ? faceArt(actionFace(a)) : undefined}
         aria-label={text(route ? [route.title, route.detail].filter(Boolean).join(' · ') : spoken)}
         {...here(guide?.action === a.key)}
         disabled={(!!guide && a !== taught) || (toggle && draft.blocked(a))}
@@ -164,8 +177,11 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         onClick={(e) => { if (e.detail < 2 || !(fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
-        {a.playWarning && chosen?.id ? (
+        {description ? <ReactionOption label={label} description={description} identity={!!a.id && cards[a.id].type === 'identity'} />
+        : a.playWarning && chosen?.id ? (
           <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[chosen.id].type)} />
+        ) : left != null ? (
+          <span>{richText(label)}<small data-risk={left > v.runner.hand.length || undefined}>{hint}</small></span>
         ) : row ? <EffectLabel label={label} row={row} /> : route ? (
           <span className="accessRoute"><b>{richText(route.title)}</b>{richText(route.detail)}</span>
         ) : richText(label)}
@@ -209,7 +225,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
           ) : compactSource ? (
-            <button className="bare pickContext" data-preview={faceArt(focus)} onClick={() => open('detail')}>
+            <button key={focus.uid} className="bare pickContext" data-reacting={!!v.reaction?.source || undefined} data-preview={faceArt(focus)} onClick={() => open('detail')}>
               {title(focus)} <Glyph name="info" />
             </button>
           ) : (
@@ -232,6 +248,8 @@ export function DecisionPanel({ match, controls, changes }: Props) {
                     label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : 'Priority'} help={passDescription}>
                     {opportunity?.heading || 'Your chance to act'}
                   </Readout>
+                : ordering
+                ? orderHeading(list)
                 : effects
                 ? <EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} />
                 : snap.independent || b.runId === 'lessons'
@@ -262,6 +280,10 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         </div>}
         {result && !chosen && <PsiResult key={result.at} event={result}
           nextChoice={!psi && v.phase === 'choice' && focus?.uid === result.uid && !!v.prompt} />}
+        {incoming && <IncomingDamage threat={incoming} grip={v.runner.hand.length}
+          source={incoming.source && prose(cards[incoming.source].title, true)} />}
+        {!opponentMove && !chosen && !instruction && !incoming && !psi && !trace &&
+          <ReactionPath view={v} named={focus?.id} />}
         {psi && <PsiPanel bid={psi} sealed={v.decision === 'runner'} />}
         {focus && !compactSource && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>
@@ -296,6 +318,8 @@ export function DecisionPanel({ match, controls, changes }: Props) {
                 ? capitalize(v.winner) + ' wins · ' + (v.reason || 'Finished')
                 : instruction
                 ? <span>{prose(instruction.title, true)}</span>
+                : ordering
+                ? 'Choose what resolves next'
                 : v.prompt
                 ? prose(v.prompt)
                 : encountered?.id
@@ -355,9 +379,11 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         )}
         {basicTurn && resolution}
         <fieldset className="commands" disabled={disabled}
+          data-prevention={!!incoming && list.every(a => a.pickPurpose === 'preventDamage') || undefined}
           data-secret={!!psi || undefined}
           data-effects={!!effects || undefined}
-          data-pair={!effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
+          data-order={ordering || undefined}
+          data-pair={!ordering && !effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
           {!chosen && draft && !picks?.automatic && (draft.keys.length > 0 || !picks?.alternatives.length) &&
             <button className="primary" data-commit-picks disabled={!draft.canCommit}
               onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(draft.label)}</button>}
@@ -370,13 +396,13 @@ export function DecisionPanel({ match, controls, changes }: Props) {
           )}
           {effectSlots(effects, draft?.keys.length ? list.filter(a => a.mode !== 'decline') : list).map((a) =>
             'taken' in a ? <ResolvedEffect key={a.mode} row={a} /> :
-            a.kind === 'select' && a.id && !chosen ? (
+            (a.kind === 'select' || a.trigger) && a.id && !chosen ? (
               <div className="candidate" key={a.key}>
                 {btn(a)}
                 <button
                   title={'Inspect ' + cards[a.id].title}
                   aria-label={'Inspect ' + cards[a.id].title}
-                  onClick={() => select({ id: a.id, uid: a.card! })}
+                  onClick={() => select(actionFace(a))}
                 >
                   <Glyph name="info" />
                 </button>

@@ -731,7 +731,7 @@ test('Game Over saves individual cards and excludes icebreakers before a single 
   const [safe, saved, a, b] = ['cleaver', 'nga', 'leech', 'fermenter'].map((id) => install(g, id))
   g.flags.lastSteal = 1
   exercise(g.play(event), (d) => {
-    if (d.side === 'corp') return d.options.findIndex((o) => o.label === 'program')
+    if (d.side === 'corp') return d.options.findIndex((o) => o.mode === 'program')
     assert.ok(!d.options.some((o) => o.card === safe.uid))
     assert.equal(g.rig.length, 4)
     return d.options.findIndex((o) => o.card === saved.uid)

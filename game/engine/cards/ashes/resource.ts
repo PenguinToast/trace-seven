@@ -2,6 +2,7 @@ import { cards } from '../../../catalog.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
 import { abilityMode, choosePrints, duringRun, orderAs } from '../../api.ts'
 import { link } from '../shared/events.ts'
+import { campaignOrder } from '../shared/gateway.ts'
 import {
   C,
   R,
@@ -75,22 +76,31 @@ export const resourceCards: Record<string, Definition> = {
   },
   fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, paidTurn(1)),
   the_nihilist: {
+    orderText: { turnStart: g => canSpendViruses(g)
+      ? 'May spend 2 virus counters to draw 2 unless the Corp trashes the top card of R&D.'
+      : 'Needs 2 virus counters. Resolving now has no effect.' },
     when: { ...nihilist.when, turnStart: own },
     on: {
       ...nihilist.on,
       turnStart: orderAs(nihilistOrder, function* (g, p) {
-        if (!canSpendViruses(g) || !(yield* g.yes(R, 'Spend 2 virus counters?', p))) return
+        if (!canSpendViruses(g) || !(yield* g.yes(R, {
+          prompt: 'Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.',
+          yes: 'Spend 2 counters', no: 'Keep counters',
+        }, p))) return
         for (let i = 0; i < 2; i++) {
           const q = yield* g.pick(
             R,
-            'Spend a virus counter',
-            g.rig.filter((t) => t.counters.virus > 0),
+            'Spend virus counter ' + (i + 1) + ' of 2',
+            g.rig.filter((t) => t.counters.virus > 0), false, undefined, { verb: 'Spend 1' },
           )
           if (q) increase(q, 'virus', -1)
         }
         if (
           g.corp.deck.length &&
-          (yield* g.yes(C, 'Trash the top card of R&D to stop the Runner drawing 2?', p))
+          (yield* g.yes(C, {
+            prompt: 'Trash the top card of R&D to stop the Runner drawing 2?',
+            yes: 'Trash top card', no: 'Let Runner draw',
+          }, p))
         )
           yield* g.trash(g.corp.deck[0])
         else yield* g.draw(R, 2)
@@ -138,6 +148,8 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   the_class_act: {
+    orderText: { beforeDraw: 'On your first draw only, look at 1 extra card and put 1 on the bottom.' },
+    couldReact: { beforeDraw: (g, _p, t) => t?.owner !== C && !g.flags['draw:runner'] },
     when: {
       turnEnd: (g, p) => p.installed === g.serial,
       beforeDraw: (g, p, t) => t?.owner === R && g.flags['draw:runner'] === 1,
@@ -150,7 +162,12 @@ export const resourceCards: Record<string, Definition> = {
         used(g, p)
         const options = g.runner.deck.slice(0, g.flags.drawing + 1)
         if (options.length) g.log('Top of stack · ' + options.map((q) => q.card.title).join(', '), R)
-        const q = yield* g.pick(R, 'Put one card on the bottom of the stack', options, false, p, { purpose: 'discard', fromTop: options })
+        const q = yield* g.pick(R, 'Put one card on the bottom of the stack', options, false, p, {
+          purpose: 'discard', fromTop: options, verb: 'To bottom',
+          hint: g.runner.deck.length > g.flags.drawing
+            ? 'Draw the other ' + (options.length === 2 ? 'card.' : (options.length - 1) + ' cards.')
+            : 'You will still draw the whole stack, including this card.',
+        })
         if (q) {
           g.move(q, 'deck')
           g.runner.deck.push(g.runner.deck.shift()!)
@@ -293,7 +310,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   daily_casts: {
     install: loaded(8),
-    ...onStart(orderAs((_g, p) => credit(p) > 2 ? 'fixed' : undefined, function* (g, p) {
+    ...onStart(orderAs(campaignOrder(2), function* (g, p) {
       const n = Math.min(credit(p), 2)
       g.gain(R, n)
       g.store(p, -n)

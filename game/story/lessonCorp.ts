@@ -3,22 +3,22 @@ import { stepsFor, access, read, reveal, spotlight } from './lessonSteps.ts'
 
 const { teach: corp, opponent: runner } = stepsFor('corp')
 
-const fund = spotlight('turn', corp(
-  'Earn money with Hedge Fund',
-  'Each Corp turn starts with a free draw and 3 clicks. Play Hedge Fund with your first click. You pay all 5 credits, then collect 9.',
+const fund = spotlight('credits', read({ card: 'hedge_fund', part: 'cost' }, corp(
+  'Pay for defenses',
+  'Credits are money. You start with 5. Play Hedge Fund. Pay the circled 5, then collect 9. You’ll need those credits to turn on your defenses.',
   'play',
   'hedge_fund',
-))
-const guard = corp(
-  'Protect your hand',
-  'The Runner can attack your hand, HQ. Install Whitespace there for 1 click. Ice starts facedown and off. Only you can see what it does.',
+)))
+const guard = read({ card: 'whitespace', part: 'rez' }, corp(
+  'Put a defense in their way',
+  'Select Whitespace, then HQ. Spend a click to install this defense, called ice. The 2 is what you’ll pay to turn it on (rez it) during a run.',
   'play',
   'whitespace',
   'hq',
-)
+))
 const office = corp(
   'Hide Offworld Office',
-  'Projects need a space of their own, called a remote server. Install Offworld Office in Server 1 behind Palisade. The crossed-out eye means only you can see its face.',
+  'To score an agenda you need to move it out of HQ. Install Offworld Office in Server 1, a remote server. Palisade already guards it.',
   'play',
   'offworld_office',
   'remote1',
@@ -43,8 +43,8 @@ export const corpIntro: Lesson = {
   openHands: true,
   steps: [
     spotlight('hand', corp(
-      'You’re the Corp',
-      'Offworld Office is in your hand now. Keep these cards. You’ll hide the agenda, protect it and finish it to claim its 2 points before the Runner can.',
+      'How could you stop that theft?',
+      'Now you’re the Corp. Keep Offworld Office safe long enough to score its 2 points yourself. Choose Keep hand. You get a free draw and 3 clicks each turn.',
       'keep',
     )),
     runner('keep'),
@@ -52,31 +52,31 @@ export const corpIntro: Lesson = {
     reveal(['hq', 'ice'], guard),
     reveal(['remote1'], office),
     spotlight('turn', corp(
-      'End your turn',
-      'You’ve spent all 3 clicks. End your turn. When the Runner approaches your ice, you can pay credits to reveal it and switch it on. That’s called rezzing.',
+      'What can the Runner see?',
+      'An agenda is in Server 1 and another is still in HQ. The crossed-out eye marks facedown cards. You see the front. The Runner sees the back. Both defenses are off. End your turn.',
       'end-turn',
     )),
     reveal(['bothCredits'], runner('play', 'sure_gamble')),
     runner('run', undefined, 'hq'),
     read({ card: 'whitespace', part: 'lines' }, corp(
       'Turn on Whitespace',
-      'The Runner is attacking HQ. Rez Whitespace for 2 credits. The first arrow takes them from 9 credits to 6. At 6 or less, the second arrow ends the run.',
+      'They’re after HQ. Rez Whitespace for 2 credits to reveal it and switch it on. Each arrow is a subroutine. The first drops them from 9 credits to 6, so the second stops the run.',
       'rez',
       'whitespace',
     )),
     runner('continue'),
     runner('run', undefined, 'remote1'),
-    corp(
-      'Why can’t Cleaver help?',
-      'Now they’re after Server 1. You can see Cleaver in their hand, but they must install it to break a barrier. Rez Palisade for 3 credits to stop them.',
+    read({ card: 'palisade', part: 'stop' }, corp(
+      'Protect Offworld Office',
+      'HQ held. Now they’re after Server 1. Rez Palisade for 3 credits. Its only arrow says “End the run.” Leave it off and they’d walk right in.',
       'rez', 'palisade',
-    ),
+    )),
     runner('continue'),
     runner('draw'),
     runner('end-turn'),
     corp(
       'Start your second turn',
-      'Your agenda is safe for now. Both pieces of ice stay on, even on the next run. Choose Start turn for your free draw and 3 fresh clicks.',
+      'Both defenses stay on. They bought you a turn to finish Offworld Office. Choose Start turn for your free draw and 3 fresh clicks.',
       'continue',
     ),
     advance,

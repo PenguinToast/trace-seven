@@ -2,24 +2,25 @@
 
 ## The lessons
 
-Learn to play is one eight-lesson course. Gold shows what to select on the table. Blue marks information to watch. Follow the course through both seats, or choose any exercise directly. **Free play** lets you take over early.
+Learn to play is one nine-lesson course. Gold shows what to select on the table. Blue marks information to watch. Follow the course through both seats, or choose any exercise directly. **Free play** lets you take over early.
 
-1. **Your first run** · Runner. Find two agendas in the Corp’s hand. Steal Offworld Office from HQ. Earn credits, install Cleaver and break Palisade to steal the discarded Superconducting Hub from Archives.
-2. **Protect an agenda** · Corp. See why Cleaver can’t help the Runner while it’s still in hand. Turn on your ice to protect Offworld Office. Advance the agenda and score it.
-3. **Build your toolkit** · Runner. Install Unity and Conduit. Breach R&D with a basic run, take a virus counter, then start a run from Conduit. Finish that run and plan the third independently.
+1. **Steal your first agenda** · Runner. See how either side could win a 5–5 game with Offworld Office. Start the real lesson at 0, attack the Corp’s unguarded hand and steal 2 points. No cards to play or credits to spend.
+2. **Protect an agenda** · Corp. Put Whitespace in front of HQ. Pay to turn it on during the attack. Protect Offworld Office behind Palisade, advance it and score.
+3. **Get past a barrier** · Runner. Let Palisade stop you at HQ. Install Cleaver and try again. Reuse it against a second barrier to steal a discarded agenda from Archives.
 4. **Match breakers to ice** · Runner. Choose two discards. Keep a decoder for code gates and a killer for sentries. Breach HQ, then switch from Carmen to Cleaver to get past Tithe and Palisade at Archives.
-5. **Catch a tagged Runner** · Corp. Rez Ping on the Runner’s last click. Practice trashing a resource, then deal 4 damage to a Runner with 3 cards. With 4 cards, they would survive.
-6. **Cover your tracks** · Runner. Face Ping again. Use a credit from bad publicity and leave enough clicks and money to clear both tags.
-7. **First Corp game** · Guard a server, score and decide where to invest next.
-8. **First Runner game** · Weigh the risk of a trap and hunt for agendas.
+5. **Search the Corp’s deck** · Runner. Install Unity and Conduit. Breach R&D with a basic run, take a virus counter, then start a run from Conduit. Finish that run and plan the third independently.
+6. **Catch a tagged Runner** · Corp. Rez Ping on the Runner’s last click. Practice trashing a resource, then deal 4 damage to a Runner with 3 cards. With 4 cards, they would survive.
+7. **Cover your tracks** · Runner. Face Ping again. Use a credit from bad publicity and leave enough clicks and money to clear both tags.
+8. **First Corp game** · Guard a server, score and decide where to invest next.
+9. **First Runner game** · Weigh the risk of a trap and hunt for agendas.
 
-You can inspect the opponent’s hand during the first two guided lessons. On a large screen it appears under the opponent’s panel. On a phone, use **Corp hand** or **Runner hand** above the instruction. Only the learner gets to peek. HQ access is still random, and deck order, facedown defenses and facedown discards stay secret. Choosing **Free play** closes the hand. From lesson 3 onward, both hands are private.
+The first three guided lessons reveal the table in stages. Use **Corp hand** or **Runner hand** above the instruction to see the opponent’s cards. Only the learner gets to peek. HQ access is still random, and deck order, facedown defenses and facedown discards stay secret. Choosing **Free play** closes the hand. From lesson 4 onward, both hands are private.
 
-Win the short exercises. Finish both 6-point starter games, win or lose. Concessions don’t count. Progress comes from lesson match history. The next lesson skips completed exercises and returns to gaps in the course. If the opening deal of an unfinished lesson has changed, the original save remains playable without the script. Select the lesson in the course to start with the new cards.
+Win the short exercises. Finish both 6-point starter games, win or lose. Concessions don’t count. Progress comes from lesson match history. The next lesson skips completed exercises and returns to gaps in the course. The former opening exercise still counts toward **Get past a barrier**. The new single theft is a separate lesson. If the opening deal of an unfinished lesson has changed, the original save remains playable without the script. Select the lesson in the course to start with the new cards.
 
-The first four lessons teach card reading through play. Optional [card explanations](cardReadings.ts) identify a printed region for each concept. Each instruction can name a starting region with `read` from [lessonSteps.ts](lessonSteps.ts). Exploring a card changes only the local view. The field guide also offers the six examples outside the lessons.
+The first five lessons teach card reading through play. [Card explanations](cardReadings.ts) mark a printed region and show a cue with the next move. Each instruction can name a region with `read` from [lessonSteps.ts](lessonSteps.ts). Exploring a card changes only the local view. The field guide also offers the examples outside the lessons.
 
-Four exercises use the openings of chapters 1–4. **Match breakers to ice** shares the first chapter’s breach objective and uses its own deal. Lesson keys distinguish saves and completions for the two exercises. **Cover your tracks** swaps one End of the Line for Vulture Fund. **Catch a tagged Runner** uses chapter 7’s default decks with a fresh starting board and no story objective. Lessons never advance the campaign. In Second Shift you choose every move and each attempt shuffles the remaining cards afresh.
+The first theft uses its own short objective and the boosted decks. Four exercises use the openings of chapters 1–4. **Get past a barrier** and **Match breakers to ice** share the first chapter’s breach objective. They have separate deals and lesson keys. **Cover your tracks** swaps one End of the Line for Vulture Fund. **Catch a tagged Runner** uses chapter 7’s default decks with a fresh starting board and no story objective. Lessons never advance the campaign. In Second Shift you choose every move and each attempt shuffles the remaining cards afresh.
 
 ## In the Netrunner world
 

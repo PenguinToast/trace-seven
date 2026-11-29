@@ -17,6 +17,7 @@ test('Report only damage that survived prevention, independently of the log word
   assert.equal(hit.next().done, false)
   const interrupt = g.project('runner')
   assert.deepEqual(hits(before, interrupt), [])
+  assert.deepEqual(interrupt.incomingDamage, { source: ice.id, type: 'net', amount: 2, prevented: 0 })
   const resolved = hit.next(0)
   assert.ok(resolved.done)
   const after = { ...g.project('runner'), log: [] }
@@ -27,7 +28,10 @@ test('Report only damage that survived prevention, independently of the log word
   assert.deepEqual(receipt.lost, [{ id: card.id, uid: card.uid }])
   assert.ok(boardChanges(interrupt, after).some(c => c.label === '1 net damage · Karunā'))
   exercise(g.damage(1, 'net', ice))
-  assert.deepEqual(hits(after, g.project('runner')), [])
+  const blocked = g.project('runner')
+  assert.equal(blocked.incomingDamage, undefined)
+  assert.deepEqual(hits(after, blocked), [])
+  assert.ok(boardEvents(after, blocked).some(e => e.kind === 'prevent' && e.id === 'prana_condenser'))
 })
 
 test('Keep duplicate losses in order even after a separate trash, a return to hand and a redraw', () => {
@@ -54,6 +58,21 @@ test('Keep duplicate losses in order even after a separate trash, a return to ha
     assert.deepEqual(damage[0].lost.map(c => c.uid), side === 'runner' ? handles : [undefined, undefined])
     assert.deepEqual(hits(after, g.project(side)), [])
   }
+})
+
+test('An interrupt never gives the waiting player or public spectators the hidden source of damage', () => {
+  const g = fixture(true)
+  const hidden = add(g, 'neurospike')
+  live(g, 'prana_condenser')
+  const hit = g.damage(1, 'net', hidden)
+  assert.equal(hit.next().done, false)
+  for (const viewer of ['runner', 'corp', 'omni', 'spectator'] as const) {
+    const threat = g.project(viewer).incomingDamage
+    assert.equal(threat?.amount, 1)
+    assert.equal(threat?.source, viewer === 'corp' || viewer === 'omni' ? hidden.id : undefined)
+  }
+  assert.equal(hit.next(0).done, true)
+  assert(!JSON.stringify(g.project('spectator').events).includes(hidden.id))
 })
 
 test('Only the last hit flatlines, and its concealed source is disclosed only to its owner', () => {

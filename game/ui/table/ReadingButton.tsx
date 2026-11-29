@@ -9,9 +9,11 @@ import { richText } from '../richText.tsx'
 import { CardReading, MarkedArt, PrintZoom, readingNote } from './CardReading.tsx'
 
 export const examples: Reading[] = [
+  { card: 'hedge_fund', part: 'cost' },
   { card: 'sure_gamble', part: 'cost' },
   { card: 'offworld_office', part: 'points' },
   { card: 'superconducting_hub', part: 'points' },
+  { card: 'palisade', part: 'stop' },
   { card: 'cleaver', part: 'break' },
   { card: 'carmen', part: 'type' },
   { card: 'whitespace', part: 'lines' },

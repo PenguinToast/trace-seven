@@ -125,3 +125,48 @@
 .table:has(.pickImpact) .hitRegion { visibility: hidden; }
 .fatalAmount { color:var(--hit); font:1.15em cond; }
 .pickSheet:has(.pickImpact) .pickList { min-height: 110px; }
+
+/* The bar covers the original hit. Cyan replaces the prevented share. */
+.incomingDamage {
+  padding: 5px 9px 8px;
+  margin: 6px 0;
+  position: relative;
+  background: linear-gradient(108deg, color-mix(in srgb, var(--hit) 12%, #182536), #131e2d);
+  font: 1rem/1.22 cond;
+}
+.incomingDamage > b { font-size: 1.2rem; }
+.incomingDamage b, .commands [data-risk] { color: var(--hit, #ff8098); }
+.incomingDamage > div:last-of-type span { color: #90e5dc; }
+.incomingDamage > i, .incomingDamage > i::before {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #90e5dc;
+}
+.incomingDamage > i::before {
+  content: '';
+  background: var(--hit);
+  transform-origin: left;
+  transform: scaleX(var(--pending));
+}
+.table .desk .task .commands[data-prevention]:not(:empty) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.table .task .commands[data-prevention] button { justify-content: center; text-align: center; }
+.commands[data-prevention] small { display: block; line-height: 1.1; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.still) .incomingDamage > i::before {
+    animation: interceptDamage calc(.3s * var(--play-duration, 1.75)) cubic-bezier(.17,.74,.24,1);
+  }
+}
+@keyframes interceptDamage {
+  from { transform: scaleX(1); background: white; }
+}
+@media (max-height: 460px) {
+  .incomingDamage { padding: 3px 7px 6px; margin: 0; line-height: 1.1; }
+  .task:has(.incomingDamage) h3 { margin-block: 4px; }
+  .task:has(.incomingDamage) .iceStats { display: none; }
+  .table .task .commands[data-prevention] button { min-height: 40px; padding: 3px 1px; }
+}

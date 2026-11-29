@@ -15,8 +15,8 @@ function AgendaExample() {
     <ReadingButton lesson={{ card: 'offworld_office', part: 'agenda' }} preview />
     <div className="coursePrize">
       <h3>First to 7 points wins</h3>
-      <p>The <b className="corp">Corporation (Corp)</b> completes secret projects called <LessonText>agendas</LessonText>.
-        The <b className="runner">Runner</b> hacks in to steal them first.</p>
+      <p>The <b className="corp">Corporation (Corp)</b> earns points by completing secret projects called <LessonText>agendas</LessonText>.
+        The <b className="runner">Runner</b> earns those points by hacking in and stealing the projects first.</p>
     </div>
     <div className="agendaRace">
       <p>Only one side gets Offworld Office’s <b><Glyph name="points" /> 2 points</b>.</p>
@@ -85,8 +85,8 @@ export function Learn({
         <div className="courseIntro">
           <AgendaExample />
           <div className="courseStart">
-            <p>{resume ? intro.learns : intro.side === 'runner' ? 'Start at 0. Steal two agendas, then switch sides.' :
-              'Now play as the Corp. Score Offworld Office to finish this lesson.'}</p>
+            <p>{resume ? intro.learns : intro.side === 'runner' ? 'Start at 0. Steal one agenda, then switch sides to defend it.' :
+              'Now play as the Corp. Stop the theft and score Offworld Office yourself.'}</p>
             <button className={'primary ' + intro.side} onClick={() => play(intro)}>
               {resume ? 'Resume' : revisit ? 'Replay' : 'Start'} lesson {course.indexOf(intro) + 1} · {intro.side}
               <Glyph name="chevron" />

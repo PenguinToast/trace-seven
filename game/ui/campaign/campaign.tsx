@@ -76,7 +76,7 @@ export function Campaign({
   const chapter = useMemo(() => getChapter(number, flags, reason), [number, flags, reason])
   const { choice, side } = chapter
   const intro = introduction(side)
-  const offerLesson = number === intro.chapter && !games.some(g => g.side === side && g.winner === side)
+  const offerLesson = number === (intro.chapter ?? 1) && !games.some(g => g.side === side && g.winner === side)
   const scene = sceneAt(chapter, save)
   const write = (change: Partial<Save>) => update({ ...save, edition: storyVersion, line: 0, ...change })
 

@@ -94,6 +94,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   joy_ride: {
+    orderText: { success: 'Draw 5 cards.' },
     when: { success: (g) => g.run?.server === 'rd' },
     play: runAt('rd'),
     on: { success: orderAs('runnerDraw', draw(R, 5)) },

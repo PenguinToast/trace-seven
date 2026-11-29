@@ -133,7 +133,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 }
 /* Leave unused rules out of the first scripted turns. Warnings always
    show, and normal play and expanded player panels show every badge. */
-.table:is([data-lesson=runnerIntro], [data-lesson=corpIntro]) .players:not([data-expanded]) {
+.table[data-intro-board] .players:not([data-expanded]) {
   .seatStats:not(:has([data-warning])) { display: none; }
   .pilot:not(:has([data-warning])) .track {
     grid-column: 1 / -1;

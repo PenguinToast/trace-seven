@@ -12,10 +12,10 @@ const js = await build({
       import { CardPreview } from './ui/cards/cardPreview.tsx'
       import { Table } from './ui/table/Table.tsx'
       const root = createRoot(document.querySelector('main'))
-      window.show = (view, match, revision = 0) => {
+      window.show = (view, match, revision = 0, lesson) => {
         window.moved = []
         const brief = {id: match || crypto.randomUUID(), revision, side: view.side, level: 0}
-        const snap = {view, brief, chat: [], step: revision}
+        const snap = lesson ?? {view, brief, chat: [], step: revision}
         flushSync(() => root.render(<>{match && <CardPreview />}<Table key={brief.id} snap={snap}
           command={async (key, plan) => window.moved.push({key, plan})} /></>))
       }`

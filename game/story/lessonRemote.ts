@@ -20,7 +20,7 @@ export const runnerGame: Lesson = {
     corp('end-turn'),
     runner(
       'What’s behind that ice?',
-      'Last game you hid an agenda in a remote server. The Corp just built Server 1. Play Sure Gamble so you can afford to investigate.',
+      'Would you hide an agenda in a remote on your first turn? The Corp just built Server 1. Play Sure Gamble so you can afford to investigate.',
       'play',
       'sure_gamble',
     ),
@@ -34,7 +34,7 @@ export const runnerGame: Lesson = {
     corp('rez', 'palisade'),
     runner(
       'Let Palisade stop you',
-      'Read its only line. It ends the run without hurting you. Choose Let Palisade end the run. You’ll still have 2 clicks.',
+      'Read its only line. It ends the run without hurting you. Let Palisade end the run. You’ll still have 2 clicks.',
       'continue',
     ),
     runner(
@@ -84,7 +84,7 @@ export const runnerGame: Lesson = {
     ),
     spotlight('hand', runner(
       'Your next two clicks are up to you',
-      'Take 3 credits from Telework Contract. With 2 cards, 3 damage would kill you. Draw 1 before risking Server 1, or try unguarded R&D. Play to 6. Hint can help.',
+      'Take 3 credits from Telework Contract. Then you choose. Draw 1 so you can survive 3 damage at Server 1, or try unguarded R&D. Play to 6. Hint can help.',
       'ability',
       'telework_contract',
     )),

@@ -30,10 +30,10 @@ test('Impulse Control trades damage for credits exactly once to make Neurospike 
     move(g, 'advance', 'fujii_asset_retrieval')
     move(g, 'advance', 'fujii_asset_retrieval')
     move(g, 'score', 'fujii_asset_retrieval')
-    move(g, /^Yes$/)
+    move(g, a => a.answer === true)
     assert.equal(g.corp.credits, 3)
     move(g, 'play', 'neurospike')
-    move(g, preventLast ? /^Yes$/ : /^No$/)
+    move(g, a => a.answer === preventLast)
     if (preventLast) move(g, 'end-turn')
     assert.equal(g.winner, preventLast ? 'runner' : 'corp')
   }

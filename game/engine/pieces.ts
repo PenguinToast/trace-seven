@@ -8,6 +8,13 @@ export const def = (p: Piece): Definition => {
   if (p.marks.suppressHost > 0) return { subs: d.printedSubs ?? d.subs }
   return d
 }
+// An inactive native ability (e.g. below Threat 4) never triggers. Its
+// existence must agree across Smart stops, ordering and interrupts.
+export function encounterAbility(g: Game, ice: Piece) {
+  const d = def(ice)
+  return d.encounter && d.when?.encounter?.(g, ice, ice) !== false ? d.encounter : undefined
+}
+
 // CR 8.1.4. This exception applies only to installed Runner cards.
 // Uninstalled hosted cards and unrezzed Corp cards keep their characteristics.
 export const printed = (p: Piece) =>
@@ -20,6 +27,10 @@ export function hasPrintedType(p: Piece | undefined, type: string) {
 
 export const sub = (p: Piece, t: string) => !!printed(p)?.subtypes.includes(t)
 export const title = (p: Piece) => p.card.title
+// Resolved prevention by a public card may leave no balance or zone change.
+export function prevented(g: Game, p: Piece, effect: string, side = p.owner) {
+  g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect }, title(p) + ' · ' + effect)
+}
 export function accessOrigin(p: Piece) {
   if (p.zone === 'installed') return p.server
   if (p.zone === 'hand') return 'hq'

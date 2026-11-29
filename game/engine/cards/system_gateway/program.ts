@@ -42,6 +42,7 @@ export const programCards: Record<string, Definition> = {
   buzzsaw: breaker('code gate', 3, 1, 1, 2),
   cleaver: breaker('barrier', 2, 1, 1, 2),
   fermenter: {
+    orderText: { turnStart: 'Place 1 virus counter here.' },
     ...virusCard(),
     abilities: click('Trash · gain twice the virus count', function* (g, p) {
       const n = p.counters.virus || 0
