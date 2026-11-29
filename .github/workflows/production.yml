@@ -1,4 +1,4 @@
-name: Netrunner production
+name: Trace Seven production
 
 on:
   push:
@@ -98,14 +98,14 @@ jobs:
           for name in game-smoke-a game-smoke-b; do
             docker run -d --name "$name" --network game-tests --read-only --cap-drop=ALL \
               -e DATABASE_URL=postgresql://player@game-db/game \
-              -e PUBLIC_ORIGIN=https://netrunner.home.penguintoast.net \
+              -e PUBLIC_ORIGIN=https://traceseven.net \
               -e GAME_MULTI_ACTIVE=1 \
               netrunner-integration:ci >/dev/null
           done
           for name in game-smoke-a game-smoke-b; do
             docker exec "$name" bun --no-env-file --no-install -e '
             (async () => {
-              const headers = {host: "netrunner.home.penguintoast.net", "x-real-ip": "127.0.0.1", "x-forwarded-proto": "https"};
+              const headers = {host: "traceseven.net", "x-real-ip": "127.0.0.1", "x-forwarded-proto": "https"};
               const probe = () => new Promise(resolve => {
                 require("node:http").get("http://127.0.0.1:4310/healthz", {headers}, res => {
                   let body = "";
