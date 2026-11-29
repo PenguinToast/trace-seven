@@ -15,6 +15,8 @@ from push_release import release_image
 
 SOURCE = "ghcr.io/penguintoast/netrunner"
 SKOPEO = "quay.io/skopeo/stable:v1.25.1@sha256:9ce297b1309340cb31cf4cd7529a638b912da0bbe30894e210dbf9aae9d8a5d5"
+COPY_BUDGET_SECONDS = 300
+MAINTENANCE_RETRY_SECONDS = 30
 
 # Skopeo renders some OCI error codes as phrases and some registries return
 # provider-specific messages. Only these fixed labels may leave the process.
@@ -32,10 +34,24 @@ ERROR_CLASSES = {
     "MANIFEST_INVALID": r"manifest invalid",
     "DIGEST_INVALID": r"digest invalid|invalid digest",
     "TIMEOUT": r"i/o timeout|tls handshake timeout|context deadline exceeded",
+    "REGISTRY_MAINTENANCE": (
+        r"registry (?:is |temporarily |currently |in |under )*(?:read[- ]only|maintenance)\b"
+        r"|(?:garbage collection|registry maintenance) (?:is |currently )*(?:in progress|running|active)"
+        r"|(?:during|due to) (?:registry )?garbage collection"
+    ),
 }
 HTTP_STATUS = re.compile(
     r"\b(?:http(?:/[0-9.]+)?(?: status(?: code)?)?|status(?:\s*code)?(?: from registry)?)"
     r"[ \t]*[:=]?[ \t]*([45][0-9]{2})\b"
+)
+DESTINATION_WRITE = re.compile(
+    r"\b(?:at destination|initializing destination|writing (?:blob|manifest)|uploading (?:blob|layer)"
+    r"|starting (?:a )?(?:blob )?upload|registry\.digitalocean\.com)\b"
+)
+PERMANENT_WRITE_ERROR = re.compile(
+    r"\b(?:insufficient scope|(?:expired|invalid|revoked) (?:token|credentials?)"
+    r"|(?:token|credentials?) (?:has |have |is |are )?(?:expired|invalid|revoked)"
+    r"|read[- ]only (?:file ?system|credentials?|token|access))\b"
 )
 
 # DinD and the Actions runner have separate filesystems. Accept credentials via
@@ -72,32 +88,62 @@ def timed_phase(label):
         print(f"{label}: {time.monotonic() - start:.2f}s", flush=True)
 
 
-def registry_failure(message, stderr):
-    # Keep the fatal message when Skopeo logged retry warnings before it. Never
-    # interpolate its lines, URLs, headers, or free-form response bodies.
-    text = (stderr or b"")[-16_384:].decode("ascii", "replace").lower()
-    text = text.rpartition(" level=fatal ")[2].replace("_", " ")
-    statuses = HTTP_STATUS.findall(text)
-    if statuses:
-        status = int(statuses[-1])
-    else:
-        status = next((code.value for code in HTTPStatus if code.value >= 400
-                       and re.search(rf"\b{code.value} {re.escape(code.phrase.lower())}\b", text)), None)
-    details = [f"HTTP {status}"] if status else []
-    details.extend(label for label, pattern in ERROR_CLASSES.items()
-                   if re.search(rf"\b(?:{pattern})\b", text))
-    if details:
-        return RuntimeError(f"{message} ({', '.join(details)}).")
-    return RuntimeError(f"{message} (unclassified Skopeo error).")
+class RegistryFailure(RuntimeError):
+    def __init__(self, message, stderr):
+        # Keep the fatal message when Skopeo logged retry warnings before it.
+        # Never interpolate its URLs, headers, or free-form response bodies.
+        text = (stderr or b"")[-16_384:].decode("ascii", "replace").lower()
+        text = text.rpartition(" level=fatal ")[2].replace("_", " ")
+        statuses = HTTP_STATUS.findall(text)
+        if statuses:
+            status = int(statuses[-1])
+        else:
+            status = next((code.value for code in HTTPStatus if code.value >= 400
+                           and re.search(rf"\b{code.value} {re.escape(code.phrase.lower())}\b", text)), None)
+        labels = [label for label, pattern in ERROR_CLASSES.items() if re.search(rf"\b(?:{pattern})\b", text)]
+        self.temporary_write_lock = (
+            "REGISTRY_MAINTENANCE" in labels and bool(DESTINATION_WRITE.search(text))
+            and status in (None, 403, 405, 409, 423, 500, 502, 503, 504)
+            and set(labels) <= {"REGISTRY_MAINTENANCE", "DENIED", "UNAVAILABLE"}
+            and not PERMANENT_WRITE_ERROR.search(text)
+        )
+        details = ([f"HTTP {status}"] if status else []) + labels
+        super().__init__(f"{message} ({', '.join(details) or 'unclassified Skopeo error'}).")
 
 
-def run_skopeo(args, auth, stdout):
+def run_skopeo(args, auth, stdout, timeout=None):
     return subprocess.run([
         "docker", "run", "--pull=never", "--rm", "--interactive", "--read-only", "--cap-drop=ALL",
         "--security-opt=no-new-privileges", "--tmpfs", "/work:rw,nosuid,nodev,mode=0700",
         "--env", "HOME=/work", "--env", "TMPDIR=/work", "--entrypoint", "/bin/sh",
         SKOPEO, "-c", AUTH_AND_RUN, "mirror", *args,
-    ], input=auth, stdout=stdout, stderr=subprocess.PIPE)
+    ], input=auth, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout)
+
+
+def copy_image(source, destination, auth):
+    deadline = time.monotonic() + COPY_BUDGET_SECONDS
+    remaining = COPY_BUDGET_SECONDS
+    while remaining >= 1:
+        # Bound both the registry operation inside the disposable container and
+        # the runner's wait for Docker. Skopeo's own retries share that budget.
+        try:
+            result = run_skopeo([
+                "--command-timeout", f"{int(remaining)}s", "copy", "--all", "--preserve-digests",
+                "--retry-times", "3", source, destination,
+            ], auth, subprocess.DEVNULL, timeout=remaining)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError("The registry copy exceeded its time budget.") from None
+        if not result.returncode:
+            return
+        error = RegistryFailure("Unable to copy the tested image", result.stderr)
+        if not error.temporary_write_lock:
+            raise error
+        if deadline - time.monotonic() <= MAINTENANCE_RETRY_SECONDS:
+            raise RuntimeError("Registry maintenance outlasted the time available for another copy attempt.")
+        print(f"Destination registry is in maintenance. Retrying copy in {MAINTENANCE_RETRY_SECONDS}s.", flush=True)
+        time.sleep(MAINTENANCE_RETRY_SECONDS)
+        remaining = deadline - time.monotonic()
+    raise RuntimeError("The registry copy exceeded its time budget.")
 
 
 def mirror(repository, digest, actor, github_token, docker_config):
@@ -116,15 +162,12 @@ def mirror(repository, digest, actor, github_token, docker_config):
             if pulled.returncode:
                 raise RuntimeError("Unable to pull the pinned Skopeo image.")
     with timed_phase("Copy tested image to DigitalOcean"):
-        result = run_skopeo(["copy", "--all", "--preserve-digests", "--retry-times", "3",
-                             source, destination], copy_auth, subprocess.DEVNULL)
-        if result.returncode:
-            raise registry_failure("Unable to copy the tested image", result.stderr)
+        copy_image(source, destination, copy_auth)
     with timed_phase("Read and verify destination manifest"):
         result = run_skopeo(["inspect", "--retry-times", "3", "--raw", destination],
                             destination_auth, subprocess.PIPE)
         if result.returncode:
-            raise registry_failure("Unable to read back the mirrored manifest", result.stderr)
+            raise RegistryFailure("Unable to read back the mirrored manifest", result.stderr)
         if "sha256:" + hashlib.sha256(result.stdout).hexdigest() != digest:
             raise RuntimeError("The mirrored manifest differs from the tested release.")
     return image
