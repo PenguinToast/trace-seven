@@ -1,0 +1,21 @@
+name: Trace Seven registry maintenance
+
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  maintain:
+    if: github.repository == 'PenguinToast/netrunner' && github.ref == 'refs/heads/main'
+    # A manual request can wait behind a queued deployment. New game pushes
+    # keep the production workflow's existing newest-pending-release policy.
+    concurrency:
+      group: netrunner-production
+      queue: max
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/registry-retention.yml
+    with:
+      postdeploy: false
