@@ -26,6 +26,7 @@ type Props = {
 export function Players({ controls, match, covered, changes, hitRevision }: Props) {
   const { v, select, open } = controls
   const { snap: { brief: b }, chapter, opponentOnline, waiting } = match
+  const intro = !match.review && match.snap.lessonBoard
   const scores = useScoreSpace(controls)
   const [expanded, expand] = useState(false)
   const side = v.side
@@ -53,7 +54,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     return (
       <section className={'pilot ' + s + (active ? ' active' : '')}>
         {runner && hitRevision !== undefined && <i className="hitPulse" key={hitRevision} aria-hidden="true" />}
-        <div className="seatHead">
+        {intro ? <div className="introSeat">{s} · {player ? 'You' : 'Opponent'}</div> : <div className="seatHead">
           <button
             className="bare ident"
             aria-current={active || undefined}
@@ -94,14 +95,14 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
               <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" />
             </svg>
           </button>
-        </div>
+        </div>}
         <ScoreArea controls={controls} side={s} scores={scores} />
         <SeatResources side={s} controls={controls} />
-        <div className="seatInfo">
+        {!intro && <div className="seatInfo">
           <SeatStats player={p} side={s} />
           <ExtraPiles side={s} controls={controls} />
           <SeatChanges side={s} self={player} changes={changes} open={() => open('changes')} />
-        </div>
+        </div>}
       </section>
     )
   }
@@ -112,7 +113,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
       {b.puzzle ? (
         <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>
       ) : (match.snap.openHands && !match.review) || match.snap.perspective === 'omni' ? (
-        <OpenHand controls={controls} />
+        !intro && <OpenHand controls={controls} />
       ) : v.mission ? (
         <Tracker mission={v.mission} campaign={!!chapter} lesson={b.runId === 'lessons'} turn={v.turn} details={() => open('mission')} />
       ) : b.fullGame && chapter ? (

@@ -262,3 +262,48 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
     min-height: min(var(--lesson-height, 0px), calc(var(--mat-height) * .58));
   }
 }
+
+/* Scores, instruction and the learner's hand make up the opening table.
+   Match review, free play and the rest of the course use the ordinary mat. */
+.tablePage .table[data-intro-board] {
+  .introSeat {
+    grid-column: 1 / -1;
+    color: var(--c);
+    font: 1rem cond;
+    text-transform: capitalize;
+  }
+  .players .pilot { margin: 0; }
+  .pilot :is(.seatHand, .zones, .scoreTray),
+  &:not([data-intro-board~=credits]) .money,
+  &:not([data-intro-board~=clicks]) .pilot > .row,
+  &:not([data-intro-board~=bothCredits]) .pilot:first-child > .row,
+  .pilot:first-child .clicks,
+  &:not([data-intro-board~=ice]) :is(.icebank, .serverDivider) { display: none; }
+  .desk .peekHand { display: inline-flex; margin-left: auto; font: 1rem cond; color: #b6dfff; }
+  &:not([data-intro-board~=hq]) .arena { display: flex; flex-direction: column; justify-content: safe center; }
+  &:not([data-intro-board~=hq]) .divider { justify-content: center; }
+  &:not([data-intro-board~=hq]) .hand { margin-bottom: 0; }
+  &:not([data-intro-board~=hq]) .hand > div { margin-top: 0; padding-block: 25px; }
+}
+.tablePage:has([data-intro-board]) .boardJumps { display: none; }
+@media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
+  .tablePage .table[data-intro-board] {
+    max-width: 1220px;
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    .players { flex-direction: row; gap: 10px; }
+    .pilot { flex: 1; padding: 8px 16px; }
+    .desk { grid-area: 1 / 2 / -1; }
+    .tools { margin-bottom: auto; }
+    .arena { grid-area: 2 / 1; }
+    &.corp .arena { grid-template-rows: auto 1.7fr 1.22fr; }
+    &.runner:not(:has(.rig)) .arena { grid-template-rows: 1.7fr auto 1.22fr; }
+    &:not([data-intro-board~=hq]) .arena {
+      .hand .face { height: min(32vh, 16vw, 244px); }
+    }
+    .money::before, .clicks::before { font: 1rem cond; color: var(--dim); margin-right: .5em; }
+    .money::before { content: 'Credits'; }
+    .clicks::before { content: 'Clicks'; }
+  }
+}

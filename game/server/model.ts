@@ -268,6 +268,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     instruction: lessonStep(m, view),
     independent: m.lesson && !lesson,
     openHands,
+    lessonBoard: openHands ? lesson.steps.slice(0, (m.lessonPos ?? 0) + 1).flatMap(step => step.reveal ?? []) : undefined,
     decklist: m.seats[s].deck?.cards,
     undo: m.puzzle ? m.head > 0 : !m.winner && !r && prev.side === s && prev.frame.reversible,
     chat: m.chat,

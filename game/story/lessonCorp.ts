@@ -1,5 +1,5 @@
 import type { Lesson } from './lessons.ts'
-import { stepsFor, access, read, spotlight } from './lessonSteps.ts'
+import { stepsFor, access, read, reveal, spotlight } from './lessonSteps.ts'
 
 const { teach: corp, opponent: runner } = stepsFor('corp')
 
@@ -11,7 +11,7 @@ const fund = spotlight('turn', corp(
 ))
 const guard = corp(
   'Protect your hand',
-  'The Runner can attack your hand, HQ. Install Whitespace there for 1 click. You can read the ice, but the Runner sees its back. It’s switched off.',
+  'The Runner can attack your hand, HQ. Install Whitespace there for 1 click. Ice starts facedown and off. Only you can see what it does.',
   'play',
   'whitespace',
   'hq',
@@ -48,15 +48,15 @@ export const corpIntro: Lesson = {
       'keep',
     )),
     runner('keep'),
-    fund,
-    guard,
-    office,
+    reveal(['clicks', 'credits'], fund),
+    reveal(['hq', 'ice'], guard),
+    reveal(['remote1'], office),
     spotlight('turn', corp(
       'End your turn',
       'You’ve spent all 3 clicks. End your turn. When the Runner approaches your ice, you can pay credits to reveal it and switch it on. That’s called rezzing.',
       'end-turn',
     )),
-    runner('play', 'sure_gamble'),
+    reveal(['bothCredits'], runner('play', 'sure_gamble')),
     runner('run', undefined, 'hq'),
     read({ card: 'whitespace', part: 'lines' }, corp(
       'Turn on Whitespace',
