@@ -59,12 +59,26 @@ const instructions: Record<MissionId, string> = {
   seal: `Reach ${g.seal} agenda points by the end of Corp turn ${g.sealTurns}. A third breach of Archives loses the match.`,
 }
 
+// Short lessons use the same win conditions as several story chapters.
+// Name the part of the board a new player is trying to reach.
+const lessonGoals: Partial<Record<MissionId, string>> = {
+  receipt: 'Get into HQ (the Corp’s hand), then Archives (the Corp’s discard pile). Steal any agendas you find. Both runs count even if you find none.',
+  terms: `Get into R&D (the Corp’s deck) on ${g.terms} different turns. Seeing more cards with Conduit helps you find agendas. It still counts as one visit.`,
+  line: 'Install an agenda in a new or existing remote server. Guard it with ice, advance it and score it. The ice can be facedown.',
+  license: `Get into HQ (the Corp’s hand). Finish that turn with at least ${g.license} agenda points and no tags. Points you already had count.`,
+}
+
+const describeGoal = (id: MissionId, lesson?: boolean) =>
+  lesson ? lessonGoals[id] ?? instructions[id] : instructions[id]
+
 export function Orders({
   chapter,
   points,
+  lesson,
 }: {
   chapter: Pick<Chapter, 'mission' | 'fullGame'> & Partial<Pick<Chapter, 'side'>>
   points: number
+  lesson?: boolean
 }) {
   if (chapter.fullGame)
     return (
@@ -77,8 +91,8 @@ export function Orders({
     )
   return (
     <div className="orders">
-      <p><LessonText>{instructions[chapter.mission]}</LessonText></p>
-      <span>Win this way or by the usual rules, such as reaching {points} <LessonText>agenda points</LessonText>.</span>
+      <p><LessonText>{describeGoal(chapter.mission, lesson)}</LessonText></p>
+      <span>{lesson ? 'This goal can end the lesson before either player reaches' : 'Win this way or by the usual rules, such as reaching'} {points} <LessonText>agenda points</LessonText>.</span>
     </div>
   )
 }
@@ -115,17 +129,17 @@ function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean
   switch (id) {
     case 'receipt':
       return {
-        title: a < 1 ? 'Breach HQ' : 'Breach Archives',
+        title: (campaign ? 'Breach ' : 'Get into ') + (a < 1 ? 'HQ' : 'Archives'),
         checks: [flag(campaign ? 'HQ · number' : 'HQ', a > 0), flag(campaign ? 'Archives · audio' : 'Archives', a > 1)],
       }
     case 'terms':
       return {
-        title: b ? 'R&D breached this round' : 'Breach R&D',
-        checks: [count(campaign ? 'readings' : 'rounds', a, g.terms)],
+        title: campaign ? (b ? 'R&D breached this round' : 'Breach R&D') : (b ? 'R&D visit counted' : 'Get into R&D'),
+        checks: [count(campaign ? 'readings' : 'turns', a, g.terms)],
       }
     case 'license':
       return {
-        title: 'End turn untagged',
+        title: campaign ? 'End turn untagged' : b ? 'Finish with no tags' : 'Get into HQ',
         checks: [
           count('points', a, g.license),
           flag('HQ', b),
@@ -164,11 +178,13 @@ function progress({ id, progress: [a, b, c, d] }: MissionView, campaign: boolean
 export function Tracker({
   mission,
   campaign,
+  lesson,
   turn,
   details,
 }: {
   mission: MissionView
   campaign: boolean
+  lesson: boolean
   turn: number
   details: () => void
 }) {
@@ -177,12 +193,13 @@ export function Tracker({
   return (
     <button
       className="objectiveTrack"
+      data-show-progress={lesson && checks.length === 1 || undefined}
       onClick={details}
       aria-haspopup="dialog"
-      title={instructions[mission.id]}
+      title={describeGoal(mission.id, lesson)}
     >
       <span className="objectiveHead">
-        <span><Glyph name="diamond" /> Objective</span>
+        <span><Glyph name="diamond" /> {lesson ? 'Lesson goal' : 'Objective'}</span>
         <span className={limit && turn >= limit - 1 ? 'danger' : ''}>
           {turn ? 'Turn ' + turn + (limit ? '/' + limit : '') : 'Setup'}
         </span>

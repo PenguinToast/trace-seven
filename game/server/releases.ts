@@ -5,11 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'changelog-history'
+const notesId = 'learn-agendas'
 const notes: ReleaseNotes = {
-  title: 'Changelog history',
+  title: 'Learn to play from both sides of an agenda',
   changes: [
-    'Older entries now list the updates introduced in each build. Rebuilds keep their date and commit even when there are no new notes.',
+    'Try two endings to a 5–5 tie before your first match. Then steal Offworld Office as the Runner and defend and score it as the Corp.',
+    'Guided moves now show the relevant part of the card and explain what it does. Select the illustration to explore the rest.',
+    'Lesson goals and results explain when practice ends and when you’re ready to choose your own moves.',
   ],
 }
 

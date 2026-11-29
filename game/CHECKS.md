@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Learning through a shared agenda
+
+All 1,221 tests passed along with TypeScript, the voice clip check and the production build. The [Runner](tests/story/lessonRunner.test.ts) and [Corp](tests/story/lessonCorp.test.ts) tests check the point totals and the credit difference between stealing and scoring Offworld Office.
+
+In local Chromium, tried both endings of the 5–5 example, reset the score, expanded and closed the card, and used the highlighted controls to finish lesson 1. Checked 320 × 568, 390 × 844, 568 × 320 and 1440 × 900 with reduced motion, plus 1024 × 768 with animations on. Completed both opening lessons on a phone layout and revisited the example without losing the recommendation to play lesson 3. Checked the guided steps in lessons 2–3 at two landscape phone sizes and two desktop sizes, including both Whitespace subroutines at 1280 × 720 and the handover to independent play. These were browser walkthroughs. Beginner comprehension still needs a playtest with new players.
+
 ## Per-build changelog
 
 All 1,221 tests passed, along with TypeScript, the production build, eight Bun initializer checks and 13 deployment tests. [Release history tests](tests/server/initialize.test.ts) upgrade a disposable schema from migration 5, check older entries beyond the display window, and verify original timestamps, commits and bullet order. They also cover competing replicas, restarts, skipped builds, repeated note IDs and intentional reuse of text in a new edition. Checked collapsed history, per-build changes and the unchanged rebuild message in Chromium at 390 × 844 and 1440 × 900 using migrated test data supplied to a local connection.

@@ -18,11 +18,11 @@ function starterCorp(v: View) {
       const left = card.advancement - (card.counters?.advancement ?? 0)
       if (left > 0)
         return cards[card.id].title + ' needs ' + left + (left === 1 ? ' more counter.' : ' more counters.') +
-          ' Select it to advance for 1 click and 1 credit. It stays facedown until you score it.'
+          ' Each advance costs 1 click and 1 credit. If you can’t finish this turn, save enough to rez the ice protecting it.'
     }
   }
   if (v.actions.some(a => a.kind === 'advance' && a.id === 'urtica_cipher'))
-    return 'Urtica Cipher works even while facedown. When the Runner accesses this trap here, it deals 2 damage plus 1 per advancement counter. You can’t score it.'
+    return 'A counter on Urtica Cipher makes it look like an agenda. You can leave it facedown. If the Runner accesses it here, they take 2 damage plus 1 per counter.'
 }
 
 // Only consult the viewing seat's snapshot. The advice follows mission
@@ -73,7 +73,7 @@ export function coach(v: View): string | undefined {
   }
   if (v.phase === 'movement' && can('jack-out')) {
     if (!mission && site && player.hand.length < ambushDamage(site))
-      return 'Jack out to retreat. If the hidden card is Urtica Cipher, it can deal more damage than you have cards in your grip. That ends the game.'
+      return 'If that card is Urtica Cipher, you have too few cards in hand to survive it. Choose Jack out to end the run safely.'
     if (ice && !ice.rezzed)
       return 'You passed the facedown ice. It stays installed, so the Corp can rez it on a later run.'
     return (v.run?.position ?? 0) > 1
@@ -141,8 +141,8 @@ export function coach(v: View): string | undefined {
   if (!mission && runner && can('draw')) {
     const risk = v.servers.find(s => player.hand.length < ambushDamage(s))
     if (risk)
-      return risk.label + ' could hide Urtica Cipher. Draw first. You’ll need ' + ambushDamage(risk) +
-        ' cards in your grip at access to survive its damage.'
+      return risk.label + ' could hide Urtica Cipher. To survive it, reach the card with at least ' + ambushDamage(risk) +
+        ' cards in hand. Draw first or try another server.'
   }
   if (runner && player.hand.length <= 1 && can('draw'))
     return 'Draw before running. Damage trashes cards at random. If it exceeds the cards in your grip, you flatline and lose.'
@@ -152,7 +152,7 @@ export function coach(v: View): string | undefined {
     if (!runner) return starterCorp(v)
     const target = v.servers.find(s => ambushDamage(s) > 2 && v.actions.some(a => a.kind === 'run' && a.server === s.id))
     if (target)
-      return target.label + ' could hold an agenda. Check the ice and your credits. To survive a possible trap, reach it with at least ' + ambushDamage(target) + ' cards in hand.'
+      return 'The Corp may be close to scoring in ' + target.label + '. Can you pay to get past the ice? Keep at least ' + ambushDamage(target) + ' cards in hand in case it’s Urtica Cipher.'
   }
   const open = targets.find((s) => !s.ice.length)
   switch (mission) {
@@ -200,7 +200,7 @@ export function coach(v: View): string | undefined {
     case 'line': {
       const remote = v.servers.find(s => s.root.some(f => f.id && cards[f.id].type === 'agenda'))
       if (!remote) return 'Install an agenda from HQ in a remote protected by ice. Score there to win.'
-      if (!remote.ice.length) return 'Install ice in front of ' + remote.label + ' before you score. This mission only counts a protected agenda.'
+      if (!remote.ice.length) return 'Install ice in front of ' + remote.label + ' before you score. To finish this goal, the agenda needs ice in front of it when you score.'
       if (!player.credits) return 'Gain credits. Each advancement costs 1 click and 1 credit.'
       return 'Select the agenda in ' + remote.label + ' to advance it. Keep enough credits to rez your ice.'
     }

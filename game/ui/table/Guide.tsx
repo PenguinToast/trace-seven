@@ -53,7 +53,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
         </p>
         {mission && !chapter && <>
           <h3>Your lesson goal</h3>
-          <Orders chapter={{ mission }} points={goal} />
+          <Orders chapter={{ mission }} points={goal} lesson />
         </>}
         {chapter && (
           <details>

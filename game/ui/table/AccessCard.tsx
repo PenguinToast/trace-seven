@@ -57,10 +57,12 @@ function scan(card: Element, uid: string, from?: string) {
     duration: duration(216), delay: duration(origin ? 98 : 0),
     fill: 'backwards', easing: 'cubic-bezier(.22,.45,.24,1)',
   }
-  moves.push(card.querySelector('.scanImage')!.animate([
+  const image = card.querySelector('.scanImage, .readingArt')!
+  moves.push(image.animate([
     { clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0)' },
   ], timing))
-  moves.push(card.querySelector('.scanLight')!.animate([
+  const light = card.querySelector('.scanLight')
+  if (light) moves.push(light.animate([
     { opacity: 0, translate: '0' }, { opacity: 1, offset: .14 },
     { opacity: .72, offset: .72 }, { opacity: 0, translate: target.width + 'px' },
   ], timing))
@@ -83,7 +85,7 @@ export function useAccessScan({ view }: Snapshot, timeline: string, shown: boole
     }
     if (!access || !shown || last.current.at === access.at) return
     last.current.at = access.at
-    const card = document.querySelector<HTMLElement>('.task .accessCard')
+    const card = document.querySelector<HTMLElement>('.task .accessCard, .task .lessonReading .readingPreview')
     if (card) return afterBoardScroll(card, () => scan(card, view.focus!.uid, access.from))
   }, [access?.at, timeline, shown])
   return access

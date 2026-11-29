@@ -38,13 +38,20 @@ function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
 }
 
 test('The first lesson steals one agenda from HQ and breaks Palisade to steal the discard', () => {
-  const g = learn(1, runnerIntro)
+  const totals: number[] = []
+  const g = learn(1, runnerIntro, game => {
+    const { runner } = game.project('runner')
+    totals.push(runner.points)
+  })
+  assert.deepEqual(totals, [0, 2], 'The learner adds the second agenda to a score of 2')
   const v = g.project('runner')
   assert.equal(v.winner, 'runner')
   assert.equal(v.reason, 'Mission complete')
   assert.deepEqual(v.runner.scored.map(f => f.id), ['offworld_office', 'superconducting_hub'])
   assert.equal(v.runner.points, 3)
+  // Neither side gets the 7-credit scoring bonus when Offworld Office is stolen.
   assert.equal(v.runner.credits, 5)
+  assert.equal(v.corp.credits, 5)
   assert.deepEqual(v.mission?.progress, [2])
 })
 

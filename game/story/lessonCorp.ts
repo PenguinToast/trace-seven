@@ -5,20 +5,20 @@ const { teach: corp, opponent: runner } = stepsFor('corp')
 
 const fund = spotlight('turn', corp(
   'Earn money with Hedge Fund',
-  'You drew a free card. You get 3 clicks as the Corp. Spend one on Hedge Fund. Pay 5 credits and gain 9.',
+  'Each Corp turn starts with a free draw and 3 clicks. Play Hedge Fund with your first click. You pay all 5 credits, then collect 9.',
   'play',
   'hedge_fund',
 ))
 const guard = corp(
   'Protect your hand',
-  'What if the Runner attacks your hand? Install Whitespace in front of HQ. It starts facedown and switched off.',
+  'The Runner can attack your hand, HQ. Install Whitespace there for 1 click. You can read the ice, but the Runner sees its back. It’s switched off.',
   'play',
   'whitespace',
   'hq',
 )
 const office = corp(
   'Hide Offworld Office',
-  'Install Offworld Office in Server 1, behind Palisade. You can read it. The crossed-out eye means the Runner sees only the back.',
+  'Projects need a space of their own, called a remote server. Install Offworld Office in Server 1 behind Palisade. The crossed-out eye means only you can see its face.',
   'play',
   'offworld_office',
   'remote1',
@@ -30,8 +30,8 @@ const palisade = corp(
   'palisade',
 )
 const advance = read({ card: 'offworld_office', part: 'advance' }, corp(
-  'Read the top-right 4',
-  'To finish this project, you need 4 counters on it. Advance it once. That adds a counter for 1 click and 1 credit.',
+  'Work toward scoring',
+  'The 4 at the top right tells you how many counters you need to score Offworld Office. Choose Advance to add one for 1 click and 1 credit.',
   'advance',
   'offworld_office',
 ))
@@ -44,7 +44,7 @@ export const corpIntro: Lesson = {
   steps: [
     spotlight('hand', corp(
       'You’re the Corp',
-      'This time Offworld Office is yours. Finish this project before the Runner steals it. Choose Keep hand.',
+      'Offworld Office is in your hand now. Keep these cards. You’ll hide the agenda, protect it and finish it to claim its 2 points before the Runner can.',
       'keep',
     )),
     runner('keep'),
@@ -53,14 +53,14 @@ export const corpIntro: Lesson = {
     office,
     spotlight('turn', corp(
       'End your turn',
-      'Your ice is still off. When the Runner approaches, you can pay to turn it on. That’s called rezzing. End your turn.',
+      'You’ve spent all 3 clicks. End your turn. When the Runner approaches your ice, you can pay credits to reveal it and switch it on. That’s called rezzing.',
       'end-turn',
     )),
     runner('play', 'sure_gamble'),
     runner('run', undefined, 'hq'),
     read({ card: 'whitespace', part: 'lines' }, corp(
       'Turn on Whitespace',
-      'Rez Whitespace for 2 credits. Follow the arrows in order. The Runner loses 3 credits. That leaves them with 6, so the run ends.',
+      'The Runner is attacking HQ. Rez Whitespace for 2 credits. The first arrow takes them from 9 credits to 6. At 6 or less, the second arrow ends the run.',
       'rez',
       'whitespace',
     )),
@@ -68,7 +68,7 @@ export const corpIntro: Lesson = {
     runner('run', undefined, 'remote1'),
     corp(
       'Why can’t Cleaver help?',
-      'Cleaver could break this barrier, but the Runner hasn’t installed it. They can’t use it from their hand. Rez Palisade for 3 credits.',
+      'Now they’re after Server 1. You can see Cleaver in their hand, but they must install it to break a barrier. Rez Palisade for 3 credits to stop them.',
       'rez', 'palisade',
     ),
     runner('continue'),
@@ -76,31 +76,31 @@ export const corpIntro: Lesson = {
     runner('end-turn'),
     corp(
       'Start your second turn',
-      'Both defenses stay on. Choose Start turn. You’ll draw a card for free and still have all 3 clicks.',
+      'Your agenda is safe for now. Both pieces of ice stay on, even on the next run. Choose Start turn for your free draw and 3 fresh clicks.',
       'continue',
     ),
     advance,
     corp(
       'Advance it again',
-      'The Runner sees the counter, but the card stays hidden. Unlike ice, agendas never rez. Add your second counter.',
+      'The Runner sees the counter and may guess it’s an agenda. The card itself stays facedown until you score it. Agendas never rez. Advance it again.',
       'advance',
       'offworld_office',
     ),
     corp(
       'Get 2 counters with 1 click',
-      'You need 2 more counters and have just 1 click. Play Seamless Launch. This one-use card adds both.',
+      'You need 2 more counters before the Runner gets another turn. Spend your last click and 1 credit on Seamless Launch. It adds both.',
       'play',
       'seamless_launch',
     ),
     corp(
       'Choose where the counters go',
-      'You installed Offworld Office last turn, so it qualifies. Select it to bring it up to 4 counters.',
+      'Seamless Launch works on a card you installed before this turn. Choose Offworld Office. It’ll have all 4 counters.',
       'select',
       'offworld_office',
     ),
     spotlight('points', read({ card: 'offworld_office', part: 'trigger' }, corp(
-      '“When you score”',
-      'Score it for free, even with no clicks left. You’ll get 2 points. This time you scored it, so you also get the 7 credits.',
+      'Score your first agenda',
+      'Choose Score. It costs no click. You get 2 points and a bonus of 7 credits. That wins this lesson. In a standard game, the first to 7 points wins.',
       'score',
       'offworld_office',
     ))),
@@ -113,37 +113,37 @@ export const corpGame: Lesson = {
   seed: 'corp-game-281',
   steps: [
     spotlight('points', corp(
-      'Keep a hand with an agenda',
-      'You can redraw your starting hand once. Keep this one for Offworld Office. With these starter decks, the first to 6 agenda points wins. Standard games go to 7.',
+      'Your first full game',
+      'Race to 6 points with starter decks. Standard games go to 7. You can redraw once. Keep this hand for the agenda, ice to guard it and money to turn the ice on.',
       'keep',
     )),
     runner('keep'),
     fund,
     guard,
     corp(
-      'Protect your deck',
-      'R&D holds your deck. If the Runner gets in, they see the top card and can steal it if it’s an agenda. Install Diviner in front of R&D.',
+      'What else can the Runner steal?',
+      'An agenda is at risk even before you draw it. Install Diviner on R&D to guard the top card of your deck.',
       'play',
       'diviner',
       'rd',
     ),
     corp(
-      'End your turn with 9 credits',
-      'Your ice is facedown and inactive. On a run, you can pay to rez ice as the Runner approaches it. That turns it faceup and activates it.',
+      'Which ice is worth turning on?',
+      'End your turn. Both pieces of ice are still off. Each time the Runner approaches one, weigh what’s at risk against what it costs to rez.',
       'end-turn',
     ),
     runner('run', undefined, 'rd'),
     corp(
-      'Let the Runner past Diviner',
-      'Choose Leave unrezzed. You risk the top card of R&D but save 2 credits. Diviner stays hidden. You can rez it on a later run.',
+      'Take a chance on R&D',
+      'You don’t know the top card. Even if you rez Diviner, it might let the Runner through. Choose Leave unrezzed. You save 2 credits and keep this ice hidden.',
       'continue',
     ),
     runner('continue'),
     runner(access('whitespace', 'leave')),
     runner('run', undefined, 'hq'),
     corp(
-      'Spend 2 credits to defend HQ',
-      'This time you know there’s an agenda at risk. Rez Whitespace. The Runner will drop from 5 credits to 2, low enough for Whitespace to end the run.',
+      'Defend the agenda in HQ',
+      'You know Offworld Office is here. Rez Whitespace for 2 credits. Its first line drops the Runner from 5 credits to 2. At 6 or fewer, the next line stops them.',
       'rez',
       'whitespace',
     ),
@@ -151,8 +151,8 @@ export const corpGame: Lesson = {
     runner('play', 'creative_commission'),
     runner('end-turn'),
     corp(
-      'Build a remote server',
-      'Select Palisade, then New remote. Installing ice costs 1 credit per piece of ice already there. Here Palisade costs 0 credits to install and 3 to rez.',
+      'Make a place to score',
+      'Select Palisade, then New remote. Each piece of ice already there would add 1 credit to the install cost. The first costs nothing to install.',
       'play',
       'palisade',
       'new',
@@ -160,8 +160,8 @@ export const corpGame: Lesson = {
     office,
     advance,
     spotlight('turn', corp(
-      'Save 6 credits',
-      'The Runner can see the counter and may suspect an agenda. End turn. You have 3 credits to rez Palisade and 3 to finish your agenda next turn.',
+      'Can you afford to defend and score?',
+      'The Runner can see that counter. Expect a run. Of your 6 credits, 3 can turn on Palisade and 3 can finish the agenda next turn. Choose End turn.',
       'end-turn',
     )),
     runner('draw'),
@@ -172,8 +172,8 @@ export const corpGame: Lesson = {
     runner('continue'),
     runner('end-turn'),
     corp(
-      'Take over from here',
-      'Choose Start turn. Then advance Offworld Office 3 times and score it for free. You’ll have 2 of 6 points. Reuse Server 1 for your next agenda. Try Hint for advice.',
+      'From here, you choose every move',
+      'Choose Start turn. Try advancing Offworld Office 3 more times, then score it for 2 points and 7 credits. Reuse Server 1 to reach 6 points. Need ideas? Try Hint.',
       'continue',
     ),
   ],

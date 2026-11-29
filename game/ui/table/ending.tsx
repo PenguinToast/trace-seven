@@ -3,6 +3,7 @@ import { cards } from '../../catalog.ts'
 import { Details, Modal, text } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import type { MissionView, View } from '../../types.ts'
+import type { Exercise } from '../../story/course.ts'
 import { goal } from '../../story/setup.ts'
 import './ending.css'
 
@@ -37,7 +38,39 @@ function completed({ id, progress: [a, b] }: MissionView): string {
   }
 }
 
-function cause(v: View): Cause {
+// Taking over early can change which agendas the student finds. Only
+// name a breakdown if the cards in the score area explain the total.
+function thefts({ points, scored }: View['runner']) {
+  if (!points) return ''
+  const stolen = scored.map(f => cards[f.id ?? ''])
+  if (stolen.length > 2 || stolen.some(c => c?.points == null) ||
+      stolen.reduce((total, c) => total + (c.points ?? 0), 0) !== points)
+    return ' You finished with ' + quantity(points, 'point') + '.'
+  return ' You stole ' + stolen.map(c => c.title + ' for ' + quantity(c.points!, 'point')).join(' and ') + '.'
+}
+
+function lessonGoal(v: View, lesson: Exercise): Cause | undefined {
+  switch (v.mission?.id) {
+    case 'receipt':
+      return { message: 'You got into HQ and then Archives.' + (lesson.key === 'runnerBreakers'
+        ? ' Before discarding a breaker, check that you still have a way past barriers, code gates and sentries.'
+        : thefts(v.runner) + ' Those two runs finish the lesson. In a standard game, you play to 7 points.') }
+    case 'line': {
+      const agenda = v.corp.scored.length === 1 ? v.corp.scored[0].id : undefined
+      return {
+        source: agenda,
+        message: 'You scored ' + (agenda ? 'this agenda for ' + quantity(v.corp.points, 'point') : 'an agenda')
+          + ' in a server guarded by ice. That finishes this lesson. In a standard game, you can use that server again as you work toward 7 points.',
+      }
+    }
+    case 'terms':
+      return { message: `You got into R&D on ${v.mission.progress[0]} different turns. Start a run from Conduit to see an extra card for each counter already on it.` }
+    case 'license':
+      return { message: `You got into HQ and ended the turn with ${quantity(v.runner.points, 'point')} and no tags. That leaves the Corp unable to play End of the Line until you’re tagged again.` }
+  }
+}
+
+function cause(v: View, lesson?: Exercise): Cause {
   const runner = v.side === 'runner'
   const who = runner ? 'You' : 'The Runner'
   const whose = runner ? 'your' : 'their'
@@ -47,6 +80,10 @@ function cause(v: View): Cause {
     if (hit?.kind === 'damage') {
       const tags = quantity(hit.tags, 'tag')
       const damage = <b className="fatalAmount" data-damage={hit.type}>{hit.amount} {hit.type} damage</b>
+      if (lesson && hit.source === 'end_of_the_line') return {
+        source: hit.source,
+        message: <>The Corp removed a tag to play this card. The Runner took {damage} with only {quantity(hit.grip, 'card')} in hand. That’s a flatline. The Corp wins immediately.</>,
+      }
       if (hit.source === 'orbital_superiority' && hit.tags) {
         const grip = hit.grip ? 'held only ' + quantity(hit.grip, 'card') : 'was empty'
         return {
@@ -93,7 +130,8 @@ function cause(v: View): Cause {
         : 'The Corp had to draw more cards than remained in R&D.',
     }
   }
-  if (v.reason === 'Mission complete' && v.mission) return { message: completed(v.mission) }
+  if (v.reason === 'Mission complete' && v.mission)
+    return (lesson && lessonGoal(v, lesson)) ?? { message: completed(v.mission) }
   if (v.reason?.startsWith('Mission failed · ')) {
     if (v.reason.endsWith('Six o’clock') && v.mission) {
       const deadline = `The deadline passed at the end of turn ${v.turn}.`
@@ -118,9 +156,9 @@ function cause(v: View): Cause {
   return { message: text(v.reason ?? 'Match ended') }
 }
 
-export function Ending({ view }: { view: View }) {
+export function Ending({ view, lesson }: { view: View; lesson?: Exercise }) {
   const [inspect, setInspect] = useState(false)
-  const { message, source } = cause(view)
+  const { message, source } = cause(view, lesson)
   const card = source && cards[source]
   return (
     <section className="ending" aria-label="Match outcome">
