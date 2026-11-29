@@ -114,7 +114,7 @@ def publish(files):
     issuer = os.environ.pop("TRACE7_DASHBOARD_ISSUER_TOKEN")
     exchange = request("POST", WRITER_TOKEN, issuer, {
         "apiVersion": "authentication.k8s.io/v1", "kind": "TokenRequest",
-        "spec": {"expirationSeconds": 600},
+        "spec": {"expirationSeconds": 600, "audiences": ["https://kubernetes.default.svc.cluster.local"]},
     })
     token = exchange["status"]["token"]
     data = {"run": str(run), "sha": sha, **files}
