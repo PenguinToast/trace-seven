@@ -32,19 +32,21 @@ export function proxy(url: () => string, assertion?: string) {
     const [response] = await once(req, 'response')
     const chunks: Buffer[] = []
     for await (const part of response) chunks.push(part)
-    const session: string = response.headers['set-cookie']?.[0] ?? ''
-    if (session) {
-      assert.match(session, /^__Host-netrunner=/)
-      assert.match(session, /; Secure/i)
-      assert.match(session, /; HttpOnly/i)
-      assert.match(session, /; SameSite=Strict/i)
-      assert.match(session, /; Path=\//i)
+    const cookies: string[] = response.headers['set-cookie'] ?? []
+    const session = cookies.find(value => value.startsWith('__Host-netrunner=')) ?? ''
+    const guest = cookies.find(value => value.startsWith('__Host-trace7-guest=')) ?? ''
+    for (const value of [session, guest].filter(Boolean)) {
+      assert.match(value, /; Secure/i)
+      assert.match(value, /; HttpOnly/i)
+      assert.match(value, /; SameSite=Strict/i)
+      assert.match(value, /; Path=\//i)
     }
     return {
       status: response.statusCode,
       value: JSON.parse(Buffer.concat(chunks).toString()),
       setCookie: session,
       cookie: session.split(';')[0],
+      guestCookie: guest.split(';')[0],
     }
   }
 }

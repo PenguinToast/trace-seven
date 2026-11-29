@@ -113,6 +113,7 @@
 .home { padding-bottom: max(5dvh, calc(var(--safe-bottom) + 8px)); }
 .lead h1 { font-size: clamp(3.6rem, min(8.55vw, 14.7vh), 10rem); }
 .lead p { text-wrap: balance; }
+.lead .guestProgress { display: block; margin-top: 12px; color: var(--dim); text-transform: none; }
 .lead .learnLink {
   margin-left: 10px;
   vertical-align: middle;

@@ -298,37 +298,47 @@ test('verified email creates a player without a password and can set one for tai
   const updated = await gateway('password', { user: 'pilot', newPassword: password }, returning.cookie)
   assert.equal(updated.status, 200)
   assert.equal((await tailnet('login', { email: 'pilot@example.org', password })).status, 200)
-  const existing = await gateway('login', { username: 'existing', password })
-  assert.equal((await gateway('link-email', { user: 'existing', password }, existing.cookie)).status, 409)
-  const existingElsewhere = await otherGateway('login', { username: 'existing', password })
-  assert.equal((await otherGateway('link-email', { user: 'existing' }, existingElsewhere.cookie)).status, 401)
-  assert.equal((await otherGateway('link-email', { user: 'existing', password }, existingElsewhere.cookie)).status, 200)
-  assert.equal((await otherGateway('email', {})).value.user, 'existing')
+  assert.equal((await gateway('login', { username: 'existing', password })).status, 401)
+  assert.equal((await otherGateway('recover', { username: 'existing', code: 'unused' })).status, 401)
+  assert.equal((await otherGateway('link-email', { user: 'existing', password })).status, 404)
   assert.equal((await db.query('SELECT count(*)::int AS total FROM accounts')).rows[0].total, 2)
 })
 
-test('public mode requires a signed account and defaults to closed registration', { timeout }, async (t) => {
+test('public guests play with their browser cookie while account registration defaults to closed', { timeout }, async (t) => {
   const env = { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '' }
-  const { url, peer, signed, db, restart } = await localServer(t, env)
+  const { url, peer, browserGuest, signed, db, restart } = await localServer(t, env)
   const call = proxy(url)
-  const closed = { user: null, requiresAccount: true, registration: false }
-  assert.deepEqual((await call('account')).value, closed)
+  const closed = { user: null, registration: false }
+  const firstVisit = await call('account')
+  assert.deepEqual(firstVisit.value, closed)
+  assert.match(firstVisit.guestCookie, /^__Host-trace7-guest=[\w-]{43}$/)
+  assert.equal((await call('account', undefined, firstVisit.guestCookie)).guestCookie, firstVisit.guestCookie)
   assert.equal((await call('register', { username, password })).status, 403)
-  const guest = await peer('a')
-  assert.equal((await once(guest.ws, 'close'))[0], 4001)
-  assert.equal(guest.lobby(), undefined)
+  const noCookie = await peer('a')
+  assert.equal((await once(noCookie.ws, 'close'))[0], 4001)
+  const guest = await browserGuest(firstVisit.guestCookie, 'a')
+  const room = await guest.send('room', { side: 'runner', format: 'starter', private: true })
+  const anotherVisit = await call('account')
+  const stranger = await browserGuest(anotherVisit.guestCookie, 'a')
+  assert.notEqual((await stranger.send('inspect', { room })).side, 'runner')
 
   env.PUBLIC_REGISTRATION = '1'
   await restart()
   const open = { ...closed, registration: true }
   assert.deepEqual((await call('account')).value, open)
-  assert.equal((await call('register', { username, password, data: { draft: 'a'.repeat(8192) } })).status, 413)
-  const account = await call('register', { ...await verifiedSignup(db, username), password, token })
+  assert.equal((await call('register', { username, password, data: { draft: 'a'.repeat(1024 * 1024) } })).status, 413)
+  const resumed = await browserGuest(firstVisit.guestCookie, 'b')
+  assert.equal((await resumed.send('inspect', { room })).side, 'runner')
+  const guestClosed = once(resumed.ws, 'close')
+  const account = await call('register', { ...await verifiedSignup(db, username), password, token, data }, firstVisit.guestCookie)
   assert.equal(account.status, 200)
+  assert.deepEqual(account.value.data, data)
+  assert.equal((await guestClosed)[0], 4001)
+  const replaced = await call('account', undefined, firstVisit.guestCookie)
+  assert.notEqual(replaced.guestCookie, firstVisit.guestCookie)
   const owner = (await db.query('SELECT owner FROM accounts WHERE username=$1', [username])).rows[0].owner
   assert.notEqual(owner, createHash('sha256').update(token).digest('hex'))
   const player = await signed(username, account.cookie)
-  const room = await player.send('room', { side: 'runner', format: 'starter' })
   assert.equal((await player.send('inspect', { room })).side, 'runner')
   const revoked = once(player.ws, 'close')
   assert.deepEqual((await call('logout', { user: username }, account.cookie)).value, open)
@@ -337,6 +347,24 @@ test('public mode requires a signed account and defaults to closed registration'
   env.PUBLIC_REGISTRATION = ''
   await restart()
   assert.equal((await call('login', { email, password })).status, 200)
+})
+
+test('returning to guest play after existing-account login restores the same browser seat across replicas', { timeout }, async t => {
+  const { a, b, db, left, right } = await accountNodes(t)
+  await a('register', { ...await verifiedSignup(db, username), password })
+  const guest = (await a('account')).guestCookie
+  const anonymous = await right.browserGuest(guest)
+  const match = await anonymous.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
+  const before = await anonymous.send('watch', { match })
+  const signed = await b('login', { email, password }, guest)
+  assert.equal(signed.status, 200)
+  assert.equal(signed.guestCookie, '')
+  const player = await left.signed(username, signed.cookie)
+  await assert.rejects(player.send('watch', { match }), /unavailable|seat/i)
+  const loggedOut = await a('logout', { user: username }, signed.cookie + '; ' + guest)
+  assert.equal(loggedOut.guestCookie, guest)
+  const resumed = await left.browserGuest(guest)
+  assert.deepEqual((await resumed.send('watch', { match })).view, before.view)
 })
 
 test('the recovery attempt budget follows the email address without blocking password sign-in', { timeout }, async (t) => {

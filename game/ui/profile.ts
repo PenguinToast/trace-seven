@@ -12,13 +12,13 @@ type Data = { custom?: Library; campaign?: Save; cardBack?: CardBack }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
-  | { user: null; requiresAccount?: boolean; registration?: boolean; emailRegistered?: boolean; emailSignupOrigin?: string }
+  | { user: null; registration?: boolean; emailRegistered?: boolean; emailSignupOrigin?: string }
 ) & { verifiedEmail?: string; emailVerification?: boolean; googleLogin?: boolean; needsGoogleEmailVerification?: boolean }
 export type Result = Session & { code?: string }
 type Changes = { base: Profile; data: Data }
 export type SessionControl = {
   session: Session
-  accept: (result: Result, retainedDraft?: boolean) => void
+  accept: (result: Result, guestClaim?: { retainedDraft: boolean }) => void
   check: () => void
 }
 

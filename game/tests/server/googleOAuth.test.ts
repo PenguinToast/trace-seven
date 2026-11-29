@@ -28,7 +28,7 @@ test('a Google code is redeemed only by the initiating browser with PKCE and non
   const claims = { sub: 'stable-subject', email: 'Player@Gmail.com', nonce: first.nonce }
   provider.claims = claims
   const valid = await callback(first.cookie, query)
-  assert.equal(valid.getHeader('Location'), '/')
+  assert.equal(valid.getHeader('Location'), '/?signin=google')
   assert.equal(valid.getHeader('Cache-Control'), 'no-store')
   assert.equal(valid.getHeader('Referrer-Policy'), 'no-referrer')
   assert.equal(createHash('sha256').update(provider.exchanges[0].get('code_verifier')!).digest('base64url'), first.challenge)

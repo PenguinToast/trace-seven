@@ -13,7 +13,7 @@ export function emailAddress(input: unknown) {
   return email
 }
 
-type Purpose = 'verify' | 'link-email' | 'google-email'
+type Purpose = 'verify' | 'google-email'
 export type EmailProof = { email: string; purpose: Purpose; owner: string | null; google_subject: string | null }
 
 export async function createEmailProof(db: pg.Client, proof: EmailProof) {
@@ -44,8 +44,7 @@ export const emailVerification = !!key
 
 export async function sendVerification(email: string, origin: string, delivery: { purpose: Purpose; token: string } | { purpose: 'existing' }) {
   if (!key || !from) throw new AccountError(503, 'Email verification is unavailable on this server.')
-  const action = delivery.purpose === 'link-email' ? 'add this address to your existing account'
-    : delivery.purpose === 'google-email' ? 'continue signing in with Google' : 'finish creating your account'
+  const action = delivery.purpose === 'google-email' ? 'continue signing in with Google' : 'finish creating your account'
   const text = delivery.purpose === 'existing'
     ? `This email address already belongs to a Trace Seven account. To sign in, visit ${origin}/.`
     : `To ${action}, open this link within 30 minutes.\n\n${origin}/#${delivery.purpose}=${delivery.token}`

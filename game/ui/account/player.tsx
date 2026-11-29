@@ -15,7 +15,7 @@ export function syncStatus(profile: PlayerProfile | undefined, online: boolean) 
 export function ProfilePanel({
   profile, options, sync, busy, choose, submit,
 }: FormProps & { profile: PlayerProfile; sync: string }) {
-  const { linkedEmail, verifiedEmail, hasPassword, passwordAction } = options
+  const { linkedEmail, hasPassword, passwordAction } = options
   const { dirty, conflicts } = profile
   const decks = Object.keys(profile.custom ?? {}).length
   return (
@@ -54,11 +54,6 @@ export function ProfilePanel({
       {dirty && <p>Keep this tab open until your changes sync.</p>}
       {linkedEmail && <p>Sign-in email · {linkedEmail}</p>}
       <button onClick={() => choose('display-name')}>Change display name</button>
-      {!linkedEmail && verifiedEmail && hasPassword && (
-        <button onClick={() => choose('link-email')}>Link Google sign-in</button>
-      )}
-      {!linkedEmail && !verifiedEmail && options.emailVerification &&
-        <button onClick={() => choose('request-verification')}>Add a sign-in email</button>}
       <button onClick={() => choose('password')}>{passwordAction}</button>
       {hasPassword && <button onClick={() => choose('code')}>Replace recovery key</button>}
       <button

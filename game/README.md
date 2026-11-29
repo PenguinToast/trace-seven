@@ -216,15 +216,15 @@ For an unusual play, such as trashing a grip card to Audrey before access or rez
 
 ### Saving and privacy
 
-Guest play works on the local server. When the server offers email signup, finish registration in the guest's browser at the same server address to carry over matches, decks, card back and campaign progress. This retires the old guest credential. Signing in to an existing account leaves the guest profile separate. Guest seats have no recovery if you clear site data. Remote play requires a signed-in account.
+You can play solo or multiplayer as a guest on `traceseven.net`. Return in the same browser profile to resume your matches and use your saved decks. Clearing site data or closing a private browsing session loses access to guest saves.
+
+To take your guest progress to another browser, create an account in the browser where you played, using email or Google. Your new account keeps your matches, decks, card back and campaign progress. Signing in to an existing account opens that account’s own history.
 
 To create an account, enter your email and open the verification message within 30 minutes. Confirm the address in the game, then choose a password and display name. Sign in with your email and password afterward. Display names are visible to other players, unique across the server without regard to case, and editable in **Player profile**. Renaming preserves your matches and saves.
 
 You can also choose **Continue with Google**. A new player chooses a display name and can set a password later in **Player profile**. Signing in with Google for an existing verified email opens the same account. Google accounts using a third-party mailbox outside Google Workspace also need a fresh email verification on first use.
 
 After the move to `traceseven.net`, sign in with the same email and password or the same Google account to open your existing player profile, synced decks and game history. The new address requires a fresh sign-in. Unfinished drafts and pending edits stay in the browser under the address where you made them.
-
-If your existing account has no email, sign in using your old name and password and link your email in **Player profile**. Open the confirmation message while signed in and enter your current password to finish. You can then use email or Google on deployments where it is enabled.
 
 Save your recovery key somewhere private. Password changes and recovery replace the key and sign out other devices. Saved decks and campaign choices sync to the same server. Non-conflicting edits merge. Review conflicting changes in **Player profile**. Wait for **Synced** before closing the tab. Audio and accessibility settings stay on the device.
 
@@ -320,7 +320,7 @@ Card text, illustrations, frames and proper names remain the property of their r
 
 ## Public Kubernetes deployment
 
-The production game has one canonical origin, `https://traceseven.net`. The cutover plan redirects `trace7.net`, `www.trace7.net`, `www.traceseven.net` and both previous public spellings (`netrunner.penguintoast.net` and `netruner.penguintoast.net`) to that origin. It retires the private `netrunner.home.penguintoast.net` service after verification. The home infrastructure Terraform project defines the DigitalOcean Kubernetes cluster, network, storage, release controller and workloads. The public connector reaches the game through its in-cluster proxy.
+The production game runs at `https://traceseven.net`. The branded aliases `trace7.net`, `www.trace7.net` and `www.traceseven.net` and the former `netrunner.penguintoast.net` address redirect there, preserving the path and query string. The home infrastructure Terraform project defines the DigitalOcean Kubernetes cluster, network, storage, release controller and workloads. The public connector reaches the game through its in-cluster proxy.
 
 The [production workflow](../.github/workflows/production.yml) runs on the home mini PC's repository-specific `netrunner-k3s` Actions runner when game inputs change on `main`. You can also dispatch it on `main` to rebuild. It builds and tests the production image, then publishes it to GHCR. The protected deployment job [mirrors the complete image](deploy/mirror_release.py) by digest into the private DigitalOcean registry. It hashes the destination manifest and checks it against the tested digest before sending the release to Kubernetes. DOKS has its own read-only registry credential.
 
