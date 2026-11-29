@@ -2,19 +2,19 @@ import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
-import { replayExpired } from '../protocol.ts'
+import { guestExpired, replayExpired } from '../protocol.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
 import type { MovePlan, Side } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  id, guidedLesson, lessonStep,
+  id, guidedLesson, isSolo, lessonStep,
   type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, encode, restoreGame, type Move, type Step } from './recording.ts'
 import { actionLabel, historyPoint, matchHistory } from './history.ts'
 import { matchArchive } from './matchArchive.ts'
-import { replayLifetime } from './replayRetention.ts'
+import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, Invalid } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 
@@ -37,7 +37,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     check(typeof key === 'string')
     const { rows } = await db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [key])
     check(rows[0], 'Table unavailable')
-    return JSON.parse(rows[0].data)
+    const entry = JSON.parse(rows[0].data)
+    if (table === 'matches') check(!guestExpired(entry), 'Table unavailable')
+    return entry
   }
   // Two tabs on different replicas may open the same position concurrently.
   // Keep the lookup and creation serialized until the transaction commits.
@@ -49,7 +51,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     )
     for (const row of rows) {
       const m: Match = JSON.parse(row.data)
-      if (!replayExpired(m)) return m.id
+      if (!guestExpired(m) && !replayExpired(m)) return m.id
     }
   }
   // Filter before returning private records to the lobby builder. The
@@ -87,6 +89,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   // validation, broadcasts to both seats and the AI, without another read.
   const heads = new WeakMap<Match, Head>()
   function summarize(m: Match, game: Game) {
+    if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
     // Only a new game outcome or accepted rewind sets this clock. A
     // proposal, chat message or sharing vote cannot extend retention.
     m.replayExpiresAt = game.winner ? Date.now() + replayLifetime : undefined
@@ -233,6 +236,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       ...extras,
     }
     if (m.lesson) m.seed = lessons[m.lesson].seed
+    // Only new anonymous solo games opt in. Older saves keep their existing lifetime.
+    const player = seats.corp.owner === 'AI' ? seats.runner : seats.corp
+    if (isSolo(m) && player.account === false) m.guestExpiresAt = m.at + guestLifetime
     await initializeAdaptive(m, db)
     const game = deal(m)
     await add(m, game)

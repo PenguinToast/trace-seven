@@ -1,8 +1,23 @@
 import type { Client } from 'pg'
+import { digest } from './accounts/credentials.ts'
 import { publicOrigin } from './network.ts'
 import { check } from './validation.ts'
 
 export type Limits = ReturnType<typeof limits>
+
+// Use in a short transaction. Both limits share the table and allocation
+// lock. Reserve capacity for account operations during a burst of guests.
+export async function takeAttempt(db: Client, key: string, max: number, minutes = 10, capacity = 10000) {
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':account-attempts',0))")
+  await db.query('DELETE FROM account_attempts WHERE expires<=now()')
+  const result = await db.query(`INSERT INTO account_attempts(bucket,expires,attempts)
+    SELECT $1, now()+$3::int * interval '1 minute', 1
+    WHERE EXISTS(SELECT 1 FROM account_attempts WHERE bucket=$1)
+      OR NOT EXISTS(SELECT 1 FROM account_attempts OFFSET $4 LIMIT 1)
+    ON CONFLICT (bucket) DO UPDATE SET attempts=account_attempts.attempts+1
+    WHERE account_attempts.attempts < $2 RETURNING 1`, [digest(key), max, minutes, capacity - 1])
+  return !!result.rowCount
+}
 
 // Match and table admission run in the same transaction as the new seat
 // or game. Only admissions sharing a quota need to wait for each other.
@@ -29,8 +44,8 @@ export function limits(db: Client) {
       const { rows } = await db.query(
         `SELECT count(*) AS retained, count(*) FILTER (WHERE winner IS NULL) AS active
          FROM matches CROSS JOIN LATERAL json_to_record(data::json)
-           AS recording(winner text, "replayExpired" boolean, "replayExpiresAt" bigint)
-         WHERE (c=$1 OR r=$1) AND (winner IS NULL OR
+           AS recording(winner text, "replayExpired" boolean, "replayExpiresAt" bigint, "guestExpiresAt" bigint)
+         WHERE (c=$1 OR r=$1) AND ("guestExpiresAt" IS NULL OR "guestExpiresAt" > $2) AND (winner IS NULL OR
            ("replayExpired" IS NOT TRUE AND ("replayExpiresAt" IS NULL OR "replayExpiresAt" > $2)))`,
         [owner, Date.now()],
       )
@@ -58,8 +73,13 @@ export function limits(db: Client) {
   function revision(rev: number) {
     check(!publicOrigin || rev < 4000, 'This match has reached its recording limit. You can still concede.')
   }
+  async function guestStart(network: string) {
+    check(await takeAttempt(db, 'guest-start:' + network, 60, 60, 5000),
+      'Guest game limit reached on this network. Resume an existing game, sign in, or try again in an hour.')
+  }
   return {
     write,
+    guestStart,
     start: (...owners: string[]) => admit(owners, true),
     reopen: (...owners: string[]) => admit(owners, false),
     table,

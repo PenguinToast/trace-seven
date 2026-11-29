@@ -1,9 +1,43 @@
 import type { Client } from 'pg'
-import { replayExpired } from '../protocol.ts'
-import { brief, type Match, type Seat } from './model.ts'
+import { guestExpired, replayExpired } from '../protocol.ts'
+import { brief, isSolo, seat, type Match, type Seat } from './model.ts'
 import { decode, type Step } from './recording.ts'
 
 export const replayLifetime = 90 * 86400000
+export const guestLifetime = 30 * 86400000
+
+// Signup holds the exclusive owner lock. Lock matches too so a pending bot
+// move cannot restore a guest deadline. Keep the seeded deck key order.
+export async function claimGuestGames(db: Client, owner: string, name: string) {
+  const now = Date.now()
+  let after = ''
+  for (;;) {
+    const { rows } = await db.query<{ id: string; data: string }>(`
+      SELECT id, data FROM matches WHERE (c=$1 OR r=$1) AND id>$2
+        AND data::json->>'guestExpiresAt' IS NOT NULL ORDER BY id LIMIT 128 FOR UPDATE`, [owner, after])
+    const ids: string[] = [], data: string[] = []
+    for (const row of rows) {
+      const m: Match = JSON.parse(row.data)
+      const side = seat(m, owner)
+      if (!side || !isSolo(m) || guestExpired(m, now)) continue
+      delete m.guestExpiresAt
+      m.seats[side].account = true
+      m.seats[side].name = name
+      ids.push(row.id)
+      data.push(JSON.stringify(m))
+    }
+    if (ids.length) await db.query(`
+      UPDATE matches SET data=claimed.data FROM unnest($1::text[], $2::text[]) AS claimed(id,data)
+      WHERE matches.id=claimed.id`, [ids, data])
+    if (rows.length < 128) return
+    after = rows.at(-1)!.id
+  }
+}
+
+async function removeRecording(db: Client, id: string) {
+  await db.query('DELETE FROM steps WHERE id=$1', [id])
+  await db.query('DELETE FROM decisions WHERE id=$1', [id])
+}
 
 function player({ owner, name, account, cardBack }: Seat): Seat {
   return { owner, name, account, cardBack, ready: false }
@@ -27,9 +61,9 @@ function resultOnly(m: Match): Match {
 // Recheck the locked row: another replica may have reopened or pruned it.
 export async function sweepReplays(db: Client, after = '', now = Date.now()) {
   const page = await db.query<{ id: string; due: boolean }>(`
-    SELECT id, data::json->>'winner' IS NOT NULL
+    SELECT id, (data::json->>'guestExpiresAt')::bigint <= $2 OR (data::json->>'winner' IS NOT NULL
        AND data::json->>'replayExpired' IS DISTINCT FROM 'true'
-       AND coalesce((data::json->>'replayExpiresAt')::bigint, 0) <= $2 AS due
+       AND coalesce((data::json->>'replayExpiresAt')::bigint, 0) <= $2) AS due
     FROM matches WHERE id > $1 ORDER BY id LIMIT 128`, [after, now])
   let changed = 0
   for (const { id, due } of page.rows) {
@@ -37,6 +71,15 @@ export async function sweepReplays(db: Client, after = '', now = Date.now()) {
     const { rows } = await db.query('SELECT data FROM matches WHERE id=$1 FOR UPDATE SKIP LOCKED', [id])
     if (!rows.length) continue
     let m: Match = JSON.parse(rows[0].data)
+    if (guestExpired(m, now) && isSolo(m)) {
+      const human = m.seats.corp.owner === 'AI' ? m.seats.runner : m.seats.corp
+      if (human.account) continue
+      await removeRecording(db, id)
+      await db.query("DELETE FROM receipts WHERE owner=$1 AND result::json->>'guestMatch'=$2", [human.owner, id])
+      await db.query('DELETE FROM matches WHERE id=$1', [id])
+      if (++changed === 4) return id
+      continue
+    }
     if (!m.winner || m.replayExpired) continue
     if (m.replayExpiresAt === undefined) {
       // Old saves have only a start date. Preserve deck key order for
@@ -59,8 +102,7 @@ export async function sweepReplays(db: Client, after = '', now = Date.now()) {
       }
       // Delete abandoned branches too. A room reused for a rematch belongs
       // to its new occupants, even while they are still choosing decks.
-      await db.query('DELETE FROM steps WHERE id=$1', [id])
-      await db.query('DELETE FROM decisions WHERE id=$1', [id])
+      await removeRecording(db, id)
       if (m.room) await db.query("DELETE FROM rooms WHERE id=$1 AND data::json->>'match'=$2", [m.room, id])
       m = resultOnly(m)
     } else continue

@@ -35,7 +35,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     history.replaceState(history.state, '', url)
     setEntry(undefined)
   }
-  const [secret, setSecret] = useState<{ account: string; user: string; code: string; retainedDraft: boolean }>()
+  const [secret, setSecret] = useState<{ account: string; user: string; code?: string; retainedGuestData: boolean }>()
   const check = () => {
     setSession(undefined)
     next((i) => i + 1)
@@ -53,9 +53,9 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     setSession(value)
     next((i) => i + 1)
   }
-  function accept({ code, ...value }: Result, guestClaim?: { retainedDraft: boolean }) {
-    if (code && value.user)
-      setSecret({ account: accountStorageKey(value), code, user: value.user, retainedDraft: !!guestClaim?.retainedDraft })
+  function accept({ code, ...value }: Result, guestClaim?: { retainedGuestData: boolean }) {
+    if (value.user && (code || guestClaim?.retainedGuestData))
+      setSecret({ account: accountStorageKey(value), code, user: value.user, retainedGuestData: !!guestClaim?.retainedGuestData })
     activate(value, !!guestClaim)
     local.set('accountChange', uid())
   }
@@ -88,15 +88,16 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     bootstrapAccount(() => request<Session>('account')).then(
       async (value) => {
         if (!alive) return
-        const googleReturn = entry?.kind === 'google'
-        if ((googleReturn || !entry && !value.googleLogin) && value.user === null &&
-            value.verifiedEmail && value.emailRegistered && !value.needsGoogleEmailVerification &&
-            (googleReturn || local.get('emailSignedOut') !== value.verifiedEmail)) {
+        const googleReturn = entry?.kind === 'google' && value.googleLogin
+        // A gateway assertion can outlive a revoked game session. Require
+        // an explicit sign-in and remove any email saved by the old flow.
+        local.set('emailSignedOut', null)
+        if (googleReturn && value.user === null && value.verifiedEmail && value.emailRegistered &&
+            !value.needsGoogleEmailVerification && !value.needsGoogleLink) {
           try {
             const signed = await request<Session>('email', {})
             if (alive) {
-              if (googleReturn) dismissEntry()
-              local.set('emailSignedOut', null)
+              dismissEntry()
               activate(signed)
             }
             return
@@ -237,12 +238,9 @@ export function AccountButton({
       }
       const result = await request<Result>(op, proof ? { ...body, emailToken: proof.token, email: proofAddress } : body)
       if (proof || entry && !('token' in entry)) dismissEntry()
-      if (op === 'logout' && verifiedEmail) local.set('emailSignedOut', verifiedEmail)
-      else if (result.user) local.set('emailSignedOut', null)
       let guestClaim
       try {
-        if (guest && result.user && result.code)
-          guestClaim = { retainedDraft: moveGuestSaves(accountStorageKey(result), guest) }
+        guestClaim = moveGuestSaves(result, guest)
       } finally {
         // Account creation is already committed. Never skip the one-time key.
         accept(result, guestClaim)
@@ -290,7 +288,7 @@ export function AccountButton({
             ) : form === 'profile' ? (
               profile && <ProfilePanel options={options} profile={profile} sync={sync} busy={busy} choose={choose} submit={submit} />
             ) : (
-              <AccountForm form={form} options={options} busy={busy} choose={choose} submit={submit}
+              <AccountForm form={form} options={options} busy={busy} dirty={dirty} choose={choose} submit={submit}
                 entry={entry} dismissEntry={dismissEntry} address={address}
                 notice={notice || (proof && !proofAddress && !error ? 'Checking the verification link…' : '')}
                 proofAddress={proofAddress} awaitingProof={!!proof && !proofAddress} />

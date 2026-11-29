@@ -49,7 +49,9 @@ export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
             <button aria-pressed={expert} onClick={() => setExpert(true)}>Expert</button>
           </div>
         </div>
-        <p>Meet the goal in one turn. Step back to try a different move.</p>
+        <p>Meet the goal in one turn. Step back to try a different move.
+          {games.some(g => g.puzzle && g.guestExpiresAt) && ' Guest attempts and solves expire 30 days after the last move.'}
+        </p>
       </header>
       <div className="segments puzzleSwitch" role="group" aria-label="Puzzle side">
         {groups.map(({ side, progress }) => (

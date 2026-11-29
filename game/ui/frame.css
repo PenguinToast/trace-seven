@@ -13,6 +13,41 @@
 .screen > nav { padding-top: var(--safe-top); }
 .screen > nav > button.bare { min-width: 42px; }
 .screen > nav .signal { flex-shrink: 0; }
+.onlineGate {
+  min-height: calc(100dvh - var(--nav));
+  display: grid;
+  place-items: center;
+  padding: 1rem 1rem calc(1rem + var(--safe-bottom));
+}
+.onlineGate > .onlinePrompt {
+  width: min(100%, 26rem);
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--mint);
+  background: linear-gradient(145deg, #122636, #0a1521);
+  box-shadow: 0 16px 45px #0006;
+}
+.onlinePrompt {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 1rem .65rem;
+  max-width: 26rem;
+}
+.onlinePrompt > svg { color: var(--mint); width: 1.7rem; height: 1.7rem; }
+.onlinePrompt > p { grid-column: 1 / -1; color: var(--dim); line-height: 1.5; }
+.onlinePrompt > button.accountButton {
+  grid-column: 1 / -1;
+  justify-content: center;
+  min-height: 44px;
+  clip-path: var(--clip);
+  background: var(--mint);
+  color: #06232c;
+  font: 1.16rem cond;
+  text-transform: uppercase;
+}
+.onlinePrompt > button.accountButton:is(:hover, :focus-visible) { background: white; }
+.onlinePrompt > button.accountButton span { display: inline; }
 @media (max-height: 730px) and (min-width: 851px) {
   :root { --bar-height: 52px; }
   .homePage .wordmark { gap: 2px; padding-top: 3px; }

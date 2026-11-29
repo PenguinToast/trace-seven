@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { accountStorageKey, local, migrateAccountStorage, tab } from '../../ui/storage.ts'
 import { bootstrapAccount, guestSignup, moveGuestSaves } from '../../ui/account/guest.ts'
-import { campaignKey } from '../../ui/profile.ts'
+import { campaignKey, sameAccount } from '../../ui/profile.ts'
 
 function browserStorage() {
   const data = new Map<string, string>()
@@ -44,7 +44,8 @@ test('signup moves the submitted guest profile and leaves concurrent guest edits
   assert.deepEqual(submitted.data, { custom: { corp: { name: 'First deck' } }, campaign: { chapter: 1 }, cardBack: 'Orbit' })
   local.set('custom', '{"corp":{"name":"Newer deck"}}')
   local.set('draft', 'newer')
-  assert.equal(moveGuestSaves('account.new', submitted), false)
+  const account = { user: 'NewPlayer', accountId: 'new', version: 1, data: {} }
+  assert.deepEqual(moveGuestSaves(account, submitted), { retainedGuestData: false })
   assert.notEqual(local.get('seatToken'), submitted.token)
   assert.equal(local.get(campaignKey), null)
   assert.equal(local.get('cardBack'), null)
@@ -53,6 +54,26 @@ test('signup moves the submitted guest profile and leaves concurrent guest edits
   assert.equal(local.get('chapter-loadout'), null)
   assert.equal(tab.get('account.new.draft'), 'original')
   assert.equal(tab.get('account.new.chapter-loadout'), 'loadout')
+})
+
+test('passwordless signup claims guest saves without a recovery key, while an existing login leaves them alone', t => {
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    localStorage: browserStorage(), sessionStorage: browserStorage(),
+  } })
+  t.after(() => Reflect.deleteProperty(globalThis, 'window'))
+  local.set('custom', '{"runner":{"name":"Private list"}}')
+  local.set('nickname', '"OldGuest"')
+  local.set('draft', 'private draft')
+  const submitted = guestSignup()
+  const account = { user: 'Player', accountId: 'new', version: 1, data: {}, hasPassword: false }
+  assert.equal(moveGuestSaves(account), undefined)
+  assert.equal(local.get('draft'), 'private draft')
+  assert.deepEqual(moveGuestSaves(account, submitted), { retainedGuestData: false })
+  assert.notEqual(local.get('seatToken'), submitted.token)
+  for (const key of ['custom', 'nickname', 'draft']) assert.equal(local.get(key), null)
+  assert.equal(tab.get('account.new.draft'), 'private draft')
+  assert(sameAccount(account, { ...account, version: 2 }))
+  assert(!sameAccount(account, { ...account, accountId: 'another' }))
 })
 
 test('guest bootstrap serializes first visits across tabs before opening their connections', async t => {

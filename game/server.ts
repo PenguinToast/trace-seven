@@ -13,7 +13,7 @@ import type { Side } from './types.ts'
 import { choose } from './ai.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
-import { publicOrigin } from './server/network.ts'
+import { clientNetwork, publicOrigin } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
@@ -26,7 +26,7 @@ import { commandPolicy, handleCommand, type PlayerConnection } from './server/co
 import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
 import type { Perspective, Snapshot } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
+import { isSolo, seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -64,7 +64,9 @@ async function publish(matchId: string, reopened = false) {
   await store.read(async () => {
     const m = await store.get('matches', matchId)
     if (replayExpired(m)) return
-    const interested = [...connections].filter(([, c]) => seat(m, c.owner) || c.following?.match === m.id)
+    const interested = [...connections].filter(([, c]) => c.user
+      ? seat(m, c.owner) || c.following?.match === m.id
+      : isSolo(m) && seat(m, c.owner))
     const recipients = await auth.authorizedSockets(interested.map(([ws]) => ws), db)
     if (recipients.size) {
       const prev = await store.displayHead(m)
@@ -77,7 +79,7 @@ async function publish(matchId: string, reopened = false) {
         if (!c) continue
         const s = seat(m, c.owner)
         if (s) {
-          if (progress && !progress.has(s)) progress.set(s, await store.archive.lobbyGames(c.owner))
+          if (progress && !progress.has(s)) progress.set(s, await store.archive.lobbyGames(c.owner, !c.user))
           send(ws, { snapshot: snapshot(m, s, prev, store.botErrors.get(m.id)), games: progress?.get(s) })
         }
         if (c.following?.match !== m.id) continue
@@ -101,12 +103,13 @@ async function publish(matchId: string, reopened = false) {
 let trackedRoomOwners: string[] = []
 let trackedOnline = new Set<string>()
 async function roomsChanged(initial?: WebSocket, starting?: string) {
-  if (!connections.size) {
+  const players = [...connections].filter(([, c]) => c.user).map(([ws]) => ws)
+  if (!players.length) {
     trackedRoomOwners = []
     return
   }
   await store.read(async () => {
-    const recipients = await auth.authorizedSockets([...connections.keys()], db)
+    const recipients = await auth.authorizedSockets(players, db)
     const connected = new Set([...recipients].flatMap(ws => connections.get(ws)?.owner ?? []))
     const owner = initial && recipients.has(initial) && connections.get(initial)?.owner
     const games = owner ? await store.archive.lobbyGames(owner) : undefined
@@ -186,7 +189,9 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       check(p.op === 'hello' && p.protocol === 1)
       const player = await auth.hello(ws, req, p)
       if (!player || ws.readyState !== WebSocket.OPEN) return
-      if ((publicOrigin && !refreshes(player.owner)) || !await cluster.join(ws, player.owner, !!publicOrigin)) {
+      // A guest still has a connection budget but can't be present in an old room.
+      const presence = player.user ? player.owner : 'guest:' + player.owner
+      if ((publicOrigin && !refreshes(player.owner)) || !await cluster.join(ws, presence, !!publicOrigin)) {
         ws.close(1013, 'Too many connections')
         return
       }
@@ -194,20 +199,24 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         await cluster.leave(ws)
         return
       }
-      connections.set(ws, { owner: player.owner, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
+      connections.set(ws, { owner: player.owner, user: player.user, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
       send(ws, { hello: version, release })
-      await roomsChanged(ws)
+      if (player.user) await roomsChanged(ws)
+      else await store.read(async () => {
+        if ((await auth.authorizedSockets([ws], db)).has(ws))
+          send(ws, { lobby: { games: await store.archive.lobbyGames(player.owner, true), rooms: [] } })
+      })
       return
     }
     const o = connection.owner
     check(identifier(p.id))
     requestId = p.id
-    const command = commandPolicy(p.op)
+    const command = commandPolicy(p.op, !connection.user)
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
     if (command.access === 'read') {
       const reply = await store.read(async () => {
         if (!(await auth.authorizedSockets([ws], db)).has(ws)) return
-        return handleCommand(commands, command.op, p, connection, auth.user(ws))
+        return handleCommand(commands, command.op, p, connection)
       })
       if (!reply || ws.readyState !== WebSocket.OPEN) return
       // Release the read transaction before compressing a completed replay.
@@ -224,14 +233,31 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       const { rows } = await db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [o, p.id])
       if (rows[0]) {
         check(rows[0].hash === hash, 'Request ID already used')
-        return { response: JSON.parse(rows[0].result) }
+        const { guestMatch, ...response } = JSON.parse(rows[0].result)
+        // Old board receipts can still reference multiplayer seats.
+        if (guestMatch || (!connection.user && command.op !== 'solo')) {
+          const match = guestMatch ?? p.match
+          check(identifier(match))
+          const m = await store.get('matches', match)
+          check(isSolo(m) && seat(m, o), 'Table unavailable')
+        }
+        return { response }
       }
       check(ws.readyState === WebSocket.OPEN, 'Seat disconnected')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.')
       await quota.write()
-      const reply = await handleCommand(commands, command.op, p, connection, auth.user(ws))
+      const reply = await handleCommand(commands, command.op, p, connection)
+      // Only new solo boards consume a guest slot. Retries have already
+      // returned their receipt and reopening a puzzle returns only its ID.
+      if (publicOrigin && !connection.user && reply.match &&
+          (command.op === 'solo' || command.op === 'rematch'))
+        await quota.guestStart(clientNetwork(req))
       const response = { id: p.id, value: reply.value ?? null }
-      await db.query('INSERT INTO receipts VALUES ($1,$2,$3,$4)', [o, p.id, hash, JSON.stringify(response)])
+      // Opening a puzzle a second time only returns the existing table ID.
+      const board = reply.match ?? (!connection.user && command.op === 'solo' && typeof reply.value === 'string'
+        ? await store.get('matches', reply.value) : undefined)
+      const receipt = board?.guestExpiresAt ? { ...response, guestMatch: board.id } : response
+      await db.query('INSERT INTO receipts VALUES ($1,$2,$3,$4)', [o, p.id, hash, JSON.stringify(receipt)])
       await cluster.changed(db, reply)
       return { reply, response }
     }, ws)
@@ -282,10 +308,11 @@ const stopListening = await listen(port, {
   http: auth.http, enqueue, message,
   authenticated: ws => connections.has(ws),
   close(ws) {
+    const player = connections.get(ws)
     if (!connections.delete(ws)) return
     enqueue(async () => {
       await cluster.leave(ws)
-      await roomsChanged()
+      if (player?.user) await roomsChanged()
     })
   },
 })

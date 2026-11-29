@@ -7,6 +7,7 @@ import { digest } from '../../server/accounts/credentials.ts'
 import { googleTestConfig, googleTestProof } from './googleFixture.ts'
 import { localServer, verifiedSignup } from './testServer.ts'
 import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
+import { legacyGuestSeats } from './legacyGuest.ts'
 
 test('mailbox verification, Google and renaming preserve account ownership', { timeout: 60000 }, async t => {
   const messages: { to: string[]; text: string }[] = []
@@ -19,7 +20,7 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   await once(inbox, 'listening')
   t.after(() => inbox.close())
   const config = googleTestConfig(publicOrigin)
-  const { db, url, signed, browserGuest } = await localServer(t, {
+  const { db, url, signed } = await localServer(t, {
     PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1', RESEND_API_KEY: 'dummy-mail-key', EMAIL_FROM: 'Trace Seven <test@example.org>',
     TEST_MAIL_CAPTURE: 'http://127.0.0.1:' + (inbox.address() as AddressInfo).port,
     GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret,
@@ -57,11 +58,18 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   assert.match(messages.at(-1)!.text, /already belongs to a Trace Seven account/)
   assert.doesNotMatch(messages.at(-1)!.text, /#verify=/)
   const google = await googleTestProof(publicOrigin, 'player-identity', email)
-  const signIn = await call('email', {}, google)
+  assert.equal((await call('account', undefined, google)).value.needsGoogleLink, 'password')
+  assert.equal((await call('email', {}, google)).status, 401)
+  assert.equal((await call('email', { password: 'wrong' }, google)).status, 401)
+  assert.equal((await db.query('SELECT google_subject FROM accounts')).rows[0].google_subject, null)
+  const signIn = await call('email', { password }, google)
   assert.equal(signIn.status, 200)
   assert.equal(signIn.value.accountId, signup.value.accountId)
   assert.equal((await call('email', {}, google)).status, 401)
   assert.equal((await call('email', {}, await googleTestProof(publicOrigin, 'different-identity', email))).status, 409)
+  // A pinned subject can sign in even after its Google mailbox changes.
+  const samePlayer = await googleTestProof(publicOrigin, 'player-identity', 'newaddress@gmail.com')
+  assert.equal((await call('email', {}, samePlayer)).value.accountId, signup.value.accountId)
   assert.deepEqual((await db.query('SELECT owner,password FROM accounts')).rows, [before])
   const seat = await signed('Player', signup.cookie)
   const room = await seat.send('room', { side: 'corp', format: 'starter', private: true })
@@ -75,9 +83,7 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   assert.equal((await resumed.send('inspect', { room })).side, 'corp')
   assert.equal((await call('account', undefined, signIn.cookie)).value.user, 'Seventh')
 
-  const guestCookie = (await call('account')).guestCookie
-  const guest = await browserGuest(guestCookie)
-  const guestRoom = await guest.send('room', { side: 'runner', format: 'starter', private: true })
+  const { cookie: guestCookie, room: guestRoom } = await legacyGuestSeats(db, publicOrigin)
   const another = await googleTestProof(publicOrigin, 'third-identity', 'third@gmail.com') + '; ' + guestCookie
   assert.equal((await call('email', { username: 'seventh' }, another, '192.0.2.2')).status, 409)
   const third = await call('email', { username: 'Third', data: { cardBack: 'Koi' } }, another, '192.0.2.2')
@@ -101,7 +107,18 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   const googleToken = lastToken('google-email', linkedEmail)
   const different = await googleTestProof(publicOrigin, 'external-other', linkedEmail)
   assert.equal((await call('email', { emailToken: googleToken }, different)).status, 403)
-  assert.equal((await call('email', { emailToken: googleToken }, outsideGoogle)).value.accountId, mailboxAccount.value.accountId)
+  assert.equal((await call('email', { emailToken: googleToken }, outsideGoogle)).status, 401)
+  assert.equal((await call('email', { emailToken: googleToken, password }, outsideGoogle)).value.accountId, mailboxAccount.value.accountId)
+
+  // Recovery must close both the password and Google routes to the old seat.
+  const newPassword = 'The waters of Europa'
+  const reset = await call('recover', { email, newPassword, code: signup.value.code })
+  assert.equal(reset.value.accountId, signup.value.accountId)
+  assert.equal((await call('account', undefined, signIn.cookie)).value.user, null)
+  const former = await googleTestProof(publicOrigin, 'player-identity', email)
+  assert.equal((await call('email', {}, former)).status, 401)
+  assert.equal((await call('email', { password }, former)).status, 401)
+  assert.equal((await call('email', { password: newPassword }, former)).value.accountId, signup.value.accountId)
 })
 
 test('replicas accept a mailbox once and enforce one case-insensitive display name', async t => {

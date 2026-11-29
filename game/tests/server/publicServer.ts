@@ -6,10 +6,10 @@ import { initializeDatabase } from '../../server/initialize.ts'
 import { localServer, testDB } from './testServer.ts'
 
 export const publicOrigin = 'https://game.example.org'
-export async function accountNodes(t: TestContext) {
+export async function accountNodes(t: TestContext, config: Record<string, string> = {}) {
   const database = await testDB(t)
   await initializeDatabase(database.db, (await database.db.query('SELECT current_user AS role')).rows[0].role)
-  const env = { GAME_MULTI_ACTIVE: '1', PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1' }
+  const env = { ...config, GAME_MULTI_ACTIVE: '1', PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1' }
   const [left, right] = await Promise.all([localServer(t, env, database), localServer(t, env, database)])
   return { db: database.db, a: proxy(left.url), b: proxy(right.url), left, right }
 }

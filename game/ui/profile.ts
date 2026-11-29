@@ -12,19 +12,26 @@ type Data = { custom?: Library; campaign?: Save; cardBack?: CardBack }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
-  | { user: null; registration?: boolean; emailRegistered?: boolean; emailSignupOrigin?: string }
+  | { user: null; registration?: boolean; emailRegistered?: boolean; emailSignupOrigin?: string; needsGoogleLink?: 'password' | 'gateway' }
 ) & { verifiedEmail?: string; emailVerification?: boolean; googleLogin?: boolean; needsGoogleEmailVerification?: boolean }
 export type Result = Session & { code?: string }
 type Changes = { base: Profile; data: Data }
 export type SessionControl = {
   session: Session
-  accept: (result: Result, guestClaim?: { retainedDraft: boolean }) => void
+  accept: (result: Result, guestClaim?: { retainedGuestData: boolean }) => void
   check: () => void
 }
 
 export function guestCardBack() {
   const back = stored<unknown>('cardBack', null)
   return isCardBack(back) ? back : undefined
+}
+
+// Display names can be reclaimed by a different account. Both conflict
+// replies and background refreshes must belong to the active profile.
+export function sameAccount(session: Session, other: Session) {
+  return session.user !== null && other.user !== null &&
+    session.user === other.user && session.accountId === other.accountId
 }
 
 export async function request<T>(op: string, body?: object): Promise<T> {
@@ -160,7 +167,10 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
   useLayoutEffect(() => {
     if (!user) return
     if (dirty) {
-      if (!tab.set(key, JSON.stringify({ data, base })))
+      // The initial base is an account response. Cache only the profile
+      // fields needed for merging, without email or authentication details.
+      const backup = { user, version: base.version, data: base.data }
+      if (!tab.set(key, JSON.stringify({ data, base: backup })))
         conn.report('Browser backup unavailable. Keep this tab open until your changes sync.')
     } else tab.set(key, null)
   }, [base, data])
@@ -185,8 +195,8 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
         })
         set((s) => ({ ...s, base: { user: base.user, version: result.version, data } }))
       } catch (e: any) {
-        if (e.status === 409 && e.result.user === user) set((s) => ({ ...s, remote: e.result }))
-        else if ([401, 403].includes(e.status)) check()
+        if (e.status === 409 && sameAccount(session, e.result)) set((s) => ({ ...s, remote: e.result }))
+        else if ([401, 403, 409].includes(e.status)) check()
         else report(e.message)
       } finally {
         send(false)
@@ -209,7 +219,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     request<Session>('account')
       .then((next) => {
         if (!alive) return
-        if (!next.user || next.user !== user || session.user !== null && next.accountId !== session.accountId) return check()
+        if (!next.user || !sameAccount(session, next)) return check()
         recheck.current = false
         set((s) =>
           s.base && next.version > s.base.version && s.data === s.base.data

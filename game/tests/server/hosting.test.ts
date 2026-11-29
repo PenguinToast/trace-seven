@@ -4,6 +4,7 @@ import { request } from 'node:http'
 import test from 'node:test'
 import { WebSocket } from 'ws'
 import { localServer, session, verifiedSignup } from './testServer.ts'
+import { accountNodes } from './publicServer.ts'
 
 const origin = 'https://table.example.org'
 const proxy = {
@@ -11,6 +12,26 @@ const proxy = {
   'x-forwarded-proto': 'https',
   'x-real-ip': '192.0.2.1',
 }
+
+test('Guest starts on one network share a budget across pods, but existing games and receipts still work', async t => {
+  const { a, left, right, db } = await accountNodes(t)
+  const first = await left.browserGuest((await a('account')).guestCookie, '', '2001:db8::1')
+  const second = await right.browserGuest((await a('account')).guestCookie, '', '2001:db8:0:0:1:2:3:4')
+  const puzzle = { puzzle: 'third-from-the-top' }
+  const match = await first.send('solo', puzzle)
+  const counter = await db.query("UPDATE account_attempts SET attempts=59 WHERE expires>now()+interval '55 minutes' RETURNING bucket")
+  assert.equal(counter.rowCount, 1)
+  const lesson = { side: 'corp', runId: 'lessons', level: 0 }
+  const board = await second.send('solo', lesson, 'last-lesson')
+  assert.equal(await second.send('solo', lesson, 'last-lesson'), board)
+  assert.equal(await first.send('solo', puzzle), match)
+  await session(board).move(second, 'concede')
+  await assert.rejects(second.send('rematch', { match: board }), /Guest game limit/)
+  await assert.rejects(first.send('solo', lesson), /Guest game limit/)
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM matches')).rows[0].n, 2)
+  await db.query('UPDATE account_attempts SET expires=now() WHERE bucket=$1', [counter.rows[0].bucket])
+  assert.notEqual(await second.send('rematch', { match: board }), board)
+})
 
 async function call(url: string, headers: Record<string, string>, body?: object) {
   const req = request(url, { method: body ? 'POST' : 'GET', headers })
@@ -90,6 +111,11 @@ test('public players have 2,000 recording slots across both seats and regain slo
     FROM (SELECT n, CASE WHEN n % 2 = 0 THEN c ELSE r END AS corp, CASE WHEN n % 2 = 0 THEN r ELSE c END AS runner
           FROM matches CROSS JOIN generate_series(1,2000) n WHERE id=$1) AS seats`,
     [result.brief.id, result.brief.replayExpiresAt])
+  // Expired guest games skipped by signup occupy neither open nor retained slots.
+  await db.query(`INSERT INTO matches(id,c,r,data)
+    SELECT 'guest-' || n,c,r,((data::jsonb - 'winner') ||
+      jsonb_build_object('id','guest-' || n,'guestExpiresAt',1))::text
+    FROM matches CROSS JOIN generate_series(1,16) n WHERE id='old-1'`)
   await assert.rejects(start(), /2,000 unexpired/)
   // Rewinding reuses a recording slot. Expiry frees one before the next sweep.
   await player.send('rewind', { ...game.stamp(result), to: 0 })
@@ -97,7 +123,7 @@ test('public players have 2,000 recording slots across both seats and regain slo
   await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{replayExpiresAt}',$1)::text WHERE id='old-1'", [Date.now()])
   await start()
 
-  // Two live games so far. Even a stale deadline never exempts an unfinished game.
+  // Two live games so far. A stale replay deadline never exempts an unfinished game.
   await db.query(`UPDATE matches SET data=(data::jsonb - 'winner' || '{"replayExpiresAt":1}')::text
     WHERE id IN (SELECT 'old-' || n FROM generate_series(2,15) n)`)
   await assert.rejects(start(), /16 open matches/)

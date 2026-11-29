@@ -92,11 +92,13 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
   return { match, value: match.id }
 }
 
-export async function soloRematch(store: MatchStore, quota: Limits, m: Match, side: Side, cardBack: unknown) {
+export async function soloRematch(store: MatchStore, quota: Limits, m: Match, side: Side, player: Seat, cardBack: unknown) {
   // Replays keep the original lists. A retry of an old six-point chapter
   // needs the current lists to match its opening position and win condition.
   const seats = { ...m.seats }
-  if (cardBack !== undefined) seats[side] = { ...seats[side], cardBack: selectCardBack(cardBack) }
+  // A player may have registered since this game was dealt.
+  seats[side] = { ...seats[side], account: player.account, name: player.account ? player.name : seats[side].name }
+  if (cardBack !== undefined) seats[side].cardBack = selectCardBack(cardBack)
   const storyFlags = matchChoices(m)
   const c = m.campaign === campaignId && m.chapter ? getChapter(m.chapter, storyFlags) : undefined
   if (c && seats.corp.deck?.format === 'starter') {

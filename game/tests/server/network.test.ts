@@ -171,8 +171,8 @@ test(
 
 test('rematch offers require agreement on sides and never hand over the opponent’s deck', async t => {
   const { peer } = await localServer(t)
-  const corp = await peer('a'), runner = await peer('b')
-  const room = await corp.send('room', { format: 'standard', side: 'corp', name: 'North' })
+  const corp = await peer('North'), runner = await peer('South')
+  const room = await corp.send('room', { format: 'standard', side: 'corp', name: 'Ignored' })
   await runner.send('join', { room, side: 'runner', name: 'South' })
   await corp.send('deck', { room, deck: library.switchyard })
   await runner.send('deck', { room, deck: library.nightshift })
@@ -185,7 +185,7 @@ test('rematch offers require agreement on sides and never hand over the opponent
   await corp.send('share', offer)
   await corp.send('swapRematch', offer)
   const result = (await watch(runner)).brief
-  assert.deepEqual(result.opponent, { name: 'North', account: false, share: true, rematch: true })
+  assert.deepEqual(result.opponent, { name: 'North', account: true, share: true, rematch: true })
   assert.ok(result.swapSides)
   await corp.send('dismissOffer', { ...offer, offer: 'share', by: 'corp' })
   await assert.rejects(runner.send('share', accept), /offer changed/)

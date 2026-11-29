@@ -9,10 +9,11 @@ import { serializeProfile } from './accounts/profile.ts'
 import { accountSchema, emailSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
-import { verifiedEmail } from './accessIdentity.ts'
+import { verifiedAccess } from './accessIdentity.ts'
 import { accountOrigin, clientAddress, publicOrigin } from './network.ts'
-import { budget, send } from './transport.ts'
-import { limits } from './limits.ts'
+import { budget, expireSocket, send, socketActive } from './transport.ts'
+import { limits, takeAttempt } from './limits.ts'
+import { claimGuestGames } from './replayRetention.ts'
 import { Invalid as LimitError } from './validation.ts'
 
 const sessionSecs = 30 * 86400
@@ -57,10 +58,10 @@ function publicGuestOwner(token: string) {
   return digest('guest\0' + publicOrigin + '\0' + token)
 }
 
-async function gatewayEmail(req: IncomingMessage) {
+async function gatewayIdentity(req: IncomingMessage) {
   if (!publicOrigin) return undefined
   try {
-    return await verifiedEmail(req)
+    return await verifiedAccess(req)
   } catch {
     throw new Invalid(401, 'Your gateway sign-in could not be verified. Sign in again.')
   }
@@ -185,7 +186,10 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       WHERE (p.token IS NULL AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.owner=p.owner))
          OR EXISTS (SELECT 1 FROM sessions s WHERE s.owner=p.owner AND s.token=p.token AND s.expires>now())`,
       [devices.map(d => d.player.owner), devices.map(d => d.player.session ?? null)])
-    for (const row of rows) allowed.add(devices[row.index].ws)
+    for (const row of rows) {
+      const { ws } = devices[row.index]
+      if (socketActive(ws)) allowed.add(ws)
+    }
     for (const { ws } of devices) if (!allowed.has(ws)) ws.close(4001, 'Session changed')
     return allowed
   }
@@ -197,15 +201,17 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       ? (await client.query('SELECT 1 FROM sessions WHERE owner=$1 AND token=$2 AND expires>now()', [p.owner, p.session])).rowCount
       : !(await client.query('SELECT 1 FROM accounts WHERE owner=$1', [p.owner])).rowCount
     if (!valid) ws.close(4001, 'Session changed')
-    return !!valid
+    return !!valid && socketActive(ws)
   }
   async function active(session?: string, full = true) {
     if (!session) return
-    const result = await db.query<Account & { expires: Date }>(
+    const result = await db.query<Account & { expires: Date; recent: boolean }>(
       `
-      SELECT ${full ? 'a.*' : 'a.owner, a.username'}, expires
+      SELECT ${full ? 'a.*' : 'a.owner, a.username'}, expires,
+        expires - $2 * interval '1 second' BETWEEN statement_timestamp() - interval '5 minutes'
+          AND statement_timestamp() AS recent
       FROM sessions JOIN accounts a USING(owner) WHERE token=$1 AND expires>now()`,
-      [session],
+      [session, sessionSecs],
     )
     return result.rows[0]
   }
@@ -220,12 +226,12 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       return reject('changed', 'Invalid account connection.')
     let identity
     try {
-      identity = await gatewayEmail(req)
+      identity = await gatewayIdentity(req)
     } catch {
       return reject('changed', 'Your gateway sign-in could not be verified.')
     }
     return ordered(async () => {
-      const session = credential(req, identity)
+      const session = credential(req, identity?.email)
       const signed = await active(session, false)
       if ((signed?.username ?? null) !== (p.user ?? null) || (p.accountId !== undefined && (!signed || p.accountId !== storageId(signed.owner))))
         return reject('changed', 'Session changed. Reconnect to continue.')
@@ -245,38 +251,16 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         player = { owner, user: null }
       }
       if (ws.readyState !== WebSocket.OPEN) return
+      const expiry = Math.min(signed?.expires.getTime() ?? Infinity, identity?.expiresAt ?? Infinity)
+      if (Number.isFinite(expiry)) expireSocket(ws, expiry)
+      if (!socketActive(ws)) return
       sockets.set(ws, player)
-      let expiry: NodeJS.Timeout | undefined
-      if (signed) {
-        const expiresAt = signed.expires.getTime()
-        const checkExpiry = () => {
-          const remaining = expiresAt - Date.now()
-          // Node timeouts accept at most a signed 32-bit millisecond delay.
-          if (remaining > 0) expiry = setTimeout(checkExpiry, Math.min(remaining, 2 ** 31 - 1)).unref()
-          else ws.close(4001, 'Session expired')
-        }
-        checkExpiry()
-      }
-      ws.once('close', () => {
-        clearTimeout(expiry)
-        sockets.delete(ws)
-      })
+      ws.once('close', () => sockets.delete(ws))
       return player
     })
   }
   async function limit(key: string, max: number) {
-    const allowed = await ordered(() => transaction(async () => {
-      // Keep a bounded set of counters across all pods. This lock covers
-      // only the short counter update, never a credential check.
-      await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':account-attempts',0))")
-      await db.query('DELETE FROM account_attempts WHERE expires<=now()')
-      return (await db.query(`INSERT INTO account_attempts(bucket,expires,attempts)
-        SELECT $1, now()+interval '10 minutes', 1
-        WHERE EXISTS(SELECT 1 FROM account_attempts WHERE bucket=$1)
-          OR NOT EXISTS(SELECT 1 FROM account_attempts OFFSET 9999 LIMIT 1)
-        ON CONFLICT (bucket) DO UPDATE SET attempts=account_attempts.attempts+1
-        WHERE account_attempts.attempts < $2 RETURNING 1`, [digest(key), max])).rowCount
-    }))
+    const allowed = await ordered(() => transaction(() => takeAttempt(db, key, max)))
     if (!allowed) throw new Invalid(429, 'Too many attempts. Try again in ten minutes.')
   }
   async function clearAttempts(...keys: string[]) {
@@ -303,7 +287,12 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       await limit('oauth:' + clientAddress(req), 40)
       return googleOAuth.start(req, res)
     }
-    const gateway = await gatewayEmail(req)
+    const access = await gatewayIdentity(req)
+    const gateway = access?.email
+    function checkAccess() {
+      if (access && Date.now() >= access.expiresAt)
+        throw new Invalid(401, 'Your gateway sign-in expired. Sign in again.')
+    }
     const google = !gateway && googleOAuth ? await googleOAuth.identity(req) : undefined
     const session = credential(req, gateway)
     const identity = gateway ?? google?.email
@@ -323,6 +312,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       if (google) {
         const account = await googleAccount()
         return { ...signedOut, verifiedEmail: identity, emailRegistered: !!account,
+          ...(account && !account.google_subject && { needsGoogleLink: account.password ? 'password' : 'gateway' }),
           ...(!google.authoritative && account?.google_subject !== google.subject && { needsGoogleEmailVerification: true }) }
       }
       const linked = await db.query('SELECT 1 FROM accounts WHERE email=$1', [identity])
@@ -331,12 +321,13 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     if (url === '/api/account' && req.method === 'GET') {
       return ordered(async () => {
         const signed = await active(session)
+        checkAccess()
         return signed ? present(signed, gateway) : signedOutState()
       })
     }
     if (
       req.method !== 'POST' ||
-      !['register', 'login', 'email', 'request-verification', 'verification-details', 'display-name', 'password', 'logout', 'profile', 'code', 'recover'].some(
+      !['register', 'login', 'email', 'request-verification', 'verification-details', 'display-name', 'password', 'logout', 'logout-all', 'profile', 'code', 'recover'].some(
         (op) => url === '/api/' + op,
       )
     )
@@ -345,13 +336,15 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       throw new Invalid(403, 'Accounts require a local connection or the configured HTTPS origin.')
     const emailSignIn = url === '/api/email'
     if (emailSignIn && !identity) throw new Invalid(401, 'Sign in with Google first.')
-    if (!session && ['/api/profile', '/api/logout', '/api/password', '/api/code', '/api/display-name'].includes(url))
+    if (!session && ['/api/profile', '/api/logout', '/api/logout-all', '/api/password', '/api/code', '/api/display-name'].includes(url))
       throw new Invalid(401, 'Your session changed. Sign in again.')
     const p = await readBody(req, acceptsProfile(url))
+    checkAccess()
     const register = url === '/api/register' || (emailSignIn && p.username !== undefined)
     if (register && !registration) throw new Invalid(403, 'Account creation is closed on this server.')
     async function requireAccount() {
       const signed = await active(session)
+      checkAccess()
       if (!signed || signed.username !== p.user || (p.accountId !== undefined && p.accountId !== storageId(signed.owner)))
         throw new Invalid(401, 'Your session changed. Sign in again.')
       return signed
@@ -438,10 +431,11 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         if (changed) await refresh(changed, true)
         return result
       })
-    if (url === '/api/logout')
+    if (url === '/api/logout' || url === '/api/logout-all')
       return ordered(async () => {
         const owner = await signedMutation(async signed => {
-          await db.query('DELETE FROM sessions WHERE token=$1', [session])
+          if (url === '/api/logout-all') await db.query('DELETE FROM sessions WHERE owner=$1', [signed.owner])
+          else await db.query('DELETE FROM sessions WHERE token=$1', [session])
           await notify('sessions', signed.owner)
           return signed.owner
         })
@@ -462,10 +456,22 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     const login = passwordIdentity ? emailAddress(p.email) : ''
     if (emailSignIn && !register && session) {
       const signed = await ordered(() => active(session))
+      checkAccess()
       if (signed && gateway && signed.email === gateway) return present(signed, gateway)
     }
     const lookup = async () => {
-      if (change || renew) return requireAccount()
+      checkAccess()
+      if (change || renew) {
+        const signed = await requireAccount()
+        // Without a password, only a provider can issue a session. Expiry
+        // is fixed at sign-in. Recheck this same session under the owner lock.
+        if (!signed.password) {
+          const provider = signed.email && (gateway ? signed.email === gateway : googleOAuth && signed.google_subject)
+          if (!provider || !signed.recent)
+            throw new Invalid(403, 'Sign out, sign back in with the same account, then try again within five minutes.')
+        }
+        return signed
+      }
       if (await active(session, false)) throw new Invalid(409, 'Sign out before switching accounts.')
       if (register) {
         await registrationRoom()
@@ -506,7 +512,14 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       if (!old || !verifyRecoveryCode(p.code, old.recovery)) throw denied
     } else if (emailSignIn) {
       if (!old) throw new Invalid(404, 'Choose a display name to create your account.')
-    } else if (!((change || renew) && (gateway && old.email === gateway || !old.password && old.email))) {
+      // Email locates a candidate, but mailboxes can be reassigned. A
+      // first link needs independent proof of ownership of the game account.
+      // The locked lookup below rechecks both credentials before linking.
+      if (google && !old.google_subject) {
+        if (!old.password) throw new Invalid(403, 'Use your original sign-in to set a password, or contact the server operator.')
+        if (!(await verifyPassword(p.password, old.password))) throw denied
+      }
+    } else if (!((change || renew) && !old.password)) {
       if (!(await verifyPassword(p.password, old?.password))) throw denied
     }
     const data = register ? serializeProfile(p.data ?? {}) : undefined
@@ -529,6 +542,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
           return { ...present(account, gateway), code }
         }
         if (emailSignIn && google) {
+          if (!(await googleOAuth!.identity(req))) throw new Invalid(401, 'Sign in with Google again.')
           // Proof cookies expire after five minutes. Share redemptions between
           // replicas and roll back consumption if name selection/registration fails.
           const used = await db.query(`INSERT INTO account_attempts(bucket,expires,attempts)
@@ -544,6 +558,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
             [owner, displayName, password, digest(code!), data, verified, emailSignIn ? google?.subject ?? null : null])
           if (!created.rowCount) throw new Invalid(409, 'Email, display name or guest seat already in use.')
           account = created.rows[0]
+          if (guestOwner) await claimGuestGames(db, owner, account.username)
         } else if (emailSignIn && google && !account.google_subject) {
           try {
             await db.query('UPDATE accounts SET google_subject=$1 WHERE owner=$2', [google.subject, account.owner])
@@ -553,7 +568,11 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
           }
         }
         if (change || reset) {
-          await db.query('UPDATE accounts SET password=$1,recovery=$2 WHERE owner=$3', [password, digest(code!), account.owner])
+          // Recovery must also close a lost or incorrectly linked Google
+          // login. Relinking requires the newly chosen password.
+          await db.query(`UPDATE accounts SET password=$1, recovery=$2,
+            google_subject=CASE WHEN $4 THEN NULL ELSE google_subject END WHERE owner=$3`,
+            [password, digest(code!), account.owner, reset])
           await db.query('DELETE FROM sessions WHERE owner=$1', [account.owner])
           account.password = password
         }
@@ -562,6 +581,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
           await db.query(`DELETE FROM sessions WHERE token IN
             (SELECT token FROM sessions WHERE owner=$1 ORDER BY expires DESC, token OFFSET $2)`, [account.owner, sessionLimit - 1])
         }
+        checkAccess()
         await db.query("INSERT INTO sessions VALUES($1,$2,now()+$3*interval '1 second')", [sessionId(token, gateway), account.owner, sessionSecs])
         await notify('sessions', owner)
         const identifier = (account.email ?? account.username).toLowerCase()
@@ -611,7 +631,6 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   }
   return {
     http, hello, authorize, authorizedSockets,
-    user: (ws: WebSocket) => sockets.get(ws)?.user,
     close: () => ordered(() => db.end()),
   }
 }

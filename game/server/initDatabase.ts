@@ -10,7 +10,7 @@ const db = new pg.Client({ connectionString })
 await db.connect()
 try {
   await db.query('SET search_path = public')
-  await initializeDatabase(db, runtimeRole)
+  await initializeDatabase(db, runtimeRole, { dedicatedRole: true })
   await publishBundles(db)
   console.log('Netrunner schema, runtime grants and browser assets ready.')
 } finally {

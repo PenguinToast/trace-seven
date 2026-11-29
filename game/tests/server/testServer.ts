@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { randomUUID } from 'node:crypto'
 import { WebSocket, type RawData } from 'ws'
 import pg from 'pg'
+import { digest, secret } from '../../server/accounts/credentials.ts'
 import { createEmailProof } from '../../server/accounts/email.ts'
 import type { Snapshot, HistoryPoint } from '../../protocol.ts'
 
@@ -74,16 +75,17 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     await p
   }
   const origin = () => server.url.replace(/^ws/, 'http')
-  async function connect(token: string, user?: string, cookie?: string) {
+  async function connect(token: string, user?: string, cookie?: string, assertion?: string, address = '192.0.2.1') {
     const ws = new WebSocket(server.url, {
       origin: env.PUBLIC_ORIGIN || origin(),
       headers: {
         ...(env.PUBLIC_ORIGIN && {
           host: new URL(env.PUBLIC_ORIGIN).host,
           'x-forwarded-proto': 'https',
-          'x-real-ip': '192.0.2.1',
+          'x-real-ip': address,
         }),
         ...(cookie && { cookie }),
+        ...(assertion && { 'cf-access-jwt-assertion': assertion }),
       },
     })
     await once(ws, 'open')
@@ -96,7 +98,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
       if (msg.rooms) lobby = { ...lobby, rooms: msg.rooms }
       if (msg.id) replies.get(msg.id)?.(msg)
     })
-    ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token: token.repeat(64) }))
+    ws.send(JSON.stringify({ op: 'hello', protocol: 1, user, token: user ? undefined : token.repeat(64) }))
     return {
       token,
       ws,
@@ -113,8 +115,20 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     }
   }
   return {
-    peer: (token: string) => connect(token),
-    browserGuest: (cookie: string, token = '') => connect(token, undefined, cookie),
+    // Gameplay tests provision signed peers directly in their disposable
+    // schema. Reconnecting with the same test key retains the same seats.
+    peer: async (key: string) => {
+      const owner = digest('test-peer:' + key)
+      const user = key.length < 3 ? 'Player_' + key : key
+      const token = secret()
+      await db.query(`INSERT INTO accounts (owner, username, recovery, profile)
+        VALUES ($1,$2,$3,'{}') ON CONFLICT (owner) DO NOTHING`, [owner, user, digest(secret())])
+      const hash = digest((env.PUBLIC_ORIGIN ? env.PUBLIC_ORIGIN + '\0' : '') + token)
+      await db.query("INSERT INTO sessions VALUES ($1,$2,now() + interval '1 hour')", [hash, owner])
+      return connect(key, user, (env.PUBLIC_ORIGIN ? '__Host-netrunner=' : 'netrunner=') + token)
+    },
+    gateway: (assertion: string, cookie: string, user?: string) => connect('', user, cookie, assertion),
+    browserGuest: (cookie: string, token = '', address?: string) => connect(token, undefined, cookie, undefined, address),
     signed: (user: string, cookie: string) => connect('', user, cookie),
     db,
     url: origin,

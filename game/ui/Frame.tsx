@@ -34,6 +34,23 @@ function Signal({ warning }: { warning?: string }) {
   return <small className={'signal' + (warning ? ' off' : '')}>{warning || 'Connected'}</small>
 }
 
+const signInReasons = {
+  multiplayer: ['lobby', 'Play online', 'Sign in to host a table, join a friend or watch a live match.'],
+  invite: ['lobby', 'Join this table', 'Sign in to open your invitation. We’ll keep the link in this tab.'],
+  spectator: ['watch', 'Watch this match', 'Sign in to watch. We’ll keep the link in this tab.'],
+  report: ['bug', 'Report a bug', 'Sign in to send a private report to the game’s operator.'],
+} as const
+
+export function SignInPrompt({ account, reason }: { account: SessionControl; reason: keyof typeof signInReasons }) {
+  const [icon, title, description] = signInReasons[reason]
+  return <section className="onlinePrompt">
+    <Icon name={icon} />
+    <h2>{title}</h2>
+    <p>{description}</p>
+    <AccountButton account={account} online />
+  </section>
+}
+
 function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFrame, 'backs'> & { close?: () => void }) {
   const { muted, mute } = audio
   const sound = muted ? 'Unmute' : 'Mute'
@@ -121,8 +138,10 @@ export function Frame({
       {children}
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}
       {popup === 'report' && <Modal label="Report a bug" close={() => open(undefined)}>
-        <ReportForm online={conn.online} shown={shown} position={position} close={() => open(undefined)}
-          page={position?.move !== undefined ? 'replay' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
+        {conn.user
+          ? <ReportForm online={conn.online} shown={shown} position={position} close={() => open(undefined)}
+              page={position?.move !== undefined ? 'replay' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
+          : <SignInPrompt account={account} reason="report" />}
       </Modal>}
       {(popup === 'settings' || popup === 'help') && (
         <Modal close={() => open(undefined)}>

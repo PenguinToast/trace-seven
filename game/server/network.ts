@@ -50,3 +50,19 @@ export function accountOrigin(req: IncomingMessage): string | undefined {
 export function clientAddress(req: IncomingMessage): string {
   return external ? realIP(req)! : req.socket.remoteAddress!
 }
+
+// Count one public IPv4 address or IPv6 /64. realIP normalizes IPv6
+// through URL, including brackets and compressed zero groups.
+export function clientNetwork(req: IncomingMessage): string {
+  const ip = clientAddress(req)
+  if (!ip.startsWith('[')) return ip
+  const [a, b] = ip.slice(1, -1).split('::')
+  const first = a ? a.split(':') : []
+  const last = b ? b.split(':') : []
+  const words = [...first, ...Array<string>(8 - first.length - last.length).fill('0'), ...last]
+  if (words.slice(0, 6).join(':') === '0:0:0:0:0:ffff') {
+    const bytes = words.slice(6).map(word => parseInt(word, 16))
+    return bytes.flatMap(word => [word >> 8, word & 255]).join('.')
+  }
+  return words.slice(0, 4).join(':') + '::/64'
+}

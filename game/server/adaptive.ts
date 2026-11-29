@@ -13,8 +13,9 @@ export async function initializeAdaptive(m: Match, db: Client) {
     `SELECT (data::json->'adaptive'->>'estimate')::float8 AS estimate,
        (data::json->'adaptive'->>'adjustment')::float8 AS adjustment, data::json->>'winner' AS winner
      FROM matches WHERE ${side === 'corp' ? 'c' : 'r'}=$1 AND data::json->>'adaptiveFinished' IS NOT NULL
+       AND (data::json->>'guestExpiresAt' IS NULL OR (data::json->>'guestExpiresAt')::bigint > $2)
      ORDER BY (data::json->>'adaptiveFinished')::bigint DESC, id LIMIT 1`,
-    [m.seats[side].owner],
+    [m.seats[side].owner, Date.now()],
   )
   const last = rows[0]
   if (last) m.initialSkill = nextSkill(last, last.winner === side, side)
