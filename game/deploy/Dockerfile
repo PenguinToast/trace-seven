@@ -23,7 +23,6 @@ RUN --mount=type=bind,source=library/art/objects,target=/source \
     node --experimental-strip-types deploy/stage-art.mjs /source /art/objects
 
 FROM dependencies AS source
-COPY --link game/public/ ./public/
 COPY --link --exclude=public --exclude=deploy --exclude=server --exclude=server.ts \
     --exclude=tests/server game/ ./
 
@@ -33,13 +32,15 @@ FROM source AS checked
 COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
 COPY --link game/tests/server/ ./tests/server/
-RUN npm run check
+# The voice check reads the recorded clips. Other static files are runtime inputs.
+RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \
+    npm run check
 
 FROM source AS build
 COPY --link --from=art /art/ ../library/art/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/
-RUN npm run build
+RUN mkdir -p public && npm run build
 # The build records ruling coverage via node:test. Exercise the same game
 # logic with the serving runtime, isolating temporary card definitions.
 RUN --mount=type=bind,from=bun,source=/usr/local/bin/bun,target=/usr/local/bin/bun \
@@ -56,7 +57,10 @@ COPY --link --from=production-dependencies /srv/netrunner/game/node_modules ./no
 RUN ! command -v node && test ! -e node_modules/ws
 COPY --link --from=art /art/ ../library/art/
 COPY --link library/rules/offline.html ../library/rules/
-COPY --link game/public/ ./public/
+# Keep a static page edit from republishing fonts, artwork and recorded audio.
+COPY --link game/public/voice/ ./public/voice/
+COPY --link --exclude=voice --exclude=*.html game/public/ ./public/
+COPY --link game/public/*.html ./public/
 COPY --link game/data/ ./data/
 COPY --link game/ai/ ./ai/
 COPY --link game/engine/ ./engine/
