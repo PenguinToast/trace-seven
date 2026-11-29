@@ -1,5 +1,9 @@
 # Trace Seven · Beta test results
 
+## Per-build changelog
+
+All 1,221 tests passed, along with TypeScript, the production build and eight Bun initializer checks. [Release history tests](tests/server/initialize.test.ts) cover repeated and reordered bullets, skipped builds, restarts, rollbacks and the oldest visible entry. In Chromium at 390 × 844 and 1440 × 900, checked the collapsed history, per-build changes and unchanged rebuild message with synthetic PostgreSQL history supplied to a local connection.
+
 ## Temporary guest games and sign-in
 
 All 1,220 application tests passed with disposable PostgreSQL schemas, alongside TypeScript, 473 campaign clip checks, the production build, 20 Bun integration checks and six deployment tests. [Guest retention](tests/server/guestRetention.test.ts) covers deadlines, cleanup and signup across replicas. [Account tests](tests/server/auth.test.ts) cover multiplayer privacy on older guest seats, signing out all devices and expired gateway sessions. The [public quota tests](tests/server/hosting.test.ts) passed five consecutive runs after removing an extra start that exhausted the request budget in an intermediate fixture.
