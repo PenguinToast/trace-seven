@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from mirror_release import SKOPEO, SOURCE, mirror
+from mirror_release import SKOPEO, SOURCE, mirror, registry_failure
 from push_release import IMAGE_REPOSITORY
 
 
@@ -73,6 +73,42 @@ class MirrorTests(unittest.TestCase):
                 self.assertEqual(run.call_count, len(results))
                 if results[0] is OK:
                     self.assertEqual(run.call_args_list[1].args[0][:2], ["docker", "run"])
+
+    def test_registry_errors_return_only_known_status_and_labels(self):
+        for stderr, expected in [
+            (b"invalid status code from registry 403 (Forbidden): quota exceeded", "HTTP 403, QUOTA_EXCEEDED, DENIED"),
+            (b'{"code":"TOOMANYREQUESTS","detail":"job-token"}', "TOOMANYREQUESTS"),
+            (b"unauthorized: authentication required", "UNAUTHORIZED"),
+            (b"received unexpected HTTP status: 503 Service Unavailable", "HTTP 503, UNAVAILABLE"),
+            (b"writing manifest: 507 Insufficient Storage", "HTTP 507, QUOTA_EXCEEDED"),
+            (b"unexpected status code: 413", "HTTP 413"),
+            (b"HTTP/1.1 404: MANIFEST_UNKNOWN", "HTTP 404, MANIFEST_UNKNOWN"),
+            (b"StatusCode: 400, BLOB_UPLOAD_INVALID", "HTTP 400, BLOB_UPLOAD_INVALID"),
+            (b'level=warning msg="HTTP 503 Service Unavailable"\ntime=t level=fatal msg="i/o timeout"',
+             "TIMEOUT"),
+            (b"server returned arbitrary text 4294967295 and \xff::warning::bad", "unclassified Skopeo error"),
+        ]:
+            with self.subTest(expected=expected):
+                self.assertEqual(str(registry_failure("Copy failed", stderr)), f"Copy failed ({expected}).")
+
+    @patch("mirror_release.subprocess.run")
+    def test_copy_and_inspect_fail_closed_without_emitting_credentials_or_server_response(self, run):
+        body = (b"HTTP/1.1 401: UNAUTHORIZED\nAuthorization: Bearer job-token\n"
+                b"Location: https://elsewhere.invalid/?secret=" + REGISTRY_AUTH.encode()
+                + b'\n::error::attacker supplied text')
+        failed = subprocess.CompletedProcess([], 1, b"server-provided bytes", body)
+        for phase, results in [("copy the tested image", [OK, failed]),
+                               ("read back the mirrored manifest", [OK, OK, failed])]:
+            with self.subTest(phase=phase):
+                run.reset_mock()
+                run.side_effect = results
+                with redirect_stdout(io.StringIO()) as log, self.assertRaises(RuntimeError) as caught:
+                    mirror(IMAGE_REPOSITORY, DIGEST, "builder", "job-token", CONFIG)
+                self.assertEqual(str(caught.exception), f"Unable to {phase} (HTTP 401, UNAUTHORIZED).")
+                self.assertEqual(run.call_count, len(results))
+                self.assertEqual(run.call_args.kwargs["stderr"], subprocess.PIPE)
+                for private in ["job-token", REGISTRY_AUTH, "::error::", "elsewhere.invalid", "server-provided"]:
+                    self.assertNotIn(private, log.getvalue())
 
     @patch("mirror_release.subprocess.run")
     def test_rejects_other_registries_repositories_and_tags_before_transfer(self, run):
