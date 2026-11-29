@@ -16,7 +16,7 @@ import { ServerTabs } from './ServerTabs.tsx'
 import './installActions.css'
 import './rootStack.css'
 
-function Servers({ controls }: Pick<Props, 'controls'>) {
+function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
   useServerMotion(controls)
   const {
     v, menu, siteRow, preview, drag, guide, guidedPile, zone,
@@ -25,7 +25,8 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
   const side = v.side
   const play = playDrop(v, controls.actions, drag)
   const hosts = iceDropHosts(play, controls.taught)
-  const sites = useMemo(() => serverOrder(v.servers, side), [v.servers, side])
+  const sites = useMemo(() => serverOrder(intro
+    ? v.servers.filter(site => intro.includes(site.id)) : v.servers, side), [intro, v.servers, side])
   const newRemote = menu.targets.get('new')
   const newPrice = newRemote && priceLabel(newRemote)
   const layout = {
@@ -179,7 +180,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
   )
 }
 
-type Props = { controls: BoardControls; covered: boolean; stage: string }
+type Props = { intro?: readonly string[]; controls: BoardControls; covered: boolean; stage: string }
 
 function PlayTarget({ controls: { v, actions, drag } }: Pick<Props, 'controls'>) {
   const a = playDrop(v, actions, drag)
@@ -189,7 +190,7 @@ function PlayTarget({ controls: { v, actions, drag } }: Pick<Props, 'controls'>)
   </span>
 }
 
-export function Arena({ controls: live, covered, stage }: Props) {
+export function Arena({ controls: live, intro, covered, stage }: Props) {
   const { v, drag, actions, taught } = live
   // Only the mat previews a drag. Opening the card panel mid-gesture
   // would resize the mat and move the destination under the finger.
@@ -202,8 +203,8 @@ export function Arena({ controls: live, covered, stage }: Props) {
   const dragControls = useCardDrag(controls)
   const side = v.side
   const our = v[side]
-  const corp = <Servers controls={controls} />
-  const rig = (
+  const corp = (!intro || intro.includes('hq')) && <Servers controls={controls} intro={intro} />
+  const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (
     <div className="rig">
       {side === 'runner' && drag && <PlayTarget controls={controls} />}
       {v.rig.length ? (
@@ -216,7 +217,8 @@ export function Arena({ controls: live, covered, stage }: Props) {
   return (
     <main className="arena" inert={covered} {...dragControls}>
       {side === 'runner' ? corp : rig}
-      <TurnRibbon controls={controls} stage={stage} />
+      {!intro || intro.includes('hq') ? <TurnRibbon controls={controls} stage={stage} /> :
+        <div className={'divider ' + side}><small>Your hand</small></div>}
       {side === 'runner' ? rig : corp}
       {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand">
         <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} owner={side} />)}</div>

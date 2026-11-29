@@ -1,5 +1,5 @@
 import type { Lesson } from './lessons.ts'
-import { stepsFor, access, approach, accept, read, spotlight } from './lessonSteps.ts'
+import { stepsFor, access, approach, accept, read, reveal, spotlight } from './lessonSteps.ts'
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
 
@@ -12,7 +12,7 @@ export const runnerIntro: Lesson = {
     corp('keep'),
     spotlight('hand', runner(
       'Start as the Runner',
-      'The five cards fanned out on the table are yours. Choose Keep hand to start with them. The Corp goes first. Its hand is usually secret. Here you can peek at its two agendas.',
+      'These five cards are your hand. You’ll use them to steal two agendas. Choose Keep hand. The Corp goes first. In this lesson, Corp hand lets you peek at its cards.',
       'keep',
     )),
     corp('credit'),
@@ -20,11 +20,11 @@ export const runnerIntro: Lesson = {
     corp('credit'),
     corp('end-turn'),
     corp('select', 'superconducting_hub'),
-    spotlight('clicks', runner(
+    reveal(['hq', 'clicks'], spotlight('clicks', runner(
       'Where did the agendas go?',
-      'The Corp discarded one agenda. The other is in HQ, its hand. Your 4 lit diamonds are actions called clicks. Spend one to attack HQ. That’s a run.',
+      'One agenda is still in the Corp’s hand, called HQ. Your 4 lit diamonds are actions called clicks. Spend one to attack HQ. That’s a run.',
       'run', undefined, 'hq',
-    )),
+    ))),
     runner(
       'Which card will you get?',
       'Nothing guards HQ. Choose Approach HQ to get in and see one card at random. This is called access. Seeing the Corp’s hand in this lesson doesn’t let you pick.',
@@ -32,24 +32,24 @@ export const runnerIntro: Lesson = {
     ),
     spotlight('points', read({ card: 'offworld_office', part: 'points' }, runner(
       'You found Offworld Office',
-      'Steal it. The 2 on the left goes on your score bar. “When you score” pays the Corp 7 credits (money) only if they finish the project.',
+      'Steal it to light up 2 spaces on your score bar. Ignore “When you score” for now. Only the Corp can score a project. Stealing takes that chance away.',
       access('offworld_office', 'steal'),
     ))),
-    spotlight('credits', read({ card: 'sure_gamble', part: 'cost' }, runner(
+    reveal(['credits'], spotlight('credits', read({ card: 'sure_gamble', part: 'cost' }, runner(
       'Fund your next attack',
-      'You have 2 of 7 points. Spend your second click on Sure Gamble, a one-use event. Pay the top-left 5 in credits, then collect 9. You come out 4 ahead.',
+      'Credits are money. You start with 5. Use your second click to play Sure Gamble. Pay the 5 at the top left, then collect 9. You’re 4 credits ahead.',
       'play', 'sure_gamble',
-    ))),
+    )))),
     read({ card: 'cleaver', part: 'install' }, runner(
       'Prepare for a defense',
-      'Spend click 3 and 3 credits to install Cleaver. Programs stay in your play area, the rig. Fracter tells you it can break through a defense called a barrier.',
+      'You used Sure Gamble once. Cleaver is a program you keep in play in your rig. Spend click 3 and 3 credits to install it. It’ll get you past a defense called a barrier.',
       'play', 'cleaver',
     )),
-    runner(
+    reveal(['archives', 'ice', 'bothCredits'], runner(
       'Find the missing agenda',
-      'Even discarded agendas are worth points. Spend your last click to run Archives, the Corp’s discard pile. The sideways card is ice, a defense the Corp can pay to turn on.',
+      'The Corp discarded the other agenda. You can still steal it. Spend your last click to run Archives, the Corp’s discard pile. The sideways card is ice, a defense the Corp can pay to turn on.',
       'run', undefined, 'archives',
-    ),
+    )),
     corp('rez', 'palisade'),
     read({ card: 'cleaver', part: 'break' }, runner(
       'Cancel “End the run”',

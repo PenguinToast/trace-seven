@@ -1,7 +1,7 @@
 import type { MovePlan, View, Side, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Flags } from './story/index.ts'
-import type { LessonKey, LessonTopic } from './story/lessons.ts'
+import type { LessonKey, LessonTopic, LessonFeature } from './story/lessons.ts'
 import type { Reading } from './story/cardReadings.ts'
 // An older peer must reject an unsupported move plan instead of playing
 // the ordinary move. Keep the prefixes identical at both ends of the wire.
@@ -134,6 +134,7 @@ export type Snapshot = {
   instruction?: { key: string; title: string; text: string; topic?: LessonTopic; reading?: Reading; keep?: string[]; number: number; total: number }
   independent?: boolean
   openHands?: boolean
+  lessonBoard?: LessonFeature[]
   decklist?: Record<string, number>
   brief: Brief
   view: View

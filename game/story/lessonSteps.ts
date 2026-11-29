@@ -1,9 +1,15 @@
 import type { Action, Side } from '../types.ts'
-import type { Lesson, LessonTopic } from './lessons.ts'
+import type { Lesson, LessonFeature, LessonTopic } from './lessons.ts'
 import type { Reading } from './cardReadings.ts'
 
 type Step = Lesson['steps'][number]
 type Pick = Step['pick']
+
+// Cumulative for the open-hand lessons only. The server derives the table
+// from the current script position, including during intervening bot moves.
+export function reveal(features: LessonFeature[], step: Step): Step {
+  return { ...step, reveal: features }
+}
 
 // Draw attention to a readout without adding a decision to the game.
 export function spotlight(topic: LessonTopic, step: Step): Step {

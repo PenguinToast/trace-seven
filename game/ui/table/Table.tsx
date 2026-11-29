@@ -22,6 +22,7 @@ export function Table(match: TableProps) {
   const controls = useTableControls(match)
   const { keyboardMove, motion, covered, decision, board } = controls
   const { v, guide, cancel } = board
+  const lessonBoard = review ? undefined : match.snap.lessonBoard
   const side = v.side
   const changes = useChangeFeedback(match.snap, motion.counters, motion.timeline, match.logReplay)
   useLayoutEffect(() => motion.plays.fit(), [motion.plays, v])
@@ -35,6 +36,7 @@ export function Table(match: TableProps) {
     <div
       data-lesson={controls.lesson.scripted && !review && !v.winner ? b.lesson : undefined}
       data-topic={!guide?.back ? controls.lesson.instruction?.topic : undefined}
+      data-intro-board={lessonBoard?.join(" ")}
       data-revision={b.revision}
       data-playback={!!review?.playback || undefined}
       data-seek={review && !review.playback?.forward || undefined}
@@ -55,7 +57,7 @@ export function Table(match: TableProps) {
       <VictoryPulse view={v} timeline={motion.timeline} />
       {!covered && <DamageFeedback impact={impact} />}
       <Players changes={changes} controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
-      <Arena controls={board} stage={decision.stage} covered={covered} />
+      <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
       <DecisionPanel match={match} controls={controls} />
       <TableDialogs changes={changes} match={match} controls={controls} />
       {!review && result}

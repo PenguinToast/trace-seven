@@ -24,8 +24,8 @@ export function showShift(ownTurn: boolean) {
     moves.push(move)
     return move
   }
-  const avatar = seat.querySelector<HTMLElement>('.avatar')!
-  const portrait = avatar.offsetWidth > 0
+  const avatar = seat.querySelector<HTMLElement>('.avatar')
+  const portrait = avatar && avatar.offsetWidth > 0
   const lights = Array.from(mat.querySelectorAll('.turnRail'), rail => {
     const light = document.createElement('span')
     light.className = 'shiftStreak'
@@ -41,7 +41,7 @@ export function showShift(ownTurn: boolean) {
   for (const pip of seat.querySelectorAll('.clickPips svg[fill=currentColor]')) {
     play(pip, [{}, { color: 'white', scale: '1.09', filter: 'drop-shadow(0 0 6px var(--c))', offset: .26 }, {}], 245, 100)
   }
-  const last = play(portrait ? avatar : seat.querySelector('.ident h3')!,
+  const last = play(portrait ? avatar : seat.querySelector('.introSeat, .ident h3') ?? seat,
     [{}, { ...(portrait ? { boxShadow: 'var(--turn-ring), 0 0 16px var(--c)' } : glow), offset: .17 }, {}], 292, 100)
   return clearOnInteraction(last, () => {
     moves.forEach(move => move.cancel())
