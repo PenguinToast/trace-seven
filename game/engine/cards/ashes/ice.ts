@@ -59,9 +59,9 @@ const trace = (base: number, consequence: string, fx: Effect): Effect =>
   })
 
 const winchester = [
-  { label: 'Trace 4. If successful, trash 1 program.', effect: trace(4, 'Trash 1 installed program', trash('program')) },
-  { label: 'Trace 3. If successful, trash 1 hardware.', effect: trace(3, 'Trash 1 installed piece of hardware', trash('hardware')) },
-  { native: false, label: 'Trace 3. If successful, end the run.', effect: trace(3, 'End the run', end) },
+  { label: 'Trace[4]. If successful, trash 1 installed program.', effect: trace(4, 'Trash 1 installed program', trash('program')) },
+  { label: 'Trace[3]. If successful, trash 1 installed piece of hardware.', effect: trace(3, 'Trash 1 installed piece of hardware', trash('hardware')) },
+  { native: false, label: 'Trace[3]. If successful, end the run.', effect: trace(3, 'End the run', end) },
 ]
 const winchesterPrinted = winchester.slice(0, 2)
 

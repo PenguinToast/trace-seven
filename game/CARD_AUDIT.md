@@ -1,10 +1,53 @@
 # Engine and card interaction audit
 
-November 25, 2026 · Current rules fingerprint `2-94f99941cbe6f006`
+November 29, 2026 · Rules fingerprint `2-e9de1b755eb7660c`
 
 We reviewed all 613 canonical cards in the [bundled catalog](data/cards.json), including flip sides, against their definitions and shared engine behavior. The rules baseline is [Comprehensive Rules 26.03](../library/rules/comprehensive-rules-v26.03.txt) and the [NetrunnerDB rulings](../library/raw/netrunnerdb-rulings.json) in the November 16 snapshot. The build links 859 gameplay ruling records to passing named tests. The other five records concern etiquette, illustrations or flavor text. One test can cover several records. A reference does not establish that every variant in a ruling was tested.
 
-## After the engine refactor
+## Outcomes and controls for the full pool
+
+The [per-card report](bench/card-audit.csv) combines three different checks. Look up a catalog ID to see its set, type, number of tested effects and modifiers, faces inspected, and controls used. An empty follow-up or sampling field means that check did not exercise a further interaction for this card.
+
+| Check | Result | What it establishes |
+| --- | ---: | --- |
+| [Effect handlers](bench/handler-outcomes.csv) | 985 / 985 | Omitting one handler makes a named assertion fail. |
+| [Modifiers and other card properties](bench/modifier-outcomes.csv) | 320 / 320 | Removing one property changes a tested outcome. |
+| Deck-only identities | 4 / 4 | [The Catalyst and The Syndicate](tests/engine/outcomesShared.test.ts) and [Ampère and Nova](tests/rulings/corpRulingsIdentities.test.ts) have deck validation tests. |
+| Browser inspection | 613 cards + 7 other faces | On both desktop and touch the enlarged scan decodes at the right proportions, the other faces are listed, and inspection spends no action. |
+| Browser plays | 563 non-identities + 5 identity actions | Both inputs reach the intended engine action exactly once. The other 45 identities have no action in the starting fixture. |
+| Browser follow-ups | 408 cards | 188 rezzes, 59 scores, 42 breaker actions, 30 other installed abilities and 91 choices. Two hosted breakers require both a choice and an encounter action. |
+
+Before the new tests, 895 of 985 handler omissions caused an assertion failure. In 61 cases the tests still passed. The other 29 failed incidentally, for example when a later scripted move no longer existed. The new harness requires an assertion failure. Some handlers group several actions or dynamic subroutines. A witness proves at least one observable consequence, with no claim about every branch or pairing. The [ice tests](tests/engine/iceCardOutcomes.test.ts) and [paid ability tests](tests/engine/paidInterfaces.test.ts) also check the 191 printed subroutines on 93 ice and the type, strength and timing requirements of all 42 icebreakers.
+
+### Changes players can see
+
+- Starlit Knight shows two tag subroutines before any extra end-the-run subroutines. Winchester identifies the installed cards its traces can trash. Biawak explicitly offers **End the run**.
+- Banner protects against subroutines on the encountered barrier. Other effects can still end the run during that encounter.
+- Cataloguer, Cultivate, Federal Fundraising and Knowledge Seeker show the order chosen so far. Only effects that grant knowledge of the original positions show those positions. Private picks stay private. Madani distinguishes hosting a card from installing it.
+- Long lists show progress and keep search and **Done** accessible on short screens. The inspector offers the other faces even when an alternate face is active.
+- Bravado, Kompromat, Boomerang, Mitosis, Neurospike, Retribution and Seamless Launch offer a warning in the card menu when there is no useful target or immediate effect. The shortcut and drag avoid accidental spending. Explicit play conditions, costs and timing restrictions still apply.
+
+[Null Signal’s Elevation rules update](https://nullsignal.games/blog/elevation-rules-update/) removed the general requirement that an effect be able to change the game state. We apply the current rules to Mitosis, including zero installs, despite older ruling 690. Our interpretation of Boomerang is that installing it with no ice leaves no valid encounter for its ability. Turning it faceup without resolving its install ability is a separate case. Changes to legal options can affect resuming older games that recorded a different menu. Persisted replay frames do not depend on recomputing these choices.
+
+### Reproduce the checks
+
+Run from this directory after installing the normal build dependencies. The browser sweep also requires Playwright and Chromium. Use `PLAYWRIGHT_MODULE` and `CHROMIUM` to point at external installations. Pass individual catalog IDs to the browser command for a focused check.
+
+```sh
+npm run build
+node --experimental-strip-types tests/audit/run.mjs --all-outcomes > /tmp/handlers.csv
+node --experimental-strip-types tests/audit/run.mjs --modifiers > /tmp/modifiers.csv
+node --experimental-strip-types tests/audit/interactionRoutes.mjs 1200 1 > /tmp/smart.csv
+WINDOWS=1 MANUAL=1 node --experimental-strip-types tests/audit/interactionRoutes.mjs 120 4001 > /tmp/manual.csv
+node --experimental-strip-types tests/audit/browser.mjs > /tmp/browser.csv
+python3 tests/audit/report.py /tmp/browser.csv /tmp/smart.csv /tmp/manual.csv > /tmp/cards.csv
+```
+
+Review the two omission reports against the checked-in indexes before replacing them. The Python join reads those indexes from `bench/`. The browser mounts the real table and applies its commands to prepared engine positions in Chromium at 1440 × 900 and 390 × 844 with reduced motion. The route sampler checks the production control mappings and labels across the deterministic suites and seeded matches. See [check results](CHECKS.md) for the separate visual walkthroughs. Automated checks cannot establish that a first-time player understands a choice.
+
+## Earlier engine refactor
+
+The following results were recorded November 25 with fingerprint `2-94f99941cbe6f006`.
 
 All 985 tracked effects run in the deterministic suites. Bankhar’s replacement subroutine now has its own handler on the card. The original 247 omission checks still pass and the effect-to-test index is unchanged. Four new tests cover Hush removing and restoring Rime’s special rez permission, Hákarl reacting to a subtype gained from Pelangi, declining Bellona in Archives without triggering Audrey or Loup, and Wage Workers counting the same action even if its label changes.
 

@@ -122,7 +122,6 @@ export const identityCards: Record<string, Definition> = {
     },
   ),
   epiphany_analytica_nations_undivided: {
-    oncePerTrash: true,
     when: {
       steal: (g) => g.flags.steal === 1 && !g.flags.runnerTrash,
       trash: (g, _p, t) => t?.marks.runnerTrash === 1 && !g.flags.steal,

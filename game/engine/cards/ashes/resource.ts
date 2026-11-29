@@ -146,7 +146,7 @@ export const resourceCards: Record<string, Definition> = {
         used(g, p)
         const options = g.runner.deck.slice(0, g.flags.drawing + 1)
         if (options.length) g.log('Top of stack · ' + options.map((q) => q.card.title).join(', '), R)
-        const q = yield* g.pick(R, 'Put one card on the bottom of the stack', options, false, p, { purpose: 'discard' })
+        const q = yield* g.pick(R, 'Put one card on the bottom of the stack', options, false, p, { purpose: 'discard', fromTop: options })
         if (q) {
           g.move(q, 'deck')
           g.runner.deck.push(g.runner.deck.shift()!)

@@ -126,7 +126,9 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
 }
 
 export function Details({ card: c, face, children }: { card?: Card; face?: Face; children?: ReactNode }) {
-  if (c && face?.face) c = { ...c, ...c.faces[face.face - 1], faces: [c] }
+  const faces = c?.faces.length ? [c, ...c.faces] : []
+  const current = face?.face && faces[face.face] ? face.face : 0
+  if (c && current) c = { ...c, ...c.faces[current - 1] }
   return (
     <div className="details">
       {c && <img src={fullArt(c.art)} alt={c.title} />}
@@ -137,14 +139,14 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
         {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
         {c?.text && (
           <div className="rulesText printedRules">
-            <PrintedRules id={c.id} rules={c.text} face={face?.face} />
+            <PrintedRules id={c.id} rules={c.text} face={current} />
           </div>
         )}
-        {c?.faces.map((x, i) => (
+        {faces.map((x, i) => i !== current && (
           <details key={i}>
-            <summary>{x.title}</summary>
+            <summary data-preview={x.art}>{x.title}</summary>
             <div className="rulesText printedRules">
-              <PrintedRules id={c!.id} rules={x.text} face={face?.face ? 0 : i + 1} />
+              <PrintedRules id={c!.id} rules={x.text} face={i} />
             </div>
           </details>
         ))}

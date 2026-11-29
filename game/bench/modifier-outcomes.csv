@@ -1,0 +1,321 @@
+id,handler,file,test,status
+a_teia_ip_recovery,mod.remoteLimit,tests/rulings/actionRulingsBorealis.test.ts,"NRDB 690 691 692 947 · Mitosis permits zero installs and respects A Teia between instructions",asserted
+abaasy,breaker,tests/engine/outcomesRunnerPrograms.test.ts,"Abaasy filters the grip only on its first full break each turn",asserted
+active_policing,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Operation restrictions distinguish theft, trash and successful runs last turn",asserted
+afshar,maxPrintedBreak,tests/engine/selectiveBreak.test.ts,"Afshar on HQ allows one printed subroutine and one granted by Stick and Poke",asserted
+afterimage,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+aggressive_trendsetting,oncePerTrash,tests/engine/corpCardsAudit.test.ts,"the first installed Corp trash batch counts once and cannot retrigger a freshly rezzed copy",asserted
+airbladex_jsrf_ed,paidPrevention,tests/engine/outcomesSharedValues.test.ts,"AirbladeX can prevent more damage when priority returns after Prāṇa Condenser",asserted
+aircheck,creditFor,tests/engine/actionCardsAudit.test.ts,"Arissana can delay trashing a breaker until after an Aircheck or Backup Plan follow-up run",asserted
+akhet,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+akhet,maxPrintedBreak,tests/rulings/rigRulingsAshes.test.ts,"NRDB 396 447 1179 · Limits on printed subroutines exclude gained subroutines (fixture)",asserted
+akhet,strength,tests/engine/outcomesIceTargets.test.ts,"Akhet can advance a Runner card or reach its own strength threshold",asserted
+amanuensis,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+amaze_amusements,persistent,tests/engine/engine.test.ts,"NRDB 538 539 · only an active AMAZE trashed during access persists",asserted
+aniccam,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+ansel_1_0,iceBreakCost,tests/rulings/rigRulingsBorealis.test.ts,"NRDB 759 · Ansel’s click break enables Poison Vial (fixture)",asserted
+ansel_2_0,iceBreakCost,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
+argus_crackdown,canPlay,tests/engine/outcomesCorpOperations.test.ts,"Argus Crackdown damages successes protected even by unrezzed ice, but leaves bare servers alone",asserted
+attini,blocksSubSpending,tests/engine/outcomesIceRuns.test.ts,"Attini forbids spending on all three subroutines at threat 3",asserted
+au_co_the_gold_standard_in_clones,oncePerTrash,tests/engine/engine.test.ts,"CR 9.12.2 · Âu Cơ sees one HQ loss and one damage event even when each removes multiple cards",asserted
+az_mccaffrey_mechanical_prodigy,mod.installCost,tests/engine/runnerCardOutcomes.test.ts,"Az and Masterwork each reward only the first hardware install this turn",asserted
+azef_protocol,canScore,tests/engine/outcomesSharedLegality.test.ts,"Required additional costs exclude unaffordable steals and scores",asserted
+azimat,creditFor,tests/engine/interactions.test.ts,"Stealth and trash-only sources cannot be spent as pool credits",asserted
+azimat,recurring,tests/engine/interactions.test.ts,"Stealth and trash-only sources cannot be spent as pool credits",asserted
+backroom_machinations,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Tag requirements apply at play time and distinguish one tag, two tags and zero tags",asserted
+backroom_machinations,mod.points,tests/engine/outcomesSharedValues.test.ts,"Backroom Machinations and a second Megaprix Qualifier supply their full agenda points",asserted
+bahia_bands,creditFor,tests/engine/outcomesSharedValues.test.ts,"Bahia Bands pays only trash costs while Trick Shot pays any run cost",asserted
+basilar_synthgland_2kvj,mod.clicks,tests/rulings/rigRulingsBorealis.test.ts,"NRDB 760 761 769 · WAKE damage can be prevented; Basilar changes future allotment and Tremolo floors cost at zero (fixture)",asserted
+bathynomus,strength,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+begemot,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+begemot,strength,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+behold,revealFromRD,tests/engine/outcomesSharedValues.test.ts,"Accessing a card from R&D discloses its title to the Corp only if it must be revealed",asserted
+bellona,stealFee,tests/engine/coreAudit.test.ts,"Padma and Into the Depths charge Environmental Testing in time to pay for Bellona on the same run",asserted
+biawak,rezDiscount,tests/rulings/actionRulingsLiberation.test.ts,"NRDB 903 904 905 906 1246 · Tucana splits the discount, resolves install before mandatory rez, forfeits if needed and reveals unaffordable ice (419 fixture)",asserted
+bigger_picture,canPlay,tests/engine/outcomesCorpOperations.test.ts,"Bigger Picture transfers only the credits the Runner actually loses",asserted
+bling,mod.hostedAsHand,tests/engine/outcomesSharedValues.test.ts,"Bling lets its owner play a hosted event through the basic action",asserted
+bling,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+blood_in_the_water,requirement,tests/rulings/corpRulingsAgendas.test.ts,"NRDB 680 681 · Blood in the Water exposes the current grip size for lookup before and after theft (fixture)",asserted
+bloop,canRez,tests/engine/iceIdentityAudit.test.ts,"Bloop distinguishes ignoring all costs from ignoring only the credit cost",asserted
+boi_tata,breaker,tests/engine/outcomesShared.test.ts,"Boi-Tatá discounts both abilities only when the Runner trashed their own installed card",asserted
+boomerang,playWarning,tests/engine/outcomesSharedLegality.test.ts,"No target does not prohibit a play or waive its costs after the Elevation rules update",asserted
+borrowed_goods,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+boto,strength,tests/engine/outcomesSharedValues.test.ts,"Advancement and threat strength bonuses check the current threshold",asserted
+botulus,hostIce,tests/engine/outcomesIceTargets.test.ts,"Returning rezzed Descent to HQ makes the game trash its hosted Botulus",asserted
+bran_1_0,iceBreakCost,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
+bravado,playWarning,tests/engine/outcomesSharedLegality.test.ts,"No target does not prohibit a play or waive its costs after the Elevation rules update",asserted
+bring_them_home,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Operation restrictions distinguish theft, trash and successful runs last turn",asserted
+buffer_drive,oncePerTrash,tests/engine/engine.test.ts,"NRDB 611 850 · Buffer Drive can resolve before or after both grip-loss payouts",asserted
+bukhgalter,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+bumi_1_0,iceBreakCost,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
+buzzsaw,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+byte,revealFromRD,tests/engine/outcomesSharedValues.test.ts,"Accessing a card from R&D discloses its title to the Corp only if it must be revealed",asserted
+capacitor,strength,tests/engine/outcomesIceTargets.test.ts,"Vicsek tags and trashes itself, leaving Capacitor stronger and the Corp richer",asserted
+carmen,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+carmen,cost,tests/engine/outcomesShared.test.ts,"Carmen and Marjanah get their respective discounts after a successful run",asserted
+carnivore,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+cats_cradle,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+cats_cradle,mod.rezCost,tests/engine/interactions.test.ts,"NRDB 1156 · Chromatophores grants code gate to unrezzed Palisade, raising its rez cost with Cat’s Cradle",asserted
+cerebral_overwriter,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+cezve,creditFor,tests/engine/interactions.test.ts,"NRDB 650 · Cezve cannot pay for a program if trashed to free memory",asserted
+cezve,recurring,tests/engine/coreAudit.test.ts,"CR 1.10.5b · Cezve has its recurring credits before Lilypad reacts to the install",asserted
+chain_reaction,canPlay,tests/engine/actionCardsAudit.test.ts,"Chain Reaction needs all three central successes and resolves Hostile Architecture before the Corp trashes",asserted
+charlotte_cacador,advanceable,tests/engine/corpCardOutcomes.test.ts,"Shipment splits four advancements, and Charlotte can cash in one by trashing herself",asserted
+chekist_scion,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+chisel,hostIce,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+chisel,mod.strength,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+chromatophores,hostIce,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+chromatophores,mod.subtype:barrier,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+chromatophores,mod.subtype:code gate,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+chromatophores,mod.subtype:sentry,tests/rulings/rigRulingsElevation.test.ts,"NRDB 1178 · Mycoweb can repeatedly target its own sentry subroutine before choosing a different one",asserted
+clearinghouse,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+cleaver,breaker,tests/engine/actionCardsAudit.test.ts,"Arissana can delay trashing a breaker until after an Aircheck or Backup Plan follow-up run",asserted
+cold_site_server,runClicks,tests/engine/outcomesCorpUpgrades.test.ts,"Cold Site collects both added costs before the run and clears only on the next Corp turn",asserted
+cold_site_server,runCost,tests/engine/outcomesCorpUpgrades.test.ts,"Cold Site collects both added costs before the run and clears only on the next Corp turn",asserted
+colossus,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+colossus,strength,tests/engine/outcomesSharedValues.test.ts,"Advancement and threat strength bonuses check the current threshold",asserted
+complete_image,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Operation restrictions distinguish theft, trash and successful runs last turn",asserted
+concerto,creditFor,tests/engine/outcomesRunnerEvents.test.ts,"Concerto uses the revealed card’s printed cost to pay a trash cost with an empty pool",asserted
+conduit,mod.access,tests/engine/engine.test.ts,"NRDB 490 491 · Conduit counts counters at breach, changing counters mid-access cannot shorten it",asserted
+corsair,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+cupellation,nonTrashAccess,tests/rulings/rigRulingsElevation.test.ts,"NRDB 1000 1001 1002 1003 1004 · Cupellation works after ambushes and from Archives without trashing, stealing, or replacing its host (fixture)",asserted
+curupira,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+cybersand_harvester,creditFor,tests/engine/serverInstall.test.ts,"keep-all includes Cybersand credits, preserves manual funding, and expires before the next installation",asserted
+cybertrooper_talut,mod.link,tests/engine/outcomesIceTargets.test.ts,"Flip Switch reduces Trebuchet before bidding. Link and run credits can then protect access",asserted
+daily_quest,canRez,tests/rulings/corpRulingsIdentities.test.ts,"NRDB 703 710 · Ob reveals a Daily Quest or declined non-credit rez",asserted
+daniela_jorge_inacio,mod.stealGrip,tests/puzzles/runnerExpert.test.ts,"Wet Paint passes one wall four times, paying for Daniela with the returned Pichação",asserted
+daniela_jorge_inacio,mod.trashGrip,tests/engine/engine.test.ts,"access costs from the grip must be affordable together",asserted
+daniela_jorge_inacio,persistent,tests/rulings/actionRulingsRuns.test.ts,"CR 9.12.5 · Daniela persists if trashed during a run, but not in a standalone breach",asserted
+debbie_downtown_moreira,creditFor,tests/engine/outcomesRunnerResources.test.ts,"Debbie accumulates run-event credits but only pays on her own runs",asserted
+deep_dive,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Time Bomb needs one successful central run and Deep Dive needs all three",asserted
+demolisher,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+demolisher,mod.trashCost,tests/engine/outcomesRunnerHardware.test.ts,"Demolisher discounts both trashes but it and Solidarity Badge reward only the first",asserted
+detente,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+digital_rights_management,canPlay,tests/rulings/actionRulingsEarly.test.ts,"NRDB 441 · DRM requires a previous Runner turn with no successful HQ run",asserted
+direct_access,blanksIdentities,tests/engine/outcomesIdentities.test.ts,"Epiphany earns one power whether a theft or a batch of trashes happens first",asserted
+distributed_tracing,canPlay,tests/engine/outcomesCorpOperations.test.ts,"Distributed Tracing after a steal supplies the tag for Retribution to trash hardware",asserted
+docklands_pass,mod.access,tests/rulings/rigRulingsBorealis.test.ts,"NRDB 641 642 647 648 · Virtuoso separates Jailbreak and Zahya from HQ while Twinning and Docklands work on the new breach",asserted
+dr_vientiane_keeling,mod.opposingHandSize,tests/engine/outcomesCorpAgendas.test.ts,"Élivágar can derez an asset to disable its hand-size penalty",asserted
+drago_ivanov,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+dzmz_optimizer,mod.installCost,tests/engine/outcomesShared.test.ts,"DZMZ discounts the first program only and T400 adds both memory and hand size",asserted
+dzmz_optimizer,mod.mu,tests/engine/outcomesShared.test.ts,"DZMZ discounts the first program only and T400 adds both memory and hand size",asserted
+earth_station_sea_headquarters,mod.remoteLimit,tests/engine/outcomesIdentities.test.ts,"Earth Station changes which server is taxed until the Runner succeeds on HQ",asserted
+earth_station_sea_headquarters,runCost,tests/engine/outcomesIdentities.test.ts,"Earth Station changes which server is taxed until the Runner succeeds on HQ",asserted
+echelon,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+echelon,strength,tests/engine/outcomesShared.test.ts,"Unity and Echelon count installed icebreakers including themselves",asserted
+echo,printedSubs,tests/engine/outcomesRunnerEvents.test.ts,"Spree can move Hush in approach and strip Echo of every end-the-run subroutine",asserted
+end_of_the_line,canPlay,tests/engine/outcomesCorpOperations.test.ts,"Mutually Assured Destruction trashes a chosen rezzed batch to set up End of the Line",asserted
+endurance,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+envelopment,printedSubs,tests/engine/outcomesRunnerPrograms.test.ts,"Moving Hush restores the old host’s gained subroutines and suppresses the new host",asserted
+esca,revealFromRD,tests/engine/outcomesSharedValues.test.ts,"Accessing a card from R&D discloses its title to the Corp only if it must be revealed",asserted
+euler,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+eye_for_an_eye,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Tag requirements apply at play time and distinguish one tag, two tags and zero tags",asserted
+f2p,iceBreakCost,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
+f2p,maxBreak,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
+fencer_fueno,creditFor,tests/engine/coreAudit.test.ts,"CR 1.16, 10.3.4 · spending from two companions for one install rewards Keiko once",asserted
+flagship,location,tests/engine/outcomesSharedLegality.test.ts,"Restricted upgrades can target only their printed servers",asserted
+flagship,mod.noSuccess,tests/engine/expanded.test.ts,"NRDB 1371 1372 1373 1374 · Flagship limits additional accesses after payment or trash but stops on capture",asserted
+flagship,mod.oneOtherAccess,tests/engine/expanded.test.ts,"NRDB 1371 1372 1373 1374 · Flagship limits additional accesses after payment or trash but stops on capture",asserted
+flagship,persistent,tests/engine/expanded.test.ts,"NRDB 1371 1372 1373 1374 · Flagship limits additional accesses after payment or trash but stops on capture",asserted
+flux_capacitor,hostIce,tests/rulings/rigRulingsBorealis.test.ts,"NRDB 770 775 · Flux Capacitor and Orca charge cards already holding multiple counters",asserted
+focus_group,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Operation restrictions distinguish theft, trash and successful runs last turn",asserted
+fransofia_ward,mod.rezCost,tests/engine/outcomesSharedValues.test.ts,"Ice rez discounts count other ice in the correct state and stack with Runner taxes",asserted
+freedom_of_information,requirement,tests/engine/outcomesShared.test.ts,"Freedom of Information reevaluates current tags before scoring",asserted
+front_company,canRez,tests/engine/outcomesSharedLegality.test.ts,"Front Company is Corp-turn only and Plutus needs a forfeit or three cards in HQ",asserted
+front_company,runCost,tests/rulings/corpRulingsAssets.test.ts,"NRDB 949 · Front Company stops initial declarations only (fixture)",asserted
+game_over,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Operation restrictions distinguish theft, trash and successful runs last turn",asserted
+gamedragon_pro,mod.retainBoost,tests/engine/interactions.test.ts,"NRDB 1154 1155 · GameDragon extends current pumps only while hosted",asserted
+gamedragon_pro,mod.strength,tests/engine/interactions.test.ts,"NRDB 1154 1155 · GameDragon extends current pumps only while hosted",asserted
+gamenet_where_dreams_are_real,mod.corpDemand,tests/engine/cascades.test.ts,"Whitespace resolves in order and reports the capped loss even when GameNET gains credits",asserted
+ganked,revealFromRD,tests/engine/outcomesSharedValues.test.ts,"Accessing a card from R&D discloses its title to the Corp only if it must be revealed",asserted
+gauss,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+gauss,strength,tests/engine/outcomesShared.test.ts,"Gauss lasts one turn, Rising Tide counts heap fracters, Shibboleth checks either score area",asserted
+ghosttongue,mod.playCost,tests/engine/outcomesSharedValues.test.ts,"Hype Machine and Penumbral Toolkit discount a theft from HQ, Ghosttongue discounts events",asserted
+haas_bioroid_precision_design,mod.handSize,tests/engine/outcomesSharedValues.test.ts,"Hand-size bonuses add to the correct seat and respect counters and core damage",asserted
+hackerspace,hostDiscount,tests/engine/rareInteractions.test.ts,"Hackerspace funds both unique installs at zero credits and loses the hand-size bonus when one leaves",asserted
+hackerspace,mod.handSize,tests/engine/rareInteractions.test.ts,"Hackerspace funds both unique installs at zero credits and loses the hand-size bonus when one leaves",asserted
+hagen,strength,tests/engine/outcomesIceTargets.test.ts,"Hagen and Hammer spare a specialist but can trash an AI. Hammer also trashes hardware",asserted
+hakarl_1_0,iceBreakCost,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
+hammer,maxPrintedBreak,tests/rulings/rigRulingsElevation.test.ts,"NRDB 1047 1048 · Descent stays in Archives and Hammer’s non-killer limit is shared",asserted
+hantu,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+hermes,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+hippocampic_mechanocytes,mod.handSize,tests/engine/outcomesSharedValues.test.ts,"Hand-size bonuses add to the correct seat and respect counters and core damage",asserted
+hostile_architecture,oncePerTrash,tests/engine/corpCardsAudit.test.ts,"the first installed Corp trash batch counts once and cannot retrigger a freshly rezzed copy",asserted
+hush,hostIce,tests/engine/outcomesRunnerEvents.test.ts,"Spree can move Hush in approach and strip Echo of every end-the-run subroutine",asserted
+hush,suppressHost,tests/engine/outcomesRunnerEvents.test.ts,"Spree can move Hush in approach and strip Echo of every end-the-run subroutine",asserted
+hyoubu_institute_absolute_clarity,mod.revealCredit,tests/engine/outcomesCorpAssets.test.ts,"Hyoubu can reveal the top card with Public Health Portal and draw it with CSR Campaign",asserted
+hyoubu_precog_manifold,canPlay,tests/engine/outcomesSharedLegality.test.ts,"An active lockdown blocks every other lockdown and NEXT adds strength until it leaves",asserted
+hype_machine,cost,tests/engine/outcomesSharedValues.test.ts,"Hype Machine and Penumbral Toolkit discount a theft from HQ, Ghosttongue discounts events",asserted
+hyperbaric,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+hyperbaric,strength,tests/engine/outcomesSharedValues.test.ts,"Advancement and threat strength bonuses check the current threshold",asserted
+hypoxia,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Tag requirements apply at play time and distinguish one tag, two tags and zero tags",asserted
+idiosyncresis,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+in_the_groove,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Isolation and Rejig require different kinds of installed cards as costs",asserted
+increased_drop_rates,revealFromRD,tests/engine/outcomesSharedValues.test.ts,"Accessing a card from R&D discloses its title to the Corp only if it must be revealed",asserted
+isaac_liberdade,mod.strength,tests/engine/outcomesCorpUpgrades.test.ts,"Adrian, Isaac and Vovó can relocate at turn end without being reinstalled",asserted
+isolation,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Isolation and Rejig require different kinds of installed cards as costs",asserted
+issuaq_adaptics_sustaining_diversity,mod.goal,tests/puzzles/corp.test.ts,"Low Tide earns both Issuaq discounts by placing counters and changing the size of the grip",asserted
+ivik,cost,tests/engine/outcomesSharedValues.test.ts,"Ice rez discounts count other ice in the correct state and stack with Runner taxes",asserted
+jeitinho,discardTriggers,tests/rulings/rigRulingsElevation.test.ts,"NRDB 999 · Jeitinho’s bypass installation from the heap costs a click and credits",asserted
+k2cp_turbine,mod.strength,tests/engine/rareInteractions.test.ts,"K2CP Turbine applies to conventional icebreakers and never to Mayfly",asserted
+keiko,mod.mu,tests/engine/outcomesIceTargets.test.ts,"F2P returning a console to the grip immediately makes the Runner free excess memory",asserted
+kessleroid,mod.cannotTrash,tests/engine/rareInteractions.test.ts,"Charm Offensive cannot trash Kessleroid and the Corp can still replace it at zero credits",asserted
+kompromat,playWarning,tests/engine/outcomesSharedLegality.test.ts,"No target does not prohibit a play or waive its costs after the Elevation rules update",asserted
+la_costa_grid,location,tests/rulings/actionRulingsEarly.test.ts,"NRDB 430 437 1104 1348 · Remote-only grids cannot install in centrals, and Tranquility counts per server",asserted
+let_them_dream,mod.points,tests/engine/agendas.test.ts,"Stealing Let Them Dream from HQ publishes its reduced value but no other HQ cards",asserted
+let_them_dream,stolenActive,tests/engine/agendas.test.ts,"Stealing Let Them Dream from HQ publishes its reduced value but no other HQ cards",asserted
+lilypad,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+living_mural,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+living_mural,hostIce,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+living_mural,strength,tests/rulings/rigRulingsLiberation.test.ts,"NRDB 838 839 840 841 · Living Mural breaks only the encountered sentry on the host’s server, keeping its install boost",asserted
+lobisomem,breaker,tests/engine/runnerCardOutcomes.test.ts,"Revolver starts loaded, and Lobisomem gains another charge by fully breaking a code gate",asserted
+logjam,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+logjam,strength,tests/engine/outcomesSharedValues.test.ts,"Advancement and threat strength bonuses check the current threshold",asserted
+lucky_charm,mod.interceptEndRun,tests/engine/cascades.test.ts,"Lucky Charm prevents the first end-the-run effect but cannot prevent the next one",asserted
+magistrate_revontulet,mod.stealCost,tests/puzzles/runnerExpert.test.ts,"Scar Tissue draws a third time from two copies of Steelskin and funds four steals through Thule",asserted
+mahkota_langit_grid,creditFor,tests/rulings/actionRulingsElevation.test.ts,"NRDB 1240 · No rez window between Mahkota refill and Anthill’s start trigger",asserted
+mahkota_langit_grid,mod.trashCost,tests/rulings/actionRulingsElevation.test.ts,"NRDB 1239 · Only a rezzed Mahkota persists for the next asset access",asserted
+mahkota_langit_grid,persistent,tests/rulings/actionRulingsElevation.test.ts,"NRDB 1239 · Only a rezzed Mahkota persists for the next asset access",asserted
+mahkota_langit_grid,recurring,tests/engine/priority.test.ts,"CR 1.10.5 · recurring credits refill after the early window and before turn triggers",asserted
+makler,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+mantle,creditFor,tests/engine/interactions.test.ts,"Stealth and trash-only sources cannot be spent as pool credits",asserted
+mantle,recurring,tests/engine/outcomesRunnerPrograms.test.ts,"Afterimage, Hantu and Propeller pump with different finite resources, never pool credits",asserted
+manuel_lattes_de_moura,mod.trashResource,tests/rulings/actionRulingsLiberation.test.ts,"NRDB 996 · The Corp chooses the HQ card for the basic trash cost on Manuel",asserted
+marjanah,breaker,tests/engine/outcomesShared.test.ts,"Carmen and Marjanah get their respective discounts after a successful run",asserted
+marrow,mod.handSize,tests/engine/outcomesSharedValues.test.ts,"Hand-size bonuses add to the correct seat and respect counters and core damage",asserted
+marrow,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+masterwork_v37,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+matryoshka,breaker,tests/engine/priority.test.ts,"Unusable pumps remain legal. Alternate interfaces and break restrictions change their prominence",asserted
+mavirus,revealFromRD,tests/engine/outcomesCorpUpgrades.test.ts,"Mavirus from R&D can purge; rezzed Mavirus damages even if the Corp declines to purge",asserted
+mayfly,breaker,tests/engine/paidInterfaces.test.ts,"CR 3.9.5 · every breaker checks ice type, strength and encounter timing before interfacing",asserted
+measured_response,canPlay,tests/engine/outcomesCorpOperations.test.ts,"Measured Response requires threat and a recent success; the Runner can buy out exactly at 8",asserted
+megaprix_qualifier,mod.points,tests/engine/outcomesSharedValues.test.ts,"Backroom Machinations and a second Megaprix Qualifier supply their full agenda points",asserted
+melies_city_luxury_line,canSteal,tests/engine/outcomesSharedLegality.test.ts,"Required additional costs exclude unaffordable steals and scores",asserted
+mestnichestvo,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+methuselah,creditFor,tests/engine/outcomesSharedValues.test.ts,"Urban Art funds an installation while Methuselah funds costs only during runs",asserted
+methuselah,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+mitosis,playWarning,tests/engine/outcomesSharedLegality.test.ts,"No target does not prohibit a play or waive its costs after the Elevation rules update",asserted
+monkeywrench,hostIce,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+monkeywrench,mod.strength,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+moshing,canPlay,tests/engine/engine.test.ts,"CR 9.12.2 · Moshing costs trash simultaneously, and Aniccam triggers once before event resolution",asserted
+myoshu,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Reprise needs a theft, Myōshu needs a score from a prior installation",asserted
+myoshu,mod.points,tests/puzzles/corpExpert.test.ts,"Closing Bell scores both agendas at zero clicks, then wins with Myōshu through the scoring lock",asserted
+mystic_maemi,creditFor,tests/engine/outcomesRunnerResources.test.ts,"The four Companions accrue credits on turns and steals, with distinct spending restrictions",asserted
+n_pot,iceBreakCost,tests/engine/outcomesShared.test.ts,"The Runner can break ice with its printed click or credit cost, except F2P while tagged",asserted
+nanuq,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+nanuq,removeOnUninstall,tests/engine/decisionMetadata.test.ts,"Trashed Nanuq leaves the game while damage losses produce only the damage receipt",asserted
+napd_cordon,canPlay,tests/engine/outcomesSharedLegality.test.ts,"An active lockdown blocks every other lockdown and NEXT adds strength until it leaves",asserted
+napd_cordon,mod.stealCost,tests/rulings/actionRulingsEarly.test.ts,"NRDB 451 · NAPD Cordon and Bellona impose one combined 13-credit demand",asserted
+neurospike,playWarning,tests/engine/outcomesSharedLegality.test.ts,"No target does not prohibit a play or waive its costs after the Elevation rules update",asserted
+next_activation_command,canPlay,tests/engine/outcomesSharedLegality.test.ts,"An active lockdown blocks every other lockdown and NEXT adds strength until it leaves",asserted
+next_activation_command,mod.nonBreaker,tests/rulings/actionRulingsEarly.test.ts,"NRDB 429 · NEXT Activation Command prevents bioroid and identity breaks (Quetzal fixture)",asserted
+next_activation_command,mod.strength,tests/engine/outcomesSharedLegality.test.ts,"An active lockdown blocks every other lockdown and NEXT adds strength until it leaves",asserted
+next_big_thing,stolenActive,tests/engine/outcomesCorpAgendas.test.ts,"Corp spends Next Big Thing from either score area and can return just one of the four drawn cards",asserted
+nightmare_archive,revealFromRD,tests/engine/outcomesSharedValues.test.ts,"Accessing a card from R&D discloses its title to the Corp only if it must be revealed",asserted
+num,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+nuvem_sa_law_of_the_land,oncePerTrash,tests/engine/outcomesSharedValues.test.ts,"Each first-trash ability fires once when several qualifying cards leave together",asserted
+odore,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+ontological_dependence,requirement,tests/engine/rareInteractions.test.ts,"score eligibility tracks core damage, capped bad publicity and the installation turn",asserted
+open_market,creditFor,tests/engine/outcomesRunnerResources.test.ts,"Open Market pays out one credit, then can exhaust itself installing a job",asserted
+oppo_research,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Operation restrictions distinguish theft, trash and successful runs last turn",asserted
+oracle_thinktank,stolenActive,tests/engine/tagSources.test.ts,"Oracle Thinktank’s recovery belongs to the Corp even in the Runner score area",asserted
+orca,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+overclock,creditFor,tests/engine/replayTiming.test.ts,"A saved decline skips repeated Shackleton responses even if the new prompts have different wording",asserted
+paladin_poemu,creditFor,tests/engine/outcomesRunnerResources.test.ts,"The four Companions accrue credits on turns and steals, with distinct spending restrictions",asserted
+palisade,strength,tests/engine/actionCardsAudit.test.ts,"Spree moves Hush’s suppression to its new host until Hush leaves play",asserted
+pantograph,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+pennyshaver,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+penrose,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+penumbral_toolkit,cost,tests/engine/outcomesSharedValues.test.ts,"Hype Machine and Penumbral Toolkit discount a theft from HQ, Ghosttongue discounts events",asserted
+penumbral_toolkit,creditFor,tests/engine/outcomesRunnerPrograms.test.ts,"Lampades pays the printed rez cost with stealth credits, then Audrey records the access trash",asserted
+petty_cash,canPlay,tests/rulings/actionRulingsElevation.test.ts,"NRDB 1233 1234 · Petty Cash remains playable during the first action on Humanoid Resources, never after an action",asserted
+pharos,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+pharos,strength,tests/engine/outcomesSharedValues.test.ts,"Advancement and threat strength bonuses check the current threshold",asserted
+physarum_entangler,hostIce,tests/rulings/corpRulingsAgendas.test.ts,"NRDB 1066 1070 1071 · forced encounters bypass independently and do not pass ice again (Kyuban fixture)",asserted
+pichacao,hostIce,tests/engine/corpCardsAudit.test.ts,"Yagi swaps an inner ice without moving the Runner and drops the trojan by game rule",asserted
+plutus,canRez,tests/engine/outcomesSharedLegality.test.ts,"Front Company is Corp-turn only and Plutus needs a forfeit or three cards in HQ",asserted
+pressure_spike,breaker,tests/engine/choices.test.ts,"Pressure Spike keeps its normal boost when its Threat 4 boost is used",asserted
+principia,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+principia,discountPerProgram,tests/engine/interactions.test.ts,"NRDB 650 · Cezve cannot pay for a program if trashed to free memory",asserted
+privileged_access,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Tag requirements apply at play time and distinguish one tag, two tags and zero tags",asserted
+project_vacheron,addedToScore,tests/rulings/corpRulingsAgendas.test.ts,"NRDB 425 · Vacheron counts as a theft through Whistleblower and keeps counters across score areas (fixture)",asserted
+project_vacheron,mod.points,tests/rulings/corpRulingsAgendas.test.ts,"NRDB 425 · Vacheron counts as a theft through Whistleblower and keeps counters across score areas (fixture)",asserted
+project_vacheron,stolenActive,tests/rulings/corpRulingsAgendas.test.ts,"NRDB 425 · Vacheron counts as a theft through Whistleblower and keeps counters across score areas (fixture)",asserted
+propeller,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+public_trail,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Operation restrictions distinguish theft, trash and successful runs last turn",asserted
+reduced_service,runCost,tests/engine/resourceChanges.test.ts,"The cost to run HQ names both cards imposing it and excludes taxes on other servers",asserted
+regulatory_capture,requirement,tests/engine/rareInteractions.test.ts,"score eligibility tracks core damage, capped bad publicity and the installation turn",asserted
+rejig,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Isolation and Rejig require different kinds of installed cards as costs",asserted
+reprise,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Reprise needs a theft, Myōshu needs a score from a prior installation",asserted
+retribution,canPlay,tests/engine/outcomesCorpOperations.test.ts,"Distributed Tracing after a steal supplies the tag for Retribution to trash hardware",asserted
+retribution,playWarning,tests/engine/outcomesSharedLegality.test.ts,"No target does not prohibit a play or waive its costs after the Elevation rules update",asserted
+reverb,cost,tests/engine/outcomesSharedValues.test.ts,"Ice rez discounts count other ice in the correct state and stack with Runner taxes",asserted
+revolver,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+rime,mod.strength,tests/engine/outcomesSharedValues.test.ts,"Hosted trojans distinguish their host, adjacent ice and other servers",asserted
+rime,rezAsNonIce,tests/engine/corpCardsAudit.test.ts,"Hush removes Rime’s extra rez window but still lets the Corp rez it on approach",asserted
+rising_tide,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+rising_tide,strength,tests/engine/outcomesShared.test.ts,"Gauss lasts one turn, Rising Tide counts heap fracters, Shibboleth checks either score area",asserted
+rotary,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+saci,hostIce,tests/engine/interactions.test.ts,"Returning Descent to HQ trashes trojans instead of hiding them in the grip",asserted
+sacrifice_zone_expansion,faceup,tests/engine/outcomesCorpAgendas.test.ts,"Sacrifice Zone pays only for the first advance action, then damages once for a success elsewhere",asserted
+sandstone,strength,tests/engine/outcomesIceRuns.test.ts,"Sandstone weakens on each encounter and recovers after a purge",asserted
+sang_kancil,breaker,tests/engine/outcomesShared.test.ts,"Sang Kancil is cheaper during a run event than during a basic run",asserted
+scapenet,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Operation restrictions distinguish theft, trash and successful runs last turn",asserted
+scatter_field,strength,tests/rulings/rigRulingsElevation.test.ts,"NRDB 1166 1167 1168 · Scatter Field loses its bonus even to unrezzed ice and stops firing after a self-replacement",asserted
+sds_drone_deployment,canSteal,tests/engine/outcomesSharedLegality.test.ts,"Required additional costs exclude unaffordable steals and scores",asserted
+seamless_launch,playWarning,tests/engine/outcomesSharedLegality.test.ts,"No target does not prohibit a play or waive its costs after the Elevation rules update",asserted
+sebastiao_souza_pessoa_activist_organizer,mod.trashResource,tests/rulings/corpRulingsIdentities.test.ts,"NRDB 979 · the Corp chooses which HQ card to trash for Sebastião’s connection surcharge",asserted
+sell_out,canPlay,tests/engine/outcomesRunnerEvents.test.ts,"Spec Work and Sell Out require the correct installed type, then pay out after trashing it",asserted
+semak_samun,maxPrintedBreak,tests/engine/priority.test.ts,"Botulus cannot offer to spend a counter on a subroutine only fracters can break",asserted
+shibboleth,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+shibboleth,strength,tests/engine/outcomesShared.test.ts,"Gauss lasts one turn, Rising Tide counts heap fracters, Shibboleth checks either score area",asserted
+shipment_from_vladisibirsk,canPlay,tests/engine/corpCardOutcomes.test.ts,"Shipment splits four advancements, and Charlotte can cash in one by trashing herself",asserted
+shred,mod.interceptEndRun,tests/engine/expanded.test.ts,"NRDB 1196 · Paying Funhouse’s unless clause preserves Shred for the next ice",asserted
+slap_vandal,hostIce,tests/engine/outcomesRunnerPrograms.test.ts,"Slap Vandal stays spent if Hush removes the subroutine it broke",asserted
+spec_work,canPlay,tests/engine/outcomesRunnerEvents.test.ts,"Spec Work and Sell Out require the correct installed type, then pay out after trashing it",asserted
+stegodon_mk_iv,mod.strength,tests/engine/outcomesCorpAgendas.test.ts,"Stegodon derezzes only off-server ice and penalizes breakers for that run alone",asserted
+storgotic_resonator,oncePerTrash,tests/engine/outcomesSharedValues.test.ts,"Each first-trash ability fires once when several qualifying cards leave together",asserted
+stowaway,hostIce,tests/rulings/rigRulingsVantage.test.ts,"NRDB 1324 · Stowaway installed by Illumination misses that run’s success trigger",asserted
+superconducting_hub,mod.handSize,tests/engine/outcomesSharedValues.test.ts,"Hand-size bonuses add to the correct seat and respect counters and core damage",asserted
+supercorridor,mod.handSize,tests/engine/outcomesSharedValues.test.ts,"Hand-size bonuses add to the correct seat and respect counters and core damage",asserted
+supercorridor,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+swift,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+syailendra,advanceable,tests/engine/outcomesIceTargets.test.ts,"Vasilisa pays to enable Syailendra’s encounter counter before its subroutine adds another",asserted
+sync_rerouting,canPlay,tests/engine/outcomesSharedLegality.test.ts,"An active lockdown blocks every other lockdown and NEXT adds strength until it leaves",asserted
+synchrocyclotron,mod.playClicks,tests/rulings/corpRulingsAssets.test.ts,"NRDB 1332 · Synchrocyclotron allows the first double with one click left",asserted
+t400_memory_diamond,mod.handSize,tests/engine/outcomesShared.test.ts,"DZMZ discounts the first program only and T400 adds both memory and hand size",asserted
+t400_memory_diamond,mod.mu,tests/engine/outcomesShared.test.ts,"DZMZ discounts the first program only and T400 adds both memory and hand size",asserted
+tailgate,cost,tests/engine/outcomesRunnerEvents.test.ts,"Tailgate discounts even unrezzed ice and accesses three distinct HQ cards",asserted
+the_red_room,location,tests/engine/outcomesSharedLegality.test.ts,"Restricted upgrades can target only their printed servers",asserted
+the_tungsten_tailor,mod.strength,tests/engine/outcomesRunnerHardware.test.ts,"The Tungsten Tailor pays once for breaking ice at reduced strength, even over two runs",asserted
+time_bomb,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Time Bomb needs one successful central run and Deep Dive needs all three",asserted
+touchstone,creditFor,tests/engine/outcomesRunnerHardware.test.ts,"Touchstone stores exactly one credit for two events and can spend it only during runs",asserted
+tranquility_home_grid,location,tests/rulings/actionRulingsEarly.test.ts,"NRDB 430 437 1104 1348 · Remote-only grids cannot install in centrals, and Tranquility counts per server",asserted
+tranquilizer,hostIce,tests/engine/engine.test.ts,"NRDB 459 460 472 473 477 · viruses remain hosted through derez; only Tranquilizer install and turn effects derez",asserted
+tread_lightly,mod.rezCost,tests/engine/outcomesSharedValues.test.ts,"Ice rez discounts count other ice in the correct state and stack with Runner taxes",asserted
+tree_line,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+tree_line,strength,tests/engine/outcomesSharedValues.test.ts,"Advancement and threat strength bonuses check the current threshold",asserted
+tremolo,breaker,tests/engine/iceIdentityAudit.test.ts,"single fixed-price interfaces break only their printed type and charge once per activation",asserted
+trick_shot,creditFor,tests/engine/outcomesSharedValues.test.ts,"Bahia Bands pays only trash costs while Trick Shot pays any run cost",asserted
+trickster_taka,creditFor,tests/rulings/actionRulingsRuns.test.ts,"Stealth for programs can combine Trickster Taka and Mantle, but neither cash nor bad publicity can help",asserted
+trieste_model_bioroids,mod.preventBreak,tests/rulings/corpRulingsAssets.test.ts,"NRDB 672 673 674 675 · Trieste binds one ice through derez and subtype loss, blocking identity breaks (fixture)",asserted
+trust_operation,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Tag requirements apply at play time and distinguish one tag, two tags and zero tags",asserted
+tucana,location,tests/engine/outcomesSharedLegality.test.ts,"Restricted upgrades can target only their printed servers",asserted
+tucana,persistent,tests/engine/outcomesSharedValues.test.ts,"Trashed Tucana still installs and rezzes discounted ice when the agenda is stolen",asserted
+tunnel_vision,breaker,tests/engine/paidInterfaces.test.ts,"CR 3.9.5 · every breaker checks ice type, strength and encounter timing before interfacing",asserted
+tyr,iceBreakCost,tests/engine/selectiveBreak.test.ts,"Týr costs a click and grants the Corp a click for every selected subroutine",asserted
+ubiquitous_vig,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+umbrella,breaker,tests/engine/paidInterfaces.test.ts,"CR 3.9.5 · every breaker checks ice type, strength and encounter timing before interfacing",asserted
+unity,breaker,tests/engine/outcomesShared.test.ts,"Unity and Echelon count installed icebreakers including themselves",asserted
+unleash,canPlay,tests/engine/outcomesSharedLegality.test.ts,"Tag requirements apply at play time and distinguish one tag, two tags and zero tags",asserted
+urban_art_vernissage,creditFor,tests/engine/outcomesSharedValues.test.ts,"Urban Art funds an installation while Methuselah funds costs only during runs",asserted
+urtica_cipher,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+utae,breaker,tests/engine/outcomesShared.test.ts,"Alternate interfaces and counter breakers keep their ordinary boost and break prices",asserted
+verbal_plasticity,mod.basicDraw,tests/rulings/actionRulingsEarly.test.ts,"NRDB 373 499 500 · Class Act sees the modified basic draw size and its late draw can exceed hand size",asserted
+virtuoso,mod.mu,tests/engine/outcomesSharedValues.test.ts,"Hardware grants its printed memory only while installed",asserted
+vladisibirsk_city_grid,advanceable,tests/engine/outcomesSharedValues.test.ts,"The basic advance action places a counter on facedown cards that permit advancement",asserted
+vovo_ozetti,mod.rezCost,tests/engine/outcomesCorpUpgrades.test.ts,"Adrian, Isaac and Vovó can relocate at turn end without being reinstalled",asserted
+vulnerability_audit,canScore,tests/engine/rareInteractions.test.ts,"score eligibility tracks core damage, capped bad publicity and the installation turn",asserted
+winchester,printedSubs,tests/engine/outcomesSharedValues.test.ts,"Hush removes only the additional HQ subroutine from Winchester",asserted
+word_on_the_street,mod.points,tests/rulings/actionRulingsVantage.test.ts,"NRDB 1325 1326 · Two scored Word copies coexist and do not displace a third installed copy",asserted
+zato_city_grid,location,tests/engine/outcomesSharedLegality.test.ts,"Restricted upgrades can target only their printed servers",asserted

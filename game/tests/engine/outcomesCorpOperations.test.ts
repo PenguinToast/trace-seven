@@ -177,10 +177,13 @@ test('Scapenet removes a chip on a successful trace but a tie protects the targe
       assert.equal(d.focus, undefined)
       return d.options.findIndex(o => o.mode === (d.side === 'runner' ? resist : 0))
     })
-    const result = g.project('runner').events!.find(e => e.kind === 'trace')!
+    assert.equal(chip.zone, resist === 7 ? 'installed' : 'other')
+    assert.equal(!!chip.marks.removed, resist < 7)
+    assert.equal(program.zone, 'installed')
+    const result = g.project('runner').events?.find(e => e.kind === 'trace')
+    assert.ok(result)
     assert.deepEqual([result.id, result.base, result.runner, result.success], ['scapenet', 7, resist, resist < 7])
     assert.equal(g.runner.credits, pool - resist)
-    assert.equal(chip.zone, resist === 7 ? 'installed' : 'other')
     assert.ok(!g.runner.discard.includes(chip))
   }
 })

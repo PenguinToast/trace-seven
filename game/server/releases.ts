@@ -5,12 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'learn-board'
+const notesId = 'board-and-card-audit'
 const notes: ReleaseNotes = {
-  title: 'A smaller table to learn on',
+  title: 'Guided tables and clearer card choices',
   changes: [
     'The first two lessons start with your hand and the scores. Clicks, credits, servers and ice appear as you need them.',
-    'Rewind returns to the simpler table for that step. Free play opens the full board.',
+    'When you reorder cards, you can see their positions and the order you’ve chosen. On landscape phones, the controls stay beside the list.',
+    'Corrected the subroutine text on Starlit Knight and Winchester, and when Banner protects a run. Biawak now labels the option to end the run.',
+    'Cards such as Neurospike can be played without a useful effect. Check the warning in the card’s options before spending a click.',
   ],
 }
 

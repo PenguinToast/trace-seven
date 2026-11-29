@@ -129,7 +129,7 @@ test('Biawak can trash a resource or leave it installed and end the run', () => 
     const ice = rez(g, 'biawak')
     const card = put(g, 'daily_casts')
     const r = run(g, ice)
-    play(g.fireSub(ice, g.subs(ice)[1]), d => end ? label(d, /Decline/) : next(d))
+    play(g.fireSub(ice, g.subs(ice)[1]), d => end ? label(d, /^End the run$/) : next(d))
     assert.equal(card.zone, end ? 'installed' : 'discard')
     assert.equal(r.ended, end)
   }

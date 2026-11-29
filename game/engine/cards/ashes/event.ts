@@ -47,7 +47,7 @@ export const eventCards: Record<string, Definition> = {
     play: function* (g) {
       const list = g.runner.deck.slice(0, 2)
       if (list.length) g.log('Top of stack · ' + list.map((c) => c.card.title).join(', '), R)
-      const q = yield* g.pick(R, 'Put one on the bottom?', list, true, undefined, { purpose: 'discard' })
+      const q = yield* g.pick(R, 'Put one on the bottom of the stack?', list, true, undefined, { purpose: 'discard', fromTop: list })
       if (q) bottom(g, q)
       yield* g.draw(R, 2)
     },
@@ -125,7 +125,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   bravado: {
-    canPlay: (g) => g.servers.some(iced),
+    playWarning: g => g.servers.some(iced) ? undefined : 'No server with ice',
     play: runOn(iced),
     on: {
       runEnd: orderAs('fixed', function* (g) {

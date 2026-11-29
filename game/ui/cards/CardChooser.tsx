@@ -9,6 +9,7 @@ import { Details, Modal, richText, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
 import { InstallPreference } from '../table/InstallPreference.tsx'
 import { installIntent } from '../table/installIntent.ts'
+import { PickProgress } from './PickProgress.tsx'
 
 export function CardChooser({
   feedback, choices, view, close, choose, disabled, editInstall, setEditInstall,
@@ -24,7 +25,6 @@ export function CardChooser({
 }) {
   const [search, filter] = useState('')
   const [detail, inspect] = useState<Face>()
-  const progress = view.pickProgress
   const needle = search.trim().toLowerCase()
   const { items, alternatives } = choices
   const notes = choiceLabels(view, items.map(({ a }) => a))
@@ -38,28 +38,30 @@ export function CardChooser({
   return (
     <Modal close={close} wide={large}>
       <div className="pickSheet">
-        {source?.id && (
-          <button className="bare pickSource" aria-label={'Inspect ' + title(source)} aria-description={pile?.title}
-            data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
-            {title(source)} <Glyph name="info" />
-            {pile && <span className="changeDestination" data-destination={source.otherZone}>
-              <Glyph name={pile.icon} /> {pile.title}
-            </span>}
-          </button>
-        )}
-        <h2>{richText(view.prompt || 'Choose a card')}</h2>
-        <small aria-live="polite">
-          {progress && progress.picked.length + ' / ' + progress.limit + ' chosen · '}
-          {results.length} {results.length === 1 ? 'card' : 'cards'}
-          {items.some(({ a }) => a.installCost != null) && richText(' · ' + view[view.side].credits + '₡ in pool')}
-        </small>
-        {feedback}
-        <InstallPreference view={view} actions={items.map(({ a }) => a)}
-          editInstall={editInstall} setEditInstall={setEditInstall} />
-        {items.length > 10 && (
-          <input type="search" aria-label="Filter eligible cards" placeholder="Find a name or type"
-            value={search} onChange={e => filter(e.target.value)} />
-        )}
+        <div className="pickSummary">
+          {source?.id && (
+            <button className="bare pickSource" aria-label={'Inspect ' + title(source)} aria-description={pile?.title}
+              data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
+              {title(source)} <Glyph name="info" />
+              {pile && <span className="changeDestination" data-destination={source.otherZone}>
+                <Glyph name={pile.icon} /> {pile.title}
+              </span>}
+            </button>
+          )}
+          <h2>{richText(view.prompt || 'Choose a card')}</h2>
+          <PickProgress view={view} />
+          <small aria-live="polite">
+            {results.length} {results.length === 1 ? 'card' : 'cards'}
+            {items.some(({ a }) => a.installCost != null) && richText(' · ' + view[view.side].credits + '₡ in pool')}
+          </small>
+          {feedback}
+          <InstallPreference view={view} actions={items.map(({ a }) => a)}
+            editInstall={editInstall} setEditInstall={setEditInstall} />
+          {items.length > 10 && (
+            <input type="search" aria-label="Filter eligible cards" placeholder="Find a name or type"
+              value={search} onChange={e => filter(e.target.value)} />
+          )}
+        </div>
         <div className={'pickList' + (items.length > 10 ? ' searchable' : '')}>
           {results.map(({ a, face, zone }) => {
             const install = installIntent(view, a, editInstall)

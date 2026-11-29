@@ -17,10 +17,12 @@ export function subs(g: Game, ice: Piece) {
 function iceSubs(g: Game, ice: Piece): Subroutine[] {
   const subs = (!ice.rezzed ? def(ice).printedSubs : undefined) ?? def(ice).subs ?? []
   if (typeof subs === 'function') return subs(g, ice)
-  const labels = ice.card.text
-    .split('[subroutine]')
-    .slice(1)
-    .map((t) => t.split('\n')[0].trim())
+  // A quoted subroutine in an ability (e.g. Starlit Knight) isn't a
+  // printed arrow. Granted subroutines bring their own labels.
+  const arrow = '[subroutine]'
+  const labels = ice.card.text.split('\n')
+    .filter(line => line.startsWith(arrow))
+    .map(line => line.slice(arrow.length).trim())
   return subs.map((effect, i) => ({ label: labels[i] ?? 'Subroutine ' + (i + 1), effect }))
 }
 export function printedLeft(g: Game, ice: Piece, source: Piece) {
@@ -115,7 +117,7 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: r
   const row = resolution?.resolve(s, instruction.label)
   try {
     try {
-      yield* g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, row)
+      yield* g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, { row })
     } finally {
       g.flags.noSpend = prior
       if (r) r.boosts.addedSub = added || 0

@@ -1,6 +1,7 @@
 import { risk } from '../../encounterData.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { central } from '../../state.ts'
+import { arrangeRD } from '../shared/events.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
   attacked,
@@ -161,19 +162,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const options = g.corp.deck.slice(0, 4)
         g.log('Top of R&D · ' + options.map((q) => q.card.title).join(', '), 'corp')
-        const order: Piece[] = []
-        while (options.length > 1) {
-          const t = (yield* g.pick(
-            'corp',
-            'Choose position ' + (order.length + 1) + ' from the top',
-            options,
-            false,
-            p,
-          ))!
-          order.push(t)
-          options.splice(options.indexOf(t), 1)
-        }
-        order.push(...options)
+        const order = yield* arrangeRD(g, 'corp', options, p)
         for (const q of order.reverse()) g.move(q, 'deck')
       },
       end,

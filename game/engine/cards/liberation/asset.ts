@@ -1,6 +1,7 @@
 import type { Definition, Game, Piece } from '../../api.ts'
 import { orderAs, abilityMode, registry } from '../../api.ts'
 import { central } from '../../state.ts'
+import { arrangeRD } from '../shared/events.ts'
 import { C, ability, adv, atStart, install, mayDraw, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
@@ -68,15 +69,7 @@ export const assetCards: Record<string, Definition> = {
     if (g.corp.deck.length && (yield* g.yes(C, 'Look at and arrange the top 3 of R&D?', p))) {
       const list = g.corp.deck.slice(0, 3)
       g.log('R&D · ' + list.map((q) => q.card.title).join(', '), C)
-      for (let i = 0; list.length; i++) {
-        const q =
-          list.length === 1
-            ? list[0]
-            : (yield* g.pick(C, 'Position ' + (i + 1) + ' from top', list, false, p, { purpose: 'order' }))!
-        list.splice(list.indexOf(q), 1)
-        g.corp.deck.splice(g.corp.deck.indexOf(q), 1)
-        g.corp.deck.splice(i, 0, q)
-      }
+      yield* arrangeRD(g, C, list, p, 'inPlace')
     }
     if (bare(g, p)) yield* mayDraw(g, p)
   }),
@@ -101,7 +94,6 @@ export const assetCards: Record<string, Definition> = {
       ctx.game.run?.server !== ctx.source.server,
     smartStop: ({ game, window }) =>
       !!game.run &&
-      !game.run.flags.noEtr &&
       (window === 'approach-server' || game.run.flags.passedTag !== (game.flags.tagged || 0)),
     onSmartPass: ({ game }) => {
       // Count tag events so removing one tag and gaining another restores the stop.

@@ -2,7 +2,7 @@ import { creditText } from '../../pieces.ts'
 import { centralIds as central } from '../../state.ts'
 import type { Action, Side } from '../../../types.ts'
 import type { Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
-import { orderAs, registry } from '../../api.ts'
+import { choosePrints, orderAs, registry } from '../../api.ts'
 
 export const C = 'corp'
 
@@ -90,6 +90,26 @@ export function* select(
     out.push(q)
   }
   return out
+}
+
+// Keep copy handles private when the Runner arranges the Corp's deck.
+// Cultivate also selects the last card, allowing a stop in manual timing.
+export function* arrangeRD(g: Game, side: Side, top: Piece[], focus?: Piece, mode?: 'pickLast' | 'inPlace'): Flow<Piece[]> {
+  const remaining = top.slice(), order: Piece[] = []
+  while (remaining.length > (mode === 'pickLast' ? 0 : 1)) {
+    const prompt = order.length ? 'Which card goes in position ' + (order.length + 1) + '?' : 'Which card goes on top of R&D?'
+    const details = {
+      fromTop: mode === 'inPlace' ? order.concat(remaining) : top,
+      progress: { picked: side === 'corp' ? order.map(p => p.uid) : [], limit: top.length, orderedPrints: order.map(p => p.id) },
+    }
+    const piece = side === 'corp'
+      ? (yield* g.pick(side, prompt, remaining, false, focus, { ...details, purpose: 'order' }))!
+      : remaining[yield* choosePrints(side, prompt, remaining, focus, undefined, details)]
+    order.push(piece)
+    remaining.splice(remaining.indexOf(piece), 1)
+    if (mode === 'inPlace') g.corp.deck.splice(0, top.length, ...order, ...remaining)
+  }
+  return order.concat(remaining)
 }
 
 // The decimal string is the original replay identity. Keep the numeric

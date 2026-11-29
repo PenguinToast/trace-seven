@@ -2,7 +2,7 @@
 // a menu, construction of a generator or lookup of a card in the registry.
 import { registry } from '../../registry.ts'
 import { writeFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 
 export const hooks = new Set()
 const entered = new Set()
@@ -10,22 +10,27 @@ const omitted = process.env.NR_AUDIT_OMIT
 // The outcome suites run serial cases inside an isolated process per file.
 // Keep their names so a reviewer can go from a handler to its assertions.
 let testName
+const suite = relative(process.cwd(), process.argv[1] ?? '').split(sep).join('/')
 const cases = new Set()
 if (process.env.NR_OUTCOMES && process.env.NODE_TEST_CONTEXT) {
   const { beforeEach, afterEach } = await import('node:test')
   beforeEach(t => { testName = t.name })
   afterEach(() => { testName = undefined })
 }
+function hit(key) {
+  entered.add(key)
+  if (testName) cases.add(JSON.stringify([key, suite, testName]))
+}
 const wrap = (key, effect) => {
   hooks.add(key)
-  return function* (...args) {
+  // Keep trigger ordering and run-target metadata attached to the effect.
+  return Object.assign(function* (...args) {
     if (key === omitted) return 0
-    entered.add(key)
-    if (testName) cases.add(JSON.stringify([key, basename(process.argv[1]), testName]))
+    hit(key)
     return yield* effect(...args)
-  }
+  }, effect)
 }
-for (const [id, original] of Object.entries(registry)) {
+function instrument(id, original) {
   const def = registry[id] = { ...original }
   for (const k of [
     'play', 'payExtra', 'variableCost', 'install', 'rez', 'additionalRezCost', 'payRez',
@@ -59,6 +64,13 @@ for (const [id, original] of Object.entries(registry)) {
     hooks.add(key)
     def.subs = (...args) => original.subs(...args).map(s => ({ ...s, effect: wrap(key, s.effect) }))
   }
+}
+
+if (process.env.NR_MODIFIER_AUDIT) {
+  const { modifiers } = await import('./modifiers.mjs')
+  modifiers(registry, hooks, hit, omitted)
+} else {
+  for (const [id, original] of Object.entries(registry)) instrument(id, original)
 }
 
 if (process.env.NR_HOOK_DIR) process.on('exit', () => {

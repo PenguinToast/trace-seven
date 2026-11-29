@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
-import { board, canKeepAll, cardChoices, isCardPick } from './board.ts'
+import { board, canKeepAll, cardChoices, discardPrompt, isCardPick } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
 import type { Action, Face, Side } from '../../types.ts'
@@ -59,13 +59,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const coachingDeck = learning && tutorial && side === 'runner' ? snap.decklist : undefined
   const discard = useMemo(() => {
     if (instruction && !instruction.keep) return
-    const choices = allActions.filter(a => a.discardCount)
-    if (!choices.length) return
-    const end = choices[0].kind === 'end-turn'
-    // Leave playable hand abilities on the normal board until the window closes.
-    if (end && allActions.some(a => a.card && v[side].hand.some(f => f.uid === a.card))) return
-    return { end, choices, count: choices[0].discardCount!, coachingDeck, required: instruction?.keep }
-  }, [allActions, instruction, v, side, coachingDeck])
+    const prompt = discardPrompt(v, allActions)
+    return prompt && { ...prompt, coachingDeck, required: instruction?.keep }
+  }, [allActions, instruction, v, coachingDeck])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
   const menu = useMemo(() => board(v, actions, chosen, !!instruction), [v, actions, chosen, !!instruction])
   const preview = useActionPreview(menu, drag)

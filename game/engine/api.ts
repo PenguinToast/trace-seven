@@ -108,11 +108,13 @@ export type SmartContext = {
   window: Stop
 }
 export type PickDetails = {
+  declineLabel?: string
   purpose?: Action['pickPurpose']
   installDiscount?: number
   server?: string
   inwardFrom?: string
   progress?: View['pickProgress']
+  fromTop?: Piece[]
   discardCount?: number
 }
 // A revealed copy keeps its UID private so the seat can't track a later
@@ -123,13 +125,16 @@ export function* choosePrints(
   prints: (Card | Piece)[],
   focus?: Piece,
   alternative?: string,
+  details?: Pick<PickDetails, 'fromTop' | 'progress'>,
 ): Flow<number> {
   const options: Option[] = prints.map((print) => {
     const { id, title } = 'uid' in print ? print.card : print
-    return { kind: 'choice', label: title, id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
+    const option: Option = { kind: 'choice', label: title, id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
+    if ('uid' in print && details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
+    return option
   })
   if (alternative) options.push({ kind: 'choice', label: alternative, mode: 'decline', [choiceValue]: 'decline' })
-  return yield { side, phase: 'choice', prompt, focus, options }
+  return yield { side, phase: 'choice', prompt, focus, options, pickProgress: details?.progress }
 }
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
@@ -200,6 +205,8 @@ export type Definition = {
   empty?: Effect
   play?: Effect
   canPlay?: (g: Game, p: Piece) => boolean
+  // The card remains legal if its effect currently lacks a useful target.
+  playWarning?: (g: Game, p: Piece) => string | undefined
   install?: Effect
   rez?: Effect
   stolenActive?: boolean

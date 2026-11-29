@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { choosePrints, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
+import { arrangeRD } from '../shared/events.ts'
 import {
   at,
   click,
@@ -227,19 +228,9 @@ export const hardwareCards: Record<string, Definition> = {
           return
         g.run!.flags.noBreach = 1
         yield* expend(g, p)
-        const top = g.corp.deck.slice(0, 4),
-          result: Piece[] = []
+        const top = g.corp.deck.slice(0, 4)
         g.log('Top of R&D · ' + top.map((t) => t.card.title).join(', '), 'runner')
-        while (top.length > 1) {
-          const i = yield* choosePrints(
-            'runner',
-            'Put which card in position ' + (result.length + 1) + '?',
-            top,
-            p,
-          )
-          result.push(top.splice(i, 1)[0])
-        }
-        result.push(...top)
+        const result = yield* arrangeRD(g, 'runner', top, p)
         for (const t of result.reverse()) g.move(t, 'deck')
       },
     },

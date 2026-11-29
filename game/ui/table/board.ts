@@ -1,4 +1,5 @@
 import { cardLocations } from './choiceLabels.ts'
+import { isTraceSpend } from './traceBids.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Side, View } from '../../types.ts'
 
@@ -92,7 +93,7 @@ function serverTargets(v: View, actions: Action[], chosen?: Face, guided = false
 export function playDrop(v: View, actions: readonly Action[], uid: string) {
   if (!uid || !v[v.side].hand.some(f => f.uid === uid)) return
   const plays = v.actions.filter(a => a.card === uid && a.kind === 'play' && !a.server)
-  if (plays.length === 1 && actions.includes(plays[0])) return plays[0]
+  if (plays.length === 1 && !plays[0].secondary && actions.includes(plays[0])) return plays[0]
 }
 
 export function iceDropHosts(play?: Action, taught?: Action) {
@@ -166,6 +167,44 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
 
 export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick
 
+export function discardPrompt(v: View, actions: Action[]) {
+  const choices = actions.filter(a => a.discardCount)
+  if (!choices.length) return
+  const end = choices[0].kind === 'end-turn'
+  // Leave playable hand abilities on the normal board until the window closes.
+  if (end && actions.some(a => a.card && v[v.side].hand.some(f => f.uid === a.card))) return
+  return { end, choices, count: choices[0].discardCount! }
+}
+
+// Dedicated controls take the place of ordinary decision buttons. Inspecting
+// a card keeps its individual abilities available even during an encounter.
+export function panelActions(v: View, available: Action[], context: {
+  chosen?: Face
+  guided?: boolean
+  automaticPicks?: boolean
+  breakOffers: number
+  picked?: number
+  advice?: Action
+}) {
+  const { chosen, guided } = context
+  const trace = !chosen && !guided && v.traceBid
+  const encountered = v.run?.ice && ['encounter-ice', 'approach-ice'].includes(v.run.phase)
+    ? v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
+    : undefined
+  const manual = !guided && !chosen && encountered?.subs
+    ? available.filter(a => a.subIndex !== undefined && encountered.subs![a.subIndex])
+    : []
+  const picker = encountered?.subs && (manual.length || (encountered.subs.length > 1 && context.breakOffers))
+    ? encountered : undefined
+  const selecting = !!picker && !!context.picked
+  const list = selecting ? [] : available.filter(a =>
+    !(trace && isTraceSpend(a)) &&
+    !(picker && !chosen && a.breakQuote && a.kind === 'runner-ability' && a.key !== context.advice?.key) &&
+    !manual.includes(a) && !(context.automaticPicks && !chosen && isCardPick(a)),
+  )
+  return { encountered, trace, manual, picker, selecting, list }
+}
+
 export function canKeepAll(a: Action) {
   const plan = a.serverInstall
   return !!plan && !plan.minimum && !plan.required?.length
@@ -183,6 +222,8 @@ export function cardChoices(v: View, actions: Action[]) {
     const face = spot?.face ?? { uid: a.card || a.key, id: a.id }
     return { a, face, zone: spot?.zone || '', onBoard: !!spot?.onBoard }
   })
+  if (items.every(item => item.a.deckPosition !== undefined))
+    items.sort((a, b) => a.a.deckPosition! - b.a.deckPosition!)
   return {
     items,
     automatic: items.some(item => !item.onBoard),

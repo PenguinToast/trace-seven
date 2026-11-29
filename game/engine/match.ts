@@ -69,6 +69,7 @@ export class Match implements Game {
   private generation = 0
   private effectSide?: Side
   private effectSource?: Piece
+  private firingIce?: Piece
   private transitions = 0
   disclosure = 0
   readonly spectators: boolean
@@ -486,6 +487,7 @@ export class Match implements Game {
     const options: Option[] = list.map((p) => {
       if (!isVisible(side, p)) return { kind: 'select', label: this.hiddenName(p), card: p.uid }
       const a = action('select', title(p), p)
+      if (details?.fromTop?.includes(p)) a.deckPosition = details.fromTop.indexOf(p) + 1
       if (details?.discardCount) a.discardCount = details.discardCount
       if (side === p.owner && details?.installDiscount !== undefined) {
         if (details.server) a.fixedServer = details.server
@@ -494,7 +496,7 @@ export class Match implements Game {
       }
       return a
     })
-    if (optional) options.push({ kind: 'choice', label: 'Decline', mode: 'decline', [choiceValue]: 'decline' })
+    if (optional) options.push({ kind: 'choice', label: details?.declineLabel ?? 'Decline', mode: 'decline', [choiceValue]: 'decline' })
     const purpose = details?.purpose ?? (details?.installDiscount !== undefined ? 'install' : undefined)
     if (purpose) for (const a of options) a.pickPurpose = purpose
     const i = yield { side, phase: 'choice', prompt: msg, focus, options, pickProgress: details?.progress }
@@ -518,19 +520,22 @@ export class Match implements Game {
   observes(event: string) {
     return observes(this, event, this.delayed)
   }
-  *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string, row?: CascadeRow): Flow {
+  *controlled(side: Side, resolve: () => Flow, source?: Piece | string, fallback?: string, subroutine?: { row?: CascadeRow }): Flow {
     const previous = this.effectSide
     const previousSource = this.effectSource
+    const previousIce = this.firingIce
     const outer = this.cascades.current
     // A nested reaction has its own effects, even if it fires on this ice.
-    this.cascades.current = row
+    this.cascades.current = subroutine?.row
     this.effectSide = side
     this.effectSource = typeof source === 'object' ? source : undefined
+    this.firingIce = subroutine && this.effectSource
     try {
       yield* this.resources.from(source, resolve, fallback)
     } finally {
       this.effectSide = previous
       this.effectSource = previousSource
+      this.firingIce = previousIce
       this.cascades.current = outer
     }
   }
@@ -1283,7 +1288,10 @@ export class Match implements Game {
     if (!r.flags.stopJack) this.stopRun(r, 'jack', this.cascades.current)
   }
   endRun() {
-    if (!this.run || this.run.flags.noEtr) return
+    if (!this.run) return
+    // A prohibition on this ice's subroutines leaves other abilities,
+    // including paid abilities on that very ice, free to end the run.
+    if (this.run.flags.noEtr && this.firingIce === this.run.ice) return
     if (this.mod('interceptEndRun')) {
       this.run.flags.runnerEnd = +(this.effectSide === 'runner')
       this.run.wouldEnd = { source: this.effectSource, row: this.cascades.current }

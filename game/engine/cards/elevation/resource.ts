@@ -27,7 +27,6 @@ const loadSide: Effect = orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined,
 
 export const resourceCards: Record<string, Definition> = {
   cacophony: {
-    oncePerTrash: true,
     when: {
       steal: (g) => g.flags.steal === 1 && !g.flags.runnerTrash,
       trash: (g, p, t) => t?.marks.runnerTrash === 1 && !g.flags.steal,

@@ -94,7 +94,7 @@ export type BreakQuote = {
   exact?: number
 }
 type ChoicePurpose =
-  | 'access' | 'markIce' | 'hostOnIce' | 'install' | 'replace' | 'trash' | 'discard'
+  | 'access' | 'markIce' | 'hostOnIce' | 'host' | 'install' | 'replace' | 'trash' | 'discard'
   | 'recover' | 'order' | 'run' | 'targetServer' | 'mode' | 'jackOut'
   | 'playOperation' | 'moveUpgrade' | 'advance' | 'removeAdvancement' | 'derez'
   | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'removeTags' | 'recoverAgenda' | 'purge'
@@ -140,6 +140,8 @@ export type Action = {
   abilityMode?: string
   clickCost?: number
   cardPick?: boolean
+  // One-based position in an explicitly viewed top-of-deck group, never in a search.
+  deckPosition?: number
   // Public intent for this seat. Private rule values are never projected.
   pickPurpose?: ChoicePurpose
   mode?: string | number
@@ -304,7 +306,7 @@ export type View = {
   events?: BoardEvent[]
   prompt?: string
   traceBid?: TraceBid
-  pickProgress?: { picked: string[]; limit: number }
+  pickProgress?: { picked: string[]; limit: number; orderedPrints?: string[] }
   focus?: Face
   // Public source while choosing a server and throughout the resulting run.
   runSource?: Readonly<{ uid: string; id: string }>

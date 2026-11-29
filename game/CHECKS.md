@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Progressive lessons and full card audit · November 29, 2026
+
+All 1,323 tests passed including the PostgreSQL tests, up from 1,221. TypeScript, the 473-clip campaign voice check and the production build passed. The [card audit](CARD_AUDIT.md) includes the exact commands, links to named assertion failures from isolated omissions and a [per-card browser report](bench/card-audit.csv).
+
+Played through the guided steps on desktop, tablet and portrait and landscape phone layouts. Checked the expanding board, hand inspection, highlighted controls, rewind and the transition to the full table. Starting without player portraits exposed a turn animation that expected them to be present. Fixed that path and checked with animations enabled. Network tests check the visible parts of the board when progressing, resuming and rewinding.
+
+The control audit with smart priority covered 228,468 decisions and 1,373,804 offered actions. Manual priority with all windows covered 84,230 decisions and 220,764 offers. Both include deterministic cases, so the counts overlap. Neither run found an unreachable action or indistinguishable command label. The browser sweep exercised all 613 cards on both inputs. Separate visual checks included a 117-card Harmony AR Therapy search and a 24-card Kakurenbo selection at seven sizes. Landscape phones now keep the controls beside the scrolling list.
+
 ## Learning through a shared agenda
 
 All 1,221 tests passed along with TypeScript, the voice clip check and the production build. The [Runner](tests/story/lessonRunner.test.ts) and [Corp](tests/story/lessonCorp.test.ts) tests check the point totals and the credit difference between stealing and scoring Offworld Office.

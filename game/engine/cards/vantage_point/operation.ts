@@ -1,5 +1,5 @@
 import type { Definition } from '../../api.ts'
-import { C, R, actionChange, advance, defended, hasTag, ice, install, select } from '../shared/events.ts'
+import { C, R, actionChange, advance, arrangeRD, defended, hasTag, ice, install, select } from '../shared/events.ts'
 
 export const operationCards: Record<string, Definition> = {
   caveat_emptor: {
@@ -50,22 +50,12 @@ export const operationCards: Record<string, Definition> = {
       const list = g.corp.deck.slice(0, 5)
       if (!list.length) return
       g.log('Top of R&D · ' + list.map((q) => q.card.title).join(', '), C)
-      const discarded = yield* g.pick(C, 'Trash a card from R&D', list, false, undefined, { purpose: 'trash' })
+      const discarded = yield* g.pick(C, 'Trash a card from R&D', list, false, undefined, { purpose: 'trash', fromTop: list })
       if (discarded) yield* g.trash(discarded)
-      const q = yield* g.pick(
-        C,
-        'Add a card to HQ',
-        list.filter((t) => t.zone === 'deck'),
-      )
+      const rest = list.filter(t => t.zone === 'deck')
+      const q = yield* g.pick(C, 'Add a card to HQ', rest, false, undefined, { fromTop: rest })
       if (q) g.move(q, 'hand')
-      const order = yield* select(
-        g,
-        C,
-        'Arrange R&D · choose the top card first',
-        list.filter((t) => t.zone === 'deck'),
-        3,
-        false,
-      )
+      const order = yield* arrangeRD(g, C, list.filter(t => t.zone === 'deck'), undefined, 'pickLast')
       for (const t of order.reverse()) g.move(t, 'deck')
     },
   },

@@ -78,16 +78,25 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   ]) {
     const d = def(p)
     options.push(...(d.handAbilities?.(g, p, side, 'action') ?? []))
+    const { playWarning } = d
+    const addPlay = playWarning ? (o: Option, cost = 1) => {
+      const warning = playWarning(g, p)
+      if (warning) {
+        o.secondary = true
+        o.label += ' · ' + warning
+      }
+      add(o, cost)
+    } : add
     if (['operation', 'event'].includes(p.card.type)) {
       const cost = g.playCost(p)
       if (g.canPlay(p)) {
         const clicks = 1 + g.extraClicks(p)
         const play = priced(action('play', 'Play ' + title(p), p, () => g.operation(p, cost)), d.variableCost ? null : cost)
         if (d.play?.runTargets) play.runTargets = d.play.runTargets(g, clicks, cost, d.blanksIdentities)
-        add(play, clicks)
+        addPlay(play, clicks)
       }
     } else if (g.canInstall(p)) {
-      offerInstalls(g, side, p, add)
+      offerInstalls(g, side, p, addPlay)
     }
   }
   for (const p of pl.discard) options.push(...(def(p).discardAbilities?.(g, p) ?? []))

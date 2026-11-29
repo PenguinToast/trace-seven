@@ -176,13 +176,13 @@ export const hardwareCards: Record<string, Definition> = {
     on: { install: keiko, spendInstalled: keiko },
   },
   boomerang: {
-    canPlay: (g) => ice(g).length > 0,
+    playWarning: g => ice(g).length ? undefined : 'No ice to choose',
     install: function* (g, p) {
       const q = yield* g.pick('runner', 'Mark ice for Boomerang', ice(g), false, p, { purpose: 'markIce' })
-      if (q) {
-        p.marks.chosen = 1
-        p.marks[q.uid] = 1
-      }
+      // Resolving the install ability restricts use even when there was
+      // no ice to choose. Turning faceup without installing is different.
+      p.marks.chosen = 1
+      if (q) p.marks[q.uid] = 1
     },
     abilities: toolBreak(
       'Trash Boomerang to break up to 2 subroutines', 2, 'Trash',
@@ -262,7 +262,6 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   aniccam: {
-    oncePerTrash: true,
     mod: { mu },
     when: { trash: (g, p, t) => is(t, 'event') && g.flags.trashedEvents === 1 },
     on: { trash: oneCard },

@@ -1,0 +1,614 @@
+id,set,type,effects,modifiers,deck_only,faces,desktop_and_touch,follow_up,sampled_routes
+a_teia_ip_recovery,the_automata_initiative,identity,2,1,0,1,identity,,focus
+abaasy,parhelion,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+ablative_barrier,the_automata_initiative,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+above_the_law,system_gateway,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+active_policing,rebellion_without_rehearsal,operation,1,1,0,1,direct,choice,chooser discard focus quick
+adrian_seis,the_automata_initiative,upgrade,2,0,0,1,server,rez,chooser destination discard focus panel quick
+afshar,downfall,ice,2,1,0,1,server,rez,chooser destination discard focus quick
+afterimage,uprising,program,2,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+aggressive_trendsetting,elevation,agenda,1,1,0,1,server,score,chooser destination discard focus inspect quick
+airbladex_jsrf_ed,the_automata_initiative,hardware,3,1,0,1,direct,,chooser discard focus panel quick
+aircheck,vantage_point,event,2,1,0,1,direct,choice,chooser discard focus panel quick
+akhet,uprising,ice,2,3,0,1,server,rez,chooser destination discard focus quick
+alarm_clock,rebellion_without_rehearsal,hardware,2,0,0,1,direct,,chooser discard focus panel quick
+always_have_a_backup_plan,downfall,event,3,0,0,1,direct,choice,chooser discard focus quick
+amanuensis,rebellion_without_rehearsal,hardware,2,1,0,1,direct,,chooser discard focus panel quick
+amaze_amusements,system_gateway,upgrade,1,1,0,1,server,rez,chooser destination discard focus quick
+amelia_earhart,rebellion_without_rehearsal,resource,2,0,0,1,direct,,chooser discard focus inspect quick
+ampere_cybernetics_for_anyone,parhelion,identity,0,0,1,1,identity,,
+anemone,midnight_sun,ice,2,0,0,1,server,rez,chooser destination discard focus panel quick
+angelique_garza_correa,the_automata_initiative,upgrade,2,0,0,1,server,rez,chooser destination discard focus inspect quick
+aniccam,uprising,hardware,1,1,0,1,direct,,chooser discard quick
+anoetic_void,system_gateway,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+ansel_1_0,system_gateway,ice,3,1,0,1,server,rez,break-picker chooser destination discard focus quick
+ansel_2_0,vantage_point,ice,4,1,0,1,server,rez,break-picker chooser destination discard focus quick
+anthill_excavation_contract,elevation,asset,2,0,0,1,server,rez,chooser destination discard focus panel quick
+anvil,parhelion,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+architect_deployment_test,downfall,agenda,1,0,0,1,server,score,chooser destination discard focus quick
+argus_crackdown,uprising,operation,1,1,0,1,direct,,chooser discard focus quick
+arissana_rocha_nahu_street_artist,the_automata_initiative,identity,2,0,0,1,identity,,panel
+armed_asset_protection,the_automata_initiative,operation,1,0,0,1,direct,,chooser discard focus quick
+arruaceiras_crew,rebellion_without_rehearsal,resource,1,0,0,1,direct,,chooser discard inspect quick
+artificial_cryptocrash,midnight_sun,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+ashen_epilogue,rebellion_without_rehearsal,event,1,0,0,1,direct,,chooser discard quick
+asmund_pudlat,parhelion,resource,2,0,0,1,direct,,chooser discard inspect panel quick
+attini,the_automata_initiative,ice,3,1,0,1,server,rez,chooser destination discard focus quick
+au_co_the_gold_standard_in_clones,elevation,identity,3,1,0,1,identity,,focus panel
+audrey_v2,the_automata_initiative,program,2,0,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+avgustina_ivanovskaya,midnight_sun,resource,1,0,0,1,direct,,chooser discard focus inspect panel quick
+az_mccaffrey_mechanical_prodigy,downfall,identity,1,1,0,1,identity,,panel
+azef_protocol,midnight_sun,agenda,2,1,0,1,server,score,chooser destination discard focus inspect panel quick
+azimat,elevation,program,0,2,0,1,direct,,chooser discard focus quick
+b_1001,the_automata_initiative,asset,1,0,0,1,server,rez,chooser destination discard focus inspect quick
+backroom_machinations,midnight_sun,operation,2,2,0,1,direct,,chooser discard focus quick
+backstitching,midnight_sun,resource,2,0,0,1,direct,,chooser discard focus inspect panel quick
+bahia_bands,the_automata_initiative,event,2,1,0,1,direct,choice,chooser discard focus panel quick
+baker,vantage_point,program,2,0,0,1,direct,ability,chooser discard focus quick
+baklan_bochkin,downfall,resource,2,0,0,1,direct,,chooser discard focus inspect panel quick
+balanced_coverage,the_automata_initiative,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+ballista,system_gateway,ice,1,0,0,1,server,rez,chooser destination discard focus quick
+bangun_when_disaster_strikes,elevation,identity,2,0,0,1,identity,,
+banner,the_automata_initiative,program,1,0,0,1,direct,breaker,chooser discard focus inspect quick
+barry_baz_wong_tri_maf_veteran,elevation,identity,1,0,0,1,identity,,focus panel
+basilar_synthgland_2kvj,parhelion,hardware,1,1,0,1,direct,,chooser discard panel quick
+bass_ch1r180g4,uprising,asset,1,0,0,1,server,rez,chooser destination discard focus inspect quick
+bathynomus,midnight_sun,ice,1,1,0,1,server,rez,chooser destination discard focus quick
+beatriz_friere_gonzalez,the_automata_initiative,resource,2,0,0,1,direct,ability,chooser discard focus inspect quick
+begemot,midnight_sun,program,1,2,0,1,direct,breaker,break-picker chooser discard panel quick
+behold,the_automata_initiative,asset,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+bellona,uprising,agenda,1,1,0,1,server,score,chooser destination discard focus inspect quick
+beta_build,vantage_point,event,2,0,0,1,direct,choice,chooser discard focus quick
+biawak,elevation,ice,4,1,0,1,server,rez,chooser destination discard focus quick
+big_deal,midnight_sun,operation,1,0,0,1,direct,choice,chooser discard focus quick
+bigger_picture,elevation,operation,1,1,0,1,direct,choice,chooser discard focus quick
+bladderwort,midnight_sun,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+bling,elevation,hardware,2,2,0,1,direct,,chooser discard focus panel quick
+blood_in_the_water,midnight_sun,agenda,0,1,0,1,server,score,chooser destination discard focus inspect quick
+bloop,parhelion,ice,4,1,0,1,server,rez,chooser destination discard focus quick
+blueberry_diesel,downfall,event,1,0,0,1,direct,choice,chooser discard quick
+boi_tata,rebellion_without_rehearsal,program,0,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+boomerang,uprising,hardware,3,1,0,1,direct,choice,break-picker chooser discard focus inspect panel quick
+borrowed_goods,vantage_point,hardware,1,1,0,1,direct,,chooser discard focus panel quick
+boto,rebellion_without_rehearsal,ice,3,1,0,1,server,rez,chooser destination discard focus quick
+botulus,system_gateway,program,3,1,0,1,direct,choice,break-picker chooser discard focus panel quick
+bran_1_0,system_gateway,ice,3,1,0,1,server,rez,break-picker chooser destination discard focus quick
+brasilia_government_grid,rebellion_without_rehearsal,upgrade,1,0,0,1,server,rez,chooser destination discard focus panel quick
+bravado,uprising,event,2,1,0,1,direct,choice,chooser discard focus inspect panel quick
+bring_them_home,rebellion_without_rehearsal,operation,1,1,0,1,direct,choice,chooser discard focus quick
+buffer_drive,uprising,hardware,2,1,0,1,direct,ability,chooser discard focus inspect panel quick
+bukhgalter,downfall,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+bumi_1_0,elevation,ice,3,1,0,1,server,rez,break-picker chooser destination discard focus panel quick
+burner,rebellion_without_rehearsal,event,2,0,0,1,direct,,chooser discard focus quick
+business_as_usual,rebellion_without_rehearsal,operation,1,0,0,1,direct,choice,chooser discard focus quick
+buzzsaw,system_gateway,program,0,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+byte,elevation,asset,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+cacophony,elevation,resource,3,0,0,1,direct,,chooser discard focus inspect quick
+calvin_b4l3y,downfall,asset,2,0,0,1,server,rez,chooser destination discard focus quick
+capacitor,rebellion_without_rehearsal,ice,2,1,0,1,server,rez,chooser destination discard focus quick
+captain_padma_isbister_intrepid_explorer,midnight_sun,identity,1,0,0,1,identity,,focus panel
+capybara,the_automata_initiative,hardware,1,0,0,1,direct,,chooser discard focus quick
+carmen,system_gateway,program,0,2,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+carnivore,system_gateway,hardware,1,1,0,1,direct,,chooser discard quick
+carpe_diem,midnight_sun,event,1,0,0,1,direct,choice,chooser discard focus quick
+cataloguer,rebellion_without_rehearsal,hardware,3,0,0,1,direct,ability,chooser discard focus inspect panel quick
+cats_cradle,midnight_sun,program,0,2,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+caveat_emptor,vantage_point,operation,1,0,0,1,direct,choice,chooser discard focus quick
+cayambe_grid,uprising_booster_pack,upgrade,2,0,0,1,server,rez,chooser destination discard focus panel quick
+cerebral_overwriter,uprising,asset,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+cezve,midnight_sun,program,0,2,0,1,direct,,chooser discard focus quick
+chain_reaction,vantage_point,event,1,1,0,1,direct,choice,chooser discard quick
+charlotte_cacador,rebellion_without_rehearsal,asset,2,1,0,1,server,rez,chooser destination discard focus inspect panel quick
+charm_offensive,elevation,event,3,0,0,1,direct,,chooser discard focus quick
+chastushka,midnight_sun,event,2,0,0,1,direct,,chooser discard quick
+chekist_scion,midnight_sun,asset,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+chisel,downfall,program,1,2,0,1,direct,choice,chooser discard focus panel quick
+chromatophores,elevation,program,0,4,0,1,direct,choice,chooser discard focus quick
+chrysopoeian_skimming,the_automata_initiative,event,1,0,0,1,direct,choice,chooser discard quick
+clean_getaway,elevation,event,2,0,0,1,direct,choice,chooser discard focus panel quick
+clearinghouse,system_gateway,asset,1,1,0,1,server,rez,chooser destination discard focus inspect panel quick
+cleaver,system_gateway,program,0,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+climactic_showdown,downfall,resource,1,0,0,1,direct,,chooser discard focus inspect panel quick
+cloud_eater,rebellion_without_rehearsal,ice,5,0,0,1,server,rez,chooser destination discard focus quick
+coalescence,rebellion_without_rehearsal,program,2,0,0,1,direct,ability,chooser discard focus inspect panel quick
+cohort_guidance_program,rebellion_without_rehearsal,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+cold_site_server,downfall,upgrade,2,2,0,1,server,rez,chooser destination discard focus panel quick
+colossus,uprising,ice,2,2,0,1,server,rez,chooser destination discard focus quick
+complete_image,downfall,operation,1,1,0,1,direct,choice,chooser discard focus quick
+concerto,parhelion,event,1,1,0,1,direct,choice,chooser discard focus quick
+conduit,system_gateway,program,2,1,0,1,direct,ability,chooser discard focus panel quick
+congratulations,downfall,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+cookbook,system_gateway,resource,1,0,0,1,direct,,chooser discard focus inspect panel quick
+cordyceps,uprising,program,2,0,0,1,direct,,chooser discard focus panel quick
+corporate_hospitality,rebellion_without_rehearsal,operation,1,0,0,1,direct,,chooser discard focus quick
+corsair,vantage_point,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+creative_commission,system_gateway,event,1,0,0,1,direct,,chooser discard quick
+csr_campaign,downfall,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+cultivate,vantage_point,operation,1,0,0,1,direct,choice,chooser discard focus quick
+cupellation,rebellion_without_rehearsal,program,2,1,0,1,direct,,chooser discard focus panel quick
+curupira,the_automata_initiative,program,2,1,0,1,direct,breaker,break-picker chooser discard focus inspect panel quick
+cyberdex_sandbox,uprising,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+cybersand_harvester,the_automata_initiative,asset,2,1,0,1,server,rez,chooser destination discard focus inspect panel quick
+cybertrooper_talut,uprising_booster_pack,resource,1,1,0,1,direct,,chooser discard inspect panel quick
+daeg_first_net_cat,midnight_sun,resource,2,0,0,1,direct,,chooser discard focus inspect panel quick
+daily_casts,uprising,resource,2,0,0,1,direct,,chooser discard inspect panel quick
+daily_quest,downfall,asset,2,1,0,1,server,rez,chooser destination discard focus panel quick
+daniela_jorge_inacio,the_automata_initiative,upgrade,0,3,0,1,server,rez,chooser destination discard focus quick
+debbie_downtown_moreira,the_automata_initiative,resource,3,1,0,1,direct,ability,chooser discard focus inspect panel quick
+deep_dive,midnight_sun,event,1,1,0,1,direct,choice,chooser discard quick
+demolisher,downfall,hardware,1,2,0,1,direct,,chooser discard quick
+descent,rebellion_without_rehearsal,ice,3,0,0,1,server,rez,chooser destination discard focus inspect panel quick
+detente,elevation,hardware,2,1,0,1,direct,,chooser discard focus inspect panel quick
+devadatta_drone,elevation,program,2,0,0,1,direct,,chooser discard focus panel quick
+devil_charm,uprising,hardware,1,0,0,1,direct,,chooser discard focus panel quick
+dewi_subrotoputri_pedagogical_dhalang,elevation,identity,1,0,0,2,identity,,focus panel
+digital_rights_management,uprising_booster_pack,operation,1,1,0,1,direct,choice,chooser discard focus quick
+direct_access,downfall,event,1,1,0,1,direct,choice,chooser discard focus quick
+distributed_tracing,parhelion,operation,1,1,0,1,direct,,chooser discard focus quick
+divested_trust,downfall,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+diviner,system_gateway,ice,1,0,0,1,server,rez,chooser destination discard focus quick
+djupstad_grid,parhelion,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+docklands_pass,system_gateway,hardware,0,1,0,1,direct,,chooser discard focus quick
+doomscroll,elevation,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+dr_nuka_vrolyck,parhelion,resource,2,0,0,1,direct,ability,chooser discard focus inspect panel quick
+dr_vientiane_keeling,parhelion,asset,2,1,0,1,server,rez,chooser destination discard focus panel quick
+drafter,uprising,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+drago_ivanov,midnight_sun,asset,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+dreamnet,uprising,resource,1,0,0,1,direct,,chooser discard inspect panel quick
+dzmz_optimizer,system_gateway,hardware,0,2,0,1,direct,,chooser discard quick
+earth_station_sea_headquarters,uprising,identity,3,2,0,2,menu,,panel
+echelon,system_gateway,program,0,2,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+echo,midnight_sun,ice,2,1,0,1,server,rez,chooser destination discard focus panel quick
+editorial_division_ad_nihilum,vantage_point,identity,1,0,0,1,identity,,focus
+elivagar_bifurcation,midnight_sun,agenda,1,0,0,1,server,score,chooser destination discard focus inspect panel quick
+embedded_reporting,elevation,agenda,2,0,0,1,server,score,chooser destination discard focus inspect quick
+eminent_domain,rebellion_without_rehearsal,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+empiricist,elevation,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+end_of_the_line,parhelion,operation,2,1,0,1,direct,,chooser discard focus quick
+endurance,midnight_sun,hardware,3,1,0,1,direct,,break-picker chooser discard focus inspect panel quick
+engram_flush,uprising,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+envelopment,midnight_sun,ice,3,1,0,1,server,rez,chooser destination discard focus panel quick
+environmental_testing,midnight_sun,resource,2,0,0,1,direct,,chooser discard inspect panel quick
+epiphany_analytica_nations_undivided,the_automata_initiative,identity,3,0,0,1,identity,,focus panel
+eru_ayase_pessoa,the_automata_initiative,resource,3,0,0,1,direct,ability,chooser discard focus inspect panel quick
+esa_afontov_eco_insurrectionist,midnight_sun,identity,1,0,0,1,identity,,focus panel
+esca,vantage_point,asset,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+euler,uprising,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect more quick
+event_horizon,vantage_point,ice,3,0,0,1,server,rez,chooser destination discard focus inspect quick
+extract,midnight_sun,operation,1,0,0,1,direct,choice,chooser discard focus quick
+eye_for_an_eye,rebellion_without_rehearsal,event,3,1,0,1,direct,,chooser discard panel quick
+ezam,vantage_point,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+f2p,uprising,ice,2,2,0,1,server,rez,break-picker chooser destination discard focus quick
+false_lead,uprising,agenda,1,0,0,1,server,score,chooser destination discard focus inspect panel quick
+federal_fundraising,the_automata_initiative,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+fencer_fueno,downfall,resource,3,1,0,1,direct,,chooser discard focus inspect panel quick
+fermenter,system_gateway,program,3,0,0,1,direct,ability,chooser discard focus inspect panel quick
+finality,parhelion,event,3,0,0,1,direct,,chooser discard quick
+flagship,vantage_point,upgrade,0,4,0,1,server,rez,chooser destination discard focus quick
+flip_switch,downfall,hardware,2,0,0,1,direct,,chooser discard inspect quick
+flood_the_market,vantage_point,operation,1,0,0,1,direct,,chooser discard focus quick
+flower_sermon,uprising,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+flux_capacitor,parhelion,program,1,1,0,1,direct,choice,chooser discard focus panel quick
+flyswatter,elevation,ice,2,0,0,1,server,rez,chooser destination discard focus panel quick
+flywheel,vantage_point,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+focus_group,downfall,operation,1,1,0,1,direct,choice,chooser discard focus quick
+fransofia_ward,elevation,resource,1,1,0,1,direct,,chooser discard focus inspect quick
+freedom_of_information,parhelion,agenda,0,1,0,1,server,score,chooser destination discard focus inspect quick
+friend_of_a_friend,rebellion_without_rehearsal,resource,1,0,0,1,direct,ability,chooser discard inspect quick
+front_company,the_automata_initiative,asset,1,2,0,1,server,rez,chooser destination discard focus panel quick
+fujii_asset_retrieval,the_automata_initiative,agenda,2,0,0,1,server,score,chooser destination discard focus panel quick
+fully_operational,downfall,operation,1,0,0,1,direct,choice,chooser discard focus quick
+funhouse,system_gateway,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+gachapon,uprising,hardware,1,0,0,1,direct,ability,chooser discard focus inspect quick
+game_over,downfall,operation,1,1,0,1,direct,choice,chooser discard focus quick
+gamedragon_pro,elevation,hardware,3,2,0,1,direct,choice,chooser discard focus panel quick
+gamenet_where_dreams_are_real,uprising,identity,0,1,0,1,identity,,
+ganked,uprising,upgrade,1,1,0,1,server,rez,chooser destination discard focus quick
+gaslight,parhelion,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+gauss,downfall,program,0,2,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+ghosttongue,midnight_sun,hardware,1,1,0,1,direct,,chooser discard panel quick
+gold_farmer,uprising,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+gourmand,elevation,program,1,0,0,1,direct,,chooser discard quick
+government_subsidy,system_gateway,operation,1,0,0,1,direct,,chooser discard focus quick
+greasing_the_palm,the_automata_initiative,operation,1,0,0,1,direct,choice,chooser discard focus quick
+greenmail,elevation,agenda,2,0,0,1,server,score,chooser destination discard focus inspect quick
+grubber,vantage_point,ice,3,0,0,1,server,rez,chooser destination discard focus panel quick
+haas_bioroid_precision_design,system_gateway,identity,1,1,0,1,identity,,focus panel
+hackerspace,vantage_point,resource,0,2,0,1,direct,,chooser discard inspect quick
+hafrun,parhelion,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+hagen,downfall,ice,2,1,0,1,server,rez,chooser destination discard focus quick
+hakarl_1_0,midnight_sun,ice,3,1,0,1,server,rez,break-picker chooser destination discard focus panel quick
+hammer,rebellion_without_rehearsal,ice,3,1,0,1,server,rez,chooser destination discard focus quick
+hannah_wheels_pilintra,the_automata_initiative,resource,2,0,0,1,direct,ability,chooser discard focus inspect quick
+hansei_review,system_gateway,operation,1,0,0,1,direct,choice,chooser discard focus quick
+hantu,elevation,program,2,1,0,1,direct,breaker,break-picker chooser discard inspect panel quick
+harmony_ar_therapy,uprising,event,1,0,0,1,direct,choice,chooser discard quick
+hearts_and_minds,rebellion_without_rehearsal,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+hedge_fund,system_gateway,operation,1,0,0,1,direct,,chooser discard focus quick
+heliamphora,rebellion_without_rehearsal,program,2,0,0,1,direct,,chooser discard focus quick
+hermes,the_automata_initiative,hardware,2,1,0,1,direct,,chooser discard focus quick
+hippocampic_mechanocytes,parhelion,hardware,1,1,0,1,direct,,chooser discard focus panel quick
+hiram_0mission_svensson_shadow_of_the_past,vantage_point,identity,2,0,0,1,identity,,panel
+hoshiko_shiro_untold_protagonist,uprising,identity,2,0,0,2,identity,,panel
+hostile_architecture,parhelion,asset,1,1,0,1,server,rez,chooser destination discard focus quick
+humanoid_resources,elevation,asset,1,0,0,1,server,rez,chooser destination discard focus inspect quick
+hush,parhelion,program,2,2,0,1,direct,choice,chooser discard focus panel quick
+hybrid_release,parhelion,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+hyoubu_institute_absolute_clarity,downfall,identity,1,1,0,1,menu,choice,focus panel
+hyoubu_precog_manifold,uprising,operation,2,1,0,1,direct,choice,chooser discard focus panel quick
+hype_machine,vantage_point,upgrade,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+hyperbaric,midnight_sun,program,2,2,0,1,direct,breaker,break-picker chooser discard focus inspect panel quick
+hypoxia,parhelion,operation,1,1,0,1,direct,,chooser discard focus quick
+idiosyncresis,elevation,asset,1,1,0,1,server,rez,chooser destination discard focus inspect panel quick
+illumination,elevation,event,2,0,0,1,direct,,chooser discard focus panel quick
+in_the_groove,downfall,event,2,1,0,1,direct,,chooser discard focus panel quick
+increased_drop_rates,downfall,upgrade,1,1,0,1,server,rez,chooser destination discard focus quick
+info_bounty,parhelion,resource,2,0,0,1,direct,,chooser discard inspect panel quick
+into_the_depths,midnight_sun,event,2,0,0,1,direct,choice,chooser discard focus panel quick
+ip_enforcement,elevation,operation,3,0,0,1,direct,choice,chooser discard focus quick
+isaac_liberdade,rebellion_without_rehearsal,upgrade,2,1,0,1,server,rez,chooser destination discard focus panel quick
+isolation,downfall,event,2,1,0,1,direct,,chooser discard quick
+issuaq_adaptics_sustaining_diversity,parhelion,identity,1,1,0,1,identity,,panel
+ivik,midnight_sun,ice,2,1,0,1,server,rez,chooser destination discard focus quick
+jaguarundi,the_automata_initiative,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+jailbreak,system_gateway,event,2,0,0,1,direct,choice,chooser discard focus panel quick
+janaina_jk_dumont_kindelan,rebellion_without_rehearsal,asset,2,0,0,1,server,rez,chooser destination discard focus inspect panel quick
+jeitinho,rebellion_without_rehearsal,hardware,2,1,0,1,direct,,chooser discard focus quick
+jinteki_restoring_humanity,system_gateway,identity,1,0,0,1,identity,,panel
+joy_ride,the_automata_initiative,event,2,0,0,1,direct,,chooser discard panel quick
+juli_moreira_lee,rebellion_without_rehearsal,resource,2,0,0,1,direct,,chooser discard inspect panel quick
+k2cp_turbine,parhelion,program,0,1,0,1,direct,,chooser discard focus quick
+kakurenbo,uprising,operation,1,0,0,1,direct,choice,chooser discard focus quick
+karuna,system_gateway,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+katorga_breakout,parhelion,event,2,0,0,1,direct,choice,chooser discard focus panel quick
+keiko,uprising,hardware,2,1,0,1,direct,,chooser discard panel quick
+kessleroid,elevation,ice,2,1,0,1,server,rez,chooser destination discard focus quick
+key_performance_indicators,elevation,operation,1,0,0,1,direct,choice,chooser discard focus quick
+khusyuk,downfall,event,2,0,0,1,direct,,chooser discard focus panel quick
+kimberlite_field,parhelion,agenda,1,0,0,1,server,score,chooser destination discard focus quick
+kingmaking,rebellion_without_rehearsal,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+klevetnik,parhelion,ice,2,0,0,1,server,rez,chooser destination discard focus panel quick
+knickknack_obrian,elevation,resource,1,0,0,1,direct,,chooser discard focus inspect panel quick
+knowledge_seeker,vantage_point,ice,4,0,0,1,server,rez,chooser destination discard focus quick
+kompromat,vantage_point,event,2,1,0,1,direct,choice,chooser discard focus inspect panel quick
+konjin,uprising,ice,1,0,0,1,server,rez,chooser destination discard focus quick
+la_costa_grid,uprising_booster_pack,upgrade,1,1,0,1,server,rez,chooser destination discard focus panel quick
+lago_paranoa_shelter,the_automata_initiative,resource,1,0,0,1,direct,,chooser discard focus inspect quick
+lampades,vantage_point,program,2,0,0,1,direct,,chooser discard focus panel quick
+lamplighter,elevation,ice,4,0,0,1,server,rez,chooser destination discard focus panel quick
+laser_pointer,the_automata_initiative,program,1,0,0,1,direct,,chooser discard focus panel quick
+lat_ethical_freelancer,downfall,identity,1,0,0,1,identity,,focus panel
+leech,system_gateway,program,2,0,0,1,direct,,chooser discard focus inspect panel quick
+leo_construction_labor_solutions,elevation,identity,1,0,0,1,identity,,panel
+let_them_dream,vantage_point,agenda,1,2,0,1,server,score,chooser destination discard focus inspect panel quick
+lethe,vantage_point,ice,4,0,0,1,server,rez,chooser destination discard focus quick
+letheia_nisei,downfall,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+lie_low,elevation,event,1,0,0,1,direct,choice,chooser discard focus quick
+light_the_fire,midnight_sun,resource,2,0,0,1,direct,ability,chooser discard inspect panel quick
+lightning_laboratory,rebellion_without_rehearsal,agenda,3,0,0,1,server,score,chooser destination discard focus inspect panel quick
+lilypad,the_automata_initiative,hardware,1,1,0,1,direct,,chooser discard focus panel quick
+lionsmane,vantage_point,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+living_mural,the_automata_initiative,program,1,3,0,1,direct,choice+breaker,break-picker chooser discard focus more panel quick
+lobisomem,rebellion_without_rehearsal,program,3,1,0,1,direct,breaker,break-picker chooser discard focus inspect panel quick
+logjam,rebellion_without_rehearsal,ice,4,2,0,1,server,rez,chooser destination discard focus quick
+longevity_serum,system_gateway,agenda,1,0,0,1,server,score,chooser destination discard focus inspect panel quick
+loot_box,downfall,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+lotus_haze,vantage_point,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+luana_campos,vantage_point,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+lucky_charm,downfall,hardware,1,1,0,1,direct,,chooser discard focus quick
+luminal_transubstantiation,system_gateway,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+lycian_multi_munition,rebellion_without_rehearsal,ice,5,0,0,1,server,rez,chooser destination discard focus panel quick
+m_i_c,the_automata_initiative,ice,4,0,0,1,server,rez,chooser destination discard focus inspect quick
+madani,elevation,hardware,1,0,0,1,direct,ability,chooser discard focus inspect quick
+magdalene_keino_chemutai_cryptarchitect,elevation,identity,1,0,0,1,identity,,focus
+magistrate_revontulet,vantage_point,asset,1,1,0,1,server,rez,chooser destination discard focus panel quick
+maglectric_rapid_748_mod,elevation,hardware,1,0,0,1,direct,,chooser discard focus panel quick
+mahkota_langit_grid,elevation,upgrade,0,4,0,1,server,rez,chooser destination discard focus quick
+maintenance_access,elevation,event,2,0,0,1,direct,,chooser discard focus quick
+makler,uprising,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+malandragem,rebellion_without_rehearsal,program,2,0,0,1,direct,,chooser discard focus panel quick
+malapert_data_vault,system_gateway,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+manegarm_skunkworks,system_gateway,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+mantle,uprising,program,0,2,0,1,direct,,chooser discard focus quick
+manuel_lattes_de_moura,rebellion_without_rehearsal,resource,1,1,0,1,direct,,chooser discard focus inspect panel quick
+marjanah,system_gateway,program,0,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+marrow,midnight_sun,hardware,2,2,0,1,direct,,chooser discard panel quick
+maskirovka,midnight_sun,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+masterwork_v37,downfall,hardware,2,1,0,1,direct,,chooser discard focus panel quick
+matryoshka,parhelion,program,2,1,0,1,direct,breaker,break-picker chooser discard focus inspect panel quick
+mavirus,midnight_sun,upgrade,2,1,0,1,server,rez,chooser destination discard focus inspect quick
+mayfly,system_gateway,program,2,1,0,1,direct,breaker,break-picker chooser discard focus inspect more panel quick
+measured_response,elevation,operation,1,1,0,1,direct,choice,chooser discard focus quick
+meeting_of_minds,rebellion_without_rehearsal,event,1,0,0,1,direct,choice,chooser discard focus quick
+megaprix_qualifier,uprising_booster_pack,agenda,1,1,0,1,server,score,chooser destination discard focus inspect panel quick
+melies_city_luxury_line,vantage_point,agenda,2,1,0,1,server,score,chooser destination discard focus inspect quick
+melies_u_only_the_brightest,vantage_point,identity,3,0,0,4,identity,,focus panel
+mercia_b4ll4rd,elevation,upgrade,1,0,0,1,server,rez,chooser destination discard focus panel quick
+mercury_chrome_libertador,the_automata_initiative,identity,1,0,0,1,identity,,focus panel
+mestnichestvo,midnight_sun,ice,3,1,0,1,server,rez,chooser destination discard focus quick
+methuselah,vantage_point,hardware,1,2,0,1,direct,,chooser discard focus panel quick
+midnight_3_arcology,midnight_sun,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+mindscaping,the_automata_initiative,operation,1,0,0,1,direct,choice,chooser discard focus quick
+mirrormorph_endless_iteration,downfall,identity,1,0,0,1,identity,,focus
+mitosis,midnight_sun,operation,1,1,0,1,direct,choice,chooser discard focus inspect quick
+mitra_aman,elevation,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+monkeywrench,the_automata_initiative,program,0,2,0,1,direct,choice,chooser discard focus quick
+moon_pool,midnight_sun,asset,1,0,0,1,server,rez,chooser destination discard focus inspect quick
+moshing,uprising,event,2,1,0,1,direct,choice,chooser discard quick
+mr_hendrik,parhelion,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+mu_safecracker,uprising,hardware,1,0,0,1,direct,,chooser discard focus quick
+muse,rebellion_without_rehearsal,program,1,0,0,1,direct,choice,chooser discard focus panel quick
+muslihat_multifarious_marketeer,elevation,identity,1,0,0,1,identity,,panel
+mutual_favor,system_gateway,event,1,0,0,1,direct,,chooser discard focus quick
+mutually_assured_destruction,midnight_sun,operation,1,0,0,1,direct,choice,chooser discard focus quick
+mycoweb,elevation,ice,4,0,0,1,server,rez,chooser destination discard focus quick
+myoshu,vantage_point,operation,1,2,0,1,direct,,chooser discard focus quick
+mystic_maemi,uprising_booster_pack,resource,3,1,0,1,direct,,chooser discard focus inspect panel quick
+n_pot,elevation,ice,3,1,0,1,server,rez,break-picker chooser destination discard focus quick
+nanisivik_grid,parhelion,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+nanoetching_matrix,downfall,asset,2,0,0,1,server,rez,chooser destination discard focus quick
+nanomanagement,elevation,operation,1,0,0,1,direct,,chooser discard focus quick
+nanuq,parhelion,program,2,2,0,1,direct,breaker,break-picker chooser discard inspect panel quick
+napd_cordon,uprising,operation,0,2,0,1,direct,,chooser discard focus quick
+nbn_reality_plus,system_gateway,identity,1,0,0,1,identity,,focus
+nebula_talent_management_making_stars,elevation,identity,3,0,0,2,identity,,panel
+neurospike,system_gateway,operation,1,1,0,1,direct,,chooser discard focus inspect quick
+next_activation_command,uprising,operation,0,3,0,1,direct,,chooser discard focus quick
+next_big_thing,elevation,agenda,3,1,0,1,server,score,chooser destination discard focus panel quick
+nga,parhelion,program,2,0,0,1,direct,,chooser discard focus panel quick
+nico_campaign,system_gateway,asset,2,0,0,1,server,rez,chooser destination discard focus panel quick
+nightmare_archive,parhelion,asset,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+nihilo_agent,vantage_point,asset,3,0,0,1,server,rez,chooser destination discard focus panel quick
+no_free_lunch,midnight_sun,resource,1,0,0,1,direct,ability,chooser discard inspect panel quick
+nonequivalent_exchange,parhelion,operation,1,0,0,1,direct,choice,chooser discard focus quick
+nova_initiumia_catalyst_impetus,parhelion,identity,0,0,1,1,identity,,
+num,parhelion,program,0,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+nurse_hanh,vantage_point,resource,1,0,0,1,direct,,chooser discard focus inspect quick
+nuvem_sa_law_of_the_land,rebellion_without_rehearsal,identity,3,1,0,1,identity,,
+nyusha_sable_sintashta_symphonic_prodigy,midnight_sun,identity,2,0,0,1,identity,,panel
+ob_superheavy_logistics_extract_export_excel,midnight_sun,identity,1,0,0,1,identity,,focus
+odore,uprising,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+off_the_books,elevation,agenda,2,0,0,1,server,score,chooser destination discard focus inspect quick
+offworld_office,system_gateway,agenda,1,0,0,1,server,score,chooser destination discard focus inspect panel quick
+ontological_dependence,parhelion,agenda,0,1,0,1,server,score,chooser destination discard focus inspect quick
+open_market,elevation,resource,3,1,0,1,direct,,chooser discard inspect panel quick
+oppo_research,the_automata_initiative,operation,1,1,0,1,direct,choice,chooser discard focus quick
+oracle_thinktank,the_automata_initiative,agenda,2,1,0,1,server,score,chooser destination discard focus inspect panel quick
+orbital_superiority,system_gateway,agenda,1,0,0,1,server,score,chooser destination discard focus inspect panel quick
+orca,parhelion,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+otto_campaign,elevation,asset,2,0,0,1,server,rez,chooser destination discard focus panel quick
+overclock,system_gateway,event,1,1,0,1,direct,choice,chooser discard focus quick
+paladin_poemu,uprising,resource,3,1,0,1,direct,,chooser discard focus inspect panel quick
+palisade,system_gateway,ice,1,1,0,1,server,rez,chooser destination discard focus quick
+pan_weave,midnight_sun,hardware,2,0,0,1,direct,,chooser discard focus panel quick
+pantograph,system_gateway,hardware,2,1,0,1,direct,,chooser discard focus panel quick
+paules_cafe,uprising,resource,1,0,0,1,direct,ability,chooser discard inspect quick
+paywall,vantage_point,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+peer_review,elevation,operation,1,0,0,1,direct,choice,chooser discard focus quick
+pelangi,downfall,program,2,0,0,1,direct,,chooser discard focus inspect panel quick
+pennyshaver,system_gateway,hardware,2,1,0,1,direct,ability,chooser discard panel quick
+penrose,uprising,program,1,1,0,1,direct,breaker,chooser discard focus inspect quick
+penumbral_toolkit,uprising,resource,2,2,0,1,direct,,chooser discard inspect panel quick
+perfect_recall,vantage_point,upgrade,4,0,0,1,server,rez,chooser destination discard focus inspect panel quick
+petty_cash,elevation,operation,2,1,0,1,direct,,chooser discard focus pile quick
+pharos,system_gateway,ice,3,2,0,1,server,rez,chooser destination discard focus quick
+phat_gioan_baotixita,elevation,asset,3,0,0,1,server,rez,chooser destination discard focus panel quick
+phoneutria,the_automata_initiative,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+physarum_entangler,rebellion_without_rehearsal,program,2,1,0,1,direct,choice,chooser discard focus panel quick
+pichacao,the_automata_initiative,program,1,1,0,1,direct,choice,chooser discard focus panel quick
+ping,system_gateway,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+pinhole_threading,midnight_sun,event,2,0,0,1,direct,choice,chooser discard focus quick
+piranhas,rebellion_without_rehearsal,ice,4,0,0,1,server,rez,chooser destination discard focus quick
+pivot,the_automata_initiative,operation,1,0,0,1,direct,choice,chooser discard focus quick
+plutus,elevation,asset,2,1,0,1,server,rez,chooser destination discard focus panel quick
+poetri_luxury_brands_all_the_rage,elevation,identity,2,0,0,1,identity,,focus panel
+poison_vial,parhelion,hardware,2,0,0,1,direct,,break-picker chooser discard focus panel quick
+post_truth_dividend,parhelion,agenda,1,0,0,1,server,score,chooser destination discard focus inspect panel quick
+prana_condenser,uprising,asset,2,0,0,1,server,rez,chooser destination discard focus inspect quick
+pravdivost_consulting_political_solutions,midnight_sun,identity,1,0,0,1,identity,,focus panel
+predictive_planogram,system_gateway,operation,1,0,0,1,direct,choice,chooser discard focus quick
+pressure_spike,rebellion_without_rehearsal,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+pretty_mary_da_silva,rebellion_without_rehearsal,resource,1,0,0,1,direct,,chooser discard focus inspect quick
+principia,elevation,program,0,2,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+privileged_access,rebellion_without_rehearsal,event,3,1,0,1,direct,,chooser discard focus panel quick
+prognostic_q_loop,uprising,hardware,2,0,0,1,direct,ability,chooser discard focus inspect panel quick
+project_ingatan,elevation,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+project_vacheron,uprising,agenda,1,3,0,1,server,score,chooser destination discard focus inspect panel quick
+project_yagi_uda,downfall,agenda,2,0,0,1,server,score,chooser destination discard focus inspect quick
+propeller,midnight_sun,program,2,1,0,1,direct,breaker,break-picker chooser discard focus inspect more panel quick
+proprionegation,elevation,agenda,2,0,0,1,server,score,chooser destination discard focus quick
+pt_untaian_lifes_building_blocks,elevation,identity,1,0,0,1,identity,,focus panel
+public_access_plaza,elevation,asset,2,0,0,1,server,rez,chooser destination discard focus panel quick
+public_health_portal,downfall,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+public_trail,system_gateway,operation,1,1,0,1,direct,choice,chooser discard focus quick
+pulse,parhelion,ice,3,0,0,1,server,rez,chooser destination discard focus panel quick
+raindrops_cut_stone,parhelion,event,3,0,0,1,direct,choice,chooser discard focus quick
+read_write_share,vantage_point,program,3,0,0,1,direct,choice,chooser discard focus inspect panel quick
+realloc,vantage_point,operation,1,0,0,1,direct,,chooser discard focus quick
+reanimation_protocol,vantage_point,operation,1,0,0,1,direct,,chooser discard focus quick
+reaper_function,parhelion,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+red_level_clearance,downfall,operation,1,0,0,1,direct,choice,chooser discard focus quick
+red_team,system_gateway,resource,3,0,0,1,direct,ability,chooser discard focus inspect panel quick
+reduced_service,downfall,upgrade,2,1,0,1,server,rez,chooser destination discard focus panel quick
+refuge_campaign,midnight_sun,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+regenesis,midnight_sun,agenda,1,0,0,1,server,score,chooser destination discard focus inspect panel quick
+regolith_mining_license,system_gateway,asset,2,0,0,1,server,rez,chooser destination discard focus quick
+regulatory_capture,parhelion,agenda,0,1,0,1,server,score,chooser destination discard focus quick
+rejig,downfall,event,2,1,0,1,direct,choice,chooser discard quick
+remastered_edition,downfall,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+rene_loup_arcemont_party_animal,system_gateway,identity,1,0,0,1,identity,,
+rent_rioters,elevation,resource,1,0,0,1,direct,ability,chooser discard inspect panel quick
+reprise,parhelion,event,1,1,0,1,direct,choice,chooser discard focus quick
+retirement_plan,vantage_point,operation,1,0,0,1,direct,,chooser discard focus quick
+retribution,system_gateway,operation,1,2,0,1,direct,choice,chooser discard focus inspect quick
+reverb,vantage_point,ice,2,1,0,1,server,rez,chooser destination discard focus quick
+revolver,midnight_sun,program,2,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+rezeki,downfall,program,1,0,0,1,direct,,chooser discard focus panel quick
+rigging_up,midnight_sun,event,1,0,0,1,direct,,chooser discard focus quick
+rime,downfall,ice,1,2,0,1,server,rez,chooser destination discard focus quick
+rising_tide,elevation,program,0,2,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+ritual,elevation,event,1,0,0,1,direct,,chooser discard quick
+rotary,vantage_point,hardware,2,1,0,1,direct,,chooser discard focus inspect panel quick
+roughneck_repair_squad,downfall,asset,1,0,0,1,server,rez,chooser destination discard focus inspect quick
+running_hot,midnight_sun,event,2,0,0,1,direct,,chooser discard quick
+ryo_phoenix_ono_out_of_the_ashes,elevation,identity,1,0,0,1,identity,,panel
+s_dobrado,the_automata_initiative,event,2,0,0,1,direct,choice,chooser discard focus quick
+saci,the_automata_initiative,program,2,1,0,1,direct,choice,chooser discard focus panel quick
+sacrifice_zone_expansion,vantage_point,agenda,2,1,0,1,server,score,chooser destination discard focus inspect quick
+saisentan,downfall,ice,5,0,0,1,server,rez,chooser destination discard focus quick
+salvo_testing,the_automata_initiative,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+sandstone,downfall,ice,2,1,0,1,server,rez,chooser destination discard focus quick
+sang_kancil,elevation,program,0,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+scapegoat,vantage_point,operation,1,0,0,1,direct,choice,chooser discard focus quick
+scapenet,uprising,operation,1,1,0,1,direct,choice,chooser discard focus quick
+scatter_field,elevation,ice,2,1,0,1,server,rez,chooser destination discard focus quick
+scrounge,elevation,event,1,0,0,1,direct,,chooser discard quick
+sds_drone_deployment,downfall,agenda,2,1,0,1,server,score,chooser destination discard focus quick
+seamless_launch,system_gateway,operation,1,1,0,1,direct,,chooser discard focus inspect quick
+sebastiao_souza_pessoa_activist_organizer,rebellion_without_rehearsal,identity,1,1,0,1,identity,,focus panel
+secure_and_protect,downfall,operation,1,0,0,1,direct,,chooser discard focus quick
+see_how_they_run,rebellion_without_rehearsal,agenda,1,0,0,1,server,score,chooser destination discard focus inspect quick
+self_modifying_code,uprising,program,1,0,0,1,direct,ability,chooser discard focus inspect panel quick
+sell_out,vantage_point,event,2,1,0,1,direct,,chooser discard quick
+semak_samun,elevation,ice,1,1,0,1,server,rez,chooser destination discard focus quick
+send_a_message,system_gateway,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+seraph,rebellion_without_rehearsal,ice,4,0,0,1,server,rez,chooser destination discard focus quick
+sericulture_expansion,elevation,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+shackleton_grid,vantage_point,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+shibboleth,the_automata_initiative,program,0,2,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+shipment_from_vladisibirsk,parhelion,operation,1,1,0,1,direct,,chooser discard focus quick
+shred,elevation,event,2,1,0,1,direct,choice,chooser discard focus quick
+side_hustle,elevation,resource,2,0,0,1,direct,,chooser discard inspect panel quick
+simulation_reset,parhelion,operation,1,0,0,1,direct,choice,chooser discard focus quick
+simulchip,uprising,hardware,1,0,0,1,direct,ability,chooser discard focus inspect quick
+sipa,vantage_point,program,1,0,0,1,direct,,chooser discard focus panel quick
+sisyphus_protocol,rebellion_without_rehearsal,agenda,1,0,0,1,server,score,chooser destination discard focus quick
+slap_vandal,the_automata_initiative,program,1,1,0,1,direct,choice+breaker,break-picker chooser discard focus panel quick
+slash_and_burn_agriculture,the_automata_initiative,agenda,1,0,0,1,server,score,chooser destination discard focus quick
+sleipnir,vantage_point,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+smartware_distributor,system_gateway,resource,2,0,0,1,direct,ability,chooser discard inspect panel quick
+solidarity_badge,the_automata_initiative,hardware,2,0,0,1,direct,,chooser discard focus panel quick
+sorocaban_blade,rebellion_without_rehearsal,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+spark_of_inspiration,parhelion,event,1,0,0,1,direct,,chooser discard quick
+spec_work,downfall,event,2,1,0,1,direct,,chooser discard quick
+spin_doctor,system_gateway,asset,2,0,0,1,server,rez,chooser destination discard focus inspect quick
+spree,rebellion_without_rehearsal,event,2,0,0,1,direct,choice,chooser discard focus panel quick
+sprint,system_gateway,operation,1,0,0,1,direct,choice,chooser discard focus quick
+stargate,downfall,program,2,0,0,1,direct,ability,chooser discard focus quick
+starlit_knight,the_automata_initiative,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+stavka,midnight_sun,ice,3,0,0,1,server,rez,chooser destination discard focus quick
+steelskin_scarring,midnight_sun,event,2,0,0,1,direct,,chooser discard focus panel quick
+stegodon_mk_iv,the_automata_initiative,agenda,1,1,0,1,server,score,chooser destination discard focus inspect quick
+stick_and_poke,vantage_point,resource,1,0,0,1,direct,,chooser discard focus inspect panel quick
+sting,downfall,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+stoke_the_embers,rebellion_without_rehearsal,agenda,2,0,0,1,server,score,chooser destination discard focus inspect quick
+stoneship_chart_room,midnight_sun,resource,1,0,0,1,direct,ability,chooser discard inspect quick
+storgotic_resonator,downfall,asset,2,1,0,1,server,rez,chooser destination discard focus inspect quick
+stowaway,vantage_point,program,1,1,0,1,direct,choice,chooser discard focus panel quick
+strike_fund,the_automata_initiative,event,2,0,0,1,direct,,chooser discard focus panel quick
+sudden_commandment,rebellion_without_rehearsal,operation,1,0,0,1,direct,choice,chooser discard focus quick
+superconducting_hub,system_gateway,agenda,1,1,0,1,server,score,chooser destination discard focus inspect panel quick
+supercorridor,downfall,hardware,1,2,0,1,direct,,chooser discard focus panel quick
+superdeep_borehole,parhelion,asset,2,0,0,1,server,rez,chooser destination discard focus panel quick
+sure_gamble,system_gateway,event,1,0,0,1,direct,,chooser discard quick
+svyatogor_excavator,midnight_sun,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+swift,uprising_booster_pack,hardware,1,1,0,1,direct,,chooser discard quick
+syailendra,elevation,ice,4,1,0,1,server,rez,chooser destination discard focus quick
+synapse_global_faster_than_thought,elevation,identity,2,0,0,1,menu,choice,focus panel
+sync_rerouting,uprising,operation,1,1,0,1,direct,,chooser discard focus panel quick
+synchrocyclotron,vantage_point,asset,0,1,0,1,server,rez,chooser destination discard focus quick
+t400_memory_diamond,system_gateway,hardware,0,2,0,1,direct,,chooser discard focus quick
+tailgate,vantage_point,event,2,1,0,1,direct,,chooser discard focus panel quick
+take_a_dive,vantage_point,event,2,0,0,1,direct,choice,chooser discard focus quick
+tao_salonga_telepresence_magician,system_gateway,identity,2,0,0,1,identity,,focus panel
+tatu_bola,the_automata_initiative,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+telework_contract,system_gateway,resource,2,0,0,1,direct,ability,chooser discard inspect panel quick
+the_artist,downfall,resource,1,0,0,1,direct,ability,chooser discard inspect quick
+the_back,uprising,resource,2,0,0,1,direct,ability,chooser discard inspect quick
+the_basalt_spire,rebellion_without_rehearsal,agenda,3,0,0,1,server,score,chooser destination discard focus panel quick
+the_catalyst_convention_breaker,system_gateway,identity,0,0,1,1,identity,,
+the_class_act,downfall,resource,2,0,0,1,direct,,chooser discard inspect quick
+the_holo_man,rebellion_without_rehearsal,upgrade,2,0,0,1,server,rez,chooser destination discard focus inspect panel quick
+the_nihilist,downfall,resource,2,0,0,1,direct,,chooser discard focus inspect panel quick
+the_powers_that_be,rebellion_without_rehearsal,asset,1,0,0,1,server,rez,chooser destination discard focus quick
+the_price,the_automata_initiative,event,1,0,0,1,direct,,chooser discard focus quick
+the_red_room,vantage_point,upgrade,3,1,0,1,server,rez,chooser destination discard focus inspect panel quick
+the_syndicate_profit_over_principle,system_gateway,identity,0,0,1,1,identity,,
+the_tungsten_tailor,vantage_point,hardware,1,1,0,1,direct,,chooser discard quick
+the_twinning,midnight_sun,resource,2,0,0,1,direct,,chooser discard focus inspect panel quick
+the_wizards_chest,rebellion_without_rehearsal,hardware,1,0,0,1,direct,ability,chooser discard quick
+the_zwicky_group_invisible_hands,elevation,identity,1,0,0,1,identity,,focus
+thule_subsea_safety_below,parhelion,identity,1,0,0,1,identity,,focus panel
+thunderbolt_armaments_peace_through_power,rebellion_without_rehearsal,identity,1,0,0,1,identity,,panel
+tiered_subscription,downfall,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+time_bomb,parhelion,hardware,2,1,0,1,direct,,chooser discard panel quick
+tithe,system_gateway,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+tocsin,vantage_point,ice,4,0,0,1,server,rez,chooser destination discard focus inspect quick
+tomorrows_headline,system_gateway,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+top_down_solutions,elevation,operation,1,0,0,1,direct,choice,chooser discard focus quick
+topan_ormas_leader,elevation,identity,2,0,0,1,menu,,panel
+touch_ups,elevation,operation,1,0,0,1,direct,,chooser discard focus quick
+touchstone,vantage_point,hardware,1,1,0,1,direct,,chooser discard quick
+tranquility_home_grid,uprising,upgrade,1,1,0,1,server,rez,chooser destination discard focus quick
+tranquilizer,system_gateway,program,2,1,0,1,direct,choice,chooser discard focus panel quick
+transfer_of_wealth,elevation,event,2,0,0,1,direct,,chooser discard focus panel quick
+transport_monopoly,uprising,agenda,2,0,0,1,server,score,chooser destination discard focus inspect panel quick
+tread_lightly,system_gateway,event,1,1,0,1,direct,choice,chooser discard focus quick
+trebuchet,downfall,ice,3,0,0,1,server,rez,chooser destination discard focus panel quick
+tree_line,the_automata_initiative,ice,2,2,0,1,server,rez,chooser destination discard focus inspect quick
+tremolo,parhelion,program,0,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+tributary,rebellion_without_rehearsal,ice,3,0,0,1,server,rez,chooser destination discard focus panel quick
+trick_shot,rebellion_without_rehearsal,event,3,1,0,1,direct,,chooser discard focus panel quick
+trickster_taka,downfall,resource,3,1,0,1,direct,,chooser discard focus inspect panel quick
+trieste_model_bioroids,midnight_sun,asset,1,1,0,1,server,rez,chooser destination discard focus panel quick
+trust_operation,midnight_sun,operation,1,1,0,1,direct,,chooser discard focus quick
+tsakhia_bankhar_gantulga,parhelion,resource,2,0,0,1,direct,,chooser discard focus inspect panel quick
+tucana,the_automata_initiative,upgrade,2,2,0,1,server,rez,chooser destination discard focus panel quick
+tunnel_vision,parhelion,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect panel quick
+tyr,uprising,ice,4,1,0,1,server,rez,break-picker chooser destination discard focus quick
+ubiquitous_vig,midnight_sun,asset,1,1,0,1,server,rez,chooser destination discard focus inspect panel quick
+umbrella,the_automata_initiative,program,1,1,0,1,direct,breaker,chooser discard focus quick
+underdome_irregulars,vantage_point,resource,1,0,0,1,direct,,chooser discard focus inspect quick
+unity,system_gateway,program,0,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+unleash,vantage_point,operation,2,1,0,1,direct,choice,chooser discard focus quick
+unsmiling_tsarevna,parhelion,ice,4,0,0,1,server,rez,chooser destination discard focus panel quick
+urban_art_vernissage,the_automata_initiative,resource,1,1,0,1,direct,,chooser discard focus inspect panel quick
+urtica_cipher,system_gateway,asset,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+utae,downfall,program,1,1,0,1,direct,breaker,break-picker chooser discard focus inspect quick
+valentao,the_automata_initiative,ice,4,0,0,1,server,rez,chooser destination discard focus quick
+valentina_ferreira_carvalho,rebellion_without_rehearsal,resource,2,0,0,1,direct,choice,chooser discard focus inspect panel quick
+vampyronassa,parhelion,ice,4,0,0,1,server,rez,chooser destination discard focus quick
+vaporframe_fabricator,uprising,asset,2,0,0,1,server,rez,chooser destination discard focus quick
+vasilisa,midnight_sun,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+vera_ivanovna_shuyskaya,parhelion,asset,2,0,0,1,server,rez,chooser destination discard focus panel quick
+verbal_plasticity,system_gateway,resource,0,1,0,1,direct,,chooser discard inspect quick
+vertigo,vantage_point,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+vicsek,vantage_point,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+virtual_intelligence_p_i_you_can_call_me_vic,vantage_point,identity,1,0,0,1,menu,,panel
+virtual_service_agent,the_automata_initiative,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+virtuoso,midnight_sun,hardware,3,1,0,1,direct,,chooser discard panel quick
+vladisibirsk_city_grid,midnight_sun,upgrade,1,1,0,1,server,rez,chooser destination discard focus inspect quick
+vovo_ozetti,the_automata_initiative,upgrade,1,1,0,1,server,rez,chooser destination discard focus panel quick
+vrcation,system_gateway,event,1,0,0,1,direct,,chooser discard quick
+vulnerability_audit,downfall,agenda,0,1,0,1,server,score,chooser destination discard focus inspect quick
+vulture_fund,vantage_point,operation,1,0,0,1,direct,,chooser discard focus quick
+wage_workers,the_automata_initiative,asset,1,0,0,1,server,rez,chooser destination discard focus quick
+wake_implant_v2a_jrj,parhelion,hardware,3,0,0,1,direct,,chooser discard focus panel quick
+wall_to_wall,uprising,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+warm_reception,rebellion_without_rehearsal,asset,1,0,0,1,server,rez,chooser destination discard focus panel quick
+wave,midnight_sun,ice,2,0,0,1,server,rez,chooser destination discard focus panel quick
+weyland_consortium_built_to_last,system_gateway,identity,1,0,0,1,identity,,
+whistleblower,downfall,resource,1,0,0,1,direct,,chooser discard focus inspect panel quick
+whitespace,system_gateway,ice,2,0,0,1,server,rez,chooser destination discard focus quick
+wildcat_strike,system_gateway,event,1,0,0,1,direct,choice,chooser discard focus quick
+winchester,uprising,ice,1,1,0,1,server,rez,chooser destination discard focus quick
+window_of_opportunity,rebellion_without_rehearsal,event,3,0,0,1,direct,choice,chooser discard focus panel quick
+witch_hunt,vantage_point,agenda,3,0,0,1,server,score,chooser destination discard focus inspect panel quick
+word_on_the_street,vantage_point,resource,2,1,0,1,direct,,chooser discard inspect panel quick
+working_prototype,rebellion_without_rehearsal,asset,2,0,0,1,server,rez,chooser destination discard focus inspect panel quick
+world_tree,parhelion,program,1,0,0,1,direct,,chooser discard focus panel quick
+yakov_erikovich_avdakov,parhelion,upgrade,1,0,0,1,server,rez,chooser destination discard focus quick
+your_digital_life,the_automata_initiative,operation,1,0,0,1,direct,,chooser discard focus quick
+zahya_sadeghi_versatile_smuggler,system_gateway,identity,1,0,0,1,identity,,focus panel
+zato_city_grid,parhelion,upgrade,1,1,0,1,server,rez,chooser destination discard focus quick
+zenit_chip_jz_2mj,parhelion,hardware,2,0,0,1,direct,,chooser discard panel quick
