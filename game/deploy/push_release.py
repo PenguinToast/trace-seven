@@ -13,7 +13,15 @@ NAMESPACE = "/api/v1/namespaces/trace7"
 TOKEN = NAMESPACE + "/serviceaccounts/trace7-release/token"
 INTENT = NAMESPACE + "/configmaps/trace7-release-intent"
 DEPLOYMENT = "/apis/apps/v1/namespaces/trace7/deployments/trace7"
-IMAGE = "ghcr.io/penguintoast/netrunner@"
+IMAGE_REPOSITORY = "registry.digitalocean.com/trace-seven-production/netrunner"
+
+
+def release_image(repository, digest):
+    if repository != IMAGE_REPOSITORY:
+        raise ValueError("Configure the approved Trace Seven registry repository.")
+    if not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
+        raise ValueError("Expected a tested sha256 image digest.")
+    return repository + "@" + digest
 
 
 class ApiError(RuntimeError):
@@ -82,7 +90,7 @@ def record(request, token, run, digest):
     raise RuntimeError("Release intent kept changing. Retry this run.")
 
 
-def receipt(deployment, run, digest):
+def receipt(deployment, run, image):
     meta = deployment["metadata"]
     selected = run_number(meta.get("annotations", {}).get("trace7.net/release-run", "0"))
     if selected > run:
@@ -92,7 +100,7 @@ def receipt(deployment, run, digest):
     spec = deployment["spec"]
     pod = spec["template"]["spec"]
     for group, name in (("initContainers", "init-schema"), ("containers", "game")):
-        if [c["image"] for c in pod[group] if c["name"] == name] != [IMAGE + digest]:
+        if [c["image"] for c in pod[group] if c["name"] == name] != [image]:
             raise ValueError("The selected release has an unexpected init or game image.")
     status = deployment.get("status", {})
     if (status.get("observedGeneration", 0) >= meta["generation"] and spec["replicas"] == 1
@@ -105,8 +113,9 @@ def receipt(deployment, run, digest):
 def deploy():
     run = run_number(os.environ["GITHUB_RUN_NUMBER"])
     digest = os.environ["RELEASE_DIGEST"]
-    if not run or not re.fullmatch(r"sha256:[a-f0-9]{64}", digest):
-        raise ValueError("Missing a tested image digest or positive workflow run number.")
+    image = release_image(os.environ["TRACE7_IMAGE_REPOSITORY"], digest)
+    if not run:
+        raise ValueError("Expected a positive workflow run number.")
     request = api_client(os.environ["TRACE7_API_SERVER"], os.environ["TRACE7_CA_PEM"])
     issuer = os.environ.pop("TRACE7_ISSUER_TOKEN")
     reply = request("POST", TOKEN, issuer, {
@@ -119,7 +128,7 @@ def deploy():
         return "superseded"
     deadline = time.monotonic() + 480
     while time.monotonic() < deadline:
-        result = receipt(request("GET", DEPLOYMENT, token), run, digest)
+        result = receipt(request("GET", DEPLOYMENT, token), run, image)
         if result:
             return result
         time.sleep(3)
