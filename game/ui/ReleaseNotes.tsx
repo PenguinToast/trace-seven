@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Release, ReleaseInfo, ReleaseNotes } from '../protocol.ts'
 import { Modal } from './shared.tsx'
-import { local, sameJson } from './storage.ts'
+import { local } from './storage.ts'
 
 const browser = document.querySelector<HTMLMetaElement>('meta[name="game-build"]')?.content
 const viewedKey = 'lastReviewedBuild'
@@ -14,20 +14,21 @@ function BuildTime({ at }: { at: number }) {
 }
 
 function Highlights({ notes }: { notes: ReleaseNotes }) {
+  if (!notes.changes.length) return <p>No new release notes for this build.</p>
   return <>
     <h3>{notes.title}</h3>
     <ul>{notes.changes.map(change => <li key={change}>{change}</li>)}</ul>
   </>
 }
 
-function EarlierBuild({ build, sameNotes }: { build: Release; sameNotes: boolean }) {
+function EarlierBuild({ build }: { build: Release }) {
   return <section>
     <div className="releaseStamp">
       <strong>#{build.number}</strong>
       <code>{build.commit.slice(0, 8)}</code>
       {build.firstLive && <BuildTime at={build.firstLive} />}
     </div>
-    {!sameNotes && <Highlights notes={build.notes} />}
+    <Highlights notes={build.notes} />
   </section>
 }
 
@@ -50,17 +51,10 @@ function Notes({ info, offline, refresh }: { info: ReleaseInfo; offline: boolean
       <p>This tab and the server are running different game files. Refresh when you’re ready.</p>
       <button className="primary" onClick={() => location.reload()}>Refresh game</button>
     </div>}
-    {earlier.length > 0 && sameJson(live.notes, earlier[0].notes) && (
-      <p>Highlights are unchanged since build #{earlier[0].number}.</p>
-    )}
     <Highlights notes={live.notes} />
     {earlier.length > 0 && <details className="releaseHistory">
       <summary>Earlier builds</summary>
-      {earlier.map((build, i) => <EarlierBuild
-        key={build.number}
-        build={build}
-        sameNotes={sameJson(build.notes, (earlier[i - 1] ?? live).notes)}
-      />)}
+      {earlier.map(build => <EarlierBuild key={build.number} build={build} />)}
     </details>}
   </article>
 }

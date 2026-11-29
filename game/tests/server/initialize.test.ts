@@ -127,10 +127,31 @@ test('only serving builds enter the changelog and pod restarts preserve their fi
     const next = { ...first, number: 12, commit: 'b'.repeat(40) }
     const newer = await recordRelease(replica, next)
     assert.deepEqual(newer.map(r => r.number), [12, 10])
+    assert.deepEqual(newer[0].notes, { title: '', changes: [] })
     assert.deepEqual(newer[1], a[0])
     // A restarting old pod cannot advertise the newer build as its own.
     assert.deepEqual(await recordRelease(db, first), a)
   } finally {
     await replica.end()
   }
+})
+
+test('each visible build shows only its own additions, even at the history boundary', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  const commit = 'a'.repeat(40)
+  const old = { title: 'Decks', changes: ['Saved decks'] }
+  await recordRelease(db, { number: 1, commit, notes: old })
+  const notes = { title: 'Matches', changes: ['Resume', 'Saved decks', 'Replay'] }
+  for (let number = 3; number < 10; number++) {
+    await recordRelease(db, { number, commit, notes })
+  }
+  const latest = { title: 'Cards', changes: ['Saved decks', 'New cards', 'Replay', 'Resume'] }
+  const builds = await recordRelease(db, { number: 11, commit, notes: latest })
+  assert.deepEqual(builds.map(b => b.number), [11, 9, 8, 7, 6, 5, 4, 3])
+  assert.deepEqual(builds[0].notes, { title: 'Cards', changes: ['New cards'] })
+  assert.ok(builds.slice(1, -1).every(b => b.notes.changes.length === 0))
+  assert.deepEqual(builds.at(-1)!.notes, { title: 'Matches', changes: ['Resume', 'Replay'] })
+  assert.deepEqual((await db.query('SELECT notes FROM game_releases WHERE number=11')).rows[0].notes, latest)
 })
