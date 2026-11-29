@@ -7,7 +7,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from mirror_release import SKOPEO, SOURCE, mirror, registry_failure
+from mirror_release import COPY_BUDGET_SECONDS, SKOPEO, SOURCE, RegistryFailure, copy_image, mirror
 from push_release import IMAGE_REPOSITORY
 
 
@@ -24,7 +24,7 @@ VERIFIED = subprocess.CompletedProcess([], 0, MANIFEST)
 
 
 class MirrorTests(unittest.TestCase):
-    @patch("mirror_release.time.monotonic", side_effect=[0, 6, 6, 9.5, 9.5, 10.75])
+    @patch("mirror_release.time.monotonic", side_effect=[0, 6, 6, 6, 9.5, 9.5, 10.75])
     @patch("mirror_release.subprocess.run")
     def test_cold_mirror_times_each_phase_and_scopes_credentials(self, run, _clock):
         run.side_effect = [FAILED, OK, OK, VERIFIED]
@@ -89,7 +89,73 @@ class MirrorTests(unittest.TestCase):
             (b"server returned arbitrary text 4294967295 and \xff::warning::bad", "unclassified Skopeo error"),
         ]:
             with self.subTest(expected=expected):
-                self.assertEqual(str(registry_failure("Copy failed", stderr)), f"Copy failed ({expected}).")
+                self.assertEqual(str(RegistryFailure("Copy failed", stderr)), f"Copy failed ({expected}).")
+
+    @patch("mirror_release.time.sleep")
+    @patch("mirror_release.subprocess.run")
+    def test_resumes_copy_after_maintenance_then_checks_actual_digest(self, run, sleep):
+        failure = subprocess.CompletedProcess([], 1, stderr=b"writing manifest: registry is temporarily read-only")
+        run.side_effect = [OK, failure, OK, VERIFIED]
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(mirror(IMAGE_REPOSITORY, DIGEST, "builder", "job-token", CONFIG),
+                             IMAGE_REPOSITORY + "@" + DIGEST)
+        sleep.assert_called_once_with(30)
+        _, before, after, verify = run.call_args_list
+        self.assertEqual(before.args[0][-7:], after.args[0][-7:])
+        self.assertEqual(before.kwargs["input"], after.kwargs["input"])
+        self.assertIn("--raw", verify.args[0])
+        run.side_effect = [OK, failure, OK, subprocess.CompletedProcess([], 0, MANIFEST + b"\n")]
+        with redirect_stdout(io.StringIO()), self.assertRaisesRegex(RuntimeError, "manifest differs"):
+            mirror(IMAGE_REPOSITORY, DIGEST, "builder", "job-token", CONFIG)
+
+    @patch("mirror_release.time.sleep")
+    @patch("mirror_release.run_skopeo")
+    def test_only_explicit_destination_maintenance_allows_another_copy(self, run, sleep):
+        for detail in [
+            b"writing manifest: HTTP 403 Forbidden",
+            b"at destination: HTTP 503 Service Unavailable",
+            b"writing blob: HTTP 405 Method Not Allowed",
+            b"writing blob: open cache: read-only file system",
+            b"at destination: provided registry credential is read-only",
+            b"writing manifest: registry read-only access token",
+            b"reading manifest at ghcr.io: registry is under maintenance",
+            b"writing manifest: registry is read-only: insufficient_scope",
+            b"writing manifest: registry is read-only: token expired",
+            b"writing manifest: registry is read-only: exceeded storage quota",
+            b"writing manifest: HTTP 401: registry is read-only",
+            b'level=warning msg="writing blob: registry is read-only"\ntime=t level=fatal msg="denied"',
+        ]:
+            with self.subTest(detail=detail):
+                run.reset_mock()
+                run.return_value = subprocess.CompletedProcess([], 1, stderr=detail)
+                with self.assertRaises(RegistryFailure):
+                    copy_image(SOURCE, IMAGE_REPOSITORY, b"test-only")
+                run.assert_called_once()
+                sleep.assert_not_called()
+
+    @patch("mirror_release.time.monotonic", side_effect=[0, 215, 245, 275])
+    @patch("mirror_release.time.sleep")
+    @patch("mirror_release.run_skopeo")
+    def test_maintenance_retries_share_one_wall_clock_budget(self, run, sleep, _clock):
+        run.return_value = subprocess.CompletedProcess([], 1, stderr=(
+            b"writing blob: HTTP 403 denied: garbage collection in progress\n::error::untrusted"
+        ))
+        with redirect_stdout(io.StringIO()) as log, self.assertRaisesRegex(RuntimeError, "maintenance outlasted"):
+            copy_image(SOURCE, IMAGE_REPOSITORY, b"test-only")
+        sleep.assert_called_once_with(30)
+        self.assertNotIn("untrusted", log.getvalue())
+        self.assertEqual(len(run.call_args_list), 2)
+        for call, remaining in zip(run.call_args_list, [COPY_BUDGET_SECONDS, 55]):
+            self.assertEqual(call.args[0][:2], ["--command-timeout", f"{remaining}s"])
+            self.assertEqual(call.kwargs["timeout"], remaining)
+
+    @patch("mirror_release.time.sleep")
+    @patch("mirror_release.run_skopeo")
+    def test_client_timeout_is_sanitized_and_stops_the_copy(self, run, sleep):
+        run.side_effect = subprocess.TimeoutExpired("sensitive subprocess details", COPY_BUDGET_SECONDS)
+        with self.assertRaisesRegex(RuntimeError, "^The registry copy exceeded its time budget\\.$"):
+            copy_image(SOURCE, IMAGE_REPOSITORY, b"test-only")
+        sleep.assert_not_called()
 
     @patch("mirror_release.subprocess.run")
     def test_copy_and_inspect_fail_closed_without_emitting_credentials_or_server_response(self, run):
