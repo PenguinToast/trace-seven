@@ -204,7 +204,12 @@ export const resourceCards: Record<string, Definition> = {
         const options = g.runner.deck.filter(
           (t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !found.some((o) => o.id === t.id),
         )
-        const q = yield* g.pick(R, 'Host a virus or weapon?', options, true)
+        const q = yield* g.pick(R, 'Host a virus or weapon on ' + p.card.title + '?', options, true, undefined, {
+          purpose: 'host',
+          declineLabel: i ? 'Keep 1' : 'Host none',
+          hint: i ? 'Already chosen · ' + found[0].card.title :
+            'Choose up to 2 different titles. You can take 1 into your grip each turn.',
+        })
         if (!q) break
         found.push(q)
       }
@@ -213,7 +218,10 @@ export const resourceCards: Record<string, Definition> = {
       for (const q of found) g.host(p, q)
     },
     ...onStart(function* (g, p) {
-      const q = yield* g.pick(R, 'Take a hosted card?', g.hosted(p), true)
+      const q = yield* g.pick(R, 'Take a hosted card into your grip?', g.hosted(p), true, undefined, {
+        verb: 'To grip', declineLabel: 'Leave hosted',
+        hint: g.hosted(p).length === 1 ? 'Taking the last card trashes ' + p.card.title + '.' : undefined,
+      })
       if (q) g.move(q, 'hand')
       if (!g.hosted(p).length) yield* g.trash(p)
     }),

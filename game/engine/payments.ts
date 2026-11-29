@@ -1,4 +1,4 @@
-import type { Side } from '../types.ts'
+import type { Funding, Side } from '../types.ts'
 import { duringRun, type Flow, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
 import { creditText, def, modifierSources, sub, title } from './pieces.ts'
@@ -84,10 +84,35 @@ type Payment = {
 
 type Account = { source: 'run' | 'pool' | Piece; total: number; used: number }
 
+// Only the paying seat sees this snapshot. Never put the private handle
+// of a card accessed from HQ or R&D in payment context.
+function funding(g: Match, payment: Payment, accounts: Account[], current: Account): Funding {
+  const { side, amount, purpose, target, fees, stealFee } = payment
+  const cause = g.resources.costLabel(side, purpose, target, fees)
+  const verb = stealFee ? 'Steal cost' : fees ? 'Run cost'
+    : purpose === 'trash' ? 'Trash' : purpose === 'install' ? 'Install'
+    : purpose === 'rez' ? 'Rez' : purpose === 'play' ? 'Play' : undefined
+  const at = accounts.indexOf(current)
+  return {
+    cost: amount,
+    reason: [verb, cause !== verb && cause].filter(Boolean).join(' · ') || 'Payment',
+    restriction: purpose === 'stealth' ? 'stealth' : side === 'runner' && g.flags.freezePool ? 'locked' : undefined,
+    sources: accounts.map(({ source, total, used }, i) => {
+      const assigned = i < at ? used : undefined
+      if (typeof source === 'string') return { kind: source, total, assigned }
+      return {
+        kind: 'card', uid: source.uid, total, assigned,
+        recurring: !!def(source).recurring, trashOnEmpty: def(source).empty?.subEffect?.selfTrash,
+      }
+    }),
+  }
+}
+
 // The default spends run credits first, followed by the initiating event,
 // other eligible cards and finally the pool. Manual choices use the same
 // order, and each choice must leave enough to complete the payment.
-function* allocate(g: Match, { side, amount, purpose, target }: Payment): Flow<Account[]> {
+function* allocate(g: Match, payment: Payment): Flow<Account[]> {
+  const { side, amount, purpose, target } = payment
   const accounts: Account[] = []
   const temporary = runCredits(g, side, purpose)
   if (temporary) accounts.push({ source: 'run', total: temporary, used: 0 })
@@ -121,7 +146,7 @@ function* allocate(g: Match, { side, amount, purpose, target }: Payment): Flow<A
           mode: n,
           label: n + '₡ from ' + label,
         })),
-        card ?? target,
+        card ?? target, undefined, { funding: funding(g, payment, accounts, a) },
       )
       a.used = numbers[index]
     }
@@ -153,17 +178,15 @@ export class Payments {
     let outside = false, installed = false, companion = false
     for (const { source, used } of accounts) {
       if (!used) continue
+      g.resources.spent(side, used, cause, source)
       if (source === 'pool') {
         g[side].credits -= used
         g.cascades.balance('credits', side, g[side].credits + used, g[side].credits)
-        g.resources.record(side, 'credits', -used, cause)
       } else if (source === 'run') {
         g.run!.credits -= used
-        g.resources.record(side, 'runCredits', -used, cause)
         outside = true
       } else {
         source.counters.credit -= used
-        g.resources.record(side, 'storedCredits', -used, cause, source)
         if (side === 'runner') {
           if (duringRun(g)) {
             outside = true

@@ -54,7 +54,7 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
         help={runCredits
           ? 'The extra credits are spent first by default. Any left over expire when the run ends. The rest stay in the Runner’s credit pool.'
           : 'Spend credits to pay for cards and abilities. Unspent credits carry over. A basic action trades 1 click for 1 credit.'}>
-        {p.credits}₡
+        <span>{p.credits}₡</span>
         {!!runCredits && <small>+{runCredits}₡</small>}
       </Readout>
       {handButton(true)}

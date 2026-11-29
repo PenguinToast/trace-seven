@@ -28,7 +28,7 @@ export function counterIcon(kind: string) {
   return svg
 }
 
-function Glyph({ kind }: { kind: string }) {
+export function StatGlyph({ kind }: { kind: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -51,7 +51,7 @@ export function CardTokens({ stats }: { stats: CardStat[] }) {
     <span className="tokens" aria-hidden="true">
       {stats.map(({ kind, count, description }) => (
         <span className="token" key={kind} data-stat={kind} data-description={description}>
-          <Glyph kind={kind} />
+          <StatGlyph kind={kind} />
           {count != null && <span key={count}>{count}</span>}
         </span>
       ))}
@@ -65,7 +65,7 @@ export function TokenSummary({ stats }: { stats: Pick<CardStat, 'kind' | 'descri
     <div className="tokenSummary">
       {stats.map(({ kind, description }) => (
         <span className="tokenSummaryItem" key={kind} data-stat={kind}>
-          <Glyph kind={kind} /><span>{keywordText(description)}</span>
+          <StatGlyph kind={kind} /><span>{keywordText(description)}</span>
         </span>
       ))}
     </div>

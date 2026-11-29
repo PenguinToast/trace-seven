@@ -9,7 +9,7 @@ import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { changeHistory, compactDeltas, describeChange, destinationName, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -74,15 +74,49 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
   return feedback
 }
 
-function Deltas({ row, compact }: { row: ChangeRow; compact?: boolean }) {
-  const shown = compact ? compactDeltas(row) : row.deltas
+function Deltas({ row, compact, payment = paymentReceipt(row) }: {
+  row: ChangeRow; compact?: boolean; payment?: ReturnType<typeof paymentReceipt>
+}) {
+  const deltas = payment ? row.deltas.filter(d => d.reason !== 'paid') : row.deltas
+  const shown = !compact ? deltas : payment && deltas.length
+    ? [deltas.find(d => d.kind === 'tags') ?? deltas[0]] : compactDeltas(deltas)
   return <>
+    {payment && <b className="changeDelta paymentAmount" data-loss>
+      −{payment.total}₡
+      {!compact && <span className="paidFrom"> from {payerList(payment)}</span>}
+    </b>}
     {shown.map((delta, i) => (
       <b key={i} className="changeDelta" data-kind={delta.kind} data-loss={delta.amount < 0 || undefined}>
         {signedResource(delta, compact)}
       </b>
     ))}
-    {shown.length < row.deltas.length && <span>…</span>}
+    {shown.length < deltas.length && <span>…</span>}
+  </>
+}
+
+function payerList({ shares }: NonNullable<ReturnType<typeof paymentReceipt>>) {
+  return shares.length === 1 ? shares[0].name : shares.map(s => s.name + ' ' + s.amount + '₡').join(' + ')
+}
+
+function CompactChange({ row, only }: { row: ChangeRow; only: boolean }) {
+  const payment = paymentReceipt(row)
+  const sources = payment && payerList(payment)
+  const spareLine = sources && only && !row.destination && row.deltas.every(d => d.reason === 'paid')
+  return <>
+    <span className="changeLine">
+      <span className="changeCause" data-advance-source={row.advanceSource}>
+        {richText(row.compactLabel ?? row.label)}
+        {sources && !spareLine && <span className="paidFrom" data-split={payment.shares.length > 1 || undefined}>
+          <span> · {sources}</span>
+        </span>}
+      </span>
+      {row.destination && <span className="changeDestination" data-destination={row.destination}>
+        <Glyph name={row.destination === 'removed' ? 'removed' : 'archive'} />
+        <span>{row.destination === 'removed' ? 'Removed' : destinationName(row)}</span>
+      </span>}
+      <Deltas row={row} compact payment={payment} />
+    </span>
+    {spareLine && <span className="changeLine"><span className="changeCause paidFrom">From {sources}</span></span>}
   </>
 }
 
@@ -104,16 +138,7 @@ export function SeatChanges({ side, self, changes, open }: { side: Side; self: b
           {batch ? <span className="changeBatch" key={batch.step} data-animate={live || changes.replayMotion || undefined}>
             <span className="changeLabel">{label}</span>
             <span className="changeItems">
-              {visible.map((row, i) => (
-                <span className="changeLine" key={i}>
-                  <span className="changeCause" data-advance-source={row.advanceSource}>{richText(row.compactLabel ?? row.label)}</span>
-                  {row.destination && <span className="changeDestination" data-destination={row.destination}>
-                    <Glyph name={row.destination === 'removed' ? 'removed' : 'archive'} />
-                    <span>{row.destination === 'removed' ? 'Removed' : destinationName(row)}</span>
-                  </span>}
-                  <Deltas row={row} compact />
-                </span>
-              ))}
+              {visible.map((row, i) => <CompactChange key={i} row={row} only={visible.length === 1} />)}
             </span>
             <span className="changeMore">{extra ? '+' + extra : <Glyph name="archive" />}</span>
           </span> : <span className="changeIdle">Recent changes <Glyph name="chevron" /></span>}

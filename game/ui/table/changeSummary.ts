@@ -6,6 +6,7 @@ import { awardCaption, type Award } from './agendaFeedback.ts'
 import { breakCaption } from './breakFeedback.ts'
 import { boardChanges, type BoardChange } from './boardChanges.ts'
 import { discardName, extraPiles } from './piles.ts'
+import { cardLocations, fundingName } from './choiceLabels.ts'
 
 export type ChangeRow = {
   side: Side
@@ -66,14 +67,22 @@ function resourceRows(previous: View | undefined, current: View) {
   const rows: ChangeRow[] = []
   for (const r of [...missing, ...receipts]) {
     let row = rows.at(-1)
-    if (!row || row.side !== r.side || row.label !== r.source) {
+    if (!row || row.side !== r.side || row.label !== r.source || (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid')) {
       row = { side: r.side, label: r.source, deltas: [] }
       rows.push(row)
     }
     const last = row.deltas.at(-1)
-    if (last?.kind === r.kind && last.bank === r.bank && Math.sign(last.amount) === Math.sign(r.amount))
+    if (last?.kind === r.kind && last.reason === r.reason && last.bankUid === r.bankUid &&
+        last.bank === r.bank && Math.sign(last.amount) === Math.sign(r.amount))
       last.amount += r.amount
     else row.deltas.push({ ...r })
+  }
+  const board = previous ?? current
+  let places: ReturnType<typeof cardLocations> | undefined
+  for (const row of rows) {
+    for (const d of row.deltas) {
+      if (d.bankUid) d.bank = fundingName(board, d.bankUid, places ??= cardLocations(board)) ?? d.bank
+    }
   }
   return rows
 }
@@ -114,17 +123,38 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   return { rows, targets }
 }
 
-export function signedResource({ kind, amount, bank }: ResourceChange, compact = false) {
+export function signedResource({ kind, amount, bank, reason }: ResourceChange, compact = false) {
   const value = (amount > 0 ? '+' : '−') + Math.abs(amount)
   if (kind === 'tags') return value + (Math.abs(amount) === 1 ? ' tag' : ' tags')
   const unit = compact ? '₡' : Math.abs(amount) === 1 ? ' credit' : ' credits'
+  if (reason === 'expired') return Math.abs(amount) + unit + ' expired'
+  if (reason === 'paid' && !compact) return value + unit + ' from ' +
+    (kind === 'storedCredits' ? bank : kind === 'runCredits' ? 'run credits' : 'the pool')
   if (kind === 'storedCredits') return value + unit + (compact ? ' held' : ' on ' + bank)
   if (kind === 'runCredits') return value + unit + (compact ? ' run' : ' for this run')
   return value + unit
 }
 
+// Only consecutive, settled payments share a total. A refund, loss
+// or withdrawal after paying remains its own signed change.
+export function paymentReceipt({ deltas }: ChangeRow) {
+  if (!deltas.some(d => d.reason === 'paid' && d.kind !== 'credits')) return
+  const shares = new Map<string, { name: string; amount: number }>()
+  let total = 0
+  for (const d of deltas) {
+    if (d.reason !== 'paid') break
+    const name = d.bank ?? (d.kind === 'runCredits' ? 'Run' : 'Pool')
+    const key = d.bankUid ?? name
+    const share = shares.get(key) ?? { name, amount: 0 }
+    share.amount -= d.amount
+    total -= d.amount
+    shares.set(key, share)
+  }
+  return { total, shares: [...shares.values()] }
+}
+
 // A payment can span several accounts before taking or removing a tag.
-export function compactDeltas({ deltas }: ChangeRow) {
+export function compactDeltas(deltas: ResourceChange[]) {
   if (deltas.length <= 2) return deltas
   const tag = deltas.findIndex(d => d.kind === 'tags')
   return [deltas[0], deltas[Math.max(tag, 1)]]
@@ -145,6 +175,17 @@ export const destinationName = (row: ChangeRow) =>
 export function seatSummary(history: ChangeStep[], side: Side) {
   const batch = latestForSeat(history, side)
   const rows = batch?.rows.filter(r => r.side === side) ?? []
+  // Several payouts can arrive in one update. Total only credits entering
+  // the pool. Preserve every transfer and card name in the expanded receipt.
+  if (rows.length > 2 && rows.every(r => r.deltas.some(d => d.kind === 'credits') &&
+      r.deltas.every(d => !d.reason && ((d.kind === 'credits' && d.amount > 0) ||
+        (d.kind === 'storedCredits' && d.amount < 0))))) {
+    const amount = rows.flatMap(r => r.deltas).reduce((sum, d) => sum + (d.kind === 'credits' ? d.amount : 0), 0)
+    const income: ChangeRow = { side, label: 'Income', deltas: [{ side, amount, kind: 'credits', source: 'Income' }] }
+    const sources = [...new Set(rows.map(r => r.label))]
+    const names: ChangeRow = { side, label: sources.join(' · '), deltas: [] }
+    return { batch, rows, visible: [income, names], extra: 0 }
+  }
   const named = rows.filter(r => r.label !== 'Balance change')
   const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named.findLast(r => r.bidResult || r.prevention || r.blockedSteal) ?? named[0] ?? rows[0]
   const resolved = named.findLast(r => (r.break || r.award) && r !== primary)

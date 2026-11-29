@@ -54,6 +54,7 @@ export const assetCards: Record<string, Definition> = {
         : [],
   },
   clearinghouse: {
+    orderText: { turnStart: (_g, p) => 'You may trash this to do ' + (p.counters.advancement || 0) + ' meat damage.' },
     usesAdvancementsAtTurnStart: true,
 
     advanceable: true,

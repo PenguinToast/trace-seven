@@ -32,9 +32,9 @@ export const assetCards: Record<string, Definition> = {
   // Other mandatory payouts cannot bring the pool back under the damage threshold.
   bladderwort: {
     orderText: { turnStart: g => 'Gain 1₡. ' + (g.corp.credits < 4
-      ? 'Resolve now to do 1 net damage. Above 4₡, no damage.'
+      ? 'Do 1 net damage now. Gaining ' + (4 - g.corp.credits) + '₡ first stops the damage.'
       : 'No damage above 4₡.') },
-    ...atStart(orderAs(g => g.corp.credits >= 4 ? 'fixed' : undefined, function* (g, p) {
+    ...atStart(orderAs(g => g.corp.credits >= 4 ? { income: 1 } : undefined, function* (g, p) {
       yield* gain(1)(g, p)
       if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
     })),
@@ -102,7 +102,7 @@ export const assetCards: Record<string, Definition> = {
     usesAdvancementsAtTurnStart: true,
 
     advanceable: true,
-    ...atStart(orderAs('fixed', function* (g, p) {
+    ...atStart(orderAs((_g, p) => ({ income: adv(p) }), function* (g, p) {
       g.gain(C, adv(p))
     })),
   },

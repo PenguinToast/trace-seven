@@ -72,6 +72,8 @@ export type Run = {
 export type Flow<T = void> = Generator<Decision, T, number>
 export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
 export type Decision = {
+  // Same token only across order prompts of this one reaction window.
+  incomeWindow?: symbol
   side: Side
   options: Option[]
   prompt?: string
@@ -83,6 +85,7 @@ export type Decision = {
   pickGroup?: View['pickGroup']
   pickProgress?: View['pickProgress']
   effectChoices?: View['effectChoices']
+  funding?: View['funding']
   traceBid?: View['traceBid']
   psiBid?: View['psiBid']
   phase: string
@@ -160,8 +163,9 @@ export function* choosePrints(
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
 export type OrderClass =
+  | { income: number }
   | 'inert' | 'dormant' | 'noTargets' | 'fixed' | 'recover' | 'soloChoice'
-  | 'mark' | 'runnerDraw' | 'finalPayout' | 'assignment' | 'moveGrid'
+  | 'mark' | 'runnerDraw' | 'optionalCorpDraw' | 'finalPayout' | 'assignment' | 'moveGrid'
 export type OrderHint = OrderClass | ((g: Game, p: Piece, target?: Piece) => OrderClass | undefined)
 export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
@@ -316,7 +320,7 @@ export interface Game {
   strength(p: Piece): number
   boost(p: Piece, n: number): void
   effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision): number | undefined
-  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], bid?: Pick<Decision, 'traceBid' | 'psiBid'>): Flow<number>
+  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Flow<number>
   pick(
     side: Side,
     msg: string,

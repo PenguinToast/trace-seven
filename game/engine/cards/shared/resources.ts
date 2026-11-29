@@ -1,3 +1,4 @@
+import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { duringRun, orderAs, registry } from '../../api.ts'
@@ -50,9 +51,9 @@ export const loaded = (n: number, key = 'credit'): Effect =>
     else p.counters[key] = n
   }
 
-export const trash: Effect = function* (g, p) {
+export const trash: Effect = risk({ selfTrash: true }, function* (g, p) {
   yield* g.trash(p)
-}
+})
 
 const single = (g: Game, p: Piece, label: string, fx: Effect, clicks = 0): Option[] => [
   {
@@ -73,7 +74,7 @@ const single = (g: Game, p: Piece, label: string, fx: Effect, clicks = 0): Optio
 type Filter = (g: Game, p: Piece) => boolean
 
 export function ability(
-  label: string,
+  label: string | ((g: Game, p: Piece) => string),
   fx: Effect,
   clicks = 0,
   when?: Filter,
@@ -83,7 +84,7 @@ export function ability(
     side === p.owner &&
     (!clicks || (phase === 'action' && g[side].clicks >= clicks)) &&
     (!when || when(g, p))
-      ? single(g, p, label, fx, clicks)
+      ? single(g, p, typeof label === 'string' ? label : label(g, p), fx, clicks)
       : []
 }
 

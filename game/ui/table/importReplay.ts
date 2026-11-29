@@ -49,6 +49,7 @@ const face: Rule = shape({
   uid: token, id: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
   hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
+  hostedState: opt(oneOf('installed', 'held')),
   subs: opt(list(shape({ label: text, broken: bool, fired: bool, subEffect: opt(subEffect) }))),
   selected: opt(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)
@@ -65,7 +66,7 @@ const action = shape({
   discardCount: opt(count), replaces: opt(list(text)), installCost: opt(integer), fixedServer: opt(token),
   runTargets: opt(list(token)), iceHosts: opt(list(token)),
   poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
-  clickCost: opt(integer), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), mode: opt(v => text(v) || integer(v)),
+  clickCost: opt(integer), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), triggerIncome: opt(count), mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
   abilityIndex: opt(integer), deckPosition: opt(count),
   breakQuote: opt(shape({
@@ -136,6 +137,11 @@ const view = shape({
   pickHint: opt(text),
   pickSteps: opt(list(shape({ zone: text, task: text, id: opt(card) }), 32)),
   incomingDamage: opt(shape({ ...damage, prevented: count })),
+  funding: opt(shape({
+    cost: count, reason: text, restriction: opt(oneOf('stealth', 'locked')),
+    sources: list(shape({ kind: oneOf('card', 'run', 'pool'), uid: opt(token), total: count,
+      assigned: opt(count), recurring: opt(bool), trashOnEmpty: opt(bool) })),
+  })),
   psiBid: opt(shape({ id: card, uid: token, match: text, differ: text })),
   pause: opt(shape({ reason: oneOf('held', 'always', 'able', 'board', 'ability'), key: opt(text) })),
   pickProgress: opt(shape({ picked: list(text), limit: count, orderedPrints: opt(list(card)) })),
@@ -153,6 +159,7 @@ const view = shape({
   mission: opt(shape({ id: token, progress: list(integer), targets: list(token) })),
   resources: opt(list(shape({
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, bank: opt(text),
+    reason: opt(oneOf('paid', 'expired')), bankUid: opt(token),
   }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
   cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer })),

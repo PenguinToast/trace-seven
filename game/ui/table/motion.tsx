@@ -11,6 +11,7 @@ import { animateDraw, markDrawn } from './drawMotion.ts'
 import { drawBatch } from './drawFeedback.ts'
 import { animateTrash } from './trashFlight.ts'
 import { animateInstall } from './installMotion.ts'
+import { hostedPositions, hostArrivals } from './hostMotion.ts'
 import { useIceMotion } from './iceMotion.ts'
 import { animateRunStart } from './runUplink.ts'
 import { animateRunOutcome } from './runOutcome.ts'
@@ -170,6 +171,7 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
     // Finish measuring the board before any new animation invalidates layout.
     const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
     const m = new Map(elements.map((el) => [el.dataset.uid!, flightTile(el).getBoundingClientRect()] as const))
+    hostedPositions(m)
     const handled = rows.update(elements, !rewound)
     if (rewound) {
       positions.current = m
@@ -189,6 +191,10 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
     }
     const arriving = new Map(installs.map(e => [e.uid, e]))
     const landings: (() => void)[] = []
+    if (v !== p && showPile) landings.push(...hostArrivals(p, v, uid => {
+      const hand = arriving.get(uid)?.handUid
+      return hand && pending?.uid === hand ? pending.box : positions.current.get(hand ?? uid)
+    }))
     const movements: Animation[] = []
     if (draw) stopPileFlight.current = animateDraw(draw)
     else if (trash.length) stopPileFlight.current = animateTrash(trash, p, v, positions.current)
@@ -216,7 +222,8 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
         // The incoming Runner card can spend a decision off the mat
         // while its host or memory payment is chosen.
         const held = install.handUid && pending?.uid === install.handUid ? pending : undefined
-        const hand = install.handUid ? held?.box ?? positions.current.get(install.handUid) : undefined
+        const hand = install.handUid ? held?.box ?? positions.current.get(install.handUid)
+          : install.zone === 'hosted' ? old : undefined
         if (held) flight.current = undefined
         const stop = animateInstall(el, install, hand)
         if (stop) {

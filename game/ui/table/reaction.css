@@ -63,3 +63,43 @@
   .table .commands[data-order] .candidate > button { padding: 4px; }
   .reactionOption { line-height: 1.1; }
 }
+
+.triggerCount {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.triggerCount small { color: var(--c); font-weight: 400; letter-spacing: 0; }
+.triggerQueue, .triggerPayouts { display: grid; gap: 6px; min-width: 0; }
+.triggerPayouts { border: 1px solid var(--line); padding: 5px; background: #60dcc00d; }
+.triggerPayouts > div:first-child { display: flex; gap: 2px; }
+.triggerPayouts > span { font: .95rem/1.15 cond; color: var(--dim); }
+.table .triggerPayouts > div:first-child > button {
+  display: block;
+  padding-inline: 4px;
+  text-align: center;
+}
+.triggerPayouts [data-collect] { color: #92f2dd; flex: 1; }
+.triggerPayouts [aria-expanded] { flex-shrink: 0; }
+.triggerPayouts [aria-expanded] svg { width: .85em; height: .85em; }
+.triggerPayouts [aria-expanded=true] svg { transform: rotate(90deg); }
+.triggerCaption {
+  display: grid;
+  font: 1rem/1.15 cond;
+  padding: 3px 5px 5px;
+}
+.triggerCaption b { color: var(--c); }
+.triggerCaption span { margin-top: 2px; }
+.triggerCopies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 99px),1fr)); gap: 3px; }
+.triggerGroup .reactionOption em { font-style: normal; font-weight: 400; color: var(--dim); }
+.table .triggerGroup .candidate > button { padding: 5px 6px; }
+.table .triggerCopies .candidate > button { padding-inline: 3px; }
+.triggerCopies .reactionOption strong { color: inherit; font-weight: 500; }
+.reactionPath summary { cursor: pointer; }
+.reactionPath details > div { margin-top: 3px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.still) .triggerCount small {
+    animation: reactionSource calc(.3s * var(--play-duration, 1.75)) ease-out;
+  }
+}

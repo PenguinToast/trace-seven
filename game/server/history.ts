@@ -44,6 +44,11 @@ type EventLog = {
 
 export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, discards, pickKeys }: MovePlan = {}) {
   const a = v.actions.find((a) => a.key === key)
+  if (pickKeys && a?.triggerIncome) {
+    const sources = v.actions.filter(o => pickKeys.includes(o.key))
+    return 'Collect ' + sources.reduce((sum, o) => sum + (o.triggerIncome ?? 0), 0) + '₡ · ' +
+      sources.map(o => o.label).join(', ')
+  }
   if (pickKeys && v.pickGroup) {
     const cards = pickKeys.map(k => v.actions.find(o => o.key === k)!.label)
     return (v.pickProgress?.orderedPrints ? 'R&D order' : v.pickGroup.commit) + ' · ' + cards.join(', ')

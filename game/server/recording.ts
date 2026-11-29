@@ -43,7 +43,7 @@ export function deal(m: Match) {
 // views. Older recordings lack it, including those with positional menus.
 // Resource changes describe how the balances changed; verify the balances themselves.
 // Install timing and run-event history are derived from replaying the inputs.
-const feedback = ['pause', 'accessing', 'priorAccess', 'preventedStop', 'reaction', 'trigger', 'triggerText', 'effectChoices', 'pickHint', 'pickSteps', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid', 'incomingDamage', 'psiBid', 'playWarning']
+const feedback = ['pause', 'accessing', 'priorAccess', 'preventedStop', 'reaction', 'trigger', 'triggerText', 'triggerIncome', 'effectChoices', 'pickHint', 'pickSteps', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'hostedState', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid', 'funding', 'incomingDamage', 'psiBid', 'playWarning']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
   ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'breakQuote', 'subIndex', 'emptyPurge',

@@ -95,7 +95,13 @@ test('Saved simultaneous payouts keep their original order and pending menu acro
       const restored = campaigns()
       effect.order = automatic ? undefined : hint
       restored.resume(side, input)
-      assert.deepEqual(restored.frame(), original.frame())
+      const expected = original.frame()
+      // A newly classified payout gets a quote in the restored menu.
+      // Both original copy keys and every other field must still match.
+      if (!automatic) for (const view of [expected.corp, expected.omni!]) {
+        for (const action of view.actions) action.triggerIncome = 3
+      }
+      assert.deepEqual(restored.frame(), expected)
       if (!automatic) {
         const next = act(original, o => o.card === original.installed('corp')[1].uid)
         restored.restoreMenu(restored.menu().reverse())

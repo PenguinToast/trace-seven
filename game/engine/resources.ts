@@ -1,6 +1,6 @@
 import type { Advancement, ResourceChange, Side } from '../types.ts'
 import type { Flow, Piece } from './api.ts'
-import type { Viewer } from './projection.ts'
+import { publicCard, type Viewer } from './projection.ts'
 import { title } from './pieces.ts'
 
 type HiddenCost = 'Access' | 'Install' | 'Score' | 'Rez' | 'Expend'
@@ -12,6 +12,12 @@ type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: N
 function label(name: Name, viewer: Viewer) {
   if (typeof name === 'string') return name
   return viewer === 'omni' || !name.audience || name.audience === viewer ? name.title : name.fallback
+}
+
+function causeLabel(source: Cause, viewer: Viewer) {
+  return Array.isArray(source)
+    ? [...new Set(source.map(n => label(n, viewer)))].join(' + ')
+    : label(source, viewer)
 }
 
 // One input can pay a cost, yield to nested reactions, then resume the
@@ -94,10 +100,28 @@ export class Resources {
     }
   }
 
-  record(side: Side, kind: ResourceChange['kind'], amount: number, source?: Cause, bank?: Piece) {
+  record(side: Side, kind: ResourceChange['kind'], amount: number, source?: Cause,
+    { bank, reason }: { bank?: Piece; reason?: ResourceChange['reason'] } = {}) {
     if (!amount) return
     const account = bank && this.card(bank, 'Facedown card')
-    this.entries.push({ side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability', bank: account })
+    // Capture the public payer before it can empty or move to a hidden zone.
+    const bankUid = reason === 'paid' && publicCard(bank) ? bank.uid : undefined
+    this.entries.push({
+      side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability',
+      bank: account, bankUid, reason,
+    })
+  }
+
+  spent(side: Side, used: number, cause: Cause | undefined, payer: 'run' | 'pool' | Piece) {
+    const kind = payer === 'pool' ? 'credits' : payer === 'run' ? 'runCredits' : 'storedCredits'
+    this.record(side, kind, -used, cause ?? 'Payment', {
+      bank: typeof payer === 'object' ? payer : undefined, reason: 'paid',
+    })
+  }
+
+  costLabel(side: Side, purpose: string, target?: Piece, fees?: Piece[]) {
+    const cause = this.payment(purpose, target, fees)
+    return cause && causeLabel(cause, side)
   }
 
   payment(purpose: string, target?: Piece, fees?: Piece[]): Cause | undefined {
@@ -118,12 +142,12 @@ export class Resources {
 
   project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return
-    return this.entries.map(({ side, kind, amount, source, bank }) => ({
+    return this.entries.map(({ side, kind, amount, source, bank, reason, bankUid }) => ({
       side, kind, amount,
-      source: Array.isArray(source)
-        ? [...new Set(source.map(n => label(n, viewer)))].join(' + ')
-        : label(source, viewer),
+      source: causeLabel(source, viewer),
       ...(bank ? { bank: label(bank, viewer) } : {}),
+      ...(reason && { reason }),
+      ...(bankUid && { bankUid }),
     }))
   }
 }

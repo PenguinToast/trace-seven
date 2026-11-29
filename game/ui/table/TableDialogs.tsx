@@ -11,6 +11,7 @@ import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { stops, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
+import { hostedRows, hostedStatus } from './HostedCards.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
@@ -140,8 +141,10 @@ function SettingsDialog({ match, controls }: Props) {
       )}
       {command && !v.winner && !scripted && (
         <label>
-          <input type="checkbox" checked={!!v.manualFunding} onChange={() => pressed('funding')} /> Choose
-          credit sources
+          <input type="checkbox" checked={!!v.manualFunding} onChange={() => pressed('funding')} />
+          <span>Choose credit sources manually<br />
+            <small>Automatic payments use {v.side === 'runner' ? 'run credits, then the run event and other eligible cards' : 'eligible cards'} before your pool.</small>
+          </span>
         </label>
       )}
       {command && !v.winner && !scripted && !v.stops && (
@@ -227,7 +230,16 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
           <h2>{zone.title}</h2>
           <InstallPreference view={v} editInstall={editInstall} setEditInstall={setEditInstall}
             actions={actions.filter((a) => a.fixedServer && zone.faces.some((f) => f.uid === a.card))} />
-          {eligible?.size ? (
+          {zone.host ? (
+            <div className="pile hostedTray">{hostedRows(zone.host).map(({ face, parent }) => (
+              <div key={face.uid} data-nested={parent !== zone.host || undefined}>
+                <BoardCard face={face} controls={controls.board} owner={cards[face.id ?? '']?.side ?? 'runner'} inZone />
+                <strong>{title(face)}</strong>
+                {parent !== zone.host && <span>On {title(parent)}</span>}
+                <small data-host-state={face.hostedState}>{hostedStatus(face)}</small>
+              </div>
+            ))}</div>
+          ) : eligible?.size ? (
             <>
               <p>{v.prompt ? richText(v.prompt) : 'Available cards'}</p>
               <div className="pile eligible">{[...eligible].map(card)}</div>

@@ -1,0 +1,43 @@
+/* Keep the contents control independent of the host's normal play. On
+   ice, anchor it to the exposed edge and make room in the counter row. */
+.cardWrap > .hostTab {
+  position: absolute;
+  top: 0;
+  right: -1px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  z-index: 5;
+  min-height: 25px;
+  min-width: 30px;
+  padding: 2px;
+  border-radius: 4px;
+  font: 600 15px cond;
+  background: #132038;
+  border: 1px solid #adbeef;
+  color: #eff6ff;
+  box-shadow: 0 2px 5px #0008;
+}
+:is(.hostLink, .hostTab) > svg { width: 1em; height: 1em; flex: none; }
+.cardWrap > .hostTab:is([data-ready], :hover, [data-aimed]) { color: #051823; border-color: var(--c); background: var(--c); }
+.cardWrap > .hostTab[data-aimed] { outline: 2px solid white; }
+.icebank .hostTab {
+  right: calc(-.1425 * var(--h));
+  top: 14.25%;
+}
+.icebank .cardWrap:has(.hostTab) .tokens { padding-right: 32px; }
+.task .hostLink { display: flex; align-items: center; gap: 8px; text-align: left; }
+.task .hostLink small { display: block; }
+.hostedTray > div {
+  --h: clamp(135px, 22vh, 180px);
+  width: calc(.715 * var(--h));
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  gap: 4px;
+}
+.hostedTray strong { font: 600 1.05rem/1.12 cond; margin-top: 5px; }
+.hostedTray [data-nested] > span:not(.cardWrap) { font: 1rem cond; color: var(--c); }
+.hostedTray small { font: .92rem cond; text-transform: none; letter-spacing: 0; }
+.hostedTray [data-host-state=held] { color: #b5c2d4; }

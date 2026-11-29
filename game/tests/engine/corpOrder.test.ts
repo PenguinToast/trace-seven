@@ -1,6 +1,7 @@
 import test from 'node:test'
+import { InvalidPick } from '../../engine/groupPick.ts'
 import assert from 'node:assert/strict'
-import { exercise, fixture, identity, idx, install, live } from '../rulings/corpRulingsHelpers.ts'
+import { exercise, fixture, identity, idx, install, live, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('Nico and Otto pay out, trash, draw and grant clicks without ordering their final installments', () => {
   const g = fixture()
@@ -73,4 +74,52 @@ test('Echo ignores unrelated rezzes and each copy gains a counter for a harmonic
   assert.equal(a.counters.power, 2)
   assert.equal(b.counters.power, 1)
   assert.equal(g.corp.hand.length, hand + 2)
+})
+
+test('Only fixed income can be collected together. The recorded copies restore across reordered menus.', () => {
+  function setup() {
+    const g = fixture()
+    live(g, 'nico_campaign')
+    live(g, 'nico_campaign').counters.credit = 3
+    live(g, 'refuge_campaign')
+    live(g, 'bladderwort')
+    live(g, 'clearinghouse').counters.advancement = 1
+    g.corp.credits = 3
+    step(g, 'keep')
+    step(g, 'keep')
+    while (!g.project('corp').reaction?.ordering) step(g, 'continue')
+    return g
+  }
+  const g = setup(), copy = setup()
+  const before = g.frame(), actions = g.project('corp').actions
+  const payouts = actions.filter(a => a.triggerIncome)
+  assert.deepEqual(payouts.map(a => a.triggerIncome), [3, 2])
+  const keys = payouts.map(a => a.key)
+  for (const other of actions.filter(a => a.key !== keys[1])) {
+    assert.throws(() => g.record('corp', keys[0], { pickKeys: [keys[0], other.key] }), InvalidPick)
+    assert.deepEqual(g.frame(), before)
+  }
+  const move = g.record('corp', keys[0], { pickKeys: keys })
+  copy.restoreMenu(copy.menu().reverse())
+  copy.resume('corp', move)
+  assert.deepEqual(copy.frame(), g.frame())
+  assert.equal(g.corp.credits, 8)
+  assert.equal(g.corp.discard.length, 0)
+  assert.deepEqual(g.project('corp').actions.map(a => a.id), ['nico_campaign', 'bladderwort', 'clearinghouse'])
+  assert.equal(g.project('runner').actions.length, 0)
+})
+
+test('Three independent CSR draws keep their separate choices without three order prompts', () => {
+  const g = fixture()
+  for (let i = 0; i < 3; i++) live(g, 'csr_campaign')
+  live(g, 'refuge_campaign')
+  const { credits, hand: { length } } = g.corp
+  let count = 0
+  exercise(g.emit('turnStart'), d => {
+    assert.equal(d.focus?.id, 'csr_campaign')
+    assert.equal(g.corp.credits, credits + 2)
+    return ++count === 2 ? 1 : 0
+  })
+  assert.equal(count, 3)
+  assert.equal(g.corp.hand.length, length + 2)
 })

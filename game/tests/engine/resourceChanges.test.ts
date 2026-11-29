@@ -11,7 +11,7 @@ test('Hedge Fund reports both the cost and payout to both seats, once', () => {
   step(g, 'play', hedge)
   const payout = g.project('runner')
   assert.deepEqual(payout.resources, [
-    { side: 'corp', kind: 'credits', amount: -5, source: 'Hedge Fund' },
+    { side: 'corp', kind: 'credits', reason: 'paid', amount: -5, source: 'Hedge Fund' },
     { side: 'corp', kind: 'credits', amount: 9, source: 'Hedge Fund' },
   ])
   assert.deepEqual(g.project('corp').resources, payout.resources)
@@ -44,9 +44,9 @@ test('Paying Funhouse from three accounts identifies the ice, the bank and GameN
   choose('Pay 4 credits')
   const changes = g.project('corp').resources!
   assert.deepEqual(changes.filter(e => e.side === 'runner'), [
-    { side: 'runner', kind: 'runCredits', amount: -1, source: 'Funhouse' },
-    { side: 'runner', kind: 'storedCredits', amount: -2, source: 'Funhouse', bank: bank.card.title },
-    { side: 'runner', kind: 'credits', amount: -1, source: 'Funhouse' },
+    { side: 'runner', kind: 'runCredits', reason: 'paid', amount: -1, source: 'Funhouse' },
+    { side: 'runner', kind: 'storedCredits', reason: 'paid', amount: -2, source: 'Funhouse', bank: bank.card.title, bankUid: bank.uid },
+    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: 'Funhouse' },
   ])
   assert.deepEqual(changes.filter(e => e.side === 'corp'), [
     { side: 'corp', kind: 'credits', amount: 1, source: id.card.title },
@@ -63,7 +63,7 @@ test('Whitespace only reports credits actually lost, separately from unused run 
   assert.deepEqual(g.project('runner').resources, [
     { side: 'runner', kind: 'runCredits', amount: 2, source: 'Bad publicity' },
     { side: 'runner', kind: 'credits', amount: -1, source: 'Whitespace' },
-    { side: 'runner', kind: 'runCredits', amount: -2, source: 'Run ends' },
+    { side: 'runner', kind: 'runCredits', amount: -2, source: 'Run ends', reason: 'expired' },
   ])
 })
 
@@ -78,7 +78,7 @@ test('The cost to run HQ names both cards imposing it and excludes taxes on othe
   const hq = g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!
   g.apply('runner', hq.key)
   assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'credits', amount: -3, source: id.card.title + ' + ' + tax.card.title },
+    { side: 'runner', kind: 'credits', reason: 'paid', amount: -3, source: id.card.title + ' + ' + tax.card.title },
   ])
 })
 
@@ -90,7 +90,7 @@ test('Removing a tag separates the basic action from Valentina’s triggered ref
   start(g)
   step(g, 'remove-tag')
   assert.deepEqual(g.project('corp').resources, [
-    { side: 'runner', kind: 'credits', amount: -2, source: 'Remove tag' },
+    { side: 'runner', kind: 'credits', reason: 'paid', amount: -2, source: 'Remove tag' },
     { side: 'runner', kind: 'tags', amount: -1, source: 'Remove tag' },
     { side: 'runner', kind: 'credits', amount: 1, source: valentina.card.title },
   ])
@@ -109,9 +109,9 @@ test('A tag prevention payment keeps its source and only surviving tags count', 
   exercise(g.operation(op, 0), pass)
   exercise(g.tag(1), pass)
   assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'credits', amount: -1, source: id.card.title },
+    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title },
     { side: 'runner', kind: 'tags', amount: 1, source: op.card.title },
-    { side: 'runner', kind: 'credits', amount: -1, source: id.card.title },
+    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title },
   ])
 })
 
@@ -137,10 +137,10 @@ test('The install fee for a second ice does not identify it, even when it came f
   exercise(g.install(ice, 'rd'), pass)
   assert.equal(ice.faceup, false)
   assert.deepEqual(g.project('runner').resources, [
-    { side: 'corp', kind: 'credits', amount: -1, source: 'Install' },
+    { side: 'corp', kind: 'credits', reason: 'paid', amount: -1, source: 'Install' },
   ])
   assert.deepEqual(g.project('corp').resources, [
-    { side: 'corp', kind: 'credits', amount: -1, source: ice.card.title },
+    { side: 'corp', kind: 'credits', reason: 'paid', amount: -1, source: ice.card.title },
   ])
 })
 
@@ -157,7 +157,7 @@ test('A Synapse interrupt before rez hides the ice paying the tag and credit cos
     assert.equal(ice.rezzed, false)
     const own = g.project('corp').resources!
     assert.deepEqual(own, [
-      { side: 'corp', kind: 'credits', amount: -5, source: ice.card.title },
+      { side: 'corp', kind: 'credits', reason: 'paid', amount: -5, source: ice.card.title },
       { side: 'runner', kind: 'tags', amount: -1, source: ice.card.title },
     ])
     assert.deepEqual(g.project('runner').resources, own.map(e => ({ ...e, source: 'Rez' })))
@@ -180,8 +180,8 @@ test('Paying a steal cost before a Shackleton interrupt keeps the R&D access pri
     assert.equal(agenda.zone, 'deck')
     const own = g.project('runner').resources!
     assert.deepEqual(own, [
-      { side: 'runner', kind: 'runCredits', amount: -1, source: agenda.card.title },
-      { side: 'runner', kind: 'credits', amount: -4, source: agenda.card.title },
+      { side: 'runner', kind: 'runCredits', reason: 'paid', amount: -1, source: agenda.card.title },
+      { side: 'runner', kind: 'credits', reason: 'paid', amount: -4, source: agenda.card.title },
     ])
     assert.deepEqual(g.project('corp').resources, own.map(e => ({ ...e, source: 'Access' })))
     interrupted = true

@@ -46,6 +46,7 @@ export function resourceTrashLabel(action: Action, face?: Face) {
 }
 
 export function cardActionLabel(action: Action) {
+  if (action.kind === 'play' && action.pickVerb) return action.pickVerb
   const type = action.id && cards[action.id]?.type
   const install = action.kind === 'play' && type !== 'operation' && type !== 'event'
   const verb = install ? 'Install' : action.kind === 'trash-resource' ? 'Trash' : capitalize(action.kind)

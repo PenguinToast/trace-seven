@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Busy turns, hosting and credit sources · November 29, 2026
+
+Rules fingerprint `2-dfeef312c593fc3c`. All 1,357 tests passed with temporary PostgreSQL. TypeScript, the 473-clip voice check and the production build passed. Of 864 rulings, 859 are covered by passing tests and five have documented exceptions.
+
+Animated Chromium walkthroughs passed from both seats on desktop (1440 × 900) and simulated portrait and landscape phones (390 × 844 and 568 × 320). See the [16-trigger position](REACTION_AUDIT.md) and [11 hosting and payment positions](HOSTING_AUDIT.md). The rapid hand-to-host install passed 18 repeats at 568 × 320, including three where Chromium classified the second tap as a double-click.
+
+The earlier selection, prevention and run sequences passed. The reduced-motion control sweep covered all 613 cards with both inputs. It began before the rapid-tap fix. Moon Pool and Strike Fund exceeded Chromium’s 1.5-second timeout during concurrent checks and passed on rerun. All nine lessons passed at each size on an isolated rerun with a longer timeout. No guided button press in that run exceeded one second.
+
+The route audit found no unreachable or indistinguishable offers in 227,191 Smart decisions (1,370,790 offers) and 84,404 manual decisions (221,781 offers). Those samples overlap. They check access to controls. The walkthroughs test how specific sequences play out.
+
 ## Chained abilities, prevention and nine lessons · November 29, 2026
 
 Rules fingerprint `2-35c0dbc8d83dd966`. All 1,353 tests passed with temporary PostgreSQL. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings, with 5 documented exceptions.

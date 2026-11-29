@@ -108,9 +108,8 @@ function counterLabel({ kind, amount }: CounterDelta) {
   return signed(amount) + ' ' + unit
 }
 
-function cardChanges(previous: View, current: View, changes: BoardChange[]) {
+function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>) {
   const old = locations(previous)
-  const now = locations(current)
   function pulse({ side, area, surface, site, face }: Spot, label?: string, moved = false, counters?: CounterDelta[]) {
     const card: BoardChange = { side, target: 'card', uid: surface, label }
     // A hosted card can highlight its host, but its counters aren't the host's.
@@ -199,7 +198,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[]) {
 
 // Some effects both add and remove cards before either player can act. Use
 // resolved events for these, even when the pile sizes end up unchanged.
-function resolvedChanges(previous: View, current: View, changes: BoardChange[]) {
+function resolvedChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>) {
   const draws = { corp: 0, runner: 0 }
   const plays = new Map<string, BoardChange>()
   for (const event of groupBreaks(boardEvents(previous, current))) {
@@ -270,9 +269,9 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
         break
       }
       case 'install':
-        // Corp installs already have a destination and a seat-visible
+        // Corp and hosted installs have a destination and a seat-visible
         // caption in cardChanges. Don't repeat them as a play.
-        if (event.side === 'runner' && event.id)
+        if (event.side === 'runner' && event.id && !(event.uid && now.get(event.uid)?.host))
           changes.push({ side: event.side, target: 'other', label: 'Installs ' + cards[event.id].title, played: event.id })
         break
       case 'discard': pulse('discard', 'Discards ' + event.count); break
@@ -313,8 +312,9 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
   if (previous === current || previous.side !== current.side ||
       (current.logCount ?? Infinity) < (previous.logCount ?? 0)) return []
   const changes: BoardChange[] = []
-  const draws = resolvedChanges(previous, current, changes)
-  cardChanges(previous, current, changes)
+  const now = locations(current)
+  const draws = resolvedChanges(previous, current, changes, now)
+  cardChanges(previous, current, changes, now)
   const nextTurn = previous.turn !== current.turn || previous.active !== current.active
   for (const side of sides) {
     const before = previous[side]

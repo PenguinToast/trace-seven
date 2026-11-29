@@ -1,7 +1,34 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { changeHistory, seatSummary, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
-import { add, fixture, install, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { changeHistory, paymentReceipt, seatSummary, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+test('Both seats can account for a split Funhouse payment, including two Cezves', () => {
+  const g = fixture()
+  g.active = 'runner'
+  live(g, 'funhouse', 'rd')
+  const banks = [install(g, 'cezve'), install(g, 'cezve')]
+  g.corp.badPub = 1
+  start(g)
+  for (const bank of banks) bank.counters.credit = 1
+  const choose = (label: string) =>
+    g.apply('runner', g.project('runner').actions.find(a => a.label === label)!.key)
+  choose('Run R&D')
+  choose('Take 1 tag')
+  step(g, 'continue')
+  const before = g.frame()
+  choose('Pay 4 credits')
+  for (const side of ['corp', 'runner'] as const) {
+    const after = g.project(side)
+    const row = summarizeChanges(before[side], after).rows.find(r => r.label === 'Funhouse')!
+    assert.deepEqual(paymentReceipt(row), {
+      total: 4,
+      shares: ['Run', 'Cezve #1', 'Cezve #2', 'Pool'].map(name => ({name, amount: 1})),
+    })
+    assert.equal(after.runner.credits, before[side].runner.credits - 1)
+  }
+  assert.deepEqual(banks.map(bank => bank.counters.credit), [0, 0])
+})
 
 test('A pending play shows its payment now and its destination only after the choice', () => {
   const g = fixture()

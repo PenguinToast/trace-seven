@@ -5,14 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'defend-and-break'
+const notesId = 'hosted-cards-and-payouts'
 const notes: ReleaseNotes = {
-  title: 'Learn both sides of a run',
+  title: 'Follow the credits',
   changes: [
-    'Steal an unguarded agenda, switch to Corp to defend it, then get past that defense as the Runner. Peek at both hands through lesson 3.',
-    'Smart timing skips more independent abilities. When order matters, see what each one does and which is still pending.',
-    'Watch incoming damage fall as it’s prevented. Both players can see how many cards are at risk, even when no damage gets through.',
-    'Lucky Charm and Shred now respect the first attempt to stop a run. Ice abilities that need Threat 4 no longer offer prevention below that threshold.',
+    'On busy turns, collect routine income in one tap or pick a single payout. See which server each copy is in and how many abilities are pending.',
+    'Tap a host’s badge to inspect or play the cards on it. See which are installed, which are facedown and where a nested card belongs.',
+    'See which cards paid, what came from the pool and which credits expired. Manual payments show the amount still owed and warn when spending the last credit will trash a card.',
   ],
 }
 

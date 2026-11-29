@@ -3,7 +3,7 @@ import type { Decision, Flow, Game, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { action, def, priced, sub, title } from './pieces.ts'
 import { central } from './state.ts'
-import { poolAfter } from './payments.ts'
+import { creditSources, poolAfter } from './payments.ts'
 
 export class InvalidInstall extends Error {}
 
@@ -113,6 +113,29 @@ export function quoteInstall(g: Game, a: Option, p: Piece, discount: number, ser
   a.installCost = fee
 }
 
+// A single eligible card can install without opening the picker. Give
+// the player its name and the quoted cost before they use the host.
+export function hostedInstallLabel(g: Game, host: Piece, discount: number, activation = 0) {
+  const choices = g.hosted(host).filter(q => {
+    if (!g.canInstall(q, discount)) return false
+    if (!activation) return true
+    // The activation and install may draw on different sources. Count
+    // credits available to both payments just once.
+    const forInstall = creditSources(g, 'runner', 'install', q)
+    const exclusive = creditSources(g, 'runner', '').filter(p => !forInstall.includes(p))
+    const shared = Math.max(0, activation - exclusive.reduce((n, p) => n + p.counters.credit, 0))
+    return g.canInstall(q, discount - shared)
+  })
+  const price = activation ? activation + '₡ + ' : ''
+  if (!choices.length) return 'Pay ' + activation + '₡ · No card can be installed now'
+  if (choices.length > 1) return 'Install a hosted card · ' + price + 'install cost'
+  const [card] = choices
+  const option = action('select', title(card), card)
+  quoteInstall(g, option, card, discount)
+  return 'Install ' + title(card) + ' · ' + price +
+    (option.installCost === undefined ? 'install cost' : option.installCost + '₡')
+}
+
 function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: number, split = false) {
   const zone = p.card.type === 'ice' ? 'ice' : 'root'
   if (!g.servers.find((s) => s.id === server)?.[zone].length) return
@@ -191,10 +214,17 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 
 export function offerInstalls(g: Game, side: Side, p: Piece, add: (a: Option) => void) {
   if (side === 'runner') {
-    const a = priced(action('play', 'Install ' + title(p), p, () => g.install(p)), installFee(g, p))
+    const a = action('play', 'Install ' + title(p), p, () => g.install(p))
+    const hosts = installHosts(g, p)
+    const fee = installFee(g, p)
+    if (hosts.length && fee) {
+      a.creditCost = fee
+      a.pickVerb = 'Install'
+      a.label += ' · Choose where to install'
+    } else priced(a, fee)
     const replacing = conflicts(g, p)
     if (replacing.length) a.replaces = replacing.map(title)
-    if (def(p).hostIce && !replacing.length && !installHosts(g, p).length)
+    if (def(p).hostIce && !replacing.length && !hosts.length)
       a.iceHosts = g.servers.flatMap(s => s.ice.filter(canHostOnIce).map(ice => ice.uid))
     add(a)
     return

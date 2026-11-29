@@ -85,6 +85,11 @@
 .changeDelta { color: #76f0c5; font-weight: inherit; font-variant-numeric: tabular-nums; }
 .changeLine .changeDelta { white-space: nowrap; }
 .changeDelta[data-loss] { color: #ffc28f; }
+.paidFrom { color: #dfc7a7; }
+@container changes (max-width: 165px) {
+  .paidFrom[data-split] > span { display: none; }
+  .paidFrom[data-split]::after { content: ' · split'; }
+}
 .changeDelta[data-kind=tags] { color: #ffa7ae; }
 .changeDelta[data-kind=tags][data-loss] { color: #76f0c5; }
 .changeBatch[data-animate] { animation: change-arrives calc(1.25s * var(--play-duration, 1)) ease-out; }

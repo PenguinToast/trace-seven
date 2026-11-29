@@ -94,6 +94,8 @@
   padding-bottom: 0;
 }
 .scoreTray .counterStamp { margin-top: -11px; font-size: 15px; }
+.relayArt .counterCircuit { padding: 0; }
+.relayArt .counterStamp { font-size: 14px; padding: 1px 3px; }
 .arcTally {
   inset: auto;
   padding: 0;

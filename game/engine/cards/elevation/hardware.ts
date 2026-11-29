@@ -1,4 +1,5 @@
 import { selectCards } from '../shared/selection.ts'
+import { hostedInstallLabel } from '../../installPlan.ts'
 import type { Definition, Effect, Piece } from '../../api.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
@@ -137,7 +138,7 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'install',
         paid(
-          'Install a hosted program · once per turn',
+          (g, p) => hostedInstallLabel(g, p, 0) + ' · once per turn',
           function* (g, p) {
             p.marks.used = g.serial
             const q = yield* g.pick(

@@ -10,7 +10,9 @@ const turnHand: Effect = orderAs(
   (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'noTargets' : undefined,
   function* (g, p) {
     if (g.hosted(p).length >= 4) return
-    const q = yield* g.pick('runner', 'Host a facedown card to draw 1', g.runner.hand, true, p)
+    const q = yield* g.pick('runner', 'Host a card facedown to draw 1', g.runner.hand, true, p, {
+      purpose: 'host', declineLabel: 'Skip draw',
+    })
     if (q) {
       g.host(p, q, false)
       yield* g.draw('runner', 1)
