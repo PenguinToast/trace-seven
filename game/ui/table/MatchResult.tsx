@@ -5,6 +5,7 @@ import { Voice } from '../campaign/dialogue.tsx'
 import { Replays } from '../campaign/speech.tsx'
 import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
 import { milestone } from '../campaign/mission.tsx'
+import { ReportButton } from '../BugReport.tsx'
 import { adaptiveSkill, playerName } from '../playerName.ts'
 import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
@@ -114,6 +115,7 @@ export function MatchResult({
           </button>
         </div>
         {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={!online || !!snap.rewind} />}
+        <ReportButton open={() => open('report')} />
       </article>
     </div>
   )

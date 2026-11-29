@@ -76,7 +76,7 @@ export const corpIntro: Lesson = {
     runner('end-turn'),
     corp(
       'Start your second turn',
-      'Both defenses stay on. Choose Pass priority to skip this chance to use an ability. Watch for your free draw.',
+      'Both defenses stay on. Choose Start turn. You’ll draw a card for free and still have all 3 clicks.',
       'continue',
     ),
     advance,
@@ -173,7 +173,7 @@ export const corpGame: Lesson = {
     runner('end-turn'),
     corp(
       'Take over from here',
-      'Pass priority. Advance Offworld Office 3 times and score it for free. You’ll have 2 of 6 points. Reuse Server 1 for your next agenda. Try Hint for advice.',
+      'Choose Start turn. Then advance Offworld Office 3 times and score it for free. You’ll have 2 of 6 points. Reuse Server 1 for your next agenda. Try Hint for advice.',
       'continue',
     ),
   ],

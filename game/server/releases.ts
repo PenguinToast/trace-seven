@@ -6,8 +6,11 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'More room for matches',
+  title: 'Clearer turns and private bug reports',
   changes: [
+    'When play pauses for abilities, the button names the next step. Start turn costs no click and still lets your opponent respond. Hover or tap Your chance to act to see what happens next.',
+    'Use Pause next to stop at your next opportunity. Card choices show actions such as Trash or Derez, and inspecting a card keeps the question in view.',
+    'Choose Report a bug in Settings, Match or Menu, or on the result screen. You can link the exact position in your game or replay for the server operator to review privately.',
     'On public servers you can have 2,000 unexpired matches, including up to 16 in progress. Each replay frees a slot when it expires. Its result stays in your history.',
     'Browse Match history 30 games at a time. Search finds matches across every page, and returning from a replay brings you back to your place.',
     'In Match history, download a finished match or choose Import replay to watch a file on this device. Each file contains the private cards and decisions visible in the view you chose.',

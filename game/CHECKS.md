@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Bug reports and decision prompts
+
+All 1,193 tests passed with PostgreSQL, alongside TypeScript, 473 campaign clip checks and the production build. The [report tests](tests/server/bugReports.test.ts) cover seat privacy, abandoned branches, duplicate requests and competing replicas at the daily limit. Checked the runtime grants separately with a restricted role. The [timing tests](tests/ui/prioritySteps.test.ts) exercise responses before the free draw, live and broken subroutines and jacking out after movement. A [card choice regression](tests/ui/cardIntent.test.ts) distinguishes trashing from HQ and revealing a copy in Archives.
+
+Used Chromium and a disposable database to play both seats through the start of the Corp turn. Submitted from Settings, Match, Menu, the result and a replay. Confirmed the selected position survived an opponent’s move, opting out removed it, and neither a full-info spectator link nor an imported file was included. Checked the form at 320 × 568, 390 × 844, 568 × 320, 768 × 1024 and 1440 × 900. No physical mobile device or production database was used.
+
 ## Recording slots and history pages
 
 All 1,188 tests passed with PostgreSQL, alongside TypeScript, the 473 campaign clip checks and production build. The [public quota regression](tests/server/hosting.test.ts) covers both seats, legacy saves, the 2,000-slot boundary, reopening at capacity, expiry before cleanup and the separate limit of 16 open matches. The [archive](tests/server/matchPages.test.ts) and [lobby](tests/server/lobbyGames.test.ts) tests check page boundaries, private information, cross-connection updates and progression.

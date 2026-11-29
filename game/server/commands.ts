@@ -17,6 +17,7 @@ const write = { access: 'write', cost: 1, lobby: false } as const
 const lobby = { ...write, lobby: true }
 const operations = {
   playSpeed: read,
+  reportBug: { ...write, cost: 10 },
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
   solo: { ...write, cost: 20 },
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
@@ -144,6 +145,7 @@ export type PlayerConnection = {
 type CommandContext = {
   store: MatchStore
   quota: Limits
+  reportBug: (owner: string, fields: Fields) => Promise<string>
   schedule: (m: Match, head: Head) => void
   present: (owners: string[]) => Promise<Set<string>>
 }
@@ -172,6 +174,8 @@ export async function handleCommand(
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
 
   switch (op) {
+    case 'reportBug':
+      return { value: await context.reportBug(owner, p) }
     case 'matchHistory': {
       const { query, page, status } = p
       check(plain(query, matchQueryLimit) && (status === 0 || status === 1 || status === 2))

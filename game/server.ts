@@ -16,6 +16,7 @@ import { accounts } from './server/auth.ts'
 import { publicOrigin } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
 import { limits } from './server/limits.ts'
+import { submitBugReport } from './server/bugReports.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
 import { sweepReplays } from './server/replayRetention.ts'
@@ -170,7 +171,10 @@ async function playBot(scheduled: Match, side: Side) {
 
 const requests = budget(120, 10)
 const refreshes = budget(12, 1)
-const commands = { store, quota, schedule, present: (owners: string[]) => cluster.present(owners, !!publicOrigin) }
+const commands = {
+  store, quota, schedule, reportBug: submitBugReport.bind(null, db),
+  present: (owners: string[]) => cluster.present(owners, !!publicOrigin),
+}
 
 async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
   let requestId: string | undefined

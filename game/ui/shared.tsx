@@ -159,7 +159,8 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
     </div>
   )
 }
-export function Settings({ audio, animation, backs }: {
+export function Settings({ audio, animation, backs, report }: {
+  report: ReactNode
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
   backs: BackChoice
@@ -171,7 +172,7 @@ export function Settings({ audio, animation, backs }: {
   }, [reduce])
   return (
     <>
-      <h2>Settings</h2>
+      <header className="settingsHeading"><h2>Settings</h2>{report}</header>
       <CardBackSettings {...backs} />
       <fieldset className="playSpeed" aria-describedby="speed-note">
         <legend>Animation speed</legend>

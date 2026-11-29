@@ -1,3 +1,4 @@
+import { ReportButton } from '../BugReport.tsx'
 import { CardChooser } from '../cards/CardChooser.tsx'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
@@ -35,7 +36,7 @@ function TimingDialog({ match, controls }: Props) {
       <h2><LessonText>Paid ability windows</LessonText></h2>
       <p>
         Smart waits until a play is likely to matter, such as before an <LessonText>encounter or access</LessonText>.
-        To act earlier, press Hold (H) before continuing.
+        To stop once at your next chance to act, select <b>Pause next (H)</b>.
       </p>
       <p>
         If able pauses for any legal play. Always pauses even with no plays. Pass skips the window,
@@ -110,7 +111,10 @@ function SettingsDialog({ match, controls }: Props) {
       {navigation ? navigation.render(close, log) : (
         <>
           <h2>Match</h2>
-          <button onClick={log}>Match log</button>
+          <div className="matchLinks">
+            <button onClick={log}>Match log</button>
+            {match.navigation?.report && <ReportButton open={() => { close(); match.navigation?.report?.() }} />}
+          </div>
         </>
       )}
       <h3>{navigation ? 'Match controls' : 'Controls'}</h3>

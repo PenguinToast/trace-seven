@@ -110,6 +110,10 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
       title={title}
       back={back}
       shown={shown}
+      position={{
+        match: b.id, branch: b.branch, step: snap.step ?? b.revision,
+        perspective: playback?.tape.perspective ?? b.side, move: playback?.index,
+      }}
       guideChapter={shown.mission || b.fullGame ? chapter : undefined}
       opponentOffline={opponentOffline}
     >
@@ -118,7 +122,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         snap={playback ? { ...snap, view: shown, perspective: playback.tape.perspective,
           cardBacks: playback.tape.cardBacks } : snap}
         navigation={{
-          warning,
+          warning, report: () => nav.open('report'),
           render: (close, log) => <PlayNavigation
             {...{ frame, title, back, destination, warning, close, log }} side={shown.side}
           />,

@@ -13,21 +13,17 @@ export function OpponentStatus({ view: v, phase, paused, name, offline }: {
 }) {
   const seat = capitalize(v.decision)
   const clicks = v[v.decision].clicks
-  const turn = v.decision === v.active && !v.run && v.phase !== 'mulligan'
+  const turn = v.decision === v.active && !v.run && v.phase === 'action'
   const server = v.servers.find((s) => s.id === v.run?.server)?.label
   const decision = turn ? seat + '’s turn' : 'Waiting for ' + seat
   const heading = paused ? 'Play paused' : name || decision
-  const detail =
-    paused ||
-    (offline ? 'Offline · Seat reserved' : v.run
-      ? [server, phase].filter(Boolean).join(' · ')
-      : v.phase === 'mulligan'
-      ? 'Opening hand'
-      : v.window && v.phase !== 'action'
-      ? phase
-      : turn
-      ? clicks + (clicks === 1 ? ' click left' : ' clicks left')
-      : 'Resolving an effect')
+  const activity = turn && clicks ? clicks + (clicks === 1 ? ' click left' : ' clicks left')
+    : turn ? 'After the last click'
+    : v.phase === 'mulligan' ? 'Keep or redraw'
+    : v.phase === 'choice' ? 'Resolving a choice'
+    : v.phase === 'access' ? 'Accessing a card'
+    : phase
+  const detail = paused || (offline ? 'Offline · Seat reserved' : [server, activity].filter(Boolean).join(' · '))
   return (
     <div className="opponentStatus" role="status" aria-atomic="true">
       <span className="statusLight" aria-hidden="true">

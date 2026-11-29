@@ -163,8 +163,8 @@ function Topics() {
       <details>
         <summary>What can I do on my turn?</summary>
         <p>
-          Both players usually start with 5 cards and 5 credits. Keep your hand or take a
-          <Term> mulligan</Term> to shuffle it back and draw a new one once. The Corp goes first.
+          Both players usually start with 5 cards and 5 credits. <b>Redraw hand</b> takes your
+          one <Term>mulligan</Term>. The Corp goes first.
         </p>
         <p>
           As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks.
@@ -177,7 +177,8 @@ function Topics() {
         </p>
         <p>
           <Term>Priority</Term> is a chance to act, even on your opponent’s turn.
-          <b> Pass priority</b> skips that chance. You keep your clicks.
+          Choose the next step, such as <b>Start turn</b>, to pass without spending a click.
+          Play moves on once both players pass in a row. Turn-start effects resolve before the Corp’s free draw.
         </p>
         <p>
           At the end of your turn, discard down to your <LessonText>hand limit</LessonText>, usually 5 cards.
@@ -316,7 +317,7 @@ function Topics() {
           On small screens, <b>Menu</b> includes navigation, settings and match controls.
         </p>
         <p>
-          <b>Hold (H)</b> asks for a chance to act. <b>Timing</b> lets you choose when to pause,
+          <b>Pause next (H)</b> stops once at your next chance to act. <b>Timing</b> lets you choose when to pause,
           even on the other player’s turn. L opens the match log. R focuses a server. Arrow keys
           move between servers or commands. Escape cancels a selection.
         </p>

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { cardChoices } from '../table/board.ts'
-import { choiceLabels } from '../table/choiceLabels.ts'
+import { choiceLabels, pickCompletion, pickVerb } from '../table/choiceLabels.ts'
 import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
@@ -63,6 +63,7 @@ export function CardChooser({
         <div className={'pickList' + (items.length > 10 ? ' searchable' : '')}>
           {results.map(({ a, face, zone }) => {
             const install = installIntent(view, a, editInstall)
+            const move = install?.label ?? (a.installCost != null ? 'Install · ' + a.installCost + '₡' : pickVerb(view, a))
             const c = cards[face.id || '']
             const art = face.face ? c?.faces[face.face - 1]?.art : c?.art
             const location = zone === a.label ? '' : zone
@@ -83,7 +84,7 @@ export function CardChooser({
                   <span>
                     <strong>{richText(a.label)}</strong>
                     <small>{[note, c?.type].filter(Boolean).join(' · ')}</small>
-                    {install ? <b>{richText(install.label)}</b> : a.installCost != null && <b>Install · {richText(a.installCost + '₡')}</b>}
+                    {move && <b data-trash={move === 'Trash' || undefined}>{richText(move)}</b>}
                     {!install && !!a.replaces?.length && <b>Replaces a card</b>}
                   </span>
                 </button>
@@ -97,7 +98,7 @@ export function CardChooser({
           <button className="bare" onClick={close}>View board</button>
           {alternatives.map(a => (
             <button data-action={a.key} key={a.key} disabled={disabled} onClick={() => choose(a)}>
-              {progress?.picked.length && a.label === 'Decline' ? 'Done' : richText(a.label)}
+              {richText(pickCompletion(view, a) ?? a.label)}
             </button>
           ))}
         </div>

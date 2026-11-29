@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import { ReportButton, ReportForm } from './BugReport.tsx'
+import type { BugReport } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { Chapter } from '../story/index.ts'
 import { BuildBadge } from './ReleaseNotes.tsx'
@@ -35,7 +37,7 @@ function Signal({ warning }: { warning?: string }) {
 function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFrame, 'backs'> & { close?: () => void }) {
   const { muted, mute } = audio
   const sound = muted ? 'Unmute' : 'Mute'
-  function open(popup: 'help' | 'settings') {
+  function open(popup: 'help' | 'settings' | 'report') {
     close?.()
     nav.open(popup)
   }
@@ -49,9 +51,10 @@ function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFra
       <button className="bare" aria-label={sound} title={sound} onClick={() => mute(!muted)}>
         <Icon name={muted ? 'mute' : 'sound'} />{close && sound}
       </button>
-      <button className="bare" aria-label="Settings" aria-haspopup="dialog" onClick={() => open('settings')}>
+      <button className="bare" aria-label="Settings" title="Settings and bug reports" aria-haspopup="dialog" onClick={() => open('settings')}>
         <Icon name="settings" />{close && 'Settings'}
       </button>
+      {close && <ReportButton open={() => open('report')} />}
     </>
   )
 }
@@ -81,12 +84,13 @@ export function PlayNavigation({ frame, title, side, back, destination, warning,
 }
 
 export function Frame({
-  account, conn, profile, nav, audio, backs, title, children, shown, guideChapter, opponentOffline,
+  account, conn, profile, nav, audio, backs, title, children, shown, position, guideChapter, opponentOffline,
   back = () => nav.go('home'),
 }: SessionFrame & {
   title: string
   children?: ReactNode
   shown?: View
+  position?: BugReport['position']
   guideChapter?: Chapter
   opponentOffline?: boolean
   back?: () => void
@@ -116,12 +120,17 @@ export function Frame({
       </nav>
       {children}
       {popup === 'learn' && <Learn games={games} close={() => open(undefined)} play={startLesson} />}
-      {popup && popup !== 'learn' && (
+      {popup === 'report' && <Modal label="Report a bug" close={() => open(undefined)}>
+        <ReportForm online={conn.online} shown={shown} position={position} close={() => open(undefined)}
+          page={position?.move !== undefined ? 'replay' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
+      </Modal>}
+      {(popup === 'settings' || popup === 'help') && (
         <Modal close={() => open(undefined)}>
           {popup === 'help' ? (
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} />
           ) : (
-            <Settings animation={conn.animation} audio={audio} backs={backs} />
+            <Settings animation={conn.animation} audio={audio} backs={backs}
+              report={<ReportButton open={() => open('report')} />} />
           )}
         </Modal>
       )}

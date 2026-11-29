@@ -32,7 +32,7 @@ Distinguish a printed subroutine from one added by an effect. Keep the selected 
 
 ## Legal plays and Smart timing
 
-Generate every legal option in `abilities`. For an ability whose timing merits special treatment, provide `smartStop({ game, source, window, option })` on its [definition](../api.ts). A false result lets Smart pass when nothing else warrants a pause. If able, Always and Hold still offer legal plays. The [priority rules](../priority.ts) also pause for public decisions such as unresolved subroutines and unrezzed ice.
+Generate every legal option in `abilities`. For an ability whose timing merits special treatment, provide `smartStop({ game, source, window, option })` on its [definition](../api.ts). A false result lets Smart pass when nothing else warrants a pause. If able, Always and Pause next still offer legal plays. The [priority rules](../priority.ts) also pause for public decisions such as unresolved subroutines and unrezzed ice.
 
 Keep pause tests pure. An opponent can see when a player stops. Avoid basing a pause on private card identities. [Buffer Drive](ashes/hardware.ts) checks whether the Runner's identity reads the stack at turn start. [Audrey v2](liberation/program.ts) uses `pumpBenefit` to highlight a useful grip trash in an already open menu. It cannot announce the contents of the grip by opening a window.
 

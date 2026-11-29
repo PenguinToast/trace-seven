@@ -7,7 +7,7 @@ import { ambushAsset, board, isCardPick } from './board.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
-import { choiceLabels } from './choiceLabels.ts'
+import { choiceLabels, pickCompletion, pickVerb } from './choiceLabels.ts'
 import { InstallPreference } from './InstallPreference.tsx'
 import { installIntent } from './installIntent.ts'
 import { cards } from '../../catalog.ts'
@@ -21,12 +21,14 @@ import { useBoardReferences } from './useBoardReferences.ts'
 import { LessonText } from './LessonText.tsx'
 import { OpenHand } from './OpenHand.tsx'
 import { ReadingButton } from './ReadingButton.tsx'
+import { Readout } from './Readout.tsx'
 import { Icon, richText, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk } from './tableTalk.tsx'
 import { ViewingLinks } from './ViewingLinks.tsx'
 import { ReviewControls } from './Review.tsx'
 import { step } from '../../engine/timing.ts'
+import { decisionLabel, passHelp } from '../../decisionLabels.ts'
 import { capitalize, faceArt, fullBreakLabel, here, resourceTrashLabel, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
@@ -100,19 +102,17 @@ export function DecisionPanel({ match, controls }: Props) {
     !manual.includes(a) && !(picks?.automatic && !chosen && isCardPick(a)),
   )
   const notes = choiceLabels(v, list)
-  const fires = (a: Action) =>
-    !!liveSubs &&
-    a.kind === 'continue' &&
-    v.side === 'runner' &&
-    v.phase === 'encounter-ice' &&
-    v.run?.phase === 'encounter-ice'
+  const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
+  const holdHint = v.holding
+    ? 'A pause is set for your next chance to act. Select again to cancel (H).'
+    : 'Pause once at your next chance to act, even if Smart would skip it (H).'
   function shortLabel(a: Action) {
-    if (v.pickProgress?.picked.length && a.label === 'Decline') return 'Done'
+    if (a.mode === 'decline') return pickCompletion(v, a)
     if (chosen && isCardPick(a) && a.card === chosen.uid) {
       const install = installIntent(v, a, controls.board.editInstall)
       if (install) return install.label
       if (a.installCost != null) return 'Install · ' + a.installCost + '₡'
-      return a.pickPurpose === 'access' ? 'Access this card' : 'Choose this card'
+      return pickVerb(v, a) ?? 'Choose this card'
     }
     if (a.kind === 'credit' && a.label === 'Gain 1 credit') return '+1 credit'
     if (a.kind === 'draw' && /^Draw \d+ cards?$/.test(a.label)) return a.label.replace(/ cards?$/, '')
@@ -130,25 +130,25 @@ export function DecisionPanel({ match, controls }: Props) {
   }
   function btn(a: Action) {
     const short = shortLabel(a)
-    const purgeHint = a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.' : undefined
+    const hint = a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
+      : a.kind === 'continue' ? passDescription : undefined
+    const fires = a.kind === 'continue' && priority?.fires
     const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&
       !a.label.includes(cards[a.id].title) ? cards[a.id].title : undefined
-    const move = fires(a)
-      ? 'Let ' + liveSubs + (liveSubs === 1 ? ' subroutine fire' : ' subroutines fire')
-      : a.dynamic === 'auto-pump-and-break' ? fullBreakLabel(a) : short ?? a.label
+    const move = a.dynamic === 'auto-pump-and-break' ? fullBreakLabel(a) : short ?? decisionLabel(v, a)
     const clicks = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? a.clickCost + ' clicks' : undefined
     const label = a.emptyPurge
       ? a.clickCost ? 'Purge 0 virus counters · ' + a.clickCost + '\u00a0clicks' : 'Purge 0'
       : [source, move, notes.get(a), clicks].filter(Boolean).join(' · ')
     const spoken = a.kind === 'expend' && short ? short : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
       ? resourceTrashLabel(a, chosen)
-      : short && !notes.has(a) && short !== 'Done'
+      : short && !notes.has(a) && a.mode !== 'decline'
         ? [isCardPick(a) ? short : undefined, a.label, clicks].filter(Boolean).join(' · ')
         : label
     return (
       <button
         className={
-          fires(a)
+          fires
             ? 'warn'
             : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
@@ -162,15 +162,15 @@ export function DecisionPanel({ match, controls }: Props) {
         {...control(a)}
         data-kind={a.kind}
         data-empty-purge={a.emptyPurge}
-        title={purgeHint}
-        aria-description={purgeHint}
+        title={hint}
+        aria-description={hint}
         data-access={a.access}
         data-preview={a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
         aria-label={text(spoken)}
         {...here(guide?.action === a.key)}
         disabled={!!guide && a !== taught}
         {...preview.link(targetSite(a), a.card)}
-        onClick={(e) => { if (e.detail < 2 || !fires(a)) pressed(a.key) }}
+        onClick={(e) => { if (e.detail < 2 || !fires) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
         {richText(label)}
@@ -226,7 +226,10 @@ export function DecisionPanel({ match, controls }: Props) {
                 : access
                 ? accessLabel(reveal)
                 : priority
-                ? <><LessonText>Priority</LessonText> · {step(priority, v.active)}</>
+                ? <Readout className="lessonTerm" aria-label="Your chance to act"
+                    label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : 'Priority'} help={passDescription}>
+                    Your chance to act
+                  </Readout>
                 : snap.independent || b.runId === 'lessons'
                 ? 'Free play'
                 : v.phase === 'action'
@@ -277,7 +280,7 @@ export function DecisionPanel({ match, controls }: Props) {
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && (!chosen || (instruction && !guide?.back)) && (!repeatTitle || instruction) && (
+          {showStage && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction) && (
             <h3>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
@@ -334,7 +337,7 @@ export function DecisionPanel({ match, controls }: Props) {
         {!picker && !access && coach}
         {advice && (
           <div className="hint">
-            <b>{prose(advice.action.label, true)}</b> {prose(advice.reason)}
+            <b>{prose(decisionLabel(v, advice.action), true)}</b> {prose(advice.reason)}
           </div>
         )}
         {basicTurn && resolution}
@@ -410,14 +413,16 @@ export function DecisionPanel({ match, controls }: Props) {
                 <button
                   disabled={!!snap.rewind}
                   aria-pressed={!!v.holding}
-                  title="Hold next response (H)"
+                  title={holdHint}
+                  aria-description={holdHint}
+                  aria-keyshortcuts="H"
                   onClick={() => pressed('hold')}
                 >
-                  {v.holding ? 'Held' : 'Hold'}
+                  {v.holding && <Glyph name="check" />} Pause next
                 </button>
                 {v.stops && (
                   <button
-                    title="Paid ability stops"
+                    title="Choose when play pauses for abilities"
                     disabled={!!snap.rewind}
                     onClick={() => open('timing')}
                   >
