@@ -3,6 +3,7 @@ import { PsiPanel, PsiResult } from './PsiPanel.tsx'
 import type { Feedback } from './ChangeFeedback.tsx'
 import { useLayoutEffect } from 'react'
 import { IncomingDamage } from './DamageFeedback.tsx'
+import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
@@ -10,8 +11,10 @@ import { ambushAsset, board, isCardPick, panelActions } from './board.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
+import { HostButton, hostedStatus } from './HostedCards.tsx'
 import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
 import { ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
+import { TriggerQueue } from './TriggerQueue.tsx'
 import { cardLocations } from './choiceLabels.ts'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
@@ -75,6 +78,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
     chosen, guided: !!guide, automaticPicks: picks?.automatic,
     breakOffers: breaks.offers.length, picked: breaks.picked.length, advice: advice?.action,
   })
+  const funding = !chosen && !guide ? v.funding : undefined
   const psi = !chosen && !guide ? v.psiBid : undefined
   const batch = changes.history[0]
   const result = batch?.rows.findLast(r => r.psi)?.psi
@@ -115,6 +119,8 @@ export function DecisionPanel({ match, controls, changes }: Props) {
     !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
   const effects = !guide && !chosen ? v.effectChoices : undefined
   const ordering = list.some(a => !!a.trigger)
+  const queue = ordering && !chosen && !guide && list.length >= 3 &&
+    list.every(a => a.id && a.card && a.trigger) && new Set(list.map(a => a.card)).size === list.length
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const labels = commandLabels(v, list, chosen, controls.board.editInstall)
@@ -203,7 +209,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
-      {!review?.playback && !focus && !puzzle && (!scripted || review) && <RecentLog view={v} open={() => open('log')} />}
+      {!review?.playback && !focus && !funding && !puzzle && (!scripted || review) && <RecentLog view={v} open={() => open('log')} />}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
@@ -215,7 +221,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         aria-label="Decision panel"
         key={opponentMove ? 'opponent' : chosen?.uid || (instruction ? 'lesson' + instruction.number : v.phase)}
       >
-        {(!trace || opponentMove) && <div className="row">
+        {((!trace && !funding) || opponentMove) && <div className="row">
           {opponentMove ? (
             <OpponentStatus
               view={v}
@@ -285,7 +291,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         {!opponentMove && !chosen && !instruction && !incoming && !psi && !trace &&
           <ReactionPath view={v} named={focus?.id} />}
         {psi && <PsiPanel bid={psi} sealed={v.decision === 'runner'} />}
-        {focus && !compactSource && !trace && !psi && !(reading && reading.card === focus.id) && (
+        {focus && !compactSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
@@ -299,14 +305,13 @@ export function DecisionPanel({ match, controls, changes }: Props) {
               </button>
             )}
             {chosen && <TokenSummary stats={cardStats(focus, { strength: true })} />}
-            {focus.hosted?.filter(f => chosen || !v.pickProgress?.picked.includes(f.uid)).map((f) => (
-              <button key={f.uid} data-preview={faceArt(f)} onClick={() => select(f)}>
-                {title(f)}
-              </button>
-            ))}
+            {chosen && chosen.hostedState && <small>{hostedStatus(chosen)} · {cardLocations(v).get(chosen.uid)?.zone}</small>}
+            {chosen && !!focus.hosted?.length && <HostButton face={focus} controls={controls.board} inline />}
           </>
         )}
-        {trace ? (
+        {funding ? (
+          <FundingPanel payment={funding} board={controls.board} actions={controls.board.actions} log={!opponentMove && compactLog} />
+        ) : trace ? (
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
@@ -319,7 +324,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
                 : instruction
                 ? <span>{prose(instruction.title, true)}</span>
                 : ordering
-                ? 'Choose what resolves next'
+                ? queue ? <span className="triggerCount">Resolve next <small key={list.length}>{list.length} pending</small></span> : 'Choose what resolves next'
                 : v.prompt
                 ? prose(v.prompt)
                 : encountered?.id
@@ -394,7 +399,8 @@ export function DecisionPanel({ match, controls, changes }: Props) {
                 picks.automatic ? (v.pickGroup ? 'Choose cards' : 'Choose a card') : 'View eligible cards'} · {draft?.keys.length || picks.items.length}
             </button>
           )}
-          {effectSlots(effects, draft?.keys.length ? list.filter(a => a.mode !== 'decline') : list).map((a) =>
+          {queue ? <TriggerQueue board={controls.board} actions={list} face={actionFace} label={a => labels(a).label} /> :
+          !funding && effectSlots(effects, draft?.keys.length ? list.filter(a => a.mode !== 'decline') : list).map((a) =>
             'taken' in a ? <ResolvedEffect key={a.mode} row={a} /> :
             (a.kind === 'select' || a.trigger) && a.id && !chosen ? (
               <div className="candidate" key={a.key}>

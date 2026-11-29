@@ -159,7 +159,12 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
     affordableInstall(g, p, discount + def(h).hostDiscount!(g, h, p)),
   )
   if (hosts.length) {
-    const h = yield* g.pick('runner', 'Install on a host for a discount?', hosts, affordableInstall(g, p, discount), p)
+    const h = yield* g.pick('runner', 'Where do you want to install ' + title(p) + '?', hosts, affordableInstall(g, p, discount), p, {
+      purpose: 'host',
+      visibleVerb: host => 'Host here · ' + installFee(g, p, discount + def(host).hostDiscount!(g, host, p)) + '₡',
+      declineLabel: 'Install separately · ' + installFee(g, p, discount) + '₡',
+      hint: 'If the host leaves play, its hosted cards are trashed.',
+    })
     if (h) {
       p.host = h
       discount += def(h).hostDiscount!(g, h, p)

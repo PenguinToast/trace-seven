@@ -43,7 +43,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const tip = tutorial && command && !instruction && coaching ? coach(v) : undefined
   const [chosen, setChosen] = useState<Face>(),
-    [zone, inspect] = useState<{ title: string; faces: Face[]; side?: Side; discard?: Side; detail?: Face }>()
+    [zone, inspect] = useState<{ title: string; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
     [pending, setPending] = useState<string>()

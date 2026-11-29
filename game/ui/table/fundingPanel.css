@@ -1,0 +1,36 @@
+.table .face[data-paying] { outline: 2px solid var(--c); outline-offset: 2px; }
+.fundingPanel { display: grid; gap: 8px; text-align: left; font: 1rem/1.2 cond; }
+.fundingPanel header { display: flex; gap: 8px; align-items: center; font-size: 1.2rem; }
+.fundingPanel header > span { margin-left: auto; white-space: nowrap; }
+.table .fundingPanel .compactLog { margin: 0; padding: 0; }
+.fundingMeter { height: 4px; background: #394c5d; }
+.fundingMeter i { display: block; height: 100%; background: var(--c); transition: width 230ms ease-out; }
+.fundingSource { display: grid; justify-items: start; animation: fundingReveal 180ms ease-out; }
+.table .fundingSource button, .fundingSource b { font: 1.16rem cond; color: var(--c); padding: 0; text-align: left; min-height: 27px; }
+.fundingSource .glyph { height: .92em; width: .92em; }
+.fundingSource > span, .fundingLine > span { color: var(--dim); }
+.fundingPanel fieldset { margin: 0; padding: 0; min-width: 0; border: 0; }
+.fundingOffers { display: grid; gap: 4px; grid-template-columns: repeat(auto-fit, minmax(min(5.25rem, 45%), 1fr)); }
+.table .fundingOffers button { display: grid; align-content: center; gap: 1px; padding: 3px 2px; min-height: 46px; font: 1.07rem/1.08 cond; }
+.fundingOffers button > span { font-size: .9rem; opacity: .87; }
+.fundingOffers button[data-empties], .fundingRestriction { color: #ffda86; }
+.fundingPanel summary { padding: 6px; cursor: pointer; }
+.fundingPanel details .fundingOffers { max-height: 30vh; overflow-y: auto; }
+.fundingLine { display: flex; gap: .45rem; }
+.fundingLine b { flex: none; }
+@keyframes fundingReveal { from { opacity: .55; transform: translateX(5px); } }
+.still .fundingSource, [data-seek] .fundingSource { animation: none; }
+.still .fundingMeter i, [data-seek] .fundingMeter i { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .fundingSource { animation: none; }
+  .fundingMeter i { transition: none; }
+}
+@media (max-height: 650px), (max-width: 700px) {
+  .fundingOffers { grid-template-columns: repeat(auto-fit, minmax(min(5.25rem, 30%), 1fr)); }
+  .fundingPanel { gap: 5px; font-size: .95rem; }
+}
+@media (max-height: 460px) {
+  .fundingPanel header { gap: 4px; font-size: 1.08rem; }
+  .fundingLine { display: block; }
+  .fundingLine > b { margin-right: .45rem; }
+}

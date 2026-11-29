@@ -222,7 +222,7 @@ export class Match implements Game {
   store(p: Piece, n: number) {
     const previous = p.counters.credit || 0
     p.counters.credit = Math.max(0, previous + n)
-    this.resources.record(p.owner, 'storedCredits', p.counters.credit - previous, this.resources.card(p), p)
+    this.resources.record(p.owner, 'storedCredits', p.counters.credit - previous, this.resources.card(p), { bank: p })
     return p.counters.credit
   }
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool') {
@@ -416,7 +416,7 @@ export class Match implements Game {
     choices: RuleChoice[],
     focus?: Piece,
     publicPurpose?: Action['pickPurpose'],
-    bid?: Pick<Decision, 'traceBid' | 'psiBid'>,
+    context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>,
   ): Flow<number> {
     if (!choices.length) throw Error('No options for ' + msg)
     return yield {
@@ -424,7 +424,7 @@ export class Match implements Game {
       phase: 'choice',
       prompt: msg,
       focus,
-      ...bid,
+      ...context,
       options: choices.map((item) => {
         const choice = typeof item === 'string' ? { label: item, value: item } : item
         const { label, value, mode, creditCost, clickCost, subEffect } = choice
@@ -572,7 +572,9 @@ export class Match implements Game {
     const origin = p.zone
     if (p.counters.credit && (origin !== 'scored' || zone !== 'scored')) {
       const expiry = p.card.type === 'event' && p.marks.resolving ? this.resources.card(p) : undefined
-      this.resources.record(p.owner, 'storedCredits', -p.counters.credit, expiry, p)
+      this.resources.record(p.owner, 'storedCredits', -p.counters.credit, expiry, {
+        bank: p, reason: expiry ? 'expired' : undefined,
+      })
     }
     // "Would be added" interrupts apply before the zone changes.
     const addedToScore = zone === 'scored' ? this.abilitiesOf(p).addedToScore : undefined

@@ -66,6 +66,20 @@ export function cardLocations(v: View) {
   return locations
 }
 
+// Number visible copies in board order, including empty ones. Numbering
+// only cards that can pay now would change their labels as credits drain.
+export function fundingName(v: View, uid: string, places = cardLocations(v)) {
+  const spot = places.get(uid)
+  if (!spot?.face.id) return
+  const name = spot.face.title || cards[spot.face.id]?.title
+  if (!name || !spot.onBoard) return name
+  const copies = [...places.values()].filter(other => other.onBoard && other.face.id === spot.face.id &&
+    other.zone !== 'HQ' && other.zone !== 'Grip')
+  if (copies.length < 2 || !copies.includes(spot)) return name
+  return copies.some(other => other !== spot && other.zone === spot.zone)
+    ? name + ' #' + (copies.indexOf(spot) + 1) : name + ' · ' + spot.zone
+}
+
 // Only the deciding seat can see explicitly granted positions. Never
 // infer them from the order in which a search offers eligible cards.
 export function choiceLabels(v: View, actions: Action[]) {

@@ -8,7 +8,9 @@ We set up card combinations in the engine and took actions at two animated Chrom
 
 The timing heading identifies the shared event. Read the outcome beside each card, hover for its art, or use the info button for the full rules. Select the row to resolve it. With quick play on, a card with a single **Resolve** action also works directly on the board. An optional ability can still ask whether to pay its cost.
 
-A short highlight follows the current source into the decision panel and card picker. **During** identifies an enclosing effect. **Pending** names one remaining source and counts any others, without promising that they'll all fire. Only the seat that saw the order menu sees this reminder. Waiting players can see a public source. A nested draw names the card responsible in Recent changes. Only the drawing player sees which copies entered their hand.
+A short highlight follows the current source into the decision panel and card picker. **During** identifies an enclosing effect. **Pending** names a single source. When there are several, expand the count for a list of titles and copy counts. Later effects can invalidate a pending ability. Only the seat that saw the order menu sees this reminder. Waiting players can see a public source. A nested draw names the card responsible in Recent changes. Only the drawing player sees which copies entered their hand.
+
+In a larger menu, copies with the same explanation share a heading. Different outcomes get separate entries. **Collect** totals eligible credit payouts and shows the card names. **Pick one** opens the individual payouts with locations, amounts and any balance left on the card. Collecting pays these sources before the other effects, which can change their outcomes. Each award still resolves separately. The action records the chosen copies and stops at any unrelated prompt.
 
 Smart timing reevaluates the remaining abilities after each resolution. Known independent choices go straight to their targets. An unknown combination can still prompt. This preserves control where order could change what a player learns, pays or can do. **Stop at all windows** keeps manual ordering. See the [card authoring notes](engine/cards/README.md) for the guarantees behind each shortcut.
 
@@ -18,6 +20,7 @@ Smart timing reevaluates the remaining abilities after each resolution. Known in
 | --- | --- |
 | Longevity Serum and Precision Design | Empty Archives can become a valid source. Trash Seamless Launch and Hedge Fund from HQ, shuffle one into R&D and recover the other. The Runner sees the resolving ability without seeing the private picks. |
 | Nico Campaign and Bladderwort | At 3 credits, resolving Bladderwort first deals damage. At 4 credits, both payouts can resolve without an order menu. |
+| Sixteen remotes | Resolve Bladderwort at 3 credits. Take a single Nico payout from Server 6. Collect 15 credits from seven other payouts. Choose the Clearinghouse with 3 advancements, inspect pending cards, then trash it. Resolve Nico’s final installment and accept two of three optional CSR draws. Finish with 25 credits, three cards in HQ and one in the grip. |
 | The Nihilist and Fermenter | The first virus counter isn't enough. Resolve Fermenter first, spend both counters, then let the Corp decide whether to stop the draw. |
 | Joy Ride, Zenit Chip and The Class Act | The order sets the size of the first draw. Put Unity on the bottom, keep Cleaver and finish both draws. Neither the offer nor the hidden copies leak to the Corp. |
 | Shred, Lucky Charm and two Palisades | Spend the Charm first and the second ice stops the run. Try Shred first, have the Corp decline to trash from HQ and keep the Charm for the inner barrier. |

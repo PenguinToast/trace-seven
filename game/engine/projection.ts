@@ -60,6 +60,8 @@ export function boardView(g: Board, viewer: Viewer) {
     if (p.zone === 'other' || p.zone === 'aside')
       f.otherZone = p.marks.removed ? 'removed' : p.marks.resolving || p.marks.playing ? 'resolving' : 'aside'
     if (p.rezzed) f.rezzed = true
+    if (p.host && (p.zone === 'installed' || p.zone === 'hosted'))
+      f.hostedState = p.zone === 'installed' ? 'installed' : 'held'
     if (Object.keys(p.counters).length) f.counters = { ...p.counters }
     if (p.zone === 'installed') {
       if (viewer === p.owner && g.serial > 0 && p.installed === g.serial) f.installedThisTurn = true
@@ -68,7 +70,7 @@ export function boardView(g: Board, viewer: Viewer) {
     }
     if (force || isVisible(viewer, p)) {
       f.id = p.id
-      if (p.owner === 'corp' && !p.faceup && !p.rezzed && (p.zone === 'installed' || p.zone === 'discard'))
+      if (!p.faceup && !p.rezzed && (p.zone === 'hosted' || p.owner === 'corp' && (p.zone === 'installed' || p.zone === 'discard')))
         f.facedown = true
       if (p.marks.face) {
         f.face = p.marks.face
@@ -164,13 +166,14 @@ function publicAction(g: Game, option: Option, key: string): Action {
 export function decisionView(
   g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
   revealed: Piece | undefined, generation: number, order?: number[],
-): Pick<View, 'actions' | 'pause' | 'prompt' | 'focus' | 'pickHint' | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
+): Pick<View, 'actions' | 'pause' | 'funding' | 'prompt' | 'focus' | 'pickHint' | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
   const key = index === undefined ? undefined : generation + '.' + (order ? order.indexOf(index) : index)
   return {
     ...(d.pause && { pause: { reason: d.pause.reason, key } }),
     prompt: d.prompt,
+    ...(d.funding && { funding: d.funding }),
     ...(d.effectChoices && { effectChoices: d.effectChoices }),
     ...(d.pickGroup ? { pickGroup: { ...d.pickGroup } } : {}),
     ...(d.pickSteps ? { pickSteps: d.pickSteps } : {}),

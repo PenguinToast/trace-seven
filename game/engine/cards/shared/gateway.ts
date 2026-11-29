@@ -10,7 +10,7 @@ const gainOrder = (g: Game, p: Piece) =>
 // Turn-start income that trashes its own source on the last installment.
 export function campaignOrder(installment: number, finalDraw = false): OrderHint {
   return (g, p) => {
-    if (p.counters.credit > installment) return 'fixed'
+    if (p.counters.credit > installment) return { income: installment }
     if (g.hosted(p).length || g.observes('trash')) return
     if (finalDraw) {
       if (g.observes('beforeDraw', g.corp.identity) || g.observes('draw', g.corp.identity)) return

@@ -46,7 +46,7 @@ export function useActionPreview(menu: ReturnType<typeof board>, drag: string) {
       const id = CSS.escape(aimSite)
       selectors.push(`.site[data-site="${id}"], .commands [data-aim-site="${id}"], [data-run-target="${id}"]`)
     }
-    if (aimCard) selectors.push(`.face[data-uid="${CSS.escape(aimCard)}"]`)
+    if (aimCard) selectors.push(`.face[data-uid="${CSS.escape(aimCard)}"], .hostTab[data-hosting~="${CSS.escape(aimCard)}"]`)
     if (!selectors.length) return
     const table = source.closest('.table')!
     const targets = table.querySelectorAll<HTMLElement>(selectors.join(','))

@@ -1,5 +1,6 @@
 import { cards } from '../../../catalog.ts'
-import type { Definition, Effect, Game } from '../../api.ts'
+import type { Definition, Effect, Game, Piece } from '../../api.ts'
+import { hostedInstallLabel } from '../../installPlan.ts'
 import { abilityMode, choosePrints, duringRun, orderAs } from '../../api.ts'
 import { link } from '../shared/events.ts'
 import { campaignOrder } from '../shared/gateway.ts'
@@ -24,6 +25,9 @@ import {
   used,
 } from '../shared/resources.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
+
+const cafeDiscount = (g: Game, p: Piece) => once(g, p) && own(g, p)
+  ? g.rig.filter(t => t.card.unique && g.subtype(t, 'connection')).length : 0
 
 const companion = (allowed: Definition['creditFor'], excess: Effect): Definition => ({
   creditFor: allowed,
@@ -272,7 +276,9 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click to host equipment',
           function* (g, p) {
-            const q = yield* g.pick(R, 'Host from the grip', g.runner.hand.filter(equipment))
+            const q = yield* g.pick(R, 'Host equipment on ' + p.card.title, g.runner.hand.filter(equipment), false, undefined, {
+              purpose: 'host', hint: 'It stays uninstalled until you pay to install it.',
+            })
             if (q) g.host(p, q)
           },
           1,
@@ -282,12 +288,9 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'install',
         ability(
-          'Pay 1 credit to install a hosted card',
+          (g, p) => hostedInstallLabel(g, p, cafeDiscount(g, p), 1),
           function* (g, p) {
-            const discount =
-              once(g, p) && own(g, p)
-                ? g.rig.filter((t) => t.card.unique && g.subtype(t, 'connection')).length
-                : 0
+            const discount = cafeDiscount(g, p)
             yield* g.fund(R, 1)
             const q = yield* g.pick(
               R,

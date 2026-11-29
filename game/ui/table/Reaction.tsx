@@ -67,6 +67,8 @@ export function ReactionPath({ view, named }: { view: View; named?: string }) {
   const active = source !== named ? source : undefined
   if (!parent && !active && !pending?.length) return null
   const ref = (id: string) => <b data-preview={cards[id].art}>{reactionName(id)}</b>
+  const counts = new Map<string, number>()
+  for (const id of pending ?? []) counts.set(id, (counts.get(id) ?? 0) + 1)
   return <div key={source} className="reactionPath" role="status">
     {(parent || active) && <span>
       {parent && !active && 'During · '}
@@ -75,8 +77,10 @@ export function ReactionPath({ view, named }: { view: View; named?: string }) {
       {!parent && 'Resolving · '}
       {active && ref(active)}
     </span>}
-    {!!pending?.length && <span>Pending · {ref(pending[0])}
-      {pending.length > 1 && ' + ' + (pending.length - 1) + ' more'}
-    </span>}
+    {pending?.length === 1 && <span>Pending · {ref(pending[0])}</span>}
+    {pending && pending.length > 1 && <details>
+      <summary>{pending.length} pending</summary>
+      {[...counts].map(([id, n]) => <div key={id}>{ref(id)}{n > 1 && ' ×' + n}</div>)}
+    </details>}
   </div>
 }

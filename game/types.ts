@@ -39,12 +39,13 @@ export type Face = {
   // Unhosted cards outside the usual piles. Older views omit the distinction.
   otherZone?: 'resolving' | 'removed' | 'aside'
   rezzed?: boolean
-  // Disclosed Corp card still lying facedown on the table or in Archives.
+  // Disclosed card still lying facedown on the table or in Archives.
   facedown?: boolean
   // Only the owner sees this flag, only during the turn of installation.
   installedThisTurn?: boolean
   counters?: Record<string, number>
   hosted?: Face[]
+  hostedState?: 'installed' | 'held'
   strength?: number
   iceTypes?: string[]
   advancement?: number
@@ -151,6 +152,7 @@ export type Action = {
   // The matching event, only on simultaneous ability choices.
   trigger?: string
   triggerText?: string
+  triggerIncome?: number
   pickPurpose?: ChoicePurpose
   mode?: string | number
   access?: 'steal' | 'leave' | 'trash' | 'ability'
@@ -238,6 +240,21 @@ export type InstallEvent = {
 }
 // Only the source and stakes are public until both players commit.
 export type PsiBid = { id: string; uid: string; match: string; differ: string }
+// One cost. Credits stay on their sources until the last amount is chosen.
+export type Funding = {
+  cost: number
+  reason: string
+  restriction?: 'stealth' | 'locked'
+  sources: {
+    kind: 'card' | 'run' | 'pool'
+    uid?: string
+    total: number
+    assigned?: number
+    recurring?: boolean
+    trashOnEmpty?: boolean
+  }[]
+}
+
 // Public throughout a trace bid. Only the deciding seat receives spend options.
 export type TraceBid = {
   id: string
@@ -272,6 +289,8 @@ export type ResourceChange = {
   amount: number
   source: string
   bank?: string
+  reason?: 'paid' | 'expired'
+  bankUid?: string
 }
 // Positive placements during this decision. Targets are public slots.
 // A source can be anonymous if its identity or position is private.
@@ -327,6 +346,7 @@ export type View = {
     limit?: number
     rows: { mode: string; label: string; taken: number; warning?: string }[]
   }
+  funding?: Funding
   traceBid?: TraceBid
   // During an interrupt, amount is the damage still pending. An unknown
   // source stays anonymous under the same rule as the final damage receipt.

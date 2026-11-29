@@ -72,7 +72,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   if (!r.ended) yield* reachServer(g, r, destination, source)
   r.phase = 'run-end'
   r.flags.remainingCredits = r.credits
-  g.resources.record('runner', 'runCredits', -r.credits, 'Run ends')
+  g.resources.record('runner', 'runCredits', -r.credits, 'Run ends', { reason: 'expired' })
   r.credits = 0
   if (r.successful) g.log('Run ends · successful')
   else if (r.ended) reportRunStop(g, r) // Also covers a vanished server.

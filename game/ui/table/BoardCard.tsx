@@ -10,6 +10,7 @@ import { Glyph } from '../icons.tsx'
 import { title } from '../shared.tsx'
 import { faceArt, here } from './presentation.ts'
 import { AgendaValue } from './OpenHand.tsx'
+import { HostButton } from './HostedCards.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './facedown.css'
 
@@ -40,7 +41,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
   const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
   const intent = picked ? undefined : cardIntent(v, f, plays, {
-    quick, taught, destination: dest?.action, inHand, fromPile: !!fromPile, scored, editInstall: controls.editInstall,
+    quick, taught, destination: dest?.action, inHand, fromPile: !!fromPile || !!zone?.host, scored, editInstall: controls.editInstall,
     picked: controls.breaks.picked.length, sources: controls.breaks.sources,
   })
   const direct = intent?.action
@@ -60,7 +61,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     strength: i === undefined && (f.rezzed || cards[f.id ?? '']?.side === 'runner'),
     unrezzed: !f.rezzed && !!art && cards[f.id!].type !== 'agenda' && (f.facedown || !canRez) &&
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
-    hosted: true,
+    hosted: !!zone?.host,
   })
   const actionHint = staged ? 'Deselect' : blocked ? 'Deselect another card first' : picked ? 'Back to board' : dest?.runHint ?? intent?.note
   const name = title(f)
@@ -92,6 +93,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
+        data-paying={v.funding?.sources.find(s => s.assigned == null)?.uid === f.uid || undefined}
         data-staged={staged || undefined}
         data-blocked={blocked || undefined}
         data-draggable={canDrag || undefined}
@@ -109,7 +111,12 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           const previous = lastClick.current
           const repeat = previous?.uid === f.uid ? previous.advance : f.installedThisTurn
           const placing = inHand && canDrag && !direct && !chosen
-          if (e.detail > 1 && !draft && !placing && !(advance && repeat)) {
+          // A compact hand and rig can be within the browser's double-tap
+          // radius. The second tap names the host of an install in progress.
+          const host = !inHand && !inZone && direct?.kind === 'select' &&
+            (direct.pickPurpose === 'hostOnIce' || direct.pickPurpose === 'host') &&
+            v.runner.other.some(p => p.uid === v.focus?.uid)
+          if (e.detail > 1 && !draft && !placing && !host && !(advance && repeat)) {
             // A touch picker can close over the new breaker's button.
             // A rapid tap there reviews the price without paying it.
             if (direct?.dynamic === 'auto-pump-and-break') showOptions()
@@ -122,7 +129,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
             if (dest) controls.playAt(direct, dest.site)
             else if (intent.partial) controls.breakSelected(direct)
             else pressed(direct.key)
-          } else if (zone && !plays.length && !f.hosted?.length) inspect({ ...zone, detail: f })
+          } else if (zone && !plays.length) inspect({ ...zone, detail: f })
           else if (picked) cancel()
           else select(f)
         }}
@@ -148,6 +155,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> Chosen</span>}
         <CardTokens stats={stats} />
       </button>
+      {!!f.hosted?.length && !zone?.host && <HostButton face={f} controls={controls} />}
       {(intent || picked) && (art || stats.length > 0) && (
         <button
           className="peek"

@@ -74,10 +74,10 @@ export const click =
       : []
 
 export const paid =
-  (label: string | ((g: Game) => string), fx: Effect, ok = (g: Game, p: Piece) => true, pickVerb?: string): NonNullable<Definition['abilities']> =>
+  (label: string | ((g: Game, p: Piece) => string), fx: Effect, ok = (g: Game, p: Piece) => true, pickVerb?: string): NonNullable<Definition['abilities']> =>
   (g, p, s) =>
     s === 'runner' && ok(g, p)
-      ? [{ kind: 'ability', label: typeof label === 'string' ? label : label(g), pickVerb, exec: () => fx(g, p) }]
+      ? [{ kind: 'ability', label: typeof label === 'string' ? label : label(g, p), pickVerb, exec: () => fx(g, p) }]
       : []
 
 export const both =

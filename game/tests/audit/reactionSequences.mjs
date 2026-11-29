@@ -61,6 +61,67 @@ async function threshold(width, pool) {
   })
 }
 
+// Interleave eligible payouts, a final installment, conditional damage and
+// optional draws on sixteen remotes. Resolve the turn from start to finish.
+async function crowded(width) {
+  const g = fixture()
+  g.active = 'corp'
+  const nico = [], clearing = []
+  for (let i = 0; i < 3; i++) {
+    nico.push(rez(g, 'nico_campaign', 'new'))
+    nico[i].counters.credit = 9 - i * 3
+    rez(g, 'refuge_campaign', 'new')
+    rez(g, 'csr_campaign', 'new')
+    rez(g, 'ubiquitous_vig', 'new').counters.advancement = i + 1
+    clearing.push(rez(g, 'clearinghouse', 'new'))
+    clearing[i].counters.advancement = i + 1
+  }
+  const damage = rez(g, 'bladderwort', 'new')
+  g.corp.credits = 3
+  for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  await resolve(g, width, g.emit('turnStart'), async ({corp, runner}) => {
+    const row = card => corp.p.locator('.commands [data-aim-card="' + card.uid + '"] [data-action]')
+    assert.match(await panel(corp), /16 pending/i)
+    assert.match(await panel(corp), /8 payouts/i)
+    assert.match(await panel(corp), /stops the damage/)
+    await corp.click(row(damage))
+    assert.equal(g.runner.hand.length, 4)
+    await corp.press(corp.p.getByRole('button', { name: 'Pick one' }))
+    const source = row(nico[1])
+    if (width === 1440) {
+      await source.hover()
+      assert(await corp.p.locator('.face[data-uid="' + nico[1].uid + '"][data-aimed-card]').count())
+    }
+    await corp.click(source)
+    assert.equal(nico[0].counters.credit, 9)
+    assert.equal(nico[1].counters.credit, 3)
+    assert.match(await panel(corp), /7 payouts/i)
+    await corp.click('[data-collect]')
+    assert.equal(g.corp.credits, 22)
+    for (const s of [corp, runner]) assert.match(await s.p.locator('.pilot.corp .changes').innerText(), /\+15₡/)
+    assert.equal(nico[0].counters.credit, 6)
+    assert.equal(nico[2].zone, 'installed')
+    assert.match(await panel(corp), /7 pending/i)
+    await corp.click(row(clearing[2]))
+    assert.match(await panel(corp), /3 meat damage/)
+    await corp.press('.reactionPath summary')
+    assert.match(await panel(corp), /CSR Campaign ×3/i)
+    assert.equal(runner.view().reaction?.pending, undefined)
+    await corp.pick(a => a.answer)
+    assert.equal(g.runner.hand.length, 1)
+    await corp.click(row(nico[2]))
+    assert.equal(nico[2].zone, 'discard')
+    for (const p of clearing.slice(0, 2)) {
+      await corp.click(row(p))
+      await corp.pick(a => a.answer === false)
+    }
+    for (const draw of [true, false, true]) await corp.pick(a => a.answer === draw)
+    assert.equal(g.corp.credits, 25)
+    assert.equal(g.corp.hand.length, 3)
+    assert.equal(corp.view().phase, 'action')
+  })
+}
+
 async function enableDraw(width) {
   const g = fixture()
   const virus = put(g, 'fermenter')
@@ -145,6 +206,7 @@ async function stopRun(width, useCharm) {
 
 try {
   await Promise.all([1440, 390, 568].map(async w => {
+    await crowded(w)
     await recover(w)
     await threshold(w, 3)
     await threshold(w, 4)

@@ -60,6 +60,8 @@ Use `onSmartPass` for temporary reminders such as declining tag removal until a 
 | `dormant` | Does nothing now. Even a credit or a counter could enable it. Only pair with other currently inactive effects. |
 | `noTargets` | Inactive now and remains so alongside fixed effects, Archives recovery, identifying the mark, assignments or simple grid moves. Check only public information. |
 | `fixed` | A mandatory, independent change. No choice, nested response, random result, win, change of zone, or dependency on the other payouts, counters, marks or Runner draws. |
+| `{ income: n }` | Same guarantees as `fixed`. The only changes are gaining exactly n pool credits and optionally removing them from this source. A positive quote in a turn-start order prompt can join the player's Collect action. Never quote a payment that draws, trashes a card or could do damage. |
+| `optionalCorpDraw` | An optional single draw with no other consequences. Smart resolves fixed effects first and keeps each draw decision separate if there are no draw observers. |
 | `recover` | May return a card from Archives to HQ. Safe after fixed effects and public no-target checks. |
 | `soloChoice` | A decision that can safely follow fixed effects. The player still makes that decision. |
 | `assignment` | Choose a target or make a plan without learning new information, opening a nested response or affecting another assignment or grid move. Fixed effects and no-target checks resolve first. |

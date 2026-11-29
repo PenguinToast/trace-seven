@@ -1,6 +1,23 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { add, fixture, label, mock, next, play, put, rez, run, use } from '../rulings/rigCases.ts'
+import { add, fixture, label, mock, next, options, play, put, rez, run, use } from '../rulings/rigCases.ts'
+
+test('Café quotes the install after reserving its activation cost, including restricted credits', () => {
+  const g = fixture()
+  const cafe = put(g, 'paules_cafe')
+  const cleaver = add(g, 'cleaver')
+  g.host(cafe, cleaver)
+  g.runner.credits = 3
+  assert.match(options(g, cafe)[0].label, /No card can be installed/)
+  const paladin = put(g, 'paladin_poemu')
+  paladin.counters.credit = 3
+  g.runner.credits = 1
+  assert.match(options(g, cafe)[0].label, /Cleaver · 1₡ \+ 3₡/)
+  use(g, cafe)
+  assert.equal(cleaver.zone, 'installed')
+  assert.equal(g.runner.credits, 0)
+  assert.equal(paladin.counters.credit, 0)
+})
 
 test('Cookbook and a virus install trigger place counters in either resolution order', () => {
   for (const virus of ['pelangi', 'cordyceps']) {

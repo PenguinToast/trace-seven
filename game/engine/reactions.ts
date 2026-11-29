@@ -149,7 +149,10 @@ function orderHint(g: Match, { effect, card, target, rule }: Pending) {
 }
 
 function smartOrder(g: Match, list: Pending[]) {
-  const hints = list.map(p => orderHint(g, p))
+  const hints = list.map(p => {
+    const hint = orderHint(g, p)
+    return typeof hint === 'object' ? 'fixed' : hint
+  })
   const inert = hints.indexOf('inert')
   if (inert >= 0) return inert
   if (hints.every(h => h === 'noTargets' || h === 'dormant')) return 0
@@ -157,6 +160,11 @@ function smartOrder(g: Match, list: Pending[]) {
   if (hints.every(h => h === 'finalPayout' || h === 'fixed')) return 0
   if (hints.every(h => h === 'runnerDraw' || h === 'fixed') &&
       !g.observes('beforeDraw', g.runner.identity) && !g.observes('draw', g.runner.identity)) return 0
+  // Optional single draws with no other consequences are interchangeable.
+  // Keep each yes/no choice, including after seeing the previous draw.
+  if (hints.every(h => h === 'optionalCorpDraw' || h === 'fixed') &&
+      !g.observes('beforeDraw', g.corp.identity) && !g.observes('draw', g.corp.identity))
+    return Math.max(0, hints.indexOf('fixed'))
   // Separate assignments can each go straight to their own target picker.
   // Two moves compete if the first can remove the other's destination.
   if (hints.every(h => h === 'assignment' || h === 'moveGrid' || h === 'fixed' || h === 'noTargets')) {
@@ -213,12 +221,21 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
 
 // Only decorate a menu that actually opens. Semantic IDs for an automatic
 // resolution use the same menu without building explanations.
-function explainOrder(g: Match, d: Decision, list: Pending[]): Decision {
+function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean): Decision {
   let draws = 0
   for (const [i, option] of d.options.entries()) {
     const p = list[i]
+    const { card, target } = p
+    if (card.zone === 'installed' && list.some(o => o.card !== card && o.card.id === card.id))
+      option.label += ' · ' + (card.owner === 'corp' ? g.hiddenName(card) : 'Rig ' + (g.rig.indexOf(card) + 1))
+    if (grouped && target && list.some(o => o !== p && o.card === card) && isVisible(d.side, target))
+      option.label += ' · ' + title(target)
     const hint = orderHint(g, p)
     if (hint === 'runnerDraw') draws++
+    if (d.incomeWindow && typeof hint === 'object') {
+      if (hint.income > 0) option.triggerIncome = hint.income
+      option.triggerText = 'Gain ' + hint.income + '₡.'
+    }
     const note = def(p.card).orderText?.[option.trigger!]
     if (note) option.triggerText = typeof note === 'function' ? note(g, p.card) : note
     else if (hint === 'dormant' || hint === 'noTargets' || hint === 'inert')
@@ -235,20 +252,12 @@ function explainOrder(g: Match, d: Decision, list: Pending[]): Decision {
   return d
 }
 
-function reactionMenu(g: Match, side: Side, list: Pending[], grouped: boolean): Decision {
-  const options = list.map((reaction) => {
-    const { card, target, rule } = reaction
-    let label = title(card)
-    if (card.zone === 'installed' && list.some((o) => o.card !== card && o.card.id === card.id))
-      label += ' · ' + (card.owner === 'corp' ? g.hiddenName(card) : 'Rig ' + (g.rig.indexOf(card) + 1))
-    if (grouped && target && list.some((o) => o !== reaction && o.card === card) && isVisible(side, target))
-      label += ' · ' + title(target)
-    return {
-      ...action('choice', label, card), pickPurpose: 'order' as const,
-      trigger: rule.startsWith('on/') ? rule.slice(3) : rule,
-      [sourcePiece]: card, [choiceValue]: JSON.stringify([rule, target?.uid]),
-    }
-  })
+function reactionMenu(side: Side, list: Pending[]): Decision {
+  const options = list.map(({ card, target, rule }) => ({
+    ...action('choice', title(card), card), pickPurpose: 'order' as const,
+    trigger: rule.startsWith('on/') ? rule.slice(3) : rule,
+    [sourcePiece]: card, [choiceValue]: JSON.stringify([rule, target?.uid]),
+  }))
   return { side, phase: 'choice', prompt: 'Resolve which ability first?', options }
 }
 
@@ -275,6 +284,7 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
   for (const side of [g.active, other(g.active)]) {
     let list = queue.filter((e) => e.card.owner === side)
     let ordered = false
+    let incomeWindow: symbol | undefined
     while (list.length) {
       if (windowClosed(g, event)) return
       if (changed) {
@@ -284,11 +294,12 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
       }
       let index = 0
       if (list.length > 1) {
-        const menu = () => reactionMenu(g, side, list, !!batch)
+        const menu = () => reactionMenu(side, list)
         const automatic = g.effectOrder(side, () => smartOrder(g, list), menu)
         if (automatic === undefined) {
           ordered = true
-          index = yield explainOrder(g, menu(), list)
+          if (event === 'turnStart' && !batch) incomeWindow ??= Symbol()
+          index = yield explainOrder(g, { ...menu(), incomeWindow }, list, !!batch)
         } else index = automatic
       }
       const { card, target, effect } = list.splice(index, 1)[0]

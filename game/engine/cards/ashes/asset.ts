@@ -86,7 +86,7 @@ export const assetCards: Record<string, Definition> = {
       if (g.corp.badPub && (yield* g.yes(C, 'Remove 1 bad publicity?', p))) g.corp.badPub--
     }),
   },
-  csr_campaign: atStart(mayDraw),
+  csr_campaign: { ...atStart(orderAs('optionalCorpDraw', mayDraw)), orderText: { turnStart: 'You may draw 1 card.' } },
   bass_ch1r180g4: {
     abilities: ability('Trash · gain 2 clicks', 1, function* (g, p) {
       yield* g.trash(p)

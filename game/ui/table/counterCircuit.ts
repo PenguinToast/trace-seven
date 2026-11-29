@@ -131,9 +131,22 @@ export class CounterMotion {
     if (document.documentElement.classList.contains('still')) return
     for (const { counters, uid, advanceFrom } of targets) {
       if (!uid || !counters?.length) continue
-      const card = document.querySelector('.table :is(.arena, .pilot) [data-uid="' + CSS.escape(uid) + '"]')
-      if (!card || !visibleBox(card)) continue
+      const key = CSS.escape(uid)
+      // A resolving run event has a portrait on the ribbon instead
+      // of a slot in the rig. Show its credit changes there.
+      const card = document.querySelector('.table :is(.arena, .pilot) [data-uid="' + key + '"]') ??
+        document.querySelector('.table [data-run-source="' + key + '"] .relayArt')
       let circuit = this.active.get(uid)
+      if (!card || !visibleBox(card)) {
+        // A quick second payment can arrive while the mat pans away.
+        // Don't leave the old value on the source as it scrolls back in.
+        if (circuit) {
+          circuit.stopTrail?.()
+          remove(circuit.layer)
+          this.active.delete(uid)
+        }
+        continue
+      }
       if (!circuit) {
         const layer = document.createElement('span')
         layer.className = 'counterCircuit'

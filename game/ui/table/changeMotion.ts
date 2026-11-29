@@ -42,8 +42,10 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     if (target === 'turn' || (shift && target === 'clicks')) continue
     if (target === 'mark') continue // The mark has its own reticle.
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
-    if (target === 'card' && uid) add(mat, '[data-uid="' + CSS.escape(uid) + '"]')
-    else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
+    if (target === 'card' && uid) {
+      const face = '[data-uid="' + CSS.escape(uid) + '"]'
+      add(mat, face + ', ' + face + ' ~ .hostTab[data-faceup]')
+    } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
     else if (target === 'run') add(mat, '.divider > small')
     else if (target === 'mission') add(mat, '.objectiveTrack')
     else if (target !== 'card' && target !== 'server') {
@@ -53,9 +55,18 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     }
   }
   for (const { side, deltas } of rows) {
+    // A rapid follow-up may use only a hosted card. Clear the previous
+    // balance pulse so it doesn't look like a second charge to the pool.
+    if (deltas.some(d => d.reason === 'paid')) {
+      for (const el of seat[side]?.querySelectorAll('.money > *') ?? []) active.get(el)?.cancel()
+    }
     for (const d of deltas) {
       if (d.kind === 'tags') add(seat[side], '.seatStat[data-stat=tags]', d.amount > 0 ? '#ff9991' : '#72f3cc')
-      else if (d.kind !== 'storedCredits') add(seat[side], '.money', d.amount > 0 ? '#72f3cc' : '#ffc081')
+      else if (d.kind === 'storedCredits') {
+        // Installed cards have their own circuit. Resolving events can
+        // pay from the ribbon even while the pool stays unchanged.
+        if (d.bankUid) add(mat, '[data-run-source="' + CSS.escape(d.bankUid) + '"] .relayEffect', '#ffc081')
+      } else add(seat[side], d.kind === 'runCredits' ? '.money small' : '.money span', d.amount > 0 ? '#72f3cc' : '#ffc081')
     }
   }
   for (const [el, color] of elements) {

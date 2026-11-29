@@ -6,6 +6,19 @@ const copy = (a: Option) => a.card ?? a[choiceValue]
 // Validate the entire selection before advancing the generator. The client
 // sends ordinary action keys, even for R&D choices with masked copy handles.
 export function planPicks(d: Decision, selected: Option[]) {
+  // Collect only explicitly quoted, fixed payouts. Stop at any other
+  // decision, even another turn-start menu in a nested window.
+  if (d.incomeWindow) {
+    if (!selected.length || selected.some(a => !a.triggerIncome || !a.card) ||
+        new Set(selected.map(a => a.card)).size !== selected.length)
+      throw new InvalidPick('Choose distinct income sources')
+    return (next: Decision, step: number) => {
+      const paid = selected[step]
+      if (!paid || next.incomeWindow !== d.incomeWindow || next.side !== d.side) return -1
+      return next.options.findIndex(a => a.card === paid.card && a[choiceValue] === paid[choiceValue] &&
+        a.triggerIncome === paid.triggerIncome)
+    }
+  }
   const group = d.pickGroup, progress = d.pickProgress
   if (d.phase !== 'choice' || !group || !progress) throw new InvalidPick('Choose cards one at a time here')
   const left = progress.limit - (progress.orderedPrints ?? progress.picked).length
