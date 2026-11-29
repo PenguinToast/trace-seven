@@ -15,6 +15,7 @@ import {
   expend,
   gain,
   installFrom,
+  lockAccess,
   is,
   loss,
   mayDraw,
@@ -99,11 +100,8 @@ export const iceCards: Record<string, Definition> = {
     when: { passIce: (g, p, t) => p === t },
 
     on: {
-      passIce: oncePass(function* (g) {
-        if (g.runner.clicks === 0 && g.run) {
-          g.run.flags.noSteal = 1
-          g.run.flags.noTrash = 1
-        }
+      passIce: oncePass(function* (g, p) {
+        if (g.runner.clicks === 0) yield* lockAccess(g, p)
       }),
     },
     subs: [click],

@@ -126,10 +126,12 @@ export const iceCards: Record<string, Definition> = {
       passIce: oncePass(function* (g, p) {
         const q = yield* g.pick(
           'corp',
-          'Swap this ice with one from HQ to gain 4 credits',
+          'Swap Tatu-Bola with ice from HQ to gain 4₡?',
           g.corp.hand.filter((t) => is(t, 'ice')),
           true,
           p,
+          { verb: 'Swap in', declineLabel: 'Keep Tatu-Bola',
+            hint: 'Tatu-Bola returns to HQ. The new ice goes in its place, unrezzed, at no cost.' },
         )
         if (!q) return
         yield* g.swapCorpCard(p, q)
@@ -229,9 +231,12 @@ export const iceCards: Record<string, Definition> = {
     on: {
       runStart: function* (g, p) {
         const r = g.run!
-        if (!(yield* g.yes('corp', 'Move Tributary to protect the attacked server?', p))) return
         const a = g.servers.find((s) => s.id === p.server)!,
           b = g.servers.find((s) => s.id === r.server)!
+        if (!(yield* g.yes('corp', {
+          prompt: 'Make Tributary the first ice the Runner approaches on ' + b.label + '?',
+          yes: a === b ? 'Move outermost' : 'Move to ' + b.label, no: 'Leave in place',
+        }, p))) return
         a.ice.splice(a.ice.indexOf(p), 1)
         b.ice.push(p)
         p.server = b.id

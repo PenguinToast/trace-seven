@@ -22,7 +22,8 @@ export type BoardChange = {
   destination?: 'discard' | 'removed'
   break?: SubroutineBreak
   outcome?: RunOutcome
-  trace?: boolean
+  bidResult?: boolean
+  blockedSteal?: string
   award?: Award
   drawn?: Face[]
   counters?: CounterDelta[]
@@ -202,10 +203,17 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
     const pulse = (target: Target, label?: string) =>
       changes.push({ side: 'side' in event ? event.side : 'runner', target, label })
     switch (event.kind) {
+      case 'psi': {
+        const comparison = event.corp === event.runner ? ' = ' : ' ≠ '
+        const compactLabel = 'Psi · Corp ' + event.corp + comparison + 'Runner ' + event.runner
+        changes.push({ side: 'corp', target: 'card', uid: event.uid, bidResult: true, compactLabel,
+          label: eventCaption(current, event) ?? cards[event.id].title + ' · ' + compactLabel })
+        break
+      }
       case 'trace': {
         const totals = (event.base + event.corp) + '–' + (event.link + event.runner)
         const compactLabel = (event.success ? 'Trace hit ' : 'Evaded ') + totals + ' · ' + cards[event.id].title
-        changes.push({ side: 'runner', target: 'card', uid: event.uid, trace: true, compactLabel,
+        changes.push({ side: 'runner', target: 'card', uid: event.uid, bidResult: true, compactLabel,
           label: eventCaption(current, event) ?? compactLabel })
         break
       }
@@ -280,7 +288,10 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
         if (event.outcome) changes.push({
           side: 'runner', target: 'run', label: runCaption(event.outcome, previous, current), outcome: event.outcome,
         })
-        else if (event.kind === 'run' && event.break) changes.push({
+        else if (event.kind === 'run' && event.blockedSteal) {
+          changes.push({ side: 'runner', target: 'run', blockedSteal: event.blockedSteal,
+            label: eventCaption(current, event) ?? 'Can’t steal ' + cards[event.blockedSteal].title })
+        } else if (event.kind === 'run' && event.break) changes.push({
           side: event.side, target: 'run', label: breakCaption(event.break), break: event.break,
         })
         else pulse('run', eventCaption(current, event))

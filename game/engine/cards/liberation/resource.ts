@@ -169,7 +169,7 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'trash',
         ability(
-          'Pay 2 credits and trash to trash the ice',
+          'Pay 2₡ · Trash Arruaceiras Crew and the encountered ice',
           function* (g, p) {
             const t = g.run!.ice!
             yield* g.fund(R, 2)

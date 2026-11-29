@@ -132,7 +132,8 @@ test('NRDB 372 1251 1252 · Baklan is encounter-only, takes the tag even below s
     advance(g.makeRun('hq'), (d) => {
       if (p.zone === 'discard') assert.ok(!d.options.some((o) => o.kind === 'rez' && o.card === t.uid))
       if (d.prompt?.includes('power counters')) return strong ? 0 : d.options.length - 1
-      return label(d, 'Trash for a tag')
+      const use = d.options.findIndex(o => o.kind === 'ability' && o.card === p.uid)
+      if (use >= 0) return use
     })
     assert.equal(g.runner.tags, 1)
     assert.equal(t.rezzed, !strong)
@@ -164,7 +165,7 @@ test('NRDB 375 · Khusyuk reveals but cannot access set-aside cards through a se
   installed(g, 'cleaver')
   installed(g, 'adrian_seis', 'rd')
   const agenda = create(g, 'offworld_office', 'deck')
-  play(g, 'khusyuk', (d) => (d.prompt === 'Secret Psi bid' && d.side === 'corp' ? 1 : undefined))
+  play(g, 'khusyuk', (d) => (d.options[0]?.pickPurpose === 'psiBid' && d.side === 'corp' ? 1 : undefined))
   for (const side of ['corp', 'runner'] as const)
     assert.ok(g.project(side).log.some((e) => e.includes(agenda.card.title)))
   assert.ok(!g.flags.accessed)
@@ -256,8 +257,8 @@ test('NRDB 392 407 · Letheia forces a second pass but Bravado counts each unrez
     },
   })
   const event = play(g, 'bravado', (d) => {
-    if (d.prompt === 'Secret Psi bid') return d.side === 'corp' ? 1 : 0
-    if (d.prompt === 'Jack out?') return 1
+    if (d.options[0]?.pickPurpose === 'psiBid') return d.side === 'corp' ? 1 : 0
+    if (d.options[0]?.pickPurpose === 'jackOut') return 1
   })
   assert.equal(passed, 2)
   assert.equal(q.zone, 'discard')
@@ -368,7 +369,7 @@ test('NRDB 430 437 1104 1348 · Remote-only grids cannot install in centrals, an
 test('NRDB 435 · Hyoubu ends a successful run before breach on the final server (Sneakdoor fixture)', () => {
   const g = fixture()
   play(g, 'hyoubu_precog_manifold')
-  play(g, 'maintenance_access', (d) => (d.prompt === 'Secret Psi bid' && d.side === 'corp' ? 1 : undefined))
+  play(g, 'maintenance_access', (d) => (d.options[0]?.pickPurpose === 'psiBid' && d.side === 'corp' ? 1 : undefined))
   assert.equal(g.flags['success:hq'], 1)
   assert.ok(!g.flags['breach:hq'])
 })

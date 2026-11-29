@@ -1,5 +1,5 @@
 import type { Side } from '../types.ts'
-import type { Game, Option, Piece } from './api.ts'
+import type { Decision, Game, Option, Piece } from './api.ts'
 import type { Policy, Stop } from './timing.ts'
 import { sourcePiece } from './api.ts'
 import { def } from './pieces.ts'
@@ -17,19 +17,20 @@ function boardStop(g: Game, side: Side, window: Stop) {
   return false
 }
 
-export function shouldPause(
+export function priorityStop(
   g: Game,
   side: Side,
   mode: Policy,
   window: Stop,
   options: Option[],
   displaced: boolean,
-): boolean {
-  if (mode === 'always') return true
-  if (mode === 'pass') return false
-  if (mode === 'able') return options.length > 0
-  if (!displaced && boardStop(g, side, window)) return true
-  return options.some((a) => smartStop(g, side, a, displaced ? 'movement' : window))
+): Decision['pause'] {
+  if (mode === 'always') return { reason: 'always' }
+  if (mode === 'pass') return
+  if (mode === 'able') return options.length ? { reason: 'able' } : undefined
+  if (!displaced && boardStop(g, side, window)) return { reason: 'board' }
+  const option = options.find(a => smartStop(g, side, a, displaced ? 'movement' : window))
+  if (option) return { reason: 'ability', option }
 }
 
 export function recordRunPass(game: Game, window: Stop, options: Option[]) {

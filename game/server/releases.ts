@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'editable-card-choices'
+const notesId = 'run-and-access-choices'
 const notes: ReleaseNotes = {
-  title: 'See what happens next',
+  title: 'Follow the run',
   changes: [
-    'Revise groups of cards before you confirm. Gachapon shows which cards leave the game, and realloc() shows the credits you’ll gain.',
-    'Drag cards or use the arrows to arrange the top of R&D. Check the board and come back without losing your order.',
-    'When an ability offers several effects, resolved choices stay in place. Warnings flag missing targets and draws that would lose the game.',
-    'Longevity Serum and Moon Pool trash the selected HQ cards together. Then you can choose among the eligible cards in Archives.',
+    'See which ability paused the run. Review it without spending anything, or follow the prompt to the next step.',
+    'Mid-run program searches show the rezzed ice, its strength and each breaker’s type.',
+    'During access, see where the card came from, what it costs to steal or trash, and what’s stopping you if you can’t.',
+    'Psi bids show what’s at stake before you bid and who spent what after both bids are in.',
   ],
 }
 

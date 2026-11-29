@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs } from '../../api.ts'
+import { installFee } from '../../installPlan.ts'
 import { arrangeRD } from '../shared/events.ts'
 import {
   at,
@@ -66,7 +67,7 @@ export const hardwareCards: Record<string, Definition> = {
   capybara: {
     on: {
       bypass: function* (g, p, t) {
-        if (t?.rezzed && (yield* g.yes('runner', 'Remove Capybara to derez ' + t.card.title + '?', p))) {
+        if (t?.rezzed && (yield* g.yes('runner', 'Remove Capybara from the game to derez ' + t.card.title + '?', p))) {
           g.run!.flags['bypassedRezzed:' + t.uid] = 1
           remove(g, p)
           yield* derez(g, t)
@@ -170,7 +171,7 @@ export const hardwareCards: Record<string, Definition> = {
       },
       encounter: function* (g, p) {
         g.run!.flags[p.uid] = 1
-        if (g.runner.clicks >= 2 && (yield* g.yes('runner', 'Spend 2 clicks to bypass?', p))) {
+        if (g.runner.clicks >= 2 && (yield* g.yes('runner', 'Spend 2 clicks to bypass ' + g.run!.ice!.card.title + '?', p))) {
           g.runner.clicks -= 2
           g.run!.flags.bypass = 1
         }
@@ -200,7 +201,11 @@ export const hardwareCards: Record<string, Definition> = {
         if (
           g.runner.clicks &&
           g.canInstall(p) &&
-          (yield* g.yes('runner', 'Spend 1 click to install Jeitinho from the heap?', p))
+          (yield* g.yes('runner', {
+            prompt: 'Install Jeitinho from the heap?',
+            yes: `Install · 1 click + ${installFee(g, p)}₡`,
+            no: 'Leave in heap',
+          }, p))
         ) {
           g.runner.clicks--
           yield* g.install(p)
@@ -223,7 +228,12 @@ export const hardwareCards: Record<string, Definition> = {
       replaceBreach: function* (g, p) {
         if (
           g.run!.flags.noBreach ||
-          !(yield* g.yes('runner', 'Reorder the top 4 cards instead of breaching R&D?', p))
+          !(yield* g.yes('runner', {
+            prompt: 'Spend 1 power counter to reorder the top 4 cards instead of breaching R&D?' +
+              (p.counters.power === 1 ? ' Spending the last counter trashes Cataloguer.' : ''),
+            yes: 'Reorder R&D',
+            no: 'Keep breach',
+          }, p))
         )
           return
         g.run!.flags.noBreach = 1

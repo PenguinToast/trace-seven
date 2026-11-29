@@ -26,6 +26,7 @@ export const hardwareCards: Record<string, Definition> = {
             {
               kind: 'choice',
               label: 'Carnivore · trash 2 cards from grip to trash this card',
+              pickVerb: 'Trash this + 2 from grip',
               exec: function* () {
                 p.marks.used = g.serial
                 yield* trashFromHand(g, p, 2, { hint: 'Pay this cost to trash ' + target.card.title + '.' })

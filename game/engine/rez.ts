@@ -7,6 +7,11 @@ export function rezFee(g: Match, p: Piece) {
   return Math.max(0, (p.card.cost ?? 0) + (g.abilitiesOf(p).cost?.(g, p) ?? 0) + g.mod('rezCost', p))
 }
 
+export function rezShortfall(g: Match, p: Piece, discount = 0) {
+  const minimum = rezFee(g, p) - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0)
+  return Math.max(0, minimum - g.money('corp', 'rez', p))
+}
+
 export function canRez(g: Match, p: Piece, discount = 0) {
   if (p.marks.noScoreRez === g.serial) return false
   return (
@@ -14,7 +19,7 @@ export function canRez(g: Match, p: Piece, discount = 0) {
     !p.rezzed &&
     p.card.type !== 'agenda' &&
     (g.abilitiesOf(p).canRez?.(g, p, discount) ?? true) &&
-    g.money('corp', 'rez', p) >= rezFee(g, p) - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0)
+    rezShortfall(g, p, discount) === 0
   )
 }
 

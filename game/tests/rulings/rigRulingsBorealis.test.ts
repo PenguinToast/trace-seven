@@ -39,7 +39,7 @@ test('NRDB 641 642 647 648 · Virtuoso separates Jailbreak and Zahya from HQ whi
   )
   play(m.play(add(m, 'jailbreak')), (d) => {
     if (label(d, /^R&D$/) >= 0) return label(d, /^R&D$/)
-    if (d.prompt?.includes('power for extra')) return 2
+    if (d.focus === twin) return d.options.findIndex(a => a.mode === 2)
     return next(d)
   })
   assert.deepEqual(servers, ['rd', 'rd', 'rd', 'rd', 'hq', 'hq', 'hq', 'hq'])

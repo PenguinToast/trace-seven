@@ -5,7 +5,7 @@ import { cards } from '../../catalog.ts'
 import { Modal, Details, title, richText, two } from '../shared.tsx'
 import { exercise } from '../../story/course.ts'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
-import { ChoiceAward, CurrentResources, RecentChanges, type Feedback } from './ChangeFeedback.tsx'
+import { ChoiceAgenda, CurrentResources, RecentChanges, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
@@ -211,7 +211,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
         <CardChooser key={decisionId} choices={picks} view={v}
           feedback={<>
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
-            <ChoiceAward snap={snap} changes={changes} />
+            <ChoiceAgenda snap={snap} changes={changes} />
             <CurrentResources view={v} />
           </>}
           editInstall={editInstall} setEditInstall={setEditInstall}

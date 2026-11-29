@@ -1,4 +1,4 @@
-import { amounts, psiResult } from './events.ts'
+import { amounts, resolvePsi } from './events.ts'
 import { central } from '../../state.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { duringRun, orderAs, registry } from '../../api.ts'
@@ -138,14 +138,12 @@ export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
   }
 }
 
-export function* psi(g: Game): Flow<boolean> {
+export function* psi(g: Game, source: Piece, stakes: string, focus?: Piece): Flow<boolean> {
+  const prompt = 'Psi game · Secretly spend 0–2₡. ' + stakes
   const bids = amounts(2, '₡')
-  const c = yield* g.choose(C, 'Secret Psi bid', bids.slice(0, g.money(C) + 1), undefined, 'psiBid')
-  const r = yield* g.choose(R, 'Secret Psi bid', bids.slice(0, g.money(R) + 1), undefined, 'psiBid')
-  yield* g.fund(C, c)
-  yield* g.fund(R, r)
-  g.log(psiResult(c, r))
-  return c !== r
+  const c = yield* g.choose(C, prompt, bids.slice(0, g.money(C) + 1), focus, 'psiBid')
+  const r = yield* g.choose(R, prompt, bids.slice(0, g.money(R) + 1), focus, 'psiBid')
+  return yield* resolvePsi(g, source, c, r)
 }
 
 export const firstVirus = (fx: Effect): Definition => ({

@@ -28,11 +28,14 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: ability(
       'Spend 1 power to protect copies of a revealed HQ card',
       function* (g, p) {
-        const q = yield* g.pick(C, 'Choose a card to protect', g.corp.hand, false, p)
+        const q = yield* g.pick(C, 'Reveal 1 card from HQ', g.corp.hand, false, p, {
+          verb: 'Reveal', hint: 'The Runner can’t steal or trash copies of this card for the rest of the run.',
+        })
         if (q) {
           increase(p, 'power', -1)
           g.revealCards(C, [q])
-          g.run!.flags['block:' + q.id] = 1
+          const titles = g.run!.protectedTitles ??= new Map()
+          titles.set(q.id, p.card.title)
         }
       },
       0,

@@ -67,8 +67,11 @@ export const resourceCards: Record<string, Definition> = {
       breach: function* (g, p) {
         const n = yield* g.choose(
           R,
-          'Spend power for extra accesses',
-          amounts(Math.min(2, power(p))),
+          `Spend power counters for extra accesses from ${g.run!.flags['breaching:hq'] ? 'HQ' : 'R&D'}? You have ${power(p)}.`,
+          amounts(Math.min(2, power(p))).map(o => ({
+            ...o,
+            label: ['Keep counters', 'Spend 1 · +1 access', 'Spend 2 · +2 accesses'][o.mode],
+          })),
           p,
         )
         increase(p, 'power', -n)
@@ -89,7 +92,8 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   no_free_lunch: {
-    smartStop: (ctx) => runnerTiming.tagRemoval(ctx) || runnerTiming.emergencyCredits(ctx),
+    smartStop: ctx => ctx.option.abilityMode === 'remove-tag'
+      ? runnerTiming.tagRemoval(ctx) : runnerTiming.emergencyCredits(ctx),
     onSmartPass: runnerTiming.passTagRemoval,
 
     abilities: both(
@@ -120,7 +124,7 @@ export const resourceCards: Record<string, Definition> = {
     on: { install: placePower, powerAdded: gainNine },
   },
   stoneship_chart_room: {
-    smartStop: ({ game: g, window }) => {
+    smartStop: ({ game: g, window, option }) => {
       const ice = g.run?.ice
       // Waiting until after discard lets the Runner keep the extra cards.
       if (window === 'end-window') return g.active === 'runner' && g.runner.deck.length > 0
@@ -129,13 +133,14 @@ export const resourceCards: Record<string, Definition> = {
         window === 'approach-ice' &&
         ice?.rezzed &&
         g.subtype(ice, 'barrier') &&
+        option.abilityMode === 'charge' &&
         g.rig.some((p) => p.id === 'curupira' && p.counters.power === 2)
       )
         return true
       return (
         (window === 'approach-ice' && runnerTiming.encounterEffect(g, ice) && g.runner.deck.length > 0) ||
         (window === 'approach-server' &&
-          (g.runner.deck.length > 0 || g.rig.some((p) => p.counters.power > 0)))
+          (option.abilityMode === 'charge' || g.runner.deck.length > 0))
       )
     },
 

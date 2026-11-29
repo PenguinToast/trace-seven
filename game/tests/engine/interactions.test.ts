@@ -196,30 +196,41 @@ test('NRDB 1199 1200 · Bling only trashes cards on itself at the end of the Run
   assert.deepEqual(m.hosted(read), [hold])
 })
 test('Konjin collects secret bids before payment and resumes the enclosing encounter', () => {
-  const m = position(),
-    psi = put(m, 'konjin', 'rd'),
-    target = put(m, 'doomscroll', 'hq')
-  play(m.rez(psi))
-  play(m.rez(target))
-  run(m, psi)
-  const c = m.corp.credits,
-    r = m.runner.credits
-  let bids = 0
-  play(m.encounterIce(psi), (d) => {
-    if (d.prompt?.startsWith('Psi game')) {
-      assert.equal(m.corp.credits, c)
-      assert.equal(m.runner.credits, r)
-      assert.ok(!m.project('runner').log.some((t) => t.includes('bid')))
-      return ++bids
+  for (const [corp, runner] of [[0, 0], [1, 2]]) {
+    const m = position(),
+      psi = put(m, 'konjin', 'rd'),
+      target = put(m, 'doomscroll', 'hq')
+    play(m.rez(psi))
+    play(m.rez(target))
+    run(m, psi)
+    const c = m.corp.credits,
+      r = m.runner.credits
+    const bids: number[] = []
+    play(m.encounterIce(psi), (d) => {
+      if (d.options[0]?.pickPurpose === 'psiBid') {
+        assert.equal(m.corp.credits, c)
+        assert.equal(m.runner.credits, r)
+        assert.ok(!m.project('runner').log.some((t) => t.includes('bid')))
+        for (const side of ['corp', 'runner'] as const) {
+          assert.ok(!m.project(side).events?.some(e => e.kind === 'psi'))
+        }
+        const n = d.side === 'corp' ? corp : runner
+        bids.push(n)
+        return n
+      }
+      return d.phase === 'encounter-ice' ? index(d, 'continue') : 0
+    })
+    assert.deepEqual(bids, [corp, runner])
+    for (const side of ['corp', 'runner'] as const) {
+      const result = m.project(side).events?.filter(e => e.kind === 'psi')
+      assert.deepEqual(result?.map(e => [e.id, e.corp, e.runner]), [['konjin', corp, runner]])
     }
-    return d.phase === 'encounter-ice' ? index(d, 'continue') : 0
-  })
-  assert.equal(bids, 2)
-  assert.equal(m.runner.tags, 1)
-  assert.equal(m.corp.credits, c - 1)
-  assert.equal(m.runner.credits, r - 2)
-  assert.equal(m.run!.ice, psi)
-  assert.ok(!m.run!.ended)
+    assert.equal(m.runner.tags, corp === runner ? 0 : 1)
+    assert.equal(m.corp.credits, c - corp)
+    assert.equal(m.runner.credits, r - runner)
+    assert.equal(m.run!.ice, psi)
+    assert.ok(!m.run!.ended)
+  }
 })
 test('NRDB 1134 · N-Pot always has three subroutines; lower threat makes two inert', () => {
   const m = position(),

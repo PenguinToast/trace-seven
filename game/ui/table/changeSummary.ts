@@ -15,7 +15,8 @@ export type ChangeRow = {
   break?: SubroutineBreak
   award?: Award
   outcome?: RunOutcome
-  trace?: boolean
+  bidResult?: boolean
+  blockedSteal?: string
   drawn?: Face[]
   advanceSource?: string
   destination?: BoardChange['destination']
@@ -81,7 +82,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // Payments identify a source by title. When a skipped decision or
   // nested play repeats it, keep the individual destinations separate.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, compactLabel, played, break: hit, award, outcome, trace, drawn, advanceFrom, destination } of targets) {
+  for (const { side, label, compactLabel, played, break: hit, award, outcome, bidResult, blockedSteal, drawn, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
@@ -96,7 +97,8 @@ export function summarizeChanges(previous: View | undefined, current: View) {
       if (played) row.label = cards[played].title
     }
     if (outcome) row.outcome = outcome
-    if (trace) row.trace = true
+    if (bidResult) row.bidResult = true
+    if (blockedSteal) row.blockedSteal = blockedSteal
     if (advanceFrom && advanceFrom !== 'pool' && advanceFrom.id) {
       const source = cards[advanceFrom.id].title + ' → '
       row.label = source + label
@@ -140,11 +142,12 @@ export function seatSummary(history: ChangeStep[], side: Side) {
   const batch = latestForSeat(history, side)
   const rows = batch?.rows.filter(r => r.side === side) ?? []
   const named = rows.filter(r => r.label !== 'Balance change')
-  const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named.findLast(r => r.trace) ?? named[0] ?? rows[0]
+  const primary = named.find(r => r.deltas.some(d => d.kind === 'tags')) ?? named.findLast(r => r.bidResult || r.blockedSteal) ?? named[0] ?? rows[0]
   const resolved = named.findLast(r => (r.break || r.award) && r !== primary)
     ?? named.findLast(r => r.outcome && r !== primary)
     ?? named.findLast(r => r.advanceSource && r !== primary)
-  const second = resolved ?? named.find(r => r !== primary && r.deltas.length) ?? rows.find(r => r !== primary)
+  // Give the blocked agenda and its cost both lines instead of repeating the access.
+  const second = primary?.blockedSteal ? undefined : resolved ?? named.find(r => r !== primary && r.deltas.length) ?? rows.find(r => r !== primary)
   const visible = second ? [primary, second] : primary ? [primary] : []
   if (second?.break && primary.label === cards[second.break.source.id].title)
     visible[1] = { ...second, label: breakCaption(second.break, true) }

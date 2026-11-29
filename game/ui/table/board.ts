@@ -202,6 +202,9 @@ export function panelActions(v: View, available: Action[], context: {
     !(picker && !chosen && a.breakQuote && a.kind === 'runner-ability' && a.key !== context.advice?.key) &&
     !manual.includes(a) && !(context.automaticPicks && !chosen && isCardPick(a)),
   )
+  // Keep the safe exit in the same slot when a paid steal follows
+  // a trashable card. This doesn't change the recorded option order.
+  if (v.phase === 'access') list.sort((a, b) => Number(b.access === 'leave') - Number(a.access === 'leave'))
   return { encountered, trace, manual, picker, selecting, list }
 }
 
@@ -222,6 +225,13 @@ export function cardChoices(v: View, actions: Action[]) {
     const face = spot?.face ?? { uid: a.card || a.key, id: a.id }
     return { a, face, zone: spot?.zone || '', onBoard: !!spot?.onBoard }
   })
+  if (items.every(item => item.a.pickPurpose === 'access') && items.some(item => item.zone === 'Archives')) {
+    // Sort only the Runner's visible choices. Never rank a hidden root
+    // card by its identity. Printed agendas and root cards come first.
+    const rank = ({ a, onBoard }: typeof items[number]) =>
+      a.id && cards[a.id]?.type === 'agenda' ? 0 : onBoard ? 1 : 2
+    items.sort((a, b) => rank(a) - rank(b))
+  }
   if (items.every(item => item.a.deckPosition !== undefined))
     items.sort((a, b) => a.a.deckPosition! - b.a.deckPosition!)
   return {

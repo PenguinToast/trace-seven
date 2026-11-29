@@ -1,5 +1,7 @@
+import { cards } from '../../catalog.ts'
 import type { View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { waitingOnRun } from './runWindows.ts'
 import { capitalize } from './presentation.ts'
 
 // Use only public state. A nested effect can switch between an action and
@@ -14,15 +16,19 @@ export function OpponentStatus({ view: v, phase, paused, name, offline }: {
   const seat = capitalize(v.decision)
   const clicks = v[v.decision].clicks
   const turn = v.decision === v.active && !v.run && v.phase === 'action'
-  const server = v.servers.find((s) => s.id === v.run?.server)?.label
+  const access = v.run?.phase === 'encounter-ice' ? undefined : v.accessing
+  const card = access && cards[access.id]
+  const server = v.servers.find(s => s.id === (access?.from ?? v.run?.server))?.label
   const decision = turn ? seat + '’s turn' : 'Waiting for ' + seat
   const heading = paused ? 'Play paused' : name || decision
-  const activity = turn && clicks ? clicks + (clicks === 1 ? ' click left' : ' clicks left')
+  const activity = card
+    ? (v.phase === 'access' ? 'Accessing ' : 'Access effect · ') + card.title
+    : waitingOnRun(v) ?? (turn && clicks ? clicks + (clicks === 1 ? ' click left' : ' clicks left')
     : turn ? 'After the last click'
     : v.phase === 'mulligan' ? 'Keep or redraw'
     : v.phase === 'choice' ? 'Resolving a choice'
     : v.phase === 'access' ? 'Accessing a card'
-    : phase
+    : phase)
   const detail = paused || (offline ? 'Offline · Seat reserved' : [server, activity].filter(Boolean).join(' · '))
   return (
     <div className="opponentStatus" role="status" aria-atomic="true">
@@ -39,7 +45,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline }: {
       </span>
       <div>
         <strong>{heading}</strong>
-        <span>{name && !paused && !offline && decision + ' · '}{detail}</span>
+        <span data-preview={paused || offline ? undefined : card?.art}>{name && !paused && !offline && decision + ' · '}{detail}</span>
       </div>
     </div>
   )

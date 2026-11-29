@@ -110,16 +110,20 @@ export const resourceCards: Record<string, Definition> = {
     when: { encounter: (g) => g.run!.flags.encounters === 1 },
     on: { encounter: earned },
     abilities: ability(
-      'Trash for a tag and derez if strong enough',
+      'Trash Baklan · Derez if able and take 1 tag',
       function* (g, p) {
         const t = g.run!.ice!
         const total = power(p)
+        const strength = g.strength(t)
         const x =
           total -
           (yield* g.choose(
             R,
-            'Spend how many power counters?',
-            Array.from({ length: total + 1 }, (_, i) => String(total - i)),
+            'Spend how many power counters? Trash Baklan and take 1 tag either way.',
+            Array.from({ length: total + 1 }, (_, i) => ({
+              value: String(total - i),
+              label: (total - i) + (total - i >= strength ? ' · Derez' : ' · No derez'),
+            })),
             p,
           ))
         yield* g.trash(p)

@@ -83,7 +83,11 @@ export const eventCards: Record<string, Definition> = {
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.run.successful && g.servers.some(remote) },
     on: {
       runEnd: function* (g, p) {
-        if (yield* g.yes(R, 'Run a remote server?', p)) {
+        if (yield* g.yes(R, {
+          prompt: `Run a remote server? Aircheck has ${p.counters.credit ?? 0}₡ left. Your credit pool stays locked.`,
+          yes: 'Choose remote',
+          no: 'Skip second run',
+        }, p)) {
           p.marks.again = 1
           yield* run(g, p, remote)
         }
@@ -96,6 +100,8 @@ export const eventCards: Record<string, Definition> = {
         g,
         g.runner.deck.filter((c) => prog(c) && !c.card.subtypes.includes('virus')),
         Infinity,
+        p,
+        'Install a non-virus program for free. It returns to the top of your stack after the run.',
       )
       if (q) q.marks['beta:' + p.uid] = 1
       yield* run(g, p)

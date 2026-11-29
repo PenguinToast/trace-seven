@@ -172,10 +172,14 @@ export function RecentChanges({ changes, close }: { changes: Feedback; close: ()
 
 // An automatic target picker can cover both the score area and the
 // award. Carry only this decision's result into that dialog.
-export function ChoiceAward({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
+export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
   const batch = changes.history[0]
   if (batch?.mode !== 'live' || batch.step !== (snap.step ?? snap.brief.revision)) return null
-  const award = batch.rows.findLast(r => r.award)?.award
+  const result = batch.rows.findLast(r => r.award || r.blockedSteal)
+  if (result?.blockedSteal) return <div className="pickHint" role="status" data-preview={cards[result.blockedSteal].art}>
+    {richText(result.label)}
+  </div>
+  const award = result?.award
   if (!award) return null
   const card = cards[award.id]
   return <div className={'choiceAward ' + award.side} data-agenda={award.uid ?? award.id}

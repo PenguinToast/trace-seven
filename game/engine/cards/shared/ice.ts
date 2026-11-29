@@ -23,6 +23,13 @@ export const end: Effect = risk({ end: 'run' }, function* (g) {
   g.endRun()
 })
 
+export const lockAccess: Effect = risk({ noSteal: true }, function* (g, p) {
+  if (!g.run) return
+  g.run.flags.noSteal = 1
+  g.run.flags.noTrash = 1
+  g.run.accessLock = p.card.title
+})
+
 export const click: Effect = function* (g) {
   g.runner.clicks = Math.max(0, g.runner.clicks - 1)
 }

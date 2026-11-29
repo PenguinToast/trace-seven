@@ -1,5 +1,6 @@
 import { selectCards } from '../shared/selection.ts'
 import { creditText } from '../../pieces.ts'
+import { installFee } from '../../installPlan.ts'
 import type { Definition, Effect } from '../../api.ts'
 import { abilityMode, orderAs, registry } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
@@ -31,9 +32,9 @@ const keiko: Effect = orderAs('fixed', function* (g, p) {
 export const hardwareCards: Record<string, Definition> = {
   demolisher: { mod: { mu, trashCost: () => -1 }, when: { trash: firstTrash }, on: { trash: earn(1) } },
   flip_switch: {
-    smartStop: (ctx) =>
-      runnerTiming.tagRemoval(ctx) ||
-      (ctx.window === 'approach-ice' && runnerTiming.encounterEffect(ctx.game, ctx.game.run?.ice)),
+    smartStop: ctx => ctx.option.abilityMode === 'remove-tag'
+      ? runnerTiming.tagRemoval(ctx)
+      : ctx.window === 'approach-ice' && runnerTiming.encounterEffect(ctx.game, ctx.game.run?.ice),
     onSmartPass: runnerTiming.passTagRemoval,
 
     abilities: both(
@@ -233,9 +234,10 @@ export const hardwareCards: Record<string, Definition> = {
     when: { runStart: (g) => g.flags.runs === 1 && g.runner.deck.length > 0 },
     on: {
       runStart: function* (g, p) {
-        if (yield* g.yes('runner', 'Look at the top 2 cards of the stack?', p))
-          g.log(
-            'Stack · ' +
+        if (yield* g.yes('runner', 'Privately look at the top 2 cards of your stack?', p))
+          g.report(
+            { kind: 'reveal', side: 'runner' },
+            'Top of stack · ' +
               g.runner.deck
                 .slice(0, 2)
                 .map((q) => q.card.title)
@@ -245,7 +247,7 @@ export const hardwareCards: Record<string, Definition> = {
       },
     },
     abilities: paid(
-      'Reveal the top stack card · 1₡',
+      'Pay 1₡ · Reveal your top card to the Corp. You may install it if it’s a program or hardware.',
       function* (g, p) {
         p.marks.used = g.serial
         yield* pay(g, p, 1)
@@ -254,7 +256,11 @@ export const hardwareCards: Record<string, Definition> = {
         if (
           (program(q) || is(q, 'hardware')) &&
           g.canInstall(q) &&
-          (yield* g.yes('runner', 'Install ' + q.card.title + '?', q))
+          (yield* g.yes('runner', {
+            prompt: 'Install ' + q.card.title + '?',
+            yes: 'Install · ' + installFee(g, q) + '₡',
+            no: 'Keep on top',
+          }, q))
         )
           yield* g.install(q)
       },

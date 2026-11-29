@@ -16,9 +16,11 @@ function currentAccess(v: View) {
   const card = seen?.at(-1)
   if (card?.id !== v.focus.id) return
   const before = seen?.at(-2)
+  const server = v.servers.find(s => s.id === card.from)
+  const root = server?.root.some(f => f.uid === v.focus?.uid)
   return {
     ...card,
-    server: v.servers.find(s => s.id === card.from)?.label,
+    server: server && server.label + (root ? ' root' : ''),
     repeat: card.index > 1 && before?.id === card.id && before.from === card.from,
   }
 }

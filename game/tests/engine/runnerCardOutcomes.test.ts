@@ -194,6 +194,8 @@ test('Prognostic Q-Loop privately shows the top two cards in order without drawi
   assert.deepEqual(g.runner.deck.slice(0, 2), [b, a])
   assert.ok(g.project('runner').log.some(s => s.includes('Cleaver, Carmen')))
   assert.ok(!g.project('corp').log.some(s => s.includes('Cleaver')))
+  assert.ok(g.project('runner').events?.some(e => e.kind === 'reveal'))
+  assert.ok(!g.project('corp').events?.some(e => e.kind === 'reveal'))
 })
 
 test('Trickster Taka charges a tag to keep three hosted credits or trashes itself', () => {

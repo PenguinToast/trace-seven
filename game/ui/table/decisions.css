@@ -299,3 +299,25 @@
   .statusLight { width: 34px; }
   .opponentStatus { gap: 9px; }
 }
+.task .windowPlay {
+  display: grid;
+  justify-content: start;
+  text-align: left;
+  gap: 2px;
+  margin: 5px 0;
+  padding: 6px 10px;
+  width: 100%;
+  border-left: 2px solid var(--c);
+  font: 1rem/1.15 cond;
+  text-transform: none;
+}
+.windowPlay > span:first-child { color: var(--c); }
+.windowPlay svg { width: .9em; }
+.pickIce {
+  color: #e1ebef;
+  font: 1rem/1.25 cond;
+  padding: 5px 8px;
+  background: #172b38;
+  border-left: 2px solid #f6ac78;
+}
+.pickIce .bare { color: #ffb47f; padding: 0 8px 0 0; font: inherit; }

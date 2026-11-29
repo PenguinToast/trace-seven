@@ -89,7 +89,7 @@ export const programCards: Record<string, Definition> = {
     when: { runEnd: (g) => !!g.run?.successful && g.run.server === 'rd' },
     on: {
       runEnd: function* (g, p) {
-        if (yield* g.yes('runner', 'Add a virus to Conduit?', p)) {
+        if (yield* g.yes('runner', 'Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.', p)) {
           const total = add(p, 'virus')
           g.log('Conduit · +1 virus counter (' + total + ' total)')
         }

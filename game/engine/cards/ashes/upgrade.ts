@@ -1,6 +1,6 @@
 import { amounts } from '../shared/events.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
-import { accessOrigin, creditText } from '../../pieces.ts'
+import { accessOrigin } from '../../pieces.ts'
 import {
   C,
   R,
@@ -32,11 +32,15 @@ export const upgradeCards: Record<string, Definition> = {
     when: { approachServer: (g, p) => attacks(g, p) && g.run!.flags['approach:' + p.server] === 1 },
     on: {
       approachServer: function* (g, p) {
-        if (!(yield* psi(g)) || !(yield* g.yes(C, 'Trash to move the Runner outside this server?', p))) return
+        if (!(yield* psi(g, p, 'If bids differ, the Corp may trash Letheia Nisei to send the Runner back outside the server.'))) return
+        if (!(yield* g.yes(C, {
+          prompt: 'Send the Runner back outside this server? They can jack out or approach again.',
+          yes: 'Trash Letheia Nisei', no: 'Keep upgrade',
+        }, p))) return
         const n = server(g, p)!.ice.length
         yield* g.trash(p)
         g.run!.position = n
-        if (yield* g.yes(R, 'Jack out?', undefined, 'jackOut')) yield* g.jackOut()
+        if (yield* g.yes(R, 'Letheia Nisei sent you back outside the server. Jack out?', undefined, 'jackOut')) yield* g.jackOut()
       },
     },
   },
@@ -103,6 +107,8 @@ export const upgradeCards: Record<string, Definition> = {
         g.servers.find((s) => s.id === id)?.ice.filter((t) => t.rezzed) || [],
         true,
         p,
+        { verb: 'Encounter',
+          hint: 'Choose rezzed ice protecting this server. The Runner encounters it immediately.' },
       )
       if (q) {
         yield* g.trash(p, true)
@@ -140,7 +146,10 @@ export const upgradeCards: Record<string, Definition> = {
       }),
       approachServer: function* (g, p) {
         const n = 2 * (server(g, p)?.ice.filter((q) => q.counters.advancement > 0).length || 0)
-        if (g.money(R) >= n && (yield* g.yes(R, 'Pay ' + creditText(n) + ' to continue?', p))) yield* g.fund(R, n)
+        if (g.money(R) >= n && (yield* g.yes(R, {
+          prompt: n ? 'Pay 2₡ per advanced ice to continue?' : 'No ice is advanced. Continue for free?',
+          yes: n ? 'Pay ' + n + '₡' : 'Continue run', no: 'End the run',
+        }, p))) yield* g.fund(R, n)
         else g.endRun()
       },
     },

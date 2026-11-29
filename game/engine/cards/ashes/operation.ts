@@ -18,8 +18,8 @@ import {
   installRemote,
   modes,
   number,
-  psiResult,
   remove,
+  resolvePsi,
   resolveTrace,
   reveal,
   search,
@@ -184,14 +184,11 @@ export const operationCards: Record<string, Definition> = {
     },
     when: { success: (g, p) => !!p.marks[g.run!.server] },
     on: {
-      success: function* (g) {
-        // No visible deduction until both votes are in.
-        const corp = yield* bid(g, C, 'Secret Psi bid', Math.min(g.money(C), 2), 'psiBid')
-        const runner = yield* bid(g, R, 'Secret Psi bid', Math.min(g.money(R), 2), 'psiBid')
-        yield* g.fund(C, corp)
-        yield* g.fund(R, runner)
-        g.log(psiResult(corp, runner))
-        if (corp !== runner) g.endRun()
+      success: function* (g, p) {
+        const prompt = 'Psi game · Secretly spend 0–2₡. If bids differ, Hyoubu Precog Manifold ends the run before access.'
+        const corp = yield* bid(g, C, prompt, Math.min(g.money(C), 2), 'psiBid')
+        const runner = yield* bid(g, R, prompt, Math.min(g.money(R), 2), 'psiBid')
+        if (yield* resolvePsi(g, p, corp, runner)) g.endRun()
       },
     },
   },
