@@ -3,8 +3,10 @@
 import base64
 from contextlib import contextmanager
 import hashlib
+from http import HTTPStatus
 import json
 import os
+import re
 import subprocess
 import time
 
@@ -13,6 +15,28 @@ from push_release import release_image
 
 SOURCE = "ghcr.io/penguintoast/netrunner"
 SKOPEO = "quay.io/skopeo/stable:v1.25.1@sha256:9ce297b1309340cb31cf4cd7529a638b912da0bbe30894e210dbf9aae9d8a5d5"
+
+# Skopeo renders some OCI error codes as phrases and some registries return
+# provider-specific messages. Only these fixed labels may leave the process.
+ERROR_CLASSES = {
+    "QUOTA_EXCEEDED": (r"(?:quota|storage limit) (?:exceeded|(?:has been )?reached)|insufficient storage"
+                       r"|exceed(?:s|ed)? (?:the |your )?(?:storage )?quota"),
+    "DENIED": r"denied|forbidden|insufficient scope",
+    "UNAUTHORIZED": r"unauthorized|authentication required",
+    "TOOMANYREQUESTS": r"toomanyrequests|too many requests|rate limit(?:ed| exceeded)?",
+    "UNAVAILABLE": r"unavailable|bad gateway|gateway timeout",
+    "BLOB_UNKNOWN": r"blob unknown",
+    "BLOB_UPLOAD_UNKNOWN": r"blob upload unknown",
+    "BLOB_UPLOAD_INVALID": r"blob upload invalid",
+    "MANIFEST_UNKNOWN": r"manifest unknown",
+    "MANIFEST_INVALID": r"manifest invalid",
+    "DIGEST_INVALID": r"digest invalid|invalid digest",
+    "TIMEOUT": r"i/o timeout|tls handshake timeout|context deadline exceeded",
+}
+HTTP_STATUS = re.compile(
+    r"\b(?:http(?:/[0-9.]+)?(?: status(?: code)?)?|status(?:\s*code)?(?: from registry)?)"
+    r"[ \t]*[:=]?[ \t]*([45][0-9]{2})\b"
+)
 
 # DinD and the Actions runner have separate filesystems. Accept credentials via
 # stdin and keep them inside each short-lived container's private tmpfs.
@@ -48,13 +72,32 @@ def timed_phase(label):
         print(f"{label}: {time.monotonic() - start:.2f}s", flush=True)
 
 
+def registry_failure(message, stderr):
+    # Keep the fatal message when Skopeo logged retry warnings before it. Never
+    # interpolate its lines, URLs, headers, or free-form response bodies.
+    text = (stderr or b"")[-16_384:].decode("ascii", "replace").lower()
+    text = text.rpartition(" level=fatal ")[2].replace("_", " ")
+    statuses = HTTP_STATUS.findall(text)
+    if statuses:
+        status = int(statuses[-1])
+    else:
+        status = next((code.value for code in HTTPStatus if code.value >= 400
+                       and re.search(rf"\b{code.value} {re.escape(code.phrase.lower())}\b", text)), None)
+    details = [f"HTTP {status}"] if status else []
+    details.extend(label for label, pattern in ERROR_CLASSES.items()
+                   if re.search(rf"\b(?:{pattern})\b", text))
+    if details:
+        return RuntimeError(f"{message} ({', '.join(details)}).")
+    return RuntimeError(f"{message} (unclassified Skopeo error).")
+
+
 def run_skopeo(args, auth, stdout):
     return subprocess.run([
         "docker", "run", "--pull=never", "--rm", "--interactive", "--read-only", "--cap-drop=ALL",
         "--security-opt=no-new-privileges", "--tmpfs", "/work:rw,nosuid,nodev,mode=0700",
         "--env", "HOME=/work", "--env", "TMPDIR=/work", "--entrypoint", "/bin/sh",
         SKOPEO, "-c", AUTH_AND_RUN, "mirror", *args,
-    ], input=auth, stdout=stdout, stderr=subprocess.DEVNULL)
+    ], input=auth, stdout=stdout, stderr=subprocess.PIPE)
 
 
 def mirror(repository, digest, actor, github_token, docker_config):
@@ -76,12 +119,12 @@ def mirror(repository, digest, actor, github_token, docker_config):
         result = run_skopeo(["copy", "--all", "--preserve-digests", "--retry-times", "3",
                              source, destination], copy_auth, subprocess.DEVNULL)
         if result.returncode:
-            raise RuntimeError("Unable to copy the tested image. Check registry access and storage.")
+            raise registry_failure("Unable to copy the tested image", result.stderr)
     with timed_phase("Read and verify destination manifest"):
         result = run_skopeo(["inspect", "--retry-times", "3", "--raw", destination],
                             destination_auth, subprocess.PIPE)
         if result.returncode:
-            raise RuntimeError("Unable to read back the mirrored manifest.")
+            raise registry_failure("Unable to read back the mirrored manifest", result.stderr)
         if "sha256:" + hashlib.sha256(result.stdout).hexdigest() != digest:
             raise RuntimeError("The mirrored manifest differs from the tested release.")
     return image
