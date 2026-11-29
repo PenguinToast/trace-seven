@@ -99,7 +99,7 @@ test('a rewind cancels cleanup; the next finish expires all branches while prese
   await sweep(reopened.replayExpiresAt! - 1)
   assert.equal((await db.query('SELECT rev FROM steps')).rowCount, 3)
   await sweep(reopened.replayExpiresAt!)
-  const [summary] = await store.lobbyGames('runner')
+  const [summary] = await store.archive.lobbyGames('runner')
   assert.equal(summary.winner, 'corp')
   assert.deepEqual(summary.score, score)
   assert.equal(summary.replayExpired, true)

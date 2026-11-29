@@ -2,17 +2,18 @@ import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
-import { replayExpired, type Brief } from '../protocol.ts'
+import { replayExpired } from '../protocol.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
 import type { MovePlan, Side } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  id, seat, brief, guidedLesson, lessonStep,
+  id, guidedLesson, lessonStep,
   type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, encode, restoreGame, type Move, type Step } from './recording.ts'
 import { actionLabel, historyPoint, matchHistory } from './history.ts'
+import { matchArchive } from './matchArchive.ts'
 import { replayLifetime } from './replayRetention.ts'
 import { check, Invalid } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
@@ -26,6 +27,7 @@ export type MatchOptions = Partial<Pick<Match,
 // other processes only when they operate on the same match or waiting room.
 export function matchStore(db: Client, rulesRelease = releaseNumber) {
   const { frames, timeline, matchLog, history, replay } = matchHistory(db)
+  const archive = matchArchive(db)
   const live = new Map<string, { head: number; branch: number; game: Game }>()
   const botErrors = new Map<string, string>()
   let writing = false
@@ -36,16 +38,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     const { rows } = await db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [key])
     check(rows[0], 'Table unavailable')
     return JSON.parse(rows[0].data)
-  }
-  async function lobbyGames(owner: string): Promise<Brief[]> {
-    const games: Brief[] = []
-    const { rows } = await db.query('SELECT data FROM matches WHERE c=$1 OR r=$1', [owner])
-    for (const row of rows) {
-      const m: Match = JSON.parse(row.data)
-      const s = seat(m, owner)
-      if (s) games.push(brief(m, s))
-    }
-    return games.sort((a, b) => b.at - a.at)
   }
   // Two tabs on different replicas may open the same position concurrently.
   // Keep the lookup and creation serialized until the transaction commits.
@@ -363,7 +355,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     }
   }
   return {
-    get, save, saveRoom, deleteRoom, lobbyGames, puzzleAttempt, listRooms,
+    get, save, saveRoom, deleteRoom, archive, puzzleAttempt, listRooms,
     head, displayHead, read, write, create, move, release,
     matchLog, history, replay, requestRewind, answerRewind, botErrors,
   }

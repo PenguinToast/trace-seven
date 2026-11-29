@@ -92,6 +92,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     ws.on('message', (s) => {
       const msg = JSON.parse(String(s))
       if (msg.lobby) lobby = msg.lobby
+      if (msg.games) lobby = { ...lobby, games: msg.games }
       if (msg.rooms) lobby = { ...lobby, rooms: msg.rooms }
       if (msg.id) replies.get(msg.id)?.(msg)
     })

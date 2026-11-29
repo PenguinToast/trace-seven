@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Recording slots and history pages
+
+All 1,188 tests passed with PostgreSQL, alongside TypeScript, the 473 campaign clip checks and production build. The [public quota regression](tests/server/hosting.test.ts) covers both seats, legacy saves, the 2,000-slot boundary, reopening at capacity, expiry before cleanup and the separate limit of 16 open matches. The [archive](tests/server/matchPages.test.ts) and [lobby](tests/server/lobbyGames.test.ts) tests check page boundaries, private information, cross-connection updates and progression.
+
+In Chromium with a disposable PostgreSQL schema, browsed 10,000 synthetic history entries, including 8,000 expired results. The initial lobby returned 31 summaries. A 30-row page was about 13 kB. Found a unique expired result at the end of the history, exported from the second page, opened the replay and a local file, and returned to the previous page or search. Checked screen sizes from 320 × 568 to 1440 × 900. Separate checks verified that a story run displaced by newer games could still continue from its latest result. No production data or database migration was needed.
+
 ## Public accounts and deployment
 
 All 1,191 application tests passed against disposable PostgreSQL 16. The type check, 473 campaign clip checks, production build and 19 Bun integration checks also passed. The [account tests](tests/server/emailAccount.test.ts) exercise expiring single-use links, simultaneous registrations, linking an existing account, and reconnecting to a private game after a display-name change. The [Google sign-in tests](tests/server/googleOAuth.test.ts) use a simulated provider with signed tokens. Email delivery used a local capture service.
