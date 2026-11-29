@@ -28,7 +28,7 @@ concurrency:
 jobs:
   release:
     if: github.ref == 'refs/heads/main'
-    runs-on: netrunner-k3s
+    runs-on: netrunner-build-k3s
     timeout-minutes: 45
     permissions:
       contents: read
@@ -53,7 +53,27 @@ jobs:
       - name: Test Kubernetes release client
         run: python3 -B -m unittest discover -s game/deploy -p 'test_*.py'
 
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+      - name: Read the build runner's pinned BuildKit image
+        id: worker
+        shell: bash
+        run: |
+          set -eu
+          [[ "$TRACE7_BUILDKIT_IMAGE" =~ ^[^[:space:]]+@sha256:[0-9a-f]{64}$ ]] || {
+            echo "The build runner must specify a digest-pinned BuildKit image." >&2
+            exit 1
+          }
+          printf 'image=%s\n' "$TRACE7_BUILDKIT_IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Set up the SSD-backed builder
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+        with:
+          version: v0.38.1
+          name: trace7-ssd
+          driver: docker-container
+          endpoint: unix:///var/run/docker.sock
+          driver-opts: image=${{ steps.worker.outputs.image }}
+          buildkitd-config: /etc/trace7-buildkit/buildkitd.toml
+          keep-state: true
 
       - name: Build and check game
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8

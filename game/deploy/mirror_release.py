@@ -1,10 +1,12 @@
 """Copy a tested GHCR release into Trace Seven's private DigitalOcean registry."""
 
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 import subprocess
+import time
 
 from push_release import release_image
 
@@ -13,13 +15,12 @@ SOURCE = "ghcr.io/penguintoast/netrunner"
 SKOPEO = "quay.io/skopeo/stable:v1.25.1@sha256:9ce297b1309340cb31cf4cd7529a638b912da0bbe30894e210dbf9aae9d8a5d5"
 
 # DinD and the Actions runner have separate filesystems. Accept credentials via
-# stdin and keep them inside this container's private tmpfs for the two commands.
-COPY_AND_INSPECT = """set -eu
+# stdin and keep them inside each short-lived container's private tmpfs.
+AUTH_AND_RUN = """set -eu
 umask 077
 export REGISTRY_AUTH_FILE=/work/auth.json
 cat > "$REGISTRY_AUTH_FILE"
-skopeo copy --all --preserve-digests --retry-times 3 "$1" "$2" >/dev/null || exit 11
-exec skopeo inspect --retry-times 3 --raw "$2"
+exec skopeo "$@"
 """
 
 
@@ -33,27 +34,56 @@ def registry_auth(actor, github_token, docker_config):
     source_auth = base64.b64encode(f"{actor}:{github_token}".encode()).decode("ascii")
     # Only forward the expected registry entry. Discard helper configuration and
     # credentials for any other host that might be in the supplied Docker config.
-    return json.dumps({"auths": {"ghcr.io": {"auth": source_auth},
-                                 "registry.digitalocean.com": {"auth": auth}}}).encode()
+    destination = {"registry.digitalocean.com": {"auth": auth}}
+    both = {"ghcr.io": {"auth": source_auth}, **destination}
+    return json.dumps({"auths": both}).encode(), json.dumps({"auths": destination}).encode()
+
+
+@contextmanager
+def timed_phase(label):
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        print(f"{label}: {time.monotonic() - start:.2f}s", flush=True)
+
+
+def run_skopeo(args, auth, stdout):
+    return subprocess.run([
+        "docker", "run", "--pull=never", "--rm", "--interactive", "--read-only", "--cap-drop=ALL",
+        "--security-opt=no-new-privileges", "--tmpfs", "/work:rw,nosuid,nodev,mode=0700",
+        "--env", "HOME=/work", "--env", "TMPDIR=/work", "--entrypoint", "/bin/sh",
+        SKOPEO, "-c", AUTH_AND_RUN, "mirror", *args,
+    ], input=auth, stdout=stdout, stderr=subprocess.DEVNULL)
 
 
 def mirror(repository, digest, actor, github_token, docker_config):
     image = release_image(repository, digest)
-    auth = registry_auth(actor, github_token, docker_config)
+    copy_auth, destination_auth = registry_auth(actor, github_token, docker_config)
     tag = "sha256-" + digest.removeprefix("sha256:")
-    result = subprocess.run([
-        "docker", "run", "--rm", "--interactive", "--read-only", "--cap-drop=ALL",
-        "--security-opt=no-new-privileges", "--tmpfs", "/work:rw,nosuid,nodev,mode=0700",
-        "--env", "HOME=/work", "--env", "TMPDIR=/work", "--entrypoint", "/bin/sh",
-        SKOPEO, "-c", COPY_AND_INSPECT, "mirror",
-        "docker://" + SOURCE + "@" + digest, "docker://" + repository + ":" + tag,
-    ], input=auth, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    if result.returncode == 11:
-        raise RuntimeError("Unable to copy the tested image. Check registry access and storage.")
-    if result.returncode:
-        raise RuntimeError("Unable to start the registry client or read back the mirrored manifest.")
-    if "sha256:" + hashlib.sha256(result.stdout).hexdigest() != digest:
-        raise RuntimeError("The mirrored manifest differs from the tested release.")
+    source = "docker://" + SOURCE + "@" + digest
+    destination = "docker://" + repository + ":" + tag
+    with timed_phase("Prepare pinned Skopeo image"):
+        cached = subprocess.run(["docker", "image", "inspect", SKOPEO],
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if cached.returncode:
+            print("Pulling pinned Skopeo image", flush=True)
+            pulled = subprocess.run(["docker", "pull", SKOPEO],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if pulled.returncode:
+                raise RuntimeError("Unable to pull the pinned Skopeo image.")
+    with timed_phase("Copy tested image to DigitalOcean"):
+        result = run_skopeo(["copy", "--all", "--preserve-digests", "--retry-times", "3",
+                             source, destination], copy_auth, subprocess.DEVNULL)
+        if result.returncode:
+            raise RuntimeError("Unable to copy the tested image. Check registry access and storage.")
+    with timed_phase("Read and verify destination manifest"):
+        result = run_skopeo(["inspect", "--retry-times", "3", "--raw", destination],
+                            destination_auth, subprocess.PIPE)
+        if result.returncode:
+            raise RuntimeError("Unable to read back the mirrored manifest.")
+        if "sha256:" + hashlib.sha256(result.stdout).hexdigest() != digest:
+            raise RuntimeError("The mirrored manifest differs from the tested release.")
     return image
 
 
