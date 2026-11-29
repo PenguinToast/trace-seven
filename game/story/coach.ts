@@ -124,7 +124,9 @@ export function coach(v: View): string | undefined {
   if (!mission && !runner && can('rez', 'regolith_mining_license'))
     return 'Keep Regolith Mining License facedown until you want the credits. On your turn, rez it, then spend 1 click to take 3 credits.'
   if (v.phase === 'start-window' && (!mission || ['receipt', 'terms', 'license', 'line'].includes(mission)))
-    return 'Pass priority skips your chance to use an ability right now. It costs no click.'
+    return v.active === 'corp'
+      ? 'Once both players pass, turn-start effects resolve. Then the Corp draws a card for free.'
+      : 'Once both players pass, turn-start effects resolve. Then the Runner can spend clicks.'
   if (v.phase !== 'action' || v.active !== v.side) return
   if (mission === 'license' && second && player.points >= 2 && !player.tags)
     return 'You got into HQ, have enough points and cleared your tags. End your turn now to win.'

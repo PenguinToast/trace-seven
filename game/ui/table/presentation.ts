@@ -5,7 +5,7 @@ import { sides } from '../../protocol.ts'
 import { title } from '../cards/names.ts'
 import { text } from '../symbols.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
-import { stops } from '../../engine/timing.ts'
+import { priorityStep } from '../../decisionLabels.ts'
 import { discardName } from './piles.ts'
 
 type Menu = ReturnType<typeof board>
@@ -109,9 +109,9 @@ const runPhases: Record<string, string> = {
 }
 
 export function describeBoard(v: View, menu: Menu, chosen?: Face) {
-  const priority = v.window && v.phase !== 'action' ? v.window : undefined
+  const priority = priorityStep(v)
   const phase = priority
-    ? stops[priority]
+    ? priority.phase
     : v.run?.phase === 'movement' && v.phase === 'movement'
     ? 'Continue or jack out'
     : v.run
@@ -150,6 +150,8 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ? 'Break with ' + title(menu.cards.get(attention)!)
     : piles && !chosen
     ? 'Card available in ' + piles
+    : v.window === 'start-window' && attention?.kind === 'rez'
+    ? 'You can rez highlighted cards before turn-start effects resolve.'
     : priority && attention
     ? 'Abilities on highlighted cards'
     : ''

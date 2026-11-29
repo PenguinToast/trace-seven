@@ -1,0 +1,36 @@
+dialog:has(.bugReport) { width: min(94%, 485px); padding: clamp(16px, 3vw, 28px); }
+.bugReport { display: grid; gap: 16px; }
+.bugReport h2, .bugReport p { margin: 0; }
+.bugReport h2 { padding-right: 36px; }
+.bugReport .reportStory { display: grid; gap: 6px; margin: 0; }
+.bugReport textarea { width: 100%; resize: vertical; min-height: 94px; line-height: 1.45; font-size: max(16px, 1rem); }
+.bugReport .linkPosition {
+  display: flex; align-items: start; gap: 10px; margin: 0; padding: 12px;
+  background: #122334; border: 1px solid var(--line); cursor: pointer;
+}
+.linkPosition:has(input:checked) { border-color: #468683; background: #0f3036; }
+.linkPosition input { margin: 3px 0 0; }
+.linkPosition span span, .reportNote { display: block; color: var(--dim); font-size: .95rem; line-height: 1.35; }
+.reportActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: end; }
+.reportActions > small { margin-right: auto; color: var(--dim); }
+.bugReport textarea::placeholder { color: #93a9b9; }
+.bugReport code { color: var(--mint); user-select: all; font-size: .95em; }
+.bugReport [role=alert] { color: var(--ember); }
+.settingsHeading, .matchLinks { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.settingsHeading { padding-right: 26px; justify-content: space-between; }
+.settingsHeading h2 { margin: 0; }
+.reportLink { font-size: .95rem; gap: 6px; }
+@media (max-height: 540px) {
+  .bugReport { gap: 9px; }
+  .bugReport textarea { height: 94px; }
+  .bugReport .linkPosition { padding: 7px; }
+}
+@media (max-height: 425px) and (min-width: 540px) {
+  dialog:has(form.bugReport) { width: min(96%, 675px); padding: 12px 18px; }
+  form.bugReport { grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  form.bugReport > * { grid-column: 1 / -1; }
+  .bugReport .reportStory { grid-column: 1; grid-template-rows: auto 1fr; }
+  .bugReport:has(.linkPosition) .reportStory { grid-row: span 2; }
+  .bugReport textarea { height: 100%; }
+  form.bugReport :is(.linkPosition, .reportNote) { grid-column: 2; align-self: center; }
+}

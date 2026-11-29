@@ -1,6 +1,7 @@
 import type { Action, BreakQuote, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
 import { abilityLabel, clickAbility, corpShortcut, isCardPick } from './board.ts'
+import { pickVerb } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
 import { breakPrice, cardActionLabel, fullBreakLabel, resourceTrashLabel, spec } from './presentation.ts'
 
@@ -73,11 +74,11 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   const only = normal.length === 1 ? plays[0] : undefined
   if (only && isCardPick(only)) {
     const install = installIntent(v, only, ctx.editInstall)
-    const badge = install?.label ?? (only.pickPurpose === 'access' ? 'Access'
-      : only.installCost != null ? 'Install ' + only.installCost + '₡' : 'Select')
+    const badge = install?.label ?? (only.installCost != null ? 'Install ' + only.installCost + '₡'
+      : pickVerb(v, only) ?? 'Select')
     const dialog = install?.dialog || !!only.replaces?.length
-    const note = install?.hint ?? (dialog ? 'Review replacement' : text(badge)) + ' · ' + text(only.label)
-    return { action: only, badge, dialog, note }
+    const note = install?.hint ?? text((dialog ? 'Review replacement' : badge) + ' · ' + (v.prompt || only.label))
+    return { action: only, badge, dialog, note, trash: badge === 'Trash' }
   }
 
   function shortcut(a: Action, badge: string, note: string, options: Partial<Intent> = {}): Intent {

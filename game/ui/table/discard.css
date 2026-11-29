@@ -109,6 +109,7 @@
 .pickCard strong { display: block; padding-right: 24px; font: 1.13rem/1.12 cond; overflow-wrap: anywhere }
 .pickCard small { display: block; margin: 5px 0; letter-spacing: normal; text-transform: none }
 .pickCard b { display: block; color: var(--c); font: 1rem cond }
+.pickCard b[data-trash] { color: var(--ember) }
 .pickTile .pickInfo { position: absolute; top: 1px; right: 1px; padding: 0; width: 34px; height: 34px }
 .pickFooter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px }
 .pickFooter .bare { margin-right: auto }

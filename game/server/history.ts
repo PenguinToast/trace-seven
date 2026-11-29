@@ -2,6 +2,7 @@ import type { Client } from 'pg'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { cards } from '../catalog.ts'
+import { decisionLabel } from '../decisionLabels.ts'
 import { breakCost } from '../engine/breakPlan.ts'
 import { parseStop } from '../engine/timing.ts'
 import { newEvents } from '../logEvents.ts'
@@ -23,6 +24,16 @@ export async function compressReplay(tape: Tape): Promise<ReplayResponse> {
 }
 
 type Decision = Omit<Step, 'frame'> & { turn: number; phase: string; label: string | null }
+// Rows arrive newest first and can include abandoned lines. Replay indexes
+// always count from the opening deal on the specified head's parent path.
+export function branchPath<T extends Pick<Step, 'rev' | 'parent'>>(rows: T[], head: number) {
+  return rows.filter(step => {
+    if (step.rev !== head) return false
+    head = step.parent
+    return true
+  }).reverse()
+}
+
 type EventLog = {
   branch: number
   head: number
@@ -58,7 +69,7 @@ export function actionLabel(v: View, key: string, { trashInstalled, breakPlan, d
     const plan = removed.length ? 'Trash ' + removed.join(', ') : zone === 'ice' ? 'Keep all ice' : 'Keep all root cards'
     return `Install ${incoming} → ${site.label} · ${plan}`
   }
-  if (a) return v.prompt ? v.prompt + ' · ' + a.label : a.label
+  if (a) return (v.prompt ? v.prompt + ' · ' : '') + decisionLabel(v, a)
   if (key === 'concede') return 'Concede'
   if (key === 'windows') return 'Change priority stops'
   if (key === 'funding') return 'Change credit sources'
@@ -94,14 +105,7 @@ export function matchHistory(db: Client) {
        LEFT JOIN decisions USING(id,rev) WHERE id=$1 AND rev<=$2 ORDER BY rev DESC`,
       [m.id, m.head],
     )
-    let n = m.head
-    return all
-      .filter((s) => {
-        if (s.rev !== n) return false
-        n = s.parent
-        return true
-      })
-      .reverse()
+    return branchPath(all, m.head)
   }
   // Read only the requested seat's events along the live branch. The view may
   // be a few revisions behind the server while the AI is taking a turn.
@@ -193,7 +197,7 @@ export function matchHistory(db: Client) {
       const action = previous.actions.find((a) => a.key === original)
       if (label && (input?.trashInstalled || input?.trashIce || input?.breakPlan || input?.discards || action?.subIndex !== undefined))
         return side + ' · ' + label
-      const caption = action?.label ?? (original === 'concede' ? 'Concede' : label)
+      const caption = action ? decisionLabel(previous, action) : original === 'concede' ? 'Concede' : label
       return caption ? side + ' · ' + caption : side + ' decision'
     }
     // Limit the requested perspective only. Private menu size must not

@@ -199,8 +199,9 @@ export function Arena({ controls, covered, stage }: Props) {
   const { v, drag, actions, setDrag, pressed } = controls
   const side = v.side
   const our = v[side]
-  const turn = v.phase === 'mulligan' ? 'Opening hands' : capitalize(v.active) + ' turn'
-  const showStage = !['action', 'choice', 'mulligan'].includes(v.phase)
+  const turn = v.phase === 'mulligan' ? 'Opening hands'
+    : v.phase === 'start-window' || v.phase === 'end-window' ? stage
+    : capitalize(v.active) + ' turn' + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + stage)
   const corp = <Servers controls={controls} />
   const rig = (
     <div
@@ -230,7 +231,7 @@ export function Arena({ controls, covered, stage }: Props) {
         <small className={v.run ? 'runphase' : ''}>
           {v.run
             ? <>{v.run.traversal !== null && <><Glyph name="bolt" /> Run　/　</>}{keywordText(stage)}</>
-            : <span className="turnTitle">{turn + (showStage ? '　/　' + stage : '')}</span>}
+            : <span className="turnTitle">{turn}</span>}
         </small>
         <span className="turnRail" aria-hidden />
       </div>

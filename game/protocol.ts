@@ -143,3 +143,16 @@ export type MatchHistoryPage = {
   counts: [all: number, unfinished: number, finished: number]
   page: number
 }
+
+export const bugTextLimit = 3000
+export const reportPages = [
+  'home', 'camp', 'practice', 'puzzles', 'lobby', 'deck', 'archive', 'table', 'replay', 'spectator', 'file',
+] as const
+export type BugReport = {
+  description: string
+  page: typeof reportPages[number]
+  build?: string
+  width: number
+  height: number
+  position?: { match: string; branch: number; step: number; perspective: Side | 'omni'; move?: number }
+}

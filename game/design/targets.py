@@ -70,7 +70,7 @@ with sync_playwright() as pw:
         if touch: archives.tap()
         else: archives.click()
         expect(t.locator('.task')).to_contain_text('6.9.1e')
-        press('Pass priority')
+        press('Continue run')
         cleaver=t.locator('.rig button[data-action]').filter(has_text='Break')
         expect(cleaver).to_have_count(1)
         expect(cleaver).to_have_accessible_name(re.compile('Cleaver · Fully break'))

@@ -7,7 +7,30 @@ import type { Action, BreakQuote } from '../../types.ts'
 
 import { board } from '../../ui/table/board.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
-import { add, agenda, fixture, install, scored, start } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, fixture, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+test('Cohort Guidance Program distinguishes trashing from HQ from revealing the same title in Archives', () => {
+  const g = fixture()
+  const asset = live(g, 'cohort_guidance_program')
+  const held = add(g, 'petty_cash')
+  const archived = add(g, 'petty_cash', 'discard')
+  archived.faceup = false
+  step(g, 'keep')
+  step(g, 'keep')
+  const v = g.project('corp')
+  const menu = board(v, v.actions)
+  const intent = (uid: string) => {
+    const plays = menu.plays.get(uid)!
+    return cardIntent(v, menu.cards.get(plays[0])!, plays, { quick: true })!
+  }
+  assert.equal(intent(held.uid).trash, true)
+  const reveal = intent(archived.uid)
+  assert.equal(reveal.trash, false)
+  g.apply('corp', reveal.action!.key)
+  assert.equal(archived.faceup, true)
+  assert.equal(held.zone, 'hand')
+  assert.equal(asset.counters.advancement, 1)
+})
 
 test('A ready agenda keeps overadvancement available, even when a lesson only shows Score', () => {
   const g = fixture()

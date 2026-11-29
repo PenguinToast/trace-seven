@@ -70,3 +70,16 @@ export const emailSchema = `
   CREATE INDEX IF NOT EXISTS email_verifications_expiry ON email_verifications(expires);
   CREATE INDEX IF NOT EXISTS email_verifications_email ON email_verifications(email);
 `
+
+// Standalone games can install this before the first replicated deployment.
+export const bugReportSchema = `
+  CREATE TABLE IF NOT EXISTS bug_reports (
+    id text PRIMARY KEY,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    resolved_at timestamptz,
+    reporter text NOT NULL,
+    description text NOT NULL,
+    context jsonb NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS bug_reports_quota ON bug_reports(reporter,created_at);
+`

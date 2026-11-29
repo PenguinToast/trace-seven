@@ -16,7 +16,7 @@ define('Agenda', 'A Corp project worth points. The Corp tries to complete it bef
 define('Agenda points', 'Points from agendas you score or steal. The first to 7 wins a standard game. Starter games go to 6.', 'agenda point')
 define('Score area', 'Where you keep agendas you scored or stole. Select your points bar to see them.')
 define('Identity', 'The character or organization you play. Select their portrait to read their special ability.')
-define('Priority', 'Your chance to use an ability, even during the other player’s turn. Passing skips this chance and costs no click.', 'pass priority')
+define('Priority', 'Your chance to act, even during the other player’s turn. Passing costs no click. Play moves on once both players pass in a row.', 'pass priority')
 define('Mulligan', 'Before play starts, you can shuffle your whole hand back into your deck and draw a new hand once.', 'redraw')
 
 define('Expend', 'Reveal and trash this card from HQ to use its printed ability. You still pay the click and credit shown on the card.')

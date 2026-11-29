@@ -46,7 +46,7 @@ test('local play accepts the loopback authority only and refuses proxy headers',
   assert.equal((await call(health, { 'x-forwarded-proto': 'https' })).status, 403)
 })
 
-async function register(url: string) {
+async function register(url: string, db: Parameters<typeof verifiedSignup>[0]) {
   const created = await call(
     url + '/api/register',
     { ...proxy, origin, 'content-type': 'application/json' },
@@ -58,7 +58,7 @@ async function register(url: string) {
 
 test('public table quotas follow an account and preserve valid receipts and open seats', async (t) => {
   const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_REGISTRATION: '1' })
-  const cookie = await register(url())
+  const cookie = await register(url(), db)
   const a = await signed('tester', cookie)
   const b = await signed('tester', cookie)
   const table = { side: 'runner', format: 'starter' }
@@ -74,7 +74,7 @@ test('public table quotas follow an account and preserve valid receipts and open
 
 test('public players have 2,000 recording slots across both seats and regain slots at expiry', async t => {
   const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_REGISTRATION: '1' })
-  const player = await signed('tester', await register(url()))
+  const player = await signed('tester', await register(url(), db))
   const start = () => player.send('solo', { side: 'corp', chapter: 4, level: 0 })
   const game = session(await start())
   await game.move(player, 'concede')

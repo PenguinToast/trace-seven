@@ -29,7 +29,7 @@ type Route = { page: Menu; room?: string; archive?: ArchivePosition } | {
   archive?: ArchivePosition
   viewing?: { fullKey?: string; perspective: Perspective }
 }
-type Popup = 'learn' | 'help' | 'settings'
+type Popup = 'learn' | 'help' | 'settings' | 'report'
 type Solo =
   | { puzzle: string }
   | { deck: Deck; enemy: Deck | string; side: Side; level: number }

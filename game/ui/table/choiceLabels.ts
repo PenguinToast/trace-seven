@@ -5,6 +5,31 @@ import { extraPile, extraPiles } from './piles.ts'
 
 type Spot = { face: Face; zone: string; onBoard: boolean }
 
+// Some purposes cover several outcomes (e.g. recovery to hand or deck).
+// Leave those to the effect prompt instead of guessing from a card name.
+export function pickVerb(v: View, a: Action) {
+  switch (a.pickPurpose) {
+    case 'access': return 'Access'
+    case 'playOperation': return 'Play'
+    case 'install': return 'Install'
+    case 'markIce': return 'Mark'
+    case 'hostOnIce': return 'Host here'
+    case 'advance': return 'Place here'
+    case 'derez': return 'Derez'
+    case 'replace': return 'Trash'
+    case 'trash':
+      // A mixed choice may also offer revealing a card already in Archives.
+      if (!v.corp.discard.some(f => f.uid === a.card) && !v.runner.discard.some(f => f.uid === a.card))
+        return 'Trash'
+  }
+}
+
+export function pickCompletion(v: View, a: Action) {
+  if (a.mode !== 'decline') return
+  if (a.pickPurpose === 'replace') return 'Continue install'
+  if (v.pickProgress?.picked.length) return 'Done'
+}
+
 // Use only the acting player's projection, including for the names of hosts.
 export function cardLocations(v: View) {
   const locations = new Map<string, Spot>()

@@ -35,6 +35,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
      public.email_verifications TO netrunner;
 GRANT SELECT ON public.netrunner_migrations, public.release_bundles TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases TO netrunner;
+GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
 ```
 
 Public mode refuses root on Unix and PostgreSQL roles with selected administrative or server file privileges. Review [role memberships](https://www.postgresql.org/docs/current/predefined-roles.html) and grants manually as well. The runtime needs no DDL after initialization. Do not give it ownership of the database, schema or tables. The local launcher is for development.
@@ -58,6 +59,29 @@ Account creation, password changes and recovery accept passwords of 8–128 Unic
 - Sign-in, registration and recovery attempt budgets are shared across pods in PostgreSQL for ten minutes. A single proxy IP shared by many players can exhaust their shared allowance. Each game process independently bounds its connections, queued work, upload bandwidth, password hashing and message rates. Adding a replica increases those aggregate capacity limits.
 - Public limits are 500 accounts, 128 waiting rooms, 4 waiting rooms per player, 2,000 unexpired matches per player with at most 16 unfinished, 120 cards per deck, and 4,000 revisions per match. A player can still concede at the revision limit. A replay over 32 MiB for a perspective is unavailable. The board and log remain available until the recording expires.
 - `GAME_STORAGE_MIB` defaults to 4096 in public mode. The app checks database size periodically and pauses new game writes, registration and profile growth at this threshold. Finished recordings expire after 90 days. Unfinished matches and result metadata remain. Expired matches stop counting toward the per-player limit at the deadline, even before cleanup. PostgreSQL may reuse space after vacuum without returning it to the filesystem. See [retention and exports](REPLAY.md). This is a soft limit. Use disk quotas and monitor free space separately, including PostgreSQL logs, transaction logs, and backups.
+
+## Private bug reports
+
+Run the standard initializer before rolling out replicas. Migration 4 adds the inbox and its quota index. It can run while the previous release is serving. Standalone local games create the table on startup. The app has no endpoint to read reports. The runtime grant permits insertion and reading only the reporter hash and submission time for the rolling limit of 10 reports per player per 24 hours.
+
+Use a private database session with operator permissions to review open reports. Treat descriptions as untrusted plain text. The optional join identifies the last decision that produced the reported board, even on a line abandoned after a rewind. The opening deal and expired recordings may have no decision.
+
+```sql
+SELECT b.id, b.created_at, b.description, b.context, d.turn, d.phase, d.label
+FROM bug_reports b
+LEFT JOIN decisions d ON d.id = b.context #>> '{position,match}'
+  AND d.rev = (b.context #>> '{position,revision}')::int
+WHERE b.resolved_at IS NULL
+ORDER BY b.created_at DESC;
+```
+
+Mark a report resolved by its receipt number.
+
+```sql
+UPDATE bug_reports SET resolved_at = now() WHERE id = 'TS-REPLACE_WITH_RECEIPT';
+```
+
+The report links to a recording by ID and revision. It doesn’t copy the board or extend replay retention. The inbox retains reports until an operator deletes them. A report can be associated with a player through their match or command receipt. Keep reports and linked positions private, including when filing issues elsewhere.
 
 ## Live spectators
 
