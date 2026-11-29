@@ -1,5 +1,5 @@
 import type { Card } from '../catalog.ts'
-import type { Side, Action, CascadeRow, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
+import type { Side, Action, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 export type Piece = {
   uid: string
@@ -75,11 +75,14 @@ export type Decision = {
   prompt?: string
   focus?: Piece
   pickHint?: string
+  pickSteps?: View['pickSteps']
+  priorAccess?: View['priorAccess']
   pause?: { reason: NonNullable<View['pause']>['reason']; option?: Option }
   pickGroup?: View['pickGroup']
   pickProgress?: View['pickProgress']
   effectChoices?: View['effectChoices']
   traceBid?: View['traceBid']
+  psiBid?: View['psiBid']
   phase: string
   window?: import('./timing.ts').Stop
 }
@@ -119,6 +122,7 @@ export type Question = string | { prompt: string; yes: string; no: string }
 export type PickDetails = {
   // Share one group only across an uninterrupted selection of cards.
   group?: View['pickGroup']
+  steps?: View['pickSteps']
   verb?: string
   gain?: (p: Piece) => number
   visibleVerb?: (p: Piece) => string
@@ -140,7 +144,7 @@ export function* choosePrints(
   prints: (Card | Piece)[],
   focus?: Piece,
   alternative?: string,
-  details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'hint'>,
+  details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>,
 ): Flow<number> {
   const options: Option[] = prints.map((print) => {
     const { id, title } = 'uid' in print ? print.card : print
@@ -149,7 +153,7 @@ export function* choosePrints(
     return option
   })
   if (alternative) options.push({ kind: 'choice', label: alternative, mode: 'decline', [choiceValue]: 'decline' })
-  return yield { side, phase: 'choice', prompt, focus, options, pickGroup: details?.group, pickHint: details?.hint, pickProgress: details?.progress }
+  return yield { side, phase: 'choice', prompt, focus, options, pickGroup: details?.group, pickHint: details?.hint, pickSteps: details?.steps, pickProgress: details?.progress }
 }
 // Hints affect ordering only. The matched effect always resolves normally.
 // See cards/README.md for the guarantees required by each classification.
@@ -303,7 +307,7 @@ export interface Game {
   strength(p: Piece): number
   boost(p: Piece, n: number): void
   effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision): number | undefined
-  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], traceBid?: View['traceBid']): Flow<number>
+  choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], bid?: Pick<Decision, 'traceBid' | 'psiBid'>): Flow<number>
   pick(
     side: Side,
     msg: string,
@@ -331,7 +335,7 @@ export interface Game {
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, purpose?: string, target?: Piece): Flow
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool'): void
-  damage(n: number, type: DamageType, source: Piece, cost?: boolean): Flow<Piece[]>
+  damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean): Flow<Piece[]>
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
   removeFromGame(p: Piece, text?: string): void

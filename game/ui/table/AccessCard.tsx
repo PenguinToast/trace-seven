@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
-import type { Face, View } from '../../types.ts'
+import type { Action, Face, View } from '../../types.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { fullArt } from '../cards/cardArt.ts'
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
+import { richText } from '../richText.tsx'
 import { afterBoardScroll, clearOnInteraction, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { spec } from './presentation.ts'
 import './accessCard.css'
@@ -27,7 +28,7 @@ function currentAccess(v: View) {
 
 type Access = ReturnType<typeof currentAccess>
 
-function scan(card: Element, uid: string, from?: string) {
+function scan(card: Element, uid: string, from?: string, direct = false) {
   const table = card.closest('.table')!
   const server = from ? table.querySelector('[data-site="' + CSS.escape(from) + '"]') : undefined
   const source = server?.querySelector('.roots [data-uid="' + CSS.escape(uid) + '"]')
@@ -55,6 +56,15 @@ function scan(card: Element, uid: string, from?: string) {
     beam.append(ring)
     moves.push(ring.animate([{ r: '13px', opacity: .82 }, { r: '40px', opacity: 0 }], duration(270)))
   }
+  // On consecutive accesses, carry the printing down the edge of
+  // the panel while the new card is scanned. The thumbnail never
+  // intercepts a click, and both effects cancel on the same input.
+  const thumb = direct && table.querySelector('.task .accessReceipt img')
+  const landing = thumb && visibleBox(thumb)
+  if (landing) moves.push(thumb.animate([
+    { translate: '0 ' + (midY(target) - midY(landing)) + 'px', scale: '1.7', opacity: .75 },
+    { translate: '0 0', scale: '1', opacity: 1 },
+  ], { duration: duration(208), easing: 'cubic-bezier(.22,.55,.23,1)' }))
   const timing: KeyframeAnimationOptions = {
     duration: duration(216), delay: duration(origin ? 98 : 0),
     fill: 'backwards', easing: 'cubic-bezier(.22,.45,.24,1)',
@@ -79,16 +89,21 @@ function scan(card: Element, uid: string, from?: string) {
 // cards. Inspecting, rejoining or rewinding must not replay a scan.
 export function useAccessScan({ view }: Snapshot, timeline: string, shown: boolean) {
   const access = currentAccess(view)
-  const last = useRef({ timeline, at: access?.at })
+  const last = useRef({ timeline, at: access?.at, id: access?.id })
   useLayoutEffect(() => {
     if (last.current.timeline !== timeline) {
-      last.current = { timeline, at: access?.at }
+      last.current = { timeline, at: access?.at, id: access?.id }
       return
     }
-    if (!access || !shown || last.current.at === access.at) return
-    last.current.at = access.at
+    if (!access || !shown) {
+      last.current.id = undefined
+      return
+    }
+    if (last.current.at === access.at) return
+    const direct = !!view.priorAccess && last.current.id === view.priorAccess.id
+    last.current = { timeline, at: access.at, id: access.id }
     const card = document.querySelector<HTMLElement>('.task .accessCard, .task .lessonReading .readingPreview')
-    if (card) return afterBoardScroll(card, () => scan(card, view.focus!.uid, access.from))
+    if (card) return afterBoardScroll(card, () => scan(card, view.focus!.uid, access.from, direct))
   }, [access?.at, timeline, shown])
   return access
 }
@@ -97,6 +112,37 @@ export function accessLabel(access: Access) {
   if (!access) return 'Access'
   const count = access.total === 1 ? '' : ' ' + access.index + (access.total ? ' of ' + access.total : '')
   return (access.server ? access.server + ' · ' : '') + 'Access' + count
+}
+
+export function AccessTicks({ access }: { access: Access }) {
+  if (!access?.total || access.total < 2 || access.total > 6) return null
+  return <span aria-hidden="true" className="accessTicks">
+    {Array.from({ length: access.total }, (_, i) => <i key={i}
+      data-state={i + 1 === access.index ? 'current' : i < access.index ? 'done' : undefined} />)}
+  </span>
+}
+
+export function AccessReceipt({ result }: { result: NonNullable<View['priorAccess']> }) {
+  const card = cards[result.id]
+  return <div className="accessReceipt" role="status" data-preview={card.art}>
+    <img alt="" src={card.art} />
+    <div><b>{result.index} · {card.title}</b><span>{richText(result.summary)}</span></div>
+  </div>
+}
+
+export function accessCommand(a: Action, access: Access, label: string, only: boolean) {
+  if (!a.access) return
+  const after = a.poolAfter === undefined ? undefined : a.poolAfter + '₡ left'
+  const tool = a.accessSource && cards[a.accessSource]
+  if (tool && a.pickVerb)
+    return { title: tool.title, detail: [label, after].filter(Boolean).join(' · ') }
+  if (a.access === 'leave') {
+    const next = !access?.total ? 'Continue' : access.index < access.total ? 'Next access' : 'Finish access'
+    const leave = access?.server ? 'Leave in ' + access.server : 'Leave card'
+    return only ? { title: next, detail: leave } : { title: leave, detail: next }
+  }
+  const to = a.access === 'steal' ? 'Score area' : a.access === 'trash' ? 'Archives' : undefined
+  return { title: label, detail: [to, after].filter(Boolean).join(' · ') }
 }
 
 export function AccessCard({ face, access, inspect }: { face: Face; access: Access; inspect: () => void }) {

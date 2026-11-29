@@ -3,6 +3,7 @@ import type { Decision, Flow, Game, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { action, def, priced, sub, title } from './pieces.ts'
 import { central } from './state.ts'
+import { poolAfter } from './payments.ts'
 
 export class InvalidInstall extends Error {}
 
@@ -104,7 +105,10 @@ export function quoteInstall(g: Game, a: Option, p: Piece, discount: number, ser
   const fee = installFee(g, p, discount, server)
   if (p.owner === 'runner') {
     if (fee && installHosts(g, p).length) return
-    if (def(p).discountPerProgram && g.memory() + (p.card.memory ?? 0) > g.maxMemory()) return
+    const needsMemory = p.card.type === 'program' && g.memory() + (p.card.memory ?? 0) > g.maxMemory()
+    if (def(p).discountPerProgram && needsMemory) return
+    if (fee && p.card.type === 'program' && !needsMemory && !replacing.length)
+      a.poolAfter = poolAfter(g, 'runner', fee, g.money('runner', 'install', p))
   }
   a.installCost = fee
 }

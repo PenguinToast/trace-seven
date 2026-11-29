@@ -63,7 +63,7 @@ export const runnerBreakers: Lesson = {
     ),
     runner(
       'Can you spare 3 credits?',
-      'You could pay 3 credits to trash this asset. You’ll need that money for Carmen. Choose Leave card.',
+      'You could pay 3 credits to trash this asset. You’ll need that money for Carmen. Choose Leave in HQ.',
       access('regolith_mining_license', 'leave'),
     ),
     runner(

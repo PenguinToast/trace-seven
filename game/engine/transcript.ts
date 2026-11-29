@@ -1,4 +1,4 @@
-import type { BoardEvent, DamageType, DrawEvent, InstallEvent, PlayEvent, SeatEvent, Side, TrashEvent, View } from '../types.ts'
+import type { BoardEvent, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, SeatEvent, Side, TrashEvent, View } from '../types.ts'
 import type { Piece } from './api.ts'
 import { accessOrigin } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
@@ -108,7 +108,7 @@ export class Transcript {
     }
   }
 
-  damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }) {
+  damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }, formula?: DamageFormula) {
     const suffix = origin && !origin.audience ? ' · ' + origin.title : ''
     const text = 'Runner suffers ' + amount + ' ' + type + ' damage' + suffix
     if (!amount) return this.append(text)
@@ -121,6 +121,7 @@ export class Transcript {
         : {}
       history.push(text, {
         kind: 'damage', type, amount, ...attribution, lethal: !!fatal,
+        ...(formula && attribution.source && { formula }),
         lost: viewer === 'runner' || viewer === 'omni' ? losses : publicLosses,
       })
       if (fatal) history.fatal = { kind: 'damage', ...attribution, amount, type, ...fatal }

@@ -157,6 +157,8 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ? 'Card available in ' + piles
     : v.window === 'start-window' && attention?.kind === 'rez'
     ? 'You can rez highlighted cards before turn-start effects resolve.'
+    : priority && v.run && ready.length === 1 && attention?.kind === 'ability' && attention.pickVerb
+    ? title(menu.cards.get(attention)!) + ' · ' + attention.pickVerb
     : priority && attention
     ? 'Abilities on highlighted cards'
     : '')

@@ -138,6 +138,7 @@ test('an older Cultivate save resumes mid-order and still checks the selected co
   function save(side: Step['side'], key: string) {
     const frame = g.frame()
     for (const view of [frame.corp, frame.omni!]) {
+      delete view.pickSteps
       for (const a of view.actions) delete a.deckPosition
       if (!view.pickProgress) continue
       const { limit, picked } = view.pickProgress
@@ -159,6 +160,9 @@ test('an older Cultivate save resumes mid-order and still checks the selected co
   const restored = await restore()
   const { corp, runner, spectator } = restored.frame()
   assert.deepEqual(corp.pickProgress?.orderedPrints, ['cultivate'])
+  assert.deepEqual(corp.pickSteps?.map(step => step.id), ['cultivate', 'cultivate', undefined])
+  assert.equal(runner.pickSteps, undefined)
+  assert.equal(spectator!.pickSteps, undefined)
   assert.equal(runner.pickProgress, undefined)
   assert.equal(spectator!.pickProgress, undefined)
   const next = corp.actions.at(-1)!

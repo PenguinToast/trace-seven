@@ -1,4 +1,5 @@
 import { stops } from './engine/timing.ts'
+import { cards } from './catalog.ts'
 import type { Action, View } from './types.ts'
 
 export const passHelp = 'Use any available abilities or pass without spending a click. The other player can still respond. Play moves on once both players pass in a row.'
@@ -56,10 +57,14 @@ export function priorityStep(v: View): PriorityStep | undefined {
       if (!ice) return { phase: forced ? 'Encounter ends' : 'Movement', label: forced ? 'Finish encounter' : 'Continue run' }
       if (window === 'approach-ice')
         return { phase, label: ice.rezzed ? 'Encounter ice' : runner ? 'Let Corp decide on rez' : 'Leave unrezzed' }
-      const live = ice.subs?.filter(s => !s.broken && !s.fired).length
+      const unbroken = ice.subs?.filter(s => !s.broken && !s.fired)
+      const live = unbroken?.length
       if (live === 0) return { phase, label: forced ? 'Finish encounter' : 'Continue past ice' }
       if (!live) return { phase, label: 'Continue encounter' }
       if (!runner) return { phase, label: 'Continue to subroutines' }
+      const effect = unbroken?.[0].subEffect
+      if (!forced && live === 1 && effect?.end === 'run' && Object.keys(effect).length === 1)
+        return { phase, label: 'Let ' + (cards[ice.id ?? '']?.title ?? 'the ice') + ' end the run', fires: true }
       return { phase, label: 'Let ' + live + (live === 1 ? ' subroutine fire' : ' subroutines fire'), fires: true }
     }
     case 'movement':

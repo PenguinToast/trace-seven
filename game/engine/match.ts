@@ -11,7 +11,7 @@ import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
 import { InvalidPick, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
-import type { Action, CardAccess, CascadeRow, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   Piece,
@@ -42,7 +42,7 @@ import {
   planServerInstall, quoteInstall,
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
-import { rez, rezFreeGroup, rezShortfall } from './rez.ts'
+import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
 import { accessAudience, boardView, decisionView, isVisible, runSource, runView, type Viewer } from './projection.ts'
 import { accessOrigin, def, printed, sub, title, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
@@ -414,7 +414,7 @@ export class Match implements Game {
     choices: RuleChoice[],
     focus?: Piece,
     publicPurpose?: Action['pickPurpose'],
-    traceBid?: View['traceBid'],
+    bid?: Pick<Decision, 'traceBid' | 'psiBid'>,
   ): Flow<number> {
     if (!choices.length) throw Error('No options for ' + msg)
     return yield {
@@ -422,7 +422,7 @@ export class Match implements Game {
       phase: 'choice',
       prompt: msg,
       focus,
-      traceBid,
+      ...bid,
       options: choices.map((item) => {
         const choice = typeof item === 'string' ? { label: item, value: item } : item
         const { label, value, mode, creditCost, clickCost, subEffect } = choice
@@ -503,7 +503,7 @@ export class Match implements Game {
     if (optional) options.push({ kind: 'choice', label: details?.declineLabel ?? 'Decline', mode: 'decline', [choiceValue]: 'decline' })
     const purpose = details?.purpose ?? (details?.installDiscount !== undefined ? 'install' : undefined)
     if (purpose) for (const a of options) a.pickPurpose = purpose
-    const i = yield { side, phase: 'choice', prompt: msg, focus, options, pickGroup: details?.group, pickHint: details?.hint, pickProgress: details?.progress }
+    const i = yield { side, phase: 'choice', prompt: msg, focus, options, pickGroup: details?.group, pickHint: details?.hint, pickSteps: details?.steps, pickProgress: details?.progress }
     const selected = list[i]
     if (selected && optional) this.usedOptional(side, focus)
     return selected
@@ -791,8 +791,9 @@ export class Match implements Game {
     if (p.zone === 'deck') return 'omni'
     return isVisible(other(p.owner), p) ? undefined : p.owner
   }
-  *damage(n: number, type: DamageType = 'net', source?: Piece, cost = false): Flow<Piece[]> {
+  *damage(amount: number | DamageFormula, type: DamageType = 'net', source?: Piece, cost = false): Flow<Piece[]> {
     const lost: Piece[] = []
+    let n = typeof amount === 'number' ? amount : amount.base + amount.bonus
     this.flags.damageBatch = (this.flags.damageBatch || 0) + 1
     if (n <= 0) return lost
     const audience = source && this.sourceAudience(source)
@@ -810,7 +811,8 @@ export class Match implements Game {
       const hand = this.runner.hand.slice()
       while (lost.length < n) lost.push(hand.splice(this.random(hand.length), 1)[0])
     }
-    this.transcript.damage(n, type, lost, origin, lethal ? { grip, tags: this.runner.tags } : undefined)
+    this.transcript.damage(n, type, lost, origin, lethal ? { grip, tags: this.runner.tags } : undefined,
+      typeof amount === 'number' ? undefined : amount)
     if (n) this.cascades.effect({ kind: 'damage', type, amount: n })
     if (lethal) this.finish('corp', 'Flatline')
     if (type === 'core') this.runner.core += n
@@ -1097,9 +1099,8 @@ export class Match implements Game {
           ),
         )
         const ice = !displaced && window === 'approach-ice' && side === 'corp' ? r?.ice : undefined
-        const short = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
-          ? rezShortfall(this, ice) : 0
-        const pickHint = short ? 'You need ' + short + '₡ more to rez this ice.' : undefined
+        const pickHint = ice && !ice.rezzed && !options.some(a => a.kind === 'rez' && a.card === ice.uid)
+          ? rezShortfallHint(this, ice) : undefined
         const o = options[yield { side, phase, options, window, pause: r ? stop : undefined, pickHint }]
         if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
         if (phase === 'response' && side !== this.active)
@@ -1356,17 +1357,22 @@ export class Match implements Game {
     if (existing) this.mission?.breached(this, server, archiveSize)
     this.mission?.resolve(this)
   }
-  *access(p: Piece, index = 1, total?: number): Flow {
-    const access = Object.freeze({ id: p.id, from: accessOrigin(p), index, total })
-    if (!this.mission) return yield* this.accessCard(p, access)
-    this.mission.begin()
-    const source = this.accessedRoot
-    this.accessedRoot = this.servers.find((s) => s.root.includes(p))?.id
-    yield* this.accessCard(p, access)
-    this.accessedRoot = source
-    this.mission.resolve(this)
+  *access(p: Piece): Flow {
+    yield* this.accessNext(p, 1)
   }
-  private *accessCard(p: Piece, access: CardAccess): Flow {
+  *accessNext(p: Piece, index: number, total?: number, priorAccess?: View['priorAccess']): Flow<View['priorAccess']> {
+    const access = Object.freeze({ id: p.id, from: accessOrigin(p), index, total })
+    const source = this.accessedRoot
+    if (this.mission) {
+      this.mission.begin()
+      this.accessedRoot = this.servers.find((s) => s.root.includes(p))?.id
+    }
+    const summary = yield* this.accessCard(p, access, priorAccess)
+    this.accessedRoot = source
+    this.mission?.resolve(this)
+    if (summary) return { id: p.id, index, summary }
+  }
+  private *accessCard(p: Piece, access: CardAccess, priorAccess?: View['priorAccess']): Flow<string | undefined> {
     const r = this.run,
       zone = p.zone
     if (p.zone === 'discard' && r?.flags['breaching:archives']) {
@@ -1386,13 +1392,13 @@ export class Match implements Game {
       if (!r.flags.noSteal && !this.protectedBy(p)) {
         yield* this.agenda(p, 'runner', true)
         this.accessing = previous
-        return
+        return 'Stolen'
       }
     }
     yield* this.triggers({ event: 'access', target: p, extra: this.abilitiesOf(p).access })
-    if (p.zone === zone && !r?.ended)
-      yield* accessDecision(this, p)
+    const result = p.zone === zone && !r?.ended ? yield* accessDecision(this, p, priorAccess) : undefined
     this.accessing = previous
+    return result
   }
   private next(input = 0) {
     try {
@@ -1626,6 +1632,7 @@ export class Match implements Game {
         root: pile(root),
       })),
       log, logCount, events,
+      ...(d.psiBid && { psiBid: { ...d.psiBid } }),
       ...(d.traceBid && { traceBid: { ...d.traceBid } }),
       ...(this.winner ? { winner: this.winner, reason: this.reason } : {}),
       ...(r ? { run: runView(this, r) } : {}),

@@ -1,4 +1,4 @@
-import { amounts } from '../shared/events.ts'
+import { amounts, psi } from '../shared/events.ts'
 import { orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import { accessOrigin } from '../../pieces.ts'
 import {
@@ -13,7 +13,6 @@ import {
   onStart,
   own,
   power,
-  psi,
   remote,
   server,
   used,
@@ -32,7 +31,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { approachServer: (g, p) => attacks(g, p) && g.run!.flags['approach:' + p.server] === 1 },
     on: {
       approachServer: function* (g, p) {
-        if (!(yield* psi(g, p, 'If bids differ, the Corp may trash Letheia Nisei to send the Runner back outside the server.'))) return
+        if (!(yield* psi(g, p, { match: 'Continue toward the server', differ: 'Corp may trash Letheia Nisei to send the Runner back outside' }))) return
         if (!(yield* g.yes(C, {
           prompt: 'Send the Runner back outside this server? They can jack out or approach again.',
           yes: 'Trash Letheia Nisei', no: 'Keep upgrade',

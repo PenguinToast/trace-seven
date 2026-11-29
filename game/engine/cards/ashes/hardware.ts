@@ -166,6 +166,7 @@ export const hardwareCards: Record<string, Definition> = {
         for (const t of options) if (!kept.includes(t)) remove(g, t)
       },
       (g) => !!g.runner.deck.length,
+      'See top 6',
     ),
   },
   keiko: {
@@ -265,6 +266,7 @@ export const hardwareCards: Record<string, Definition> = {
           yield* g.install(q)
       },
       (g, p) => alone(g, p) && money(g, p) > 0 && !!g.runner.deck.length,
+      'Reveal 1₡',
     ),
   },
   aniccam: {
@@ -300,6 +302,7 @@ export const hardwareCards: Record<string, Definition> = {
         if (q) yield* g.install(q, undefined, 3)
       },
       (g) => !!g.flags.trashedProgram || g.rig.some(program),
+      'Install',
     ),
   },
   buffer_drive: {
@@ -321,6 +324,7 @@ export const hardwareCards: Record<string, Definition> = {
         if (q) g.move(q, 'deck')
       },
       (g) => !!g.runner.discard.length,
+      'To stack',
     ),
     when: {
       trash: (g, p, t) =>

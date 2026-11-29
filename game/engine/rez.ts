@@ -7,9 +7,16 @@ export function rezFee(g: Match, p: Piece) {
   return Math.max(0, (p.card.cost ?? 0) + (g.abilitiesOf(p).cost?.(g, p) ?? 0) + g.mod('rezCost', p))
 }
 
-export function rezShortfall(g: Match, p: Piece, discount = 0) {
-  const minimum = rezFee(g, p) - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0)
-  return Math.max(0, minimum - g.money('corp', 'rez', p))
+function minimumRez(g: Match, p: Piece, discount = 0) {
+  return Math.max(0, rezFee(g, p) - discount - (g.abilitiesOf(p).rezDiscount?.(g, p) ?? 0))
+}
+
+export function rezShortfallHint(g: Match, p: Piece) {
+  const cost = minimumRez(g, p)
+  const short = cost - g.money('corp', 'rez', p)
+  if (short <= 0) return
+  const minimum = g.abilitiesOf(p).rezDiscount ? 'at least ' : ''
+  return 'Rezzing costs ' + minimum + cost + '₡. You’re ' + short + '₡ short.'
 }
 
 export function canRez(g: Match, p: Piece, discount = 0) {
@@ -19,7 +26,7 @@ export function canRez(g: Match, p: Piece, discount = 0) {
     !p.rezzed &&
     p.card.type !== 'agenda' &&
     (g.abilitiesOf(p).canRez?.(g, p, discount) ?? true) &&
-    rezShortfall(g, p, discount) === 0
+    minimumRez(g, p, discount) <= g.money('corp', 'rez', p)
   )
 }
 

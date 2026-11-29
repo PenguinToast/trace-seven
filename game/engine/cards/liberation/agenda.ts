@@ -1,5 +1,5 @@
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
-import { resolvePsi } from '../shared/events.ts'
+import { psi } from '../shared/events.ts'
 import { selectCards } from '../shared/selection.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
@@ -36,17 +36,7 @@ const handAbility =
 
 const bruise: Effect = function* (g, p) {
   yield* g.tag(1)
-  const bid = (s: 'corp' | 'runner') =>
-    g.choose(
-      s,
-      'Psi game · Secretly spend 0–2₡. Matching bids do 1 net damage. Different bids do 1 core damage.',
-      Array.from({ length: 1 + Math.min(2, g.money(s)) }, (_, i) => ({ value: i, label: i + '₡' })),
-      p,
-      'psiBid',
-    )
-  const c = yield* bid('corp'),
-    r = yield* bid('runner')
-  const different = yield* resolvePsi(g, p, c, r)
+  const different = yield* psi(g, p, { match: 'Do 1 net damage', differ: 'Do 1 core damage' })
   yield* g.damage(1, different ? 'core' : 'net', p)
 }
 

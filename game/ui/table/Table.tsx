@@ -12,6 +12,7 @@ import { useChangeFeedback } from './ChangeFeedback.tsx'
 import { useTableControls, type TableProps } from './useTableControls.ts'
 import './guide.css'
 import './discard.css'
+import '../cards/choices.css'
 
 export function Table(match: TableProps) {
   const {
@@ -58,7 +59,7 @@ export function Table(match: TableProps) {
       {!covered && <DamageFeedback impact={impact} />}
       <Players changes={changes} controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
       <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
-      <DecisionPanel match={match} controls={controls} />
+      <DecisionPanel match={match} controls={controls} changes={changes} />
       <TableDialogs changes={changes} match={match} controls={controls} />
       {!review && result}
     </div>

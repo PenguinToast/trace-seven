@@ -1,0 +1,336 @@
+.pickSheet {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 76dvh;
+}
+.pickSheet h2 {
+  margin: 0 28px 0 0;
+  font: 1.56rem/1.13 cond;
+  text-wrap: balance;
+}
+.pickSheet .pickSource {
+  align-self: start;
+  flex-wrap: wrap;
+  justify-content: start;
+  max-width: calc(100% - 28px);
+  row-gap: 2px;
+  padding: 0;
+  color: var(--c);
+  font: 1rem cond;
+}
+.pickSource .changeDestination { font: 14px cond; }
+.pickList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(216px,100%),1fr));
+  gap: 9px;
+  padding: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pickList.searchable {
+  height: min(460px, 50dvh);
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(216px,100%),1fr));
+}
+.pickTile { position: relative; min-width: 0 }
+.pickCard {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  grid-template-columns: 58px minmax(0,1fr);
+  align-items: center;
+  padding: 6px;
+  gap: 12px;
+  text-align: left;
+}
+.pickCard img { width: 58px; border-radius: 5px }
+.pickCard strong { display: block; padding-right: 24px; font: 1.13rem/1.12 cond; overflow-wrap: anywhere }
+.pickCard small { display: block; margin: 5px 0; letter-spacing: normal; text-transform: none }
+.pickCard b { display: block; color: var(--c); font: 1rem cond }
+.pickCard b[data-trash] { color: var(--ember) }
+.pickTile .pickInfo { position: absolute; top: 1px; right: 1px; padding: 0; width: 34px; height: 34px }
+.pickFooter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px }
+.pickFooter .bare { margin-right: auto }
+@media(max-height: 430px) {
+  .pickSheet { max-height: none }
+  .pickList { max-height: 52dvh }
+}
+.pickSummary { display: contents }
+@media(min-width: 540px) and (max-height: 480px) {
+  /* Keep a multi-pick's controls beside the cards as the summary grows. */
+  .pickSheet:is([data-group],:has(.pickProgress)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(210px, 40%, 280px);
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: calc(min(94dvh, var(--dialog-height)) - 30px);
+    max-height: none;
+    gap: 8px 14px;
+  }
+  .pickSheet:is([data-group],:has(.pickProgress)) .pickList {
+    grid-area: 1 / 1 / 3;
+    height: auto;
+    max-height: none;
+    align-content: start;
+  }
+  .pickSheet:is([data-group],:has(.pickProgress)) .pickSummary {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+  }
+  .pickSheet:is([data-group],:has(.pickProgress)) .pickSummary > * { flex: none }
+  .pickSheet:is([data-group],:has(.pickProgress)) .pickSummary h2 { font-size: 1.25rem }
+  .pickSummary > .pickProgress:has(div) {
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 1;
+    min-height: 3.3em;
+  }
+  .pickSummary .pickProgress > div { max-height: 4em }
+}
+
+.pickHint { color: #c7dbe8; line-height: 1.33; font-size: .96rem; text-wrap: pretty }
+.pickHint + .pickHint { color: var(--c) }
+.pickSheet .pickCard[aria-pressed=true] {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 14%, #112536);
+  box-shadow: inset 3px 0 var(--c);
+}
+.pickSheet .pickCard[aria-disabled=true] { background: #0b1723; cursor: default }
+.pickSheet .pickCard[aria-disabled=true] img { opacity: .65 }
+.pickCard[aria-pressed] { grid-template-columns: 46px minmax(0,1fr) }
+.pickCard[aria-pressed] img { width: 46px; height: auto }
+.pickCard[aria-pressed] small { margin: 2px 0 }
+.pickCard[aria-pressed] b { font-size: .95rem; line-height: 1 }
+@media (max-width: 550px), (max-height: 480px) {
+  .pickList:not(.deckOrder) { gap: 6px }
+  .pickList .pickCard { grid-template-columns: 43px minmax(0,1fr); gap: 10px }
+  .pickList .pickCard img { width: 43px; height: auto }
+  .pickCard small { margin: 2px 0 }
+}
+@media(min-width: 540px) and (max-height: 480px) {
+  .pickSheet[data-group] .pickFooter .bare { padding: 4px; font-size: .96rem }
+  .pickSheet[data-group] .pickFooter .primary { font-size: 1rem; padding-inline: 10px }
+}
+
+.pickSummary .choiceChanges { flex-shrink: 0 }
+.table .face[data-staged] { outline: 2px solid var(--c) }
+.table .face[data-staged] .activation { background: #10342f; color: #a0ffee }
+.table .face[data-blocked] { filter: brightness(.75) }
+
+.pickSheet .pickCard[aria-disabled=true]:has([data-trash]) { opacity: 1; color: #b5c5d1 }
+
+.choiceChanges:has(.pickCascade) { max-height: max(3.2em, 13dvh) }
+.pickCascade summary { color: #d0dce6; line-height: 1.22; cursor: pointer }
+.pickSheet .pickHint { flex: none }
+.pickProgress button { padding: 4px 6px; font: 1rem/1.2 cond }
+.pickProgress button svg { color: var(--c) }
+.task .row .pickContext { color: var(--c); padding: 3px 5px; text-align: left }
+.task .pickHint { margin-block: 4px 6px }
+@media (max-height: 460px) {
+  .table .task:has(.pickProgress) .commands:has(> :nth-child(2)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .task:has(.pickProgress) .commands button { padding: 3px 6px }
+}
+
+.pickSteps, .pickSlots {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+}
+.pickSteps > div, .pickSlots > * {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  text-align: left;
+  gap: 6px;
+  min-width: 0;
+  min-height: 49px;
+  font: 1rem/1.12 cond;
+  background: #142b3c;
+  color: #eaf6fb;
+  padding: 4px 6px;
+}
+.pickSteps > div {
+  flex: 1 0 0;
+  border-top: 2px solid #3d596a;
+}
+.pickSteps > [aria-current], .pickSteps > div:has(img) { border-color: currentColor }
+.pickSteps > [data-zone="R&D"] { color: #90d1ff }
+.pickSteps > [data-zone="HQ"] { color: #ffad77 }
+.pickSteps > [data-zone="Archives"] { color: #c2b2fa }
+.pickSteps > [aria-current] { background: color-mix(in srgb, currentColor 10%, #142b3c) }
+.pickSteps small { display: block; color: #d1e4f0; font: .92em cond; letter-spacing: 0; text-transform: none }
+.pickSteps img, .pickSlots img { height: 40px; aspect-ratio: 5/7; border-radius: 5%; flex: none }
+.pickSteps span, .pickSlots span { min-width: 0; overflow-wrap: anywhere }
+.pickProgress b { margin-right: 6px; color: #ffda8e }
+.pickProgress { min-width: 0; max-width: 100% }
+.pickSlots {
+  overflow-x: auto;
+  margin-top: 4px;
+  scrollbar-width: thin;
+}
+.pickSlots > * { flex: 1 0 118px; max-width: 188px; border: 1px solid #375261 }
+.pickSlots .emptyPick { border-style: dashed; justify-content: center; color: #8eaabf; background: #0a1824 }
+.pickSlots button svg { margin-left: auto; flex: none; width: 13px }
+.pickFlight {
+  pointer-events: none;
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  left: 0;
+  aspect-ratio: 5/7;
+  border-radius: 5%;
+  box-shadow: 0 5px 20px #0009;
+}
+
+/* A small group fits on the table as whole cards. Larger searches
+   keep the compact list and its filter, with the same selection tray. */
+.pickFaces, .deckOrder {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  list-style: none;
+}
+.pickFaces .pickTile, .deckOrder li {
+  position: relative;
+  flex: 1 1 106px;
+  min-width: 0;
+  max-width: 164px;
+}
+.pickFaces .pickCard, .deckOrder .orderFace {
+  display: flex;
+  flex-direction: column;
+  justify-content: start;
+  align-items: stretch;
+  width: 100%;
+  text-align: center;
+  gap: 5px;
+  padding: 2px 2px 6px;
+  border-radius: 7px;
+}
+.deckOrder li {
+  display: flex;
+  flex-direction: column;
+  background: #14293a;
+  border: 1px solid #365063;
+  border-radius: 7px;
+}
+.deckOrder li[data-top] { border-color: #8ccbf2 }
+.deckOrder li:is([data-armed],[data-drag]) { outline: 2px solid var(--c); color: var(--c) }
+.pickFaces .pickCard strong, .orderFace span { padding: 0 3px; font: 1.05rem/1.12 cond; overflow-wrap: anywhere }
+.pickFaces .pickCard img, .deckOrder .orderFace img {
+  position: relative;
+  pointer-events: none;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5/7;
+  border-radius: 5%;
+}
+.pickFaces .pickCard[aria-pressed=true] { box-shadow: 0 0 0 1px var(--c) }
+.pickFaces .pickCard[aria-pressed=true] img { opacity: .68 }
+.pickRank, .orderNumber {
+  position: absolute;
+  z-index: 2;
+  left: 0;
+  top: 0;
+  font: 1rem cond;
+  text-transform: uppercase;
+  padding: 4px 7px;
+  color: #092030;
+  background: #8ccbf2;
+}
+.orderNumber {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 38px;
+  height: 42px;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+:is(.pickFaces, .deckOrder) .pickInfo {
+  position: absolute;
+  z-index: 2;
+  right: -4px; top: -4px;
+  width: 38px; height: 40px;
+  padding: 0;
+  color: var(--c);
+  background: none;
+}
+:is(.pickFaces, .deckOrder) .pickInfo svg {
+  background: #091824;
+  padding: 4px;
+  width: 27px; height: 27px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+}
+.deckOrder .orderFace { flex: 1 }
+.pickFaces .pickCard small, .orderFace small {
+  display: block;
+  color: #bfd1df;
+  font: .9rem/1.1 cond;
+  text-transform: none;
+  letter-spacing: normal;
+  margin: 2px 0;
+  overflow-wrap: anywhere;
+}
+.orderHint { display: grid }
+.orderHint span { grid-area: 1 / 1 }
+.orderHint [aria-hidden=true] { visibility: hidden }
+.orderArrows { display: flex; border-top: 1px solid #354d60 }
+.orderArrows button.bare { flex: 1; padding: 0; color: var(--c); height: 40px }
+.orderArrows button[aria-disabled=true] { opacity: .28; cursor: default }
+.orderArrows svg { rotate: -90deg }
+@media(max-width:550px), (max-height:480px) {
+  .deckOrder { gap: 5px }
+  .pickFaces .pickTile, .deckOrder li { flex-basis: 28%; max-width: 112px }
+  .pickSteps > div { gap: 4px; padding: 3px }
+  .pickSteps img, .pickSlots img { height: 29px }
+  .pickSlots > * { min-height: 39px; gap: 4px }
+  .pickFaces .pickCard strong, .orderFace span { font-size: 1rem }
+}
+@media(max-width:360px) {
+  dialog[open]:has(> div > .pickSheet[data-group]) { padding-inline: 10px }
+}
+@media(min-width:540px) and (max-height:480px) {
+  .pickSheet:has(.deckOrder) { grid-template-rows: minmax(0,1fr) auto auto }
+  .pickSheet:has(.deckOrder) .deckOrder { grid-row-end: 4 }
+  .pickSheet .pickSteps > div { flex-direction: column; text-align: center }
+  .pickFaces .pickTile { max-width: 86px }
+  .task .pickSlots > * { min-height: 32px; flex-basis: 104px }
+  .task .pickSlots img { height: 21px }
+}
+
+.pickCheck { background: var(--c) }
+/* Keep all three reorder handles and the apply button reachable together
+   on short phones. Use equal-sized cards on a partial second row. */
+@media(max-width:540px) and (max-height:730px) {
+  dialog[open]:has(> div > .pickSheet[data-group]) { padding: 9px }
+  .pickSheet[data-group] {
+    gap: 5px;
+    max-height: calc(min(94dvh, var(--dialog-height)) - 22px);
+  }
+  .pickSheet[data-group] h2 { margin-right: 0; font-size: 1.22rem }
+  .pickSheet .pickHint { font-size: .9rem }
+  .pickSteps small { font-size: 13px }
+  .pickSteps > div { min-height: 42px; font-size: 14px }
+}
+@media(max-width:540px) and (max-height:730px), (max-height:480px) {
+  .pickFaces:has(.pickTile:nth-child(4)) .pickTile {
+    flex: 0 0 min(31%,16dvh);
+  }
+  .pickFaces .pickCard strong, .orderFace span { padding: 0; font-size: 14px }
+  .pickFaces .pickCard small { font-size: 13px }
+}
+@media(min-width:540px) and (max-height:480px) {
+  .pickFaces:has(.pickTile:nth-child(4)) .pickTile { flex-basis: min(31%, 20dvh) }
+  .pickFaces .pickRank { font-size: 13px; padding: 4px }
+}

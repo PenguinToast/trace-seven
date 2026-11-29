@@ -160,8 +160,8 @@ export const upgradeCards: Record<string, Definition> = {
         yield* g.emit('beforeEncounter', t)
         if (g.run!.flags.preventEncounter) return
         if (yield* g.yes(C, {
-          prompt: 'Trash ' + t.card.title + ' to resolve #' + (i + 1) + '? “' + sub.label + '”',
-          yes: 'Trash ice', no: 'Keep ice',
+          prompt: 'Trash ' + t.card.title + ' to resolve #' + (i + 1) + ' now?',
+          yes: 'Trash · fire #' + (i + 1), no: 'Keep ice',
         }, p)) {
           yield* g.trash(t)
           yield* g.fireSub(t, sub)

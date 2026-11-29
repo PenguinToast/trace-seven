@@ -208,7 +208,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
         </Modal>
       )}
       {picking && picks && !covered && (
-        <CardChooser key={decisionId} choices={picks} view={v}
+        <CardChooser key={v.pickSteps ? 'steps/' + b.id : decisionId} choices={picks} view={v}
           feedback={<>
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
             <ChoiceAgenda snap={snap} changes={changes} />

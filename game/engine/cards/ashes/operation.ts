@@ -7,7 +7,6 @@ import {
   C,
   R,
   agenda,
-  bid,
   central,
   defended,
   draw,
@@ -19,7 +18,7 @@ import {
   modes,
   number,
   remove,
-  resolvePsi,
+  psi,
   resolveTrace,
   reveal,
   search,
@@ -185,10 +184,7 @@ export const operationCards: Record<string, Definition> = {
     when: { success: (g, p) => !!p.marks[g.run!.server] },
     on: {
       success: function* (g, p) {
-        const prompt = 'Psi game · Secretly spend 0–2₡. If bids differ, Hyoubu Precog Manifold ends the run before access.'
-        const corp = yield* bid(g, C, prompt, Math.min(g.money(C), 2), 'psiBid')
-        const runner = yield* bid(g, R, prompt, Math.min(g.money(R), 2), 'psiBid')
-        if (yield* resolvePsi(g, p, corp, runner)) g.endRun()
+        if (yield* psi(g, p, { match: 'Run continues', differ: 'End the run before access' })) g.endRun()
       },
     },
   },

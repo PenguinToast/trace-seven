@@ -60,6 +60,7 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'ability',
               label: 'Ice −1 strength · spend a virus',
+              pickVerb: 'Weaken',
               exec: function* () {
                 const r = g.run!
                 add(p, 'virus', -1)

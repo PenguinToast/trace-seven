@@ -46,6 +46,16 @@ export function EffectLabel({ row, label }: { row: Row; label: string }) {
   </span>
 }
 
+export function WarnedPlay({ action, install }: { action: Action; install: boolean }) {
+  const clicks = action.clickCost ?? 1
+  const price = (action.creditCost ?? 'X') + '₡ · ' + clicks + (clicks === 1 ? ' click' : ' clicks')
+  return <span className="modeLabel">
+    <strong>{action.playWarning}</strong>
+    <span>{install ? 'Install' : 'Play'} anyway · {richText(price)}</span>
+    {action.poolAfter !== undefined && <span>{richText(action.poolAfter + '₡ after payment')}</span>}
+  </span>
+}
+
 export function ResolvedEffect({ row }: { row: Row }) {
   return <button type="button" className="modeResolved" disabled aria-label={text(row.label) + ' · Resolved'}>
     <EffectLabel row={row} label={row.label} />

@@ -1,0 +1,29 @@
+/* Leave the title, inspect button and counter row exposed. Ice and
+   stacked roots use their usual exposed edge instead of the rig layout. */
+.table .rig .face[data-run-play] .cardChip.activation {
+  top: auto;
+  bottom: 0;
+  translate: -50%;
+  text-wrap: balance;
+  padding: 4px;
+}
+.table .rig .face[data-run-play]:has(.tokens) .cardChip.activation {
+  bottom: clamp(20px, calc(var(--h) * .2), 29px);
+}
+.table .rig .face[data-run-play]:has(.token:nth-child(3)) .cardChip.activation {
+  bottom: auto;
+  top: 37%;
+}
+.face[data-opened-window] .activation[data-menu] {
+  background: #102631;
+  box-shadow: inset 0 0 0 1px currentColor, 0 0 11px color-mix(in srgb, var(--c) 55%, transparent);
+}
+.pickTile[data-ice-match] .pickCard {
+  box-shadow: inset 3px 0 #73f5d7;
+}
+.breakSignal.runTether { opacity: .75; }
+.breakSignal .tetherTip {
+  fill: #edfffc;
+  filter: drop-shadow(0 0 4px #73f5d7);
+}
+.still .runTether { display: none; }

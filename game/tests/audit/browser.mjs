@@ -43,7 +43,7 @@ try {
       })
       assert(valid, 'Scan dimensions')
       assert.equal(await scan.getAttribute('alt'), title)
-      const sides = p.locator('dialog[open] summary[data-preview]')
+      const sides = p.locator('dialog[open] .identityFaces section:not([data-active-face]) h3')
       assert.equal(await sides.count(), card.faces.length)
       if (card.faces.length) assert.deepEqual(
         await sides.allTextContents(),

@@ -1,6 +1,7 @@
 import type { Action, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import type { board } from './board.ts'
+import { breakerPairs } from './breakerPairs.ts'
 
 // The engine names the play that opened a Smart window. Other legal
 // abilities (including ones the player usually skips) remain available.
@@ -20,7 +21,7 @@ export function runWindow(v: View, menu: ReturnType<typeof board>) {
       if (ice && !ice.rezzed) {
         const rez = plays.find(a => a.kind === 'rez' && a.card === ice.uid)
         const cue = rez ? 'Select the ice to rez it. Otherwise the Runner passes it.'
-          : (v.pickHint ? '' : 'No legal rez. ') + 'This pause keeps the ice hidden.'
+          : (v.pickHint ? '' : 'No legal rez. ') + 'The Runner sees the usual pause. Passing keeps the ice facedown.'
         return { heading, cue, attention: rez }
       }
     }
@@ -82,4 +83,10 @@ export function programRole(id: string) {
   const types = cards[id]?.subtypes
   if (!types?.includes('icebreaker')) return
   return types.filter(t => ['fracter', 'decoder', 'killer', 'ai'].includes(t)).join(' · ') || 'icebreaker'
+}
+
+export function matchingTypes(id: string, iceTypes?: string[]) {
+  return breakerPairs
+    .filter(pair => iceTypes?.includes(pair.ice) && cards[id]?.subtypes.includes(pair.type))
+    .map(pair => pair.ice).join(' / ')
 }

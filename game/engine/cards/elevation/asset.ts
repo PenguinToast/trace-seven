@@ -26,7 +26,7 @@ const phat: Effect = function* (g, p) {
     p,
   )
   plus(p, 'power', -n)
-  yield* g.damage(1 + n, 'net', p)
+  yield* g.damage({ base: 1, bonus: n, reason: 'power spent' }, 'net', p)
 }
 
 export const assetCards: Record<string, Definition> = {

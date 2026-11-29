@@ -67,9 +67,9 @@ export function coach(v: View): string | undefined {
     if (steal) return 'Steal this agenda to put it in your score area. You get its points even if the Corp never advanced it.'
     if (trash) return 'Trashing sends this card to Archives, the Corp’s discard pile. Check the cost before deciding whether to leave it.'
     if (site?.id === 'rd' && !v.servers.some(s => s.root.some(f => f.uid === v.focus?.uid)))
-      return 'Leave card keeps it in R&D. If you run again before the Corp draws, you may see the same card.'
+      return 'Leaving this card keeps it in R&D. If you run again before the Corp draws, you may see the same card.'
     if (v.actions.some(a => a.access === 'leave'))
-      return 'Access lets you see the card. Choose Leave card to keep it where it is.'
+      return 'Access lets you see the card. Leave it where it is to finish this access.'
   }
   if (v.phase === 'movement' && can('jack-out')) {
     if (!mission && site && player.hand.length < ambushDamage(site))

@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'run-and-access-choices'
+const notesId = 'cards-in-motion'
 const notes: ReleaseNotes = {
-  title: 'Follow the run',
+  title: 'Follow each card choice',
   changes: [
-    'See which ability paused the run. Review it without spending anything, or follow the prompt to the next step.',
-    'Mid-run program searches show the rezzed ice, its strength and each breaker’s type.',
-    'During access, see where the card came from, what it costs to steal or trash, and what’s stopping you if you can’t.',
-    'Psi bids show what’s at stake before you bid and who spent what after both bids are in.',
+    'A brief trail connects your breaker to the ice. You can still break with one tap.',
+    'During a breach, see the previous card’s fate and where each choice sends the current card. Costs show the credits left when the payment is certain.',
+    'Secret bids reveal together with the effect they trigger. Counter bonuses and prevented damage are easier to follow.',
+    'Tap two cards to swap their order in R&D, or drag a number to move one. Compare every face of an identity in the inspector.',
   ],
 }
 

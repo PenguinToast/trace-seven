@@ -3,7 +3,7 @@ import { text } from '../symbols.ts'
 import { abilityLabel, clickAbility, corpShortcut, isCardPick } from './board.ts'
 import { pickVerb } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
-import { breakPrice, cardActionLabel, fullBreakLabel, resourceTrashLabel, spec } from './presentation.ts'
+import { breakPrice, cardActionLabel, fullBreakLabel, priceLabel, resourceTrashLabel, spec } from './presentation.ts'
 
 type Context = {
   quick: boolean
@@ -28,6 +28,11 @@ type Intent = {
   clicks?: number
 }
 
+const modeVerbs: Record<string, string> = {
+  'jack-out': 'Jack out', 'remove-tag': '−1 tag',
+  gain: 'Credits', draw: 'Draw', charge: 'Charge', weaken: 'Weaken', install: 'Install',
+}
+
 // An install can appear once per legal server. It's still one way to use
 // this card. Never merge separate abilities, even if their verbs coincide.
 function menuIntent(plays: readonly Action[], scored?: boolean): Intent {
@@ -40,6 +45,8 @@ function menuIntent(plays: readonly Action[], scored?: boolean): Intent {
       case 'play': return { verb: cardActionLabel(a), label: a.label }
       case 'ability':
       case 'dynamic-ability': {
+        const verb = a.pickVerb ?? modeVerbs[a.abilityMode ?? '']
+        if (verb) return { verb, label: a.label }
         // A cost like “Pay” or “Spend” alone doesn't describe an ability.
         const short = abilityLabel(a)
         const named = scored || ['Run', 'Draw', 'Gain', 'Install', 'Host', 'Tag', 'Break'].includes(short.split(' ')[0])
@@ -103,9 +110,11 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   }
   const full = plays.filter(a => a.dynamic === 'auto-pump-and-break')
   if (!picked && quick && full.length === 1) {
-    const badge = fullBreakLabel(full[0])
+    const ice = v.servers.find(s => s.id === v.run?.server)?.ice.find(t => t.uid === v.run?.ice)
+    const label = fullBreakLabel(full[0])
+    const badge = ice?.subs?.length === 1 ? ('Break ' + priceLabel(full[0])).trim() : label
     const manual = !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1)
-    return shortcut(full[0], badge, badge + (manual ? ' · Select individual subroutines in the encounter panel' : ''),
+    return shortcut(full[0], badge, label + (manual ? ' · Select individual subroutines in the encounter panel' : ''),
       { alternatives: plays.length > 1 || manual })
   }
   if (full.length) return { badge: 'Break', note: 'Review break options' }
