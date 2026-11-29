@@ -55,15 +55,22 @@ export const operationCards: Record<string, Definition> = {
       const list = g.corp.deck.slice(0, 5)
       if (!list.length) return
       g.log('Top of R&D · ' + list.map((q) => q.card.title).join(', '), C)
-      const discarded = yield* g.pick(C, 'Trash a card from R&D', list, false, undefined, { purpose: 'trash', fromTop: list,
-        hint: 'Then add one of the remaining cards to HQ and arrange the rest on top of R&D.' })
+      const steps = (trashed?: string, added?: string) => [
+        { zone: 'Archives', task: 'Trash 1', id: trashed },
+        { zone: 'HQ', task: 'Add 1', id: added },
+        { zone: 'R&D', task: 'Order ' + (list.length - 2) },
+      ].slice(0, list.length)
+      const discarded = yield* g.pick(C, 'Trash a card from R&D', list, false, undefined, {
+        purpose: 'trash', fromTop: list, steps: steps(),
+      })
       if (discarded) yield* g.trash(discarded)
       const rest = list.filter(t => t.zone === 'deck')
-      const q = yield* g.pick(C, 'Add a card to HQ', rest, false, undefined, { fromTop: rest, verb: 'To HQ',
-        hint: 'You trashed ' + discarded!.card.title + '. Next, arrange the rest on top of R&D.' })
+      const q = yield* g.pick(C, 'Add a card to HQ', rest, false, undefined, {
+        fromTop: rest, verb: 'To HQ', steps: steps(discarded?.id),
+      })
       if (q) g.move(q, 'hand')
       const order = yield* arrangeRD(g, C, list.filter(t => t.zone === 'deck'), undefined, 'pickLast',
-        q && q.card.title + ' went to HQ. ' + discarded!.card.title + ' went to Archives.')
+        { steps: steps(discarded?.id, q?.id) })
       for (const t of order.reverse()) g.move(t, 'deck')
     },
   },

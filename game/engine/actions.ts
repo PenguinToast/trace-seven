@@ -6,6 +6,7 @@ import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import { action, def, priced, printed, title } from './pieces.ts'
 import { canRez, rezFee } from './rez.ts'
+import { poolAfter } from './payments.ts'
 import { runCosts } from './run.ts'
 
 // A basic action is the same regardless of its target. An ability belongs
@@ -83,6 +84,11 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       const warning = playWarning(g, p)
       if (warning) {
         o.secondary = true
+        o.playWarning = warning
+        if (typeof o.creditCost === 'number' && !d.payExtra) {
+          const purpose = p.card.type === 'event' || p.card.type === 'operation' ? 'play' : 'install'
+          o.poolAfter = poolAfter(g, side, o.creditCost, g.money(side, purpose, p), purpose)
+        }
         o.label += ' · ' + warning
       }
       add(o, cost)

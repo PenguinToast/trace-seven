@@ -34,7 +34,7 @@ export const runnerGame: Lesson = {
     corp('rez', 'palisade'),
     runner(
       'Let Palisade stop you',
-      'Read its only line. It ends the run without hurting you. Choose Let 1 subroutine fire. You’ll still have 2 clicks.',
+      'Read its only line. It ends the run without hurting you. Choose Let Palisade end the run. You’ll still have 2 clicks.',
       'continue',
     ),
     runner(

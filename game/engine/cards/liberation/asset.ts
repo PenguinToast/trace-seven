@@ -71,7 +71,7 @@ export const assetCards: Record<string, Definition> = {
     if (g.corp.deck.length && (yield* g.yes(C, 'Look at and arrange the top 3 of R&D?', p))) {
       const list = g.corp.deck.slice(0, 3)
       g.log('R&D · ' + list.map((q) => q.card.title).join(', '), C)
-      yield* arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? 'Next, you may draw the top card.' : undefined)
+      yield* arrangeRD(g, C, list, p, 'inPlace', bare(g, p) ? { hint: 'Next, you may draw the top card.' } : undefined)
       known = g.corp.deck[0].card.title
     }
     if (bare(g, p) && (yield* g.yes(C, 'Draw ' + (known ?? 'a card') + ' before your mandatory draw?', p, 'draw')))

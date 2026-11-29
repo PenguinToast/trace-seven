@@ -34,6 +34,10 @@ Distinguish a printed subroutine from one added by an effect. Keep the selected 
 
 ## Legal plays and Smart timing
 
+For public Psi effects use [psi](shared/events.ts) with short `match` and `differ` consequences. The deciding player gets the available bids. The public view gets only the stakes until both players have committed. For damage that scales with a counter, pass `{ base, bonus, reason }` to `damage`. The reported amount includes prevention. Only viewers who can see the source get the calculation.
+
+Use [poolAfter](../payments.ts) with the actual cost and spendable amount for the payment. Leave the balance unquoted when other sources can pay. Keep the previous access and any private pick steps on the deciding seat’s view. Never use an opponent’s unrevealed cards to personalize a waiting message.
+
 For an event or click ability that initiates a run, [runAt and runOn](shared/runs.ts) offer server drops from the same target or filter the effect uses. The preview covers the first run only. It quotes the cost of playing the card or activating the ability before checking run fees. It cannot spend credits, bypass a payment prompt, or choose a later redirect. For a card that reveals new information, makes another decision first or requires a dangerous cost, leave the play deliberate and call `run` or `g.makeRun` inside the effect. Give a server choice the `run` purpose, a visible source and a stable server ID.
 
 Generate every legal option in `abilities`. For an ability whose timing merits special treatment, provide `smartStop({ game, source, window, option })` on its [definition](../api.ts). A false result lets Smart pass when nothing else warrants a pause. If able, Always and Pause next still offer legal plays. The [priority rules](../priority.ts) also pause for public decisions such as unresolved subroutines and unrezzed ice.

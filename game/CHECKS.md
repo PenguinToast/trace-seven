@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Card decisions in motion · November 29, 2026
+
+Rules fingerprint `2-db144506770eb7c0`. All 1,344 tests passed with temporary PostgreSQL. TypeScript, the production build and the 473-clip voice check passed. The [timing and access](RUN_AUDIT.md) and [selection](CHOICE_AUDIT.md) notes cover the controls and decisions.
+
+The reduced-motion Chromium control sweep passed for all 613 cards on desktop and simulated touch, including alternate faces. Nine repeatable Chromium sequences passed with animations on at 1440 × 900, 390 × 844 and 568 × 320. Separate checks included 320px touch, reduced motion, rapid installs, reordering identical copies, alternate identity faces and blocked or paid access. We played both seats through Adrian Seis, Konjin, an advanced Urtica Cipher and ZATO City Grid. Checked that a short landscape screen keeps the choices visible following a bid.
+
+Smart timing covered 228,721 decisions and 1,375,398 offers. Manual timing covered 84,379 decisions and 221,713 offers. These checks overlap. Neither found inaccessible actions or indistinguishable labels.
+
 ## Runs and access · November 29, 2026
 
 All 1,341 tests passed with temporary PostgreSQL after the build finished. Running the tests during the build had failed the exact bundle hash check. TypeScript, the 473-clip voice check and production build passed.

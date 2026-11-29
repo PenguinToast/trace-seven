@@ -97,12 +97,33 @@
 .task[data-accessing] .commands:not(:has([data-access-tool]:nth-child(2))) [data-access-tool]:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
-.task[data-accessing] .accessTool {
-  font: .96rem/1.15 bar;
+.task[data-accessing] .accessRoute {
+  font: 15px/1.12 cond;
 }
-.accessTool b {
+.task[data-accessing] .accessRoute b {
   display: block;
-  font: 1.07rem cond;
+  font: 1.08rem/1.12 cond;
+  color: inherit;
+}
+.task[data-accessing] [data-access-tool] b { color: var(--mint); }
+.accessTicks { display: inline-flex; gap: 3px; margin-left: auto; }
+.accessTicks i { width: 10px; height: 3px; background: #5186976b; }
+.accessTicks i[data-state=done] { background: #318e83; }
+.accessTicks i[data-state=current] { background: var(--mint); box-shadow: 0 0 5px var(--mint); }
+.accessReceipt {
+  display: flex; align-items: center; gap: 9px;
+  background: #0c1f2b; border-left: 2px solid #4bbab4;
+  color: var(--dim); padding: 4px 7px; margin-top: 6px;
+  font: 14px/1.19 bar;
+}
+.accessReceipt img {
+  width: 30px; height: 42px; border-radius: 3px;
+  position: relative; z-index: 2; pointer-events: none;
+  box-shadow: 0 2px 7px #020b125e;
+}
+.accessReceipt b { display: block; font: 16px/1.08 cond; color: var(--mint); }
+@media (max-height: 400px), (max-width: 350px) {
+  .accessTicks { display: none; }
 }
 .task[data-accessing] .commands [data-access=trash] {
   color: #ffbf8f;
@@ -135,6 +156,9 @@
   .accessFace .accessCard { min-height: clamp(70px, 12dvh, 110px); padding: 7px 10px; }
   .accessRules { max-height: 16dvh; font: 15px/1.28 bar; padding: 7px 10px 9px; }
   .accessTitle { font-size: 1.2rem; }
+  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessCard { min-height: clamp(60px, 9dvh, 80px); }
+  .task[data-accessing] .commands [data-access] { padding-block: 4px; }
+  .accessReceipt img { width: 26px; height: 36px; }
 }
 /* On the smallest lesson screens the walkthrough explains the card.
    Keep the full printing one tap away and the live target in view. */
@@ -144,6 +168,18 @@
   .guided .task[data-accessing] .accessRules { display: none; }
   .guided .accessFace .accessCard { min-height: 55px; padding: 5px 10px; }
   .guided .accessTitle i::before { content: 'Read '; font: 14px cond; }
+}
+@media (max-height: 400px) and (orientation: landscape) {
+  /* A second card, its rules and a choice exceed a short landscape
+     panel. Keep the result and controls visible, with explicit Read. */
+  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessRules { display: none; }
+  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessCard { min-height: 50px; gap: 1px; }
+  .task[data-accessing] .accessRoute { font-size: 14px; }
+  .accessCard .sameTitle { padding: 1px 5px; }
+  .task[data-accessing] .commands [data-access] { padding: 4px 2px; }
+  .accessReceipt { font: 15px/1.1 cond; }
+  .accessReceipt img { width: 24px; height: 34px; }
+  .task[data-accessing]:has(.accessReceipt, .psiResult, [data-access-tool]) .accessTitle i::before { content: 'Read '; font: 14px cond; }
 }
 @media (max-height: 540px) {
   .accessFace .accessCard { min-height: 55px; padding: 4px 8px; }

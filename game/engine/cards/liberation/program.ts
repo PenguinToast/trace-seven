@@ -12,6 +12,7 @@ import {
 } from '../shared/ice.ts'
 import { alone, earn, hostedIce, is, money, own, paid, pay, program, remove, place } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
+import { poolAfter } from '../../payments.ts'
 
 export const programCards: Record<string, Definition> = {
   audrey_v2: {
@@ -210,8 +211,9 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'choice',
               creditCost: 1,
+              poolAfter: poolAfter(g, 'runner', 1, money(g, p)),
               label: 'Host on Cupellation · 1₡',
-              pickVerb: 'Host for 1₡',
+              pickVerb: 'Host · 1₡',
               exec: function* () {
                 yield* pay(g, p, 1)
                 for (const h of g.hosted(t)) yield* g.trash(h)
@@ -291,6 +293,7 @@ export const programCards: Record<string, Definition> = {
         g.gain('runner', 2)
       },
       (g, p) => own(g) && p.counters.power > 0,
+      'Gain 2₡',
     ),
   },
   lobisomem: {

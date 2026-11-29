@@ -108,6 +108,7 @@ export type Action = {
   target?: string
   dynamic?: string
   secondary?: boolean
+  playWarning?: string
   emptyPurge?: boolean
   breakQuote?: BreakQuote
   subIndex?: number
@@ -136,6 +137,7 @@ export type Action = {
   // Price and capacity of the offered activation. A selective break
   // (possibly several activations) has its own breakQuote.
   creditCost?: number | null // null means X, chosen when paid
+  poolAfter?: number // guaranteed pool balance immediately after this payment
   breakCount?: number
   abilityMode?: string
   clickCost?: number
@@ -155,7 +157,9 @@ export type Action = {
   id?: string
 }
 export type DamageType = 'net' | 'meat' | 'core'
+export type DamageFormula = Readonly<{ base: number; bonus: number; reason: string }>
 export type DamageHit = {
+  formula?: DamageFormula
   kind: 'damage'
   type: DamageType
   amount: number
@@ -227,6 +231,8 @@ export type InstallEvent = {
   zone?: string
   handUid?: string
 }
+// Only the source and stakes are public until both players commit.
+export type PsiBid = { id: string; uid: string; match: string; differ: string }
 // Public throughout a trace bid. Only the deciding seat receives spend options.
 export type TraceBid = {
   id: string
@@ -237,7 +243,7 @@ export type TraceBid = {
   consequence: string
 }
 export type PlayEvent =
-  | { kind: 'psi'; id: string; uid: string; corp: number; runner: number }
+  | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
   | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string }
   | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed' }
@@ -315,11 +321,15 @@ export type View = {
     rows: { mode: string; label: string; taken: number; warning?: string }[]
   }
   traceBid?: TraceBid
+  psiBid?: PsiBid
   pickGroup?: { commit: string; distinct?: boolean; remainder?: string }
   pickHint?: string
+  // Private destinations for a sequence of picks. Completed steps name prints only.
+  pickSteps?: { zone: string; task: string; id?: string }[]
   pickProgress?: { picked: string[]; limit: number; orderedPrints?: string[] }
   focus?: Face
   accessing?: CardAccess
+  priorAccess?: Readonly<{ id: string; index: number; summary: string }>
   // Public source while choosing a server and throughout the resulting run.
   runSource?: Readonly<{ uid: string; id: string }>
   run?: {

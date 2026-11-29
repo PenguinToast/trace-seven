@@ -2,6 +2,9 @@
   display: block;
   text-wrap: pretty;
 }
+.commands [data-caution] .modeLabel { display: grid; gap: 3px; }
+.commands [data-caution] strong { color: var(--gold); font: 1.13rem cond; }
+.commands [data-caution] .modeLabel > span + span { color: var(--dim); font-size: .93em; }
 .modeWarning {
   display: block;
   margin-top: 2px;
@@ -25,7 +28,7 @@
   vertical-align: middle;
   margin-left: 5px;
   align-items: center;
-  animation: effectTaken .32s ease-out both;
+  animation: effectTaken calc(.19s * var(--play-duration, 1.75)) ease-out both;
 }
 .modeTaken svg { width: 1em; }
 /* On a landscape phone, leave room for the entire menu. Keep the

@@ -11,6 +11,7 @@ test('A zero-damage operation needs an explicit choice from the card panel', () 
   const card = v.corp.hand.find(f => f.uid === op.uid)!
   const [action] = board(v, v.actions, card).primary
   assert.ok(action.secondary)
+  assert.equal(action.playWarning, '0 damage')
   assert.match(action.label, /0 damage/)
   assert.equal(board(v, v.actions).plays.has(card.uid), false)
   assert.equal(playDrop(v, v.actions, card.uid), undefined)

@@ -46,7 +46,8 @@ export async function walkthrough(p, press, sent, touch) {
     }
     await press(button('View board'))
     await press(p.getByRole('button', { name: /Arrange R&D/ }))
-    await press(rows.last().locator('.orderArrows button').first())
+    await press(rows.last().locator('.orderFace'))
+    await press(rows.nth(1).locator('.orderFace'))
     assert.deepEqual(await sent(), [])
     await move(confirm)
     assert.deepEqual(g.corp.deck.slice(0, 3), [last, mid, first])

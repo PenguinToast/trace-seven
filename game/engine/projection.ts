@@ -163,7 +163,7 @@ function publicAction(g: Game, option: Option, key: string): Action {
 export function decisionView(
   g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
   revealed: Piece | undefined, generation: number, order?: number[],
-): Pick<View, 'actions' | 'pause' | 'prompt' | 'focus' | 'pickHint' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
+): Pick<View, 'actions' | 'pause' | 'prompt' | 'focus' | 'pickHint' | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
   const key = index === undefined ? undefined : generation + '.' + (order ? order.indexOf(index) : index)
@@ -172,7 +172,9 @@ export function decisionView(
     prompt: d.prompt,
     ...(d.effectChoices && { effectChoices: d.effectChoices }),
     ...(d.pickGroup ? { pickGroup: { ...d.pickGroup } } : {}),
+    ...(d.pickSteps ? { pickSteps: d.pickSteps } : {}),
     ...(d.pickHint ? { pickHint: d.pickHint } : {}),
+    ...(d.priorAccess && { priorAccess: d.priorAccess }),
     ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
     focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,
     actions: d.options.map((o, i) => publicAction(g, order ? d.options[order[i]] : o, generation + '.' + i)),

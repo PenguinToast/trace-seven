@@ -3,6 +3,7 @@ import type { View, DamageHit } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { cards } from '../../catalog.ts'
 import { faceArt } from './presentation.ts'
+import { damageCalculation } from './damageCalculation.ts'
 import './damage.css'
 
 type Flight = { uid: string; art: string; style: CSSProperties }
@@ -98,6 +99,7 @@ function Hit({ hits }: { hits: DamageHit[] }) {
       <strong>{last.type} damage{burst.length > 1 && ' · ' + burst.length + ' hits'}</strong>
       <span>{last.source ? cards[last.source].title : 'Runner hit'}</span>
     </div>
+    {burst.length === 1 && last.formula && <div className="hitFormula">{damageCalculation(last)}</div>}
     {(penalty || lost.length > 0 || last.lethal) && <div className="hitFoot">
       {last.lethal && <b>Flatline</b>}
       {penalty && <b>Grip limit −{amount}{lost.length > 0 && ' · '}</b>}

@@ -16,6 +16,7 @@ export type ChangeRow = {
   award?: Award
   outcome?: RunOutcome
   bidResult?: boolean
+  psi?: BoardChange['psi']
   blockedSteal?: string
   drawn?: Face[]
   advanceSource?: string
@@ -82,7 +83,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // Payments identify a source by title. When a skipped decision or
   // nested play repeats it, keep the individual destinations separate.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, compactLabel, played, break: hit, award, outcome, bidResult, blockedSteal, drawn, advanceFrom, destination } of targets) {
+  for (const { side, label, compactLabel, played, break: hit, award, outcome, bidResult, psi, blockedSteal, drawn, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
@@ -98,6 +99,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
     }
     if (outcome) row.outcome = outcome
     if (bidResult) row.bidResult = true
+    if (psi) row.psi = psi
     if (blockedSteal) row.blockedSteal = blockedSteal
     if (advanceFrom && advanceFrom !== 'pool' && advanceFrom.id) {
       const source = cards[advanceFrom.id].title + ' → '

@@ -41,6 +41,10 @@
 .hitLabel strong { display:block; font:1.18rem/1.05 cond; text-transform:uppercase; letter-spacing:.055em; }
 .hitLabel span { display:block; color:white; font:.96rem/1.25 bar; margin-top:.18rem; }
 .hitFoot { grid-column:1/-1; border-top:1px solid #fff2; padding-top:.26rem; color:#e3ecf4; font:.92rem/1.26 bar; }
+.hitFormula { grid-column: 1/-1; color: var(--hit); font: 1rem/1.25 cond; }
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.still) .hitRegion .hitFormula { animation: hitReadout calc(.34s * var(--play-duration)) ease-out both; }
+}
 .hitFoot b { color:var(--hit); font-family:cond; }
 @media (max-height: 500px) {
   .hitCard { padding:.35rem .55rem; grid-template-columns:42px auto; }

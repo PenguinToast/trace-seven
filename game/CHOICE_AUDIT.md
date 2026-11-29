@@ -1,6 +1,6 @@
 # Playing through multi-step card choices
 
-November 29, 2026 · Rules fingerprint `2-beb255e77252ffc4`
+November 29, 2026 · Original audit fingerprint `2-beb255e77252ffc4`
 
 This pass follows [the full-pool control and outcome checks](CARD_AUDIT.md). We prepared positions for 63 cards, drove their choices through the animated table in Chromium and checked the resulting positions. Desktop and simulated touch were the primary inputs. We also tried short landscape screens, and tested R&D ordering down to 320 × 568. These walkthroughs cover selected branches. They don't establish how easy every card is for a first-time player, or cover every interaction with the other 612 cards.
 
@@ -13,6 +13,14 @@ The [run and access audit](RUN_AUDIT.md) continues these walkthroughs from both 
 - R&D ordering starts with the actual top-to-bottom order. Drag a numbered handle or use the arrows, inspect a card, switch to the board, then apply the order or keep it. A visible position distinguishes identical copies. The Runner never receives a persistent copy handle for cards inspected inside R&D.
 - Cards now explain the next instruction, the cost already paid, or what declining leaves in play. For example, Anoetic Void asks you to pay 2 credits before choosing two HQ cards. Selecting and deselecting those cards cannot undo that payment. Plutus names both ways to pay its extra cost.
 - Khusyuk shows how many cards each printed cost sets aside and excludes facedown installed Runner cards. Type and cost restrictions now share that check. Unrestricted trash effects still work on those cards. Prepared rules fixtures also check faceup and hosted cards.
+
+## Animation and interaction follow-up
+
+[Follow-up checks](CHECKS.md) used rules fingerprint `2-db144506770eb7c0`.
+
+Table keeps a group’s original choices in place and animates picks into editable slots. Cultivate also labels the private Archives, HQ and R&D steps. When the effect reveals the order, tap two cards to swap, drag a number to move one, or use the arrows. **View board** preserves the draft. Single-card installs still resolve on selection.
+
+The inspector shows every identity face, with the active one first and each printing available at full size. A play without a useful target shows its warning, cost and the option to play anyway. A repeated draw that risks defeat shows the remaining number of cards in R&D. These warnings add no separate confirmation dialog.
 
 ## Walkthrough inventory
 

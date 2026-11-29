@@ -1,10 +1,11 @@
 import { agendaPoints, type Award } from './agendaFeedback.ts'
+import { damageCalculation } from './damageCalculation.ts'
 import { drawnCards } from './drawFeedback.ts'
 import { breakCaption, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
-import type { Advancement, Face, RunOutcome, Server, Side, SubroutineBreak, View } from '../../types.ts'
+import type { Advancement, BoardEvent, Face, RunOutcome, Server, Side, SubroutineBreak, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { extraPile, type extraPiles } from './piles.ts'
 
@@ -23,6 +24,7 @@ export type BoardChange = {
   break?: SubroutineBreak
   outcome?: RunOutcome
   bidResult?: boolean
+  psi?: Extract<BoardEvent, { kind: 'psi' }>
   blockedSteal?: string
   award?: Award
   drawn?: Face[]
@@ -206,7 +208,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
       case 'psi': {
         const comparison = event.corp === event.runner ? ' = ' : ' ≠ '
         const compactLabel = 'Psi · Corp ' + event.corp + comparison + 'Runner ' + event.runner
-        changes.push({ side: 'corp', target: 'card', uid: event.uid, bidResult: true, compactLabel,
+        changes.push({ side: 'corp', target: 'card', uid: event.uid, bidResult: true, psi: event, compactLabel,
           label: eventCaption(current, event) ?? cards[event.id].title + ' · ' + compactLabel })
         break
       }
@@ -219,7 +221,8 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[]) 
       }
       case 'damage': {
         const source = event.source ? ' · ' + cards[event.source].title : ''
-        pulse('hand', event.amount + ' ' + event.type + ' damage' + source)
+        const formula = damageCalculation(event)
+        pulse('hand', event.amount + ' ' + event.type + ' damage' + source + (formula ? ' · ' + formula : ''))
         break
       }
       case 'draw':

@@ -1,6 +1,6 @@
 // From game/ after building, using the same Chromium setup as browser.mjs.
 import assert from 'node:assert/strict'
-import { add, fixture, put } from '../rulings/rigCases.ts'
+import { add, fixture, put, rez } from '../rulings/rigCases.ts'
 import { browser, runTable } from './runTable.mjs'
 
 const pass = a => a.kind === 'continue'
@@ -66,21 +66,53 @@ async function searchDuringEncounter(width) {
   try {
     await corp.pick(a => a.kind === 'rez' && a.card === ice.uid)
     if (runner.view().window === 'approach-ice') await runner.pick(pass)
+    await runner.press(runner.p.locator('.rig [data-uid="' + code.uid + '"]'))
+    assert.deepEqual(await runner.sent(), [])
     await runner.pick(a => a.card === code.uid)
     assert.equal(code.zone, 'discard')
+    assert.equal(g.runner.credits, 5)
     const picker = runner.p.locator('dialog[open]')
     assert.match(await picker.innerText(), /Palisade/i)
     assert.match(await picker.innerText(), /fracter/i)
     assert.doesNotMatch(await stopText(corp), /Cleaver|Unity/)
     await runner.pick(a => a.card === breaker.uid)
     assert.equal(breaker.zone, 'installed')
+    assert.equal(g.runner.credits, 2)
     await runner.pick(a => a.dynamic === 'auto-pump-and-break')
+    assert.equal(g.runner.credits, 1)
     await runner.pick(pass)
     assert.equal(runner.view().focus.id, 'bellona')
     assert.doesNotMatch(await stopText(corp), /Bellona/)
     await runner.pick(a => a.access === 'leave')
     assert.equal(g.run, undefined)
     assert.equal(g.runner.scored.length, 0)
+  } finally { await t.close() }
+}
+
+async function secretBids(width, bid) {
+  const g = fixture()
+  const agenda = put(g, 'offworld_office', 'new')
+  const upgrade = rez(g, 'adrian_seis', agenda.server)
+  const t = await approach(g, agenda.server, width)
+  const {runner, corp} = t
+  try {
+    await runner.pick(pass)
+    await corp.pick(pass)
+    const balance = g.corp.credits
+    await corp.pick(a => a.pickPurpose === 'psiBid' && a.mode === bid)
+    assert.equal(g.corp.credits, balance)
+    assert.doesNotMatch(await stopText(runner), /Offworld Office/i)
+    assert.equal(await runner.p.locator('.psiResult').count(), 0)
+    await runner.pick(a => a.pickPurpose === 'psiBid' && a.mode === 0)
+    assert.equal(g.corp.credits, balance - bid)
+    for (const seat of [corp, runner]) {
+      const result = seat.p.locator('.psiResult')
+      assert.match(await result.innerText(), bid ? /Access only Adrian Seis/ : /Skip Adrian Seis/)
+    }
+    assert.equal(runner.view().focus.id, bid ? upgrade.id : agenda.id)
+    await runner.pick(a => a.access === (bid ? 'leave' : 'steal'))
+    assert.equal(g.run, undefined)
+    assert.equal(g.runner.scored.includes(agenda), !bid)
   } finally { await t.close() }
 }
 
@@ -101,11 +133,15 @@ async function payDuringBreach(width) {
     assert(g.corp.discard.includes(asset))
     assert(g.runner.discard.includes(gourmand))
     assert.equal(g.runner.hand.length, grip + 1)
+    assert.match(await runner.p.locator('.task .accessReceipt').innerText(), /Gourmand/i)
     // Decline the first costly steal. A consecutive copy is another access.
     assert.doesNotMatch(await stopText(corp), /Bellona/i)
     await runner.pick(a => a.access === 'leave')
     assert.equal(g.runner.credits, 5)
     assert.match(await stopText(runner), /access 3 of 3/i)
+    assert.match(await runner.p.locator('.task .accessReceipt').innerText(), /Left in R&D/i)
+    assert.doesNotMatch(await stopText(corp), /Bellona/i)
+    assert.equal(runner.view().actions.find(a => a.access === 'steal').poolAfter, 0)
     await runner.pick(a => a.access === 'steal')
     assert.equal(g.run, undefined)
     assert.equal(g.corp.deck[0], decline)
@@ -119,6 +155,8 @@ try {
     await installBeforeRez(width)
     await searchDuringEncounter(width)
     await payDuringBreach(width)
+    await secretBids(width, 0)
+    await secretBids(width, 1)
     console.log(width, 'both seats resolved')
   }
 } finally { await browser.close() }

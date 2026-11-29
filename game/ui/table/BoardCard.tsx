@@ -90,6 +90,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         aria-label={!actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint}
         aria-description={[...stats.map(s => s.description), intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
+        data-run-play={v.run && v.window && plays.length > 0 || undefined}
+        data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
         data-staged={staged || undefined}
         data-blocked={blocked || undefined}
         data-draggable={canDrag || undefined}

@@ -1,3 +1,4 @@
+import { AccessReceipt } from './AccessCard.tsx'
 import { IceCascade } from './Cascade.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Side, View } from '../../types.ts'
@@ -174,8 +175,9 @@ export function RecentChanges({ changes, close }: { changes: Feedback; close: ()
 // award. Carry only this decision's result into that dialog.
 export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedback }) {
   const batch = changes.history[0]
-  if (batch?.mode !== 'live' || batch.step !== (snap.step ?? snap.brief.revision)) return null
-  const result = batch.rows.findLast(r => r.award || r.blockedSteal)
+  const result = batch?.mode === 'live' && batch.step === (snap.step ?? snap.brief.revision)
+    ? batch.rows.findLast(r => r.award || r.blockedSteal) : undefined
+  if (snap.view.priorAccess && !result?.award) return <AccessReceipt result={snap.view.priorAccess} />
   if (result?.blockedSteal) return <div className="pickHint" role="status" data-preview={cards[result.blockedSteal].art}>
     {richText(result.label)}
   </div>

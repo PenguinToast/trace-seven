@@ -116,6 +116,9 @@ test('An accessed trap reports damage after prevention and stays the source acro
   assert.deepEqual(v.flatline, {
     kind: 'damage', source: 'urtica_cipher', type: 'net', amount: 3, grip: 2, tags: 0,
   })
+  const hit = v.events!.findLast(e => e.kind === 'damage')!
+  assert.deepEqual(hit.formula, { base: 2, bonus: 2, reason: 'advancement' })
+  assert.equal(hit.amount, 3)
   assert.ok(v.log.some((line) => line.includes('3 net damage') && line.includes(trap.card.title)))
 })
 

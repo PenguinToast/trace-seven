@@ -1,0 +1,45 @@
+import { useState } from 'react'
+import { cards } from '../../catalog.ts'
+import type { BoardEvent, PsiBid } from '../../types.ts'
+import { Details, Modal, richText } from '../shared.tsx'
+import { Glyph } from '../icons.tsx'
+import { keywordText } from './keywordText.tsx'
+import './psiPanel.css'
+
+export function PsiPanel({ bid, sealed }: { bid: PsiBid; sealed: boolean }) {
+  const [detail, inspect] = useState(false)
+  const card = cards[bid.id]
+  return <section className="psiPanel" aria-label="Secret bid">
+    <header>
+      <button className="bare" data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(true)}>
+        {card.title} <Glyph name="info" />
+      </button>
+      {keywordText('Psi game')}
+    </header>
+    <div className="psiStakes">
+      <span>Match</span><span>{keywordText(bid.match)}</span>
+      <span>Differ</span><span>{keywordText(bid.differ)}</span>
+    </div>
+    <div className="psiRule">{sealed && 'Corp bid sealed. '}Both players pay their bids.</div>
+    {detail && <Modal close={() => inspect(false)}><Details card={card} /></Modal>}
+  </section>
+}
+
+export function PsiResult({ event, nextChoice }: {
+  event: Extract<BoardEvent, { kind: 'psi' }>
+  nextChoice: boolean
+}) {
+  const card = cards[event.id]
+  const equal = event.corp === event.runner
+  const effect = event.effect || (equal ? 'Bids match' : 'Bids differ')
+  return <section className="psiResult" role="status" aria-label="Revealed bids">
+    <div className="psiTickets">
+      <span className="corp">Corp <b>{richText(event.corp + '₡')}</b></span>
+      <b aria-label={equal ? 'matches' : 'differs from'}>{equal ? '=' : '≠'}</b>
+      <span className="runner">Runner <b>{richText(event.runner + '₡')}</b></span>
+    </div>
+    {!nextChoice && <div className="psiEffect" data-preview={card.art}>
+      {effect.includes(card.title) ? effect : card.title + ' · ' + effect}
+    </div>}
+  </section>
+}

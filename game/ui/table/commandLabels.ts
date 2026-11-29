@@ -21,7 +21,8 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     }
     if (a.kind === 'credit' && a.label === 'Gain 1 credit') return '+1 credit'
     if (a.kind === 'draw' && /^Draw \d+ cards?$/.test(a.label)) return a.label.replace(/ cards?$/, '')
-    if (!chosen && v.phase === 'access' && v.focus?.id && a.access === 'steal') return a.label.replace(title(v.focus), 'agenda')
+    if (!chosen && v.phase === 'access' && v.focus?.id && a.access === 'steal')
+      return a.label.replace(' ' + title(v.focus), a.creditCost ? '' : ' agenda')
     if (a.kind === 'expend' && chosen?.uid === a.card)
       return 'Reveal and trash · 1 click · ' + (a.creditCost ?? 1) + '₡'
     if (a.kind === 'trash-resource' && a.card === chosen?.uid)

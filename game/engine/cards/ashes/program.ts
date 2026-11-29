@@ -156,6 +156,7 @@ export const programCards: Record<string, Definition> = {
         g.log(r.ice!.card.title + ' gains ' + iceKinds[i] + ' this encounter')
       },
       (g, p) => g.run?.phase === 'encounter-ice' && alone(g, p) && p.counters.virus > 0,
+      'Add type',
     ),
   },
   rezeki: turn(earn(1)),
@@ -244,13 +245,14 @@ export const programCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      'Trash Self-modifying Code · Pay 2₡ plus the program’s install cost',
+      'Trash + pay 2₡ · Find a program and pay its install cost',
       function* (g, p) {
         yield* pay(g, p, 2)
         yield* g.trash(p)
         yield* searchAndInstall(g, g.runner.deck.filter(program), 0, p, 'Install a program from your stack')
       },
       (g, p) => money(g, p) >= 2 && !!g.runner.deck.length,
+      'Find program',
     ),
   },
 }

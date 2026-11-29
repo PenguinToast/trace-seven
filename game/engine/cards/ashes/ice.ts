@@ -1,8 +1,7 @@
 import { conditional, risk } from '../../encounterData.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, choosePrints } from '../../api.ts'
-import { psi } from '../shared/resources.ts'
-import { resolveTrace } from '../shared/events.ts'
+import { psi, resolveTrace } from '../shared/events.ts'
 import {
   adv,
   bounce,
@@ -164,7 +163,7 @@ export const iceCards: Record<string, Definition> = {
   engram_flush: { encounter: chooseType, subs: [reveal, reveal] },
   konjin: {
     encounter: function* (g, p) {
-      if (yield* psi(g, p, 'If bids differ, the Corp may force an encounter with another rezzed ice.', p)) {
+      if (yield* psi(g, p, { match: 'Continue this encounter', differ: 'Corp may force an encounter with another rezzed ice' })) {
         const q = yield* g.pick(
           'corp',
           'Force an encounter with another rezzed ice',

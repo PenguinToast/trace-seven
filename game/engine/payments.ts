@@ -30,6 +30,14 @@ export function money(g: Game, side: Side, purpose: string, target?: Piece) {
   return n
 }
 
+// Only quote the balance at payment when all available credits are in
+// the pool. Hosted and run credits can be allocated manually, and the
+// pool may be frozen even if its balance equals the spendable total.
+export function poolAfter(g: Game, side: Side, cost: number, available: number, purpose = '') {
+  if (cost > 0 && available >= cost && available === poolCredits(g, side, purpose))
+    return available - cost
+}
+
 // These modifiers grant credits of their own, even while a different
 // card is causing a payment, loss or reveal.
 export function modifierCredits(g: Match, key: 'corpDemand' | 'revealCredit') {

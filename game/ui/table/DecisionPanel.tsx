@@ -1,14 +1,17 @@
 import { IceCascade, useIceCascade } from './Cascade.tsx'
+import { PsiPanel, PsiResult } from './PsiPanel.tsx'
+import type { Feedback } from './ChangeFeedback.tsx'
+import { useLayoutEffect } from 'react'
 import { TracePanel } from './TracePanel.tsx'
-import { AccessCard, accessLabel, useAccessScan } from './AccessCard.tsx'
+import { AccessCard, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { ambushAsset, board, isCardPick, panelActions } from './board.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
-import { EffectLabel, EffectStep, ResolvedEffect, effectHint, effectSlots } from './EffectChoices.tsx'
+import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
 import { commandLabels } from './commandLabels.ts'
-import { PickProgress } from '../cards/PickProgress.tsx'
+import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
 import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
@@ -18,6 +21,7 @@ import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
 import { Glyph } from '../icons.tsx'
 import { useBoardReferences } from './useBoardReferences.ts'
+import { useRunTether } from './runTether.ts'
 import { LessonText } from './LessonText.tsx'
 import { OpenHand } from './OpenHand.tsx'
 import { LessonReading } from './ReadingButton.tsx'
@@ -35,10 +39,11 @@ import { PuzzleDesk } from '../puzzles.tsx'
 
 type Props = {
   match: TableProps
+  changes: Feedback
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
 }
 
-export function DecisionPanel({ match, controls }: Props) {
+export function DecisionPanel({ match, controls, changes }: Props) {
   const { snap, waiting, command, retry, review } = match
   const { brief: b } = snap
   const { covered, busy, onMove, back } = controls
@@ -67,6 +72,16 @@ export function DecisionPanel({ match, controls }: Props) {
     chosen, guided: !!guide, automaticPicks: picks?.automatic,
     breakOffers: breaks.offers.length, picked: breaks.picked.length, advice: advice?.action,
   })
+  const psi = !chosen && !guide ? v.psiBid : undefined
+  const batch = changes.history[0]
+  const result = batch?.rows.findLast(r => r.psi)?.psi
+  // Mark only the first appearance. Inspection and silent priority passes
+  // can remount the panel without changing the revealed bids.
+  useLayoutEffect(() => {
+    if (result && (batch.mode === 'live' || review?.playback?.forward)) {
+      desk.current?.querySelector('.psiResult')?.setAttribute('data-reveal', '')
+    }
+  }, [result])
   const sub = trace && cascade && cascade.ice.uid === trace.uid && !cascade.standalone
     ? cascade.rows.findIndex(r => r.status === 'resolving') : -1
   const discardOnly = !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
@@ -91,11 +106,19 @@ export function DecisionPanel({ match, controls }: Props) {
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
-  const compactSource = !chosen && !access && focus && (v.pickGroup || v.run && v.phase === 'choice' && !v.effectChoices && !trace) && !opponentMove && !instruction && !review && !waiting
+  const compactSource = !psi && !chosen && !access && focus && (v.pickGroup || v.run && v.phase === 'choice' && !v.effectChoices && !trace) && !opponentMove && !instruction && !review && !waiting
   const effects = !guide && !chosen ? v.effectChoices : undefined
   const labels = commandLabels(v, list, chosen, controls.board.editInstall)
   const windowAction = !guide && !advice && !picker && opportunity?.source
   const source = windowAction && menu.cards.get(windowAction)
+  const reviewAtIce = chosen && priority && list.length > 0 && encountered?.rezzed && chosen.uid !== encountered.uid
+  const nextTool = breaks.picked.length ? (breaks.sources.length === 1 ? breaks.sources[0] : undefined)
+    : windowAction || (attention?.pickVerb || attention?.dynamic === 'auto-pump-and-break' ? attention : undefined)
+  const runnerTool = onMove && priority && !guide && !review && v.side === 'runner'
+    ? (reviewAtIce ? chosen.uid : nextTool?.card) : undefined
+  useRunTether(runnerTool, encountered?.uid, !!chosen, controls.board.timeline)
+  const finalApproach = v.run && v.run.position <= 1 && list.some(a => a.kind === 'jack-out')
+    ? v.servers.find(s => s.id === v.run!.server)?.label : undefined
   const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
   const holdHint = v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel (H).'
@@ -105,17 +128,16 @@ export function DecisionPanel({ match, controls }: Props) {
     const override = toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
     const { label, spoken } = override ? { label: override, spoken: override } : labels(a)
     const tool = a.accessSource && cards[a.accessSource]
-    const advanceAccess = a.access === 'leave' && v.actions.length === 1
-      ? reveal?.total && reveal.index < reveal.total ? 'Next access' : 'Finish access'
-      : undefined
+    const route = accessCommand(a, reveal, label, v.actions.length === 1)
     const row = effects?.rows.find(r => r.mode === a.mode)
     const hint = a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
+      : a.access && a.poolAfter !== undefined ? 'Pool after payment, before other effects.'
       : a.kind === 'continue' ? passDescription : effectHint(row)
     const fires = a.kind === 'continue' && priority?.fires
     return (
       <button
         className={
-          fires
+          fires || a.playWarning || a.kind === 'jack-out'
             ? 'warn'
             : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
@@ -128,22 +150,25 @@ export function DecisionPanel({ match, controls }: Props) {
         key={a.key}
         {...control(a)}
         data-kind={a.kind}
+        data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
         title={hint}
         aria-description={hint}
         data-access={a.access}
         data-access-tool={!!tool || undefined}
         data-preview={tool ? tool.art : a.id ? faceArt(menu.cards.get(a) ?? { id: a.id, uid: '' }) : undefined}
-        aria-label={text(advanceAccess ? advanceAccess + ' · ' + spoken : spoken)}
+        aria-label={text(route ? [route.title, route.detail].filter(Boolean).join(' · ') : spoken)}
         {...here(guide?.action === a.key)}
         disabled={(!!guide && a !== taught) || (toggle && draft.blocked(a))}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
-        onClick={(e) => { if (e.detail < 2 || !fires) pressed(a.key) }}
+        onClick={(e) => { if (e.detail < 2 || !(fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
-        {row ? <EffectLabel label={label} row={row} /> : tool && a.pickVerb ? (
-          <span className="accessTool"><b>{tool.title}</b>{richText(label)}</span>
-        ) : richText(advanceAccess ?? label)}
+        {a.playWarning && chosen?.id ? (
+          <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[chosen.id].type)} />
+        ) : row ? <EffectLabel label={label} row={row} /> : route ? (
+          <span className="accessRoute"><b>{richText(route.title)}</b>{richText(route.detail)}</span>
+        ) : richText(label)}
       </button>
     )
   }
@@ -192,7 +217,10 @@ export function DecisionPanel({ match, controls }: Props) {
               {b.room && waiting ? 'Reconnecting…' : instruction
                 ? (snap.openHands ? '' : capitalize(v.side) + ' · ') + 'Step ' + instruction.number + ' / ' + instruction.total
                 : chosen
-                ? choosingSite && !menu.primary.length ? 'Install' : 'Card'
+                ? reviewAtIce ? (v.run?.phase === 'encounter-ice' ? 'Encounter' : 'Approach') + ' · ' + title(encountered)
+                  : choosingSite && !menu.primary.length ? 'Install' : 'Card'
+                : psi && onMove
+                ? 'Bid in secret'
                 : v.winner
                 ? 'Final board'
                 : review
@@ -213,6 +241,7 @@ export function DecisionPanel({ match, controls }: Props) {
                 : 'Your decision'}
             </small>
           )}
+          {access && !instruction && <AccessTicks access={reveal} />}
           {instruction && !chosen && snap.openHands && <OpenHand controls={controls.board} compact />}
           {inlineHeader && (
             <div className="inlineIce"><strong>{prose(title(picker), true)}</strong>
@@ -231,7 +260,10 @@ export function DecisionPanel({ match, controls }: Props) {
             </button>
           )}
         </div>}
-        {focus && !compactSource && !trace && !(reading && reading.card === focus.id) && (
+        {result && !chosen && <PsiResult key={result.at} event={result}
+          nextChoice={!psi && v.phase === 'choice' && focus?.uid === result.uid && !!v.prompt} />}
+        {psi && <PsiPanel bid={psi} sealed={v.decision === 'runner'} />}
+        {focus && !compactSource && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
@@ -256,7 +288,7 @@ export function DecisionPanel({ match, controls }: Props) {
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction) && (
+          {showStage && !psi && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction) && (
             <h3>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
@@ -268,6 +300,8 @@ export function DecisionPanel({ match, controls }: Props) {
                 ? prose(v.prompt)
                 : encountered?.id
                 ? prose(title(encountered), true)
+                : finalApproach
+                ? prose('Last chance to jack out before ' + finalApproach)
                 : v.run || priority
                 ? prose(phase)
                 : onMove && !review
@@ -296,7 +330,7 @@ export function DecisionPanel({ match, controls }: Props) {
         <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
         {source && windowAction && (
-          <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)}
+          <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)} {...preview.link(undefined, source.uid)}
             data-card-name={title(source)} onClick={() => select(source)}
             aria-label={'Review ' + title(source) + ' · ' + text(windowAction.label)}>
             <span>{title(source)} <Glyph name="launch" /></span>
@@ -321,6 +355,7 @@ export function DecisionPanel({ match, controls }: Props) {
         )}
         {basicTurn && resolution}
         <fieldset className="commands" disabled={disabled}
+          data-secret={!!psi || undefined}
           data-effects={!!effects || undefined}
           data-pair={!effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
           {!chosen && draft && !picks?.automatic && (draft.keys.length > 0 || !picks?.alternatives.length) &&
@@ -356,6 +391,8 @@ export function DecisionPanel({ match, controls }: Props) {
             </button>
           )}
         </fieldset>
+        {!chosen && v.priorAccess && <AccessReceipt result={v.priorAccess} />}
+        {v.pickSteps && !chosen && <PickSteps steps={v.pickSteps} />}
         {v.pickProgress && !chosen && <PickProgress view={v} draft={draft} disabled={disabled} />}
         {chosen && ambushAsset(chosen.id) && list.some(a => a.kind === 'rez') && (
           <p className="cue">{prose('This ambush works while facedown. Rezzing reveals it to the Runner.')}</p>

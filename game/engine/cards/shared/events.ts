@@ -1,6 +1,6 @@
 import { creditText, printed } from '../../pieces.ts'
 import { centralIds as central } from '../../state.ts'
-import type { Action, Side } from '../../../types.ts'
+import type { Action, PsiBid, Side } from '../../../types.ts'
 import type { Definition, Effect, Flow, Game, PickDetails, Piece, Site } from '../../api.ts'
 import { choiceValue, choosePrints, orderAs, registry } from '../../api.ts'
 
@@ -67,13 +67,13 @@ export function sample(g: Game, pieces: Piece[], n: number) {
 
 // Keep copy handles private when the Runner arranges the Corp's deck.
 // Cultivate also selects the last card, allowing a stop in manual timing.
-export function* arrangeRD(g: Game, side: Side, top: Piece[], focus?: Piece, mode?: 'pickLast' | 'inPlace', hint?: string): Flow<Piece[]> {
+export function* arrangeRD(g: Game, side: Side, top: Piece[], focus?: Piece, mode?: 'pickLast' | 'inPlace', guide?: Pick<PickDetails, 'hint' | 'steps'>): Flow<Piece[]> {
   const group = { commit: 'Apply order' }
   const remaining = top.slice(), order: Piece[] = []
   while (remaining.length > (mode === 'pickLast' ? 0 : 1)) {
     const prompt = order.length ? 'Which card goes in position ' + (order.length + 1) + '?' : 'Which card goes on top of R&D?'
     const details = {
-      group, hint,
+      group, ...guide,
       fromTop: mode === 'inPlace' ? order.concat(remaining) : top,
       progress: { picked: side === 'corp' ? order.map(p => p.uid) : [], limit: top.length, orderedPrints: order.map(p => p.id) },
     }
@@ -101,12 +101,26 @@ const quantity = (unit: string) =>
 export const number = quantity('')
 export const bid = quantity('₡')
 // Nothing public (even credit totals) changes until both bids are locked.
-export function* resolvePsi(g: Game, p: Piece, corp: number, runner: number): Flow<boolean> {
+export function* psi(g: Game, p: Piece, stakes: Pick<PsiBid, 'match' | 'differ'>): Flow<boolean> {
+  const psiBid = { id: p.id, uid: p.uid, ...stakes }
+  const prompt = 'Psi game · Matching bids · ' + stakes.match + ' · Different bids · ' + stakes.differ
+  // Keep the original source and amount identities in saved choices.
+  const agenda = p.card.type === 'agenda'
+  const focus = agenda || p.card.type === 'ice' ? p : undefined
+  function* spend(side: Side): Flow<number> {
+    const max = Math.min(g.money(side), 2)
+    if (!max && p.card.type === 'operation') return 0
+    const choices = amounts(max, '₡')
+    return yield* g.choose(side, prompt, agenda ? choices.map(c => ({ ...c, value: c.mode })) : choices,
+      focus, 'psiBid', { psiBid })
+  }
+  const corp = yield* spend(C)
+  const runner = yield* spend(R)
   yield* g.fund(C, corp)
   yield* g.fund(R, runner)
   const outcome = corp === runner ? 'match' : 'differ'
   g.report(
-    { kind: 'psi', id: p.id, uid: p.uid, corp, runner },
+    { kind: 'psi', id: p.id, uid: p.uid, corp, runner, effect: stakes[outcome] },
     p.card.title + ' · Psi bids ' + outcome + ' · Corp ' + creditText(corp) + ' / Runner ' + creditText(runner),
   )
   return corp !== runner
@@ -169,7 +183,7 @@ export function* installRemote(g: Game, list: Piece[], hint?: string): Flow<Piec
 }
 
 export const drawWarning = (g: Game, count: number) => () =>
-  g.corp.deck.length < count ? 'Too few in R&D · risk defeat' : undefined
+  g.corp.deck.length < count ? g.corp.deck.length + ' left in R&D · drawing ' + count + ' risks defeat' : undefined
 
 export function* modes(
   g: Game,
@@ -432,7 +446,7 @@ export function* resolveTrace(g: Game, p: Piece, printed: number, consequence: s
     let prompt = 'Trace ' + (base + (corp ?? 0))
     if (side === R) prompt += focus ? ' vs link ' + info.link : ' vs ' + info.link + ' link'
     prompt += focus ? ' · spend credits' : ' · spend how many credits?'
-    return yield* g.choose(side, prompt, amounts(max, '₡'), focus, undefined, info)
+    return yield* g.choose(side, prompt, amounts(max, '₡'), focus, undefined, { traceBid: info })
   }
 
   const corp = yield* spend(C)

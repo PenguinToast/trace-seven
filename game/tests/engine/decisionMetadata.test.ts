@@ -9,6 +9,31 @@ function runnerTurn(g: ReturnType<typeof fixture>) {
   while (g.project('corp').decision === 'corp') step(g, 'select')
 }
 
+test('Different secret Corp bids produce identical Runner and public views until the reveal', () => {
+  const bid = (amount: number) => {
+    const g = fixture(true)
+    runnerTurn(g)
+    const adrian = install(g, 'adrian_seis', 'hq')
+    activate(g, adrian)
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+    step(g, 'continue')
+    const spend = (side: 'corp' | 'runner', n: number) =>
+      g.apply(side, g.project(side).actions.find(a => a.pickPurpose === 'psiBid' && a.mode === n)!.key)
+    spend('corp', amount)
+    const sealed = [g.project('runner'), g.project('spectator')]
+    assert.equal(sealed[0].psiBid?.id, adrian.id)
+    spend('runner', 0)
+    for (const side of ['runner', 'corp', 'spectator'] as const) {
+      const result = g.project(side).events!.findLast(e => e.kind === 'psi')!
+      assert.equal(result.corp, amount)
+      assert.equal(result.runner, 0)
+      assert.equal(result.effect, amount ? sealed[0].psiBid!.differ : sealed[0].psiBid!.match)
+    }
+    return sealed
+  }
+  assert.deepEqual(bid(0), bid(2))
+})
+
 test('A mulligan records a fresh hand without disclosing either set of handles to the opponent', () => {
   const g = fixture()
   const first = g.corp.hand.map(p => p.uid)
@@ -225,6 +250,48 @@ test('An unaffordable steal explains its cost only to the Runner and leaves R&D 
   assert.equal(g.corp.deck[0], top)
   assert.equal(g.runner.credits, 4)
   assert.equal(g.runner.points, 0)
+})
+
+test('A repeated R&D access keeps the declined steal private and quotes the second payment independently', () => {
+  const g = fixture(true)
+  runnerTurn(g)
+  const steal = add(g, 'bellona', 'deck')
+  const decline = add(g, 'bellona', 'deck')
+  g.flags.nextMainAccess = 1
+  g.runner.credits = 6
+  const action = g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!
+  g.apply('runner', action.key)
+  step(g, 'continue')
+  const first = g.project('runner')
+  assert.equal(first.priorAccess, undefined)
+  g.apply('runner', first.actions.find(a => a.access === 'leave')!.key)
+  const next = g.project('runner')
+  assert.deepEqual(next.priorAccess, { id: decline.id, index: 1, summary: 'Left in R&D' })
+  assert.equal(g.project('corp').priorAccess, undefined)
+  assert.equal(g.project('spectator').priorAccess, undefined)
+  const pay = next.actions.find(a => a.access === 'steal')!
+  assert.equal(pay.poolAfter, 1)
+  g.apply('runner', pay.key)
+  assert.equal(g.runner.credits, pay.poolAfter)
+  assert(g.runner.scored.includes(steal))
+  assert.equal(g.corp.deck[0], decline)
+  assert.equal(g.project('runner').priorAccess, undefined)
+})
+
+test('A trash cost payable with hosted credits does not predict a pool debit', () => {
+  const g = fixture()
+  const azimat = install(g, 'azimat')
+  const asset = add(g, 'nico_campaign', 'deck')
+  const balance = g.runner.credits
+  exercise(g.access(asset), d => {
+    const trash = d.options.find(o => o.access === 'trash')!
+    assert.equal(trash.creditCost, 2)
+    assert.equal(trash.poolAfter, undefined)
+    return d.options.indexOf(trash)
+  })
+  assert.equal(azimat.counters.credit, 0)
+  assert.equal(g.runner.credits, balance)
+  assert.equal(asset.zone, 'discard')
 })
 
 test('Archives reports a missed steal only to the Runner and still batches the remaining cards', () => {

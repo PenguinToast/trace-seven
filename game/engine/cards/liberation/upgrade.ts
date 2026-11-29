@@ -1,4 +1,5 @@
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
+import { psi } from '../shared/events.ts'
 import { accessOrigin } from '../../pieces.ts'
 import {
   C,
@@ -10,7 +11,6 @@ import {
   onStart,
   once,
   own,
-  psi,
   remote,
   server,
   threat,
@@ -58,7 +58,7 @@ export const upgradeCards: Record<string, Definition> = {
     on: {
       turnEnd: move,
       success: function* (g, p) {
-        if (yield* psi(g, p, 'If bids match, the Runner skips Adrian Seis. If they differ, only Adrian Seis can be accessed.')) {
+        if (yield* psi(g, p, { match: 'Skip Adrian Seis', differ: 'Access only Adrian Seis' })) {
           g.run!.flags.onlyAccess = 1
           g.run!.flags['only:' + p.uid] = 1
         } else g.run!.flags['skip:' + p.uid] = 1

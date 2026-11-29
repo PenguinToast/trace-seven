@@ -1,6 +1,7 @@
 import type { SubroutineBreak } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { animateHalo } from './iceRez.ts'
+import { tether } from './runTether.ts'
 import { svgNS, midX, midY, visibleBox, trace, clearOnInteraction } from './motionElements.ts'
 
 function wash(row: Element, delay: number, moves: Animation[]) {
@@ -38,10 +39,7 @@ export function animateBreak(hit: SubroutineBreak, moves: Animation[]) {
   svg.classList.add('breakSignal')
   svg.setAttribute('aria-hidden', 'true')
   document.querySelector('.table')!.append(svg)
-  if (start && target) {
-    const up = midY(start) > midY(target)
-    trace(svg, moves, `M${midX(start)} ${up ? start.top : start.bottom} L${midX(target)} ${up ? target.bottom : target.top}`, 15, 175)
-  }
+  if (start && target) tether(svg, moves, start, target, 175)
   rows.forEach(({ row, mark, badge, box }, i) => {
     const x = midX(badge), y = midY(badge)
     const offset = (start ? 86 : 0) + Math.min(i, 4) * 27

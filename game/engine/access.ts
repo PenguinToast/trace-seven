@@ -1,5 +1,7 @@
 import { choiceValue, sourcePiece, type Flow, type Game, type Piece, type Option } from './api.ts'
 import type { Match } from './match.ts'
+import type { View } from '../types.ts'
+import { poolAfter } from './payments.ts'
 import { def, modifierSources, title } from './pieces.ts'
 import { isVisible } from './projection.ts'
 
@@ -19,6 +21,7 @@ export function* breachCards(g: Match, server: string): Flow {
   yield* g.emit('accessCount')
   let n = 1 + r.extra + g.mod('access', undefined, 'runner')
   const start = r.accessed
+  let priorAccess: View['priorAccess']
   const visited = new Set<string>()
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
@@ -83,6 +86,9 @@ export function* breachCards(g: Match, server: string): Flow {
         cardPick: true,
         pickPurpose: 'access',
         card: p.uid,
+        ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
+          pickVerb: archivesStealHint(g, p),
+        }),
         ...(isVisible('runner', p) ? { label: title(p), id: p.id } : { label: g.hiddenName(p) }),
       }))
       if (hidden.length)
@@ -93,7 +99,7 @@ export function* breachCards(g: Match, server: string): Flow {
           [choiceValue]: 'central/' + server,
         })
       i = yield {
-        side: 'runner', phase: 'choice', options,
+        side: 'runner', phase: 'choice', options, priorAccess,
         prompt: site.label + ' · Choose access ' + (accessed + 1) + (total ? ' of ' + total : ''),
         pickHint: limited ? title(limited) + ' limits you to 1 other card.' : undefined,
       }
@@ -105,7 +111,7 @@ export function* breachCards(g: Match, server: string): Flow {
     }
     visited.add(p.uid + ':' + p.zone)
     if (limited?.uid !== p.uid) r.flags.othersAccessed = 1
-    yield* g.access(p, accessed + 1, total)
+    priorAccess = yield* g.accessNext(p, accessed + 1, total, priorAccess)
   }
 }
 export function payGrip(g: Game, n: number) {
@@ -140,6 +146,20 @@ function basicAccess(access: 'leave' | 'steal' | 'trash') {
   return { kind: 'choice', access, [choiceValue]: access }
 }
 
+// The Archives picker is public-card information, but any costs or
+// restrictions here are private to the deciding Runner. Quote only
+// simple costs before access. Triggers and waivers can change the offer.
+function archivesStealHint(g: Match, p: Piece) {
+  const d = g.abilitiesOf(p)
+  if (d.access || g.run?.freeStealTitles?.has(p.id) ||
+      g.activeCards().some(t => def(t).on?.access || def(t).on?.beforeArchivesAccess)) return
+  if (g.protectedBy(p) || g.run?.flags.noSteal) return 'Access · can’t steal'
+  const fee = (d.stealFee?.(g, p) ?? 0) + g.mod('stealCost', p)
+  if (g.mod('stealGrip', p)) return
+  if (fee && !d.stealLabel) return 'Access · ' + fee + '₡ to steal'
+  if (!fee && d.stealLabel) return 'Access · ' + d.stealLabel + ' to steal'
+}
+
 // A free steal is mandatory. Offer a decline only when there is an
 // additional cost. Card abilities can still replace the normal access.
 function stealOptions(g: Match, p: Piece, notes: string[]): Option[] {
@@ -166,6 +186,7 @@ function stealOptions(g: Match, p: Piece, notes: string[]): Option[] {
   const steal: Option = {
     ...basicAccess('steal'),
     creditCost: fee,
+    poolAfter: poolAfter(g, 'runner', fee, available),
     label: 'Steal ' + title(p) + (fee ? ' · ' + fee + '₡' : '') + (d.stealLabel ? ' · ' + d.stealLabel : '') + describeGrip(grip),
     exec: function* () {
       payGrip(g, grip)
@@ -197,6 +218,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: stri
     else options.push({
       ...basicAccess('trash'),
       creditCost: cost - bonus,
+      poolAfter: bonus ? undefined : poolAfter(g, 'runner', cost, available),
       label: 'Trash · ' + cost + '₡' + describeGrip(grip),
       exec: function* () {
         payGrip(g, grip)
@@ -233,7 +255,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: stri
   }
 }
 
-export function* accessDecision(g: Match, p: Piece): Flow {
+export function* accessDecision(g: Match, p: Piece, priorAccess?: View['priorAccess']): Flow<string> {
   const notes: string[] = []
   const options = stealOptions(g, p, notes)
   offerAccessAbilities(g, p, options, notes)
@@ -243,21 +265,35 @@ export function* accessDecision(g: Match, p: Piece): Flow {
       title(p) + ' · ' + notes.join(' '),
       'runner',
     )
-    return
+    return notes.join(' ') || 'Left in Archives'
   }
   const i = yield {
-    phase: 'access', side: 'runner', prompt: 'Access · ' + title(p), focus: p, options,
+    phase: 'access', side: 'runner', prompt: 'Access · ' + title(p), focus: p, options, priorAccess,
     pickHint: notes.length ? notes.join(' ') : undefined,
   }
   const chosen = options[i]
-  if (!chosen.exec) return
+  if (!chosen.exec) {
+    if (p.card.type === 'agenda' && !options.some(o => o.access === 'steal')) return notes.join(' ')
+    const site = g.servers.find(s => s.root.includes(p))
+    return site ? 'Left in ' + site.label + ' root'
+      : p.zone === 'hand' ? 'Left in HQ' : p.zone === 'deck' ? 'Left in R&D'
+      : p.zone === 'discard' ? 'Left in Archives' : 'Left in place'
+  }
+  const paid = chosen.creditCost ? ' · paid ' + chosen.creditCost + '₡' : ''
   // Keep the originating effect's attribution when paying an imposed fee.
   // Other access abilities and the ordinary trash are Runner instructions.
-  if (chosen[choiceValue] === 'steal') return yield* chosen.exec()
+  if (chosen[choiceValue] === 'steal') {
+    yield* chosen.exec()
+    return 'Stolen' + paid
+  }
   const from = p.zone
   yield* g.controlled('runner', chosen.exec, chosen[sourcePiece] ?? p)
   if (from !== 'discard' && p.zone === 'discard') {
     g.flags.accessTrash = (g.flags.accessTrash || 0) + 1
     yield* g.emit('accessTrash', p)
+    const tool = chosen[sourcePiece]
+    return (tool ? 'Trashed with ' + title(tool) : 'Trashed to Archives') + paid
   }
+  if (p.host?.owner === 'runner') return 'Hosted on ' + title(p.host) + paid
+  return 'Accessed' + paid
 }

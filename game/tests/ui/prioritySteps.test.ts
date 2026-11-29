@@ -50,6 +50,7 @@ test('Only a live encounter warns about firing. Passing during movement still al
   choose('run', 'hq')
   const v = view()
   assert.equal(priorityStep(v)?.fires, true)
+  assert.equal(priorityStep(v)?.label, 'Let Palisade end the run')
   assert.ok(v.run)
   // A redirected run can still be in the old window with the old ice on the board.
   const displaced = { ...v, run: { ...v.run, phase: 'movement' } }

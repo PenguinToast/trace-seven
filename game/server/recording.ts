@@ -43,11 +43,11 @@ export function deal(m: Match) {
 // views. Older recordings lack it, including those with positional menus.
 // Resource changes describe how the balances changed; verify the balances themselves.
 // Install timing and run-event history are derived from replaying the inputs.
-const feedback = ['pause', 'accessing', 'effectChoices', 'pickHint', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid']
+const feedback = ['pause', 'accessing', 'priorAccess', 'effectChoices', 'pickHint', 'pickSteps', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid', 'psiBid', 'playWarning']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
   ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'breakQuote', 'subIndex', 'emptyPurge',
-  'discardCount', 'pickPurpose', 'deckPosition', 'mode', 'access', 'accessSource', 'accessUid', 'answer', 'creditCost', 'breakCount', 'abilityMode',
+  'discardCount', 'pickPurpose', 'deckPosition', 'mode', 'access', 'accessSource', 'accessUid', 'answer', 'creditCost', 'poolAfter', 'breakCount', 'abilityMode',
 ])
 function positionalFrame(frame: Frame) {
   return JSON.stringify(frame, function (key, value) {

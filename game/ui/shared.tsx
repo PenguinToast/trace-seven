@@ -125,31 +125,49 @@ function PrintedStats({ card, face }: { card: Card; face?: Face }) {
   )
 }
 
-export function Details({ card: c, face, children }: { card?: Card; face?: Face; children?: ReactNode }) {
-  const faces = c?.faces.length ? [c, ...c.faces] : []
+function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
+  const [zoom, show] = useState<number>()
+  const faces = [card, ...card.faces]
   const current = face?.face && faces[face.face] ? face.face : 0
-  if (c && current) c = { ...c, ...c.faces[current - 1] }
+  const order = [current, ...faces.keys()].filter((i, position) => position === 0 || i !== current)
+  return <>
+    <div className="identityFaces">
+      {order.map(i => {
+        const side = faces[i]
+        return <section key={i} data-active-face={i === current || undefined}>
+          <button className="bare" data-preview={side.art} onClick={() => show(i)}
+            aria-label={'Enlarge ' + side.title} aria-haspopup="dialog">
+            <img src={fullArt(side.art)} alt={side.title} />
+          </button>
+          <div>
+            <small>{i === current ? face ? 'Active face' : 'Starting face' : 'Other face'}</small>
+            <h3>{side.title}</h3>
+            <div className="rulesText printedRules"><PrintedRules id={card.id} rules={side.text} face={i} /></div>
+          </div>
+        </section>
+      })}
+    </div>
+    {zoom != null && faces[zoom] && <Modal close={() => show(undefined)} label={faces[zoom].title}>
+      <img className="identityZoom" src={fullArt(faces[zoom].art)} alt={faces[zoom].title} />
+    </Modal>}
+  </>
+}
+
+export function Details({ card: c, face, children }: { card?: Card; face?: Face; children?: ReactNode }) {
+  const multiple = !!c?.faces.length
   return (
     <div className="details">
-      {c && <img src={fullArt(c.art)} alt={c.title} />}
+      {c && !multiple && <img src={fullArt(c.art)} alt={c.title} />}
       <div>
         <small>{c ? <>{keywordText(c.type)}{subtypeText(c.subtypes)}</> : 'Encrypted'}</small>
-        <h2>{c?.title || 'Facedown'}</h2>
+        {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{c?.title || 'Facedown'}</h2>}
         {c && <PrintedStats card={c} face={face} />}
         {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
-        {c?.text && (
+        {!multiple && c?.text && (
           <div className="rulesText printedRules">
-            <PrintedRules id={c.id} rules={c.text} face={current} />
+            <PrintedRules id={c.id} rules={c.text} />
           </div>
         )}
-        {faces.map((x, i) => i !== current && (
-          <details key={i}>
-            <summary data-preview={x.art}>{x.title}</summary>
-            <div className="rulesText printedRules">
-              <PrintedRules id={c!.id} rules={x.text} face={i} />
-            </div>
-          </details>
-        ))}
         {children}
         {c && <RulingList id={c.id} />}
         {c && (
