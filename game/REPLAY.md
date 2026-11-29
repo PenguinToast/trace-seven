@@ -21,7 +21,9 @@ The optional `cardBacks` object contains the public design names for `corp` and 
 
 ## Retention
 
-A recording expires 90 days (90 × 24 hours) after the match ends. Unfinished games have no deadline. Rewinding to an unfinished position clears the deadline. Finishing again starts a fresh 90 days. Viewing, sharing and chatting never extend it. Old finished saves only had a start date. Their first cleanup pass sets a deadline 90 days ahead, allowing time to export them.
+New guest solo games expire 30 days after the last move, including the initial deal or a rewind. Viewing does not extend the deadline. The server hides expired games immediately and the cleanup sweep deletes their summaries, decisions, all recording branches and linked receipts. Registration on the same site and browser claims unexpired matches in the account transaction. Their original finish times still determine replay expiry. Games predating the guest policy retain their previous deadlines.
+
+For a registered player, a recording expires 90 days (90 × 24 hours) after the match ends. Unfinished games have no deadline. Rewinding to an unfinished position clears the deadline. Finishing again starts a fresh 90 days. Viewing, sharing and chatting never extend it. Old finished saves only had a start date. Their first cleanup pass sets a deadline 90 days ahead, allowing time to export them.
 
 The server closes access to the recording at the deadline, including replay, log, final board, rewind and watch links. The [cleanup job](server/replayRetention.ts) runs at startup and daily. It rechecks the match under a row lock and deletes the steps and decisions on **all branches**, private decks, seed, chat and any room still attached to that match. A reused room is left alone. An unavailable or locked record can be retried on a later pass. Physical deletion may lag the deadline. Backups and downloaded files have their own lifetimes.
 

@@ -9,9 +9,9 @@ const page = (p: Peer, query = '', status = 0, page = 0): Promise<MatchHistoryPa
 
 test('history pages cover the whole archive, search seat-visible fields and refresh across connections', async t => {
   const { peer, db } = await localServer(t)
-  const player = await peer('a'), rival = await peer('b')
+  const player = await peer('a'), rival = await peer('Renee')
   const room = await player.send('room', { format: 'starter', side: 'corp' })
-  await rival.send('join', { room, side: 'runner', name: 'Renée' })
+  await rival.send('join', { room, side: 'runner' })
   for (const p of [player, rival]) await p.send('ready', { room, ready: true })
   const { match } = await player.send('inspect', { room })
   await session(match).move(player, 'concede')
@@ -19,6 +19,7 @@ test('history pages cover the whole archive, search seat-visible fields and refr
   const store = matchStore(db)
   const old = await store.get('matches', match)
   old.at = 1
+  old.seats.runner.name = 'Renée' // Older seats allowed accented names.
   await store.save(old)
   const active = await player.send('solo', { side: 'corp', runId: 'lessons', lesson: 'corpIntro', level: 0 })
   await player.send('solo', { puzzle: 'pocket-change' })

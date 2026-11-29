@@ -4,7 +4,7 @@ import test from 'node:test'
 import { bugTextLimit, type BugReport } from '../../protocol.ts'
 import { releaseNumber, version } from '../../version.ts'
 import { accountNodes } from './publicServer.ts'
-import { localServer, session } from './testServer.ts'
+import { localServer, session, verifiedSignup } from './testServer.ts'
 
 const report: BugReport = {
   description: 'The result hid the last card.\nI expected to see it.', page: 'replay',
@@ -55,7 +55,7 @@ test('private reports point to the displayed decision across rewinds without cop
 
 test('report retries and the rolling limit apply across replicas of the same account', async t => {
   const { db, left, right, a } = await accountNodes(t)
-  const { cookie } = await a('register', { username: 'scribe', password: 'report account password' })
+  const { cookie } = await a('register', { ...await verifiedSignup(db, 'scribe'), password: 'report account password' })
   const clients = await Promise.all([left, right].map(server => server.signed('scribe', cookie)))
   await assert.rejects(clients[0].send('reportBug', { ...report, description: 'x'.repeat(bugTextLimit + 1) }))
   const key = randomUUID()

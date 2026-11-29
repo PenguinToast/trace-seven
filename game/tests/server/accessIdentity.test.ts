@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import { exportJWK, generateKeyPair, SignJWT, type JWTPayload } from 'jose'
-import { accessEmailVerifier } from '../../server/accessIdentity.ts'
+import { accessIdentityVerifier } from '../../server/accessIdentity.ts'
 
 test('only a signed user assertion from the configured Access application supplies an email', async (t) => {
   const issuer = 'https://example.cloudflareaccess.com'
@@ -20,7 +20,7 @@ test('only a signed user assertion from the configured Access application suppli
   await once(relay, 'listening')
   t.after(() => { relay.closeAllConnections(); relay.close() })
   const jwksUrl = 'http://127.0.0.1:' + (relay.address() as AddressInfo).port
-  const verify = accessEmailVerifier({ issuer, audience, jwksUrl })
+  const verify = accessIdentityVerifier({ issuer, audience, jwksUrl })
   const request = (assertion: string) => ({ headersDistinct: { 'cf-access-jwt-assertion': [assertion] } })
   const now = Math.floor(Date.now() / 1000)
   const claims = { type: 'app', sub: 'player', aud: [audience], iss: issuer, email: 'Pilot@Example.org', nbf: now - 5, exp: now + 60 }
@@ -29,7 +29,7 @@ test('only a signed user assertion from the configured Access application suppli
 
   assert.equal(await verify({ headersDistinct: { 'cf-access-authenticated-user-email': ['unverified@example.org'] } }), undefined)
   const valid = await token(claims)
-  assert.equal(await verify(request(valid)), 'pilot@example.org')
+  assert.deepEqual(await verify(request(valid)), { email: 'pilot@example.org', expiresAt: claims.exp * 1000 })
   await assert.rejects(verify({ headersDistinct: { 'cf-access-jwt-assertion': [valid, valid] } }))
   for (const change of [
     { iss: 'https://other.cloudflareaccess.com' }, { aud: ['different-app'] },
@@ -42,6 +42,6 @@ test('only a signed user assertion from the configured Access application suppli
   await assert.rejects(verify(request(await token(claims, other.privateKey))))
   await assert.rejects(verify(request(await token(claims, privateKey, 'missing'))))
   assert.equal(lookups, 1)
-  await assert.rejects(accessEmailVerifier({})(request(valid)))
-  assert.throws(() => accessEmailVerifier({ issuer }))
+  await assert.rejects(accessIdentityVerifier({})(request(valid)))
+  assert.throws(() => accessIdentityVerifier({ issuer }))
 })

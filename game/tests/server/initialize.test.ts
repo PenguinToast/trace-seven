@@ -9,6 +9,13 @@ import { testDB } from './testServer.ts'
 
 const lock = "hashtext('netrunner'), hashtext(current_schema())"
 
+test('Production initialization refuses to run the game as the migration owner', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await assert.rejects(initializeDatabase(db, role, { dedicatedRole: true }), /dedicated runtime login/)
+  assert.equal((await db.query("SELECT to_regclass('netrunner_migrations') AS ledger")).rows[0].ledger, null)
+})
+
 test('ledger adoption preserves the original browser namespace through a rename', async t => {
   const { db } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role

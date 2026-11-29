@@ -23,12 +23,35 @@ export function budget(burst: number, perSecond: number) {
   }
 }
 
+// An upgraded connection cannot refresh its credentials. Check the deadline
+// on use too, in case an event loop delay or slow read outlasts the timer.
+const deadlines = new WeakMap<WebSocket, number>()
+
+export function socketActive(ws: WebSocket) {
+  if (ws.readyState !== WebSocket.OPEN) return false
+  if (Date.now() < (deadlines.get(ws) ?? Infinity)) return true
+  ws.close(4001, 'Session expired')
+  return false
+}
+
+export function expireSocket(ws: WebSocket, expiresAt: number) {
+  deadlines.set(ws, expiresAt)
+  let timer: NodeJS.Timeout | undefined
+  const check = () => {
+    // Timeouts accept at most a signed 32-bit millisecond delay.
+    if (socketActive(ws)) timer = setTimeout(check, Math.min(expiresAt - Date.now(), 2 ** 31 - 1)).unref()
+  }
+  ws.once('close', () => clearTimeout(timer))
+  check()
+}
+
 const MiB = 1024 * 1024
 let sending = 0
 export function send(ws: WebSocket, value: unknown) {
-  if (ws.readyState !== WebSocket.OPEN) return
+  if (!socketActive(ws)) return
   const raw = JSON.stringify(value)
   const size = Buffer.byteLength(raw)
+  if (!socketActive(ws)) return
   // One replay can be large. Don't retain more tapes for slow readers.
   if (size + ws.bufferedAmount > 40 * MiB || size + sending > 72 * MiB) {
     ws.terminate()

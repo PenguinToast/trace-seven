@@ -17,7 +17,7 @@ import { PuzzleLibrary } from './ui/puzzles.tsx'
 import { Glyph, Icon } from './ui/icons.tsx'
 import { two } from './ui/shared.tsx'
 import { destinations, matchTitle, useNavigation } from './ui/navigation.ts'
-import { Frame } from './ui/Frame.tsx'
+import { Frame, SignInPrompt } from './ui/Frame.tsx'
 import { ReplayFileScreen } from './ui/ReplayFileScreen.tsx'
 import { MatchHistory } from './ui/MatchHistory.tsx'
 import { MatchScreen, WatchScreen } from './ui/MatchScreen.tsx'
@@ -40,6 +40,15 @@ function App({ account }: { account: SessionControl }) {
     status: account.session.user ? 'Account · ' + syncStatus(profile, conn.online) : 'Guest · This browser only',
   }
   const frame = { account, conn, profile, nav, audio, backs }
+
+  if (!conn.user) {
+    const reason = route.page === 'table' && route.viewing ? 'spectator'
+      : 'room' in route && route.room ? 'invite'
+      : route.page === 'lobby' ? 'multiplayer' : undefined
+    if (reason) return <Frame {...frame} title={destinations.lobby}>
+      <main className="onlineGate"><SignInPrompt account={account} reason={reason} /></main>
+    </Frame>
+  }
 
   // A match owns its review and table controls. Changing matches or leaving
   // the table drops any pending replay, selection and playback timer together.
@@ -100,17 +109,17 @@ function App({ account }: { account: SessionControl }) {
               </button>
             )}
             {account.session.user === null && (
-              <small className="guestProgress">Guest progress stays with this browser.
+              <small className="guestProgress">Guest games expire 30 days after your last move.
                 {account.session.registration !== false && (account.session.googleLogin || account.session.emailVerification ||
-                  account.session.verifiedEmail || account.session.emailSignupOrigin) && ' Create an account to sync it across browsers.'}</small>
+                  account.session.verifiedEmail || account.session.emailSignupOrigin) && ' Create an account here to keep your progress.'}</small>
             )}
           </div>
           <footer>
             {(Object.keys(destinations) as (keyof typeof destinations)[]).map(k => (
-              <button key={k} onClick={() => go(k)}>
+              <button key={k} onClick={() => go(k)} title={k === 'lobby' && !conn.user ? 'Sign in to play online' : undefined}>
                 <Icon name={k} />
                 {destinations[k]}
-                <span><Glyph name="launch" /></span>
+                <span><Glyph name={k === 'lobby' && !conn.user ? 'lock' : 'launch'} /></span>
               </button>
             ))}
           </footer>
@@ -132,7 +141,7 @@ function App({ account }: { account: SessionControl }) {
           }}
         />
       )}
-      {page === 'archive' && <MatchHistory nav={nav} online={conn.online} onImport={nav.historyFile} />}
+      {page === 'archive' && <MatchHistory guest={!conn.user} nav={nav} online={conn.online} onImport={nav.historyFile} />}
     </Frame>
   )
 }

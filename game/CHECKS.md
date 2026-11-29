@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Temporary guest games and sign-in
+
+All 1,220 application tests passed with disposable PostgreSQL schemas, alongside TypeScript, 473 campaign clip checks, the production build, 20 Bun integration checks and six deployment tests. [Guest retention](tests/server/guestRetention.test.ts) covers deadlines, cleanup and signup across replicas. [Account tests](tests/server/auth.test.ts) cover multiplayer privacy on older guest seats, signing out all devices and expired gateway sessions. The [public quota tests](tests/server/hosting.test.ts) passed five consecutive runs after removing an extra start that exhausted the request budget in an intermediate fixture.
+
+On a 390 × 844 Chromium viewport, started a guest skirmish and opened its history in a second tab. Created an account with a locally issued verification link, checked transfer of the game and card back, then resumed it. Also checked the desktop sign-in gate. Separate intercepted browser checks covered returning to an invite, spectator link and bug report. The initializer ran with separate owner and player logins in an isolated PostgreSQL 14 cluster, including checks for excess grants. No live Google, Cloudflare or mail service, production cluster or image rollout was verified.
+
 ## Card runs and drag controls
 
 All 1,202 tests passed with PostgreSQL, along with TypeScript, 473 campaign clip checks and the production build. [Card targets](tests/engine/runTargets.test.ts) cover Red Team, Hannah, Overclock and Direct Access. [Server tests](tests/server/runDrops.test.ts) check illegal, repeated and stale moves, rewinding to a server choice across a restart, run fees and choosing between identical unrezzed ice. The [Conduit test](tests/ui/runReminder.test.ts) compares both players’ displayed bonus with the actual number of accesses when two copies have different counters.

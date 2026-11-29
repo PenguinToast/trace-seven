@@ -63,6 +63,9 @@ export function ProfilePanel({
       >
         Sign out
       </button>
+      <button className="bare" disabled={busy} onClick={() => choose('logout-all')}>
+        Sign out all devices…
+      </button>
     </>
   )
 }
@@ -70,25 +73,32 @@ export function ProfilePanel({
 export function Recovery({
   user,
   code,
-  retainedDraft,
+  retainedGuestData,
   done,
 }: {
   user: string
-  code: string
-  retainedDraft: boolean
+  code?: string
+  retainedGuestData: boolean
   done: () => void
 }) {
   const [status, note] = useState('')
+  const warning = retainedGuestData && <p role="alert">
+    Your account is ready. Some guest saves may still be on this browser because it couldn’t finish moving them.
+    Check your draft and clear the site’s data before sharing this browser.
+  </p>
+  if (!code) return <Modal close={done}>
+    <div className="accountPanel">
+      <h2>Check your guest saves</h2>
+      {warning}
+      <button onClick={done}>Continue</button>
+    </div>
+  </Modal>
   return (
     <Modal close={() => note('Save the key and confirm below to continue.')}>
       <div className="accountPanel">
         <small>{user}</small>
         <h2>Save your recovery key</h2>
-        {retainedDraft && (
-          <p role="alert">
-            Browser storage couldn’t move your unsaved deck draft. The original remains with your guest saves.
-          </p>
-        )}
+        {warning}
         <p>
           This is the only time it’s shown. Store it privately. Anyone with this key can reset your password
           once.

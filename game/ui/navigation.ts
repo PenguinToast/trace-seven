@@ -38,9 +38,17 @@ type Solo =
 export type StartSolo = (setup: Solo) => void
 
 function initialRoute(): Route {
-  const watch = watchLink(new URL(location.href))
+  const url = new URL(location.href)
+  // An external sign-in round trip can lose the fragment. Only recover
+  // destinations from this tab, and always prefer a freshly opened link.
+  const pending = tab.get('onlineDestination')
+  if (!url.hash && invitedRoom(url) === null && pending) {
+    if (pending === 'lobby') return { page: 'lobby' }
+    url.hash = pending
+  }
+  const watch = watchLink(url)
   if (watch) return spectatorRoute(watch.match, watch.fullKey, watch.perspective)
-  const invite = invitedRoom(new URL(location.href))
+  const invite = invitedRoom(url)
   if (invite !== null) return { page: 'lobby', room: invite }
   const page = tab.get('page')
   if (page === 'lobby' || page === 'deck') return { page, room: tab.get('room') || undefined }
@@ -56,7 +64,10 @@ function spectatorRoute(match: string, fullKey?: string, perspective: Perspectiv
 
 export function useNavigation(conn: Connection, cardBack: CardBack) {
   const [route, navigate] = useState(initialRoute)
-  const [popup, open] = useState<Popup>()
+  const [popup, open] = useState<Popup | undefined>(() => tab.get('reportAfterLogin') ? 'report' : undefined)
+  useEffect(() => {
+    tab.set('reportAfterLogin', !conn.user && popup === 'report' ? '1' : null)
+  }, [popup, conn.user])
   const starting = useRef(false)
   const games = useMemo(() => conn.lobby.games.filter(g => !g.puzzle).sort((a, b) => b.at - a.at), [conn.lobby.games])
 
@@ -121,11 +132,15 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     tab.set('room', id && validRoom(id) ? id : null)
     if (viewing && route.page === 'table') {
       const path = watchPath(route.match, viewing.fullKey, viewing.perspective)
+      tab.set('onlineDestination', conn.user ? null : path.slice(1))
       if (location.pathname + location.hash !== path) history.replaceState(null, '', path)
       return
     }
     if (watchLink(new URL(location.href))) history.replaceState(null, '', '/')
-    const invite = invitedRoom(new URL(location.href))
+    const roomHash = id && validRoom(id) ? '#invite=' + id : undefined
+    const restored = roomHash && tab.get('onlineDestination') === roomHash
+    const invite = invitedRoom(new URL(location.href)) ?? (restored ? id : null)
+    tab.set('onlineDestination', !conn.user && (route.page === 'lobby' || id) ? roomHash ?? 'lobby' : null)
     // Signing in clears this tab's previous seat. Keep the invite in
     // the fragment until the visitor joins or navigates elsewhere.
     if (invite !== null) {
@@ -133,11 +148,11 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
       const path = keep ? '/#invite=' + id : '/'
       if (location.search || location.pathname + location.hash !== path) history.replaceState(null, '', path)
     }
-  }, [route, conn.lobby.rooms])
+  }, [route, conn.user, conn.lobby.rooms])
   useEffect(() => {
     if (route.page !== 'table') return
     if (route.viewing) {
-      if (!conn.online) return
+      if (!conn.user || !conn.online) return
       let active = true
       conn.spectate(route.match, route.viewing.perspective, route.viewing.fullKey).catch(e => {
         if (!active) return
@@ -156,9 +171,9 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
       go(route.fromHistory ? 'archive' : 'home')
     })
     return () => { current = false }
-  }, [route, conn.online])
+  }, [route, conn.online, conn.user])
 
-  const following = route.page === 'table' && route.viewing ? route.match : undefined
+  const following = conn.user && route.page === 'table' && route.viewing ? route.match : undefined
   useEffect(() => {
     if (following) return () => conn.unfollow(following)
   }, [following])

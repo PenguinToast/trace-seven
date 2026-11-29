@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
+import { checkRuntimeRole } from './runtimeRole.ts'
 import { accountSchema, bugReportSchema, emailSchema, gameSchema, releaseSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { bundleSchema } from './bundles.ts'
@@ -64,7 +65,7 @@ export async function verifyRuntimeSchema(db: pg.Client) {
     throw Error('Netrunner runtime database grants are incomplete.')
 }
 
-export async function initializeDatabase(db: pg.Client, runtimeRole: string) {
+export async function initializeDatabase(db: pg.Client, runtimeRole: string, { dedicatedRole = false } = {}) {
   await db.query('BEGIN')
   try {
     await db.query("SET LOCAL lock_timeout = '5s'")
@@ -73,6 +74,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string) {
       SELECT quote_ident(current_database()) AS database, quote_ident(current_schema()) AS schema,
              quote_ident(rolname) AS role FROM pg_roles WHERE rolname = $1 AND rolcanlogin`, [runtimeRole])
     if (!rows.length) throw Error('Create the game runtime login before initializing the database.')
+    if (dedicatedRole) await checkRuntimeRole(db, runtimeRole)
 
     const revisions = await history(db)
     let previousMinimum = revisions.at(-1)?.minimum_runtime ?? 0
@@ -107,6 +109,8 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string) {
       await db.query(`GRANT ${permissions.join(', ')} ON ${tables.join(', ')} TO ${role}`)
       if (!await runtimeGrants(db, runtimeRole)) throw Error('Could not prepare Netrunner runtime grants.')
     }
+    // Default privileges can grant unwanted access to newly created tables.
+    if (dedicatedRole && revisions.length < migrations.length) await checkRuntimeRole(db, runtimeRole)
     await db.query('COMMIT')
   } catch (error) {
     await db.query('ROLLBACK')

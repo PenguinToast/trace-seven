@@ -1,5 +1,5 @@
 import { campaignKey, guestCardBack, type Session } from '../profile.ts'
-import { guestToken, local, sameJson, stored, tab, uid } from '../storage.ts'
+import { accountStorageKey, guestToken, local, sameJson, stored, tab, uid } from '../storage.ts'
 import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
 
@@ -9,26 +9,35 @@ export function guestSignup(save?: Save) {
     data: { custom: stored<Library>('custom', {}), campaign: stored(campaignKey, save), cardBack: guestCardBack() },
     draft: local.get('draft'),
     'chapter-loadout': local.get('chapter-loadout'),
+    nickname: local.get('nickname'),
   }
 }
 
 // Only clear the state the server just claimed. Another tab may have edited
 // the guest's deck, campaign or draft while the account was being created.
-export function moveGuestSaves(storageKey: string, submitted: ReturnType<typeof guestSignup>) {
+export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof guestSignup>) {
+  // Passwordless signup returns no recovery key. Only a signup request
+  // carries a guest snapshot. A login must leave the guest saves alone.
+  if (!submitted || !account.user) return
+  const storageKey = accountStorageKey(account)
   const { token, data } = submitted
-  if (local.get('seatToken') === token) local.set('seatToken', uid())
-  if (sameJson(stored('custom', {}), data.custom)) local.set('custom', null)
-  if (sameJson(stored(campaignKey, undefined), data.campaign)) local.set(campaignKey, null)
-  if (data.cardBack && guestCardBack() === data.cardBack) local.set('cardBack', null)
-  let retainedDraft = false
+  let retainedGuestData = false
+  function clear(key: string) {
+    if (!local.set(key, null)) retainedGuestData = true
+  }
+  if (sameJson(stored('custom', {}), data.custom)) clear('custom')
+  if (sameJson(stored(campaignKey, undefined), data.campaign)) clear(campaignKey)
+  if (data.cardBack && guestCardBack() === data.cardBack) clear('cardBack')
+  if (submitted.nickname !== null && local.get('nickname') === submitted.nickname) clear('nickname')
   for (const key of ['draft', 'chapter-loadout'] as const) {
     const original = submitted[key]
     if (original === null) continue
     if (tab.set(storageKey + '.' + key, original)) {
-      if (local.get(key) === original) local.set(key, null)
-    } else if (key === 'draft') retainedDraft = true
+      if (local.get(key) === original) clear(key)
+    } else retainedGuestData = true
   }
-  return retainedDraft
+  if (local.get('seatToken') === token) local.set('seatToken', uid())
+  return { retainedGuestData }
 }
 
 export async function bootstrapAccount(read: () => Promise<Session>): Promise<Session> {

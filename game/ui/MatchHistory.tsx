@@ -61,7 +61,7 @@ function MatchRow({ game: g, disabled, open, exportGame }: {
 }) {
   const { mode, opponent, status, detail } = matchSummary(g)
   const expired = replayExpired(g)
-  const until = g.replayExpiresAt
+  const until = g.guestExpiresAt ?? g.replayExpiresAt
   const deadline = until ? 'Expires ' + date.format(until) + ' · ' + time.format(until) : undefined
   return <article className="matchRecord">
     <header>
@@ -85,10 +85,10 @@ function MatchRow({ game: g, disabled, open, exportGame }: {
           title="Export replay" onClick={() => exportGame(g)}>
           <Glyph name="download" />
         </button>
-        {until !== undefined && until - Date.now() < 14 * 86_400_000 && (
-          <span className="recordDeadline">Replay expires {date.format(until)}</span>
-        )}
       </>}
+      {until !== undefined && (g.guestExpiresAt || until - Date.now() < 14 * 86_400_000) && (
+        <span className="recordDeadline" title={deadline}>{g.guestExpiresAt ? 'Game' : 'Replay'} expires {date.format(until)}</span>
+      )}
     </footer>}
   </article>
 }
@@ -150,7 +150,8 @@ function useHistoryPage(filter: Filter, online: boolean, games: Brief[]) {
   return { loaded, rows, error }
 }
 
-export function MatchHistory({ nav, online, onImport }: {
+export function MatchHistory({ nav, online, guest, onImport }: {
+  guest: boolean
   nav: Navigation
   online: boolean
   onImport: (file: File, archive: ArchivePosition) => Promise<void>
@@ -190,7 +191,8 @@ export function MatchHistory({ nav, online, onImport }: {
   return <main className="matchArchive">
     <header className="archiveHeading">
       <h1>Match history</h1>
-      <p>Replays expire 90 days after a match ends. Results stay in your history. Imported files open locally.</p>
+      <p>{guest ? 'New guest games and results expire 30 days after the last move.'
+        : 'Replays expire 90 days after a match ends. Results stay in your history.'} Imported files open locally.</p>
       <ImportButton open={file => onImport(file, position())} />
     </header>
     {exporting && <ExportReplay game={exporting} close={() => exportGame(undefined)} />}

@@ -70,8 +70,11 @@ export function scopedPoint(point: HistoryPoint, s: Side): HistoryPoint {
   // Even the acting player may not see an event from the other player's log.
   return { rev, side, turn, phase, label }
 }
+export function isSolo(m: Match) {
+  return !m.room && !!seat(m, 'AI')
+}
 export function sharedReplay(m: Match) {
-  return (!m.room && !!seat(m, 'AI')) || sides.every((s) => m.shares.includes(s))
+  return isSolo(m) || sides.every((s) => m.shares.includes(s))
 }
 export function seatView(frame: Frame, s: Side): View {
   return privateBoard(frame[s], s)
@@ -163,7 +166,8 @@ export function brief(m: Match, s: Side): Brief {
       corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,
     } : m.identities,
     score: m.score,
-    replayExpiresAt: winner ? m.replayExpiresAt : undefined,
+    guestExpiresAt: m.guestExpiresAt,
+    replayExpiresAt: winner ? m.guestExpiresAt ?? m.replayExpiresAt : undefined,
     replayExpired: expired || undefined,
     puzzle: m.puzzle,
     solved: m.solved,

@@ -6,17 +6,19 @@ import { releaseNumber } from '../version.ts'
 // Edit these player-facing highlights before publishing a change. The serving
 // replica snapshots them so future edits can't rewrite a previous release.
 const notes: ReleaseNotes = {
-  title: 'Drag to run and follow the card that started it',
+  title: 'Play solo as a guest and keep your progress when you sign up',
   changes: [
+    'Play solo as a guest. New guest games expire 30 days after the last move. Match history shows the deadline. Create an account in the same browser to keep your games, decks and campaign.',
+    'Sign in for multiplayer, spectating and bug reports. Player profile now lets you sign out of Trace Seven on all devices.',
     'Drag Jailbreak to HQ or R&D, or Conduit straight to R&D. During the run, both players can see the source card, its effect and the current server. Tap its name to read the full card.',
     'Drag cards to play or install on the board, including programs that host on ice. On touch, start by dragging up. Slide to the edge to reach more servers, or release outside a target to cancel.',
     'When play pauses for abilities, the button names the next step. Start turn costs no click and still lets your opponent respond. Hover or tap Your chance to act to see what happens next.',
     'Use Pause next to stop at your next opportunity. Card choices show actions such as Trash or Derez, and inspecting a card keeps the question in view.',
     'Choose Report a bug in Settings, Match or Menu, or on the result screen. You can link the exact position in your game or replay for the server operator to review privately.',
-    'On public servers you can have 2,000 unexpired matches, including up to 16 in progress. Each replay frees a slot when it expires. Its result stays in your history.',
+    'On public servers you can have 2,000 unexpired matches, including up to 16 in progress. Expired games free up a slot.',
     'Browse Match history 30 games at a time. Search finds matches across every page, and returning from a replay brings you back to your place.',
     'In Match history, download a finished match or choose Import replay to watch a file on this device. Each file contains the private cards and decisions visible in the view you chose.',
-    'Recordings are available for 90 days after a match ends. Your results and scores stay in Match history. Unfinished games have no time limit.',
+    'With an account, recordings are available for 90 days after a match ends. Your results and scores stay in Match history. Unfinished games have no time limit.',
     'The game has a new name and logo. Your matches, decks and Second Shift campaign progress are right where you left them.',
     'The original N card back returns as Classic. Choose Classic, Trace, Orbit or Koi under Settings → Your card back, or tap the card beside your name before you ready up. Your choice syncs to your account. Opponents and spectators see it on your cards.',
     'Corp opponents now wait to reveal income assets until their first payout and keep defenses hidden until they can affect the run. Learn to play shows why leaving Nico Campaign facedown can save two credits.',

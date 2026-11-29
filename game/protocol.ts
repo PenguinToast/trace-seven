@@ -64,6 +64,7 @@ export type Brief = {
   identities?: Record<Side, string>
   score?: { turn: number; corp: number; runner: number }
   replayExpiresAt?: number
+  guestExpiresAt?: number
   replayExpired?: boolean
   opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean }
   revision: number
@@ -90,6 +91,11 @@ export type Brief = {
 export function replayExpired(b: Pick<Brief, 'winner' | 'replayExpiresAt' | 'replayExpired'>, now = Date.now()) {
   return !!b.winner && (b.replayExpired === true || (b.replayExpiresAt !== undefined && b.replayExpiresAt <= now))
 }
+
+export function guestExpired(b: Pick<Brief, 'guestExpiresAt'>, now = Date.now()) {
+  return b.guestExpiresAt !== undefined && b.guestExpiresAt <= now
+}
+
 // Solo players can inspect every perspective. At a human table the deal
 // closes permanently once both seats reveal their cards or leave for a rematch.
 export function rewindBlock(b: Brief) {

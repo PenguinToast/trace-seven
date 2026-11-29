@@ -5,7 +5,7 @@ import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
-import { brief, guidedLesson, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
+import { brief, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, voteRematch } from './rooms.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
@@ -29,9 +29,16 @@ const operations = {
 }
 type Operation = keyof typeof operations
 
-export function commandPolicy(value: unknown) {
+// New commands are account-only. Guest board commands must also target a
+// solo game, even if an older guest credential once held a multiplayer seat.
+const guestOperations = new Set<Operation>([
+  'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'watch', 'log', 'history', 'replay', 'move', 'rewind', 'rematch',
+])
+
+export function commandPolicy(value: unknown, guest: boolean) {
   check(typeof value === 'string' && Object.hasOwn(operations, value), 'Unknown request')
   const op = value as Operation
+  check(!guest || guestOperations.has(op), 'Sign in to use this feature.')
   return { op, ...operations[op] }
 }
 
@@ -176,7 +183,7 @@ async function decide(
 
 type Reply = { value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape }
 export type PlayerConnection = {
-  owner: string; speed: PlaySpeed; speedSetAt: number
+  owner: string; user: string | null; speed: PlaySpeed; speedSetAt: number
   following?: Subscription
 }
 type CommandContext = {
@@ -196,7 +203,7 @@ function logRevision(m: Match, p: Fields) {
 
 // A subscription belongs to one socket. It never grants seat permissions.
 export async function handleCommand(
-  context: CommandContext, op: Operation, p: Fields, connection: PlayerConnection, user?: string | null,
+  context: CommandContext, op: Operation, p: Fields, connection: PlayerConnection,
 ): Promise<Reply> {
   // Like watch, this affects only the connected client. No match revision,
   // database receipt or notification is needed.
@@ -205,7 +212,7 @@ export async function handleCommand(
     connection.speedSetAt = performance.now()
     return {}
   }
-  const { owner } = connection
+  const { owner, user } = connection
   const { store, quota } = context
   check(p.name === undefined || plain(p.name, 24))
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
@@ -217,7 +224,7 @@ export async function handleCommand(
       const { query, page, status } = p
       check(plain(query, matchQueryLimit) && (status === 0 || status === 1 || status === 2))
       check(typeof page === 'number' && Number.isSafeInteger(page) && page >= 0)
-      return { value: await store.archive.page(owner, query, status, page) }
+      return { value: await store.archive.page(owner, query, status, page, !user) }
     }
     case 'chapterAttempt': {
       const { runId, chapter } = p
@@ -251,6 +258,7 @@ export async function handleCommand(
   check(identifier(p.match))
   const m = await store.get('matches', p.match)
   const side = seat(m, owner)
+  check(user || (side && isSolo(m)), 'Table unavailable')
   // Deny all board, log, sharing and recovery paths at the deadline,
   // independently of the background purge or any cached frames.
   check(!replayExpired(m), side ? 'The recording expired. The result is still in Match history.' : 'Table unavailable')
@@ -325,7 +333,7 @@ export async function handleCommand(
       const swap = op === 'swapRematch'
       if (!m.room) {
         check(!swap)
-        return soloRematch(store, quota, m, side, p.cardBack)
+        return soloRematch(store, quota, m, side, player, p.cardBack)
       }
       check(!m.votes.length || swap === !!m.swapSides, 'Both players must agree on sides for the rematch.')
       vote(m.votes, side, p.accept)

@@ -8,6 +8,8 @@ import { decks } from '../../catalog.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { localServer, verifiedSignup } from './testServer.ts'
 import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
+import { googleTestConfig, googleTestProof } from './googleFixture.ts'
+import { legacyGuestSeats } from './legacyGuest.ts'
 
 const username = 'medic'
 const email = 'medic@example.org'
@@ -49,9 +51,9 @@ test(
   'registration claims a guest’s matches and retires open and returning guest seats',
   { timeout },
   async (t) => {
-    const { url, peer, signed, restart, db } = await localServer(t)
+    const { url, browserGuest, signed, restart, db } = await localServer(t)
     const call = api(url)
-    const guest = await peer('a')
+    const guest = await browserGuest('', 'a')
     const match = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
     const before = await guest.send('watch', { match })
 
@@ -60,7 +62,7 @@ test(
     const account = await call('register', { ...await verifiedSignup(db, username), password, token, data: claimed })
     assert.equal(account.status, 200)
     assert.equal((await closed)[0], 4001)
-    const returning = await peer('a')
+    const returning = await browserGuest('', 'a')
     assert.equal((await once(returning.ws, 'close'))[0], 4001)
     assert.equal((await call('register', { ...await verifiedSignup(db, 'other'), password, token, data })).status, 409)
 
@@ -174,6 +176,32 @@ test(
   },
 )
 
+test('a Google-only player can sign out every device across replicas without losing a seat', { timeout }, async t => {
+  const config = googleTestConfig(publicOrigin)
+  const { a, b, left, right } = await accountNodes(t, {
+    GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret,
+  })
+  const proof = () => googleTestProof(publicOrigin, 'medic-id', 'medic@gmail.com')
+  const first = await a('email', { username }, await proof())
+  const second = await b('email', {}, await proof())
+  const other = await b('email', { username: 'other' }, await googleTestProof(publicOrigin, 'other-id', 'other@gmail.com'))
+  const local = await left.signed(username, first.cookie)
+  const room = await local.send('room', { side: 'corp', format: 'starter' })
+  const remote = await right.signed(username, second.cookie)
+  await remote.send('inspect', { room })
+  const closed = Promise.all([once(local.ws, 'close'), once(remote.ws, 'close')])
+  const body = { user: username, accountId: first.value.accountId }
+  assert.equal((await a('logout-all', body, other.cookie)).status, 401)
+  assert.equal((await a('logout-all', body, first.cookie)).status, 200)
+  for (const [code] of await closed) assert.equal(code, 4001)
+  assert.equal((await b('account', undefined, first.cookie)).value.user, null)
+  assert.equal((await a('account', undefined, second.cookie)).value.user, null)
+  assert.equal((await a('account', undefined, other.cookie)).value.user, 'other')
+  const returning = await b('email', {}, await proof())
+  const resumed = await right.signed(username, returning.cookie)
+  assert.equal((await resumed.send('inspect', { room })).side, 'corp')
+})
+
 test('peers serialize profile revisions and one-time recovery, then revoke remote sockets', { timeout: 45000 }, async t => {
   const { a, b, right, db } = await accountNodes(t)
   const account = await a('register', { ...await verifiedSignup(db, username), password })
@@ -236,21 +264,43 @@ async function emailServer(t: TestContext) {
   relay.listen(0, '127.0.0.1')
   await once(relay, 'listening')
   t.after(() => relay.close())
-  const { url, db } = await localServer(t, {
+  const { url, db, gateway } = await localServer(t, {
     PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1',
     CLOUDFLARE_ACCESS_ORIGIN: 'https://gateway.example.org',
     CLOUDFLARE_ACCESS_ISSUER: issuer, CLOUDFLARE_ACCESS_AUDIENCE: audience,
     CLOUDFLARE_ACCESS_JWKS_URL: `http://127.0.0.1:${(relay.address() as AddressInfo).port}/jwks.json`,
   })
-  const now = Math.floor(Date.now() / 1000)
   const header = { alg: 'RS256', kid, typ: 'JWT' }
-  function gatewayClient(email: string) {
-    const claims = { iss: issuer, aud: [audience], sub: email, email, type: 'app', iat: now, nbf: now - 5, exp: now + 300 }
+  function assertion(email: string, seconds = 300) {
+    const now = Math.floor(Date.now() / 1000)
+    const claims = { iss: issuer, aud: [audience], sub: email, email, type: 'app', iat: now, nbf: now - 5, exp: now + seconds }
     const signingInput = [header, claims].map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.')
-    return proxy(url, signingInput + '.' + sign('RSA-SHA256', Buffer.from(signingInput), privateKey).toString('base64url'))
+    return signingInput + '.' + sign('RSA-SHA256', Buffer.from(signingInput), privateKey).toString('base64url')
   }
-  return { gatewayClient, tailnet: proxy(url), db }
+  const gatewayClient = (email: string) => proxy(url, assertion(email))
+  return { gatewayClient, tailnet: proxy(url), db, assertion, gateway, url }
 }
+
+test('Access expiry disconnects guests and signed players', { timeout }, async t => {
+  const { assertion, gateway, gatewayClient, url } = await emailServer(t)
+  const call = gatewayClient(email)
+  const account = await call('email', { username })
+  const guestCookie = (await call('account')).guestCookie
+  const short = assertion(email, 3)
+  const guest = await gateway(short, guestCookie)
+  const guestClosed = once(guest.ws, 'close')
+  await guest.send('playSpeed', {})
+  const player = await gateway(short, account.cookie, username)
+  const closed = once(player.ws, 'close')
+  const room = await player.send('room', { side: 'corp', format: 'starter' })
+  const [code, reason] = await closed
+  assert.equal(code, 4001)
+  assert.equal(reason.toString(), 'Session expired')
+  assert.equal((await guestClosed)[0], 4001)
+  assert.equal((await proxy(url, short)('account', undefined, account.cookie)).status, 401)
+  const fresh = await gateway(assertion(email), account.cookie, username)
+  assert.equal((await fresh.send('inspect', { room })).side, 'corp')
+})
 
 test('password signup and Google sign-in share one verified email and one player', { timeout }, async (t) => {
   const { gatewayClient, tailnet, db } = await emailServer(t)
@@ -268,6 +318,9 @@ test('password signup and Google sign-in share one verified email and one player
   const signed = await gateway('email', {})
   assert.equal(signed.value.user, 'first')
   assert.deepEqual(signed.value.data, data)
+  assert.equal((await gateway('password', { user: 'first', newPassword: 'new station lights' }, signed.cookie)).status, 401)
+  assert.equal((await gateway('code', { user: 'first' }, signed.cookie)).status, 401)
+  assert.equal((await gateway('code', { user: 'first', password }, signed.cookie)).status, 200)
   assert.equal((await gateway('register', { username: 'second', password, email })).status, 409)
   assert.equal((await gateway('email', { username: 'third' })).status, 409)
   assert.equal((await db.query('SELECT count(*)::int AS total FROM accounts')).rows[0].total, 1)
@@ -304,9 +357,31 @@ test('verified email creates a player without a password and can set one for tai
   assert.equal((await db.query('SELECT count(*)::int AS total FROM accounts')).rows[0].total, 2)
 })
 
+test('only a recent Google sign-in on this device can add credentials to a passwordless account', { timeout }, async t => {
+  const config = googleTestConfig(publicOrigin)
+  const { db, url } = await localServer(t, {
+    PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1',
+    GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret,
+  })
+  const call = proxy(url)
+  const user = 'Navigator'
+  const proof = () => googleTestProof(publicOrigin, 'navigator-subject', 'navigator@gmail.com')
+  const first = await call('email', { username: user }, await proof())
+  assert.equal(first.status, 200)
+  await db.query("UPDATE sessions SET expires=expires-interval '6 minutes'")
+  const fresh = await call('email', {}, await proof())
+  assert.equal(fresh.status, 200)
+  assert.equal((await call('account', undefined, first.cookie)).value.user, user)
+  assert.equal((await call('code', { user }, first.cookie)).status, 403)
+  assert.equal((await call('password', { user, newPassword: password }, first.cookie)).status, 403)
+  assert.equal((await call('code', { user }, fresh.cookie)).status, 200)
+  assert.equal((await call('password', { user, newPassword: password }, fresh.cookie)).status, 200)
+  assert.equal((await call('account', undefined, first.cookie)).value.user, null)
+})
+
 test('public guests play with their browser cookie while account registration defaults to closed', { timeout }, async (t) => {
   const env = { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '' }
-  const { url, peer, browserGuest, signed, db, restart } = await localServer(t, env)
+  const { url, browserGuest, signed, db, restart } = await localServer(t, env)
   const call = proxy(url)
   const closed = { user: null, registration: false }
   const firstVisit = await call('account')
@@ -314,13 +389,13 @@ test('public guests play with their browser cookie while account registration de
   assert.match(firstVisit.guestCookie, /^__Host-trace7-guest=[\w-]{43}$/)
   assert.equal((await call('account', undefined, firstVisit.guestCookie)).guestCookie, firstVisit.guestCookie)
   assert.equal((await call('register', { username, password })).status, 403)
-  const noCookie = await peer('a')
+  const noCookie = await browserGuest('', 'a')
   assert.equal((await once(noCookie.ws, 'close'))[0], 4001)
   const guest = await browserGuest(firstVisit.guestCookie, 'a')
-  const room = await guest.send('room', { side: 'runner', format: 'starter', private: true })
+  const match = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
   const anotherVisit = await call('account')
   const stranger = await browserGuest(anotherVisit.guestCookie, 'a')
-  assert.notEqual((await stranger.send('inspect', { room })).side, 'runner')
+  await assert.rejects(stranger.send('watch', { match }), /unavailable/i)
 
   env.PUBLIC_REGISTRATION = '1'
   await restart()
@@ -328,7 +403,7 @@ test('public guests play with their browser cookie while account registration de
   assert.deepEqual((await call('account')).value, open)
   assert.equal((await call('register', { username, password, data: { draft: 'a'.repeat(1024 * 1024) } })).status, 413)
   const resumed = await browserGuest(firstVisit.guestCookie, 'b')
-  assert.equal((await resumed.send('inspect', { room })).side, 'runner')
+  assert.equal((await resumed.send('watch', { match })).view.side, 'corp')
   const guestClosed = once(resumed.ws, 'close')
   const account = await call('register', { ...await verifiedSignup(db, username), password, token, data }, firstVisit.guestCookie)
   assert.equal(account.status, 200)
@@ -339,7 +414,7 @@ test('public guests play with their browser cookie while account registration de
   const owner = (await db.query('SELECT owner FROM accounts WHERE username=$1', [username])).rows[0].owner
   assert.notEqual(owner, createHash('sha256').update(token).digest('hex'))
   const player = await signed(username, account.cookie)
-  assert.equal((await player.send('inspect', { room })).side, 'runner')
+  assert.equal((await player.send('watch', { match })).view.side, 'corp')
   const revoked = once(player.ws, 'close')
   assert.deepEqual((await call('logout', { user: username }, account.cookie)).value, open)
   assert.equal((await revoked)[0], 4001)
@@ -365,6 +440,31 @@ test('returning to guest play after existing-account login restores the same bro
   assert.equal(loggedOut.guestCookie, guest)
   const resumed = await left.browserGuest(guest)
   assert.deepEqual((await resumed.send('watch', { match })).view, before.view)
+})
+
+test('a guest sees only solo games, even when an old cookie holds a multiplayer seat', { timeout }, async t => {
+  const { db, peer, browserGuest } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin })
+  const { match, room, cookie } = await legacyGuestSeats(db, publicOrigin)
+  const host = await peer('North')
+  const guest = await browserGuest(cookie)
+  const notices: unknown[] = []
+  guest.ws.on('message', raw => {
+    const message = JSON.parse(raw.toString())
+    if (message.rooms || message.snapshot?.brief.id === match) notices.push(message)
+  })
+  const solo = await guest.send('solo', { side: 'corp', runId: 'lessons', level: 0 })
+  assert.deepEqual(guest.lobby(), { games: [], rooms: [] })
+  for (const op of ['room', 'inspect', 'join', 'spectate', 'chat', 'reportBug']) {
+    await assert.rejects(guest.send(op, { room, match }), /Sign in/)
+  }
+  for (const op of ['watch', 'history', 'replay', 'move']) {
+    await assert.rejects(guest.send(op, { match }), /unavailable/i)
+  }
+  await host.send('room', { side: 'corp', format: 'starter' })
+  await host.send('chat', { match, text: 'Private conversation' })
+  const page = await guest.send('matchHistory', { query: '', page: 0, status: 0 })
+  assert.deepEqual(page.games.map((g: { id: string }) => g.id), [solo])
+  assert.deepEqual(notices, [])
 })
 
 test('the recovery attempt budget follows the email address without blocking password sign-in', { timeout }, async (t) => {

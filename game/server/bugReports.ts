@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Client } from 'pg'
-import { bugTextLimit, replayExpired, reportPages, type BugReport } from '../protocol.ts'
+import { bugTextLimit, guestExpired, replayExpired, reportPages, type BugReport } from '../protocol.ts'
 import { releaseNumber, version } from '../version.ts'
 import { branchPath } from './history.ts'
 import { seat, sharedReplay, type Match } from './model.ts'
@@ -22,7 +22,7 @@ async function boardReference(db: Client, owner: string, page: BugReport['page']
   check(rows.length, unavailable)
   const m: Match = JSON.parse(rows[0].data)
   const side = seat(m, owner)
-  check(side && !replayExpired(m) && branch <= m.branch && step <= m.revision, unavailable)
+  check(side && !guestExpired(m) && !replayExpired(m) && branch <= m.branch && step <= m.revision, unavailable)
   check(perspective === side || (page === 'replay' && sharedReplay(m)), unavailable)
 
   // The player may have opened the form before a rewind. Follow the
