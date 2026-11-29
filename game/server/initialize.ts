@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
-import { accountSchema, bugReportSchema, emailSchema, gameSchema, releaseSchema } from './schema.ts'
+import { accountSchema, bugReportSchema, emailSchema, gameSchema, releaseHistorySchema, releaseSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { bundleSchema } from './bundles.ts'
 
@@ -14,6 +14,7 @@ const migrations: Migration[] = [
   { sql: releaseSchema, minimumRuntime: 1, online: true },
   { sql: emailSchema, minimumRuntime: 1, online: true },
   { sql: bugReportSchema, minimumRuntime: 1, online: true },
+  { sql: releaseHistorySchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications']
