@@ -58,7 +58,10 @@ class PublicationTests(unittest.TestCase):
             ("POST", WRITER_TOKEN, "issuer"), ("GET", REQUEST, "writer"), ("PATCH", REQUEST, "writer"),
             ("GET", RECEIPT, "writer"), ("GET", RECEIPT, "writer"),
         ])
-        self.assertEqual(request.call_args_list[0].args[3]["spec"], {"expirationSeconds": 600})
+        self.assertEqual(request.call_args_list[0].args[3]["spec"], {
+            "expirationSeconds": 600,
+            "audiences": ["https://kubernetes.default.svc.cluster.local"],
+        })
         self.assertEqual(request.call_args_list[2].args[3],
                          {"metadata": {"resourceVersion": "142"}, "data": self.data})
 
