@@ -18,15 +18,15 @@ export type Exercise = {
 // Pair the same agenda and the same ice across the table before free play.
 export const course: Exercise[] = [
   {
-    section: 'Open hands',
+    section: 'See both hands',
     key: 'runnerIntro', side: 'runner', chapter: 1,
-    name: 'Your first run',
-    learns: 'You can see the Corp’s hand. Steal its two agendas.',
+    name: 'Steal your first agendas',
+    learns: 'Find two agendas. You can see both hands while you learn.',
   },
   {
     key: 'corpIntro', side: 'corp', chapter: 4,
     name: 'Protect an agenda',
-    learns: 'Now you can see the Runner’s hand. Keep them out long enough to finish Offworld Office.',
+    learns: 'Guard Offworld Office and score its 2 points before the Runner can steal it.',
   },
   {
     section: 'Private hands',

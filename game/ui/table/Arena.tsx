@@ -118,7 +118,7 @@ function Servers({ controls }: Pick<Props, 'controls'>) {
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
                     : 'Inspect ' + s.label
                 }
-                aria-description={[installHint, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Mission objective'].filter(Boolean).join(' · ')}
+                aria-description={[installHint, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Part of your goal'].filter(Boolean).join(' · ')}
               >
                 <span>{s.label}</span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>

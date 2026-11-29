@@ -113,3 +113,12 @@ export function ClickPips({ remaining, total }: { remaining: number; total: numb
     </span>
   )
 }
+
+export function ScorePips({ points, goal }: { points: number; goal: number }) {
+  return <>
+    <span>
+      {Array.from({ length: goal }, (_, i) => <i className={i < points ? 'point' : ''} key={i} />)}
+    </span>
+    <strong><Glyph name="points" />{points}/{goal}</strong>
+  </>
+}

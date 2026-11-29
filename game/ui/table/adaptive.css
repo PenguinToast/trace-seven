@@ -231,7 +231,7 @@
   .desk:has(.breakPicker) .puzzleDesk .compactIntel { display: none; }
   .desk:has(.breakPicker) .puzzleDesk .puzzleActions button:first-child::before { content: "Goal & "; }
   .table .task:has(.clickCount) .commands { margin-top: 4px; }
-  .players:not([data-expanded]) .objectiveTrack .checks { display: none; }
+  .players:not([data-expanded]) .objectiveTrack:not([data-show-progress]) .checks { display: none; }
 }
 @media (max-height: 650px) and (min-width: 500px) and (orientation: landscape),
        (vertical-viewport-segments: 2) and (min-width: 500px) {

@@ -382,3 +382,72 @@ dialog .chapter-label + .mission-story {
   font-size: clamp(2.35rem, 4vw, 3.75rem);
   text-wrap: balance;
 }
+
+dialog.wide:has(.courseIntro) { width: min(820px, 96vw); }
+.courseIntro {
+  display: grid;
+  grid-template-columns: min(38%, 38dvh) minmax(0, 1fr);
+  gap: clamp(12px, 2.2vh, 22px) clamp(14px, 3vw, 32px);
+  align-items: center;
+  margin: 14px 0;
+}
+.courseIntro .readingPreview { grid-row: 1 / 4; }
+dialog .courseIntro p { margin: 0; font: 1.08rem/1.36 bar; }
+.coursePrize h3 { font: 1.5rem/1.12 cond; margin: 0 0 5px; color: #fff; }
+.coursePrize b, .agendaEndings b { color: var(--c); }
+.agendaRace { display: grid; gap: 9px; }
+.agendaRace p b { color: #a8ddff; white-space: nowrap; }
+.agendaEndings { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.agendaEndings button {
+  display: grid;
+  grid-template-columns: 100%;
+  text-align: left;
+  padding: 8px clamp(8px, 1vw, 14px);
+  font: 1.1rem cond;
+  gap: 3px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.agendaEndings button[aria-pressed=true] {
+  border-color: var(--c);
+  background: color-mix(in srgb, var(--c) 12%, #081520);
+}
+.agendaEndings .track { display: flex; align-items: center; gap: 5px; font-size: 1rem; }
+.agendaEndings .track span { gap: 2px; }
+.agendaEndings .track i { height: 6px; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .agendaEndings i.point:nth-child(n+6) { animation: claimPoint .38s ease both; }
+  :root:not(.still) .agendaEndings i.point:last-child { animation-delay: .18s; }
+}
+@keyframes claimPoint {
+  from { opacity: .18; }
+  50% { background: white; }
+}
+.courseStart { display: grid; gap: 9px; border-top: 1px solid var(--line); padding-top: 12px; }
+.courseStart .primary { width: 100%; justify-content: space-between; }
+@media (max-width: 580px) and (orientation: portrait) {
+  .courseIntro { margin: 8px 0; grid-template-columns: 38% minmax(0, 1fr); gap: 13px; }
+  .courseIntro .readingPreview { grid-row: 1; }
+  .agendaRace, .courseStart { grid-column: 1 / -1; }
+  .coursePrize h3 { font-size: 1.3rem; }
+}
+@media (max-height: 620px), (max-width: 580px) {
+  dialog:has(.courseIntro) .courseIntro p { font-size: 1rem; margin: 0; line-height: 1.24; }
+  .courseIntro { row-gap: 10px; }
+  .courseStart, .agendaRace { gap: 6px; }
+}
+@media (max-height: 620px) {
+  dialog[open]:has(.courseIntro) { padding: 12px; }
+  dialog:has(.courseIntro) h2 { font-size: 1.35rem; margin: 0; }
+  dialog:has(.courseIntro) > div > small { display: none; }
+  .courseIntro .courseStart { padding-top: 6px; }
+}
+@media (max-height: 440px) and (orientation: landscape) {
+  .courseIntro { margin-top: 4px; row-gap: 5px; }
+  .courseIntro .readingPreview { align-self: start; }
+  .coursePrize h3 { font-size: 1.2rem; margin-bottom: 2px; }
+  .courseIntro .agendaRace { gap: 3px; }
+  .agendaEndings button { gap: 0; padding-block: 3px; font-size: 1rem; }
+  dialog:has(.courseIntro) .courseIntro p { font-size: 15px; line-height: 1.16; }
+  .courseIntro .primary { min-height: 38px; padding-block: 5px; }
+}

@@ -34,6 +34,7 @@ test('Guided Corp mission stops both opening runs and wins with a score behind i
   assert.equal(v.reason, 'Mission complete')
   assert.equal(v.corp.points, 2)
   assert.equal(v.corp.scored[0].id, 'offworld_office')
+  assert.equal(v.corp.credits, 8, 'Offworld Office pays 7 even on the score that finishes this lesson')
   for (const server of ['hq', 'remote1'])
     assert.equal(v.servers.find((s) => s.id === server)!.ice[0].rezzed, true)
 })

@@ -41,7 +41,8 @@ export function MatchResult({
     <div className="overlay" role="dialog" tabIndex={-1} aria-label="Match result">
       <article className={'panel ' + b.winner}>
         <small>
-          {snap.view.turn > 0 && `Turn ${snap.view.turn} · `}{b.winner} wins · {snap.view.reason?.split(' · ')[0]}
+          {lesson ? lesson.name + ' · ' : snap.view.turn > 0 && `Turn ${snap.view.turn} · `}
+          {b.winner} wins{!lesson && snap.view.reason && ' · ' + snap.view.reason.split(' · ')[0]}
         </small>
         {win && chapter && b.mission && b.runId !== 'lessons' ? (
           <h1 className="milestone">{milestone(b.mission, snap.view.reason)}</h1>
@@ -52,7 +53,7 @@ export function MatchResult({
         {snap.botTier !== undefined && <p className="resultOpponent">
           Adaptive · Finished on {adaptiveSkill(snap.botTier)}
         </p>}
-        <Ending view={snap.view} />
+        <Ending view={snap.view} lesson={lesson} />
         {complete && <section className="lessonNext">
           {fromBriefing && <button className="primary" onClick={() => go('camp')}>Return to briefing</button>}
           {next ? <>
@@ -63,7 +64,7 @@ export function MatchResult({
             <p>{next.learns}</p>
           </> : <>
             {!fromBriefing && <button className="primary" onClick={() => go('camp')}>Second Shift campaign</button>}
-            <p>You’ve played both sides. Try Second Shift or choose a deck in Skirmish.</p>
+            <p>You’ve played both sides. Standard games go to 7 points. Try Second Shift or choose a deck in Skirmish.</p>
           </>}
         </section>}
         {!complete && <CurrentResources view={snap.view} />}

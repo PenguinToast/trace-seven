@@ -114,7 +114,7 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
       ) : (match.snap.openHands && !match.review) || match.snap.perspective === 'omni' ? (
         <OpenHand controls={controls} />
       ) : v.mission ? (
-        <Tracker mission={v.mission} campaign={!!chapter} turn={v.turn} details={() => open('mission')} />
+        <Tracker mission={v.mission} campaign={!!chapter} lesson={b.runId === 'lessons'} turn={v.turn} details={() => open('mission')} />
       ) : b.fullGame && chapter ? (
         <FullGame chapter={chapter} turn={v.turn} details={() => open('mission')} />
       ) : (

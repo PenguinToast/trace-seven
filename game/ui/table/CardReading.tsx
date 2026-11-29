@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { cardReadings, type Note, type Reading } from '../../story/cardReadings.ts'
 import { fullArt } from '../cards/cardArt.ts'
@@ -12,21 +12,53 @@ function region([x, y, width, height]: number[]) {
 
 // Enlarge tricky printed symbols directly from the scan. Longer passages
 // reflow over the illustration so they stay legible even on a small phone.
+export function PrintZoom({ art, box: [x, y, w, h], value }: { art: string; box: Note['boxes'][number]; value?: string }) {
+  return <svg className="readingExcerpt" role="img" aria-label={value} aria-hidden={!value || undefined}
+    viewBox={[x * 5, y * 7, w * 5, h * 7].join(' ')}>
+    <image href={art} width="500" height="700" />
+  </svg>
+}
+
 function Excerpt({ note, art, rules }: { note: Note; art: string; rules: string }) {
   const { excerpt } = note
   if (!excerpt) return null
-  if (excerpt === 'zoom') {
-    const [x, y, w, h] = note.boxes[0]
-    return <svg className="readingExcerpt" aria-hidden="true" viewBox={[x * 5, y * 7, w * 5, h * 7].join(' ')}>
-      <image href={art} width="500" height="700" />
-    </svg>
-  }
+  if (excerpt === 'zoom') return <PrintZoom art={art} box={note.boxes[0]} />
   const quote = excerpt === 'all' ? rules : 'line' in excerpt ? rules.split('\n')[excerpt.line] : excerpt.quote
-  return <div className="readingExcerpt">{keywordText(quote)}</div>
+  return <span className="readingExcerpt">{keywordText(quote)}</span>
+}
+
+export function readingNote(lesson: Reading): Note {
+  const parts: Record<string, Note> = cardReadings[lesson.card]
+  return parts[lesson.part]
+}
+
+// Use the same printed regions in the course opener, the live step and the
+// full inspector. Only the inspector adds interactive regions and excerpts.
+export function MarkedArt({ cardId, note, targets, children }: {
+  cardId: Reading['card']; note: Note; targets?: ReactNode; children?: ReactNode
+}) {
+  const mask = useId()
+  const card = cards[cardId]
+  return (
+    <span className="readingArt" data-type={card.type}>
+      <img src={fullArt(card.art)} alt="" />
+      <svg aria-hidden="true">
+        <mask id={mask}>
+          <rect width="100%" height="100%" fill="white" />
+          {note.boxes.map((box, i) => <rect key={i} {...region(box)} fill="black" />)}
+        </mask>
+        <rect width="100%" height="100%" mask={`url(#${mask})`} fill="#02132189" />
+        <g key={note.label} className="readingRing">
+          {note.boxes.map((box, i) => <rect key={i} {...region(box)} />)}
+        </g>
+        {targets}
+      </svg>
+      {children}
+    </span>
+  )
 }
 
 export function CardReading({ lesson }: { lesson: Reading }) {
-  const mask = useId()
   const card = cards[lesson.card]
   const art = fullArt(card.art)
   const parts = Object.entries(cardReadings[lesson.card])
@@ -35,27 +67,16 @@ export function CardReading({ lesson }: { lesson: Reading }) {
 
   return (
     <div className="cardReading">
-      <div className="readingArt" data-type={card.type}>
-        <img src={art} alt="" />
-        <svg aria-hidden="true">
-          <mask id={mask}>
-            <rect width="100%" height="100%" fill="white" />
-            {note.boxes.map((box, i) => <rect key={i} {...region(box)} fill="black" />)}
-          </mask>
-          <rect width="100%" height="100%" mask={`url(#${mask})`} fill="#02132189" />
-          <g key={current} className="readingRing">
-            {note.boxes.map((box, i) => <rect key={i} {...region(box)} />)}
+      <MarkedArt cardId={lesson.card} note={note} targets={
+        // Smaller regions such as Conduit's click cost sit above the paragraph.
+        parts.toReversed().map(([key, part]) =>
+          <g key={key} className="readingTarget" onClick={() => select(key)}>
+            {part.boxes.map((box, i) => <rect key={i} {...region(box)} />)}
           </g>
-          {/* The buttons below offer the same choices by keyboard. A smaller
-              region like Conduit's click cost sits above its paragraph. */}
-          {parts.toReversed().map(([key, part]) =>
-            <g key={key} className="readingTarget" onClick={() => select(key)}>
-              {part.boxes.map((box, i) => <rect key={i} {...region(box)} />)}
-            </g>
-          )}
-        </svg>
+        )
+      }>
         <Excerpt note={note} art={art} rules={card.text} />
-      </div>
+      </MarkedArt>
       <div className="readingCopy">
         <h2>{card.title}</h2>
         <div className="readingParts" role="group" aria-label="Parts of the card">

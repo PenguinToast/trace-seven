@@ -134,8 +134,8 @@ function SettingsDialog({ match, controls }: Props) {
       )}
       {scripted && (
         <p>
-          Free play unlocks all legal moves, timing windows and payment choices. You can take over at any
-          point.
+          While the lesson guides your moves, it also decides when to pause and how to pay.
+          Choose Free play to make your own moves and change these settings.
         </p>
       )}
       {command && !v.winner && !scripted && (
@@ -156,7 +156,7 @@ function SettingsDialog({ match, controls }: Props) {
           {b.runId === 'lessons' ? 'Show free play tips' : 'Show campaign tips'}
         </label>
       )}
-      {b.chapter && !v.mission && !b.fullGame && (
+      {b.chapter && b.runId !== 'lessons' && !v.mission && !b.fullGame && (
         <p>
           This match started before story objectives were introduced. The usual Netrunner win conditions
           apply.
@@ -190,10 +190,15 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
         <Modal close={() => open('')}>
           <h2>Take over now?</h2>
           <p>
-            The scripted steps end for this match. You keep the board and can make any legal play. The
-            opponent will play at your chosen difficulty.
+            The step-by-step guidance ends here. You keep this board and choose your own moves.
+            Your opponent starts choosing their moves too.
             {snap.openHands && ' Their hand will be hidden.'}
           </p>
+          {v.mission ? (
+            <Orders chapter={{ mission: v.mission.id }} points={v[b.side].goal} lesson={!!lesson} />
+          ) : (
+            <p>Play to {v[b.side].goal} agenda points. The Corp can also win by dealing more damage than the Runner has cards in hand.</p>
+          )}
           <button className="primary" onClick={() => pressed('free-play')}>
             Take over
           </button>
@@ -296,10 +301,10 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
           ) : (
             <h2>{lesson?.name ?? 'The Last Address'}</h2>
           )}
-          <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} />
+          <Orders chapter={v.mission ? { mission: v.mission.id } : chapter!} points={v[b.side].goal} lesson={!!lesson} />
           {chapter && <p><b>Chapter deck</b> · <LessonText>{chapter.strategy}</LessonText></p>}
           {!chapter && !lesson && <p>This saved match from the previous campaign is available in free play.</p>}
-          {v.mission && <p>A gold diamond marks a server that matters to this objective.</p>}
+          {!!v.mission?.targets.length && <p>A gold diamond on a server shows where to work on this goal.</p>}
           {chapter && b.runId !== 'lessons' && (
             <details className="match-recap">
               <summary>Story so far</summary>

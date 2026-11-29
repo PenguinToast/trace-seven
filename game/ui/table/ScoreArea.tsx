@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { Face, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
-import { Glyph } from '../icons.tsx'
+import { ScorePips } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -70,12 +70,7 @@ export function ScoreArea({ side, controls, scores }: Props) {
           ' agendas. Reach ' + p.goal + ' points to win. Open the score area to read these cards and use any available abilities.'}
         open={() => controls.inspect({ title: label, faces: p.scored })}
       >
-        <span>
-          {Array.from({ length: p.goal }, (_, i) => (
-            <i className={i < p.points ? 'point' : ''} key={i} />
-          ))}
-        </span>
-        <strong><Glyph name="points" />{p.points}/{p.goal}</strong>
+        <ScorePips points={p.points} goal={p.goal} />
         {hasPlay ? <b>Ready</b> : more > 0 && rows.length > 0 ? <b>{more} more</b> : null}
       </Readout>
       {!!rows.length && (

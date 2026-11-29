@@ -20,7 +20,7 @@ import { Glyph } from '../icons.tsx'
 import { useBoardReferences } from './useBoardReferences.ts'
 import { LessonText } from './LessonText.tsx'
 import { OpenHand } from './OpenHand.tsx'
-import { ReadingButton } from './ReadingButton.tsx'
+import { LessonReading } from './ReadingButton.tsx'
 import { Readout } from './Readout.tsx'
 import { Icon, richText, text, title } from '../shared.tsx'
 import { RecentLog } from './matchLog.tsx'
@@ -71,6 +71,7 @@ export function DecisionPanel({ match, controls }: Props) {
       : undefined
   const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
   const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
+  const reading = guide?.back ? undefined : instruction?.reading
   const access = v.phase === 'access' && !chosen && !!focus?.id && focus.uid === v.focus?.uid
   const reveal = useAccessScan(snap, controls.board.timeline, access)
   const cascadeFocus = cascade && focus?.uid === cascade.ice.uid && !access
@@ -192,7 +193,7 @@ export function DecisionPanel({ match, controls }: Props) {
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
-      {!review?.playback && !focus && !puzzle && (!snap.openHands || review) && <RecentLog view={v} open={() => open('log')} />}
+      {!review?.playback && !focus && !puzzle && (!scripted || review) && <RecentLog view={v} open={() => open('log')} />}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
@@ -231,7 +232,7 @@ export function DecisionPanel({ match, controls }: Props) {
                     Your chance to act
                   </Readout>
                 : snap.independent || b.runId === 'lessons'
-                ? 'Free play'
+                ? 'Your choice' + (!v.mission ? ' · Play to ' + our.goal : '')
                 : v.phase === 'action'
                 ? 'Your turn'
                 : 'Your decision'}
@@ -255,7 +256,7 @@ export function DecisionPanel({ match, controls }: Props) {
             </button>
           )}
         </div>}
-        {focus && !trace && (
+        {focus && !trace && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
@@ -299,14 +300,11 @@ export function DecisionPanel({ match, controls }: Props) {
                   ? our.clicks + (our.clicks === 1 ? ' click left' : ' clicks left')
                   : 'Finish your turn'
                 : stage}
-              {instruction?.reading && <ReadingButton lesson={instruction.reading} />}
             </h3>
           )}
           {opening && <p className="boardCue">{prose(opening.opening)}</p>}
           {instruction && !guide?.back && (
-            <p className="lessonText" id="lesson-instruction">
-              {prose(instruction.text)}
-            </p>
+            <LessonReading lesson={reading}>{prose(instruction.text)}</LessonReading>
           )}
           {guide?.hint && (
             <div className="guideHint">

@@ -11,6 +11,7 @@ dialog.wide[open]:has(> div > .cardReading) {
   gap: clamp(14px, 3vw, 32px);
 }
 .readingArt {
+  display: block;
   position: relative;
   aspect-ratio: 5 / 7;
   border-radius: 5%;
@@ -106,9 +107,69 @@ dialog.wide[open]:has(> div > .cardReading) {
   }
   .readingCopy { display: contents; }
   .readingCopy h2 { order: -1; min-height: 36px; }
-  .readingArt {
+  .cardReading .readingArt {
     align-self: center;
     height: min(57dvh, 115vw);
     min-height: 180px;
   }
+}
+
+/* The blue outline points to the part being read. Gold continues to mark
+   the actual move elsewhere on the table. */
+button.bare.readingPreview {
+  --ink: #97dbff;
+  display: block;
+  position: relative;
+  padding: 0;
+  min-width: 0;
+  width: 100%;
+  border: none;
+  clip-path: none;
+  border-radius: 5%;
+  cursor: zoom-in;
+}
+.readingPreview .readingRing { stroke: var(--ink); }
+.readingPreview > .glyph {
+  position: absolute;
+  bottom: -2px;
+  right: -2px;
+  width: 22px;
+  height: 22px;
+  padding: 3px;
+  border-radius: 5px;
+  background: #0b2135;
+  color: var(--ink);
+}
+.readingPreview:is(:hover, :focus-visible) .readingArt {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.lessonReading {
+  display: grid;
+  align-items: center;
+  grid-template-columns: clamp(58px, 24%, 110px) minmax(0, 1fr);
+  gap: 12px;
+  margin: 10px 0 14px;
+}
+.printedCue {
+  color: #b0deff;
+  font: 1.12rem/1.15 cond;
+}
+.guided .desk .task .lessonReading .lessonText { margin: .28em 0 0; }
+@media (min-width: 1081px) and (min-height: 680px) and (orientation: landscape) {
+  .lessonReading { grid-template-columns: 1fr; }
+  .lessonReading .readingPreview.bare { width: min(21dvh, 68%); justify-self: center; }
+  /* Leave space for the live subroutines below the lesson during encounters. */
+  [data-ice] .lessonReading .readingPreview.bare { max-width: clamp(96px, 50dvh - 250px, 100%); }
+}
+@media (max-height: 500px), (max-width: 550px) {
+  .lessonReading { margin: 5px 0 8px; gap: 9px; }
+  .printedCue { font-size: 1rem; }
+}
+.printedCue:has(.readingExcerpt) { display: flex; align-items: center; gap: 8px; }
+.printedCue .readingExcerpt {
+  width: 2em;
+  flex: none;
+  border: 1px solid #97dbff;
+  border-radius: 5px;
+  overflow: hidden;
 }
