@@ -346,6 +346,12 @@ DigitalOcean can make the registry read-only during garbage collection. If a des
 
 The [release client](deploy/push_release.py) exchanges the issuer credential for a ten-minute namespace token. It updates the single `trace7-release-intent` ConfigMap with the digest and workflow run number using the current resource version. A retried run can confirm the same digest, and a newer run takes precedence. The release controller applies that digest to the game and its schema init container. CI reports readiness once the controller has applied the requested run and Kubernetes reports one updated, Ready and available replica.
 
+### Registry retention
+
+After a normal production deployment reports `ready`, the [retention job](../.github/workflows/registry-retention.yml) runs the infrastructure project's installed operator on the home runner. The operator protects the serving release, its verified rollback, the Terraform bootstrap image, pending releases, and the platform and attestation manifests they reference. It checks that superseded releases can be recovered from GHCR before removing their mirrors. A retention failure marks the workflow unsuccessful after the new game has already deployed. The deployment step's `Trace Seven release: ready` receipt confirms which operation succeeded.
+
+To run cleanup independently, dispatch [Trace Seven registry maintenance](../.github/workflows/registry-maintenance.yml) on `main`. It uses the same production concurrency group and runs without rebuilding or deploying the game. Both entry points use the branch-protected `trace7-registry-retention` environment. Configure `TRACE7_BOOTSTRAP_DIGEST`, `TRACE7_API_SERVER` and `TRACE7_CA_PEM` there, along with the read-only Kubernetes observer secret `TRACE7_RETENTION_OBSERVER_TOKEN` and the DigitalOcean registry maintenance secret `TRACE7_REGISTRY_RETENTION_TOKEN`. The latter can delete registry data. The job's GitHub token reads Actions, repository contents and packages to verify release history and source images.
+
 ### Building and running the production image
 
 Each build job gets a fresh checkout and Docker daemon. Its named Buildx builder, `trace7-ssd`, reuses BuildKit state on the mini PC’s SSD across jobs. The home infrastructure project configures cache garbage collection and pins the BuildKit image. Successful builds also export to the GitHub Actions cache so an empty SSD cache can recover layers. The lockfile keys the dependency layer. Card art, voice clips and production dependencies have separate image layers.
