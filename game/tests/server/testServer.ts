@@ -113,6 +113,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
   }
   return {
     peer: (token: string) => connect(token),
+    browserGuest: (cookie: string, token = '') => connect(token, undefined, cookie),
     signed: (user: string, cookie: string) => connect('', user, cookie),
     db,
     url: origin,

@@ -99,6 +99,11 @@ function App({ account }: { account: SessionControl }) {
                 <Icon name="play" /> Resume {matchTitle(ongoing)}
               </button>
             )}
+            {account.session.user === null && (
+              <small className="guestProgress">Guest progress stays with this browser.
+                {account.session.registration !== false && (account.session.googleLogin || account.session.emailVerification ||
+                  account.session.verifiedEmail || account.session.emailSignupOrigin) && ' Create an account to sync it across browsers.'}</small>
+            )}
           </div>
           <footer>
             {(Object.keys(destinations) as (keyof typeof destinations)[]).map(k => (

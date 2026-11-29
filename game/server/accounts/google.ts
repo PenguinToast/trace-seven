@@ -110,7 +110,7 @@ export function createGoogleOAuth(config: { origin?: string; clientId?: string; 
         const authoritative = email.endsWith('@gmail.com') || (typeof payload.hd === 'string' && !!payload.hd)
         const proof = await seal({ sub: payload.sub, email, authoritative, jti: secret() }, proofCookie, proofSeconds)
         writeCookie(res, proofCookie, proof, proofSeconds)
-        redirect(res, '/')
+        redirect(res, '/?signin=google')
       } catch {
         redirect(res, '/?signin=google-error')
       }

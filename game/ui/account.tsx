@@ -1,26 +1,24 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { tab, local, guestToken, sameJson as same, stored, uid, AccountStorage, accountStorageKey, migrateAccountStorage } from './storage.ts'
-import { campaignKey, guestCardBack, request, type Result, type Session, type SessionControl } from './profile.ts'
+import { tab, local, uid, AccountStorage, accountStorageKey, migrateAccountStorage } from './storage.ts'
+import { request, type Result, type Session, type SessionControl } from './profile.ts'
 import { AccountForm, accountOptions, type Form, type AccountAction, type Entry } from './account/forms.tsx'
+import { bootstrapAccount, guestSignup, moveGuestSaves } from './account/guest.ts'
 import { ProfilePanel, Recovery, syncStatus, type PlayerProfile } from './account/player.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { Mark, Wordmark } from './Brand.tsx'
 import { Modal } from './shared.tsx'
 import './account.css'
 
-function passwordSignupRequested() {
-  return new URLSearchParams(location.search).get('signup') === 'password'
-}
-
 function accountEntry(): Entry | undefined {
   const url = new URL(location.href)
   const params = new URLSearchParams(url.hash.slice(1))
-  for (const kind of ['verify', 'link-email', 'google-email'] as const) {
+  for (const kind of ['verify', 'google-email'] as const) {
     const token = params.get(kind)
     if (token !== null) return { kind, token }
   }
   const kind = url.searchParams.get('signin')
-  if (kind === 'google-error' || kind === 'google-cancelled') return { kind }
+  if (kind === 'google' || kind === 'google-error' || kind === 'google-cancelled') return { kind }
+  if (url.searchParams.get('signup') === 'password') return { kind: 'password-signup' }
 }
 
 // Remount the whole table, including its socket and pending commands, whenever
@@ -32,7 +30,8 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
   const dismissEntry = () => {
     const url = new URL(location.href)
     if (entry && 'token' in entry) url.hash = ''
-    if (entry?.kind === 'google-error' || entry?.kind === 'google-cancelled') url.searchParams.delete('signin')
+    if (url.searchParams.get('signup') === 'password') url.searchParams.delete('signup')
+    if (url.searchParams.get('signin')?.startsWith('google')) url.searchParams.delete('signin')
     history.replaceState(history.state, '', url)
     setEntry(undefined)
   }
@@ -41,17 +40,12 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     setSession(undefined)
     next((i) => i + 1)
   }
-  function activate(value: Session) {
-    if (value.user && passwordSignupRequested()) {
-      const url = new URL(location.href)
-      url.searchParams.delete('signup')
-      history.replaceState(history.state, '', url)
-    }
+  function activate(value: Session, claimedGuest = false) {
     const previousPlayer = tab.get('player')
     const player = value.user !== null ? accountStorageKey(value) : null
     setSecret(old => old?.account === player ? old : undefined)
     const sameLegacyPlayer = value.user !== null && value.legacyStorageName === previousPlayer
-    if (previousPlayer !== player && !sameLegacyPlayer) {
+    if (previousPlayer !== player && !sameLegacyPlayer && !(claimedGuest && previousPlayer === null)) {
       for (const key of ['page', 'match', 'room']) tab.set(key, null)
     }
     if (value.user !== null) migrateAccountStorage(value)
@@ -59,9 +53,10 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     setSession(value)
     next((i) => i + 1)
   }
-  function accept({ code, ...value }: Result, retainedDraft = false) {
-    if (code && value.user) setSecret({ account: accountStorageKey(value), code, user: value.user, retainedDraft })
-    activate(value)
+  function accept({ code, ...value }: Result, guestClaim?: { retainedDraft: boolean }) {
+    if (code && value.user)
+      setSecret({ account: accountStorageKey(value), code, user: value.user, retainedDraft: !!guestClaim?.retainedDraft })
+    activate(value, !!guestClaim)
     local.set('accountChange', uid())
   }
   useEffect(() => {
@@ -90,21 +85,29 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
   useEffect(() => {
     if (session) return
     let alive = true
-    request<Session>('account').then(
+    bootstrapAccount(() => request<Session>('account')).then(
       async (value) => {
         if (!alive) return
-        if (!entry && value.user === null && value.verifiedEmail && value.emailRegistered &&
-            !value.needsGoogleEmailVerification && !passwordSignupRequested() &&
-            local.get('emailSignedOut') !== value.verifiedEmail) {
+        const googleReturn = entry?.kind === 'google'
+        if ((googleReturn || !entry && !value.googleLogin) && value.user === null &&
+            value.verifiedEmail && value.emailRegistered && !value.needsGoogleEmailVerification &&
+            (googleReturn || local.get('emailSignedOut') !== value.verifiedEmail)) {
           try {
             const signed = await request<Session>('email', {})
-            if (alive) activate(signed)
+            if (alive) {
+              if (googleReturn) dismissEntry()
+              local.set('emailSignedOut', null)
+              activate(signed)
+            }
             return
           } catch {
             // Keep the explicit sign-in button available for a retry.
           }
         }
-        if (alive) activate(value)
+        if (alive) {
+          if (value.user && (googleReturn || entry?.kind === 'password-signup')) dismissEntry()
+          activate(value)
+        }
       },
       () =>
         setTimeout(() => {
@@ -117,7 +120,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
   }, [serial])
   return (
     <>
-      {session && (entry || session.user === null && session.requiresAccount) ? (
+      {session && entry ? (
         <AccountButton key={serial} account={{ session, accept, check }} entry={entry} dismissEntry={dismissEntry} online />
       ) : session ? (
         <AccountStorage.Provider key={serial} value={session.user !== null ? accountStorageKey(session) : null}>
@@ -132,23 +135,6 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
       {session && secret && <Recovery {...secret} done={() => setSecret(undefined)} />}
     </>
   )
-}
-
-// The server claimed the guest saves. Remove only copies that have not
-// changed during the request. Drafts stay with the guest if the move fails.
-function moveGuestSaves(storageKey: string, token: string, data: PlayerProfile['data']) {
-  let retainedDraft = false
-  if (local.get('seatToken') === token) local.set('seatToken', uid())
-  if (same(stored('custom', {}), data.custom)) local.set('custom', null)
-  if (same(stored(campaignKey, null), data.campaign)) local.set(campaignKey, null)
-  if (data.cardBack && guestCardBack() === data.cardBack) local.set('cardBack', null)
-  for (const key of ['draft', 'chapter-loadout']) {
-    const original = local.get(key)
-    if (!original) continue
-    if (tab.set(storageKey + '.' + key, original)) local.set(key, null)
-    else if (key === 'draft') retainedDraft = true
-  }
-  return retainedDraft
 }
 
 function AccountPanel({
@@ -178,16 +164,17 @@ export function AccountButton({
 }) {
   const { session, accept } = account
   const options = accountOptions(session)
-  const { user, verifiedEmail, registration, emailRegistered, requiresAccount } = options
-  const standalone = requiresAccount || !!entry
+  const { user, verifiedEmail, registration, emailRegistered } = options
+  const standalone = !!entry
   const [form, show] = useState<Form | undefined>(() => {
     if (entry?.kind === 'verify') return user ? 'switch' : 'register'
-    if (entry?.kind === 'link-email') return user ? 'link-email' : 'legacy-login'
     if (entry?.kind === 'google-email') return !user && verifiedEmail ? 'email' : user ? 'switch' : 'login'
+    if (entry?.kind === 'google' && verifiedEmail && (registration || emailRegistered)) return 'email'
+    if (entry?.kind === 'password-signup' && registration && !emailRegistered) {
+      if (verifiedEmail && !options.googleLogin) return 'register'
+      if (options.emailVerification) return 'request-verification'
+    }
     if (entry) return 'login'
-    if (!standalone) return
-    if (verifiedEmail && !options.googleLogin && passwordSignupRequested() && registration && !emailRegistered) return 'register'
-    return verifiedEmail && (emailRegistered || registration) ? 'email' : 'login'
   })
   const [busy, send] = useState(false)
   const [error, report] = useState('')
@@ -195,7 +182,6 @@ export function AccountButton({
   const [proofAddress, setProofAddress] = useState('')
   const proof = entry && 'token' in entry && (
     (entry.kind === 'verify' && form === 'register') ||
-    (entry.kind === 'link-email' && form === 'link-email') ||
     (entry.kind === 'google-email' && form === 'email')
   ) ? entry : undefined
   useEffect(() => {
@@ -212,6 +198,7 @@ export function AccountButton({
   const [notice, note] = useState(() => {
     if (entry?.kind === 'google-error') return 'Google sign-in could not be completed. Please try again.'
     if (entry?.kind === 'google-cancelled') return 'Google sign-in was cancelled.'
+    if (entry?.kind === 'google' && !verifiedEmail) return 'Google sign-in expired. Please try again.'
     if (entry?.kind === 'google-email' && !verifiedEmail)
       return 'Sign in with the same Google account in this browser, then open the verification link again.'
     return ''
@@ -232,16 +219,12 @@ export function AccountButton({
     if (busy || proof && !proofAddress) return
     send(true)
     report('')
-    const token = op === 'register' && !requiresAccount ? guestToken() : undefined
-    const data =
-      token
-        ? { custom: stored('custom', {}), campaign: stored(campaignKey, profile?.save), cardBack: guestCardBack() }
-        : undefined
+    const guest = !user && (op === 'register' || op === 'email' && fields?.has('username')) ?
+      guestSignup(profile?.save) : undefined
     try {
       const body = {
         ...(session.user !== null && { user, accountId: session.accountId }),
-        token,
-        data,
+        ...(guest && { token: guest.token, data: guest.data }),
         ...Object.fromEntries(fields?.entries() || []),
       }
       if (op === 'request-verification') {
@@ -253,16 +236,16 @@ export function AccountButton({
         return
       }
       const result = await request<Result>(op, proof ? { ...body, emailToken: proof.token, email: proofAddress } : body)
-      if (proof || entry?.kind === 'google-error' || entry?.kind === 'google-cancelled') dismissEntry()
+      if (proof || entry && !('token' in entry)) dismissEntry()
       if (op === 'logout' && verifiedEmail) local.set('emailSignedOut', verifiedEmail)
       else if (result.user) local.set('emailSignedOut', null)
-      let retainedDraft = false
+      let guestClaim
       try {
-        if (op === 'register' && result.user && data && token)
-          retainedDraft = moveGuestSaves(accountStorageKey(result), token, data)
+        if (guest && result.user && result.code)
+          guestClaim = { retainedDraft: moveGuestSaves(accountStorageKey(result), guest) }
       } finally {
         // Account creation is already committed. Never skip the one-time key.
-        accept(result, retainedDraft)
+        accept(result, guestClaim)
       }
     } catch (e: any) {
       report(e.message)
@@ -278,7 +261,7 @@ export function AccountButton({
         <button
           className={'bare accountButton' + (trouble ? ' problem' : '')}
           aria-label={user ? 'Player profile' : 'Sign in'}
-          title={user ? user + ' · ' + sync : 'Playing as a guest · Sign in'}
+          title={user ? user + ' · ' + sync : 'Guest progress is saved in this browser · Sign in to sync'}
           onClick={() => choose(user ? 'profile' : 'login')}
         >
           <Icon name="account" />

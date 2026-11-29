@@ -59,6 +59,6 @@ export async function googleTestProof(origin: string, subject: string, email: st
   const flow = await begin()
   provider.claims = { sub: subject, email, hd: hostedDomain, nonce: flow.nonce }
   const res = await callback(flow.cookie, 'state=' + flow.state + '&code=code-from-google')
-  assert.equal(res.getHeader('Location'), '/')
+  assert.equal(res.getHeader('Location'), '/?signin=google')
   return googleCookie(res, 'proof')
 }
