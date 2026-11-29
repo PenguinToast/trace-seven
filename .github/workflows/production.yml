@@ -177,6 +177,8 @@ jobs:
     runs-on: netrunner-k3s
     environment: trace7-production
     timeout-minutes: 20
+    outputs:
+      outcome: ${{ steps.deploy.outputs.outcome }}
     permissions:
       contents: read
       packages: read
@@ -195,9 +197,24 @@ jobs:
           TRACE7_REGISTRY_DOCKER_CONFIG: ${{ secrets.TRACE7_REGISTRY_DOCKER_CONFIG }}
         run: python3 -B game/deploy/mirror_release.py
       - name: Deploy tested image to Trace Seven
+        id: deploy
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
         env:
           TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
           TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
           TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
         run: python3 -B game/deploy/push_release.py
+
+  registry-retention:
+    needs: [release, deploy-trace7]
+    if: >-
+      github.ref == 'refs/heads/main' && vars.TRACE7_DEPLOY_ENABLED == 'true' &&
+      !inputs.mirror_only && needs.deploy-trace7.outputs.outcome == 'ready'
+    permissions:
+      actions: read
+      contents: read
+      packages: read
+    uses: ./.github/workflows/registry-retention.yml
+    with:
+      postdeploy: true
+      release_digest: ${{ needs.release.outputs.digest }}

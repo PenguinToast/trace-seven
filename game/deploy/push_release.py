@@ -137,7 +137,11 @@ def deploy():
 
 if __name__ == "__main__":
     try:
-        print("Trace Seven release:", deploy())
+        outcome = deploy()
+        print("Trace Seven release:", outcome)
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with open(output, "a", encoding="utf-8") as file:
+                print(f"outcome={outcome}", file=file)
     except (ApiError, TimeoutError) as error:
         raise SystemExit(str(error)) from None
     except (ValueError, KeyError, TypeError, OSError, http.client.HTTPException):
