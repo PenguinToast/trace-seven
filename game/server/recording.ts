@@ -47,7 +47,7 @@ const feedback = ['subEffect', 'events', 'resources', 'advancements', 'cascades'
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
   ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'breakQuote', 'subIndex', 'emptyPurge',
-  'discardCount', 'pickPurpose', 'mode', 'access', 'accessSource', 'answer', 'creditCost', 'breakCount', 'abilityMode',
+  'discardCount', 'pickPurpose', 'deckPosition', 'mode', 'access', 'accessSource', 'answer', 'creditCost', 'breakCount', 'abilityMode',
 ])
 function positionalFrame(frame: Frame) {
   return JSON.stringify(frame, function (key, value) {
@@ -106,6 +106,15 @@ export async function restoreGame(
       check(step, failure)
       const recorded = decode(step)
       const actual = game.frame()
+      // Rewind can reach an older frame after a match has upgraded. Compare
+      // every selection and limit present before order and hosting summaries.
+      for (const seat of ['corp', 'runner', 'omni'] as const) {
+        const view = actual[seat], saved = recorded.frame[seat]?.pickProgress
+        if (!view?.pickProgress || !(view.pickProgress.orderedPrints || view.actions[0]?.pickPurpose === 'host')) continue
+        if (!saved) delete view.pickProgress
+        else if (!saved.orderedPrints && view.pickProgress.orderedPrints)
+          view.pickProgress = { picked: view.pickProgress.picked, limit: view.pickProgress.limit }
+      }
       // Either seat can revoke spectating. Earlier recordings can still
       // contain public views, but all seat and omniscient checks remain.
       if (!m.spectators) delete recorded.frame.spectator

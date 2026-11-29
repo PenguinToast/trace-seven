@@ -357,12 +357,13 @@ test('NRDB 679 · Big Deal can score before terminal closes the action phase, su
     assert.equal(p.zone, 'other')
   }
 })
-test('NRDB 690 691 692 947 · Mitosis requires a possible install but permits zero and respects A Teia between instructions', () => {
+test('NRDB 690 691 692 947 · Mitosis permits zero installs and respects A Teia between instructions', () => {
   for (const teia of [true, false]) {
     const g = fixture('corp')
     if (teia) g.corp.identity.id = 'a_teia_ip_recovery'
     const p = create(g, 'mitosis')
-    assert.ok(!g.canPlay(p))
+    // CR 25.04 removed the no-change restriction cited by the earlier ruling.
+    assert.ok(g.canPlay(p))
     const list = pile(g, 'nico_campaign', 3, 'hand')
     advance(g.play(p))
     assert.ok(list.every((q) => q.zone === 'hand'))

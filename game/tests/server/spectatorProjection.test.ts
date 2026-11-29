@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { type Match } from '../../server/model.ts'
-import { deal, encode, restoreGame, type Step } from '../../server/recording.ts'
+import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
 import { spectatorSnapshot } from '../../server/spectator.ts'
 import { version } from '../../version.ts'
 
@@ -128,4 +128,45 @@ test('an older save between trace bids restores the public strengths and the Run
   const event = restored.frame().spectator!.events!.find(e => e.kind === 'trace')!
   assert.equal(event.success, false)
   assert.equal(event.runner, 5)
+})
+
+test('an older Cultivate save resumes mid-order and still checks the selected copy', async () => {
+  const m = table()
+  m.version = 'before-order-display'
+  m.seats.corp.deck = { ...decks['starter-corp'], cards: { cultivate: 20 } }
+  const g = deal(m), path: Step[] = []
+  function save(side: Step['side'], key: string) {
+    const frame = g.frame()
+    for (const view of [frame.corp, frame.omni!]) {
+      for (const a of view.actions) delete a.deckPosition
+      if (!view.pickProgress) continue
+      const { limit, picked } = view.pickProgress
+      view.pickProgress = { limit, picked }
+      view.prompt = 'Arrange R&D · choose the top card first'
+      for (const a of view.actions) delete a.pickPurpose
+    }
+    const rev = path.length
+    path.push({ rev, parent: rev - 1, side, key, frame: encode(frame, g.menu()) })
+    m.head = rev
+  }
+  save('corp', '')
+  for (const kind of ['keep', 'keep', 'play', 'select', 'select', 'select']) {
+    const v = g.project(g.actingSeat)
+    const a = v.actions.find(a => a.kind === kind)!
+    save(v.side, JSON.stringify({ key: a.key, input: g.record(v.side, a.key) }))
+  }
+  const restore = () => restoreGame(m, path, async () => new Map(path.map(step => [step.rev, step])))
+  const restored = await restore()
+  const { corp, runner, spectator } = restored.frame()
+  assert.deepEqual(corp.pickProgress?.orderedPrints, ['cultivate'])
+  assert.equal(runner.pickProgress, undefined)
+  assert.equal(spectator!.pickProgress, undefined)
+  const next = corp.actions.at(-1)!
+  const copy = restored.corp.deck.find(p => p.uid === next.card)
+  assert.deepEqual(restored.record('corp', next.key), g.record('corp', next.key))
+  assert.equal(restored.corp.deck[1], copy)
+  const step = path.at(-1)!, previous = decode(step)
+  previous.frame.corp.pickProgress!.picked[0] = next.card!
+  step.frame = encode(previous.frame, previous.menu!)
+  await assert.rejects(restore(), /cannot resume/)
 })

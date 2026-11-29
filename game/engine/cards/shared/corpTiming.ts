@@ -20,10 +20,7 @@ export function beforeIceOrAccess({ game, window }: SmartContext) {
 // A forced encounter may be the last chance to act once the Runner has
 // already reached the server.
 export function endRunWindow({ game, window }: SmartContext) {
-  return (
-    !game.run?.flags.noEtr &&
-    (window === 'approach-server' || (window === 'encounter-ice' && !!game.run?.flags.forcedDepth))
-  )
+  return window === 'approach-server' || (window === 'encounter-ice' && !!game.run?.flags.forcedDepth)
 }
 
 // An advancement placed before turn-start triggers can pay off immediately.

@@ -13,6 +13,7 @@ import { choice } from './choices.ts'
 type ScorePlay = (a: Action, f?: Face) => Plan
 
 function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
+  if (a.kind === 'play' && a.secondary) return plan(-100, 'Save this card until it has a useful target.')
   const { v } = x
   const f = x.face(a.card) ?? (a.id ? { uid: '', id: a.id } : undefined)
   switch (a.kind) {

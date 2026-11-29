@@ -39,7 +39,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   kompromat: {
-    canPlay: (g) => g.servers.some(iced),
+    playWarning: g => g.servers.some(iced) ? undefined : 'No server with ice',
     play: runOn(iced, { after: function* (g, p) { remove(g, p) } }),
     on: {
       runEnd: orderAs(g => g.run?.successful ? undefined : 'inert', function* (g, p) {

@@ -30,7 +30,8 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   mitosis: {
-    canPlay: (g) => g.corp.hand.some((t) => g.canInstall(t) && g.destinations(t).some((s) => s.id === 'new')),
+    playWarning: g => g.corp.hand.some(t => g.canInstall(t) && g.destinations(t).some(s => s.id === 'new'))
+      ? undefined : 'Nothing to install',
     play: function* (g, p) {
       const targets: Piece[] = []
       for (let i = 0; i < 2; i++) {

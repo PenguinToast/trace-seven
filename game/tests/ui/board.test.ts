@@ -2,6 +2,23 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { board, cardChoices, clickAbility, corpShortcut, iceDropHosts, playDrop } from '../../ui/table/board.ts'
 import { fixture, add, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
+import { recommend } from '../../ai.ts'
+
+test('A zero-damage operation needs an explicit choice from the card panel', () => {
+  const g = fixture(), op = add(g, 'neurospike')
+  start(g)
+  const v = g.project('corp')
+  const card = v.corp.hand.find(f => f.uid === op.uid)!
+  const [action] = board(v, v.actions, card).primary
+  assert.ok(action.secondary)
+  assert.match(action.label, /0 damage/)
+  assert.equal(board(v, v.actions).plays.has(card.uid), false)
+  assert.equal(playDrop(v, v.actions, card.uid), undefined)
+  assert.notEqual(recommend(v)?.action.key, action.key)
+  g.apply('corp', action.key)
+  assert.equal(op.zone, 'discard')
+  assert.equal(g.corp.clicks, 2)
+})
 
 test('Repeated clicks advance Urtica facedown, and a final tap cannot reveal it', () => {
   const g = fixture()

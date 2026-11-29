@@ -151,7 +151,7 @@ export const identityCards: Record<string, Definition> = {
           increase(p, 'power', -2)
           const top = g.corp.deck.slice(0, 3)
           look(g, p, top)
-          const t = yield* g.pick(C, 'Trash 1 and add the rest to HQ', top, false, p, { purpose: 'trash' })
+          const t = yield* g.pick(C, 'Trash 1 and add the rest to HQ', top, false, p, { purpose: 'trash', fromTop: top })
           if (t) {
             g.log('Corp trashes card ' + (top.indexOf(t) + 1) + ' from the top of R&D')
             yield* g.trash(t)

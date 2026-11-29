@@ -155,8 +155,8 @@ test('NRDB 859 865 1074 · Banner stops only end-the-run instructions, leaving u
   use(m, b, r.phase)
   add(m, 'hedge_fund')
   add(m, 'hedge_fund')
-  fire(m, ice, 1)
-  fire(m, ice, 2)
+  play(m.fireSub(ice, r.subs[1]))
+  play(m.fireSub(ice, r.subs[2]))
   assert.equal(m.corp.discard.length, 2)
   assert.ok(!r.ended)
   const unless = mock('palisade', {
@@ -171,11 +171,14 @@ test('NRDB 859 865 1074 · Banner stops only end-the-run instructions, leaving u
     ],
   })
   const e = rez(m, unless)
-  fire(m, e, 0, () => 1)
-  fire(m, e)
-  assert.equal(m.runner.credits, 27)
+  const second = run(m, e)
+  second.phase = 'encounter-ice'
+  use(m, b, second.phase)
+  play(m.fireSub(e, second.subs[0]), () => 1)
+  play(m.fireSub(e, second.subs[0]))
+  assert.equal(m.runner.credits, 25)
   assert.equal(m.corp.credits, 34)
-  assert.ok(!r.ended)
+  assert.ok(!second.ended)
 })
 test('NRDB 885 886 · M.I.C. can interrupt after the end-the-run breaks before Envelopment trashes itself', () => {
   const m = F(),

@@ -311,7 +311,7 @@ The production image records its workflow run number in `GAME_RELEASE_NUMBER`. R
 
 ## Rules and content
 
-The [card interaction audit](CARD_AUDIT.md) records the fixes, which card effects ran in tests and sampled games, and how to reproduce the checks.
+The [card interaction audit](CARD_AUDIT.md) links each tested effect or modifier to a named test that fails without it. The [per-card results](bench/card-audit.csv) also show which controls were exercised on desktop and touch. The audit includes commands and the limits of each check.
 
 The independent TypeScript [engine](engine.ts) runs a coroutine for each active match. [Card programs](engine/api.ts) implement costs, queries, effects, modifiers and triggers. The [registry](registry.ts) maps canonical card IDs to modules. Suspensions yield ordered legal actions. An HMAC-based stream produces reproducible random choices and opaque handles. On recovery the server replays the active path of inputs and compares the board to its stored frame. Undo forks the input history. PostgreSQL transactions bind revisions, branches and duplicate command receipts to the seat. React renders cards and controls. CSS and the Web Animations API animate card movement, runs and scoring. Rules never wait for animation.
 

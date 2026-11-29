@@ -103,18 +103,22 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'host',
         click(
-          'Host programs from the grip',
+          'Host programs from the grip · keep uninstalled',
           function* (g, p) {
+            const picked: string[] = []
             for (;;) {
+              const programs = g.runner.hand.filter(t => is(t, 'program'))
               const q = yield* g.pick(
                 'runner',
-                'Host a program',
-                g.runner.hand.filter((t) => is(t, 'program')),
+                'Host a program on Madani? It stays inactive until you install it.',
+                programs,
                 true,
                 p,
+                { purpose: 'host', progress: { picked: picked.slice(), limit: programs.length + picked.length } },
               )
               if (!q) break
               g.host(p, q)
+              picked.push(q.uid)
             }
           },
           (g) => g.runner.hand.some((t) => is(t, 'program')),
@@ -123,7 +127,7 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'install',
         paid(
-          'Install a hosted program',
+          'Install a hosted program · pay its install cost',
           function* (g, p) {
             p.marks.used = g.serial
             const q = yield* g.pick(

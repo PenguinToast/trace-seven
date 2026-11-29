@@ -14,6 +14,7 @@ export function pickVerb(v: View, a: Action) {
     case 'install': return 'Install'
     case 'markIce': return 'Mark'
     case 'hostOnIce': return 'Host here'
+    case 'host': return 'Host'
     case 'advance': return 'Place here'
     case 'derez': return 'Derez'
     case 'replace': return 'Trash'
@@ -56,11 +57,16 @@ export function cardLocations(v: View) {
   return locations
 }
 
-// Return supplemental text only where the visible options would otherwise collide.
+// Only the deciding seat can see explicitly granted positions. Never
+// infer them from the order in which a search offers eligible cards.
 export function choiceLabels(v: View, actions: Action[]) {
   const labels = new Map<Action, string>()
   const groups = new Map<string, Action[]>()
   for (const a of actions) {
+    if (a.deckPosition) {
+      labels.set(a, a.deckPosition === 1 ? 'Currently on top' : 'Currently #' + a.deckPosition)
+      continue
+    }
     const group = groups.get(a.label)
     if (group) group.push(a)
     else groups.set(a.label, [a])
@@ -85,4 +91,16 @@ export function choiceLabels(v: View, actions: Action[]) {
     })
   }
   return labels
+}
+
+export function pickedCards(v: View): { name: string; id?: string }[] {
+  const progress = v.pickProgress
+  if (progress?.orderedPrints) return progress.orderedPrints.map(id => ({ id, name: cards[id]?.title ?? id }))
+  if (!progress?.picked.length) return []
+  const places = cardLocations(v)
+  return progress.picked.map(uid => {
+    const spot = places.get(uid)
+    const id = spot?.face.id
+    return { id, name: (id && cards[id]?.title) || spot?.zone || 'Facedown' }
+  })
 }

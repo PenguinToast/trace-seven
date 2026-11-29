@@ -67,7 +67,7 @@ const action = shape({
   creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
   clickCost: opt(integer), cardPick: opt(bool), pickPurpose: opt(token), mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), answer: opt(bool),
-  abilityIndex: opt(integer),
+  abilityIndex: opt(integer), deckPosition: opt(count),
   breakQuote: opt(shape({
     ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
     boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), exact: opt(count),
@@ -128,7 +128,7 @@ const view = shape({
   servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),
   actions: list(action, 4096), log: list(text, 1024), logCount: opt(count), events: opt(list(byKind(events), 2048)),
   decklist: opt(dictionary(card, count)), prompt: opt(text), focus: opt(face), traceBid: opt(shape(trace)),
-  pickProgress: opt(shape({ picked: list(text), limit: count })),
+  pickProgress: opt(shape({ picked: list(text), limit: count, orderedPrints: opt(list(card)) })),
   runSource: opt(piece),
   run: opt(shape({ server: token, phase: text, position: integer, credits: opt(integer),
     ice: opt(token), traversal: opt((v, budget) => v === null || traversal(v, budget)) })),

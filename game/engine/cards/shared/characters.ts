@@ -95,7 +95,7 @@ export const topInstall = (allowAgenda: boolean): Effect =>
       top.filter((t) => (allowAgenda || !type(t, 'agenda')) && g.canInstall(t)),
       true,
       p,
-      { installDiscount: 0 },
+      { installDiscount: 0, fromTop: top },
     )
     if (q) {
       g.log('Corp installs card ' + (top.indexOf(q) + 1) + ' from the top of R&D')

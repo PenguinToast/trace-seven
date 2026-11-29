@@ -1,15 +1,14 @@
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { TracePanel } from './TracePanel.tsx'
-import { isTraceSpend } from './traceBids.ts'
 import { AccessCard, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
-import { ambushAsset, board, isCardPick } from './board.ts'
+import { ambushAsset, board, isCardPick, panelActions } from './board.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
-import { choiceLabels, pickCompletion, pickVerb } from './choiceLabels.ts'
+import { commandLabels } from './commandLabels.ts'
+import { PickProgress } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
-import { installIntent } from './installIntent.ts'
 import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sameJson } from '../storage.ts'
@@ -29,7 +28,7 @@ import { ViewingLinks } from './ViewingLinks.tsx'
 import { ReviewControls } from './Review.tsx'
 import { step } from '../../engine/timing.ts'
 import { decisionLabel, passHelp } from '../../decisionLabels.ts'
-import { capitalize, faceArt, fullBreakLabel, here, resourceTrashLabel, spec } from './presentation.ts'
+import { capitalize, faceArt, here, spec } from './presentation.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { PuzzleDesk } from '../puzzles.tsx'
 
@@ -54,7 +53,18 @@ export function DecisionPanel({ match, controls }: Props) {
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
-  const trace = !chosen && !guide && v.traceBid
+  const availableList = guide
+    ? guide.action
+      ? board(v, v.actions, chosen).primary.filter((a) => a === taught || (!snap.openHands && !a.secondary))
+      : []
+    : more
+    ? [...menu.primary, ...menu.extra]
+    : menu.primary
+  const { breaks } = controls.board
+  const { encountered, trace, manual, picker, selecting, list } = panelActions(v, availableList, {
+    chosen, guided: !!guide, automaticPicks: picks?.automatic,
+    breakOffers: breaks.offers.length, picked: breaks.picked.length, advice: advice?.action,
+  })
   const sub = trace && cascade && cascade.ice.uid === trace.uid && !cascade.standalone
     ? cascade.rows.findIndex(r => r.status === 'resolving') : -1
   const discardOnly = !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
@@ -65,10 +75,6 @@ export function DecisionPanel({ match, controls }: Props) {
   const targetSite = (a: Action) =>
     a.server ||
     (v.phase === 'choice' && a.kind === 'choice' ? v.servers.find((s) => s.label === a.label)?.id : undefined)
-  const encountered =
-    v.run?.ice && ['encounter-ice', 'approach-ice'].includes(v.run.phase)
-      ? v.servers.flatMap((s) => s.ice).find((f) => f.uid === v.run?.ice)
-      : undefined
   const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
   const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
   const reading = guide?.back ? undefined : instruction?.reading
@@ -79,73 +85,20 @@ export function DecisionPanel({ match, controls }: Props) {
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
     !basicTurn && (!review?.playback || v.winner || v.prompt || encountered)
-  const availableList = guide
-    ? guide.action
-      ? board(v, v.actions, chosen).primary.filter((a) => a === taught || (!snap.openHands && !a.secondary))
-      : []
-    : more
-    ? [...menu.primary, ...menu.extra]
-    : menu.primary
-  const { breaks } = controls.board
-  const manual = !guide && !chosen && encountered?.subs
-    ? availableList.filter(a => a.subIndex !== undefined && encountered.subs![a.subIndex])
-    : []
-  const picker = encountered?.subs && (manual.length || (encountered.subs.length > 1 && breaks.offers.length))
-    ? encountered : undefined
   const coaching = tip && <p className="cue">{prose(tip)}</p>
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
-  const selecting = !!picker && !!breaks.picked.length
   const disabled = !!waiting || busy || !!snap.rewind
-  const list = selecting ? [] : availableList.filter(a =>
-    !(trace && isTraceSpend(a)) &&
-    !(picker && !chosen && a.breakQuote && a.kind === 'runner-ability' && a.key !== advice?.action.key) &&
-    !manual.includes(a) && !(picks?.automatic && !chosen && isCardPick(a)),
-  )
-  const notes = choiceLabels(v, list)
+  const labels = commandLabels(v, list, chosen, controls.board.editInstall)
   const passDescription = priority && [passHelp, priority.detail].filter(Boolean).join(' ')
   const holdHint = v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel (H).'
     : 'Pause once at your next chance to act, even if Smart would skip it (H).'
-  function shortLabel(a: Action) {
-    if (a.mode === 'decline') return pickCompletion(v, a)
-    if (chosen && isCardPick(a) && a.card === chosen.uid) {
-      const install = installIntent(v, a, controls.board.editInstall)
-      if (install) return install.label
-      if (a.installCost != null) return 'Install · ' + a.installCost + '₡'
-      return pickVerb(v, a) ?? 'Choose this card'
-    }
-    if (a.kind === 'credit' && a.label === 'Gain 1 credit') return '+1 credit'
-    if (a.kind === 'draw' && /^Draw \d+ cards?$/.test(a.label)) return a.label.replace(/ cards?$/, '')
-    if (access && focus && a.access === 'steal') return a.label.replace(title(focus), 'agenda')
-    if (a.kind === 'expend' && chosen?.uid === a.card)
-      return 'Reveal and trash · 1 click · ' + (a.creditCost ?? 1) + '₡'
-    if (a.kind === 'trash-resource' && a.card === chosen?.uid)
-      return resourceTrashLabel(a)
-    if (
-      chosen?.id &&
-      chosen.id === a.id &&
-      ['play', 'score', 'rez', 'advance'].includes(a.kind)
-    )
-      return a.label.replace(' ' + title(chosen), '')
-  }
   function btn(a: Action) {
-    const short = shortLabel(a)
+    const { label, spoken } = labels(a)
     const hint = a.emptyPurge ? 'No virus counters to remove or purge abilities to trigger.'
       : a.kind === 'continue' ? passDescription : undefined
     const fires = a.kind === 'continue' && priority?.fires
-    const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&
-      !a.label.includes(cards[a.id].title) ? cards[a.id].title : undefined
-    const move = a.dynamic === 'auto-pump-and-break' ? fullBreakLabel(a) : short ?? decisionLabel(v, a)
-    const clicks = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? a.clickCost + ' clicks' : undefined
-    const label = a.emptyPurge
-      ? a.clickCost ? 'Purge 0 virus counters · ' + a.clickCost + '\u00a0clicks' : 'Purge 0'
-      : [source, move, notes.get(a), clicks].filter(Boolean).join(' · ')
-    const spoken = a.kind === 'expend' && short ? short : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
-      ? resourceTrashLabel(a, chosen)
-      : short && !notes.has(a) && a.mode !== 'decline'
-        ? [isCardPick(a) ? short : undefined, a.label, clicks].filter(Boolean).join(' · ')
-        : label
     return (
       <button
         className={
@@ -317,9 +270,7 @@ export function DecisionPanel({ match, controls }: Props) {
           {!picker && !chosen && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
         {picker && <Subroutines controls={controls.board} ice={picker} manual={manual} disabled={disabled} />}
-        {v.pickProgress && !chosen && (
-          <small role="status">{v.pickProgress.picked.length} / {v.pickProgress.limit} chosen</small>
-        )}
+        {v.pickProgress && !chosen && <PickProgress view={v} />}
         <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
         {pointer && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (

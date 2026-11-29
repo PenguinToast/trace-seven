@@ -25,7 +25,7 @@ export const agendaCards: Record<string, Definition> = {
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
       g.log('Top of R&D · ' + top.map((t) => t.card.title).join(' / '), 'corp')
-      const t = yield* g.pick('corp', 'Install and rez for free', installRez(g, top), true, p, { purpose: 'install' })
+      const t = yield* g.pick('corp', 'Install and rez for free', installRez(g, top), true, p, { purpose: 'install', fromTop: top })
       if (t) yield* free(g, t)
     },
   },

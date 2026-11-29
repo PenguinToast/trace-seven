@@ -46,7 +46,7 @@ const trashOrEnd = (type: string): Effect =>
           p.card.title,
           [
             { value: 'end', label: 'End the run', subEffect: { end: 'run' } },
-            { value: 'trash', label: 'Trash 1 installed ' + type },
+            { value: 'trash', label: 'Trash 1 installed ' + type + ' · No target' },
           ],
           p,
           'mode',
@@ -55,7 +55,8 @@ const trashOrEnd = (type: string): Effect =>
         g.endRun()
       return
     }
-    const q = yield* g.pick('corp', `Trash a ${type} or end the run`, eligible(g, type), true, p, { purpose: 'trash' })
+    const q = yield* g.pick('corp', `Trash a ${type} or end the run`, eligible(g, type), true, p,
+      { purpose: 'trash', declineLabel: 'End the run' })
     if (q) yield* g.trash(q)
     else g.endRun()
   })

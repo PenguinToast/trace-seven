@@ -3,7 +3,8 @@ import { gain, opMoney, tagUnless, toDeck, trashRunner } from '../shared/gateway
 
 export const operationCards: Record<string, Definition> = {
   seamless_launch: {
-    canPlay: (g) => [...g.installed('corp'), ...g.rig].some((t) => t.installed !== g.serial),
+    playWarning: g => [...g.installed('corp'), ...g.rig].some(t => t.installed !== g.serial)
+      ? undefined : 'No eligible installed card',
     play: function* (g, p) {
       const t = yield* g.pick(
         'corp',
@@ -30,7 +31,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   neurospike: {
-    canPlay: (g) => !!g.flags.scoredPoints,
+    playWarning: g => g.flags.scoredPoints ? undefined : '0 damage',
     play: function* (g, p) {
       yield* g.damage(g.flags.scoredPoints || 0, 'net', p)
     },
@@ -55,7 +56,9 @@ export const operationCards: Record<string, Definition> = {
   public_trail: { canPlay: (g) => !!g.flags.lastSuccess, play: tagUnless(8) },
   government_subsidy: opMoney(15),
   retribution: {
-    canPlay: (g) => !!g.runner.tags && g.rig.some((p) => ['program', 'hardware'].includes(p.card.type)),
+    canPlay: (g) => !!g.runner.tags,
+    playWarning: g => g.rig.some(p => ['program', 'hardware'].includes(p.card.type))
+      ? undefined : 'Nothing to trash',
     play: trashRunner(['program', 'hardware']),
   },
   hedge_fund: opMoney(9),
