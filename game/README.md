@@ -346,6 +346,16 @@ DigitalOcean can make the registry read-only during garbage collection. If a des
 
 The [release client](deploy/push_release.py) exchanges the issuer credential for a ten-minute namespace token. It updates the single `trace7-release-intent` ConfigMap with the digest and workflow run number using the current resource version. A retried run can confirm the same digest, and a newer run takes precedence. The release controller applies that digest to the game and its schema init container. CI reports readiness once the controller has applied the requested run and Kubernetes reports one updated, Ready and available replica.
 
+### Production monitoring
+
+The home mini runs Prometheus and serves two Grafana dashboards for tailnet operators. [Trace Seven Overview](https://grafana.home.penguintoast.net/d/trace7-overview) covers availability and deployment health. [Trace Seven Gameplay](https://grafana.home.penguintoast.net/d/trace7-game) covers request and WebSocket activity. The public HTTPS probe checks whether the game accepts traffic. The guest probe obtains a temporary guest cookie, connects over WebSocket, and reads the serving release. It closes the connection after the hello reply, without creating an account or starting a match.
+
+Set `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` to the collector's full `/v1/metrics` URL to enable game instrumentation. The game sends cumulative metrics over OTLP/HTTP to a collector inside the DigitalOcean cluster. In Kubernetes, set `POD_UID` from `metadata.uid` to distinguish overlapping replicas and `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production` to identify the environment. The existing `GAME_RELEASE_NUMBER` identifies the revision. Local games run with telemetry disabled when the endpoint is unset.
+
+The game records HTTP duration by route group, method and status class, plus open WebSockets, command queue wait and command duration by operation category and outcome. Use the queue histogram to distinguish a slow command from time spent waiting behind earlier work. The socket gauge counts connections, so a player with two tabs can appear twice. Metrics use fixed categories and omit player identifiers, request URLs, OAuth parameters and command contents.
+
+Home Prometheus initiates the scrape through the firewalled DOKS API using a dedicated read-only identity for the collector's metrics Service. Grafana queries Prometheus on the mini. The infrastructure project provisions the collector, scrape jobs, private route and dashboards.
+
 ### Registry retention
 
 After a normal production deployment reports `ready`, the [production workflow](../.github/workflows/production.yml) runs the infrastructure project's retention script on the home runner. It protects the serving release, its verified rollback, the Terraform bootstrap image, pending releases, and the platform and attestation manifests they reference. It checks that superseded releases can be recovered from GHCR before removing their mirrors. DigitalOcean's automated garbage collection then reclaims unreferenced layers. A retention failure marks the workflow unsuccessful after the new game has already deployed. The deployment step's `Trace Seven release: ready` receipt confirms which operation succeeded.

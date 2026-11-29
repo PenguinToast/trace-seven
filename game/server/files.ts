@@ -27,6 +27,10 @@ const mime: Record<string, string> = {
 // Resolve only shipped resources, never filesystem paths supplied by a request.
 // Other files in public/ may be drafts, old voice recordings or audition pages.
 const assets = new Map<string, string>()
+export function isAssetPath(path: string) {
+  return assets.has(path)
+}
+
 function add(url: string, file: string) {
   assets.set(url, resolve(import.meta.dirname, '..', file))
 }

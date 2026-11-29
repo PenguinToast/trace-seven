@@ -132,6 +132,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     signed: (user: string, cookie: string) => connect('', user, cookie),
     db,
     url: origin,
+    stop,
     restart: async () => {
       await stop()
       server = await boot()

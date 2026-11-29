@@ -1,8 +1,9 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { WebSocket, WebSocketServer } from 'ws'
 import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
-import { securityHeaders, serveAsset } from './files.ts'
+import { isAssetPath, securityHeaders, serveAsset } from './files.ts'
 import type { FindBundle } from './bundles.ts'
+import type { GameTelemetry } from './telemetry.ts'
 
 // Keep the accounting itself bounded. Expired buckets are at the front;
 // active clients keep their budget even if they reconnect or open more tabs.
@@ -64,6 +65,7 @@ export function send(ws: WebSocket, value: unknown) {
 }
 
 type Handlers = {
+  telemetry: GameTelemetry
   onBound: () => Promise<void>
   findBundle?: FindBundle
   http: (req: IncomingMessage, res: ServerResponse) => Promise<void>
@@ -90,6 +92,17 @@ export async function listen(port: number, handlers: Handlers) {
       connectionsCheckingInterval: 5000,
     },
     (req, res) => {
+      const arrived = performance.now()
+      const url = (req.url || '').split('?')[0]
+      const account = url.startsWith('/api/')
+      const route = account ? 'api' : url === '/healthz' ? 'health' : isAssetPath(url) ? 'asset' : 'other'
+      const observe = () => {
+        res.off('finish', observe)
+        res.off('close', observe)
+        handlers.telemetry.http(req.method, route, res.writableFinished ? res.statusCode : 0, performance.now() - arrived)
+      }
+      res.once('finish', observe)
+      res.once('close', observe)
       securityHeaders(res, !!publicOrigin)
       if (!accepting) {
         res.writeHead(503, { Connection: 'close', 'Retry-After': '1' }).end()
@@ -101,8 +114,6 @@ export async function listen(port: number, handlers: Handlers) {
         res.end('{"error":"Invalid request origin."}')
         return
       }
-      const url = (req.url || '').split('?')[0]
-      const account = url.startsWith('/api/')
       if (!(account ? api : assets)(clientAddress(req))) {
         res.writeHead(429, { Connection: 'close', 'Retry-After': '1', 'Content-Type': 'application/json' })
         res.end('{"error":"Too many requests. Please wait."}')
@@ -159,6 +170,7 @@ export async function listen(port: number, handlers: Handlers) {
 
   let queued = 0
   function accept(ws: WebSocket, req: IncomingMessage, address: string) {
+    handlers.telemetry.socketOpened()
     let pending = 0
     let alive = true
     const hello = setTimeout(() => {
@@ -178,6 +190,7 @@ export async function listen(port: number, handlers: Handlers) {
     })
     ws.on('error', () => ws.terminate())
     ws.on('close', () => {
+      handlers.telemetry.socketClosed()
       clearTimeout(hello)
       clearInterval(heartbeat)
       const remaining = addresses.get(address)! - 1
@@ -193,8 +206,10 @@ export async function listen(port: number, handlers: Handlers) {
       }
       pending++
       queued++
+      const arrived = performance.now()
       handlers.enqueue(async () => {
         try {
+          handlers.telemetry.queueWait(performance.now() - arrived)
           if (ws.readyState === WebSocket.OPEN) await handlers.message(ws, req, raw.toString())
         } finally {
           pending--
