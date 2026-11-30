@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { kits } from '../../heist/kits.ts'
+import { equipment, kits, validGear } from '../../heist/kits.ts'
 import { firstHeist, nextHeist, offers, signatures, type Heist } from '../../heist/model.ts'
 import { heistDeck, prepTurns } from '../../heist/rules.ts'
 import { heistDeal, scout } from '../../heist/setup.ts'
@@ -30,7 +30,7 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
         assert.equal(g.goal, 7)
         assert.equal(g.runner.credits, 9)
         assert.ok(g.runner.hand.some(c => c.id === kits[signature].support[0]))
-        const defended = g.servers.filter(s => s.ice.length)
+        const defended = g.servers.filter(s => s.ice.length && s.id !== 'remote1')
         assert.equal(defended.length, security - 1)
         assert.ok(defended.every(s => s.id === 'hq' || s.id === 'rd'))
         break
@@ -45,12 +45,32 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
 })
 
 test('Refitting to the older pickup replaces both support cards and guarantees the focus at headquarters', () => {
-  const h: Heist = { ...warehouse, job: 'hq', loot: ['chisel', 'conduit'], focus: 'chisel' }
+  const h: Heist = { ...warehouse, edition: 2, job: 'hq', loot: ['chisel', 'conduit'], focus: 'chisel' }
   const { corp, runner, setup } = heistDeal(h, 'refit')
   for (const id of kits[h.signature].support) assert.equal(runner.cards[id], undefined)
   for (const id of [h.signature, ...h.loot, ...kits.chisel.support]) assert.equal(runner.cards[id], 2)
   const g = new Match('refit', corp, runner, { heist: h, setup })
   assert.deepEqual(g.runner.hand.slice(0, 3).map(c => c.id), [h.signature, 'chisel', kits.chisel.support[0]])
+})
+
+test('Every equipment pair starts installed alongside an unchanged signature kit and latest pickup', () => {
+  for (const [i, a] of equipment.entries()) {
+    for (const b of equipment.slice(i + 1)) {
+      if (!validGear([a, b])) continue
+      const signature = i % 2 ? 'swift' : 'jeitinho'
+      const h: Heist = { ...warehouse, signature, job: 'hq', gear: [a, b], loot: ['chisel', 'conduit'] }
+      const { runner, corp, setup } = heistDeal(h, 'tools')
+      const g = new Match('tools', corp, runner, { heist: h, setup })
+      assert.deepEqual(g.rig.map(c => c.id), h.gear)
+      assert.deepEqual(g.runner.hand.slice(0, 3).map(c => c.id), [signature, 'conduit', kits[signature].support[0]])
+      const spare = [...g.runner.hand, ...g.runner.deck]
+      assert.equal(spare.length, 28)
+      for (const id of ['carmen', 'cleaver', 'unity', 'mutual_favor']) assert.equal(spare.filter(c => c.id === id).length, 0)
+      assert.equal(spare.filter(c => c.id === 'boomerang').length, 3)
+      assert.equal(spare.filter(c => c.id === 'mayfly').length, 2)
+      if (signature === 'jeitinho') assert.equal(spare.filter(c => c.id === signature).length, 3)
+    }
+  }
 })
 
 test('Loot preserves the starting kit, including room for three assassination agendas', () => {
@@ -124,7 +144,7 @@ test('Any completed HQ or R&D breach scouts the finale, even out of order or off
   run(g, 'hq')
   assert.deepEqual(status(g).scouted, ['rd', 'hq'])
   assert.equal(status(g).progress, 0)
-  for (const h of [{ ...warehouse, security: 1 } as const, { ...warehouse, edition: undefined }])
+  for (const h of [{ ...warehouse, edition: 2, security: 1 } as const, { ...warehouse, edition: undefined }])
     assert.equal(status(game(h)).scouted, undefined)
 })
 
@@ -134,7 +154,7 @@ test('Separate scouting reports reveal only probed servers and match the opening
     const seed = 'private package'
     const scouts = scout(h, seed, ['rd'])
     assert.deepEqual(Object.keys(scouts), ['rd'])
-    const second = nextHeist({ ...h, scouts }, 'chisel', 'chisel')
+    const second = nextHeist({ ...h, scouts }, 'chisel')
     const reports = scout(second, seed, ['hq'])
     const { setup } = heistDeal(nextHeist(second), seed)
     for (const id of ['hq', 'rd'] as const) {

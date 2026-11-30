@@ -2,7 +2,101 @@
 
 The goal was a forgiving first attempt, a meaningful risk on later jobs, a chance to use a new card right away, and harder victories to chase after the last unlock. The [seeded benchmark](../heist/bench.ts) runs the actual match engine. Unless stated otherwise, the Runner is Architect (Hard). The Corp uses the skill assigned to that job in the game.
 
+## Scouting and equipment (edition 3)
+
+### How we tuned the Corp
+
+An early Retaliation list had three copies of the executive in Server 1. Even if the Runner trashed Phật Gioan Baotixita, Jinteki could draw another. At III the Runner beat Clinic network, Retaliation and Accelerated trials in **39%, 17% and 25%** of games, respectively. We cut the executive to one copy, dropped some damage cards for income, gave Clinic network Let Them Dream, and added a three-point agenda to Accelerated trials. On the same 48 development seeds the rates moved to **26%, 20% and 27%**. Retaliation still flatlined the Runner in 47% of its games.
+
+In another 96-seed trial we took the ice off Server 1 at I. That made the executive so easy to trash that its damage triggered in just **1 of 248** Retaliation games, down from **85 of 248**. We kept the guard at all levels. Both trials used an earlier Runner deck with spare breakers in the stack. They informed the design and use different starting conditions from the results below.
+
+### The three Jinteki plans
+
+For the isolated finale the pilot assumes two successful jobs, picks one of the two regular offers at each site by seeded draw and starts with both scouting reports. It takes Cleaver + K2CP Turbine against barriers, Unity + DreamNet against code gates and Carmen + DreamNet against sentries. All eight signatures face 128 fresh Corp seeds and both special rules at II and III. The plans and the main ice class are drawn independently.
+
+| Corp plan | Seeds | Runner wins at I | II | III | What the Corp actually did at III |
+|---|---:|---:|---:|---:|---|
+| Clinic network | 42 | 85.7% | 72.8% | 36.3% | Peaked at 5.5 occupied remotes on average. Flood the Market advanced an agenda in 75% of games. |
+| Retaliation | 46 | 57.1% | 41.8% | 19.2% | One of the five damage cards unique to this plan hit the Runner in 92% of games. Flatlines accounted for 43% of Corp wins. |
+| Accelerated trials | 40 | 57.8% | 45.3% | 22.2% | Peaked at just 1.8 occupied remotes on average. La Costa Grid or Seamless Launch advanced an agenda in 69% of games. |
+| All | 128 | **683/1,024** | **1,087/2,048** | **527/2,048** | The Runner installed its signature in 93% of III games and the latest pickup in 92%. |
+
+The Retaliation cards counted here are Sting!, Fujii Asset Retrieval, Phật Gioan Baotixita, Reaper Function and Urtica Cipher. The executive itself dealt damage in just 2% of III games with this loadout policy. Flatlines accounted for only 5–6% of Corp wins under the other two plans. Across plans the III win rate ranged from 19.5% with Pichação to 32.0% with Swift. Clinic network was substantially easier for this pilot.
+
+### Complete heists
+
+On full routes the pilot uses the same equipment policy once it has breached R&D. If that report is missing it takes Cleaver + Unity. It never selects equipment based on a hidden card. The risky policy always takes the bonus card after a successful push.
+
+| Policy | I wins | II wins | III wins | Both pickups at III | Both reports at the III finale |
+|---|---:|---:|---:|---:|---:|
+| Always extract | 746 | 591 | 280 | 928 | 982 |
+| Always push | 684 | 589 | 286 | 319 | 972 |
+
+Each cell is out of **1,024 heists started**. At III the risky pilot secured the Warehouse cache in 84% of visits and the lab cache in 36%. It cleared III with both bonuses **96 times (9.4%)**. Every signature got at least six Perfect heists. Losing a reward to lockdown often left the scouting report intact. The six extra III wins for the risky policy are too few to recommend it. Risking both jobs was costly at I.
+
+- On 240 first attempts the Hard Runner won **182** heists and the Medium Runner won **150**. Hard cleared the Warehouse every time. Medium cleared it in 162 attempts. On deal 7 it skipped installing Carmen, ran into Karunā four times and jacked out after taking damage each time. Starting with Carmen installed brought Medium to 240 Warehouse clears but added just two heist wins. We kept the install decision and the explicit prompt to use Carmen.
+- All 96 simulated collectors unlocked every signature in **7–10 attempts**, median 7. They took home a new card on **389 of 412 losses**. By then 69 had beaten III at least once, with a median of one signature cleared at III across all collectors.
+
+Reusing deals across signatures, policies and levels makes the outcomes correlated. These results show differences between automated opponents and tell us where to look in human playtests. They leave open how quickly a player learns to plan a route or whether the late-game goals sustain interest.
+
+### Reproduce the edition 3 comparisons
+
+Run from `game/` with Node 22.13+ and redirect stdout for CSV. The optional last argument sets the starting seed index. In the per-job output, `peakRemotes` counts the most remotes with occupied roots at once. `agendaSupport` lists cards that placed counters on an agenda. `damageSources` lists sources of actual damage in the Runner transcript. These observations are for analysis only. The two pilots see their respective seat views.
+
+```sh
+node --experimental-strip-types heist/bench.ts hq dossier-hq 128
+node --experimental-strip-types heist/bench.ts heists dossier-road 128
+node --experimental-strip-types heist/bench.ts first dossier-intro 240
+RUNNER=medium node --experimental-strip-types heist/bench.ts first dossier-intro 240
+node --experimental-strip-types heist/bench.ts collect dossier-coll 96
+```
+
+### Does adapting the deck beat a fixed plan?
+
+With one spare of every breaker and two copies of Mutual Favor in the stack, the best fixed pair (Carmen + K2CP Turbine) won 36.8% on 600 Security III development deals. Choosing the breaker that matched the main ice and adding Turbine won 36.3%. Those spare breakers made it easy to recover from bringing the wrong tools. In the final version the prep rig and tutors stay behind. Three Boomerangs and two Mayflies still let you challenge ice outside your chosen specialties.
+
+We played each finale with **all 12 legal equipment pairs**. Each seed fixes a signature, two regular pickups, the public rule, both reports and the Corp shuffle. This isolates one deck decision, assuming two successful jobs. On 1,500 Security III training seeds, select the pair with the most wins for each group, breaking ties by the lexicographically last pair ID. Freeze the choices, then evaluate them on 1,800 fresh seeds. No seed or hidden card is input to the choice.
+
+| Information used to select equipment | III wins / 1,800 |
+|---|---:|
+| None · best fixed pair on training seeds, Unity + Carmen | 356 (19.8%) |
+| Starting signature alone | 361 (20.1%) |
+| Corp plan alone | 369 (20.5%) |
+| Dominant ice class alone | 540 (30.0%) |
+| Corp plan and dominant ice class | 551 (30.6%) |
+| Best fixed pair **in hindsight**, Cleaver + Unity | 395 (21.9%) |
+
+On these deals the plan-and-ice choice gained **10.8 percentage points** over the fixed pair chosen in training (approximate paired 95% interval of +8.6 to +13.0 points). It also beat every fixed pair in hindsight. Adding the plan to the ice report gained only **0.6 points** (−0.9 to +2.1). Most of the benefit comes from the R&D report. The sample leaves the extra value of the HQ plan for equipment selection uncertain.
+
+The ice-only strategy used Cleaver + Turbine for barriers, Unity + DreamNet for code gates and Carmen + Turbine for sentries. The policy with both reports also used Unity + Carmen and Unity + Turbine. Other signatures and human pilots may make better use of Azimat. These results do not establish the value of taking extra risks during prep to get an early report or a different pickup.
+
+The same choices, frozen at III, transferred to fresh deals at both lower levels. Both plans and security rules alter the board, so a policy chosen at III need not be the strongest at I or II.
+
+| Security | Deals | Best fixed pair in hindsight | Ice only | Ice and plan |
+|---|---:|---:|---:|---:|
+| I | 600 | 58.8% | 69.3% | 69.3% |
+| II | 600 | 45.3% | 58.8% | 56.7% |
+| III | 1,800 | 21.9% | 30.0% | 30.6% |
+
+### Does the second slot matter?
+
+A follow-up tested a particular tradeoff in code gate decks. Start with Unity. If either central starts with Palisade, take Cleaver. Otherwise take Carmen against Karuna and DreamNet when both guards are code gates. We chose this rule after examining the III results above and ran it on another independent set of 1,564 code gate deals.
+
+On the 918 deals where the rule took a second breaker, it won **290 (31.6%)** against **241 (26.3%)** with Unity + DreamNet. Across the full sample it won 477 games against 428 with Unity + DreamNet. But Unity + Cleaver alone won 470. There’s good evidence for scouting the main type, and much less for fine-tuning the second choice beyond a strong fixed pair for that type. More work on the second slot should target that distinction.
+
+Each command writes one row per seed and pair. Match rows by seed when comparing policies. The paired intervals use the mean win difference ± 1.96 times the standard error of the per-seed difference.
+
+```sh
+node --experimental-strip-types heist/bench.ts gear rig-train 1500
+node --experimental-strip-types heist/bench.ts gear rig-test 1800
+SECURITY=1 node --experimental-strip-types heist/bench.ts gear rig-intro 600
+SECURITY=2 node --experimental-strip-types heist/bench.ts gear rig-middle 600
+ICE='code gate' node --experimental-strip-types heist/bench.ts gear rig-gates 4500
+```
+
 ## Signature kits (edition 2)
+
+These historical results and reproduction commands describe commit `f798f61`. Heists already in progress retain their original rules, including the option to refit support cards.
 
 ### What changed with playtesting
 

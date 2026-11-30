@@ -1,22 +1,59 @@
 # Jinteki heist
 
-Choose **Heist** on the home screen. Play as Zahya Sadeghi, a Criminal Runner. Scout Jinteki on two short jobs, refit your deck with the gear you steal, then play a full game at headquarters. Keep one new kit for your next attempt, even if you lose.
-
-Each heist picks one of three defense packages. Jinteki uses the same deck at all three sites, with a fresh board and shuffle at each. Open the objective panel to review the goal and the ice you’ve identified.
+Choose **Heist** to play as Zahya Sadeghi, a Criminal Runner. On two short jobs, find out how Jinteki plans to win and which ice you’ll face most often. Use those reports to choose two cards to start installed at headquarters. After the finale, you can keep one new signature kit even if you lose.
 
 ## First attempt
 
-You start with Docklands Pass as your signature. You have four Runner turns at each prep site. Unity and Cleaver start installed.
+Start with Docklands Pass as your signature. Each prep job gives you four Runner turns. The lit segments around the lock show how many turns remain, including the current one. Your last click can still complete the job. Tap the objective to review your goal and known ice.
 
-1. **Warehouse.** Breach Archives, then HQ. Both can count on the same turn. Consider installing Carmen before testing the ice on Archives. With Docklands Pass installed, you see an extra card on your first HQ breach each turn.
+1. **Warehouse.** Breach Archives, then HQ. Both can count on the same turn. Unity and Cleaver start installed. Consider installing Carmen before facing the sentry on Archives. With Docklands Pass installed, you see an extra card on your first HQ breach each turn.
 2. **Test lab.** Breach R&D on two different turns. A run event like Clean Getaway can earn money and complete a required breach on the same click.
-3. **Headquarters.** Start with an empty rig and 5 credits, plus **2 credits for each successful prep job**. Steal 7 agenda points before Jinteki scores 7. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game.
+3. **Headquarters.** Choose your starting equipment and play a full game. Steal 7 agenda points before Jinteki scores 7. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game.
 
-## Refit your deck
+## Scout Jinteki
 
-Each successful prep job lets you choose one loot card. Before the next job, choose the support kit for your starting signature or any card you’ve picked up. Refitting swaps four support cards. You keep your signature and all your loot in the deck.
+Each attempt pairs one of three Corp plans with a deck heavy on barriers, code gates or sentries. Jinteki keeps that deck for all three jobs, with fresh hands and boards at each site. After the first attempt, one prep central starts with a different piece of ice from Jinteki’s favored class. Seeing it rezzed gives you a clue even if you can’t get through.
 
-Your initial five-card grip includes your signature. If you refit around a pickup, that card starts in your grip too. If you stick with your signature, you get your latest pickup, if any. At headquarters, the **first support card** in the table also starts in your grip. A mulligan reshuffles the whole hand.
+| Breach during either prep job | What you learn when the job ends |
+|---|---|
+| HQ | Jinteki’s plan for the finale |
+| R&D | Which ice class makes up 11 of the 15 pieces in Jinteki’s deck |
+
+Completing both prep objectives gets you both reports. For an early look, breach R&D at the Warehouse before finishing the job. You’ll learn the main ice type in time to choose your first pickup. At Security II and III, a report also tells you which ice starts on the central you breached or that it starts open. Jinteki can install more ice on its first turn.
+
+**Server 1** starts protected by the dominant ice class at headquarters. What’s inside depends on Jinteki’s plan.
+
+| Plan | What to watch |
+|---|---|
+| Clinic network | Public Health Portal in Server 1 pays Jinteki each turn. Trash assets to cut its income and empty remotes. Flood the Market adds one advancement counter for each occupied remote protected by ice. |
+| Retaliation | Sting! and Fujii Asset Retrieval deal net damage when scored or stolen. Server 1 holds the deck’s only copy of Phật Gioan Baotixita. Trash him early to stop up to 3 additional net damage on the first agenda scored or stolen each turn. |
+| Accelerated trials | Most agendas need just three advancements. Check what’s installed with La Costa Grid in Server 1. The Grid can add one counter at turn start and Seamless Launch can add two more. |
+
+## Equip your rig
+
+You start the finale with **5 credits plus 2 for each successful prep job**. Choose two different cards to have installed for free. Both slots start empty. **Pick at least one permanent breaker** from Cleaver, Unity and Carmen. Pair it with another breaker or one of the other three tools for 12 possible pairs.
+
+| Equipment | What it gives you |
+|---|---|
+| Cleaver | Break barrier subroutines. |
+| Unity | Break code gate subroutines. The more breakers you install, the easier it is to raise Unity’s strength. |
+| Carmen | Break sentry subroutines. |
+| Azimat | Spend 2 recurring credits each turn on trash costs. |
+| K2CP Turbine | Give each of your non-AI breakers +2 strength. |
+| DreamNet | Draw a card on your first successful run each turn. |
+
+For example, against a Clinic network full of barriers, you might choose Cleaver to reach the remotes and Azimat to trash their contents. Check the starting ice on HQ and R&D before committing. A second breaker might open a central you want to raid early.
+
+The breakers you equip are your only permanent ones. The other breakers and Mutual Favor stay behind after prep. You get a third VRcation to draw cards and five temporary answers to other ice.
+
+- **Boomerang** comes in three copies. Choose a piece of ice when you install it. Trash it to break up to two subroutines on that ice. If the run succeeds, you can shuffle a copy back into your stack.
+- **Mayfly** comes in two copies. It’s an AI breaker that can handle different ice types. Once it breaks a subroutine, it’s trashed at the end of the run.
+
+Check the ice text. Only a fracter such as Cleaver can break Semak-samun’s printed subroutine. Mayfly also needs 2 memory units. If you equip Azimat alongside a breaker, only 1 of your 4 units remains free until you add memory or trash a program.
+
+## Signature kits and loot
+
+Your starting signature determines your two support cards for the entire heist. Each successful job lets you pick one extra card. Your opening grip includes your signature and your most recent pickup, if any. At headquarters, the **first support card** in the table also starts in your grip. A mulligan reshuffles the whole hand and leaves your equipment installed.
 
 | Kit | First support | Second support | Game plan |
 |---|---|---|---|
@@ -29,7 +66,7 @@ Your initial five-card grip includes your signature. If you refit around a picku
 | Conduit | Rigging Up | Jailbreak | Run from Conduit to dig deeper into R&D with each virus counter. |
 | Jeitinho | S-Dobrado | DreamNet | Run all three centrals successfully in one turn to score your installed Jeitinho at turn end. Score three copies on three different turns to win. |
 
-The deck always has 30 cards. It includes two copies of each support card and two of your starting signature. Two copies of your first pickup replace Side Hustle. The second pickup replaces Verbal Plasticity. Whenever you have Jeitinho, a third copy replaces one Daily Casts so you can win with it even as loot.
+The deck always has 30 cards, including any starting equipment. There are two copies of each support card and two of your signature. Two copies of your first pickup replace Side Hustle. The second pickup replaces Verbal Plasticity. Whenever you have Jeitinho, a third copy replaces one Daily Casts so you can win with it even as loot.
 
 ## What you keep
 
@@ -41,23 +78,19 @@ Finish the objective early and you can take the safe exit or commit to breaching
 
 An ordinary Runner win also completes the job. A winning steal during a committed Server 1 breach secures the bonus. Flatline or concession ends the heist immediately. Earlier pickups are still eligible to become signatures.
 
-## Scout higher security
+## Higher security
 
 Win the finale to unlock the next security level. You can always choose a lower level. Prep difficulty stays the same across levels.
 
 | Security | Headquarters |
 |---|---|
-| I | Medium opponent, no starting ice |
-| II | Medium opponent, one piece of ice on either HQ or R&D, one public rule |
-| III | Hard opponent, one piece of ice each on HQ and R&D, one public rule |
-
-At Security II and III, **breach HQ or R&D during either prep job** to scout that server, even if it’s outside the job objective. When the job ends, your report reveals which ice will start there in the finale or that the server starts open. Jinteki can still install more ice on its first turn.
-
-For example, if you breach R&D at the Warehouse, you can check the opening defense before picking your loot. If you see Boto and Chisel is on offer, you can take Chisel and refit for the finale to start with both Chisel and Devil Charm.
+| I | Medium opponent, ice on Server 1 |
+| II | Medium opponent, ice on Server 1 and either HQ or R&D, one public rule |
+| III | Hard opponent, ice on Server 1, HQ and R&D, one public rule |
 
 Choose **Subsidized Defense** to give Jinteki a 2-credit discount on the first ice it rezzes each turn, or **Surveillance** to give Jinteki 2 credits after each Runner turn with no successful run. These rules apply only at headquarters.
 
-The signature book records your highest clear with each **starting signature**, even if you refit. Secure both prep bonuses and win at Security III to record a **Perfect heist**. You can choose any of the three cards after each bonus.
+The signature book records your highest clear with each **starting signature**. Secure both prep bonuses and win at Security III to record a **Perfect heist**. You can choose any of the three cards after each bonus.
 
 ## Saving and replay
 
@@ -65,6 +98,6 @@ You can leave in the middle of any job or decision. Select **Continue heist** to
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 
-Heists started before support kits were introduced keep their original decks, rewards and rules through the finale. Unlocks, highest clears and Perfect heists transfer to the corresponding new kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
+Heists already in progress when the equipment choices arrived keep their original decks and rules through the finale, including support refits if available. Existing unlocks and records carry over. Collections from before signature kits transfer to the corresponding kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
 
 See the [self-play results and reproduction commands](bench/heist-results.md) for the tuning experiments and their limits.

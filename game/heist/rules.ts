@@ -1,14 +1,14 @@
 import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import type { Match } from '../engine/match.ts'
-import { kitCards, kits } from './kits.ts'
+import { gearFor, kitCards, kits, runnerKit } from './kits.ts'
 import { offers, type Central, type Heist, type Job, type Rule } from './model.ts'
 
-export function heistDeck(h: Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus'>): Deck {
+export function heistDeck(h: Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear'> & Partial<Pick<Heist, 'job'>>): Deck {
   return {
-    name: 'Smuggler’s kit', side: 'runner', format: 'open',
-    identity: 'zahya_sadeghi_versatile_smuggler',
-    cards: h.edition === 2 ? kitCards(h.signature, h.loot, h.focus) : {
+    name: runnerKit.name, side: 'runner', format: 'open',
+    identity: runnerKit.identity,
+    cards: h.edition ? kitCards(h.signature, h.loot, h.focus, gearFor(h)) : {
       sure_gamble: 3, vrcation: 2, clean_getaway: 3, mutual_favor: 3,
       creative_commission: 2, carpe_diem: 2, daily_casts: 3,
       carmen: 2, unity: 2, cleaver: 2,
@@ -19,13 +19,13 @@ export function heistDeck(h: Pick<Heist, 'edition' | 'signature' | 'loot' | 'foc
 
 export const prepTurns = 4
 export const prepCreditBonus = 2
-export const headquartersCredits = (h: Heist) => 5 + (h.edition === 2 ? h.loot.length * prepCreditBonus : 0)
+export const headquartersCredits = (h: Heist) => 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
 
 export function openingGrip(h: Heist) {
   const focus = h.focus ?? h.signature
   const pickup = h.edition === 2 && focus !== h.signature ? focus : h.loot.at(-1)
   const grip = pickup ? [h.signature, pickup] : [h.signature]
-  if (h.edition === 2 && h.job === 'hq') grip.push(kits[focus].support[0])
+  if (h.edition && h.job === 'hq') grip.push(kits[focus].support[0])
   return grip
 }
 
@@ -61,10 +61,10 @@ export class HeistRules {
 
   constructor(h: Heist) {
     this.job = h.job
-    if (h.edition === 2 && h.security >= 2 && h.job !== 'hq') this.scouted = new Set()
+    if ((h.edition === 3 || (h.edition === 2 && h.security >= 2)) && h.job !== 'hq') this.scouted = new Set()
     if (h.bonusCard) this.rewards = {
       cards: [...offers(h).slice(0, 2), h.bonusCard],
-      credits: h.edition === 2 ? prepCreditBonus : 0,
+      credits: h.edition ? prepCreditBonus : 0,
     }
     if (h.job === 'hq' && h.security >= 2) this.rule = h.rule
   }

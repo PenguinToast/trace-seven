@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Corp plans and equipment · November 29, 2026
+
+Rules fingerprint `2-da289abdd2309c3c`. All 1,391 tests passed with isolated PostgreSQL schemas. The 18 heist model, setup and rules tests also passed under Bun. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.
+
+In Chromium, fresh and migrated guests each played a full route on the local test server. Both resumed a Warehouse board after reload, picked up loot, equipped two tools, entered the finale and saved an unlock. Equipment choices and intel were checked at phone and desktop widths. Additional simulated connections covered changing loot, replacing equipment and the deadline indicator across turns, including reduced motion and screen reader text.
+
+[Self-play](bench/heist-results.md) compares all 12 equipment pairs on fresh deals at each security level and measures actual Corp card use on each plan. The [server test](tests/server/heist.test.ts) covers admission, gear restrictions, limited intel after a missed job and persistence. The [Corp tests](tests/heist/corp.test.ts) check all nine plan and ice combinations, including agreement between earned reports and actual setup, and earlier edition deals.
+
 ## Heist kits and scouting · November 29, 2026
 
 Rules fingerprint `2-4a045703f297c1e4`. All 1,388 tests passed with isolated PostgreSQL schemas. The first run had one connection reset in the public guest test. The full rerun passed. All 15 heist rules and collection tests also passed under Bun. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.

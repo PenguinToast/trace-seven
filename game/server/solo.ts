@@ -1,3 +1,4 @@
+import { equipment, validGear } from '../heist/kits.ts'
 import { ended, firstHeist, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, type Heist } from '../heist/model.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
@@ -48,10 +49,16 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       check(typeof p.reward === 'string' && offers(prev.heist).includes(p.reward), 'Choose a reward from this job.')
     else check(p.reward === undefined, 'No loot recovered on this job.')
     const { focus } = p
-    check(focus === undefined || (prev.heist.edition === heistEdition && typeof focus === 'string' &&
+    check(focus === undefined || (prev.heist.edition === 2 && typeof focus === 'string' &&
       (focus === prev.heist.signature || prev.heist.loot.includes(focus) || focus === p.reward)),
     'Refit around your signature or a card you took on this heist.')
     heist = nextHeist(prev.heist, p.reward, focus)
+    if (heist.edition === 3 && heist.job === 'hq') {
+      const gear = p.gear
+      check(validGear(gear), 'Choose two different tools for headquarters, including at least one breaker.')
+      // Slot order cannot be used to manipulate the shuffle.
+      heist.gear = equipment.filter(id => gear.includes(id))
+    } else check(p.gear === undefined, 'Choose tools before headquarters.')
     heistSeed = prev.heistSeed
   } else {
     check(p.edition === heistEdition, 'Reload Trace Seven to use the updated heist decks.')

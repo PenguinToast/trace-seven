@@ -1,3 +1,4 @@
+import type { Profile } from './plans.ts'
 import type { Brief } from '../protocol.ts'
 
 export type Prep = 'lab' | 'warehouse'
@@ -5,9 +6,12 @@ export type Job = Prep | 'hq'
 export type Security = 1 | 2 | 3
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 2
+export const heistEdition = 3
+const collectionEdition = 2
 export type Heist = {
-  edition?: typeof heistEdition
+  edition?: 2 | typeof heistEdition
+  dossier?: Partial<Profile>
+  gear?: string[]
   focus?: string
   scouts?: Partial<Record<Central, string | null>>
   attempt: number
@@ -93,17 +97,17 @@ export function isPerfect(m: Pick<Brief, 'heist' | 'winner'>) {
 }
 
 export type Collection = {
-  edition?: typeof heistEdition
+  edition?: typeof collectionEdition
   attempts: number
   unlocked: string[]
   clears: Partial<Record<string, Security>>
   perfect: string[]
 }
-export const emptyCollection: Collection = { edition: heistEdition, attempts: 0, unlocked: [starterSignature], clears: {}, perfect: [] }
+export const emptyCollection: Collection = { edition: collectionEdition, attempts: 0, unlocked: [starterSignature], clears: {}, perfect: [] }
 export function upgradeCollection(c: Collection): Collection {
   if (c.edition) return c
   return {
-    edition: heistEdition, attempts: c.attempts,
+    edition: collectionEdition, attempts: c.attempts,
     unlocked: c.unlocked.map(id => replacements[id]),
     clears: Object.fromEntries(Object.entries(c.clears).map(([id, level]) => [replacements[id], level])),
     perfect: c.perfect.map(id => replacements[id]),
@@ -127,14 +131,14 @@ export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason'
   // An active guest board can outlive the local save it was started from.
   const unlocked = [...new Set([...c.unlocked, signature, ...(card ? [card] : [])])]
   const perfect = isPerfect(m) && !c.perfect.includes(signature) ? [...c.perfect, signature] : c.perfect
-  return { edition: heistEdition, attempts: h.attempt, unlocked, clears, perfect }
+  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect }
 }
 
 export function validCollection(value: unknown): value is Collection {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const { edition, unlocked, attempts, clears, perfect } = value as Collection
   const legal = edition ? signatures : Object.keys(oldContacts)
-  return (edition === undefined || edition === heistEdition) &&
+  return (edition === undefined || edition === collectionEdition) &&
     Object.keys(value).length === (edition ? 5 : 4) &&
     Number.isSafeInteger(attempts) && attempts >= 0 &&
     Array.isArray(unlocked) && unlocked.includes(edition ? starterSignature : 'jailbreak') &&
