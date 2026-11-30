@@ -1,7 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { useState } from 'react'
 import { library } from './lists.ts'
-import { retiredChapter } from './protocol.ts'
 import { CardPreview } from './ui/cards/cardPreview.tsx'
 import { useConnection } from './ui/client.ts'
 import { stored } from './ui/storage.ts'
@@ -15,9 +14,8 @@ import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
 import { PuzzleLibrary } from './ui/puzzles.tsx'
 import { HeistScreen, pendingHeist } from './ui/heist.tsx'
-import { Glyph, Icon } from './ui/icons.tsx'
-import { two } from './ui/shared.tsx'
-import { destinations, matchTitle, useNavigation } from './ui/navigation.ts'
+import { Home } from './ui/Home.tsx'
+import { destinations, useNavigation } from './ui/navigation.ts'
 import { Frame, SignInPrompt } from './ui/Frame.tsx'
 import { ReplayFileScreen } from './ui/ReplayFileScreen.tsx'
 import { MatchHistory } from './ui/MatchHistory.tsx'
@@ -28,7 +26,7 @@ function App({ account }: { account: SessionControl }) {
   const conn = useConnection(account)
   const profile = useProfile(account, conn)
   const nav = useNavigation(conn, profile.cardBack)
-  const { route, go, watch, open, solo, games } = nav
+  const { route, go, watch, solo, games } = nav
   const snap = route.page !== 'table' ? undefined : !route.viewing ? conn.snaps[route.match]
     : conn.observed?.brief.id === route.match && (route.viewing.fullKey || conn.observed.perspective === 'public')
       ? conn.observed : undefined
@@ -74,59 +72,12 @@ function App({ account }: { account: SessionControl }) {
   const { voiceLevel } = audio
   const { page, room } = route
   const all = { ...library, ...custom }
-  const ongoing = games.find((g) => !g.winner && !retiredChapter(g))
   const heist = pendingHeist(games, profile.heist)
   const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : destinations[page]
   return (
     <Frame {...frame} title={title}
       back={room ? page === 'deck' ? () => nav.room(room) : () => go('lobby') : undefined}>
-      {page === 'home' && (
-        <main className="home">
-          <div className="lead">
-            <h1>
-              SECOND
-              <br />
-              <em>SHIFT</em>
-            </h1>
-            <p>
-              The voice that saved your partner sounds exactly like yours.
-              <br />
-              You weren’t on the call.
-            </p>
-            <button className="primary" onClick={() => go('camp')}>
-              {save.phase === 'end'
-                ? 'Campaign journal'
-                : save.number === 1 && !save.line && save.phase === 'opening'
-                ? 'Begin campaign'
-                : 'Continue · ' + two(save.number)}{' '}
-              <Icon name="arrow" />
-            </button>
-            <button className="learnLink" onClick={() => open('learn')}>
-              {!games.some(g => g.winner === g.side) && <small>New? Start here</small>}
-              Learn to play
-            </button>
-            {ongoing && (
-              <button className="bare resume" onClick={() => watch(ongoing.id)}>
-                <Icon name="play" /> <span>Resume {matchTitle(ongoing)}</span>
-              </button>
-            )}
-            {account.session.user === null && (
-              <small className="guestProgress">Guest games expire 30 days after your last move.
-                {account.session.registration !== false && (account.session.googleLogin || account.session.emailVerification ||
-                  account.session.verifiedEmail || account.session.emailSignupOrigin) && ' Create an account here to keep your progress.'}</small>
-            )}
-          </div>
-          <footer>
-            {(Object.keys(destinations) as (keyof typeof destinations)[]).map(k => (
-              <button key={k} onClick={() => go(k)} title={k === 'lobby' && !conn.user ? 'Sign in to play online' : undefined}>
-                <Icon name={k} />
-                {k === 'heist' && heist ? 'Continue heist' : destinations[k]}
-                <span><Glyph name={k === 'lobby' && !conn.user ? 'lock' : 'launch'} /></span>
-              </button>
-            ))}
-          </footer>
-        </main>
-      )}
+      {page === 'home' && <Home frame={frame} heist={heist} />}
       {page === 'camp' && <Campaign startLesson={nav.startLesson} online={conn.online}
         {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
