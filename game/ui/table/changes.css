@@ -44,9 +44,13 @@
 .table .pilot .changes:is(:hover,:focus-visible) { background-color: #85cfff1a; color: #e6f3fc; }
 .changeIdle { display: flex; align-items: center; justify-content: space-between; width: 100%; }
 .changeBatch {
+  /* The label and the light occupy the same space for either one or
+     two lines. Center only the outcome, never the whole receipt. */
+  height: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-areas: 'label more' 'items items';
+  grid-template-rows: 14px 1fr;
   align-items: center;
 }
 .changeLabel { grid-area: label; color: #9eb9c9; font: 12px/14px cond; text-transform: uppercase; letter-spacing: .06em; }
@@ -121,7 +125,7 @@
   .table .pilot .changes { padding: 1px 4px; font-size: 14px; }
   /* Keep two lines for the outcome on a short rail. The history
      icon carries the label, with full details on focus or inspection. */
-  .changeBatch { grid-template-areas: 'items more'; column-gap: 3px; }
+  .changeBatch { grid-template-areas: 'items more'; grid-template-rows: 1fr; column-gap: 3px; }
   .changeLabel { display: none; }
   .changeBatch:has(.changeDestination) .changeMore:has(svg) { display: none; }
   .changeLine { gap: 3px; line-height: 19px; }

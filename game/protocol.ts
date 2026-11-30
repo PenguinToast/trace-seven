@@ -135,6 +135,7 @@ export type Snapshot = {
   independent?: boolean
   openHands?: boolean
   lessonBoard?: LessonFeature[]
+  lessonWatch?: string
   decklist?: Record<string, number>
   brief: Brief
   view: View

@@ -136,7 +136,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 .table[data-intro-board] .players:not([data-expanded]) {
   .seatStats:not(:has([data-warning])) { display: none; }
   .pilot:not(:has([data-warning])) .track {
-    grid-column: 1 / -1;
+    grid-column: 1;
     flex-direction: row;
     width: 100%;
     gap: 6px;
@@ -243,7 +243,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 }
 /* Reserve room for both the live target and the explanation on short phones. */
 @media (max-height: 480px) and (orientation: landscape) and (min-width: 500px) {
-  .tablePage .table[data-lesson] { --desk-width: clamp(240px, 44vw, 356px); }
+  .tablePage .table:is([data-lesson], [data-intro-board]) { --desk-width: clamp(240px, 44vw, 356px); }
   .guided .desk .task .lessonText { font-size: 15px; line-height: 1.23; }
   .guided .desk .task .row { flex-wrap: nowrap; }
   .guided .desk .task .sub { font-size: 14px; margin-block: 2px; }
@@ -257,28 +257,69 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   .guided .task:has(.lessonText) { max-height: none; }
 }
 
+/* Anchor the step heading and tools independently. A scripted reply
+   can be much shorter than the card reading that follows it. */
+.tablePage .table:is([data-lesson], [data-intro-board]) .desk {
+  .task { margin-top: 0; }
+  .tools { margin-top: auto; }
+}
 @media (max-width: 679px) and (orientation: portrait) {
-  .tablePage .table[data-lesson]:not(.guided) .desk {
-    min-height: min(var(--lesson-height, 0px), calc(var(--mat-height) * .58));
+  .tablePage .table:is([data-lesson], [data-intro-board]) .desk {
+    height: min(336px, calc(var(--mat-height) * .47));
+    max-height: none;
+    .task { flex: 1; max-height: none; }
   }
+}
+
+.table[data-lesson] :is(.lessonWatch, .task [aria-live=polite]) {
+  animation: lessonIn 220ms ease-out;
+}
+@keyframes lessonIn { from { opacity: .25; } }
+.table .lessonWatch { margin: .7em 0 .3em; line-height: 1.32; }
+.tablePage .table[data-lesson] .task .commands:has(> button[data-guide]:only-child) {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  background: #0b1b28;
 }
 
 /* Scores, instruction and the learner's hand make up the opening table.
    Match review, free play and the rest of the course use the ordinary mat. */
 .tablePage .table[data-intro-board] {
   .introSeat {
-    grid-column: 1 / -1;
+    grid-area: 1 / 1;
+    width: max-content;
     color: var(--c);
     font: 1rem cond;
     text-transform: capitalize;
   }
-  .players .pilot { margin: 0; }
-  .pilot :is(.seatHand, .zones, .scoreTray),
+  .players .pilot {
+    margin: 0;
+    display: grid;
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 6px;
+  }
+  .players .pilot .track { grid-area: 2 / 1; }
+  .pilot > .row { display: contents; }
+  .money { grid-area: 1 / 2; }
+  .clicks { grid-area: 2 / 2; }
+  .pilot :is(.money, .clicks) {
+    justify-self: end;
+    transition: opacity 240ms ease-out;
+  }
+  /* The money and action indicators share the existing two rows.
+     Hidden controls reserve space and cannot take focus or taps. */
   &:not([data-intro-board~=credits]) .money,
-  &:not([data-intro-board~=clicks]) .pilot > .row,
-  &:not([data-intro-board~=bothCredits]) .pilot:first-child > .row,
-  .pilot:first-child .clicks,
+  &:not([data-intro-board~=clicks]) .clicks,
+  &:not([data-intro-board~=bothCredits]) .pilot:first-child .money,
+  .pilot:first-child .clicks { visibility: hidden; opacity: 0; }
+  .pilot :is(.seatHand, .zones, .scoreTray),
+  &:not([data-intro-board~=hq]) .serverrow,
   &:not([data-intro-board~=ice]) :is(.icebank, .serverDivider) { display: none; }
+  /* The fan can cross HQ on its way into the second column. Keep the
+     highlighted server above it so a quick tap still reaches HQ. */
+  .serverrow:has([data-guide]) { z-index: 2; }
   .desk .peekHand { display: inline-flex; margin-left: auto; font: 1rem cond; color: #b6dfff; }
   &:not([data-intro-board~=hq]) .arena { display: flex; flex-direction: column; justify-content: safe center; }
   &:not([data-intro-board~=hq]) .divider { justify-content: center; }
@@ -295,15 +336,50 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
     .players { flex-direction: row; gap: 10px; }
     .pilot { flex: 1; padding: 8px 16px; }
     .desk { grid-area: 1 / 2 / -1; }
-    .tools { margin-bottom: auto; }
     .arena { grid-area: 2 / 1; }
     &.corp .arena { grid-template-rows: auto 1.7fr 1.22fr; }
     &.runner:not(:has(.rig)) .arena { grid-template-rows: 1.7fr auto 1.22fr; }
-    &:not([data-intro-board~=hq]) .arena {
-      .hand .face { height: min(32vh, 16vw, 244px); }
-    }
     .money::before, .clicks::before { font: 1rem cond; color: var(--dim); margin-right: .5em; }
     .money::before { content: 'Credits'; }
     .clicks::before { content: 'Clicks'; }
   }
+}
+
+/* On a short mat, stacking the hand below a server can
+   hide the ice as soon as it lands. Put the two ends of the move
+   side by side, keeping the turn ribbon across both. */
+@media (orientation: landscape) and (min-width: 500px) and (max-height: 480px),
+       (orientation: portrait) and (max-width: 679px) and (max-height: 760px) {
+  /* Keep the move visible above a long reading without covering the
+     explanation as it scrolls. The tools stay at the bottom of the desk. */
+  .tablePage .table[data-intro-board] .task {
+    flex-shrink: 1;
+    [aria-live=polite]:has(> .guideHint) {
+      display: flex;
+      flex-direction: column;
+      h3 { order: -2; margin-bottom: .3em; }
+      .guideHint { order: -1; font-size: 1rem; }
+    }
+  }
+  .tablePage .table[data-intro-board~=hq] .arena {
+    display: grid;
+    grid-template-columns: minmax(0, 58%) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
+    .divider { grid-area: 1 / 1 / 2 / -1; margin: 0; }
+    .serverrow { grid-area: 2 / 1 / -1 / 2; }
+    .rig { grid-area: 2 / 2; --h: clamp(60px, calc(var(--mat-height) * .12), 86px); }
+    .hand { grid-area: 3 / 2; }
+    .hand > div { margin: auto; }
+    .sites {
+      --tab-reach: 12px;
+      --card-size: clamp(58px, min(50cqw - 24px, (var(--mat-height) - 160px) * .55), 92px);
+      --site-gap: 5px;
+      padding-inline: 9px;
+    }
+    .sites:has(.addSite) { --new-width: 68px; }
+    .sitename.bare { padding: 2px 4px; min-height: 25px; font-size: 13px; }
+    .node small { font-size: 9px; }
+    .roots { padding-block: 3px; }
+  }
+  .tablePage .table[data-intro-board] .hand .face { height: clamp(82px, calc(var(--mat-height) * .16), 115px); }
 }

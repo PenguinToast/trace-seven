@@ -47,8 +47,9 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
   </>
 }
 
-export function TurnRibbon({ controls, stage }: Props) {
+export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: boolean }) {
   const { v, chosen, menu } = controls
+  if (handOnly) return <div className={'divider ' + v.side}><small>Your hand</small></div>
   const turn = v.phase === 'mulligan' ? 'Opening hands'
     : v.phase === 'start-window' || v.phase === 'end-window' ? stage
     : capitalize(v.active) + ' turn' + (v.phase === 'action' || v.phase === 'choice' ? '' : '　/　' + stage)

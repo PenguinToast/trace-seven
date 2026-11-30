@@ -79,10 +79,13 @@ export function CreateRoom({ user, close, enter, online }: {
               onClick={() => allow('full')}>+ Full-info link</button>
           </div>
         </fieldset>
-        <span className="mpAccessNote" aria-live="polite">
-          {listed && 'Anyone on this server can take the open seat. '}
-          {viewers !== 'off' && viewingNotice(!listed, viewers === 'full')}
-        </span>
+        <div className="mpAccessNote" aria-live="polite">
+          <span>{listed ? 'Anyone in the lobby' : 'Anyone with the invite'} can join{viewers === 'off'
+            ? '. Spectating is off.' : ' or, if both players agree, watch public cards.'}</span>
+          <div className="mpFullInfo" aria-hidden={viewers !== 'full'}>
+            <span>{fullInfoWarning}</span>
+          </div>
+        </div>
         {error && <span role="alert">{error}</span>}
         <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
           {busy ? 'Creating room…' : 'Create as ' + sideName(side)} <Glyph name="arrow" />
@@ -92,10 +95,11 @@ export function CreateRoom({ user, close, enter, online }: {
   )
 }
 
+const fullInfoWarning = 'Either player can share a separate full-info link. It reveals both hands, facedown cards and draw order, even to a player using a second account. Share only with people you trust.'
+
 export function viewingNotice(inviteOnly: boolean, full?: boolean) {
   return <>
     {inviteOnly ? 'Invite holders' : 'Anyone in the lobby'} can watch public cards once both players agree.
-    {full && <span className="mpFullInfo"> Either player can share a separate full-info link. It reveals both hands,
-      facedown cards and draw order, even to a player using a second account. Share only with people you trust.</span>}
+    {full && <span className="mpFullInfo"> {fullInfoWarning}</span>}
   </>
 }

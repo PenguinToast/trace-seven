@@ -1,6 +1,6 @@
 import { duration } from '../animationSpeed.ts'
 import { Glyph } from '../icons.tsx'
-import { reveal } from './focus.ts'
+import { followPlay } from './focus.ts'
 import { afterBoardScroll, clearOnInteraction, midX, midY, visibleBox } from './motionElements.ts'
 import './serverMark.css'
 
@@ -30,7 +30,7 @@ export function showMark(server: string, reframe: boolean) {
   // After a mulligan the whole row can be above the hand on a phone.
   // Respect an active choice, guided target or run, even on another server.
   if (reframe && !document.querySelector('dialog[open], .table.guided, .arena [data-hint]')) {
-    reveal(flag)
+    followPlay(flag)
   }
   return afterBoardScroll(flag, () => {
     const tab = flag.querySelector('.markTab')!

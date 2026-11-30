@@ -1,7 +1,9 @@
 import type { Lesson } from './lessons.ts'
-import { stepsFor, access, approach, accept, read, reveal, spotlight } from './lessonSteps.ts'
+import { stepsFor, access, approach, accept, read, reveal, spotlight, watch } from './lessonSteps.ts'
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
+const openingHand = watch('The Corp is looking over its opening hand.', corp('keep'))
+const approachIce = watch('You reached the ice. Will the Corp pay to turn it on?', corp('rez', 'palisade'))
 
 // In the opening exercise nothing is installed. One run earns points.
 // No need to spend money, play a card or study the rest of the table yet.
@@ -9,17 +11,14 @@ export const firstRun: Lesson = {
   seed: 'theft-27',
   openHands: true,
   steps: [
-    corp('keep'),
+    ...openingHand,
     spotlight('hand', runner(
       'Where are the points?',
       'As the Runner, you earn points by stealing the Corp’s projects, called agendas. You can peek at Corp hand to see one. Choose Keep hand. The Corp goes first.',
       'keep',
     )),
-    corp('credit'),
-    corp('credit'),
-    corp('credit'),
-    corp('end-turn'),
-    corp('select', 'public_trail'),
+    ...watch('The Corp is saving up. Its hand is still unguarded.',
+      corp('credit'), corp('credit'), corp('credit'), corp('end-turn'), corp('select', 'public_trail')),
     reveal(['hq', 'clicks'], spotlight('clicks', runner(
       'Attack the Corp’s hand',
       'Each lit diamond is one action, called a click. You get 4 each turn. Spend 1 to attack HQ, the server for the Corp’s hand. This attack is called a run.',
@@ -39,33 +38,39 @@ export const firstRun: Lesson = {
 }
 
 // Follow the Corp lesson with the same target behind a real defense.
-// One failed run, one install, two paid breaks and two steals in 4 clicks.
+// One failed run, then draw and install the answer. On the next turn,
+// watch the Corp install new ice in front of the discarded agenda.
 export const runnerIntro: Lesson = {
-  seed: 'barrier-3638',
+  seed: 'two-barriers-168',
+  setup: { corp: { hand: ['offworld_office', 'superconducting_hub', 'palisade', 'palisade'] } },
   openHands: true,
   steps: [
-    corp('keep'),
+    ...openingHand,
     spotlight('hand', runner(
       'Back to HQ',
       'Peek at Corp hand. There are two agendas to steal this time. Choose Keep hand and watch what the Corp puts in front of HQ.',
       'keep',
     )),
-    reveal(['hq', 'ice'], corp('play', 'palisade', 'hq')),
-    corp('draw'),
-    corp('credit'),
-    corp('end-turn'),
-    corp('select', 'superconducting_hub'),
+    ...watch('Watch HQ. The Corp can guard its hand, too.',
+      reveal(['hq', 'ice'], corp('play', 'palisade', 'hq'))),
+    ...watch('The Corp moved a card from its hand to guard HQ. That facedown card is ice.',
+      corp('draw'), corp('credit'), corp('end-turn'), corp('select', 'superconducting_hub')),
     reveal(['clicks', 'credits', 'bothCredits'], runner(
       'Find out what’s guarding HQ',
       'You saw how ice protects a server. Spend your first click to run HQ. If the Corp wants this ice to stop you, they’ll have to pay to reveal it.',
       'run', undefined, 'hq',
     )),
-    corp('rez', 'palisade'),
+    ...approachIce,
     read({ card: 'palisade', part: 'stop' }, runner(
       'A barrier blocks your way',
       'Look at the type on Palisade. It’s a barrier. You have nothing in play that can stop its subroutine yet. Let Palisade end the run. You’ll still have 3 clicks.',
       'continue',
     )),
+    runner(
+      'Look for a way through',
+      'Nothing in your hand can break a barrier. Choose Draw 1. For 1 click, the top card of your deck goes into your hand.',
+      'draw',
+    ),
     read({ card: 'cleaver', part: 'install' }, runner(
       'Install your first icebreaker',
       'Cleaver is a program that breaks barrier subroutines. Install it for 1 click and 3 credits. It stays in play in your rig, ready to use on every run.',
@@ -73,7 +78,7 @@ export const runnerIntro: Lesson = {
     )),
     runner(
       'Try HQ again',
-      'Palisade stayed on when the run ended. Run HQ again. This time Cleaver is ready.',
+      'Palisade stayed on. Use your last click to run HQ again. Cleaver can help you during the run, even with no clicks left.',
       'run', undefined, 'hq',
     ),
     read({ card: 'cleaver', part: 'break' }, runner(
@@ -93,13 +98,22 @@ export const runnerIntro: Lesson = {
     ))),
     reveal(['archives'], runner(
       'Where did the other agenda go?',
-      'The Corp discarded a card. Discards go to a server called Archives. Even there you can still steal an agenda. Spend your last click to run Archives.',
-      'run', undefined, 'archives',
+      'To keep at most 5 cards in HQ, the Corp discarded 1 facedown. Discards go to Archives. You can steal agendas there, too. End your turn and watch what the Corp protects.',
+      'end-turn',
     )),
-    corp('rez', 'palisade'),
+    ...watch('That discard is still in Archives. Watch what the Corp does next.',
+      corp('play', 'palisade', 'archives')),
+    ...watch('The Corp just moved a second piece of ice from its hand to guard Archives.',
+      corp('credit'), corp('credit'), corp('end-turn')),
+    runner(
+      'Why guard a discard?',
+      'The Corp just installed ice in front of Archives. What are they trying to keep you from seeing? Run Archives.',
+      'run', undefined, 'archives',
+    ),
+    ...approachIce,
     runner(
       'Another copy of Palisade',
-      'You have no clicks left, but Cleaver is still in your rig. Use it again for your last credit.',
+      'It’s a new turn and a different server, but Cleaver is still in your rig. Use it again for your last credit.',
       'dynamic-ability', 'cleaver',
     ),
     runner(
@@ -121,7 +135,7 @@ export const runnerTerms: Lesson = {
     corp('keep'),
     runner(
       'Where else can you steal agendas?',
-      'Try R&D, the Corp’s deck. You can steal an agenda before the Corp even draws it. Keep your hand. Get into R&D on 3 different turns to finish this lesson.',
+      'At R&D you can steal an agenda before the Corp draws it. This lesson starts with ice guarding that deck. Keep your hand. Get in on 3 different turns to win.',
       'keep',
     ),
     corp('play', 'hedge_fund'),
@@ -154,7 +168,7 @@ export const runnerTerms: Lesson = {
     corp('rez', 'whitespace'),
     read({ card: 'whitespace', part: 'lines' }, runner(
       'Get past Whitespace',
-      'Remember protecting HQ with Whitespace? Now you have a decoder. Use Break all on Unity. Your last 2 credits cancel both subroutines.',
+      'This code gate has two subroutines. Use Break all on Unity. Your last 2 credits cancel both.',
       'dynamic-ability',
       'unity',
     )),

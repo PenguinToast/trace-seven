@@ -19,7 +19,9 @@
 .archiveTools { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; }
 .archiveTools [role=group] { display: flex; }
 .archiveTools [role=group] button { flex: auto; gap: 6px; }
-.archiveTools [role=group] span { font-size: .86rem; color: var(--dim); }
+.archiveTools [role=group] span {
+  min-width: 3ch; font-variant-numeric: tabular-nums; font-size: .86rem; color: var(--dim);
+}
 .archivePages {
   display: flex; justify-content: center; align-items: center; gap: 12px;
   margin-top: 12px; font-variant-numeric: tabular-nums; color: var(--dim);

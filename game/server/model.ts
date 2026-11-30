@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
-import type { Side, Face, Frame, View } from '../types.ts'
+import type { Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { defaultCardBack, isCardBack, rival, sides, retiredChapter, replayExpired } from '../protocol.ts'
 import type { Brief, CardBack, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
@@ -34,6 +34,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   listed?: boolean
   fullKey?: string
   lessonPos?: number
+  setup?: MissionSetup
   unguided?: boolean
   shares: Side[]
   votes: Side[]
@@ -223,7 +224,10 @@ export function roomInfo(r: Room, o: string, online: (owner: string) => boolean)
 export function guidedLesson(m: Match) {
   if (m.room || !m.lesson || m.unguided || retiredChapter(m)) return
   const lesson = lessons[m.lesson]
-  if (m.seed === lesson.seed && (m.lessonPos ?? 0) < lesson.steps.length) return lesson
+  // Keep the lesson's layout through the final score animation. This
+  // does not keep the other seat's hand open or supply another move.
+  if (m.seed === lesson.seed && ((m.lessonPos ?? 0) < lesson.steps.length || (m.winner && lesson.openHands)))
+    return lesson
 }
 
 export function lessonStep(m: Match, v: View) {
@@ -269,7 +273,8 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     instruction: lessonStep(m, view),
     independent: m.lesson && !lesson,
     openHands,
-    lessonBoard: openHands ? lesson.steps.slice(0, (m.lessonPos ?? 0) + 1).flatMap(step => step.reveal ?? []) : undefined,
+    lessonBoard: lesson?.openHands ? lesson.steps.slice(0, (m.lessonPos ?? 0) + 1).flatMap(step => step.reveal ?? []) : undefined,
+    lessonWatch: openHands && view.decision === other ? lesson.steps[m.lessonPos ?? 0]?.watch : undefined,
     decklist: m.seats[s].deck?.cards,
     undo: m.puzzle ? m.head > 0 : !m.winner && !r && prev.side === s && prev.frame.reversible,
     chat: m.chat,

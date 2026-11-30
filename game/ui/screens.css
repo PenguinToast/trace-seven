@@ -232,9 +232,9 @@ dialog::backdrop,
 .identityFaces section[data-active-face] { border-color: var(--c, var(--mint)); }
 .identityFaces [data-active-face] small { color: var(--c, var(--mint)); }
 .identityFaces section > button.bare { padding: 0; width: min(100%, 180px); justify-self: center; cursor: zoom-in; }
-.identityFaces img { width: 100%; height: auto; display: block; border-radius: 7px; }
+.identityFaces img { width: 100%; height: auto; aspect-ratio: 5/7; display: block; border-radius: 7px; }
 .identityFaces h3 { margin: 4px 0; }
-.identityZoom { display: block; margin: auto; width: min(100%, 54dvh); height: auto; }
+.identityZoom { display: block; margin: auto; width: min(100%, 54dvh); height: auto; aspect-ratio: 5/7; }
 @media (max-width: 600px), (max-height: 520px) {
   .identityFaces { grid-template-columns: 1fr; }
   .identityFaces section { grid-template-columns: min(31%, 120px) minmax(0, 1fr); align-items: start; }

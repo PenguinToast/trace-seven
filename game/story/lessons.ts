@@ -1,4 +1,4 @@
-import type { Action, View } from '../types.ts'
+import type { Action, MissionSetup, View } from '../types.ts'
 import type { Deck } from '../catalog.ts'
 import type { Reading } from './cardReadings.ts'
 import { firstRun, runnerIntro, runnerTerms } from './lessonRunner.ts'
@@ -12,10 +12,11 @@ export type LessonTopic = 'turn' | 'clicks' | 'credits' | 'points' | 'hand' | 'r
 export type LessonFeature = 'clicks' | 'credits' | 'bothCredits' | 'hq' | 'ice' | 'archives' | 'remote1'
 export type Lesson = {
   seed: string
+  setup?: MissionSetup
   openHands?: boolean
   decksOnly?: boolean
   opponent?: (base: Deck) => Deck
-  steps: { pick: (v: View) => Action | undefined; title?: string; text?: string; topic?: LessonTopic; reveal?: LessonFeature[]; reading?: Reading; keep?: string[] }[]
+  steps: { pick: (v: View) => Action | undefined; title?: string; text?: string; watch?: string; topic?: LessonTopic; reveal?: LessonFeature[]; reading?: Reading; keep?: string[] }[]
 }
 
 // Match decisions from both seats share one position. Only instructions for

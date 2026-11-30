@@ -121,7 +121,8 @@ export class Match implements Game {
   rig: Piece[] = []
   winner?: Side
   reason?: string
-  constructor(seed: string, corp: Deck, runner: Deck, mission?: MissionId, puzzle?: Puzzle, spectators = false) {
+  constructor(seed: string, corp: Deck, runner: Deck,
+    scenario?: MissionId | { mission: MissionId; setup?: MissionSetup }, puzzle?: Puzzle, spectators = false) {
     this.seed = seed
     this.spectators = spectators
     this.transcript = new Transcript(spectators)
@@ -130,8 +131,10 @@ export class Match implements Game {
     this.corp = this.player(corp)
     this.runner = this.player(runner)
     if (puzzle) this.objective = new Objective(puzzle)
+    const mission = typeof scenario === 'string' ? scenario : scenario?.mission
+    const opening = typeof scenario === 'object' ? scenario.setup : undefined
     if (mission) this.mission = new Mission(mission)
-    this.program = this.match(mission ? selectSetup(mission, corp, runner, (n) => this.random(n)) : undefined)
+    this.program = this.match(opening ?? (mission && selectSetup(mission, corp, runner, n => this.random(n))))
     this.next()
     this.transcript.endStep()
   }

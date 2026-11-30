@@ -11,7 +11,7 @@ import type { Lesson } from '../../story/lessons.ts'
 
 function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
   const c = getChapter(n)
-  const game = new Match(lesson.seed, library[c.enemyDeck], library[c.deck], c.mission)
+  const game = new Match(lesson.seed, library[c.enemyDeck], library[c.deck], { mission: c.mission, setup: lesson.setup })
   for (const [i, step] of lesson.steps.entries()) {
     assert.ok(!game.winner)
     const v = game.project(game.project('runner').decision)
@@ -23,6 +23,14 @@ function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
     if (v.side === 'corp') {
       assert.equal(step.title, undefined)
       assert.equal(step.text, undefined)
+      if (lesson === runnerIntro && action.kind === 'play') {
+        assert.equal(action.id, 'palisade')
+        assert.equal(v.servers.find(s => s.id === action.server)!.ice.length, 0)
+        if (action.server === 'archives') {
+          assert.equal(v.turn, 2)
+          assert.equal(v.corp.discard[0].id, 'superconducting_hub')
+        }
+      }
     } else {
       assert.ok(step.title && step.text)
       if (lesson === runnerIntro && action.id === 'cleaver' && action.kind === 'play') {
@@ -30,7 +38,7 @@ function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
         assert.equal(defense.id, 'palisade', 'The failed probe revealed the defense')
         assert.equal(v.run, undefined)
         assert.equal(v.runner.points, 0)
-        assert.equal(v.runner.clicks, 3)
+        assert.equal(v.runner.clicks, 2, 'Spent a click to probe HQ and another to draw Cleaver')
         assert.deepEqual(v.mission?.progress, [0], 'No breach until the breaker gets the Runner past the ice')
       }
       // The free-play coach must recognize real installation options from hand.
@@ -85,7 +93,7 @@ test('Palisade stops the first run before Cleaver breaks a barrier at each centr
   assert.equal(v.runner.points, 3)
   // Neither side gets the 7-credit scoring bonus when Offworld Office is stolen.
   assert.equal(v.runner.credits, 0)
-  assert.equal(v.corp.credits, 0)
+  assert.equal(v.corp.credits, 2)
   assert.deepEqual(v.mission?.progress, [2])
 })
 

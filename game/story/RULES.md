@@ -5,8 +5,8 @@
 Learn to play is one nine-lesson course. Gold shows what to select on the table. Blue marks information to watch. Follow the course through both seats, or choose any exercise directly. **Free play** lets you take over early.
 
 1. **Steal your first agenda** · Runner. See how either side could win a 5–5 game with Offworld Office. Start the real lesson at 0, attack the Corp’s unguarded hand and steal 2 points. No cards to play or credits to spend.
-2. **Protect an agenda** · Corp. Put Whitespace in front of HQ. Pay to turn it on during the attack. Protect Offworld Office behind Palisade, advance it and score.
-3. **Get past a barrier** · Runner. Let Palisade stop you at HQ. Install Cleaver and try again. Reuse it against a second barrier to steal a discarded agenda from Archives.
+2. **Protect an agenda** · Corp. Create Server 1 by installing Palisade from HQ. Put Offworld Office behind it. Turn on the ice when the Runner attacks, then advance and score the agenda.
+3. **Get past a barrier** · Runner. Watch the Corp put ice in front of HQ. Let Palisade stop you, draw and install Cleaver, then try again. Watch the Corp guard Archives next turn. Reuse your breaker to steal a discarded agenda.
 4. **Match breakers to ice** · Runner. Choose two discards. Keep a decoder for code gates and a killer for sentries. Breach HQ, then switch from Carmen to Cleaver to get past Tithe and Palisade at Archives.
 5. **Search the Corp’s deck** · Runner. Install Unity and Conduit. Breach R&D with a basic run, take a virus counter, then start a run from Conduit. Finish that run and plan the third independently.
 6. **Catch a tagged Runner** · Corp. Rez Ping on the Runner’s last click. Practice trashing a resource, then deal 4 damage to a Runner with 3 cards. With 4 cards, they would survive.
@@ -14,13 +14,13 @@ Learn to play is one nine-lesson course. Gold shows what to select on the table.
 8. **First Corp game** · Guard a server, score and decide where to invest next.
 9. **First Runner game** · Weigh the risk of a trap and hunt for agendas.
 
-The first three guided lessons reveal the table in stages. Use **Corp hand** or **Runner hand** above the instruction to see the opponent’s cards. Only the learner gets to peek. HQ access is still random, and deck order, facedown defenses and facedown discards stay secret. Choosing **Free play** closes the hand. From lesson 4 onward, both hands are private.
+The first three guided lessons reveal the table in stages. Notes explain the opponent’s moves as they happen, with no extra pauses. Use **Corp hand** or **Runner hand** above the instruction to see the opponent’s cards. Only the learner gets to peek. HQ access is still random, and deck order, facedown defenses and facedown discards stay secret. Choosing **Free play** closes the hand. From lesson 4 onward, both hands are private.
 
 Win the short exercises. Finish both 6-point starter games, win or lose. Concessions don’t count. Progress comes from lesson match history. The next lesson skips completed exercises and returns to gaps in the course. The former opening exercise still counts toward **Get past a barrier**. The new single theft is a separate lesson. If the opening deal of an unfinished lesson has changed, the original save remains playable without the script. Select the lesson in the course to start with the new cards.
 
 The first five lessons teach card reading through play. [Card explanations](cardReadings.ts) mark a printed region and show a cue with the next move. Each instruction can name a region with `read` from [lessonSteps.ts](lessonSteps.ts). Exploring a card changes only the local view. The field guide also offers the examples outside the lessons.
 
-The first theft uses its own short objective and the boosted decks. Four exercises use the openings of chapters 1–4. **Get past a barrier** and **Match breakers to ice** share the first chapter’s breach objective. They have separate deals and lesson keys. **Cover your tracks** swaps one End of the Line for Vulture Fund. **Catch a tagged Runner** uses chapter 7’s default decks with a fresh starting board and no story objective. Lessons never advance the campaign. In Second Shift you choose every move and each attempt shuffles the remaining cards afresh.
+The first three exercises start with no installed cards. **Protect an agenda** and **Get past a barrier** use chapter objectives with their own opening hands. Each save keeps its opening position alongside its shuffle seed. Later exercises tell you when a lesson starts with ice in place. **Match breakers to ice** uses the same objective as **Get past a barrier**. **Cover your tracks** swaps one End of the Line for Vulture Fund. **Catch a tagged Runner** uses chapter 7’s default decks with a fresh starting board and no story objective. Lessons never advance the campaign. In Second Shift you choose every move and each attempt shuffles the remaining cards afresh.
 
 ## In the Netrunner world
 

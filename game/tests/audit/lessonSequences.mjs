@@ -1,32 +1,32 @@
 // Follow the server's guided moves on the real board. No accounts or saves.
 import assert from 'node:assert/strict'
-import { Match } from '../../engine.ts'
+import { deal } from '../../server/recording.ts'
 import { course } from '../../story/course.ts'
 import { lessons } from '../../story/lessons.ts'
 import { snapshot } from '../../server/model.ts'
 import { startSolo } from '../../server/solo.ts'
 import { browser, tablePage } from './browserTable.mjs'
 
-async function play(e, {p, press, sent}) {
+async function play(e, {p, press, sent, touch}) {
   const lesson = lessons[e.key]
   const create = (seats, title, options) => ({
-    ...options, seats, title, seed: lesson.seed, id: e.key, chat: [], votes: [], shares: [],
+    ...options, seats, title, seed: lesson.seed, setup: lesson.setup, id: e.key, chat: [], votes: [], shares: [],
   })
   const {match} = await startSolo({create}, {start() {}}, {owner: 'learner'}, {
     side: e.side, runId: 'lessons', level: 0, lesson: e.key,
   })
-  const g = new Match(match.seed, match.seats.corp.deck, match.seats.runner.deck, match.mission)
+  const g = deal(match)
   for (const [i, step] of lesson.steps.entries()) {
     const side = g.actingSeat
     const a = step.pick(g.project(side))
     assert(a)
+    const s = snapshot({...match, lessonPos: i, revision: i}, e.side, {frame: g.frame(), rev: i})
+    await p.evaluate(s => window.show(s.view, s.brief.id, s.step, s), s)
     if (side !== e.side) {
       g.record(side, a.key)
       continue
     }
-    const s = snapshot({...match, lessonPos: i, revision: i}, side, {frame: g.frame(), rev: i})
     assert.equal(s.instruction?.key, a.key)
-    await p.evaluate(s => window.show(s.view, s.brief.id, s.step, s), s)
     if (step.keep) {
       for (const name of ['Unity', 'Carmen'])
         await press(p.locator('.markDiscard[aria-label^="Discard ' + name + '"]').first())
@@ -34,6 +34,15 @@ async function play(e, {p, press, sent}) {
     if (process.env.SHOTS && lesson.openHands) {
       await p.waitForTimeout(650)
       await p.screenshot({path: process.env.SHOTS + '/' + e.key + '-' + p.viewportSize().width + '-' + i + '.png'})
+    }
+    // Take the first run while HQ appears. Waiting for a stable target
+    // here would hide a moving hand intercepting the learner's tap.
+    if (e.key === 'firstRun' && a.kind === 'run') {
+      const r = await p.locator('button[data-guide]:visible').first().boundingBox()
+      const x = r.x + r.width / 2, y = r.y + r.height / 2
+      if (touch) await p.touchscreen.tap(x, y)
+      else await p.mouse.click(x, y)
+      assert.equal((await sent())[0]?.key, a.key, 'Run HQ during reveal')
     }
     for (let n = 0; n < 4 && !(await sent()).length; n++) {
       const target = p.locator('button[data-guide]:visible').first()
@@ -49,7 +58,7 @@ async function play(e, {p, press, sent}) {
 
 try {
   await Promise.all([[1440, 900], [390, 844], [568, 320]].map(async ([w, h]) => {
-    const page = await tablePage(w, h)
+    const page = await tablePage(w, h, !process.env.STILL)
     for (const e of course) {
       await play(e, page)
       console.log(w, e.key)

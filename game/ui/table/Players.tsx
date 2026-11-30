@@ -110,10 +110,10 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
     <aside className="players" inert={covered} ref={scores.rail} data-expanded={expanded || undefined}
       data-adaptive={match.snap.botTier !== undefined || undefined}>
       {pilot(them)}
-      {b.puzzle ? (
+      {intro ? null : b.puzzle ? (
         <div className="clock"><small>Puzzle</small><strong>One turn</strong></div>
       ) : (match.snap.openHands && !match.review) || match.snap.perspective === 'omni' ? (
-        !intro && <OpenHand controls={controls} />
+        <OpenHand controls={controls} />
       ) : v.mission ? (
         <Tracker mission={v.mission} campaign={!!chapter} lesson={b.runId === 'lessons'} turn={v.turn} details={() => open('mission')} />
       ) : b.fullGame && chapter ? (

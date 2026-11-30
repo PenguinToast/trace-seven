@@ -27,7 +27,7 @@ export const course: Exercise[] = [
   {
     key: 'corpIntro', side: 'corp', chapter: 4,
     name: 'Protect an agenda',
-    learns: 'How could you have stopped that theft? Put a defense in the Runner’s way and score Offworld Office.',
+    learns: 'Build a server, move Offworld Office out of your hand and stop the Runner long enough to score it.',
   },
   {
     key: 'runnerIntro', side: 'runner', chapter: 1,

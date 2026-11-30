@@ -18,7 +18,7 @@ import { animateRunOutcome } from './runOutcome.ts'
 import { animateTrace } from './traceMotion.ts'
 import { runCaption } from './boardChanges.ts'
 import { useDamageCue } from './DamageFeedback.tsx'
-import { followReplay, reveal, runTarget, stopPan } from './focus.ts'
+import { followPlay, followReplay, runTarget, stopPan } from './focus.ts'
 import type { Review } from './Review.tsx'
 import { animateDepartures } from './changeMotion.ts'
 import { CardRows } from './cardRows.ts'
@@ -128,7 +128,7 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
       const target = runTarget()
       // Lessons frame the run and next control in one pan, after scripted replies.
       if (target && !target.closest('[data-lesson]')) {
-        if (!playback) reveal(target)
+        if (!playback) followPlay(target)
         else if (playback.forward && !rewound) followReplay(target, review.speed)
       }
     }
@@ -158,7 +158,7 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
       const slot = document.querySelector<HTMLElement>('.arena :is(.serverrow, .rig) [data-uid="' + CSS.escape(installed.uid) + '"]')
       if (slot) {
         if (playback) followReplay(slot, review.speed)
-        else reveal(slot)
+        else followPlay(slot)
       }
     }
     if (document.documentElement.classList.contains('still')) {

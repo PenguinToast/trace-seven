@@ -29,6 +29,7 @@
 }
 .accessFace :focus-visible { outline-offset: -3px; }
 .scanImage, .scanLight { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.readingPreview[data-preparing] .readingArt,
 .accessCard[data-preparing] .scanImage { visibility: hidden; }
 .scanImage {
   background:

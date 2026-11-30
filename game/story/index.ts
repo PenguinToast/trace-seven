@@ -1,4 +1,4 @@
-import type { MissionId } from '../types.ts'
+import type { MissionId, MissionSetup } from '../types.ts'
 import { storyContext, type Chapter, type Flags } from './script.ts'
 import { wrongMedic } from './chapters/01.ts'
 import { aCityInTheDark } from './chapters/02.ts'
@@ -38,5 +38,8 @@ export function getChapter(number: number, flags: Flags = {}, winReason?: string
 
 // Keep the story milestone even when the match uses only ordinary rules.
 // The same selection on a saved brief preserves the rules of older deals.
-export const scenarioFor = (match: { mission?: MissionId; fullGame?: boolean }) =>
-  match.fullGame ? undefined : match.mission
+export function scenarioFor({ mission, fullGame, setup }: {
+  mission?: MissionId; fullGame?: boolean; setup?: MissionSetup
+}) {
+  if (mission && !fullGame) return { mission, setup }
+}

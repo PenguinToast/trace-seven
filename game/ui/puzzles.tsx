@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { cards } from '../catalog.ts'
 import type { Brief, Snapshot } from '../protocol.ts'
 import { puzzles } from '../puzzles/index.ts'
@@ -35,10 +35,6 @@ export function PuzzleLibrary({ games, play, offline, expert, setExpert }: {
     const count = entries.filter(p => done.has(p.id)).length
     return { side, series, entries, progress: count + ' / ' + entries.length + ' solved' }
   })
-  useLayoutEffect(() => {
-    // Some browsers return a promise. React expects only a cleanup function or nothing.
-    window.scrollTo(0, 0)
-  }, [])
   return (
     <main className="puzzleLibrary">
       <header>

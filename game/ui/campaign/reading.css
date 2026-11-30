@@ -65,15 +65,24 @@
     font-size: 1.125rem;
   }
   .scene-reader {
+    --context-height: min(25%, 5.5rem);
     display: flex;
     flex-direction: column;
+    justify-content: end;
     height: min(48%, 405px);
     min-height: 0;
   }
   .scene-context {
     flex: none;
-    max-height: 32%;
+    animation: storyline .16s ease-out;
+    padding-block: 8px;
+    max-height: var(--context-height);
     overflow: auto;
+  }
+  /* Anchor the speaker and current line while the preceding line wraps.
+     On shorter screens the journal has the transcript instead. */
+  .scene-reader:not(:has(.dialogue .readout)) .dialogue {
+    max-height: calc(100% - var(--context-height));
   }
   .story .dialogue {
     display: flex;
@@ -125,6 +134,10 @@
   .dialogue .row button {
     min-height: 42px;
   }
+}
+@media (orientation: portrait) and (min-height: 776px) {
+  /* Blend the art into the reserved previous-line strip. */
+  .story:has(.scene-reader) .storyArt { margin-bottom: -2rem; }
 }
 @media (orientation: portrait) and (max-height: 640px) {
   .scene-reader {
@@ -203,6 +216,7 @@
 }
 /* The journal still contains the previous line and the chapter recap. */
 @media (orientation: portrait) and (max-height: 775px), (max-height: 459px), (vertical-viewport-segments: 2) and (max-height: 850px) {
+  .scene-reader { --context-height: 0px; }
   .scene-reader .scene-context {
     display: none;
   }

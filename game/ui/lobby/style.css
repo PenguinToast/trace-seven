@@ -53,8 +53,13 @@
 .mpSetup label, .mpEnter label { margin: 0; }
 .mpSetup legend { padding: 0 0 6px; color: var(--dim); }
 .mpAccessNote { color: var(--dim); font-size: .94rem; }
-.mpAccessNote:empty { position: absolute; }
-.mpAccessNote .mpFullInfo { display: block; margin-top: 4px; }
+.mpAccessNote > span { display: block; min-height: 2lh; }
+.mpAccessNote .mpFullInfo {
+  display: grid; grid-template-rows: 1fr; transition: grid-template-rows .2s ease-out;
+}
+.mpAccessNote .mpFullInfo[aria-hidden=true] { grid-template-rows: 0fr; }
+.mpAccessNote .mpFullInfo span { overflow: hidden; }
+.mpAccessNote .mpFullInfo span::before { content: ''; display: block; height: 4px; }
 .mpPlayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 10px; align-items: end; }
 .mpAccount, .mpEnter > span { color: var(--dim); }
 .mpAccount { align-self: center; overflow-wrap: anywhere; }

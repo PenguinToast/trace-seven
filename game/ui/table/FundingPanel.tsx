@@ -67,8 +67,10 @@ export function FundingPanel({ payment, board, actions, log }: {
       </details>}
     </fieldset>}
     {restriction && <b className="fundingRestriction">{restriction === 'stealth' ? 'Stealth credits only' : 'Credit pool locked'}</b>}
-    {assigned.length > 0 && <div className="fundingLine">
-      <b>{richText(ready + ' of ' + cost + '₡ assigned')}</b><span>{richText(assigned.map(s => name(s) + ' ' + s.assigned + '₡').join(' · '))}</span>
+    {sources.length > 2 && <div className="fundingLine">
+      <b>{richText(ready + ' of ' + cost + '₡ assigned')}</b>
+      <span>{ready ? richText(assigned.map(s => name(s) + ' ' + s.assigned + '₡').join(' · '))
+        : (sources.length - at) + ' sources left'}</span>
     </div>}
     <div className="fundingLine">
       <b>{next.length === 1 ? 'Rest from' : 'Next'}</b>
