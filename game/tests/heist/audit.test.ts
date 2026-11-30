@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
+import { recommend } from '../../ai.ts'
 import { Match } from '../../engine.ts'
 import { invite } from '../../heist/contacts.ts'
 import { heistDeal } from '../../heist/setup.ts'
-import { nextHeist, planHeist, raid, type Heist } from '../../heist/model.ts'
+import { heistLevel, nextHeist, planHeist, raid, urgentAudit, type Heist } from '../../heist/model.ts'
 import { auditCredits } from '../../heist/rules.ts'
 import { control } from '../../heist/systems.ts'
 import { add, exercise, step } from '../rulings/corpRulingsHelpers.ts'
@@ -139,4 +140,58 @@ test('Losing the project after committing forfeits both loot and payout', () => 
   assert.equal(view(g).bonus, false)
   assert.equal(view(g).payload, undefined)
   assert.equal(g.corp.points, 2)
+})
+
+test('Urgent Audit fronts the project race without granting a private scout report', () => {
+  const deal = (h: Heist) => {
+    const seed = 'morning-cloud'
+    const { runner, corp, setup } = heistDeal(h, seed)
+    return new Match(seed + '/' + h.job, corp, runner, { heist: h, setup })
+  }
+  const fresh = (attempt: number, journalist = false): Heist => ({
+    ...planHeist('docklands_pass', 1, attempt, 'evidence', journalist ? 'journalist' : undefined),
+    runner: 'criminal', corp: 'jinteki',
+  })
+  const urgent = fresh(7)
+  for (const h of [urgent, fresh(6, true), fresh(7, true)]) {
+    assert.equal(urgentAudit(h, raid(h)), true)
+    const g = deal(h)
+    const v = g.project('runner')
+    const s = v.servers.find(s => s.id === 'remote1')!
+    assert.equal(v.corp.credits, 5)
+    assert.equal(s.ice[0].rezzed, true)
+    assert.equal(s.ice[0].id, 'mestnichestvo')
+    assert.equal(s.root[0].id, undefined)
+    assert.equal(s.root[0].counters?.advancement, 2)
+    assert.equal(v.heist?.projectAdvancement, 2)
+    assert.equal(v.heist?.plan, undefined)
+    assert.equal(v.heist?.ice, undefined)
+    assert.deepEqual(v.heist?.scouted, [])
+    // Hints can act on the public guard even with no dossier. Asking does
+    // not create a scouting reward or change the cards on the board.
+    const gamble = v.actions.find(a => a.id === 'sure_gamble')!
+    g.apply('runner', gamble.key)
+    const hint = recommend(g.project('runner'))!
+    assert.equal(hint.action.id, 'mutual_favor')
+    assert.match(hint.reason, /decoder/)
+    assert.equal(view(g).ice, undefined)
+    const project = g.servers.find(s => s.id === 'remote1')!.root[0]
+    exercise(g.trash(project))
+    assert.equal(view(g).project, 'archives')
+    assert.equal(view(g).projectAdvancement, undefined)
+  }
+  for (const h of [fresh(5), fresh(8, true), { ...urgent, edition: 7 as const }]) {
+    const v = deal(h).project('runner')
+    const s = v.servers.find(s => s.id === 'remote1')!
+    assert.equal(v.corp.credits, 9)
+    assert.equal(s.ice[0].id, undefined)
+    assert.equal(s.root[0].counters?.advancement, undefined)
+    assert.equal(v.heist?.projectAdvancement, undefined)
+  }
+  const next = nextHeist(urgent)
+  assert.equal(deal(next).project('runner').corp.credits, 9)
+  const finale = nextHeist(next)
+  assert.equal(heistLevel(finale), 2)
+  assert.equal(heistLevel({ ...finale, edition: 7 }), 2)
+  assert.equal(heistLevel({ ...finale, edition: 6 }), 1)
 })

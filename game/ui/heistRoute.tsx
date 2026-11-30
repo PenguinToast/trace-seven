@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { runnerFor, sideboardFor } from '../heist/kits.ts'
-import { challenge, maxSecurity, raid, signatures, trainingRaid, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
+import { challenge, maxSecurity, raid, signatures, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { bossFor, corps, planFor, relayGuards, type CorpKey } from '../heist/plans.ts'
 import { auditCredits, jobTurns, prepKit, safeExitCredits } from '../heist/rules.ts'
 import { systems } from '../heist/systems.ts'
@@ -126,13 +126,13 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         <div className="raidChoices" role="group" aria-label={previous ? 'Last raid' : 'First raid'}>
           {open.map(s => <button key={s.job} disabled={!choose} onClick={() => choose?.(s.job)}
             aria-label={missionName(s)} aria-pressed={s.job === job}
-            aria-description={jobTurns(s.job) + ' turns. ' + missionGoal(s) + ' ' + title(s.loot) + ' · ' + systems[s.system].name}>
+            aria-description={jobTurns(s.job) + ' turns. ' + missionGoal(s) + (urgentAudit(h, s) ? ' Advanced project. ' : ' ') + title(s.loot) + ' · ' + systems[s.system].name}>
             <span className="raidTile" style={{backgroundImage: 'url(/cel-' + art[s.job] + '.webp)'}}>
               {s.job === job && <Glyph name="check" />}
               <span title={jobTurns(s.job) + ' Runner turns'}><Glyph name="lock" /> {jobTurns(s.job)}</span>
             </span>
             <span>
-              <span className="raidTop"><strong>{missionName(s)}{s.contract && !s.audit && ' · ' + network[s.contract].name}</strong>
+              <span className="raidTop"><strong>{missionName(s)}{urgentAudit(h, s) && ' · Urgent'}{s.contract && !s.audit && ' · ' + network[s.contract].name}</strong>
                 <span>{title(s.loot)}{fresh(s) && <i aria-label="New signature"/>}</span>
               </span>
               <span className="raidUpside"><Glyph name={systemIcons[s.system]} />{s.audit ? 'Sell for ' + auditCredits + '₡ or publish' : systems[s.system].name + ' · ' + shortPower[s.system]}</span>
@@ -153,7 +153,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         <h2>{missionGoal(site)}</h2>
         {first && <span className="raidIntroRig">Your breakers for both servers start installed.</span>}
         {labTip && <span>Try Tread Lightly in hand. Run events cut Sang Kancil’s boost to 1₡.</span>}
-        {job === 'evidence' && <span>{site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
+        {job === 'evidence' && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements and a faceup guard. The Corp may score next turn.' : site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
       </div>
       <div className="raidSteps">
         {job === 'relay' && <Relay h={h} borrow={borrow} />}

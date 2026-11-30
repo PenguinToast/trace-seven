@@ -12,12 +12,12 @@ export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 7
+export const heistEdition = 8
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | typeof heistEdition
   response?: 1 | 2
   payload?: 'sell' | 'publish'
   lender?: Contact
@@ -69,7 +69,7 @@ export const rules: Record<Rule, { title: string; text: string }> = {
   subsidy: { title: 'Subsidized Defense', text: 'The first piece of ice the Corp rezzes each turn costs 2 credits less.' },
   surveillance: { title: 'Surveillance', text: 'At the end of each Runner turn without a successful run, the Corp gains 2 credits.' },
 }
-export const heistLevel = (h: Heist) => h.job === 'hq' && (h.edition === 7 || h.security >= 3) ? 2 : 1
+export const heistLevel = (h: Heist) => h.job === 'hq' && ((h.edition ?? 1) >= 7 || h.security >= 3) ? 2 : 1
 export const nextRule = (attempt: number): Rule => attempt % 2 === 0 ? 'subsidy' : 'surveillance'
 
 // Each site has its own rotating stock. A permanent unlock never dilutes
@@ -147,6 +147,10 @@ export function planHeist(signature: string, security: Security, attempt: number
 }
 
 export const raid = (h: Heist) => h.sites?.find(s => s.job === h.job)
+// Both the invitation and the open route share the same public timetable.
+// It is independent of the Corp seed. The first natural Audit (5) is quiet.
+export const urgentAudit = (h: Pick<Heist, 'edition' | 'attempt'>, site?: Site) =>
+  !!site?.audit && (h.edition ?? 1) >= 8 && h.attempt % 4 >= 2
 export const trainingRaid = (h: Heist) => h.attempt === 1 && h.stage === 1
 
 export function nextHeist(h: Heist, reward?: string, focus = h.focus, destination?: Prep): Heist {

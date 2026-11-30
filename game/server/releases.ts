@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-safehouse-and-contracts'
+const notesId = 'heist-urgent-audit'
 const notes: ReleaseNotes = {
-  title: 'Recruit contacts and change the finale',
+  title: 'Read the guard and race the Corp',
   changes: [
-    'Expect a tougher first finale. Take a signature home after a loss and use the debrief to try a different setup.',
-    'Collect both signatures from a contact to invite them. Earn their contract bonus to borrow a new sideboard card on future heists.',
-    'Steal the Audit trail project and sell it for 9 credits or publish it to recruit the Journalist and give the Corp 1 bad publicity.',
-    'Steal Ghost Probe to earn credits and a card on a failed run against newly rezzed ice. At Security III and IV, bait the Corp into moving a guard away from Server 1.',
+    'Look for Urgent on Audit trail. Server 1 starts with a faceup guard and two advancements. Steal the project early or breach both centrals for a safe exit.',
+    'Borrow a contact card and open Edit 6 cards to try its preset. Change any slot or choose a different opener before applying.',
+    'Check your starting breakers against the ice you scouted. After a loss, the debrief suggests one change to try next time.',
+    'When you keep a signature, see which contact it recruits and which kit you still need.',
   ],
 }
 

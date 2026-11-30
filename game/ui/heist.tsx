@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
 import {
-  bank, recruited, contacts, currentSignature, ended, featuredSignature, planHeist, raid, trainingRaid, heistEdition, isPerfect, jobNames, maxSecurity, nextHeist, offers,
+  bank, recruited, contacts, currentSignature, ended, featuredSignature, planHeist, raid, trainingRaid, urgentAudit, heistEdition, isPerfect, jobNames, maxSecurity, nextHeist, offers,
   usesRoster, rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
 import { equipmentFor, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
@@ -418,7 +418,9 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const banked = done ? bank(c, match, picked) : c
   const lesson = done ? nextLesson(match) : undefined
   const action = done ? picked ? 'Keep ' + title(picked) : 'Plan another heist' :
-    finale && !fitting ? 'Choose equipment' : (resume ? 'Resume ' : 'Enter ') + (raid(h) ? missionName(raid(h)!) : jobNames[h.job])
+    finale && !fitting ? 'Choose equipment' :
+    !resume && urgentAudit(h, raid(h)) ? 'Enter urgent Audit' :
+    (resume ? 'Resume ' : 'Enter ') + (raid(h) ? missionName(raid(h)!) : jobNames[h.job])
 
   function chooseLoot(id: string) {
     if (canRefit && focus === picked) refit(id)

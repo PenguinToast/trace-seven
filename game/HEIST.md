@@ -41,6 +41,8 @@ After your first heist, your sentry breaker starts installed and **Mutual Favor*
 
 On heist five, the Evidence room offers the Audit trail. It can return on later odd-numbered heists when Evidence is on the map. The project is the **specific agenda that starts in Server 1**. The contract never tells you its title in advance. If the Corp overwrites it, try Archives. A second copy with the same title won't count.
 
+The first Audit is quiet. On later maps, **Urgent** means the project starts with two advancement counters, a faceup guard and only 5 Corp credits. The Corp may score it on its first turn. Check the subroutines before spending on a breaker. If nothing ends the run, you might be able to take the hit and steal it. If the Corp spends its last credits rezzing ice on one central, the other may be open. Seeing the guard doesn't earn an R&D report. The job tracker follows the original project and its public advancements.
+
 Breach HQ and R&D in either order in three turns to earn the safe exit. You can also steal the project before or after those breaches. Scouting R&D first reveals which breaker works against Server 1. Going straight to Server 1 gives the Corp less time to score. If the Corp scores before you push, you can still leave safely. If it scores after you push, you lose the job.
 
 If you get both breaches and the project, the site’s system goes offline. You get the card and choose one payout in place of the system and safe-exit credits. Either choice counts as a theft for a Perfect heist.
@@ -131,7 +133,7 @@ Against Retaliation, try Protect with DreamNet. Esâ can preserve her smaller gr
 
 ## Equip your rig
 
-You start the finale with **7 credits plus 3 for each system you disabled on a safe exit**, plus 9 if you sold the Audit project. In addition to editing the six deck slots, choose two different cards to start installed for free. **Pick at least one permanent breaker** from your Runner’s row.
+You start the finale with **7 credits plus 3 for each system you disabled on a safe exit**, plus 9 if you sold the Audit project. In addition to editing the six deck slots, choose two different cards to start installed for free. **Pick at least one permanent breaker** from your Runner’s row. If your two tools leave the scouted main ice class uncovered, you’ll see which breaker covers it. You can still start with the pair you chose.
 
 | Runner | Barriers | Code gates | Sentries |
 |---|---|---|---|
@@ -181,7 +183,7 @@ The deck always has 30 cards, including any starting equipment. There are two co
 
 ## What you keep
 
-At the debrief, choose one new signature from the loot you took. Its support kit becomes available for future heists. Open **Safehouse** to see the eight kits, their contacts and the loan cards you can work toward. Unlocks leave card availability in other modes unchanged. After Headquarters ends, open the Corp plan under **Heist record** to review its tactics, your equipment and any intel you missed.
+At the debrief, choose one new signature from the loot you took. Each keep shows which contact it recruits or the companion kit still needed. After a loss, look for one adjustment suggested by that heist’s intel, equipment and outcome. Its support kit becomes available for future heists. Open **Safehouse** to see the eight kits, their contacts and the loan cards you can work toward. Unlocks leave card availability in other modes unchanged. After Headquarters ends, open the Corp plan under **Heist record** to review its tactics, your equipment and any intel you missed.
 
 Loot comes from a shuffled set of the eight signatures. Every still-locked card appears on at least one map in each block of three attempts starting with attempts 2–4. Changing your starter replaces any duplicate on the map and leaves the sites and systems in place. The Corp’s plan, ice and draws use a separate, private seed.
 
@@ -199,7 +201,7 @@ Collect both signatures from the same supplier to recruit them. Publishing the A
 
 On a second raid after recovering loot, the Courier’s or Technician’s breaker replaces the guaranteed Sure Gamble in the five-card opening hand. Installing that breaker still costs clicks and credits.
 
-Earn the bonus to unlock the loan permanently, even if the next job goes badly. Invite that contact again and look for **Loan** in **Edit 6 cards**. Swapping it in costs one of your existing six slots. It can be your opening card. The loan works even if you skip the contact’s site this time. Safehouse also shows the highest Security where you earned each contact’s bonus and won the finale. No permanent clicks or credits are added.
+Earn the bonus to unlock the loan permanently, even if the next job goes badly. Invite that contact again and look for **Loan** in **Edit 6 cards**. Choose **Use preset** for an editable six-card build around that loan. You can swap any card or pin a different opener before choosing **Apply**. The preset can suggest a different opener for Headquarters. Reapply it there to switch, or keep your own choices. For example, the Journalist starts a short raid with Overclock and the longer finale with Solidarity Badge. Swapping in a loan costs one of your existing six slots. It can be your opening card. The loan works even if you skip the contact’s site this time. Safehouse also shows the highest Security where you earned each contact’s bonus and won the finale. No permanent clicks or credits are added.
 
 ## Higher security
 

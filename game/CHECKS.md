@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Reading the board · November 30, 2026
+
+Edition 8 rules fingerprint `2-e5e67e8df819dbb1`. All 1,468 Node tests passed, including isolated PostgreSQL server tests. Bun passed 219 focused AI, heist and admission tests. TypeScript, 473 voice clips and the production build passed. Ruling coverage was 859 of 864 with five documented exceptions.
+
+[Manual trials](bench/heist-results.md) used the Runner’s projected view against the Corp bot. They include first-heist losses and alternatives, three Audit matchups and loan sequencing. No new automated Runner win-rate sweep. Five edition 7 decision sequences were replayed against commit `f8b9aeb` and current code. All deals and 335 acting-seat frames agreed after excluding the new optional project advancement summary. In each of the 57 frames with a summary the value matched the visible card. These are synthetic saves, with four branches from the same Audit opening and one Headquarters board.
+
+In fresh guest profiles, Chromium checked quiet and urgent Audits at 1280 × 802 and 320 × 568, including guard visibility, no unearned scout reports, live counters and reloading both boards. The urgent Enter label was added after the phone check showed the map preview below the fold. At 1280 × 800 and 320 × 568, the five contact presets could be loaded, applied and reopened. An invited Journalist entered with Overclock, which survived reload. Synthetic result and equipment screens checked the Retaliation lesson, uncovered breaker warning and Journalist finale opener. Test servers used temporary schemas. The local game’s hello handshake matched edition 8, the rules fingerprint and the built browser manifest.
+
 ## Safehouse, contracts and learning · November 30, 2026
 
 Edition 7 rules fingerprint `2-b8367edf5606f271`. All 1,462 Node tests passed, including server checks with temporary PostgreSQL schemas. Bun passed 213 AI, heist and heist admission tests. TypeScript, the 473-clip voice check and the production build passed. The build verified 859 of 864 rulings with five documented exceptions.
