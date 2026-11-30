@@ -1,4 +1,5 @@
 import { ReportButton } from '../BugReport.tsx'
+import { QueuedOrder } from './Reaction.tsx'
 import { CardChooser } from '../cards/CardChooser.tsx'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
@@ -213,6 +214,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
       {picking && picks && !covered && (
         <CardChooser key={v.pickSteps ? 'steps/' + b.id : decisionId} choices={picks} view={v}
           feedback={<>
+            <QueuedOrder board={controls.board} />
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
             <ChoiceAgenda snap={snap} changes={changes} />
             <CurrentResources view={v} />

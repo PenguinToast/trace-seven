@@ -78,7 +78,7 @@ export type Server = { marked?: boolean; id: string; label: string; ice: Face[];
 // Indices always refer to the complete list on this ice, including broken rows.
 export type BreakPlan = { ice: string; subs: number[] }
 // Only one plan may accompany a move. IDs refer to physical cards.
-export type MovePlan = { pickKeys?: string[]; trashInstalled?: string[]; breakPlan?: BreakPlan; discards?: string[] }
+export type MovePlan = { orderKeys?: string[]; pickKeys?: string[]; trashInstalled?: string[]; breakPlan?: BreakPlan; discards?: string[] }
 
 export type BreakQuote = {
   ice: string
@@ -340,7 +340,15 @@ export type View = {
   logCount?: number
   events?: BoardEvent[]
   prompt?: string
-  reaction?: { ordering?: boolean; source?: string; parent?: string; pending?: string[] }
+  reaction?: {
+    ordering?: boolean
+    source?: string
+    parent?: string
+    pending?: string[]
+    // The deciding seat alone sees its saved and scheduled order.
+    order?: { cards: string[]; previous: boolean; added: string[]; changed: string[]; missing: number }
+    queued?: { id: string; uid: string }[]
+  }
   effectChoices?: {
     step: number
     limit?: number

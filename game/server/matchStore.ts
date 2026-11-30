@@ -286,6 +286,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
       const v = (await head(m)).frame[s]
       check(
         key === 'concede' ||
+          (key === 'cancel-order' && !!v.reaction?.queued?.length) ||
           key === 'hold' ||
           key === 'funding' ||
           key === 'windows' ||
@@ -293,7 +294,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
           v.actions.some((a) => a.key === key),
         'That action is unavailable',
       )
-      const refresh = needsProjection(m) || plan.pickKeys || plan.breakPlan || plan.discards ||
+      const refresh = needsProjection(m) || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.discards ||
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       const game = await restore(m)
       const before = refresh ? game.project(s, false) : v

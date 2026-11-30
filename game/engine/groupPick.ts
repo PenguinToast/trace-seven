@@ -8,13 +8,13 @@ const copy = (a: Option) => a.card ?? a[choiceValue]
 export function planPicks(d: Decision, selected: Option[]) {
   // Collect only explicitly quoted, fixed payouts. Stop at any other
   // decision, even another turn-start menu in a nested window.
-  if (d.incomeWindow) {
+  if (d.turnOrder) {
     if (!selected.length || selected.some(a => !a.triggerIncome || !a.card) ||
         new Set(selected.map(a => a.card)).size !== selected.length)
       throw new InvalidPick('Choose distinct income sources')
     return (next: Decision, step: number) => {
       const paid = selected[step]
-      if (!paid || next.incomeWindow !== d.incomeWindow || next.side !== d.side) return -1
+      if (!paid || next.turnOrder !== d.turnOrder || next.side !== d.side) return -1
       return next.options.findIndex(a => a.card === paid.card && a[choiceValue] === paid[choiceValue] &&
         a.triggerIncome === paid.triggerIncome)
     }

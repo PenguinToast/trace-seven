@@ -5,13 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hosted-cards-and-payouts'
+const notesId = 'repeat-turn-order'
 const notes: ReleaseNotes = {
-  title: 'Follow the credits',
+  title: 'Start your turn in the same order',
   changes: [
-    'On busy turns, collect routine income in one tap or pick a single payout. See which server each copy is in and how many abilities are pending.',
-    'Tap a host’s badge to inspect or play the cards on it. See which are installed, which are facedown and where a nested card belongs.',
-    'See which cards paid, what came from the pool and which credits expired. Manual payments show the amount still owed and warn when spending the last credit will trash a card.',
+    'When several abilities start your turn, choose them one by one or drag them into order. Next time, repeat the order with one tap.',
+    'Review new cards and changed effects before repeating. During a choice or payment, see what comes next and stop the order if you change your mind.',
   ],
 }
 

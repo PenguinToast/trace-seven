@@ -1,6 +1,7 @@
 import type { Card } from '../catalog.ts'
 import type { Side, Action, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
+import type { TurnOrder } from './turnOrder.ts'
 export type Piece = {
   uid: string
   id: string
@@ -72,8 +73,8 @@ export type Run = {
 export type Flow<T = void> = Generator<Decision, T, number>
 export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
 export type Decision = {
-  // Same token only across order prompts of this one reaction window.
-  incomeWindow?: symbol
+  // Only sibling order prompts share this plan.
+  turnOrder?: TurnOrder
   side: Side
   options: Option[]
   prompt?: string

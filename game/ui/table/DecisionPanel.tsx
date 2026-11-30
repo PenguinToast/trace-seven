@@ -13,7 +13,7 @@ import { cardStats } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { HostButton, hostedStatus } from './HostedCards.tsx'
 import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
-import { ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
+import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
 import { TriggerQueue } from './TriggerQueue.tsx'
 import { cardLocations } from './choiceLabels.ts'
 import { commandLabels } from './commandLabels.ts'
@@ -119,7 +119,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
     !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
   const effects = !guide && !chosen ? v.effectChoices : undefined
   const ordering = list.some(a => !!a.trigger)
-  const queue = ordering && !chosen && !guide && list.length >= 3 &&
+  const queue = ordering && !chosen && !guide && list.length >= (v.reaction?.order ? 2 : 3) &&
     list.every(a => a.id && a.card && a.trigger) && new Set(list.map(a => a.card)).size === list.length
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
@@ -290,6 +290,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
           source={incoming.source && prose(cards[incoming.source].title, true)} />}
         {!opponentMove && !chosen && !instruction && !incoming && !psi && !trace &&
           <ReactionPath view={v} named={focus?.id} />}
+        {onMove && !chosen && !review && !instruction && <QueuedOrder board={controls.board} />}
         {psi && <PsiPanel bid={psi} sealed={v.decision === 'runner'} />}
         {focus && !compactSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>

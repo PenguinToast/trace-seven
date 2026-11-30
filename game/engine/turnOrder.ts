@@ -1,0 +1,74 @@
+import type { View } from '../types.ts'
+import { choiceValue, sourcePiece, type Option, type Piece } from './api.ts'
+import { InvalidPick } from './groupPick.ts'
+
+// Learn actual resolutions, including Smart's tail, starting at the first
+// order prompt. Keep at most one list per seat and type of turn. This state
+// lives in the running match and is reconstructed by the ordinary move tape.
+type Source = { uid: string; id: string; marks: Piece['marks']; preview: string }
+export type TurnOrders = Map<string, Source[]>
+type OrderView = NonNullable<NonNullable<View['reaction']>['order']>
+
+export class TurnOrder {
+  private initial = new Map<string, Source>()
+  private prior?: Source[]
+  private resolved: Source[] = []
+  private remaining: string[] = []
+
+  constructor(history: TurnOrders, slot: string, options: Option[]) {
+    this.prior = history.get(slot)
+    history.set(slot, this.resolved)
+    for (const a of options) {
+      const p = a[sourcePiece]!
+      // The explanation affects whether to offer a review, never what
+      // executes. A zone change resets marks even on the same copy.
+      const preview = JSON.stringify([a[choiceValue], p.server, p.host?.uid, p.marks.face,
+        p.marks.derezzed, p.counters.advancement, a.triggerIncome, a.triggerText])
+      this.initial.set(p.uid, { uid: p.uid, id: p.id, marks: p.marks, preview })
+    }
+  }
+
+  menu(options: Option[]): OrderView {
+    const cards = options.map(a => a.card!)
+    const prior = this.prior
+    if (!prior?.length || this.resolved.length)
+      return { cards, previous: false, added: [], changed: [], missing: 0 }
+    const current = new Set(cards)
+    const matched = prior.filter(p => current.delete(p.uid))
+    const changed = matched.filter(p => {
+      const now = this.initial.get(p.uid)!
+      return now.marks !== p.marks || now.preview !== p.preview || now.id !== p.id
+    }).map(p => p.uid)
+    const added = [...current]
+    return { cards: [...matched.map(p => p.uid), ...added], previous: true,
+      added, changed, missing: prior.length - matched.length }
+  }
+
+  schedule(options: Option[], selected: Option[]) {
+    // The caller looked up each wire key in this decision. A complete
+    // permutation leaves no implicit answers for new or nested windows.
+    if (selected.length !== options.length || new Set(selected).size !== options.length)
+      throw new InvalidPick('Include each pending ability exactly once')
+    this.remaining = selected.map(a => a.card!)
+  }
+
+  cancel() { this.remaining = [] }
+
+  get queued() { return this.remaining }
+
+  next(list: { card: Piece }[]): number | undefined {
+    if (!this.remaining.length) return
+    // A nested effect can derez, remove or reinstall another source.
+    // Even if it wasn't next, let the player reconsider the survivors.
+    if (list.length === this.remaining.length) {
+      const i = list.findIndex(p => p.card.uid === this.remaining[0])
+      if (i >= 0) return i
+    }
+    this.cancel()
+  }
+
+  take(uid: string) {
+    if (this.remaining.length) this.remaining.shift()
+    this.resolved.push(this.initial.get(uid)!)
+  }
+}
