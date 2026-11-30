@@ -344,7 +344,7 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
     return plan(16 - keep(x, f), protect)
   if (c.deck <= 2 && a.answer && a.pickPurpose === 'draw') return skip
   if (source === 'descent' && a.answer === false && x.hard &&
-      x.strategy.keepDescent && v.decklist?.cayambe_grid)
+      x.strategy.shared && v.decklist?.cayambe_grid)
     return plan(12, 'Keep Descent in play to protect this server.')
   if (source === 'clearinghouse' && a.answer && !fireClearinghouse(x, v.focus)) return skip
 }

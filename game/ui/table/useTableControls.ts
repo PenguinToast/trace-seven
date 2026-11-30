@@ -18,7 +18,7 @@ import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
   viewingControls?: ReactNode
-  navigation?: { warning?: string; report?: () => void; render: (close: () => void, log: () => void) => ReactNode }
+  navigation?: { warning?: string; report?: () => void; afterAbandon?: () => void; render: (close: () => void, log: () => void) => ReactNode }
   puzzle?: import('../puzzles.tsx').PuzzleControls
   logReplay?: LogReplay
   snap: Snapshot

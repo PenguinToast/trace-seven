@@ -225,9 +225,9 @@ export function maxSecurity(c: Collection): Security {
 export function souvenirs(c: Collection, h: Heist) {
   return h.loot.map(id => currentSignature(h, id)).filter(id => !c.unlocked.includes(id))
 }
-export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason'>, card?: string): Collection {
+export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason' | 'heistAbandoned'>, card?: string): Collection {
   const h = m.heist
-  if (!h || !ended(m) || h.attempt <= c.attempts) return c
+  if (!h || m.heistAbandoned || !ended(m) || h.attempt <= c.attempts) return c
   const options = souvenirs(c, h)
   if (card ? !options.includes(card) : options.length > 0) return c
   const signature = currentSignature(h, h.signature)

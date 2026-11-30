@@ -72,6 +72,7 @@ export type Brief = {
   winner?: Side
   reason?: string
   heist?: import('./heist/model.ts').Heist
+  heistAbandoned?: true
   heistReveal?: import('./heist/plans.ts').Profile
   puzzle?: string
   solved?: boolean

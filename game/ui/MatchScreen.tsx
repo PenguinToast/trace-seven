@@ -125,6 +125,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
           cardBacks: playback.tape.cardBacks } : snap}
         navigation={{
           warning, report: () => nav.open('report'),
+          afterAbandon: b.heist ? () => nav.go('heist') : undefined,
           render: (close, log) => <PlayNavigation
             {...{ frame, title, back, destination, warning, close, log }} side={shown.side}
           />,

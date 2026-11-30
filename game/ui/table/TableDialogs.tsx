@@ -6,7 +6,7 @@ import { cards } from '../../catalog.ts'
 import { Modal, Details, title, richText, two } from '../shared.tsx'
 import { exercise } from '../../story/course.ts'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
-import { HeistObjective } from '../heist.tsx'
+import { AbandonHeist, HeistObjective } from '../heist.tsx'
 import { ChoiceAgenda, CurrentResources, RecentChanges, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
@@ -168,9 +168,13 @@ function SettingsDialog({ match, controls }: Props) {
         </p>
       )}
       {command && !v.winner && (
-        <button disabled={!!snap.rewind} onClick={() => open('exit')}>
-          Concede
-        </button>
+        <div className="row">
+          <button disabled={!!snap.rewind} onClick={() => open('exit')}>
+            {b.heist ? 'Concede heist' : 'Concede'}
+          </button>
+          {b.heist && match.navigation?.afterAbandon &&
+            <button disabled={!!match.waiting} onClick={() => open('abandon')}>Abandon heist</button>}
+        </div>
       )}
     </Modal>
   )
@@ -300,6 +304,8 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
       {popup === 'log' && (
         <MatchLog key={b.branch} snap={snap} replay={logReplay} close={() => open('')} />
       )}
+      {popup === 'abandon' && b.heist && match.navigation?.afterAbandon &&
+        <AbandonHeist match={b} close={() => open('')} complete={match.navigation.afterAbandon} />}
       {popup === 'exit' && (
         <Modal close={() => open('')}>
           <h2>{b.heist ? 'End this heist?' : 'Concede this match?'}</h2>

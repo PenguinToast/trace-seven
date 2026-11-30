@@ -175,6 +175,7 @@ export function brief(m: Match, s: Side): Brief {
     replayExpiresAt: winner ? m.guestExpiresAt ?? m.replayExpiresAt : undefined,
     replayExpired: expired || undefined,
     heist: m.heist,
+    heistAbandoned: m.heistAbandoned,
     heistReveal: winner && m.heist?.sites && m.heist.job === 'hq' && m.heistSeed
       ? corpProfile(m.heistSeed, m.heist.corp) : undefined,
     puzzle: m.puzzle,

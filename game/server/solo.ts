@@ -46,7 +46,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
   if (p.previous !== undefined) {
     check(latest && latest.id === p.previous, 'Open the latest job to continue this heist.')
     const prev = await store.get('matches', latest.id)
-    check(prev.heist && prev.winner && !ended(prev) && prev.heistSeed, 'This job cannot advance.')
+    check(prev.heist && !prev.heistAbandoned && prev.winner && !ended(prev) && prev.heistSeed, 'This job cannot advance.')
     if (prev.winner === 'runner')
       check(typeof p.reward === 'string' && offers(prev.heist).includes(p.reward), 'Choose a reward from this job.')
     else check(p.reward === undefined, 'No loot recovered on this job.')
@@ -74,7 +74,11 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     check(typeof signature === 'string' && signatures.includes(signature), 'Choose a heist signature.')
     check(validSecurity(security))
     check(typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0)
-    check(!latest || (ended(latest) && attempt > latest.heist!.attempt), 'Finish your current heist first.')
+    // Abandoning discards only the unbanked attempt. Repeating its
+    // number keeps the same route, but gets a new server-owned deal.
+    check(!latest || (latest.heistAbandoned
+      ? attempt >= latest.heist!.attempt
+      : ended(latest) && attempt > latest.heist!.attempt), 'Finish your current heist first.')
     const { contact, collection } = p
     let loan = false
     if (contact !== undefined) {
@@ -112,6 +116,9 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
   player.deck = runner
   const bot = { owner: 'AI', ready: true, name: difficulty[level], deck: corp }
   const match = await store.create({ runner: player, corp: bot }, 'Heist · ' + jobNames[heist.job], {
+    // Latest heist is ordered by start time, including retries of the
+    // same attempt. Keep that order even if two starts share a millisecond.
+    at: Math.max(Date.now(), (latest?.at ?? 0) + 1),
     heist, heistSeed, setup, level,
   })
   return { match, value: match.id }

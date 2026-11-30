@@ -20,18 +20,17 @@ function remotePriority(x: Context, s: Server, site: Placement, occupied: boolea
   const { corp: c, runner: r } = v
   const { cost, coverage, defense, agendas, deployed, attrition } = site
   let score: number
-  const { scoringRoom } = x.strategy
   // An income or damage asset blocks an ordinary agenda install. It
   // cannot be the only scoring remote, even if it already has ice.
   if (!s.ice.length && v.servers.some(other => {
     if (!remote(other) || !other.ice.length) return false
-    if (scoringRoom && other.root.some(f => spec(f)?.type === 'asset' && !trap(f))) return false
+    if (x.strategy.shared && other.root.some(f => spec(f)?.type === 'asset' && !trap(f))) return false
     return !(x.strategy.nbnScoring && other.id === 'remote1' && other.root.some(f => spec(f)?.type === 'asset'))
   })) return
   if (occupied && !s.root.some(isAgenda) && !has(s.root, 'urtica_cipher')) return
   const blocked = v.servers.some(other => remote(other) && other.ice.length &&
     other.root.some(f => spec(f)?.type === 'asset' && !trap(f)))
-  if (scoringRoom && (!x.strategy.shared || (blocked && c.clicks > 1)) &&
+  if (x.strategy.shared && blocked && c.clicks > 1 &&
       agendas.length && !deployed && !s.ice.length && !occupied &&
       coverage >= 2 && cost <= site.budget) return 10.3
   const enoughDefense = hard ? Math.min(r.credits + 5, 13) : easy ? 2 : 6
@@ -137,7 +136,7 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   const coverage = missionThreat ?? iceThreat(x, f, s)
   // A purge without a gate gives Conduit a free rebuild. If the first
   // R&D layer can actually charge a toll, place it before a routine purge.
-  if (x.strategy.pressure && s.id === 'rd' && !s.ice.length && x.strategy.multiRD &&
+  if (x.strategy.shared && s.id === 'rd' && !s.ice.length && x.strategy.multiRD &&
       coverage >= 1.3 && cost <= budget)
     return plan(10.9 + Math.min(coverage, 8) * 0.15, 'Protect R&D before the next multiaccess run.')
   // Leaving HQ naked for an entire turn is dangerous even with one
@@ -169,9 +168,9 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     // Flood the Market counts occupied, protected remotes. Reuse the
     // existing vacant lane before spending another click on an empty one.
     const vacant = v.servers.some(room => remote(room) && !room.root.length && room.ice.length)
-    const { reserveRoom, reuseVacancy } = x.strategy
+    const { reserveRoom } = x.strategy
     if (!s.root.length && !s.ice.length) {
-      if (reuseVacancy && vacant) return skip
+      if (reserveRoom && vacant) return skip
       if (reserveRoom && !deployed && agendas.length && coverage >= 1.3 && cost <= budget)
         return plan(10.3, 'Build a scoring remote while the assets keep paying.')
     }

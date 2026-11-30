@@ -81,7 +81,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       const count = counters(conduit, 'virus')
       // Once Conduit sees five cards, prefer a purge to more income.
       // A first payable R&D guard and a live scoring line still come first.
-      const urgent = x.strategy.pressure && count >= 4
+      const urgent = x.strategy.shared && count >= 4
       return plan(
         hard && !installed && count >= 3 ? (urgent ? 10.6 : 7.6) : 0,
         'Purge virus counters to reduce the number of R&D cards the Runner can access.',

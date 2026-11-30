@@ -2,6 +2,14 @@
 
 Choose **Heist** to raid two sites and race the Corp to 7 agenda points at Headquarters. On the first two jobs, find out how the Corp plans to win and which ice you’ll face most often. Use those clues to change your deck and equip your rig. At the end, keep one new signature kit and any earned contact loans, even if you lose. The Warehouse teaches the basics. The Corp plays hard at Headquarters from your first attempt.
 
+## Start over
+
+Choose **Abandon heist** on the planning screen, including between raids or while choosing equipment. During a job, open **Match** on desktop or **Menu** on a phone. Confirm to return to the opening plan. Cancel or press Escape to keep playing.
+
+Abandoning discards the current loot, intel and loadout. Your Safehouse and attempt number stay the same. You can change your matchup and start again on the same route with a fresh deal. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
+
+To take a loss and keep an earned signature instead, use **Concede heist** during a job and finish the debrief.
+
 ## Choose your matchup
 
 Tap either portrait to choose who you play or who you face. You can inspect each identity before selecting it. Your first heist defaults to Zahya against Jinteki. If your last attempt is still in match history, the next one starts with those portraits selected. All 12 matchups are available from the start and share the same eight signature kits.
@@ -243,6 +251,6 @@ You can leave in the middle of any job or decision. Select **Continue heist** to
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 
-Heists already in progress keep their original decks, equipment choices and rules through the finale. The updated Corp decisions apply to new heists starting in edition 11. Edition 10 keeps its previous opponent and the same selective deadlines. Edition 9 still uses the nine-turn finale. Earlier editions have no finale deadline. All pre-edition-10 jobs keep their printed raid limits. Their first Warehouse still awards Switchboard automatically when applicable. If your heist offered Azimat as starting equipment or support refits, those options remain available. Existing unlocks and records carry over. Collections from before signature kits transfer to the corresponding kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
+Heist is in development. Rule and opponent changes can affect runs in progress. If a job stops working after an update, abandon the attempt from planning to start a new one.
 
 See the [self-play results and reproduction commands](bench/heist-results.md) for difficulty, contracts, patch tuning and their limits.
