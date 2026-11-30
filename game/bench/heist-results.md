@@ -1,8 +1,183 @@
 # Heist playtests
 
-The goal was a forgiving first attempt, a meaningful risk on later jobs, a chance to use a new card right away, and harder victories to chase after the last unlock. The [seeded benchmark](../heist/bench.ts) runs the actual match engine. Unless stated otherwise, the Runner is Architect (Hard). The Corp uses the skill assigned to that job in the game.
+[Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
+
+## Raids, powers and commanders (edition 6)
+
+**Scouting pays most when it changes which servers you can reach.** At Security III–IV, a strong fixed plan that already matched its first breaker won 46.64% of attempts. Changing the six-card preset and second tool for the matchup, scouted plan, ice and stolen powers raised that to 52.10%. Also choosing jobs for the particular map raised it to **53.88%**. The total gain was **7.24 ± 0.52 percentage points**. The gain from just the finale loadout was **5.46 ± 0.45**. We kept two short raids and put more of the decisions before and during each one.
+
+### A route choice that reverses when you scout
+
+Play the [third-heist example](../HEIST.md#two-example-routes-after-your-first-unlock) as Zahya with WAKE Implant. Start at Evidence. Then choose between the Warehouse with Salvage and the Lab with Switchboard. Both routes get the same adaptive finale policy. The stronger route **depends on the plan you saw at HQ**.
+
+| Scouted Jinteki plan | Paired deals | Warehouse wins | Lab wins | Change from choosing Warehouse |
+|---|---:|---:|---:|---:|
+| Clinic network | 3,296 | 80.6% | 71.2% | +9.38 ± 1.81 points |
+| Retaliation | 2,946 | 49.1% | 56.0% | −6.96 ± 2.35 points |
+| Accelerated trials | 3,232 | 66.2% | 70.9% | −4.70 ± 1.95 points |
+
+10,800 fresh deals split evenly across the three levels reachable by attempt 3. Includes 9,474 attempts that survived Evidence and earned the HQ report. The direction held at all three tiers. Against Clinic, the Warehouse advantage grew from 2.1 points at I to 16.1 at III. These are complete branches including the chance of missing the job, both prizes and the system left to the Corp. The broader second-site comparison below includes many less consequential maps.
+
+### Full heists on fresh maps
+
+24,000 paired draws, 2,000 per Runner–Corp matchup. Each produces the same public route and hidden enemy for four security levels and nine strategies. Identical games reuse their results. The two seats play from their own views. The planner knows the public map and the reports it actually earned. Every attempted heist counts, including early flatlines. The first, guided attempt is tested separately. Rates are percentages. The ± values here and below are approximate pointwise 95% intervals for paired differences, averaging repeated outcomes within each draw before calculating uncertainty.
+
+| Strategy | I | II | III | IV |
+|---|---:|---:|---:|---:|
+| Fixed order, fracter, Deny + Cacophony | 59.02 | 54.14 | 46.77 | 34.00 |
+| Match the breaker to R&D intel | 71.63 | 66.14 | 54.08 | 39.21 |
+| Match the breaker, personal preset + Cacophony | 73.30 | 66.84 | 54.08 | 39.97 |
+| Match the breaker, Deny + Cacophony, always push | 70.76 | 65.03 | 52.82 | 38.24 |
+| Fixed order, adapt the finale loadout | 72.73 | 67.65 | 57.99 | 46.21 |
+| **Choose sites and adapt the loadout** | **74.10** | **69.16** | **59.77** | **47.99** |
+| Same plan, push at every offer | 72.65 | 67.46 | 58.36 | 46.99 |
+| Same plan, leave at every offer | 70.28 | 64.80 | 54.01 | 41.64 |
+| Same plan and raids, Medium in the finale | 62.75 | 58.06 | 48.30 | 38.73 |
+
+The fixed order takes the first two available jobs in Warehouse, Evidence, Relay, Lab order. All strategies configure for the job, including the Relay loan. Without R&D intel the first breaker defaults to a fracter. The map planner values Docklands Pass, certain powers and jobs, and still uses the fixed ordering for the two sites it chooses. The [actual decision rules](../heist/campaignBench.ts) were written before this evaluation. Across III–IV both reports reached the planner on 91.3% of maps. Early flatlines ended 0.8%. A heist averaged 15.0 turns including 10.7 at Headquarters.
+
+In a separate pacing trial, 7,388 III–IV heists reached the finale. The two prep jobs together had a median of 13 Runner action decisions and seven runs. Headquarters had 42 decisions and 12 runs. A complete heist typically involved 56 main actions, with the middle 80% spanning 34–81. Count a decision when the Runner can take a basic credit during the action phase. Encounter, access and triggered ability choices come on top of that. This measures workload in the engine, without assuming how long a person takes per decision.
+
+Several skills have different payoffs at III–IV.
+
+- **Match the main ice.** Using the report for the first breaker added 6.26 ± 0.48 points over always taking the fracter. On Fortress it *lost* 7.46 ± 1.27 points if the player kept Cacophony. The main breaker opens Server 1 but can leave both centrals inaccessible.
+- **Spot an exception.** Relative to the matched Deny build, refitting alone gained 17.96 ± 1.70 points against Fortress, 8.65 ± 1.61 against Memory Wipe, 6.01 ± 1.89 against Retaliation and 0.68 ± 1.05 against Blackout. On the first two plans, pressure and two breakers open both centrals and Server 1. Esâ gained 8.59 points from refitting across all plans, Zahya 4.04 and Padma 3.74.
+- **Choose what to leave the Corp.** Selecting sites on the public map added 1.78 ± 0.38 points over refitting alone. It also changed which loot, powers, reports and raid difficulties the Runner encountered.
+- **Judge a live risk.** The ordinary pilot pushed on 68.6% of offers. It beat always leaving by 6.05 ± 0.51 points and always pushing by only 1.20 ± 0.37. Always pushing increased Perfect clears from 23.7% to 34.5% and early flatlines from 0.8% to 2.0%.
+- **Play the resulting hand.** With the same raids and loadout, the Hard pilot won 10.37 ± 0.56 points more than Medium. Total flatlines fell from 19.4% to 8.2%.
+
+With the map planner and adaptive loadout, the Security IV matchups have different strengths.
+
+| Runner | Jinteki | Haas-Bioroid | NBN | Weyland |
+|---|---:|---:|---:|---:|
+| Zahya | 44.8% | 43.9% | 45.8% | 55.1% |
+| Esâ | 40.0% | 46.1% | 47.0% | 61.4% |
+| Padma | 44.2% | 45.8% | 51.6% | 50.4% |
+
+Across Runners, Retaliation was hardest at 33.8% and Demolition easiest at 61.2%.
+
+### Which powers are worth risking the card?
+
+Force all nine raid outcomes on the same two sites over 12,000 fresh draws at each of III and IV, for 216,000 finales. Give both reports, the matching breaker, a random utility and a random preset. This deliberately separates changing the rewards from the difficulty of earning them. Compare each system against itself on each draw, averaging over the other raid’s three states and both security levels. The skipped system always belongs to the Corp.
+
+| System | Successful theft vs safe exit, win points | Safe exit vs losing the job, win points |
+|---|---:|---:|
+| Backup | +3.64 | +7.33 |
+| Express | +8.49 | +11.04 |
+| Index | +4.36 | +9.29 |
+| Perimeter | +8.34 | +10.71 |
+| Salvage | +3.97 | +8.46 |
+| Switchboard | +5.86 | +10.20 |
+| Voltage | +8.10 | +10.54 |
+
+Each interval is narrower than ±1 point. On the left, the Runner trades 3 credits for the power and keeps the same card. On the right, the Runner gets the card, 3 credits and removal of a Corp advantage. Neither column accounts for the odds of *earning* the reward. Salvage was worth **13.61 ± 2.68 points** over a safe exit against Clinic network, where the pilot could trash many assets. It was worth **0.74 ± 2.85** against Retaliation and **0.19 ± 2.44** against Accelerated trials.
+
+In this controlled trial, losing both jobs still left a 22.9% chance of winning at III and 16.2% at IV. Disabling both systems gave 43.8% and 31.5%. Stealing both gave 56.2% and 43.6%. The campaign planner has different gear and routes and can use the first theft during prep.
+
+**There’s a difference between owning a power and planning around it.** Take 36,000 fresh post-intro maps with the campaign strategy. On the 29,489 III–IV finales with at least one stolen system, hide the Runner’s system list and Express target only from the pilot. Actual powers, public stats, gear, cards and Corp threats stay the same. Showing the list raised wins from 52.11% to 56.52% (+4.41 ± 0.55 points). The first three run targets changed in 53.8% of games. With Express, the pilot collected its payout on an average of 5.27 turns, up from 2.06. With Voltage alone, identical wins were expected because the pilot already sees the higher breaker strength.
+
+We also tried making the pilot prioritize denying the Corp its end-of-turn Index and Switchboard credits. Giving a small bonus to the missing central looked promising (+0.95 ± 0.88 points on 11,834 deals). On 14,121 fresh eligible finales it gained only 0.28 ± 0.81. A stronger preference **lost** 1.33 ± 0.94 points on the new set. The HUD shows the credit at stake. The pilot keeps its original priorities.
+
+### What changed during development
+
+**A job determines both a card and a power.** There is no separate draft or forced refit. The skipped site is one of the Corp’s advantages. Steal a power and it also affects the next raid. Get a card safely and it still starts in hand. A trial guaranteeing both pickups raised play of the earlier pickup from 77% to 84%, with little change in overall wins.
+
+**Make cash compete with theft.** In an earlier paired trial, paying two credits on any success barely rewarded declining a risk. On 10,000 held-out deals the win rates for always leaving, following hints and always pushing were 38.0%, 48.0% and 48.0%. Starting with seven and paying three only on safe exits brought those to 42.0%, 48.3% and 47.2%. A more selective policy learned from visible offers improved on the new hints by 1.3 ± 0.7 points. Paying even more for safe exits reduced the incentive to earn powers. This trial used earlier defense and pilot settings.
+
+**Make Archives sabotage a choice.** Early trials gave a strategy exploiting the plan only 1.6 points over Deny with Cacophony at III. The two new paired guards let a second breaker cover two lanes. HB also uses Nightmare Archive at III–IV. When the pilot always took the point penalty there, the advantage of switching from sabotage to two breakers shrank from 8.1 to 1.9 points on idealized deals. Choosing between core damage and points matters. On other plans, particularly ones with many assets, open Archives remains an excellent reason to take Cacophony.
+
+**Keep matches moving.** On 692 earlier Paywall deals at III–IV, the revised NBN scoring policy and the Runner’s response to Magistrate Revontulet cut games with ten rounds of no points from 31.9% to 1.7%. R&D exhaustion fell from 28.6% to 0.3%. The Corp now pressures the scoring remote. Jeitinho’s pilot plans central runs with a click and money left for Deep Dive. In a separate trial with a deliberately specialized kit, the three-copy alternate victory was still rare (3.6%).
+
+### When does one opening card matter?
+
+In 15,600 first heists across the 12 matchups, both pilots took Swift at the guided Warehouse on every deal. Keep the stock Docklands Pass support. Always take the safe exit, or always push **if offered**. Evidence can give the theft automatically when both goals are complete together.
+
+| Pilot and finale gear | Lab, leave | Lab, push | Evidence, leave | Evidence, push |
+|---|---:|---:|---:|---:|
+| Medium, original fracter + decoder | 49.1% | 46.6% | 48.7% | 51.2% |
+| Hard, matching breaker + selected utility | 67.1% | 65.5% | 64.0% | 68.4% |
+
+Compare across each row. Both pilot and gear changed between rows. The hard pilot originally paid to install a fracter before the first R&D breach. Treating the opening Lab guard as a code gate raised thefts when pursuing the bonus from 67.9% to 81.0%, including 7.2% to 58.4% for Zahya vs Jinteki. The previous and revised Hard pilot made identical decisions on all 48,762 opening Lab boards in the full post-intro trial above.
+
+On 3,900 fresh first heists as Zahya vs Jinteki, swapping Tailgate for Tread Lightly in the opening grip raised Lab thefts from 58.2% to 86.7% when pushing. It **lowered** thefts from 96.0% to 90.2% in the introductory Evidence room. The Runner comes with two installed breakers on this first attempt.
+
+On later raids, the opening rig and the tradeoff change. In 14,400 paired prep scenarios at III with mandatory pushes, compare two opening picks from each existing deck. Tread Lightly **gained** 14.9 ± 5.2 points of thefts in Evidence. Jeitinho’s S-Dobrado did 23.4 ± 4.7 points better than Deep Dive there. Deny with Overclock in hand gained 8.5 ± 1.1 points over Gourmand at the Relay. In a different trial, taking a detour to scout R&D at the Warehouse helped the next Relay but cost enough Warehouse thefts to *lose* 3.3 ± 1.1 points of heist wins. Free information is worth taking. Time spent scouting has a cost.
+
+The finale opener matters less. In a held-out trial of 8,400 III–IV finales with fixed gear and six distinct personal, signature or pickup cards, choosing the opening card gained 1.36 ± 0.95 points over pinning the personal card. The quick selector keeps this decision available without requiring a deck edit.
+
+### How much deckbuilding can you skip?
+
+Try eight combinations of six cards and opening picks in real III–IV finales. Keep the same prep results, main breaker and campaign pilot. Fit a fixed deck per Runner on maps 0–5,039 and evaluate on the next 6,000, of which 5,955 reached Headquarters. With Cacophony the fitted decks won 48.92%. With the full scouted loadout, the campaign strategy won 53.37% (+4.45 ± 1.49 points). **Fitting one deck per Runner and adapting only the second tool won 53.79%.** This is a limit of the current design. Changing the six cards every game still looks optional. The experiment includes custom blends of personal cards, Overclock, Gourmand, AirbladeX and Steelskin Scarring. It does not search every legal deck.
+
+### Can you protect yourself against Retaliation?
+
+Test 5,700 attempts per Jinteki plan at III–IV, split across all Runners. Keep the attempts that reached Headquarters and scouted the plan. Compare the same main breaker, powers, enemy, rewards and pilot.
+
+| Plan | Paired finales | Deny + Cacophony | Protect + DreamNet | Change in wins |
+|---|---:|---:|---:|---:|
+| Retaliation | 5,399 | 36.7% | 42.3% | +5.63 ± 1.63 points |
+| Clinic network | 5,581 | 56.3% | 41.7% | −14.62 ± 1.63 points |
+
+Against Retaliation, Protect + DreamNet installed AirbladeX in 91.9% of games, used it to prevent damage in 82.1%, and prevented an average of 3.52 net damage per game. Switching only the second tool from Cacophony to DreamNet added 3.91 points with Protect against Retaliation and lost 10.82 with Protect against Clinic.
+
+Hold the rest of Protect constant and replace its three AirbladeX cards, including the pinned copy. Against Retaliation, AirbladeX beat Lie Low by 2.52 ± 1.14 points and cut flatlines by 8.16 points. Overclock instead of AirbladeX gained 3.06 ± 1.20 points **and** increased flatlines by 9.15 points. These comparisons weight both tools equally. Racing and prevention both have a place.
+
+**The Runner matters.** After exploring eight blends with DreamNet, we tested three on 10,216 new Retaliation finales. Keep two Steelskin Scarrings and one Ashen Epilogue. Vary the remaining three cards and start with Overclock if present. Rates below are wins / flatlines.
+
+| Runner | Three AirbladeX | One Overclock, two AirbladeX | Three Overclock |
+|---|---:|---:|---:|
+| Esâ | 41.0% / 17.4% | 38.2% / 22.7% | 37.6% / 29.1% |
+| Zahya | 45.6% / 15.3% | 47.0% / 19.7% | 49.2% / 24.2% |
+| Padma | 46.8% / 9.9% | 46.5% / 13.9% | 46.5% / 22.4% |
+
+With DreamNet, the all-Overclock build’s earlier overall advantage disappeared. It won 44.42% vs 44.45% with Protect. Protect gained 3.38 ± 2.04 points for Esâ and lost 3.59 ± 2.11 for Zahya. We predicted the blend would help Padma. Her wins were very similar, and full prevention left the smallest risk of flatlining.
+
+### What keeps routes interesting after the last unlock?
+
+On **5,760 fresh maps** with all eight starters available, play out each starter’s legal version of the map. The same upgrade and route policy applies to each. Training used a separate 5,760 paired maps. The strongest fixed starter for wins was Docklands Pass (57.92%). The strongest for Perfect clears was Jeitinho (26.09%). Choosing the starter from the public map, matchup and tier gained 1.01 ± 0.76 points for wins or 2.71 ± 0.91 for Perfect clears, with a different strategy for each goal.
+
+- **Start another kit if its planned route offers Docklands Pass.** Averaging the seven alternative starters changed the kit on 40.1% of maps at −0.25 ± 0.70 points of wins compared with always starting Pass.
+- **Try Jeitinho for a Perfect when raiding Evidence outside Weyland.** Otherwise start Pass. This simple rule achieved 28.07% Perfect clears. On the 828 NBN maps with Evidence on Jeitinho’s route, it raised Perfect clears from 13.65% with Pass to 23.07%. S-Dobrado helps get past the central guards.
+
+Is it worth changing your **second** site once you have intel? Fork after the first job and play both remaining routes. A model trained to maximize wins added essentially nothing to the initial map plan (−0.07 ± 0.59 points). A model trained for Perfect clears raised them from **24.30% to 28.72%**, at −0.52 ± 0.62 points of overall wins. Of that 4.42-point gain, 1.80 ± 0.31 came from including the first raid’s result and earned reports. A simpler rule recovered 2.79 points. After a theft, favor the Relay outside Jinteki, the Evidence room or Warehouse against Jinteki, and rank the Lab last. Training and evaluation each used 15,000 attempts at III–IV. There were 14,937 second-job decisions in the evaluation half.
+
+### How long is a career?
+
+Repeat 1,300 careers per policy with the final pilot. Each starts as Zahya vs Jinteki at I, takes Warehouse then Lab, and follows the in-game signature, level and eventually matchup suggestions. All careers can take an alternate second site if it holds an unowned card and neither selected raid would yield one. The **Chase** pilot starts pushing for missing Perfect marks once it has all kits. It uses III if only Perfect marks are left. The **Hints** pilot always takes the ordinary risk advice.
+
+| Milestone | Hints, median attempt | Chase, median attempt |
+|---|---:|---:|
+| First signature unlock | 1 | 1 |
+| Security IV unlocked | 4 | 4 |
+| First IV win | 6 | 6 |
+| All eight kits available | 10 | 10 |
+| IV win with every starter | 24 | 24 |
+| IV win in every matchup | 33 | 34 |
+| All eight Perfect marks | 45 | 32 |
+| All records and marks | 45 | 35 |
+
+Before collecting all kits, **62.0% of lost attempts** still earned a new signature. A third pilot that always banked an unowned card safely shortened collection by just 0.30 ± 0.06 attempts. The three-map shuffle guarantees an opportunity, never a successful theft or unlock. In this sample every pilot completed the collection by attempt 16.
+
+The central 80% of careers finished everything on attempts 31–68 under Hints and 28–45 under Chase. Mean paired savings were 12.13 ± 0.84 attempts. The median longest stretch without an improved record or unlock fell from seven attempts to four. Both policies also averaged over 500 turns in total. Players can choose their own objectives and lower security at any point.
+
+### Reproduce the main edition 6 comparisons
+
+From the game directory with Node’s TypeScript support, write the CSVs outside the repository. Use a smaller count for a smoke test. An optional final number sets the starting draw, so separate workers can cover disjoint ranges.
+
+```sh
+node heist/campaignBench.ts estuary 24000 > /tmp/estuary.csv
+SECURITY=3 node heist/raidBench.ts outcomes moorings 12000 > /tmp/systems-iii.csv
+SECURITY=4 node heist/raidBench.ts outcomes moorings 12000 > /tmp/systems-iv.csv
+node heist/campaignBench.ts --careers careerFinal1 1300 > /tmp/careers.csv
+```
+
+Pair the campaign rows by draw number and level. Count every attempt in the denominator, including ones that end before Headquarters. For pooled comparisons, average differences within draw number and take 1.96 times the standard error across draws. For careers, use the first attempt reaching each milestone, then take the median across career numbers. The [raid benchmark](../heist/raidBench.ts) also has `routes` and `builds` modes for comparing all orders and combinations. Custom experiments using alternative policies, prototype payouts, individual card swaps and learned predictors were run in scratch copies. The commands above reproduce only the full heists, controlled outcomes and careers.
+
+These are tests of decision opportunities under imperfect AI play. The pilot sometimes overpays to break ice, takes risks a human could avoid and rarely pursues some alternate win conditions. The fixed strategies provide strong baselines but cannot rule out a more dominant build. Human comprehension, enjoyment and willingness to play again remain unmeasured. The earlier editions below used different rules and payouts.
 
 ## Factions and six editable slots (edition 5)
+
+The [historical benchmark](../heist/bench.ts) runs the earlier editions. Unless stated otherwise, the Runner is Architect (Hard). The Corp uses the skill assigned to that job in the game.
 
 ### Does scouting the plan change which deck wins?
 
