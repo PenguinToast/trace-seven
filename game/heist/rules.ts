@@ -1,9 +1,12 @@
 import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
+import { centralIds } from '../engine/state.ts'
 import type { Match } from '../engine/match.ts'
 import { corpPlans, type CorpPlan, type IceClass, type IntelSetup } from './plans.ts'
-import { kitCards, kits, runnerFor, sideboardFor, type Loadout } from './kits.ts'
-import { offers, usesEquipment, type Central, type Heist, type Job, type Rule } from './model.ts'
+import { kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
+import { Effects, type SystemView } from './effects.ts'
+import { systems } from './systems.ts'
+import { offers, raid, trainingRaid, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Loadout): Deck {
   const runnerKit = runnerFor(h)
@@ -20,25 +23,29 @@ export function heistDeck(h: Loadout): Deck {
 }
 
 export const prepTurns = 4
+export const jobTurns = (job: Job) => job === 'relay' ? 2 : job === 'evidence' ? 3 : prepTurns
 export const prepCreditBonus = 2
-export const headquartersCredits = (h: Heist) => 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
+export const safeExitCredits = 3
+export const headquartersCredits = (h: Heist) => h.sites
+  ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off').length
+  : 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
 
 export function openingGrip(h: Heist) {
   const focus = h.focus ?? h.signature
   const pickup = h.edition === 2 && focus !== h.signature ? focus : h.loot.at(-1)
-  const grip = pickup ? [h.signature, pickup] : [h.signature]
-  if (h.edition === 5) grip.push(sideboardFor(h)[0])
-  else if (h.edition && h.job === 'hq') grip.push(kits[focus].support[0])
+  const grip = h.sites ? [h.signature, ...h.loot] : pickup ? [h.signature, pickup] : [h.signature]
+  if (usesRoster(h)) grip.push(sideboardFor(h)[0])
+  else if (h.edition && h.job === 'hq') grip.push(kitFor(h, focus).support[0])
   return grip
 }
 
 export function prepKit(h: Heist) {
   const first = h.attempt === 1
-  if (h.edition === 5) {
+  if (usesRoster(h)) {
     const [fracter, decoder, killer] = runnerFor(h).breakers
     const [borrowed, missing] = h.job === 'lab' ? [decoder, fracter] : [fracter, decoder]
     return { credits: 7, hand: [...openingGrip(h), 'sure_gamble', first ? missing : 'mutual_favor'],
-      rig: first ? [killer, borrowed] : [killer] }
+      rig: first ? [killer, borrowed] : [h.job === 'relay' ? h.gear?.[0] ?? fracter : killer] }
   }
   return {
     credits: 7,
@@ -49,12 +56,14 @@ export function prepKit(h: Heist) {
 
 export type HeistView = {
   job: Job
+  systems?: SystemView
   progress: number
   targets: string[]
   pushing: boolean
   bonus: boolean
   intel: string[]
   scouted?: Central[]
+  centralRuns?: string[]
   plan?: CorpPlan
   ice?: IceClass
   scouts?: Heist['scouts']
@@ -62,20 +71,27 @@ export type HeistView = {
 
 export class HeistRules {
   readonly job: Job
+  readonly effects?: Effects
   readonly rule?: Rule
   private readonly setup?: IntelSetup
   private readonly reports: Pick<HeistView, 'plan' | 'ice' | 'scouts'> = {}
+  private readonly site?: ReturnType<typeof raid>
   private readonly rewards?: { cards: string[]; credits: number }
   private progress = 0
   private lastLabTurn = 0
+  private relayFirst?: string
   private pushing = false
   private bonus = false
   private readonly intel = new Set<string>()
+  private readonly jeitinho: boolean
   private readonly scouted?: Set<Central>
 
   constructor(h: Heist, setup?: IntelSetup) {
     this.job = h.job
-    if (h.edition === 5 && h.job === 'hq' && h.dossier?.plan) this.reports.plan = h.dossier.plan
+    this.jeitinho = h.edition === 6 && h.job === 'hq' && (h.signature === 'jeitinho' || h.loot.includes('jeitinho'))
+    if (h.sites) this.effects = new Effects(h)
+    if (!trainingRaid(h)) this.site = raid(h)
+    if (usesRoster(h) && h.job === 'hq' && h.dossier?.plan) this.reports.plan = h.dossier.plan
     this.setup = setup
     if (setup) for (const server of setup.known) this.learn(server)
     if ((usesEquipment(h) || (h.edition === 2 && h.security >= 2)) && h.job !== 'hq') this.scouted = new Set()
@@ -83,7 +99,7 @@ export class HeistRules {
       cards: [...offers(h).slice(0, 2), h.bonusCard],
       credits: h.edition ? prepCreditBonus : 0,
     }
-    if (h.job === 'hq' && h.security >= 2) this.rule = h.rule
+    if (!h.sites && h.job === 'hq' && h.security >= 2) this.rule = h.rule
   }
   observe(p: Piece) {
     if (p.card.type === 'ice') this.intel.add(p.id)
@@ -92,12 +108,26 @@ export class HeistRules {
     for (const site of g.servers) for (const p of site.ice) if (p.rezzed) this.observe(p)
     for (const p of g.corp.discard) if (p.faceup) this.observe(p)
   }
-  private target(turn: number) {
-    if (this.job === 'hq' || this.bonus) return
-    if (this.pushing) return 'remote1'
-    if (this.progress >= 2) return
-    if (this.job === 'lab') return this.lastLabTurn === turn ? undefined : 'rd'
-    return this.progress === 0 ? 'archives' : 'hq'
+  private missingCentrals() {
+    // Only visits at this site count. A report carried over from the
+    // previous job can be in this.reports even before the first run.
+    return (['hq', 'rd'] as const).filter(id => !this.scouted?.has(id))
+  }
+  private targets(g: Game): string[] {
+    if (this.job === 'hq' || this.bonus) return []
+    if (this.pushing) return this.job === 'evidence' ? this.missingCentrals() : ['remote1']
+    if (this.progress >= 2) return []
+    if (this.job === 'lab') return this.lastLabTurn === g.turn ? [] : ['rd']
+    if (this.job === 'relay') return ['hq', 'rd'].filter(id => id !== this.relayFirst)
+    if (this.job === 'evidence') {
+      // Suggest servers based on public information only.
+      return g.servers.filter(s => s.id === 'hq' || s.id === 'rd' || s.root.length ||
+        (s.id === 'archives' && g.corp.discard.some(p => !p.faceup || p.card.type === 'agenda'))).map(s => s.id)
+    }
+    return [this.progress === 0 ? 'archives' : 'hq']
+  }
+  collected() {
+    if (this.job === 'evidence' && this.progress < 2) this.progress++
   }
   private learn(server: Central, g?: Game) {
     if (!this.setup || this.reports.scouts?.[server] !== undefined) return
@@ -117,33 +147,65 @@ export class HeistRules {
       this.scouted?.add(server)
       this.learn(server, g)
     }
-    if (this.target(g.turn) !== server) return
+    if (this.job === 'evidence' || !this.targets(g).includes(server)) return
     if (this.pushing) this.bonus = true
     else {
+      if (this.job === 'relay') {
+        if (g.active !== 'runner') return
+        this.relayFirst = server
+      }
       this.progress++
       if (this.job === 'lab') this.lastLabTurn = g.turn
     }
   }
+  private evidenceBonus() {
+    return this.job === 'evidence' && this.site && this.progress === 2 && !this.missingCentrals().length
+  }
+  // A winning steal ends the game before the ordinary breach callback.
+  // Older recordings awarded only the committed remote bonus at this point.
+  winningBreach(g: Game) {
+    if (this.job === 'hq') return
+    if (this.pushing && this.job !== 'evidence' && g.run?.flags['breaching:remote1']) this.bonus = true
+    if (!this.effects) return
+    for (const central of ['hq', 'rd']) {
+      if (g.run?.flags['breaching:' + central]) this.breached(g, central)
+    }
+    if (this.evidenceBonus()) this.bonus = true
+  }
   // Decide after the action or turn-start effects, including run-end triggers.
   *offerExit(g: Game): Flow {
+    if (this.progress < 2) return
+    const evidence = this.job === 'evidence'
+    if (this.evidenceBonus()) this.bonus = true
     if (this.bonus) g.finish('runner', 'Bonus secured')
-    if (this.progress < 2 || this.pushing) return
-    if (this.rewards && (g.turn < prepTurns || g.runner.clicks > 0) &&
-        g.servers.some(s => s.id === 'remote1')) {
-      const [first, second, prize] = this.rewards.cards.map(id => cards[id].title)
-      const risk = this.rewards.credits
-        ? `Leave with ${first} or ${second} and ${this.rewards.credits} extra starting credits for the finale. Risk the card and credits`
-        : `Leave with ${first} or ${second}. Risk both`
-      const push = yield* g.choose('runner',
-        `${risk} to add ${prize} to your choices. ` +
-        `Breach Server 1 by the end of turn ${prepTurns}. Flatline ends the heist.`,
-        [
-          { value: 'extract', mode: 'extract', label: 'Take the safe exit' },
-          { value: 'push', mode: 'push', label: 'Risk it for ' + prize },
-        ])
+    if (this.pushing) return
+    const deadline = jobTurns(this.job)
+    if ((this.rewards || this.site) && (g.turn < deadline || g.runner.clicks > 0) &&
+        (evidence || g.servers.some(s => s.id === 'remote1'))) {
+      const destination = evidence ? this.missingCentrals().map(id => id === 'hq' ? 'HQ' : 'R&D').join(' and ') : 'Server 1'
+      let prompt: string, label: string
+      if (this.site) {
+        const system = systems[this.site.system]
+        const loot = cards[this.site.loot].title
+        prompt = `Disable ${system.name} and take ${loot} plus ${safeExitCredits} finale credits. ` +
+          `Or forgo the cash and breach ${destination} by the end of turn ${deadline} to take the card and the system. ${system.boon} ` +
+          `Miss and you lose the card. The Corp keeps ${system.name}. Flatline ends the heist.`
+        label = 'Risk it for ' + system.name
+      } else {
+        const [first, second, prize] = this.rewards!.cards.map(id => cards[id].title)
+        const risk = this.rewards!.credits
+          ? `Leave with ${first} or ${second} and ${this.rewards!.credits} extra starting credits for the finale. Risk the card and credits`
+          : `Leave with ${first} or ${second}. Risk both`
+        prompt = `${risk} to add ${prize} to your choices. Breach ${destination} by the end of turn ${deadline}. Flatline ends the heist.`
+        label = 'Risk it for ' + prize
+      }
+      const push = yield* g.choose('runner', prompt, [
+        { value: 'extract', mode: 'extract', label: 'Take the safe exit' },
+        { value: 'push', mode: 'push', label },
+      ])
       if (push) {
         this.pushing = true
-        g.log('Runner commits to Server 1')
+        g.log('Runner commits to ' + destination)
         return
       }
     }
@@ -152,22 +214,27 @@ export class HeistRules {
   rezDiscount(g: Game, target?: Piece) {
     return this.rule === 'subsidy' && target?.card.type === 'ice' && !g.flags.iceRezzed ? 2 : 0
   }
-  endTurn(g: Game) {
+  *endTurn(g: Game): Flow {
+    this.effects?.endTurn(g)
+    if (this.job === 'evidence') yield* this.offerExit(g)
+    if (this.job === 'relay' && this.progress === 1) {
+      this.progress = 0
+      this.relayFirst = undefined
+    }
     if (this.rule === 'surveillance' && !g.flags.success) {
       g.gain('corp', 2)
       g.log('Surveillance · Corp gains 2 credits')
     }
-    if (this.job !== 'hq' && g.turn >= prepTurns) g.finish('corp', 'Lockdown')
+    if (this.job !== 'hq' && g.turn >= jobTurns(this.job)) g.finish('corp', 'Lockdown')
   }
   view(g: Match, privateView: boolean): HeistView {
     const { job, progress, pushing } = this
-    // A winning steal ends play immediately, before the breach can return.
-    const bonus = g.winner === 'runner' && pushing &&
-      (this.bonus || (g.reason === 'Agenda points' && !!g.run?.flags['breaching:remote1']))
-    const target = g.winner ? undefined : this.target(g.turn)
+    const bonus = g.winner === 'runner' && this.bonus
     return {
-      job, progress, targets: target ? [target] : [], pushing, bonus,
+      job, progress, targets: g.winner ? [] : this.targets(g), pushing, bonus,
+      ...(this.effects && { systems: this.effects.view(g) }),
       ...(privateView && this.reports),
+      ...(privateView && this.jeitinho && { centralRuns: centralIds.filter(id => g.flags['success:' + id]) }),
       intel: privateView ? [...this.intel] : [],
       ...(this.scouted ? { scouted: [...this.scouted] } : {}),
     }

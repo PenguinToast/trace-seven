@@ -7,7 +7,7 @@ import type { Side } from '../types.ts'
 import { bank, emptyCollection, ended, firstHeist, heistLevel, maxSecurity, nextHeist, nextRule,
   offers, signatures, souvenirs, type Collection, type Heist } from './model.ts'
 import { heistDeal, report, scout } from './setup.ts'
-import { equipmentFor, kits, presets, runnerFor, runnerIds, validGear } from './kits.ts'
+import { equipmentFor, kitFor, presets, runnerFor, runnerIds, validGear } from './kits.ts'
 import { corps, type CorpKey, type IceClass } from './plans.ts'
 import { profile } from './corp.ts'
 
@@ -102,7 +102,7 @@ function play(h: Heist, seed: string, policy: Policy) {
     const { plan, ice } = profile(seed, h.corp)
     console.log([tag, h.loot.join('/'), +(g.winner === 'runner'), +(g.reason === 'Flatline'), g.turn, decisions,
       +offered, +final.bonus, +played.has(h.signature), latest ? +played.has(latest) : '', heist.intel.length,
-      +kits[h.focus ?? h.signature].support.some(id => played.has(id)), ...Object.values(lines),
+      +kitFor(h, h.focus ?? h.signature).support.some(id => played.has(id)), ...Object.values(lines),
       g.runner.scored.filter(p => p.id === 'jeitinho').length, Object.keys(heist.scouts ?? {}).length,
       plan, ice, peakRemotes, [...agendaSupport].join('/'), [...damageSources].join('/')].join(','))
   }

@@ -1,17 +1,22 @@
 import { corps, type CorpKey, type Profile } from './plans.ts'
+import { systemIds, type System } from './systems.ts'
 import type { Brief } from '../protocol.ts'
 
-export type Prep = 'lab' | 'warehouse'
+export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence'] as const
+export type Prep = typeof prepJobs[number]
+export type Site = { job: Prep; system: System; loot: string; result?: 'off' | 'stolen' | 'lost' }
 export type Job = Prep | 'hq'
-export type Security = 1 | 2 | 3
+export type Security = 1 | 2 | 3 | 4
+export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 5
+export const heistEdition = 6
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | typeof heistEdition
+  sites?: Site[]
   runner?: RunnerKey
   corp?: CorpKey
   sideboard?: string[]
@@ -33,6 +38,7 @@ export type Heist = {
   bonus?: boolean
 }
 
+export const usesRoster = (h: Pick<Heist, 'edition'>) => (h.edition ?? 1) >= 5
 export const usesEquipment = (h: Pick<Heist, 'edition'>) => (h.edition ?? 1) >= 3
 
 const oldContacts: Record<string, string> = {
@@ -53,22 +59,22 @@ export const starterSignature = replacements.jailbreak
 export const signatures = Object.values(replacements)
 export const contacts = Object.fromEntries(Object.entries(oldContacts).map(([id, name]) => [replacements[id], name]))
 export const currentSignature = (h: Heist, id: string) => h.edition ? id : replacements[id]
-export const jobNames: Record<Job, string> = { warehouse: 'Warehouse', lab: 'Test lab', hq: 'Headquarters' }
+export const jobNames: Record<Job, string> = { warehouse: 'Warehouse', lab: 'Test lab', relay: 'Relay', evidence: 'Evidence room', hq: 'Headquarters' }
 export const rules: Record<Rule, { title: string; text: string }> = {
   subsidy: { title: 'Subsidized Defense', text: 'The first piece of ice the Corp rezzes each turn costs 2 credits less.' },
   surveillance: { title: 'Surveillance', text: 'At the end of each Runner turn without a successful run, the Corp gains 2 credits.' },
 }
-export const heistLevel = (h: Heist) => h.job === 'hq' && h.security === 3 ? 2 : 1
+export const heistLevel = (h: Heist) => h.job === 'hq' && h.security >= 3 ? 2 : 1
 export const nextRule = (attempt: number): Rule => attempt % 2 === 0 ? 'subsidy' : 'surveillance'
 
 // Each site has its own rotating stock. A permanent unlock never dilutes
 // the offers. The sites are disjoint so both can be previewed before entry.
-const stock: Record<Prep, string[]> = {
+const stock = {
   warehouse: ['docklands_pass', 'boomerang', 'bravado', 'swift'],
   lab: ['tread_lightly', 'conduit', 'overclock', 'jailbreak'],
 }
 function available(h: Heist) {
-  if (h.job === 'hq') return []
+  if (h.job !== 'lab' && h.job !== 'warehouse') return []
   const ids = h.edition ? stock[h.job].map(id => replacements[id]) : stock[h.job]
   const pool = ids.filter(card => card !== h.signature)
   const start = (h.attempt - 1) % pool.length
@@ -78,14 +84,67 @@ function withBonus(h: Heist): Heist {
   return h.attempt > 1 && h.job !== 'hq' ? { ...h, bonusCard: available(h)[2] } : h
 }
 export function offers(h: Heist) {
+  const site = raid(h)
+  if (site) return [site.loot]
   const pair = available(h).slice(0, 2)
   return h.bonus && h.bonusCard ? [...pair, h.bonusCard] : pair
 }
+// Editions through five used a fixed pair of jobs. Keep their drafts and benchmarks intact.
 export function firstHeist(signature: string, security: Security, rule: Rule, job: Prep, attempt: number): Heist {
-  return withBonus({ edition: heistEdition, runner: 'criminal', corp: 'jinteki', signature, security, rule, job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] })
+  if (security === 4) security = 3
+  return withBonus({ edition: 5, runner: 'criminal', corp: 'jinteki', signature, security, rule, job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] })
 }
-export function nextHeist(h: Heist, reward?: string, focus = h.focus): Heist {
+// Public, stable even when reopening a briefing. Separate from the
+// private Corp draw. Changing signature only replaces a duplicate offer.
+export function dealSites(attempt: number, signature: string): Site[] {
+  let state = Math.imul(attempt, 0x9e3779b9) || 1
+  const shuffle = <T>(list: readonly T[]) => {
+    const a = [...list]
+    for (let i = a.length - 1; i > 0; i--) {
+      state ^= state << 13
+      state ^= state >>> 17
+      state ^= state << 5
+      const j = (state >>> 0) % (i + 1)
+      const tmp = a[i]
+      a[i] = a[j]
+      a[j] = tmp
+    }
+    return a
+  }
+  const first = attempt === 1
+  const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence'] : shuffle(prepJobs).slice(0, 3)
+  const systems: System[] = first ? ['switchboard', 'index', 'salvage'] : shuffle(systemIds)
+  // Deal from the same eight-card bag for three consecutive heists.
+  // Only an already-owned starting card can be displaced, so nothing
+  // still locked is starved even if the player changes kits every game.
+  state = Math.imul(Math.floor((attempt - 2) / 3) + 3, 0x63d83595) || 1
+  const bag = shuffle(signatures)
+  const start = 3 * ((attempt - 2) % 3)
+  const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel'] : [...bag.slice(start), ...bag.slice(0, start)]
+  return jobs.map((job, i) => ({ job, system: systems[i], loot: loot[loot[i] === signature ? 3 : i] }))
+}
+
+export function planHeist(signature: string, security: Security, attempt: number, first?: Prep): Heist {
+  const sites = dealSites(attempt, signature)
+  const job = sites.find(s => s.job === first)?.job ?? sites[0].job
+  return { edition: heistEdition, sites, runner: 'criminal', corp: 'jinteki', signature, security,
+    rule: nextRule(attempt), job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] }
+}
+
+export const raid = (h: Heist) => h.sites?.find(s => s.job === h.job)
+export const trainingRaid = (h: Heist) => h.attempt === 1 && h.stage === 1
+
+export function nextHeist(h: Heist, reward?: string, focus = h.focus, destination?: Prep): Heist {
   const { bonus, bonusCard, ...carry } = h
+  if (h.sites) {
+    const result: Site['result'] = !reward ? 'lost' : bonus || trainingRaid(h) ? 'stolen' : 'off'
+    const sites = h.sites.map(site => site.job === h.job ? { ...site, result } : site)
+    if (h.job === 'relay') delete carry.gear
+    const open = sites.filter(site => !site.result)
+    const next = open.find(s => s.job === destination) ?? open[0]
+    return { ...carry, sites, stage: h.stage === 1 ? 2 : 3, job: h.stage === 1 ? next.job : 'hq',
+      caches: h.caches + Number(result === 'stolen'), loot: reward ? [...h.loot, reward] : h.loot }
+  }
   return withBonus({
     ...carry, ...(focus && { focus }), stage: h.stage === 1 ? 2 : 3,
     job: h.stage !== 1 ? 'hq' : h.job === 'warehouse' ? 'lab' : 'warehouse',
@@ -100,7 +159,7 @@ export function ended(m: Pick<Brief, 'heist' | 'winner' | 'reason'>) {
 
 export function isPerfect(m: Pick<Brief, 'heist' | 'winner'>) {
   const h = m.heist
-  return h?.job === 'hq' && m.winner === 'runner' && h.security === 3 && h.caches === 2
+  return h?.job === 'hq' && m.winner === 'runner' && h.security >= 3 && h.caches === 2
 }
 
 export type Collection = {
@@ -126,7 +185,7 @@ export function upgradeCollection(c: Collection): Collection {
   }
 }
 export function maxSecurity(c: Collection): Security {
-  return Math.min(3, 1 + Math.max(0, ...Object.values(c.clears).map(n => n ?? 0))) as Security
+  return Math.min(4, 1 + Math.max(0, ...Object.values(c.clears).map(n => n ?? 0))) as Security
 }
 export function souvenirs(c: Collection, h: Heist) {
   return h.loot.map(id => currentSignature(h, id)).filter(id => !c.unlocked.includes(id))
@@ -159,13 +218,34 @@ export function validCollection(value: unknown): value is Collection {
     (records === undefined || (!!edition && !!records && typeof records === 'object' && !Array.isArray(records) &&
       Object.entries(records).every(([key, n]) =>
         runnerIds.some(r => key.startsWith(r + '/') && Object.hasOwn(corps, key.slice(r.length + 1))) &&
-        (n === 1 || n === 2 || n === 3)))) &&
+        validSecurity(n)))) &&
     Number.isSafeInteger(attempts) && attempts >= 0 &&
     Array.isArray(unlocked) && unlocked.includes(edition ? starterSignature : 'jailbreak') &&
     unlocked.length <= signatures.length && new Set(unlocked).size === unlocked.length &&
     unlocked.every(id => legal.includes(id)) &&
     !!clears && typeof clears === 'object' && !Array.isArray(clears) &&
     Array.isArray(perfect) && new Set(perfect).size === perfect.length &&
-    perfect.every(id => unlocked.includes(id) && clears[id] === 3) &&
-    Object.entries(clears).every(([id, n]) => unlocked.includes(id) && (n === 1 || n === 2 || n === 3))
+    perfect.every(id => unlocked.includes(id) && (clears[id] ?? 0) >= 3) &&
+    Object.entries(clears).every(([id, n]) => unlocked.includes(id) && validSecurity(n))
+}
+
+export function featuredSignature(c: Collection) {
+  if (c.unlocked.length < signatures.length) return c.unlocked.at(-1)!
+  // Prefer a signature with records still to earn. A Perfect III can
+  // still earn an IV. When all are complete, rotate through the kits.
+  const rank = (id: string) => (c.clears[id] ?? 0) + Number(c.perfect.includes(id))
+  const remaining = [...c.unlocked].reverse().sort((a, b) => rank(a) - rank(b))
+  return rank(remaining[0]) === 5 ? remaining[c.attempts % remaining.length] : remaining[0]
+}
+
+// The next challenge is a suggestion. No progress or reward depends on
+// accepting it. Keep the current Runner when another matchup needs a clear.
+export function challenge(c: Collection, h: Pick<Heist, 'runner' | 'corp' | 'security'>) {
+  const pending = runnerIds.flatMap(runner =>
+    (Object.keys(corps) as CorpKey[]).map(corp => ({ runner, corp })))
+    .filter(p => (p.runner !== h.runner || p.corp !== h.corp) &&
+      (c.records?.[p.runner + '/' + p.corp] ?? 0) < h.security)
+  const same = pending.filter(p => p.runner === h.runner)
+  const choices = same.length ? same : pending
+  return choices.length ? choices[c.attempts % choices.length] : undefined
 }

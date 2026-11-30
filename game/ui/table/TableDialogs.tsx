@@ -303,7 +303,10 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
       {popup === 'exit' && (
         <Modal close={() => open('')}>
           <h2>{b.heist ? 'End this heist?' : 'Concede this match?'}</h2>
-          <p>This records a loss{b.heist && ' and ends the whole heist'}. Use the back arrow to leave and resume later.</p>
+          <p>This records a loss{b.heist && ' and ends the whole heist'}.
+            {b.heist && b.heist.loot.length > 0 && ' If you found new signatures, you can still keep one.'}
+            {b.heist && snap.botError ? ' Your replay will be saved.' : ' Use the back arrow to leave and resume later.'}
+          </p>
           <button onClick={() => pressed('concede')}>{b.heist ? 'Concede heist' : 'Concede match'}</button>
         </Modal>
       )}

@@ -30,6 +30,17 @@ function indexFaces(v: View) {
 // Build lookups only when needed. Hypothetical plays can vary the rig,
 // hand and budget, but share reads of the original seat's observation.
 export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>) {
+  // Empty Archives can resolve between decisions. Jeitinho tracks all
+  // successful centrals this turn, including runs that replaced the breach.
+  const successes = v.heist?.centralRuns
+  if (successes?.length) {
+    const reached = { ...m.reached }, runs = { ...m.runs }
+    for (const id of successes) {
+      reached[id] = true
+      runs[id] ??= 1
+    }
+    m = { ...m, success: true, reached, runs }
+  }
   const tier = typeof difficulty === 'number' ? difficulty : levels.indexOf(difficulty)
   // Half steps alternate planning depth for complete bot turns. Reactions
   // during the following human turn belong to the same plan. The engine

@@ -9,6 +9,9 @@ for (const name of [
   'story/setup.ts',
   'heist/rules.ts',
   'heist/model.ts',
+  'heist/effects.ts',
+  'heist/systems.ts',
+  'heist/plans.ts',
   // A changed rules fingerprint requires checking every historical board
   // on recovery, including after edits to a nested cycle or timing hook.
   ...readdirSync('engine', { recursive: true, encoding: 'utf8' })

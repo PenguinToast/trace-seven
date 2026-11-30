@@ -10,6 +10,8 @@ import { immediateIncome } from './turnAssets.ts'
 export const defaultServer: Server = { id: 'new', label: 'New remote', root: [], ice: [] }
 
 export const fortress = (x: Context) => x.hard && x.m.corpStyle?.fortress
+export const nbnFinale = ({ v }: Context) =>
+  v.heist?.job === 'hq' && !!v.heist.systems && spec(v.corp.identity)?.faction === 'nbn'
 export const incomeOnAdvance = (x: Context) =>
   x.v.corp.identity.id === 'weyland_consortium_built_to_last' ? 2 : 0
 export const bonusAdvance = (x: Context) => x.v.corp.hand.filter((f) => f.id === 'seamless_launch').length
@@ -274,7 +276,10 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const minTax = late ? 2 : x.hard ? Math.min(r.credits + 4, fortress(x) ? 19 : 13) : x.easy ? 1.3 : 5
   // R&D running out can justify taking a calculated risk, never
   // offering a free steal. Wait to draw or finance another layer.
-  if (!guard.stop && guard.tax < minTax && c.deck >= 6) return skip
+  // NBN's tax ice may never stop a funded Runner. Leave time for
+  // several scoring attempts if NBN still needs several points.
+  const drawReserve = 6 + (nbnFinale(x) ? 3 * (c.goal - c.points) : 0)
+  if (!guard.stop && guard.tax < minTax && c.deck >= drawReserve) return skip
   if (x.hard && !c.credits && now) return skip
   let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
   score += Math.min(12, guard.tax) * 0.13

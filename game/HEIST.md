@@ -14,24 +14,61 @@ Tap either portrait to choose who you play or who you face. You can inspect each
 
 ## First attempt
 
-Start with Docklands Pass as your signature. Each prep job gives you four Runner turns. The lit segments around the lock show how many turns remain, including the current one. Your last click can still complete the job. Tap the objective to review your goal and known ice.
+Start with **Docklands Pass**. The lock counts Runner turns, including the current one. You can finish on your last click. Tap the objective to inspect the deadline, your rewards and the Corp’s known defenses.
 
-1. **Warehouse.** Breach Archives, then HQ. Both can count on the same turn. Your sentry and barrier breakers start installed. With Zahya, use Carmen on Archives and Makler on HQ. With Docklands Pass installed, you see an extra card on your first HQ breach each turn.
-2. **Test lab.** Breach R&D on two different turns. Your code gate and sentry breakers start installed. A run event like Clean Getaway can earn money and complete a required breach on the same click.
-3. **Headquarters.** Choose your starting equipment and play a full game. Steal 7 agenda points before the Corp scores 7. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game.
+1. **Warehouse.** Breach Archives, then HQ. Both can count on the same turn. With Zahya, Carmen handles the sentry on Archives and Makler handles the barrier on HQ. Finish within four turns to pick up **Swift** and steal **Switchboard** automatically. HQ also reveals the Corp’s plan.
+2. **Choose one more site.** At the Test lab, earn **Conduit** by breaching R&D on two different turns. Or go to the Evidence room for **Pichação** by stealing or trashing two Corp cards. The skipped site supplies the Corp with a power at Headquarters. The site you raid gives you a chance to steal its power.
+3. **Headquarters.** Equip two tools and adjust your sideboard. Steal 7 agenda points before the Corp scores 7. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game. Win or lose, choose one new pickup to keep as a future starter.
+
+Suppose HQ reveals a Clinic network. In the Evidence room, take the agenda in Server 1 and look for a card to trash. Breach HQ and R&D there as well to steal **Salvage**. In the finale it makes the Corp’s many assets cheaper to trash. You left **Index** behind, so ending your turn without breaching R&D gives the Corp a credit. If you choose the lab instead, you can stack Index with Conduit, but the Corp will profit from every occupied remote.
+
+## Plan a route
+
+From your second heist on, you see three different sites, each with a signature card and one of seven systems. Pick your first raid, then choose between the other two after seeing the first result. The card goes with the site. Each unlocked kit stays available as a starting signature.
+
+| Site | Runner turns | Objective | To steal the system |
+|---|---|---|---|
+| Warehouse | 4 | Breach Archives, then HQ | Then breach Server 1 |
+| Test lab | 4 | Breach R&D on two different turns | Then breach Server 1 |
+| Relay | 2 | Breach HQ and R&D on the same turn, in either order | Then breach Server 1 |
+| Evidence room | 3 | Steal or trash two Corp cards | Breach HQ and R&D at any time during this job |
+
+After your first heist, your sentry breaker starts installed and **Mutual Favor** starts in hand. Make a successful run first so Mutual Favor can find and install the next breaker in a single click. At the Relay, choose the breaker to borrow. HQ starts with the Corp’s main ice class, R&D the next in the cycle **barrier → code gate → sentry → barrier**. An earlier R&D report reveals both. Evidence room’s Server 1 starts with an agenda. Steals or trashes on the two centrals can count toward both goals.
+
+## Leave or push
+
+- **Take the safe exit** after completing the objective. Get the pickup and three extra credits for Headquarters. The system goes offline for both sides.
+- **Push** and give up the cash. Complete the extra objective by lockdown to take the card and the power. It works on every remaining job. The exit offer shows the targets, time left and visible ice. You can inspect the board before committing.
+- **Miss the deadline** and you keep your scout reports but lose this site’s card and credits. Its system stays with the Corp at Headquarters, as does the skipped site’s.
+
+Finish the primary goal on your last click and you get the safe reward. Complete both Evidence room goals together and you steal the system outright. A normal Runner win also clears a raid. A winning steal on the committed bonus breach secures the bonus. Flatlining or conceding ends the whole heist. Earlier pickups still count at the debrief.
+
+## Systems
+
+Both stolen powers can work together. The live tracker shows which powers you used this turn and how many credits an enemy system would pay if your turn ended now.
+
+| System | Yours if stolen | Corp’s at Headquarters if skipped or lost |
+|---|---|---|
+| Switchboard | One extra access on your first HQ breach each turn | Gains 1 credit each Runner turn without an HQ breach |
+| Index | One extra access on your first R&D breach each turn | Gains 1 credit each Runner turn without an R&D breach |
+| Salvage | Pay 2 fewer credits to trash accessed cards | Gains 1 credit per remote with cards in its root at the end of each Runner turn |
+| Express | Gain 2 credits once per turn when you breach two different servers | Agendas in Server 1 require one fewer advancement |
+| Backup | Draw two cards on the first steal or trash of a Corp card each turn | Deals 1 net damage on your first agenda steal each turn unless the steal wins the game |
+| Perimeter | Two credits to spend on your first remote run each turn | Ice on remotes gets +2 strength |
+| Voltage | All your icebreakers get +2 strength | All ice gets +1 strength |
 
 ## Scout the Corp
 
 Each attempt pairs one of the chosen Corp’s plans with a deck heavy on barriers, code gates or sentries. The Corp keeps that deck for all three jobs, with fresh hands and boards at each site. After the first attempt, one prep central starts with a different piece of ice from the Corp’s favored class. Seeing it rezzed gives you a clue even if you can’t get through.
 
-| Breach during either prep job | What you learn when the job ends |
+| Breach during either prep job | What the breach reveals |
 |---|---|
 | HQ | The Corp’s plan for the finale |
 | R&D | Which ice class makes up 11 of the 15 pieces in the Corp’s deck |
 
-Completing both prep objectives gets you both reports. For an early look, breach R&D at the Warehouse before finishing the job. Each report appears on the board as soon as the breach finishes. Learning the ice type early can help you decide whether to risk a run on Server 1. You can’t undo a newly revealed report. At Security II and III, a report also tells you which ice starts on the central you breached or that it starts open. At Security III, Retaliation and Accelerated trials protect Archives and leave HQ open at the start. Both reports together identify the Archives guard, which is outside the dominant ice class. Consider an early HQ run or a second breaker for Archives. The Corp can install more ice on its first turn.
+For an early look, breach R&D at the Warehouse before finishing the job. Each report appears on the board as soon as the breach finishes. Learning the ice type early can help you decide whether to risk a run on Server 1. You can’t undo a newly revealed report. From Security II on, a report also tells you which ice starts on the central you breached or that it starts open. At Security III and IV, Retaliation and Accelerated trials protect Archives and leave HQ open at the start. Both reports together identify the Archives guard, which is outside the dominant ice class. Consider an early HQ run or a second breaker for Archives. The Corp can install more ice on its first turn.
 
-**Server 1** starts protected by the dominant ice class at headquarters. What’s inside depends on the Corp’s plan. Open **Counterplay** in the briefing for advice on a plan you’ve scouted.
+**Server 1** starts protected by the dominant ice class at headquarters. At Security III and IV, Weyland’s Fortress and Haas-Bioroid’s Memory wipe guard HQ and R&D with identical ice from a different class. A second breaker covering that class can open both routes. Open **Counterplay** in the briefing for advice on a plan you’ve scouted.
 
 | Corp | Plan | What to watch |
 |---|---|---|
@@ -39,7 +76,7 @@ Completing both prep objectives gets you both reports. For an early look, breach
 | Jinteki | Retaliation | Keep a full grip. Sting! and Fujii Asset Retrieval deal net damage even when Jinteki scores them. Trash Phật Gioan Baotixita in Server 1 to stop the extra damage. |
 | Jinteki | Accelerated trials | La Costa Grid is the only card with a trash cost. Check new installs early. Most agendas need just three counters. |
 | Haas-Bioroid | Skunkworks | Run early. After the ice, Manegarm Skunkworks can demand 2 clicks or 5 credits. Steal Project Vacheron from Archives for all 3 points immediately. |
-| Haas-Bioroid | Memory wipe | An advanced card could be Cerebral Overwriter. Raid centrals to avoid the trap. Core damage makes Ontological Dependence easier to score. |
+| Haas-Bioroid | Memory wipe | An advanced card could be Cerebral Overwriter. At III and IV you can also hit Nightmare Archive in any server, even Archives. Lose 1 point or take 1 core damage, which makes Ontological Dependence easier to score. |
 | NBN | Blackout | Clear tags and trash Drago Ivanov. End of the Line or Orbital Superiority can hit a tagged Runner for 4 meat damage. |
 | NBN | Paywall | Trash Magistrate Revontulet in Server 1. Keep 5 credits available to steal Bellona. |
 | Weyland | Demolition | Trash Clearinghouse before the counters add up. Hostile Architecture can deal 2 meat damage when you trash an installed card. |
@@ -47,11 +84,13 @@ Completing both prep objectives gets you both reports. For an early look, breach
 
 ## Edit your sideboard
 
-Before any job, choose **Edit 6 cards** to change six slots in your 30-card deck. The default **Kit** preset has two copies of each signature support card and two VRcations. Its first support card starts in your hand. The other presets give you a starting point.
+Before any job, use **Starts in hand** to change which support card is guaranteed in your opening grip. Choose **Edit 6 cards** to change the six flexible slots of your 30-card deck. The default **Kit** preset has two copies of each signature support card and two VRcations. Its first support card starts in your hand. The other presets give you a starting point.
 
 | Preset | When to use it |
 |---|---|
-| Faction | Try your Runner’s personal cards. |
+| Zahya | Run HQ with Transfer of Wealth. Gain up to 6 credits and take 1 tag. Have a click ready to clear it against NBN. |
+| Esâ | Start with Marrow to increase hand size. Basilar Synthgland, a Shaper card in her personal pool, inflicts 2 core damage and gives you an extra click each turn. Try pinning it instead to race slower decks. |
+| Padma | Start with Illumination. Run R&D to install up to three cards from your grip at a 1-credit discount each. |
 | Protect | Keep cards in hand and prevent net damage during runs. |
 | Deny | Use Overclock and Gourmand to get into remotes and trash costly assets. |
 | Pressure | Spend extra credits on early runs. |
@@ -66,7 +105,7 @@ For example, after learning NBN is running Blackout, add Lie Low and choose it f
 
 ## Equip your rig
 
-You start the finale with **5 credits plus 2 for each successful prep job**. In addition to editing the six deck slots, choose two different cards to start installed for free. **Pick at least one permanent breaker** from your Runner’s row.
+You start the finale with **7 credits plus 3 for each system you disabled on a safe exit**. In addition to editing the six deck slots, choose two different cards to start installed for free. **Pick at least one permanent breaker** from your Runner’s row.
 
 | Runner | Barriers | Code gates | Sentries |
 |---|---|---|---|
@@ -84,7 +123,7 @@ Your second choice can be another breaker or one of three tools. Each Runner has
 
 Suppose the reports show a Clinic network heavy on barriers. As Zahya, equip Makler and Cacophony, trash an asset on each of two turns, then spend the counters. Breach Archives next turn to check for agendas. Against Retaliation, DreamNet can refill your grip before you access a card. Against Accelerated trials, a second breaker or K2CP Turbine can help you reach Server 1 before Jinteki scores.
 
-The breakers you equip are your only permanent ones. The other breakers and Mutual Favor stay behind after prep. Zahya and Esâ get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Spend a counter for 2 credits during your turn, then run R&D to recharge. Her Faction preset starts Flux Capacitor in hand. Host it on ice you’ll break often for more chances to recharge.
+The breakers you equip are your only permanent ones. The other breakers and Mutual Favor stay behind after prep. Zahya and Esâ get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Spend a counter for 2 credits during your turn, then run R&D to recharge. Her personal options also include Flux Capacitor. Host it on ice you’ll break often for more chances to recharge.
 
 All Runners get five temporary answers to other ice.
 
@@ -95,9 +134,9 @@ Check the ice text. Only a fracter such as Cleaver can break Semak-samun’s pri
 
 ## Signature kits and loot
 
-Your opening grip includes your signature, your most recent pickup if any, and the sideboard card you picked. A mulligan at headquarters reshuffles the whole hand and leaves your equipment installed.
+Your opening grip includes your signature, each pickup, and the sideboard card you picked. A mulligan at headquarters reshuffles the whole hand and leaves your equipment installed.
 
-Each signature unlocks two support choices for the sideboard. A successful prep job earns you one loot card and adds its two support choices for the rest of the heist. Use **Edit 6 cards** to bring them along.
+Each signature unlocks two support choices for the sideboard. A successful prep job earns you one loot card and adds its two support choices for the rest of the heist. From **Edit 6 cards**, choose **Use kit** beside a pickup to load both supports, or mix them with your existing sideboard.
 
 | Kit | First support | Second support | Game plan |
 |---|---|---|---|
@@ -108,33 +147,41 @@ Each signature unlocks two support choices for the sideboard. A successful prep 
 | Chisel | Devil Charm | Scrounge | Resolve Devil Charm before Chisel to trash a piece of ice on the first encounter. |
 | Tsakhia “Bankhar” Gantulga | AirbladeX (JSRF Ed.) | Raindrops Cut Stone | Choose a server and turn unbroken subroutines on the first ice you encounter there into net damage. Prevent it with AirbladeX. |
 | Conduit | Rigging Up | Jailbreak | Run from Conduit to dig deeper into R&D with each virus counter. |
-| Jeitinho | S-Dobrado | DreamNet | Run all three centrals successfully in one turn to score your installed Jeitinho at turn end. Score three copies on three different turns to win. |
+| Jeitinho | Deep Dive | S-Dobrado | Run all three centrals successfully in one turn to enable Deep Dive and score an installed Jeitinho at turn end. Three scored copies win. |
+
+Jeitinho’s default kit puts S-Dobrado in hand during prep and Deep Dive at Headquarters. An edited sideboard keeps the card you chose. The objective tracks which centrals you still need. Leave a click for Deep Dive to select cards to access from the top eight of R&D.
 
 The deck always has 30 cards, including any starting equipment. There are two copies of your starting signature. Two copies of your first pickup replace Side Hustle. The second pickup replaces Verbal Plasticity. Whenever you have Jeitinho, a third copy replaces one Daily Casts so you can win with it even as loot.
 
 ## What you keep
 
-At the debrief, choose one new signature from the loot you took. Its support kit becomes available for future heists. The signature book groups the eight kits by the four contacts who supply them. Unlocks leave card availability in other modes unchanged.
+At the debrief, choose one new signature from the loot you took. Its support kit becomes available for future heists. The signature book groups the eight kits by the four contacts who supply them. Unlocks leave card availability in other modes unchanged. After Headquarters ends, open the Corp plan under **Heist record** to review its tactics, your equipment and any intel you missed.
 
-On later attempts, preview each site’s offers and choose which to visit first. Your sentry breaker starts installed and Mutual Favor can find another breaker. Each site rotates its own stock, excluding your starting signature.
-
-Finish the objective early and you can take the safe exit or commit to breaching Server 1. Succeed and a named third card joins the two regular options. You still take just one. Miss the deadline and you lose the job’s loot and 2-credit payout, even if you’d already completed the primary objective. You keep your intel and move on.
-
-An ordinary Runner win also completes the job. A winning steal during a committed Server 1 breach secures the bonus. Flatline or concession ends the heist immediately. Earlier pickups are still eligible to become signatures.
+Loot comes from a shuffled set of the eight signatures. Every still-locked card appears on at least one map in each block of three attempts starting with attempts 2–4. Changing your starter replaces any duplicate on the map and leaves the sites and systems in place. The Corp’s plan, ice and draws use a separate, private seed.
 
 ## Higher security
 
-Win the finale to unlock the next security level. You can always choose a lower level. Prep difficulty stays the same across levels.
+Win the finale to unlock the next security level for every Runner and Corp. You can always choose a lower level. Prep difficulty stays the same across levels.
 
 | Security | Headquarters |
 |---|---|
-| I | Medium opponent, ice on Server 1 |
-| II | Medium opponent, ice on Server 1 and either HQ or R&D, one public rule |
-| III | Hard opponent, ice on Server 1, R&D and one other central, one public rule |
+| I | Medium opponent with ice on Server 1 |
+| II | Medium opponent with an additional guard on HQ or R&D |
+| III | Hard opponent with guards on Server 1, R&D and one other central |
+| IV | Security III defenses, a new Corp commander, one rezzed guard and Superconducting Hub already scored for 1 point and +2 maximum hand size |
 
-Choose **Subsidized Defense** to give the Corp a 2-credit discount on the first ice it rezzes each turn, or **Surveillance** to give the Corp 2 credits after each Runner turn with no successful run. These rules apply only at headquarters.
+At IV, inspect the commander before entering the first job. The Corp changes identity at Headquarters. Its strategy, deck and scout reports still apply.
 
-The Runner and Corp menus show the highest security you’ve cleared against the other selected identity. After your first win, open **Matchups cleared** at the debrief or in the signature book to see your highest security in each pairing. The signature book records your highest clear with each **starting signature**. Secure both prep bonuses and win at Security III to record a **Perfect heist**. You can choose any of the three cards after each bonus.
+| Corp | Commander | What changes |
+|---|---|---|
+| Jinteki | Méliès U | Vary your first successful central run to foil the Corp’s prediction. |
+| Haas-Bioroid | Mirrormorph | Watch for a fourth different action after the Corp takes three different actions. |
+| NBN | Nebula Talent Management | A successful HQ or R&D run flips Gemilang Arena back before it can grant an extra click. |
+| Weyland | Earth Station | Only one remote. If it ascends, hit HQ to lift the 6-credit surcharge on runs against the remote. |
+
+Weyland rezzes its initial R&D guard. The other three commanders rez the guard on Server 1.
+
+Track your highest security for each of the 12 matchups and eight starting signatures. Steal both systems and win at III or IV to record a **Perfect heist** on that signature. When you have all eight kits, the planning screen suggests an unbeaten matchup at your selected security. You can play any combination, chase missing clears and Perfect marks, or try a different kit on the same public route before entering.
 
 ## Saving and replay
 

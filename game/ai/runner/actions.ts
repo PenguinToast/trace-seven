@@ -67,6 +67,18 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     const preparation = missionPreparation(x, a, id)
     if (preparation) return preparation
   }
+  if (hard && v.heist?.job === 'hq' && v.heist.systems &&
+      (v.heist.plan === 'demolition' || v.heist.plan === 'blackout')) {
+    const need = Math.min(r.handSize, v.heist.plan === 'blackout' || responseRisk(x, hand, money) ? 4 : 2)
+    const drawEvent = a.kind === 'play' && (id === 'vrcation' || id === 'steelskin_scarring')
+    if (r.deck && hand < need && r.clicks <= need - hand && (a.kind === 'draw' || drawEvent))
+      return plan(drawEvent ? 15 : 13, 'Refill your grip to survive meat damage on the Corp turn.')
+    if (a.kind === 'play' && !drawEvent && id !== 'ashen_epilogue' && id !== 'lie_low' &&
+        hand <= need && (!r.deck || r.clicks === 1))
+      return plan(-1, 'Save this card to survive meat damage on the Corp turn.')
+    if (a.kind === 'play' && id === 'airbladex_jsrf_ed')
+      return plan(1, 'AirbladeX will not prevent meat damage on the Corp turn.')
+  }
   if (r.tags && hand < 4 && (hard || facingBangun(v)) && tagPunishment(v) && clicksToClear(r.tags, money) === r.clicks) {
     const why = 'Use the last safe window to clear your tags before the Corp can play End of the Line.'
     if (a.kind === 'remove-tag') return plan(11, why)

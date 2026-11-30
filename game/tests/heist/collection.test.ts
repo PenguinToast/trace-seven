@@ -1,8 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bank, emptyCollection, firstHeist, isPerfect, maxSecurity, nextHeist, offers, upgradeCollection, validCollection } from '../../heist/model.ts'
+import { bank, dealSites, emptyCollection, firstHeist, isPerfect, maxSecurity, nextHeist, offers, planHeist, signatures, upgradeCollection, validCollection } from '../../heist/model.ts'
 
-test('A Perfect heist needs both bonus breaches and a Security III win, regardless of which rewards you take', () => {
+test('Changing signature cannot reroll the site systems or strand an unowned card', () => {
+  for (const locked of signatures) {
+    const owned = signatures.filter(id => id !== locked)
+    for (let group = 0; group < 12; group++) {
+      const routes = [0, 1, 2].map(n => {
+        const attempt = 2 + 3 * group + n
+        const signature = owned[attempt % owned.length]
+        const sites = dealSites(attempt, signature)
+        const other = dealSites(attempt, owned[(attempt + 1) % owned.length])
+        assert.equal(new Set(sites.map(s => s.system)).size, 3)
+        assert.equal(new Set(sites.map(s => s.job)).size, 3)
+        assert.equal(new Set(sites.map(s => s.loot)).size, 3)
+        assert.ok(sites.every(s => s.loot !== signature))
+        assert.ok(other.every((s, i) => s.system === sites[i].system && s.job === sites[i].job))
+        return sites
+      })
+      assert.ok(routes.flat().some(s => s.loot === locked))
+    }
+  }
+})
+
+test('A Perfect III still counts, unlocks IV and survives a lower clear', () => {
   const lab = firstHeist('docklands_pass', 3, 'subsidy', 'lab', 4)
   const warehouse = nextHeist({ ...lab, bonus: true }, offers(lab)[0])
   const heist = nextHeist({ ...warehouse, bonus: true }, warehouse.bonusCard)
@@ -16,12 +37,32 @@ test('A Perfect heist needs both bonus breaches and a Security III win, regardle
   assert.ok(validCollection(c))
   assert.deepEqual(c.perfect, ['docklands_pass'])
   assert.deepEqual(c.unlocked, ['docklands_pass', heist.loot[1]])
-  assert.equal(maxSecurity(c), 3)
+  assert.equal(maxSecurity(c), 4)
   const replay = bank(c, { winner: 'runner', heist: { ...heist, security: 1, attempt: 5 } }, heist.loot[0])
   assert.equal(replay.clears.docklands_pass, 3)
   assert.equal(replay.records?.['criminal/jinteki'], 3)
   assert.ok(!validCollection({ ...replay, records: { 'criminal/invalid': 2 } }))
   assert.deepEqual(replay.perfect, c.perfect)
+})
+
+test('A Security IV clear upgrades both records and keeps an earlier Perfect even if a system was lost', () => {
+  const first = planHeist('docklands_pass', 4, 9)
+  const second = nextHeist({ ...first, bonus: true }, offers(first)[0])
+  const final = nextHeist(second)
+  const previous = {
+    ...emptyCollection, clears: { docklands_pass: 3 as const }, perfect: ['docklands_pass'],
+  }
+  const result = { heist: final, winner: 'runner' as const }
+  assert.ok(!isPerfect(result))
+  const c = bank(previous, result, final.loot[0])
+  assert.ok(validCollection(c))
+  assert.deepEqual(c.perfect, previous.perfect)
+  assert.equal(c.clears.docklands_pass, 4)
+  assert.equal(c.records?.['criminal/jinteki'], 4)
+  assert.equal(maxSecurity(c), 4)
+  const both = nextHeist({ ...second, bonus: true }, offers(second)[0])
+  assert.ok(isPerfect({ ...result, heist: both }))
+  assert.ok(!validCollection({ ...c, clears: { docklands_pass: 5 } }))
 })
 
 test('Old records carry over once and an unfinished old heist can still bank its loot', () => {

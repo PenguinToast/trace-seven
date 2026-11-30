@@ -3,14 +3,28 @@ import test from 'node:test'
 import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { equipmentFor, kits, poolFor, presets, runnerFor, runnerIds, validGear, validSideboard } from '../../heist/kits.ts'
-import { firstHeist, nextHeist, offers, signatures, type Heist } from '../../heist/model.ts'
+import { recommend } from '../../ai.ts'
+import { equipmentFor, kitFor, poolFor, presets, runnerFor, runnerIds, validGear, validSideboard } from '../../heist/kits.ts'
+import { firstHeist, nextHeist, offers, planHeist, signatures, type Heist } from '../../heist/model.ts'
 import { heistDeck, prepTurns } from '../../heist/rules.ts'
 import { heistDeal, scout } from '../../heist/setup.ts'
 import { add, exercise, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 const warehouse = firstHeist('docklands_pass', 2, 'subsidy', 'warehouse', 2)
 const status = (g: Match) => g.project('runner').heist!
+
+test('Only disabled systems pay cash. A stolen system still earns the card, and two misses leave a playable finale', () => {
+  for (const one of ['lost', 'off', 'stolen']) for (const two of ['lost', 'off', 'stolen']) {
+    let h = planHeist('swift', 3, 4)
+    for (const result of [one, two])
+      h = nextHeist({ ...h, bonus: result === 'stolen' }, result === 'lost' ? undefined : offers(h)[0])
+    const { setup } = heistDeal(h, 'cash-or-power')
+    const offline = [one, two].filter(r => r === 'off').length
+    assert.equal(setup.runner!.credits, 7 + 3 * offline)
+    assert.equal(h.loot.length, offline + h.caches)
+    for (const card of h.loot) assert.ok(setup.runner!.hand!.includes(card))
+  }
+})
 
 test('A heist shares one Corp list and puts its signature and latest loot in the first grip', () => {
   for (const [i, signature] of signatures.entries()) {
@@ -30,7 +44,7 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
       if (h.job === 'hq') {
         assert.equal(g.goal, 7)
         assert.equal(g.runner.credits, 9)
-        assert.ok(g.runner.hand.some(c => c.id === kits[signature].support[0]))
+        assert.ok(g.runner.hand.some(c => c.id === kitFor(h, signature).support[0]))
         const defended = g.servers.filter(s => s.ice.length && s.id !== 'remote1')
         assert.equal(defended.length, security - 1)
         assert.ok(defended.every(s => ['hq', 'rd', 'archives'].includes(s.id)))
@@ -48,10 +62,10 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
 test('Refitting to the older pickup replaces both support cards and guarantees the focus at headquarters', () => {
   const h: Heist = { ...warehouse, edition: 2, job: 'hq', loot: ['chisel', 'conduit'], focus: 'chisel' }
   const { corp, runner, setup } = heistDeal(h, 'refit')
-  for (const id of kits[h.signature].support) assert.equal(runner.cards[id], undefined)
-  for (const id of [h.signature, ...h.loot, ...kits.chisel.support]) assert.equal(runner.cards[id], 2)
+  for (const id of kitFor(h, h.signature).support) assert.equal(runner.cards[id], undefined)
+  for (const id of [h.signature, ...h.loot, ...kitFor(h, 'chisel').support]) assert.equal(runner.cards[id], 2)
   const g = new Match('refit', corp, runner, { heist: h, setup })
-  assert.deepEqual(g.runner.hand.slice(0, 3).map(c => c.id), [h.signature, 'chisel', kits.chisel.support[0]])
+  assert.deepEqual(g.runner.hand.slice(0, 3).map(c => c.id), [h.signature, 'chisel', kitFor(h, 'chisel').support[0]])
 })
 
 test('Every equipment pair starts installed alongside an unchanged signature kit and latest pickup', () => {
@@ -64,7 +78,7 @@ test('Every equipment pair starts installed alongside an unchanged signature kit
       const { runner, corp, setup } = heistDeal(h, 'tools')
       const g = new Match('tools', corp, runner, { heist: h, setup })
       assert.deepEqual(g.rig.map(c => c.id), h.gear)
-      assert.deepEqual(g.runner.hand.slice(0, 3).map(c => c.id), [signature, 'conduit', kits[signature].support[0]])
+      assert.deepEqual(g.runner.hand.slice(0, 3).map(c => c.id), [signature, 'conduit', kitFor(h, signature).support[0]])
       const spare = [...g.runner.hand, ...g.runner.deck]
       assert.equal(spare.length, 28)
       for (const id of ['carmen', 'makler', 'sang_kancil', 'mutual_favor']) assert.equal(spare.filter(c => c.id === id).length, 0)
@@ -82,7 +96,7 @@ test('Loot preserves the starting kit, including room for three assassination ag
     assert.equal(Object.values(cards).reduce((a, b) => a + b), 30)
     assert.equal(cards.jeitinho, 3)
     assert.equal(cards.daily_casts, 2)
-    for (const id of kits[signature].support) assert.equal(cards[id], 2)
+    for (const id of kitFor({ edition: 2 }, signature).support) assert.equal(cards[id], 2)
     for (const id of loot) assert.equal(cards[id], id === 'jeitinho' ? 3 : 2)
     assert.equal(cards.side_hustle, undefined)
     assert.equal(cards.verbal_plasticity, loot.length === 1 ? 2 : undefined)
@@ -123,6 +137,65 @@ function endTurn(g: Match) {
 function choose(g: Match, mode: 'extract' | 'push') {
   g.apply('runner', g.project('runner').actions.find(a => a.mode === mode)!.key)
 }
+
+test('Only a new Jeitinho kit or pickup unlocks Deep Dive. Custom pins survive the finale.', () => {
+  const h = planHeist('jeitinho', 3, 2)
+  const finale = nextHeist(nextHeist(h))
+  assert.equal(presets(h).signature[0], 's_dobrado')
+  assert.equal(presets(finale).signature[0], 'deep_dive')
+  assert(!poolFor({ ...h, signature: 'swift' }).includes('deep_dive'))
+  assert(poolFor({ ...h, signature: 'swift', loot: ['jeitinho'] }).includes('deep_dive'))
+  const legacy = { ...h, edition: 5 } as const
+  assert(!poolFor(legacy).includes('deep_dive'))
+  assert(poolFor(legacy).includes('dreamnet'))
+  const pinned = presets(h).signature
+  assert(validSideboard(pinned, finale))
+  const { setup, runner } = heistDeal({ ...finale, sideboard: pinned }, 'pin')
+  assert(setup.runner!.hand!.includes('s_dobrado'))
+  assert.equal(runner.cards.deep_dive, 2)
+})
+
+test('A sweep tracks empty centrals privately and saves the last click for the winning Jeitinho', () => {
+  const g = game({ ...warehouse, edition: 6, job: 'hq', loot: ['jeitinho'] })
+  for (let i = 0; i < 2; i++) g.move(add(g, 'jeitinho'), 'scored')
+  add(g, 'jeitinho')
+  add(g, 'deep_dive')
+  endTurn(g)
+  run(g, 'archives')
+  run(g, 'rd')
+  assert.deepEqual(status(g).centralRuns, ['rd', 'archives'])
+  assert.equal(g.project('corp').heist!.centralRuns, undefined)
+  const hint = () => recommend(g.project('runner'))!.action
+  assert.equal(hint().server, 'hq')
+  run(g, 'hq')
+  assert.equal(hint().id, 'jeitinho')
+  g.apply('runner', hint().key)
+  assert.equal(hint().kind, 'end-turn')
+  for (let i = 0; !g.winner && i < 12; i++) g.apply('runner', hint().key)
+  assert.equal(g.reason, 'Three assassination agendas')
+  assert.equal(g.runner.points, 0)
+})
+
+test('Deep Dive can take a chosen agenda after a sweep while Jeitinho scores at turn end', () => {
+  const g = game({ ...warehouse, edition: 6, job: 'hq', signature: 'jeitinho' })
+  install(g, 'jeitinho')
+  add(g, 'deep_dive')
+  endTurn(g)
+  for (const id of ['hq', 'rd', 'archives']) run(g, id)
+  add(g, 'send_a_message', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  const hint = () => recommend(g.project('runner'))!.action
+  assert.equal(hint().id, 'deep_dive')
+  g.apply('runner', hint().key)
+  assert.equal(hint().id, 'send_a_message')
+  g.apply('runner', hint().key)
+  assert.equal(hint().access, 'steal')
+  g.apply('runner', hint().key)
+  endTurn(g)
+  assert(g.runner.scored.some(p => p.id === 'jeitinho'))
+  assert(g.runner.points > 0)
+  assert.deepEqual(status(g).centralRuns, [])
+})
 
 test('Warehouse requires Archives before HQ and offers a safe exit after the run resolves', () => {
   const g = game()
@@ -198,6 +271,81 @@ test('Lab requires different turns, records only revealed ice, and gives first-t
   assert.equal(g.reason, 'Job complete')
 })
 
+test('Relay keeps the scouting report but resets a partial pair of breaches between turns', () => {
+  const g = game(planHeist('swift', 2, 4, 'relay'))
+  assert.deepEqual(status(g).targets, ['hq', 'rd'])
+  run(g, 'hq')
+  run(g, 'hq')
+  assert.deepEqual(status(g).targets, ['rd'])
+  assert.equal(status(g).progress, 1)
+  endTurn(g)
+  endTurn(g)
+  assert.equal(status(g).progress, 0)
+  assert.deepEqual(status(g).scouted, ['hq'])
+  run(g, 'rd')
+  assert.deepEqual(status(g).targets, ['hq'])
+  run(g, 'hq')
+  choose(g, 'push')
+  assert.deepEqual(status(g).targets, ['remote1'])
+  endTurn(g)
+  assert.equal(g.turn, 2)
+  assert.equal(g.reason, 'Lockdown')
+})
+
+test('Evidence counts Runner trashes and steals, then requires local breaches even with prior reports', () => {
+  const h = planHeist('swift', 2, 4, 'evidence')
+  const g = game(h, { known: ['hq', 'rd'], profile: { ice: 'sentry', plan: 'assets' },
+    guards: { hq: 'karuna', rd: null } })
+  exercise(g.trashMany([g.corp.hand[0]], 'corp'))
+  exercise(g.trashMany([g.runner.hand[0]], 'runner'))
+  assert.equal(status(g).progress, 0)
+  exercise(g.trashMany(g.servers.at(-1)!.root.slice(), 'runner'))
+  assert.equal(status(g).progress, 1)
+  add(g, 'offworld_office', 'deck')
+  run(g, 'rd')
+  assert.equal(status(g).progress, 2)
+  choose(g, 'push')
+  assert.deepEqual(status(g).targets, ['hq'])
+  run(g, 'hq')
+  assert.equal(g.reason, 'Bonus secured')
+  assert.equal(status(g).bonus, true)
+})
+
+test('Evidence can earn the bonus on the primary objective, including a game-winning steal', () => {
+  for (const points of [0, 5]) {
+    const g = game(planHeist('swift', 2, 4, 'evidence'), {
+      known: [], profile: { ice: 'barrier', plan: 'rush' }, guards: { hq: null, rd: 'boto' },
+    })
+    run(g, 'hq')
+    exercise(g.trashMany([g.corp.hand[0]], 'runner'))
+    add(g, 'offworld_office', 'deck')
+    g.runner.extraPoints = points
+    run(g, 'rd')
+    assert.equal(g.reason, points ? 'Agenda points' : 'Bonus secured')
+    assert.equal(status(g).bonus, true)
+    assert.deepEqual(status(g).scouted, ['hq', 'rd'])
+    assert.equal(status(g).scouts!.rd, 'boto')
+  }
+})
+
+test('Evidence expires on turn three and still pays out on a last-click steal', () => {
+  for (const steal of [false, true]) {
+    const g = game(planHeist('swift', 2, 4, 'evidence'))
+    while (g.turn < 3) {
+      endTurn(g)
+      endTurn(g)
+    }
+    exercise(g.trashMany([g.corp.hand[0]], 'runner'))
+    while (g.runner.clicks > 1) step(g, 'credit')
+    if (steal) {
+      add(g, 'offworld_office', 'deck')
+      run(g, 'rd')
+    } else endTurn(g)
+    assert.equal(g.reason, steal ? 'Job complete' : 'Lockdown')
+    assert.equal(status(g).bonus, false)
+  }
+})
+
 test('An extra reward requires surviving the breach after committing to the remote', () => {
   for (const lethal of [true, false]) {
     const g = game()
@@ -224,6 +372,8 @@ test('A winning steal grants the bonus only when it came from the committed serv
     run(g, server)
     assert.equal(g.reason, 'Agenda points')
     assert.equal(status(g).bonus, server === 'remote1')
+    // Edition five did not scout an interrupted winning R&D breach.
+    assert.deepEqual(status(g).scouted, ['hq'])
   }
 })
 
@@ -275,8 +425,11 @@ test('Surveillance checks for a successful run at the end of each Runner turn', 
 })
 
 test('Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card', () => {
-  for (const runner of runnerIds) for (const signature of signatures) {
-    let h: Heist = { ...firstHeist(signature, 3, 'surveillance', 'warehouse', 2), runner }
+  for (const runner of runnerIds) for (const signature of signatures) for (const trial of [
+    firstHeist(signature, 3, 'surveillance', 'warehouse', 2),
+    planHeist(signature, 3, 2),
+  ]) {
+    let h: Heist = { ...trial, runner }
     const kit = runnerFor(h)
     assert.ok([kit.identity, ...kit.breakers, ...kit.personal].every(id => cards[id].faction === runner))
     for (;;) {
@@ -296,7 +449,7 @@ test('Each faction can rebuild six slots across jobs while keeping its signature
       if (h.job === 'hq') break
       const pick = offers(h)[0]
       h = nextHeist(h, pick)
-      for (const id of kits[pick].support) assert.ok(poolFor(h).includes(id))
+      for (const id of kitFor(h, pick).support) assert.ok(poolFor(h).includes(id))
     }
   }
   assert.ok(!validSideboard(Array(6).fill('tailgate'), warehouse))

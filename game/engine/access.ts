@@ -12,6 +12,7 @@ export function* breachCards(g: Match, server: string): Flow {
   r.phase = 'breach'
   r.flags['breach:' + server] = 1
   g.flags['breach:' + server] = (g.flags['breach:' + server] || 0) + 1
+  g.heistEffects?.breach(g, server)
   const mainBonus = server === 'hq' || server === 'rd' ? g.flags.nextMainAccess ?? 0 : 0
   if (mainBonus) {
     r.extra += mainBonus
@@ -211,7 +212,11 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: stri
     const fees: Piece[] = []
     const cost = Math.max(0, p.card.trash + g.mod('trashCost', p, undefined, fees))
     const change = cost - p.card.trash
-    if (change) notes.push(fees.map(title).join(', ') + ' · ' + (change > 0 ? '+' : '') + change + '₡ to trash.')
+    if (change) {
+      const discounts = fees.map(title)
+      if (g.heistEffects?.trashDiscount) discounts.push(g.heistEffects.trashDiscount)
+      notes.push(discounts.join(', ') + ' · ' + (change > 0 ? '+' : '') + change + '₡ to trash.')
+    }
     const bonus = Math.min(cost, r?.flags.trashCredits || 0)
     const available = g.money('runner', 'trash', p) + bonus
     if (available < cost) notes.push('Trash costs ' + cost + '₡ · ' + available + '₡ available.')

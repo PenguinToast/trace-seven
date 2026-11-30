@@ -1,0 +1,240 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { decks } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
+import { nextHeist, offers, planHeist, type Heist, type Site } from '../../heist/model.ts'
+import type { System } from '../../heist/systems.ts'
+import { add, exercise, install, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+
+// Deterministic central accesses. Neither starter identity adds a trigger.
+function match(heist: Heist) {
+  const corp = { ...decks['starter-corp'], cards: { palisade: 40 }, format: 'open' }
+  const runner = { ...decks['starter-runner'], cards: { sure_gamble: 30 }, format: 'open' }
+  const g = new Match('systems', corp, runner, { heist, setup: {} })
+  if (heist.job === 'hq') start(g)
+  return g
+}
+
+function finale(systems: Partial<Record<System, Site['result']>>) {
+  const first = planHeist('swift', 1, 1)
+  const sites = Object.entries(systems).map(([system, result], i) =>
+    ({ ...first.sites![i], system: system as System, result }))
+  return match({ ...first, job: 'hq', stage: 3, sites })
+}
+
+function endTurn(g: Match) {
+  const side = g.active
+  while (!g.winner && g.active === side) {
+    const v = g.project(g.actingSeat)
+    const a = v.actions.find(o => ['end-turn', 'continue'].includes(o.kind)) ?? v.actions[0]
+    g.apply(v.side, a.key)
+  }
+}
+
+const used = (g: Match) => g.project('runner').heist!.systems!.used
+
+function accesses(g: Match, server: string) {
+  let count = 0
+  exercise(g.breach(server), d => {
+    if (d.phase === 'access') count++
+    return pass(d)
+  })
+  return count
+}
+
+test('A stolen system works on the next raid, a safe exit disables its system and a skipped threat waits for the finale', () => {
+  const first = planHeist('docklands_pass', 1, 1, 'warehouse')
+  const second = nextHeist(first, offers(first)[0], undefined, 'lab')
+  const prep = match(second)
+  assert.equal(accesses(prep, 'hq'), 2)
+  assert.deepEqual(prep.project('runner').heist!.systems!.corp, [])
+  const last = match(nextHeist(second, offers(second)[0]))
+  const { runner, corp } = last.project('runner').heist!.systems!
+  assert.deepEqual(runner, ['switchboard'])
+  assert.deepEqual(corp, [first.sites!.find(s => s.job === 'evidence')!.system])
+})
+
+test('Switchboard stacks with Docklands Pass and recharges independently of Index', () => {
+  const g = finale({ switchboard: 'stolen', index: 'stolen' })
+  endTurn(g)
+  install(g, 'docklands_pass')
+  assert.equal(accesses(g, 'hq'), 3)
+  assert.deepEqual(used(g), ['switchboard'])
+  assert.equal(accesses(g, 'rd'), 2)
+  assert.equal(accesses(g, 'hq'), 1)
+  assert.equal(accesses(g, 'rd'), 1)
+  endTurn(g)
+  endTurn(g)
+  assert.deepEqual(used(g), [])
+  assert.equal(accesses(g, 'rd'), 2)
+  assert.equal(accesses(g, 'hq'), 3)
+})
+
+test('Express pays before the second distinct breach resolves so the credits can trash the accessed card', () => {
+  const g = finale({ express: 'stolen' })
+  endTurn(g)
+  g.runner.credits = 2
+  accesses(g, 'hq')
+  accesses(g, 'hq')
+  assert.equal(g.runner.credits, 2)
+  const license = add(g, 'regolith_mining_license', 'deck')
+  exercise(g.breach('rd'), d => pick(d, /^Trash/))
+  assert.equal(license.zone, 'discard')
+  assert.equal(g.runner.credits, 1)
+  assert.ok(g.project('runner').resources?.some(r => r.amount === 2 && r.source === 'Express'))
+  accesses(g, 'archives')
+  assert.equal(g.runner.credits, 1)
+})
+
+test('A lost and a skipped central system charge independently for missing breaches', () => {
+  const g = finale({ switchboard: 'lost', index: undefined, express: 'off' })
+  endTurn(g)
+  const beatriz = install(g, 'beatriz_friere_gonzalez')
+  function payment(credits: number) {
+    const due = g.project('runner').heist!.systems!.endCredits!
+    assert.equal(due.index! + due.switchboard!, credits)
+    const before = g.corp.credits
+    endTurn(g)
+    assert.equal(g.corp.credits, before + credits)
+    endTurn(g)
+  }
+  payment(2)
+  use(g, beatriz) // Successful HQ run, R&D breach only.
+  payment(1)
+  accesses(g, 'rd')
+  accesses(g, 'hq')
+  payment(0)
+})
+
+test('Only the first remote run gets Perimeter credits and unused credits expire', () => {
+  const g = finale({ perimeter: 'stolen', salvage: 'stolen' })
+  const first = install(g, 'regolith_mining_license', 'new')
+  const second = install(g, 'regolith_mining_license', 'new')
+  endTurn(g)
+  g.runner.credits = 0
+  exercise(g.makeRun('hq'), pass)
+  assert.deepEqual(used(g), [])
+  const trash = (server: string) => exercise(g.makeRun(server), d =>
+    d.phase === 'access' ? pick(d, /^Trash/) : pass(d))
+  trash(first.server!)
+  assert.equal(first.zone, 'discard')
+  assert.equal(g.runner.credits, 0)
+  trash(second.server!)
+  assert.equal(second.zone, 'installed')
+  endTurn(g)
+  endTurn(g)
+  trash(second.server!)
+  assert.equal(second.zone, 'discard')
+})
+
+test('Salvage stacks with Demolisher on every access without discounting below zero', () => {
+  const g = finale({ salvage: 'stolen' })
+  endTurn(g)
+  install(g, 'demolisher')
+  g.runner.credits = 0
+  for (const id of ['regolith_mining_license', 'nico_campaign']) {
+    const p = add(g, id, 'deck')
+    exercise(g.breach('rd'), d => pick(d, /^Trash/))
+    assert.equal(p.zone, 'discard')
+    assert.equal(g.runner.credits, 1) // Demolisher pays once on the first trash.
+  }
+})
+
+test('Corp Perimeter and Voltage stack with Palisade on remotes while Runner Voltage boosts only breakers', () => {
+  const g = finale({ voltage: 'lost', perimeter: undefined })
+  assert.equal(g.strength(install(g, 'palisade', 'hq')), 3)
+  assert.equal(g.strength(install(g, 'palisade', 'new')), 7)
+  assert.equal(g.strength(install(g, 'cleaver')), 3)
+  const r = finale({ voltage: 'stolen', perimeter: 'off' })
+  assert.equal(r.strength(install(r, 'palisade', 'new')), 4)
+  assert.equal(r.strength(install(r, 'cleaver')), 5)
+})
+
+test('Corp Express lets Offworld Office score with three advancements only in Server 1', () => {
+  const g = finale({ express: undefined })
+  const first = install(g, 'offworld_office', 'new')
+  const second = install(g, 'offworld_office', 'new')
+  first.counters.advancement = second.counters.advancement = 2
+  assert.equal(g.canScore(first), false)
+  step(g, 'credit')
+  step(g, 'advance', second)
+  assert.equal(g.canScore(second), false)
+  step(g, 'advance', first)
+  assert.equal(g.canScore(first), true)
+  const credits = g.corp.credits
+  step(g, 'score', first)
+  assert.equal(g.corp.points, 2)
+  assert.equal(g.corp.credits, credits + 7)
+})
+
+test('Backup draws once for the batch Light the Fire trashes, then recharges for a steal next turn', () => {
+  const g = finale({ backup: 'stolen' })
+  const asset = install(g, 'nico_campaign', 'new')
+  const upgrade = install(g, 'manegarm_skunkworks', asset.server)
+  endTurn(g)
+  const fire = install(g, 'light_the_fire')
+  const deckSize = g.runner.deck.length
+  exercise(g.trashMany([add(g, 'palisade')], 'corp'))
+  assert.equal(g.runner.deck.length, deckSize)
+  use(g, fire)
+  assert.equal(asset.zone, 'discard')
+  assert.equal(upgrade.zone, 'discard')
+  assert.equal(g.runner.deck.length, deckSize - 2)
+  add(g, 'offworld_office', 'deck')
+  accesses(g, 'rd')
+  assert.equal(g.runner.points, 2)
+  assert.equal(g.runner.deck.length, deckSize - 2)
+  endTurn(g)
+  endTurn(g)
+  add(g, 'offworld_office', 'deck')
+  accesses(g, 'rd')
+  assert.equal(g.runner.points, 4)
+  assert.equal(g.runner.deck.length, deckSize - 4)
+})
+
+test('Pantograph can install a card drawn by Backup on the same steal', () => {
+  const g = finale({ backup: 'stolen' })
+  endTurn(g)
+  install(g, 'pantograph')
+  const casts = add(g, 'daily_casts', 'deck')
+  add(g, 'offworld_office', 'deck')
+  exercise(g.breach('rd'), d => pick(d, casts))
+  assert.equal(g.runner.points, 2)
+  assert.equal(casts.zone, 'installed')
+  assert.deepEqual(used(g), ['backup'])
+})
+
+test('Corp Salvage counts occupied remotes once each, excluding empty servers and centrals', () => {
+  const g = finale({ salvage: undefined })
+  const site = install(g, 'nico_campaign', 'new')
+  install(g, 'manegarm_skunkworks', site.server)
+  install(g, 'palisade', 'new')
+  install(g, 'nico_campaign', 'new')
+  endTurn(g)
+  const before = g.corp.credits
+  endTurn(g)
+  assert.equal(g.corp.credits, before + 2)
+  assert.ok(g.project('runner').resources?.some(r => r.amount === 2 && r.source === 'Salvage'))
+})
+
+test('Corp Backup deals preventable net damage on the first steal, never on a trash or second steal', () => {
+  const g = finale({ backup: undefined })
+  endTurn(g)
+  const grip = g.runner.hand.length
+  exercise(g.trashMany([add(g, 'palisade')], 'runner'))
+  assert.equal(g.runner.hand.length, grip)
+  for (let i = 0; i < 2; i++) {
+    add(g, 'offworld_office', 'deck')
+    accesses(g, 'rd')
+    assert.equal(g.runner.hand.length, grip - 1)
+  }
+  assert.equal(g.runner.discard[0].marks.byCorp, 1)
+  assert.deepEqual(used(g), ['backup'])
+  endTurn(g)
+  endTurn(g)
+  const shield = install(g, 'airbladex_jsrf_ed')
+  add(g, 'offworld_office', 'deck')
+  exercise(g.makeRun('rd'), d => d.focus === shield ? pick(d, 'Prevent 1') : pass(d))
+  assert.equal(shield.counters.power, 2)
+  assert.equal(g.runner.hand.length, grip - 1)
+})

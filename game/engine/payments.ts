@@ -54,7 +54,7 @@ function corpDemand(g: Match) {
   if (duringRun(g)) modifierCredits(g, 'corpDemand')
 }
 
-export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece) {
+export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string) {
   if (n < 0 && side === 'runner') {
     if (g.flags.freezePool) return
     if (g.runner.credits && causedBy === 'corp') corpDemand(g)
@@ -62,7 +62,7 @@ export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: 
   const previous = g[side].credits
   g[side].credits = Math.max(0, previous + n)
   g.cascades.balance('credits', side, previous, g[side].credits)
-  g.resources.record(side, 'credits', g[side].credits - previous, source && g.resources.card(source))
+  g.resources.record(side, 'credits', g[side].credits - previous, typeof source === 'object' ? g.resources.card(source) : source)
 }
 
 export function* gainFrom(g: Match, source: Piece, n: number): Flow {

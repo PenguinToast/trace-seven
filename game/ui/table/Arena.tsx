@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties } from 'react'
+import { bonusTargets } from './raidGoals.ts'
 import { Glyph } from '../icons.tsx'
 import { Icon, richText, text } from '../shared.tsx'
 import { board, iceDropHosts, playDrop } from './board.ts'
@@ -27,6 +28,8 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
   const hosts = iceDropHosts(play, controls.taught)
   const sites = useMemo(() => serverOrder(intro
     ? v.servers.filter(site => intro.includes(site.id)) : v.servers, side), [intro, v.servers, side])
+  const goals = v.heist?.systems && v.actions.some(a => a.mode === 'push')
+    ? bonusTargets(v.heist) : v.heist?.targets
   const newRemote = menu.targets.get('new')
   const newPrice = newRemote && priceLabel(newRemote)
   const layout = {
@@ -48,7 +51,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
         onFocus={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
       >
         {sites.map((s) => {
-          const missionTarget = v.mission?.targets.includes(s.id) || v.heist?.targets.includes(s.id)
+          const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)
           const install = installIntent(v, dest)
           const installHint = install?.hint

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
 import type { Heist } from './model.ts'
-import { corps, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
+import { corps, pairedCentrals, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
 
@@ -141,6 +141,13 @@ export function profile(seed: string, faction: CorpKey = 'jinteki') {
   return fromDraw(createHash('sha256').update(seed).digest(), faction)
 }
 
+// These plans spend both copies of a secondary class on the centrals.
+// The scoring remote still starts behind specialist ice.
+export function pairedGuard(h: Heist, { plan, ice }: Profile) {
+  if (!pairedCentrals(h, plan)) return
+  return defenses[h.corp ?? 'jinteki'].common[ice === 'barrier' ? 'code gate' : 'barrier']
+}
+
 export function corpIce(draw: Buffer, faction: CorpKey) {
   const { ice } = fromDraw(draw, faction)
   const { common, specialist } = defenses[faction]
@@ -154,6 +161,10 @@ export function corpDeal(h: Heist, draw: Buffer) {
   const list = lists[plan]
   // All jobs in an existing heist must keep the deck that was scouted.
   const cards = { ...(h.edition === 3 ? list.original : list.cards) }
+  if (h.edition === 6 && h.security >= 3 && plan === 'overwrite') {
+    delete cards.nico_campaign
+    cards.nightmare_archive = 3
+  }
   for (const id of Object.values(common)) cards[id] = 2
   for (const id of specialist[ice]) cards[id] = 3
   const corp: Deck = {

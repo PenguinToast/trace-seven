@@ -62,6 +62,12 @@ function board(frame: Frame) {
   return JSON.parse(JSON.stringify(frame, (key, value) => display.has(key) ? undefined : value))
 }
 
+export class IncompatibleHeist extends Invalid {
+  constructor() {
+    super('This heist used earlier rules and cannot resume. To end it, open Match or Menu and choose Concede.')
+  }
+}
+
 export async function restoreGame(
   m: Match,
   path: Omit<Step, 'frame'>[],
@@ -72,6 +78,7 @@ export async function restoreGame(
   const failure = older
     ? 'This match used earlier rules and cannot resume. Start a new match or rewind to an earlier decision.'
     : 'Could not reproduce this save. The recorded match was preserved.'
+  const mismatch = () => older && m.heist ? new IncompatibleHeist() : new Invalid(failure)
   check((checkpoint !== undefined || path[0]?.rev === 0) && path.at(-1)?.rev === m.head, failure)
   // The first board is the opening deal or the verified in-memory
   // checkpoint. Its input has already been applied.
@@ -84,7 +91,7 @@ export async function restoreGame(
   try {
     game = checkpoint ?? deal(m)
   } catch {
-    throw new Invalid(failure)
+    throw mismatch()
   }
   for (let i = 0; i < path.length; i += 128) {
     const batch = path.slice(i, i + 128)
@@ -98,7 +105,7 @@ export async function restoreGame(
           if (input) game.resume(d.side, input)
           else game.apply(d.side, key)
         } catch {
-          throw new Invalid(failure)
+          throw mismatch()
         }
       }
       const last = d.rev === m.head
@@ -121,24 +128,21 @@ export async function restoreGame(
       if (!m.spectators) delete recorded.frame.spectator
       const positional = last ? !recorded.menu : !moves[pos].input
       if (positional) {
-        check(positionalFrame(actual) === positionalFrame(recorded.frame), failure)
-      } else {
-        check(isDeepStrictEqual(board(actual), board(recorded.frame)), failure)
+        if (positionalFrame(actual) !== positionalFrame(recorded.frame)) throw mismatch()
+      } else if (!isDeepStrictEqual(board(actual), board(recorded.frame))) {
+        throw mismatch()
       }
       if (last && recorded.menu) {
         // The saved board may still be open in another tab. Interpret all
         // outstanding wire keys in their original order until the next input.
         const seat = actual.corp.decision
         const pending = recorded.frame[seat].actions
-        check(
-          pending.length === recorded.menu.length &&
-            pending.every((a, j) => a.key === actual[seat].actions[j]?.key),
-          failure,
-        )
+        if (pending.length !== recorded.menu.length ||
+            pending.some((a, j) => a.key !== actual[seat].actions[j]?.key)) throw mismatch()
         try {
           game.restoreMenu(recorded.menu)
         } catch {
-          throw new Invalid(failure)
+          throw mismatch()
         }
       }
     }

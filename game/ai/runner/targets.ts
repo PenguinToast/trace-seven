@@ -1,7 +1,9 @@
 import { corpTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
 import type { Face, Server, View } from '../../types.ts'
+import { perimeterCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
+import { backupDraw, systemReady } from './systems.ts'
 import { bank, counters, has, isAgenda, left, plan, remote, spec, threat } from '../shared.ts'
 
 const fixed: Record<string, string> = {
@@ -90,7 +92,9 @@ export function centralBonus(x: Context, s: Server, via: string) {
   if (s.id === 'rd' && x.runnerStyle().rd) bonus += 0.45
   if (!m.success && !x.easy && v.runner.identity.id === 'hoshiko_shiro_untold_protagonist')
     bonus += v.runner.clicks === 1 ? 4.5 : 2.2
-  if (!m.success && x.hard && v.runner.hand.length >= 3 && v.runner.clicks <= 2) bonus += 1.35
+  // Keep early clicks available for the second central or piece of evidence.
+  if (!m.success && x.hard && v.runner.hand.length >= 3 && v.runner.clicks <= 2 &&
+      v.heist?.job !== 'relay' && v.heist?.job !== 'evidence') bonus += 1.35
   if (!m.success && !x.easy) bonus += has(rig, 'dreamnet') ? 1.2 : has(rig, 'leech') ? 0.5 : 0
   return bonus
 }
@@ -98,7 +102,7 @@ export function runBonus(x: Context, s: Server, id: string) {
   const { v, m } = x,
     r = v.runner
   if (
-    x.runnerStyle().deepDive &&
+    !v.heist?.centralRuns && x.runnerStyle().deepDive &&
     !remote(s) &&
     !m.reached?.[s.id] &&
     (has(r.hand, 'deep_dive') || has(r.hand, 'chain_reaction'))
@@ -169,6 +173,12 @@ export const facingBangun = (v: View) => v.corp.identity.id === 'bangun_when_dis
 // revealed agenda shares its root only with upgrades, never this asset.
 export function ambushBuffer(x: Context, s?: Server) {
   if (!s || !remote(s)) return 0
+  if (x.v.heist?.job === 'hq' && x.v.heist.systems && x.v.corp.credits >= 3 &&
+      (x.v.heist.plan === 'overwrite' || has(s.root, 'cerebral_overwriter'))) {
+    const core = Math.max(0, ...s.root.map(f => f.id === 'cerebral_overwriter' || !f.id ? counters(f) : 0))
+    // A negative hand limit flatlines at discard even if the grip survives.
+    return core > x.v.runner.handSize ? Infinity : core
+  }
   const known = s.root.find((f) => f.id === 'urtica_cipher')
   if (known) return 2 + counters(known)
   if (facingBangun(x.v) && s.root.some(f => isAgenda(f) && !f.facedown)) return 2
@@ -223,21 +233,29 @@ export function successDraw(x: Context) {
 
 export const stingDamage = (opponent: Face[]) => 1 + opponent.filter(f => f.id === 'sting').length
 
+function backupDamage(v: View) {
+  const systems = v.heist?.systems
+  return Number(!!systems?.corp.includes('backup') && !systems.used.includes('backup'))
+}
+
 // Estimate possible damage from an unknown access. The winning steal
 // ends play before scored/stolen triggers, but access ambushes fire first.
 export function centralRisk(x: Context, s: Server, grip: number, via: string): 'steal' | 'access' | undefined {
   const { corp: c, runner: r } = x.v
-  if (remote(s) || !r.deck || spec(c.identity)?.faction !== 'jinteki') return
+  const jinteki = spec(c.identity)?.faction === 'jinteki'
+  if (remote(s) || !r.deck || (!jinteki && !backupDamage(x.v))) return
   if (via === 'stargate' || via === 'chastushka' || via === 'pinhole_threading') return
   const archives = s.id === 'archives' && via !== 'eru_ayase_pessoa' && via !== 'maintenance_access'
   if (archives && !c.discard.some(f => !f.id || isAgenda(f))) return
   const draws = via === 'bahia_bands' ? 2 : Number(via === 'jailbreak')
-  const remaining = grip + runShield(x) + Math.min(draws + successDraw(x), r.deck)
+  const drawn = Math.min(draws + successDraw(x), r.deck)
+  const remaining = grip + runShield(x) + drawn
   const pointsLeft = r.goal - r.points
   const sting = x.v.heist?.job === 'hq' && x.v.heist.plan === 'damage' && pointsLeft > 1 ? stingDamage(c.scored) : 0
-  const onSteal = Math.max(sting, pointsLeft > 3 ? 2 : 0) + (pointsLeft > 1 ? scoreDamage(x) : 0)
-  if (remaining < onSteal) return 'steal'
-  if (!archives && c.credits >= 4 && remaining < 3) return 'access' // Byte
+  const onSteal = Math.max(sting, jinteki && pointsLeft > 3 ? 2 : 0) +
+    (pointsLeft > 1 ? scoreDamage(x) + backupDamage(x.v) : 0)
+  if (remaining + backupDraw(x.v, drawn) < onSteal) return 'steal'
+  if (jinteki && !archives && c.credits >= 4 && remaining < 3) return 'access' // Byte
 }
 
 export const clicksToClear = (tags: number, credits: number) => tags + Math.max(0, tags * 2 - credits)
@@ -245,6 +263,10 @@ export const clicksToClear = (tags: number, credits: number) => tags + Math.max(
 export function installedProgram(v: View) {
   const program = (f: Face) => spec(f)?.type === 'program'
   return v.rig.some(program) || v.servers.some(s => s.ice.some(ice => ice.hosted?.some(program)))
+}
+
+export function magistrateCost(x: Context) {
+  return x.roots.reduce((n, f) => n + (f.rezzed && f.id === 'magistrate_revontulet' ? 3 : 0), 0)
 }
 
 // Only evaluate a known agenda. Public costs apply even to the winning
@@ -257,8 +279,7 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
   const clicks = budget.clicks - Number(agenda.id === 'melies_city_luxury_line')
   const cordon = c.other.some(f => f.id === 'napd_cordon' && f.otherZone === 'resolving')
   const fee = (agenda.id === 'bellona' ? 5 : 0) +
-    (cordon ? 4 + 2 * counters(agenda) : 0) +
-    x.roots.reduce((n, f) => n + (f.rezzed && f.id === 'magistrate_revontulet' ? 3 : 0), 0)
+    (cordon ? 4 + 2 * counters(agenda) : 0) + magistrateCost(x)
   const cash = budget.credits - Math.max(0, fee - budget.runCredits)
   let hand = budget.hand - ambushBuffer(x, s) - (has(s.root, 'daniela_jorge_inacio') ? 2 : 0)
   if (clicks < 0 || cash < 0 || hand < 0) return
@@ -266,7 +287,8 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
   const points = spec(agenda).points ?? 0
   const total = r.points + (agenda.id === 'project_vacheron' ? 0 : points)
   if (total >= r.goal) return plan(48, 'Take the winning points before the Corp has another turn.')
-  hand -= scoreDamage(x) + (agenda.id === 'fujii_asset_retrieval' ? 2
+  hand += backupDraw(v, successDraw(x))
+  hand -= backupDamage(v) + scoreDamage(x) + (agenda.id === 'fujii_asset_retrieval' ? 2
     : v.heist?.job === 'hq' && agenda.id === 'sting' ? stingDamage(c.scored) : 0)
   if (hand < 0) return
   const deniesWin = c.points + points >= c.goal && left(agenda) <= 3
@@ -290,6 +312,7 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
 export function runFunding(v: View, s: Server, id: string) {
   let total = id === 'overclock' ? 5 : id === 'trick_shot' || id === 'aircheck' ? 4 : 0
   if (id === 'debbie_downtown_moreira') total += bank(v, id)
+  if (remote(s) && systemReady(v, 'perimeter')) total += perimeterCredits
   total += v.corp.badPub ?? 0
   for (const t of v.rig)
     if (

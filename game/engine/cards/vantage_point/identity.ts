@@ -41,6 +41,7 @@ export const identityCards: Record<string, Definition> = {
               'Secretly choose a campus',
               p.card.faces.map((f, i) => ({
                 value: i,
+                mode: central[i],
                 label: f.title + ' · ' + ['HQ', 'R&D', 'Archives'][i],
               })),
               p,

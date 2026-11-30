@@ -1,4 +1,4 @@
-import { usesEquipment, type Heist, type RunnerKey } from './model.ts'
+import { usesRoster, usesEquipment, type Heist, type RunnerKey } from './model.ts'
 
 export { runnerIds } from './model.ts'
 export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard'> & Partial<Pick<Heist, 'job'>>
@@ -42,8 +42,16 @@ const runners = {
     ['pressure_spike', 'unity', 'orca'], ['flux_capacitor', 'dr_nuka_vrolyck', 'daeg_first_net_cat', 'coalescence'], 'devadatta_drone'),
 } satisfies Record<RunnerKey, ReturnType<typeof faction>>
 
+// Edition 6 adds one exclusive tactic per Runner, including a Shaper
+// splash for Esâ. Keep the previous pool and presets for active heists.
+const tacticsByRunner = {
+  criminal: ['transfer_of_wealth', 'transfer_of_wealth', 'pinhole_threading', 'gourmand', 'gourmand', 'overclock'],
+  anarch: ['marrow', 'marrow', 'basilar_synthgland_2kvj', 'gourmand', 'finality', 'steelskin_scarring'],
+  shaper: ['illumination', 'illumination', 'gourmand', 'dr_nuka_vrolyck', 'daeg_first_net_cat', 'overclock'],
+}
+
 export const runnerFor = (h: Pick<Heist, 'edition' | 'runner'>) =>
-  h.edition === 5 ? runners[h.runner ?? 'criminal'] : runnerKit
+  usesRoster(h) ? runners[h.runner ?? 'criminal'] : runnerKit
 
 const previousEquipment = [...runnerKit.breakers, 'dreamnet', 'azimat', 'k2cp_turbine']
 export const equipmentFor = (h: Heist) => h.edition === 3 ? previousEquipment : [...runnerFor(h).breakers, ...runnerKit.tools]
@@ -58,7 +66,7 @@ export function gearFor(h: Pick<Heist, 'edition' | 'runner' | 'gear'> & Partial<
 }
 
 export const bonusProgram = (h: Loadout) =>
-  h.edition === 5 && h.runner === 'shaper' && h.job === 'hq' ? 'coalescence' : undefined
+  usesRoster(h) && h.runner === 'shaper' && h.job === 'hq' ? 'coalescence' : undefined
 
 export function rigFor(h: Heist) {
   const program = bonusProgram(h)
@@ -97,33 +105,52 @@ export const kits: Record<string, { plan: string; support: [string, string] }> =
     support: ['rigging_up', 'jailbreak'],
   },
   jeitinho: {
-    plan: 'Make successful runs on all three centrals in one turn to score Jeitinho. Score all three copies to win, using S-Dobrado to slip past ice.',
-    support: ['s_dobrado', 'dreamnet'],
+    plan: 'Run HQ, R&D and Archives successfully in one turn. Spend a spare click on Deep Dive to choose from eight cards of R&D. At turn end, score your installed Jeitinho. Three copies win.',
+    support: ['deep_dive', 's_dobrado'],
   },
 }
+
+const previousJeitinho: typeof kits[string] = {
+  plan: 'Make successful runs on all three centrals in one turn to score Jeitinho. Score all three copies to win, using S-Dobrado to slip past ice.',
+  support: ['s_dobrado', 'dreamnet'],
+}
+export const kitFor = (h: Pick<Heist, 'edition'>, id: string) =>
+  id === 'jeitinho' && h.edition !== 6 ? previousJeitinho : kits[id]
 
 const tactics = ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue', 'azimat', 'gourmand',
   'overclock', 'creative_commission', 'lie_low', 'vrcation']
 
+export function personalFor(h: Loadout) {
+  const cards = runnerFor(h).personal
+  if (h.edition !== 6) return cards
+  const special = tacticsByRunner[h.runner ?? 'criminal'].filter(id => !tactics.includes(id))
+  return [...new Set([...special, ...cards])]
+}
+
 export function poolFor(h: Loadout) {
-  return [...new Set([...kits[h.signature].support, ...h.loot.flatMap(id => kits[id].support),
-    ...runnerFor(h).personal, ...tactics])]
+  return [...new Set([...[h.signature, ...h.loot].flatMap(id => kitFor(h, id).support),
+    ...personalFor(h), ...tactics])]
 }
 
 // Leave room for the copies supplied at headquarters.
 export const sideboardLimit = (id: string) => ['dreamnet', 'coalescence', 'vrcation'].includes(id) ? 2 : 3
 
 export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
-  if (h.edition !== 5 || !Array.isArray(ids) || ids.length !== 6) return false
+  if (!usesRoster(h) || !Array.isArray(ids) || ids.length !== 6) return false
   const pool = poolFor(h)
   return ids.every(id => pool.includes(id) && ids.filter(other => other === id).length <= sideboardLimit(id))
 }
 
 const pairs = (ids: string[]) => ids.flatMap(id => [id, id])
 export function presets(h: Loadout) {
+  const support = [...kitFor(h, h.signature).support]
+  // The standard kit opens raids with a bypass and the finale with Deep Dive.
+  // A manually pinned sideboard always takes precedence over the preset.
+  if (h.job !== 'hq' && support[0] === 'deep_dive') support.reverse()
   return {
-    signature: pairs([...kits[h.signature].support, 'vrcation']),
-    faction: h.runner === 'anarch' ? ['marrow', 'finality', 'finality', 'chastushka', 'chastushka', 'ghosttongue']
+    signature: pairs([...support, 'vrcation']),
+    faction: h.edition === 6 ? [...tacticsByRunner[h.runner ?? 'criminal']]
+      : h.runner === 'anarch' ? ['marrow', 'finality', 'finality', 'chastushka', 'chastushka', 'ghosttongue']
       : pairs(runnerFor(h).personal.slice(0, 3)),
     protection: ['airbladex_jsrf_ed', 'airbladex_jsrf_ed', 'airbladex_jsrf_ed',
       'steelskin_scarring', 'steelskin_scarring', 'ashen_epilogue'],
@@ -133,18 +160,24 @@ export function presets(h: Loadout) {
 }
 export const sideboardFor = (h: Loadout) => h.sideboard ?? presets(h).signature
 
+export function startWith(list: string[], id: string) {
+  const at = list.indexOf(id)
+  if (at <= 0) return list
+  return [id, ...list.slice(0, at), ...list.slice(at + 1)]
+}
+
 export function kitCards(h: Loadout): Record<string, number> {
   const { signature, loot, focus = signature } = h
   const gear = gearFor(h)
   const kit = runnerFor(h)
-  const [first, second] = kits[focus].support
+  const [first, second] = kitFor(h, focus).support
   const cards: Record<string, number> = {
     ...kit.core,
-    ...(h.edition !== 5 && { [first]: 2, [second]: 2 }),
+    ...(!usesRoster(h) && { [first]: 2, [second]: 2 }),
     [signature]: 2, [loot[0] ?? 'side_hustle']: 2, [loot[1] ?? 'verbal_plasticity']: 2,
   }
   // Only slot 0 affects the opening grip. Never let slot order steer the shuffle.
-  if (h.edition === 5) for (const id of [...sideboardFor(h)].sort()) cards[id] = (cards[id] ?? 0) + 1
+  if (usesRoster(h)) for (const id of [...sideboardFor(h)].sort()) cards[id] = (cards[id] ?? 0) + 1
   // All three copies are necessary for the alternate victory, even as loot.
   if (cards.jeitinho) {
     cards.daily_casts--

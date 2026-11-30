@@ -2,10 +2,10 @@ import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
 import { library } from '../lists.ts'
 import type { MissionSetup } from '../types.ts'
-import { corpDeal, corpIce, fromDraw, profile } from './corp.ts'
-import { archiveGuard } from './plans.ts'
+import { corpDeal, corpIce, fromDraw, pairedGuard, profile } from './corp.ts'
+import { archiveGuard, bossFor, relayGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
-import { usesEquipment, type Central, type Heist } from './model.ts'
+import { usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
 
 // Original defense packages for saved games from editions one and two.
@@ -21,11 +21,14 @@ function defenses(h: Heist, draw: Buffer): Record<Central, string | null> & { ar
   const [gate, sentry, barrier] = packages[draw[0] % packages.length]
   if (h.security === 1) return { hq: null, rd: null }
   if (!h.edition) return { hq: barrier, rd: h.security === 3 ? gate : null }
+  const enemy = fromDraw(draw, h.corp ?? 'jinteki')
+  const wall = pairedGuard(h, enemy)
+  if (wall) return { hq: wall, rd: wall }
   const pool = usesEquipment(h) ? corpIce(draw, h.corp ?? 'jinteki') : [gate, sentry, barrier, 'afshar', 'flyswatter']
   const first = pool.splice(draw[3] % pool.length, 1)[0]
-  const second = h.security === 3 ? pool[draw[4] % pool.length] : null
+  const second = h.security >= 3 ? pool[draw[4] % pool.length] : null
   const placement = draw[5] % 2 ? { hq: first, rd: second } : { hq: second, rd: first }
-  const archives = archiveGuard(h, fromDraw(draw, h.corp ?? 'jinteki'))?.ice
+  const archives = archiveGuard(h, enemy)?.ice
   return archives ? { hq: null, rd: placement.rd, archives } : placement
 }
 
@@ -59,11 +62,22 @@ function originalDeal(h: Heist, draw: Buffer) {
   return { corp, remote, guards: { barrier, 'code gate': gate, sentry } }
 }
 
+// Each Evidence Room has one known prize. It stays in the shared Corp
+// deck, so the Corp can advance, score or overwrite it normally.
+const evidenceAgenda: Record<CorpPlan, string> = {
+  assets: 'let_them_dream', damage: 'offworld_office', rush: 'longevity_serum',
+  blackout: 'offworld_office', paywall: 'artificial_cryptocrash',
+  demolition: 'azef_protocol', fortress: 'kimberlite_field',
+  skunkworks: 'architect_deployment_test', overwrite: 'ontological_dependence',
+}
+
 export function heistDeal(h: Heist, seed: string) {
   const draw = createHash('sha256').update(seed).digest()
   const { corp, remote, guards } = usesEquipment(h) ? corpDeal(h, draw) : originalDeal(h, draw)
   const program = bonusProgram(h)
   const { rig, ...prep } = prepKit(h)
+  const relay = h.edition === 6 && h.job === 'relay'
+  const lanes = relay ? relayGuards(fromDraw(draw, h.corp ?? 'jinteki').ice) : undefined
   const setup: MissionSetup = h.job === 'hq' ? {
     runner: { hand: openingGrip(h), ...(h.edition && { credits: headquartersCredits(h) }) },
     ...(usesEquipment(h) && { rig: rigFor(h) }),
@@ -74,17 +88,29 @@ export function heistDeal(h: Heist, seed: string) {
     ],
   } : {
     runner: prep, rig,
-    ...(h.edition === 5 && { heistIntel: {
+    ...(usesRoster(h) && { heistIntel: {
       profile: fromDraw(draw, h.corp ?? 'jinteki'), guards: defenses(h, draw),
       known: Object.keys(h.scouts ?? {}) as Central[],
     } }),
     corp: { credits: 9 },
     servers: [
-      { id: 'hq', ice: [guards.barrier] },
-      { id: 'rd', ice: [guards['code gate']] },
-      { id: 'archives', ice: [guards.sentry] },
+      { id: 'hq', ice: [guards[lanes?.hq ?? 'barrier']] },
+      { id: 'rd', ice: [guards[lanes?.rd ?? 'code gate']] },
+      { id: 'archives', ice: [guards[lanes?.archives ?? 'sentry']] },
       remote,
     ],
+  }
+  if (h.job === 'evidence' && setup.heistIntel) {
+    setup.servers!.push({
+      id: 'remote2', root: remote.root, ice: [h.corp === 'hb' ? guards.barrier : guards.sentry],
+    })
+    remote.root = [evidenceAgenda[setup.heistIntel.profile.plan]]
+  }
+  if (h.job === 'relay' && h.corp === 'nbn') remote.ice.unshift('n_pot')
+  const boss = bossFor(h)
+  if (boss && h.job === 'hq') {
+    corp.identity = boss.identity
+    setup.corp = { scoredAgenda: 'superconducting_hub', readyIce: boss.ready }
   }
   return { corp, runner: heistDeck(h), setup }
 }

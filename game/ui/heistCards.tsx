@@ -1,0 +1,101 @@
+import { useState } from 'react'
+import { cards } from '../catalog.ts'
+import { kitFor, kits } from '../heist/kits.ts'
+import type { Heist, Job } from '../heist/model.ts'
+import { Glyph } from './icons.tsx'
+import { Details, Modal, identityName } from './shared.tsx'
+
+export const goals: Record<Job, string> = {
+  warehouse: 'Breach Archives, then HQ.',
+  relay: 'Breach HQ and R&D in the same turn.',
+  evidence: 'Steal or trash 2 Corp cards.',
+  lab: 'Breach R&D on two different turns.',
+  hq: 'Steal 7 agenda points. Any server counts.',
+}
+const tips: Record<string, string> = {
+  docklands_pass: 'See an extra card on your first HQ breach each turn.',
+  swift: 'Recover a click on your first run event each turn.',
+  conduit: 'Dig deeper into R&D with repeat runs.',
+  wake_implant_v2a_jrj: 'Charge up on HQ. Spend counters for extra R&D accesses.',
+  pichacao: 'Gain a click when you pass the chosen ice.',
+  chisel: 'Wear down a piece of ice until you trash it.',
+  tsakhia_bankhar_gantulga: 'Take net damage in place of subroutines.',
+  jeitinho: 'Run all three centrals in a turn. Score three copies to win.',
+  cleaver: 'Break barriers', makler: 'Break barriers', pressure_spike: 'Break barriers',
+  unity: 'Break code gates', sang_kancil: 'Break code gates', buzzsaw: 'Break code gates',
+  carmen: 'Break sentries', boi_tata: 'Break sentries', orca: 'Break sentries',
+  dreamnet: 'Draw on your first successful run',
+  cacophony: 'Trash or steal to fill Archives',
+  azimat: '2 recurring credits to trash cards',
+  k2cp_turbine: '+2 strength to non-AI breakers',
+  // Jobs from earlier editions retain their original stock.
+  jailbreak: 'Draw and access an extra card on HQ or R&D.',
+  bravado: 'Get paid to run a protected server.',
+  boomerang: 'Break two subroutines on the chosen ice.',
+  tread_lightly: 'Make ice cost 3 more to rez during a run.',
+  overclock: 'Get 5 credits to spend on a run.',
+}
+export const title = (id: string) => id === 'tsakhia_bankhar_gantulga' ? 'Bankhar'
+  : id === 'wake_implant_v2a_jrj' ? 'WAKE Implant' : cards[id].title
+
+const sabotageTip = <section className="futureKit">
+  <small>Sabotage 3</small>
+  <p>The Corp sends three cards to Archives. It picks from HQ and takes the rest unseen from the top of R&amp;D. Breach Archives to steal any agendas there.</p>
+</section>
+
+export function CardLink({ id, note }: { id: string; note?: string }) {
+  const [detail, show] = useState(false)
+  const card = cards[id]
+  return <>
+    <button className="heistLink" data-preview={card.art} aria-label={'Inspect ' + card.title}
+      aria-haspopup="dialog" onClick={() => show(true)}>
+      {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : title(id)}
+    </button>
+    {detail && <Modal wide label={card.title} close={() => show(false)}>
+      <Details card={card}>{id === 'cacophony' && sabotageTip}</Details>
+    </Modal>}
+  </>
+}
+
+export function Kit({ id, h }: { id: string; h?: Heist }) {
+  const kit = h ? kitFor(h, id) : kits[id]
+  return <>
+    <p>{kit.plan}</p>
+    <div className="heistLinks">{kit.support.map(s => <CardLink key={s} id={s} note="2×" />)}</div>
+  </>
+}
+
+export function HeistCard({ id, note, select, selected, unlock, preview, pending }: {
+  id: string; note?: string; select?: () => void; selected?: boolean
+  unlock?: string; preview?: boolean; pending?: boolean
+}) {
+  const [inspect, show] = useState(false)
+  const c = cards[id]
+  const read = () => show(true)
+  return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>
+    <button className="heistPick" data-preview={select ? undefined : c.art} onClick={select ?? read}
+      aria-label={select ? c.title : 'Inspect ' + c.title}
+      aria-description={[note, tips[id]].filter(Boolean).join('. ')}
+      aria-pressed={select && selected} aria-haspopup={select ? undefined : 'dialog'}>
+      <span className="heistArt" style={{ backgroundImage: 'url(' + c.art + ')' }} />
+      <span className="heistCaption">
+        {note && <small>{note}</small>}
+        <strong>{title(id)}</strong>
+        {!preview && <span>{tips[id]}</span>}
+      </span>
+      {selected && <span className="heistChosen"><Glyph name="check" /></span>}
+    </button>
+    {select && <button className="heistRead" data-preview={c.art} aria-label={'Inspect ' + c.title} aria-haspopup="dialog" onClick={read}>
+      <Glyph name="info" />
+    </button>}
+    {inspect && <Modal wide label={c.title} close={() => show(false)}>
+      <Details card={c}>
+        {id === 'cacophony' && sabotageTip}
+        {unlock && <section className="futureKit">
+          <small>{unlock === id ? 'As your signature' : 'Future signature · ' + title(unlock)}</small>
+          <Kit id={unlock} />
+        </section>}
+      </Details>
+    </Modal>}
+  </div>
+}

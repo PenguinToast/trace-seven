@@ -3,11 +3,23 @@ import assert from 'node:assert/strict'
 import { bank, emptyCollection, heistEdition, maxSecurity, nextHeist, offers } from '../../heist/model.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { limits } from '../../server/limits.ts'
-import { matchStore } from '../../server/matchStore.ts'
-import { brief } from '../../server/model.ts'
+import { matchStore, type MatchStore } from '../../server/matchStore.ts'
+import { brief, type Match } from '../../server/model.ts'
 import { startSolo } from '../../server/solo.ts'
 import { openStorage } from '../../server/storage.ts'
-import { testDB } from './testServer.ts'
+import { localServer, session, testDB } from './testServer.ts'
+
+async function clearWarehouse(store: MatchStore, warehouse: Match) {
+  // Corp declines to rez. Use normal runs and resolve all accesses.
+  for (let i = 0; i < 50 && !warehouse.winner; i++) {
+    const { frame } = await store.head(warehouse)
+    const v = frame[frame.runner.decision]
+    const action = v.actions.find(a => a.kind === 'run' && a.server === v.heist!.targets[0])
+      ?? v.actions.find(a => a.kind === 'continue') ?? v.actions.find(a => a.kind !== 'rez')!
+    await store.move(warehouse, v.side, action.key)
+  }
+  assert.equal(warehouse.winner, 'runner')
+}
 
 test('Prep rewards survive a restart and a later loss, but cannot be taken twice or forged', async t => {
   const { url } = await testDB(t)
@@ -18,29 +30,24 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
       startSolo(store, limits(db), { owner, name: owner, ready: true }, { heist }))
     const plan = { edition: heistEdition, runner: 'shaper', corp: 'hb', signature: 'docklands_pass', security: 2, rule: 'subsidy', job: 'warehouse', attempt: 1 }
     await assert.rejects(start({ ...plan, edition: undefined }), /Reload Trace Seven/)
-    const sideboard = ['alarm_clock', 'coalescence', 'coalescence', 'steelskin_scarring', 'gourmand', 'vrcation']
+    const sideboard = ['bravado', 'coalescence', 'coalescence', 'steelskin_scarring', 'gourmand', 'vrcation']
     await assert.rejects(start({ ...plan, sideboard }), /six cards/)
     await assert.rejects(start({ ...plan, corp: 'invalid' }), /heist Corp/)
     const { value: id } = await start(plan)
     const warehouse = await store.get('matches', id)
     await assert.rejects(start(plan), /Finish your current heist/)
     await assert.rejects(start({ previous: id }), /cannot advance/)
-    // Corp declines to rez. Use normal runs and resolve all accesses.
-    for (let i = 0; i < 50 && !warehouse.winner; i++) {
-      const { frame } = await store.head(warehouse)
-      const v = frame[frame.runner.decision]
-      const action = v.actions.find(a => a.kind === 'run' && a.server === v.heist!.targets[0])
-        ?? v.actions.find(a => a.kind === 'continue') ?? v.actions.find(a => a.kind !== 'rez')!
-      await store.move(warehouse, v.side, action.key)
-    }
-    assert.equal(warehouse.winner, 'runner')
+    await clearWarehouse(store, warehouse)
     assert.equal(brief(warehouse, 'runner').shared, false)
+    assert.equal(brief(warehouse, 'runner').heistReveal, undefined)
     assert.ok(!JSON.stringify(brief(warehouse, 'runner')).includes(warehouse.heistSeed!))
     assert.deepEqual(Object.keys(warehouse.heist!.scouts!), ['hq'])
     store = matchStore(db)
-    const request = { previous: id, reward: offers(warehouse.heist!)[0] }
+    const request = { previous: id, job: 'lab', reward: offers(warehouse.heist!)[0] }
     await assert.rejects(start(request, 'other'), /latest job/)
-    await assert.rejects(start({ ...request, reward: 'swift' }), /Choose a reward/)
+    await assert.rejects(start({ ...request, reward: 'conduit' }), /Choose a reward/)
+    for (const job of ['warehouse', 'relay', 'hq', undefined])
+      await assert.rejects(start({ ...request, job }), /remaining sites/)
     await assert.rejects(start({ ...request, focus: 'conduit' }), /Refit/)
     await assert.rejects(start({ ...request, gear: ['unity', 'cleaver'] }), /before headquarters/)
     await assert.rejects(start({ ...request, runner: 'anarch' }), /Identities/)
@@ -74,16 +81,23 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(openingView.rig.find(c => c.id === 'coalescence')?.counters?.power, 2)
     assert.deepEqual(finale.heist!.gear, ['unity', 'cacophony'])
     assert.deepEqual(Object.keys(finale.heist!.dossier!), ['plan'])
+    assert.equal(brief(finale, 'runner').heistReveal, undefined)
     await store.move(finale, 'runner', 'concede')
+    const result = brief(finale, 'runner')
+    assert.ok(result.heistReveal?.ice)
+    assert.equal(result.heistReveal.plan, result.heist!.dossier!.plan)
+    assert.equal(result.heist!.dossier!.ice, undefined)
+    assert.ok(!JSON.stringify(result).includes(finale.heistSeed!))
     await assert.rejects(store.requestRewind(finale, 'runner', 0), /final/)
     const c = bank(emptyCollection, finale, request.reward)
-    assert.deepEqual(c.unlocked, ['docklands_pass', 'wake_implant_v2a_jrj'])
+    assert.deepEqual(c.unlocked, ['docklands_pass', 'swift'])
     assert.equal(maxSecurity(c), 1)
     assert.equal(bank(c, finale, request.reward), c)
     assert.deepEqual(JSON.parse(serializeProfile({}, serializeProfile({ heist: c }))).heist, c)
     const { value: retry } = await start({ ...plan, signature: request.reward, security: 1, attempt: 2 })
     const opening = (await store.get('matches', retry)).heist!
-    assert.ok(opening.bonusCard)
+    assert.equal(opening.sites!.length, 3)
+    assert.ok(opening.sites!.every(site => !site.result))
     assert.deepEqual(opening.loot, [])
     assert.deepEqual(opening.intel, [])
     const hq = nextHeist(nextHeist(opening))
@@ -92,4 +106,52 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(won.clears[request.reward], 1)
     assert.equal(maxSecurity(won), 2)
   } finally { await db.end() }
+})
+
+test('Only the owner can end a heist with incompatible earlier rules and keep the recording and loot', async t => {
+  const { db, peer } = await localServer(t)
+  const owner = await peer('a'), other = await peer('b')
+  const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, job: 'warehouse', attempt: 1 }
+  const store = matchStore(db)
+  const first = await store.get('matches', await owner.send('solo', { heist: plan }))
+  await clearWarehouse(store, first)
+  const reward = offers(first.heist!)[0]
+  const match = await owner.send('solo', { heist: { previous: first.id, job: 'lab', reward } })
+  const game = session(match)
+  await game.move(owner, 'credit')
+  const old = await store.get('matches', match)
+  const steps = async () => (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [match])).rows
+  const before = await steps()
+  old.version = 'earlier-engine'
+  old.setup!.corp!.credits = 1
+  // A server behind a rollout must still defer to the newer release.
+  await store.save({ ...old, rulesRelease: Number.MAX_SAFE_INTEGER })
+  await assert.rejects(game.move(owner, 'concede'), /newer game release/)
+  await store.save(old)
+
+  const paused = await game.watch(owner)
+  assert.match(paused.botError!, /earlier rules.*Concede/)
+  const concede = { ...game.stamp(paused), key: 'concede' }
+  await assert.rejects(other.send('move', concede), /unavailable/)
+  await assert.rejects(game.move(owner, 'credit'), /earlier rules/)
+  assert.deepEqual(await steps(), before)
+  await owner.send('move', concede)
+  await assert.rejects(owner.send('move', concede))
+  const finished = await game.watch(owner)
+  assert.equal(finished.view.winner, 'corp')
+  assert.equal(finished.view.reason, 'Concession')
+  assert.equal(finished.undo, false)
+  assert.equal(finished.botError, undefined)
+  assert.deepEqual((await steps()).slice(0, -1), before)
+  const tape = await owner.send('replay', { match, perspective: 'runner' })
+  assert.equal(tape.version, old.version)
+  assert.equal(tape.decisions.at(-1), 'runner · Concede')
+  assert.equal(tape.views.at(-1).reason, 'Concession')
+  await assert.rejects(owner.send('replay', { match, perspective: 'omni' }), /share/)
+  assert(bank(emptyCollection, finished.brief, reward).unlocked.includes(reward))
+  const retry = await owner.send('solo', { heist: { ...plan, attempt: 2 } })
+  const compatible = await store.get('matches', retry)
+  await store.save({ ...compatible, version: old.version })
+  await session(retry).move(owner, 'concede')
+  assert.equal((await store.get('matches', retry)).version, compatible.version)
 })

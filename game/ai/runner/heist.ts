@@ -1,17 +1,44 @@
-import { prepTurns } from '../../heist/rules.ts'
-import type { Action } from '../../types.ts'
+import { jobTurns } from '../../heist/rules.ts'
+import { relayGuards, type IceClass } from '../../heist/plans.ts'
+import type { Action, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price } from '../encounters.ts'
-import { counters, plan, skip, spec } from '../shared.ts'
+import { counters, has, plan, skip, spec } from '../shared.ts'
 import { clicksToClear } from './targets.ts'
 
-// The central classes are fixed at entry. After the Corp's first turn
-// account for new ice using the ordinary revealed-ice planner.
-function openingBreaker({ v, breakers }: Context) {
+// One report or rezzed starting guard reveals the rotation. When blind,
+// probe HQ unless holding a decoder. An R&D breach reveals both classes.
+function relayLanes(x: Context) {
+  if (x.v.heist!.ice) return relayGuards(x.v.heist!.ice)
+  for (const site of ['hq', 'rd'] as const) {
+    const guard = spec(x.server(site)?.ice[0])
+    if (!guard) continue
+    for (const type of ['barrier', 'code gate', 'sentry'] as const) {
+      const lanes = relayGuards(type)
+      if (guard.subtypes.includes(lanes[site])) return lanes
+    }
+  }
+}
+
+function equipped(x: Context, type: IceClass) {
+  return x.breakers.some(f => classes[f.id!] === type)
+}
+
+// After the Corp's first turn the regular planner accounts for new ice.
+function openingBreaker(x: Context) {
+  const { v } = x
   const h = v.heist!
   if (v.turn !== 1 || h.pushing) return
+  if (h.job === 'evidence') return
+  if (h.job === 'relay') {
+    const lanes = relayLanes(x)
+    if (!lanes) return
+    const needed = (['hq', 'rd'] as const).filter(id => h.targets.includes(id)).map(id => lanes[id])
+    if (needed.some(type => equipped(x, type))) return
+    return needed.find(type => v.runner.hand.some(f => classes[f.id!] === type)) ?? needed[0]
+  }
   const type = h.job === 'lab' ? 'code gate' : h.progress ? 'barrier' : 'sentry'
-  if (!breakers.some(f => classes[f.id!] === type)) return type
+  if (!equipped(x, type)) return type
 }
 
 const routes = {
@@ -20,18 +47,75 @@ const routes = {
   sentry: 'Use a killer on the sentry guarding Archives before going to HQ.',
 }
 
+function routeReason(x: Context, type: keyof typeof routes) {
+  return x.v.heist!.job === 'relay'
+    ? 'Get a breaker for the ' + type + ' on ' + (relayLanes(x)?.hq === type ? 'HQ' : 'R&D') +
+      '. Both breaches must happen this turn.'
+    : routes[type]
+}
+
+export function prepRun(x: Context, s: Server, via: string) {
+  const { v, m } = x, h = v.heist!
+  if (h.job === 'relay' && !h.pushing) {
+    if (h.progress) return plan(24, 'Breach ' + s.label + ' before the relay resets at the end of this turn.')
+    const lanes = relayLanes(x)
+    if (!lanes) {
+      const probe = equipped(x, 'code gate') ? 'rd' : 'hq'
+      return plan(s.id === probe ? 24 : 16, 'Probe ' + s.label + '. Seeing its guard tells you how the Relay is defended.')
+    }
+    if (equipped(x, s.id === 'hq' ? lanes.hq : lanes.rd))
+      return plan(24, has(v.runner.hand, 'mutual_favor')
+        ? 'Your rig covers ' + s.label + '. A success lets Mutual Favor fetch and install another breaker in one click.'
+        : 'Start at ' + s.label + ' with your matching breaker.')
+    return plan(16, 'Leave time to breach the other central this turn.')
+  }
+  if (h.job === 'evidence') {
+    if (h.pushing) return plan(22, 'Breach ' + s.label + ' to finish the pair of central breaches.')
+    if (s.id === 'hq' || s.id === 'rd') {
+      const first = !h.scouted?.includes(s.id)
+      const need = s.id === 'hq' ? 'barrier' : 'code gate'
+      const ready = !s.ice.length || via === 's_dobrado' || x.breakers.some(f => classes[f.id!] === need)
+      // One piece is in hand. Scout before the second pickup triggers the
+      // exit decision, leaving time to try another route if this run fails.
+      if (first)
+        return plan(ready || (v.turn === 1 && h.progress) ? 22 : 13,
+          'Look for evidence on ' + s.label + '. This breach also counts toward the bonus.')
+      if (s.id === 'rd' && m.reached?.rd && !via) return
+      return plan(10, 'Find another card to steal or trash.')
+    }
+    if (s.id === 'archives')
+      return v.corp.discard.some(f => spec(f)?.type === 'agenda')
+        ? plan(18, 'Steal the agenda in Archives as evidence.') : undefined
+    if (!s.root.length) return
+    if (v.turn === 1 && s.id === 'remote1')
+      return plan(20, 'Server 1 starts with an agenda. Steal it as evidence before the Corp can score it.')
+    return plan(16, 'Steal or trash a card here to gather evidence.')
+  }
+  if (h.pushing) return plan(20, 'Breach Server 1 before lockdown to claim the bonus.')
+  return plan(17, 'Breach ' + s.label + ' to complete the next step of the job.')
+}
+
 export function prepAction(x: Context, a: Action, id: string) {
-  const { v } = x, h = v.heist!, r = v.runner
+  const { v } = x, h = v.heist!, r = v.runner, prepTurns = jobTurns(h.job)
+  if (h.systems && h.job === 'lab' && h.progress === 1 && !h.targets.length && v.turn < prepTurns && !r.tags) {
+    const fund = 'R&D can count again next turn. Save credits for that breach and Server 1.'
+    const draw = 'You’ve breached R&D this turn. Draw before you try again next turn.'
+    if (a.kind === 'play' && (id === 'creative_commission' || id === 'sure_gamble')) return plan(18, fund)
+    if (a.kind === 'credit' && r.credits < 7 && r.hand.length >= 2) return plan(13, fund)
+    if (a.kind === 'draw' && r.deck && r.hand.length < r.handSize) return plan(r.hand.length < 3 ? 14 : 11, draw)
+    if (a.kind === 'play' && r.hand.length < 4 && ['steelskin_scarring', 'vrcation', 'lie_low'].includes(id))
+      return plan(15, draw)
+  }
   if (a.kind === 'play') {
     if (v.turn === 1 && id === 'sure_gamble')
       return plan(31, 'Play Sure Gamble before ice or an install takes you below five credits.')
     const need = openingBreaker(x)
     if (need) {
-      if (classes[id] === need) return plan(28, routes[need])
+      if (classes[id] === need) return plan(28, routeReason(x, need))
       if (id === 'mutual_favor' && !r.hand.some(f => classes[f.id!] === need))
-        return plan(25, need === 'barrier'
+        return plan(25, h.job === 'warehouse' && need === 'barrier'
           ? 'After a successful Archives run, Mutual Favor can find and install your fracter in one click.'
-          : routes[need])
+          : routeReason(x, need))
     }
     if (['docklands_pass', 'conduit', 'tailgate', 'wake_implant_v2a_jrj', 'jeitinho'].includes(id) ||
         (id === 'daily_casts' && v.turn >= prepTurns - 1))
@@ -42,7 +126,7 @@ export function prepAction(x: Context, a: Action, id: string) {
   if (a.kind === 'draw' && h.plan === 'blackout' && r.tags && v.turn < prepTurns &&
       r.deck && r.hand.length < 4 && clicksToClear(r.tags, r.credits) > r.clicks)
     return plan(11, 'If you end the turn tagged, keep four cards to survive End of the Line.')
-  if (a.kind === 'draw' && h.pushing && spec(v.corp.identity)?.faction === 'jinteki' &&
+  if (a.kind === 'draw' && h.pushing && h.job !== 'evidence' && spec(v.corp.identity)?.faction === 'jinteki' &&
       r.deck && r.hand.length < 3 && (v.turn < prepTurns || r.clicks > 1))
     return plan(24, 'Keep enough cards to absorb net damage on the way into Server 1.')
 }
@@ -50,8 +134,26 @@ export function prepAction(x: Context, a: Action, id: string) {
 function cacheAdvice(x: Context) {
   const { v } = x, r = v.runner
   const remote = x.server('remote1')
-  const time = (prepTurns - v.turn) * 4 + r.clicks
-  if (!remote || time < 5)
+  const h = v.heist!
+  const time = (jobTurns(h.job) - v.turn) * 4 + r.clicks
+  if (h.job === 'evidence') {
+    const remaining = (['hq', 'rd'] as const).filter(id => !h.scouted?.includes(id))
+    const s = x.server(remaining[0])
+    if (remaining.length === 1 && s && !r.tags && r.hand.length >= 2) {
+      const type = s.id === 'hq' ? 'barrier' : 'code gate'
+      const cost = s.ice[0]?.id ? price(x, s.ice[0], s) : 4
+      const covered = x.breakers.some(f => classes[f.id!] === type) && cost <= r.credits + time - 1
+      const tutor = has(r.hand, 'mutual_favor') && time >= 5 && r.credits + time >= 10
+      if (!s.ice.length || (s.ice.length === 1 && time >= 2 && (covered || tutor)))
+        return { push: true, reason: 'Consider the bonus. Only ' + s.label + ' remains and ' +
+          (s.ice.length && !covered ? 'Mutual Favor can fetch its breaker.' : 'you have a route to it.') }
+      if (time >= 6)
+        return { push: true, reason: 'Only ' + s.label + ' remains. You have time to draw for its breaker and try again if stopped.' }
+    }
+    return { push: false, reason: 'Keep the evidence. You still need to breach ' +
+      remaining.map(id => x.server(id)?.label).join(' and ') + ' at this site for the bonus.' }
+  }
+  if (!remote || time < (h.systems ? 3 : 5))
     return { push: false, reason: 'Take the safe exit. There’s little time to recover from a stopped run.' }
   if (r.tags || r.hand.length < 2)
     return { push: false, reason: r.tags
@@ -61,6 +163,14 @@ function cacheAdvice(x: Context) {
     return { push: false, reason: 'Take the safe exit. The advanced card in Server 1 could be an ambush.' }
   const type = v.heist!.ice
   const hidden = remote.ice.some(i => !i.id)
+  if (hidden && h.systems) {
+    const layers = remote.ice.length
+    const budget = r.credits + time + (has(r.hand, 'overclock') ? 4 : 0)
+    if (h.job === 'warehouse' && time >= 8 && budget >= 5 + 4 * layers)
+      return { push: true, reason: 'With two turns of clicks left, you can probe Server 1, then draw or save for a second attempt.' }
+    if (h.job === 'relay' && (r.credits + time >= layers * 3 || v.corp.credits <= 2))
+      return { push: true, reason: 'Server 1 starts behind the same ice class as Relay HQ. Try the route that got you through HQ.' }
+  }
   if (hidden && remote.ice.length > 1)
     return { push: false, reason: 'Take the safe exit. Additional ice may need a different breaker.' }
   if (hidden && (!type || !x.breakers.some(f => classes[f.id!] === type)))
@@ -80,8 +190,15 @@ export function prepChoice(x: Context, a: Action, id: string) {
     const { push, reason } = cacheAdvice(x)
     return (a.mode === 'push') === push ? plan(8, reason) : skip
   }
+  const h = x.v.heist!
+  if (!h.pushing && a.access === 'trash') {
+    if (h.job === 'evidence')
+      return plan(a.accessSource === 'gourmand' ? 22 : 20, 'Trashing this card counts toward the evidence objective.')
+    if (h.job === 'relay' && a.creditCost)
+      return plan(-1, 'Save your credits to reach both centrals in one turn.')
+  }
   if (x.v.focus?.id === 'mutual_favor') {
     const need = openingBreaker(x)
-    if (need && classes[id] === need) return plan(20, routes[need])
+    if (need && classes[id] === need) return plan(20, routeReason(x, need))
   }
 }

@@ -1,3 +1,5 @@
+import type { SystemView } from '../../heist/effects.ts'
+import { systemIds } from '../../heist/systems.ts'
 import { corpPlans } from '../../heist/plans.ts'
 import { cards } from '../../catalog.ts'
 import { defaultCardBack, isCardBack, maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
@@ -162,12 +164,18 @@ const view = shape({
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
   mission: opt(shape({ id: token, progress: list(integer), targets: list(token) })),
   heist: opt(shape({
-    job: oneOf('lab', 'warehouse', 'hq'), progress: count, targets: list(token),
+    systems: opt(shape({
+      runner: list(oneOf(...systemIds), 2), corp: list(oneOf(...systemIds), 3),
+      used: list(oneOf(...systemIds), 3), expressServer: opt(token),
+      endCredits: opt(dictionary(oneOf(...systemIds), count)),
+    } satisfies Fields<SystemView>)),
+    job: oneOf('lab', 'warehouse', 'relay', 'evidence', 'hq'), progress: count, targets: list(token),
     pushing: bool, bonus: bool, intel: list(card),
     plan: opt(oneOf(...Object.keys(corpPlans))),
     ice: opt(oneOf('barrier', 'code gate', 'sentry')),
     scouts: opt(dictionary(oneOf('hq', 'rd'), v => v === null || card(v))),
     scouted: opt(list(oneOf('hq', 'rd'), 2)),
+    centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   })),
   resources: opt(list(shape({
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, bank: opt(text),

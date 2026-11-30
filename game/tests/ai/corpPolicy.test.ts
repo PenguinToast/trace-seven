@@ -5,6 +5,8 @@ import type { Match } from '../../engine.ts'
 import type { Decision, Option } from '../../engine/api.ts'
 import type { View } from '../../types.ts'
 import { choose, type Memory } from '../../ai.ts'
+import { planHeist } from '../../heist/model.ts'
+import { HeistRules } from '../../heist/rules.ts'
 
 // Offer legal actions exactly as the seat sees them, then drive any resulting
 // prompts through the same policy. No hidden engine state enters the chooser.
@@ -39,6 +41,61 @@ function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}) 
     return a
   }
 }
+
+test('Paywall builds a scoring remote while keeping Magistrate protected in Server 1', () => {
+  const g = fixture('nbn_reality_plus')
+  const h = planHeist('jeitinho', 3, 2)
+  Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', sites: [] }) })
+  const magistrate = rez(g, 'magistrate_revontulet', 'new')
+  for (const id of [magistrate.server, 'hq', 'rd']) rez(g, 'ping', id)
+  g.corp.clicks = 3
+  const barrier = add(g, 'capacitor')
+  const agenda = add(g, 'artificial_cryptocrash')
+  const step = pilot(g, { artificial_cryptocrash: 3, ping: 3, capacitor: 2, magistrate_revontulet: 1 })
+  step()
+  assert.equal(barrier.zone, 'installed')
+  step()
+  assert.equal(agenda.zone, 'installed')
+  assert.equal(agenda.server, barrier.server)
+  assert.notEqual(agenda.server, magistrate.server)
+})
+
+test('NBN risks a taxed remote sooner in a finale when R&D is short of cards', () => {
+  const g = fixture('nbn_reality_plus')
+  const gate = rez(g, 'whitespace', 'new')
+  put(g, 'unity')
+  g.corp.clicks = 3
+  const agenda = add(g, 'artificial_cryptocrash')
+  const step = pilot(g, { artificial_cryptocrash: 3, whitespace: 3 })
+  assert.notEqual(step(false).card, agenda.uid)
+  const h = planHeist('jeitinho', 3, 2)
+  Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', sites: [] }) })
+  step()
+  assert.equal(agenda.server, gate.server)
+})
+
+test('Méliès adapts its secret campus to a successful run on an exposed central', () => {
+  const m = fixture('melies_u_only_the_brightest')
+  put(m, 'palisade', 'hq')
+  const predict = () => {
+    m.active = 'corp'
+    play(m.emit('turnEnd'), d => {
+      const prev = m['current']
+      m['current'] = d
+      const v = m.project('corp')
+      m['current'] = prev
+      const key = choose(v, 'hard', { turn: v.turn, bluffSlot: 0 })
+      return v.actions.findIndex(a => a.key === key)
+    })
+    assert.equal(m.project('runner').corp.identity.face, undefined)
+    return m.corp.identity.marks.secret
+  }
+  assert.equal(predict(), 1)
+  m.active = 'runner'
+  play(m.makeRun('rd'))
+  play(m.emit('turnEnd'))
+  assert.equal(predict(), 2)
+})
 
 test('Draw a spare card before Hansei Review would put an agenda into Archives', () => {
   const m = fixture()

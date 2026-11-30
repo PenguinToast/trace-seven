@@ -68,6 +68,15 @@ function retributionTarget(x: Context, f: Face): Plan {
 function boardChoice(x: Context, a: Action, f?: Face) {
   const { v } = x
   const source = v.focus?.id
+  if (source === 'melies_u_only_the_brightest' && typeof a.mode === 'string' &&
+      ['hq', 'rd', 'archives'].includes(a.mode)) {
+    const last = v.events?.findLast(e => e.kind === 'successfulRun' && !e.remote)
+    const repeat = last?.kind === 'successfulRun' && last.outcome?.server === a.mode
+    const pick = ['hq', 'rd', 'archives'][x.m.bluffSlot ?? 0]
+    const empty = a.mode === 'archives' && !v.corp.discard.some(isAgenda)
+    return plan(Number(repeat) + Number(a.mode === pick) - 0.4 * x.server(a.mode)!.ice.length -
+      (empty ? 0.6 : 0), 'Vary your prediction and favor recently attacked or lightly defended centrals.')
+  }
   if (source === 'trieste_model_bioroids' && f && f.uid === v.run?.ice)
     return plan(20, 'Protect the bioroid the Runner is about to encounter.')
   if (source === 'prana_condenser' && a.answer && v.incomingDamage &&
@@ -334,5 +343,8 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
   )
     return plan(16 - keep(x, f), protect)
   if (c.deck <= 2 && a.answer && a.pickPurpose === 'draw') return skip
+  if (source === 'descent' && a.answer === false && x.hard &&
+      v.heist?.job === 'hq' && v.heist.systems && v.decklist?.cayambe_grid)
+    return plan(12, 'Keep Descent in play to protect this server.')
   if (source === 'clearinghouse' && a.answer && !fireClearinghouse(x, v.focus)) return skip
 }
