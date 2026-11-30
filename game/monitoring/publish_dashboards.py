@@ -22,6 +22,16 @@ NAMESPACE = "/api/v1/namespaces/trace7-monitoring"
 WRITER_TOKEN = NAMESPACE + "/serviceaccounts/trace7-dashboard-writer/token"
 REQUEST = NAMESPACE + "/configmaps/trace7-dashboard-publish-request"
 RECEIPT = NAMESPACE + "/configmaps/trace7-dashboard-publish-receipt"
+# Only these controller reason codes may enter an Actions log.
+REJECTION_REASONS = {
+    "bootstrap-unconfirmed", "dashboard-identity", "duplicate-key", "duplicate-panel", "duplicate-title",
+    "external-link", "file-set", "file-size", "invalid-grid", "invalid-json", "invalid-links",
+    "invalid-mappings", "invalid-number", "invalid-options", "invalid-overrides", "invalid-panel-count",
+    "invalid-query", "invalid-query-id", "invalid-refresh", "invalid-targets", "invalid-text",
+    "invalid-time", "invalid-title", "invalid-version", "linked-display-text", "previously-rolled-back",
+    "provision-timeout", "request-fields", "unsupported-datasource", "unsupported-fields",
+    "unsupported-mapping", "unsupported-matcher", "unsupported-override", "unsupported-panel",
+}
 
 
 class PublicationError(RuntimeError):
@@ -95,7 +105,11 @@ def wait_for_receipt(request, token, data):
         receipt = request("GET", RECEIPT, token).get("data", {})
         if all(receipt.get(key) == value for key, value in expected.items()):
             if receipt.get("state") == "rejected":
-                raise PublicationError("The home provisioner rejected this dashboard publication")
+                message = "The home provisioner rejected this dashboard publication"
+                reason = receipt.get("reason")
+                if isinstance(reason, str) and reason in REJECTION_REASONS:
+                    message += f" ({reason})"
+                raise PublicationError(message)
             if receipt.get("state") == "ready":
                 versions = (run_number(receipt["gameVersion"]), run_number(receipt["overviewVersion"]))
                 if 0 in versions:

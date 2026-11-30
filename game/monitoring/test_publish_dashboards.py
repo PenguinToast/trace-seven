@@ -81,9 +81,12 @@ class PublicationTests(unittest.TestCase):
                 submit(request, "writer", {**self.data, **change})
 
     def test_rejected_or_incomplete_receipts_never_report_published(self):
-        request = Mock(return_value={"data": {**self.receipt, "state": "rejected"}})
-        with self.assertRaisesRegex(PublicationError, "rejected"):
-            wait_for_receipt(request, "writer", self.data)
+        request = Mock()
+        for reason, suffix in (("unsupported-fields", " (unsupported-fields)"), ("arbitrary text", ""), (None, "")):
+            request.return_value = {"data": {**self.receipt, "state": "rejected", "reason": reason}}
+            with self.subTest(reason=reason), self.assertRaises(PublicationError) as error:
+                wait_for_receipt(request, "writer", self.data)
+            self.assertEqual(str(error.exception), "The home provisioner rejected this dashboard publication" + suffix)
         for receipt in ({}, {**self.receipt, "sha": "a" * 40}, {**self.receipt, "run": "6"}):
             request.return_value = {"data": receipt}
             with self.subTest(receipt=receipt), patch("publish_dashboards.time.sleep"), \
