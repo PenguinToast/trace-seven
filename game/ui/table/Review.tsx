@@ -1,3 +1,4 @@
+import { Select } from '../Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { rival, type Brief, type Tape } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -182,9 +183,9 @@ export function ReviewControls({ b, online, review, log, prose }: {
         title="Seek · Marks show agenda points gained" type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
     </div>
     <div className="replayTransport">
-      <select aria-label="Playback speed" title="Playback speed" value={speed} onChange={e => setSpeed(+e.target.value)}>
+      <Select aria-label="Playback speed" title="Playback speed" value={speed} onChange={e => setSpeed(+e.target.value)}>
         {[0.5, 1, 2, 4].map(s => <option key={s} value={s}>{s}×</option>)}
-      </select>
+      </Select>
       <button className="bare" title="Previous move (←)" aria-label="Previous move" disabled={!index}
         onClick={() => step(index - 1)}><Glyph name="back" /></button>
       <button className="playMove" aria-label={playing ? 'Pause' : 'Play'}

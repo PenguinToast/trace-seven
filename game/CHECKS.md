@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Shared dropdowns · November 30, 2026
+
+All 12 in-game dropdowns use the shared Select control. TypeScript, 473 campaign clips, the production build and all 1,487 Node tests passed.
+
+An isolated Chromium guest exercised Security, the starting card, paid ability windows, workshop filters and sorting, and replay speed. Checked keyboard selection, typeahead, Tab, disabled options, Escape inside a dialog, and touch selection at 320 × 568. A 63-option fixture kept the closed field on one line, showed the full name in the menu and scrolled to the final option. Verified reduced motion and forced-colors mode in Chromium. The native picker fallback was simulated by disabling the CSS feature query. No other browser engines were tested.
+
 ## Draw the Corp on entry · November 30, 2026
 
 Edition 11 rules fingerprint `2-efc63b209660e870`. All 1,487 Node tests and 237 focused Bun tests passed. TypeScript, 473 campaign clips and the production build passed. Server tests reject a named Corp at launch or between jobs, preserve the faction through the finale, and record the right matchup. Seeded draws reached every eligible faction with and without a prior opponent.

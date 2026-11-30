@@ -5,13 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-random-corp'
+const notesId = 'game-dropdowns'
 const notes: ReleaseNotes = {
-  title: 'Meet the Corp on your first raid',
+  title: 'Dropdowns across the game',
   changes: [
-    'Choose your Runner, signature and first raid. The Corp is revealed when you enter.',
-    'Each new heist draws a different Corp from the last one. It stays with you through Headquarters.',
-    'Scout HQ for the plan and R&D for the ice, then tune your deck between raids.',
+    'Heist, the deck workshop and the table now share a menu style. A checkmark marks your current choice.',
+    'Open the menu to read long card names in full. Keyboard navigation and touch selection still work.',
   ],
 }
 

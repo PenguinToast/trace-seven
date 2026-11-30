@@ -1,3 +1,4 @@
+import { Select } from './Select.tsx'
 import { network, contactIds, serverName, theftTarget, type Contact } from '../heist/contacts.ts'
 import { jobNames, recruited, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
@@ -41,10 +42,10 @@ export function Invite({ c, contact, set }: { c: Collection; contact?: Contact; 
   const earned = contact && c.favors?.[contact] !== undefined
   return <div className="raidInvite">
     <label>Contact
-      <select value={contact ?? ''} onChange={e => set(available.find(id => id === e.target.value))}>
+      <Select value={contact ?? ''} onChange={e => set(available.find(id => id === e.target.value))}>
         <option value="">Open route</option>
         {available.map(id => <option key={id} value={id}>{network[id].name} · {id === 'journalist' ? 'Audit trail' : jobNames[network[id].job]}</option>)}
-      </select>
+      </Select>
     </label>
     {contact && <span>{earned ? 'Loan' : 'Bonus unlocks'} · <b>{title(network[contact].card)}</b></span>}
   </div>

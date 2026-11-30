@@ -1,3 +1,4 @@
+import { Select } from './Select.tsx'
 import type { ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { runnerFor, sideboardFor } from '../heist/kits.ts'
@@ -28,12 +29,12 @@ export function Crew({ h, c, runner, signature, level }: {
       <span><small>Signature</small><strong>{title(h.signature)}</strong></span><Glyph name="swap" />
     </button>
     <label className="raidLevel"><small>Security</small>
-      <select value={h.security} onChange={e => level(Number(e.target.value) as Security)}>
+      <Select value={h.security} onChange={e => level(Number(e.target.value) as Security)}>
         {['First breach', 'Extra ice', 'Corp response', 'Commanders'].map((t, i) =>
           <option key={i} value={i + 1} disabled={playable < i + 1}>
             {levels[i]} · {t}{playable < i + 1 && ' (locked)'}
           </option>)}
-      </select>
+      </Select>
     </label>
     <div className="raidOpponent">
       <Glyph name="corp" /><span><small>Corp</small>Drawn on entry</span>
@@ -79,11 +80,11 @@ function Relay({ h, borrow }: { h: Heist; borrow?: (id: string) => void }) {
   const loan = prepKit(h).rig[0]
   return <section className="relayLoan">
     {borrow && <label>Borrow a breaker
-      <select value={loan} onChange={e => borrow(e.target.value)}>
+      <Select value={loan} onChange={e => borrow(e.target.value)}>
         {runnerFor(h).breakers.map((id, i) => <option key={id} value={id}>
           {title(id)} · {['Barrier', 'Code gate', 'Sentry'][i]}
         </option>)}
-      </select>
+      </Select>
     </label>}
     <span>{guards ? 'HQ · ' + guards.hq + '  /  R&D · ' + guards.rd :
       'HQ uses the main ice type. R&D takes the next in the cycle. Barrier → code gate → sentry → barrier.'}</span>

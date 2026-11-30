@@ -1,3 +1,4 @@
+import { Select } from './Select.tsx'
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
@@ -256,10 +257,10 @@ export function Sideboard({ h, goal, reset, save }: { h: Heist; goal: string; re
       <Art id={pick} />
       <label>
         <small>{reset ? 'Deck reset · In hand' : 'Starts in hand'}</small>
-        <select aria-label="Starting card" value={pick} title={cards[pick].title}
+        <Select aria-label="Starting card" value={pick} title={cards[pick].title}
           onChange={e => save(startWith(list, e.target.value))}>
           {[...new Set(list)].map(id => <option key={id} value={id}>{cards[id].title}</option>)}
-        </select>
+        </Select>
       </label>
       <button aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="edit" /> Edit 6 cards</button>
     </div>

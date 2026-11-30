@@ -1,3 +1,4 @@
+import { Select } from './Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cards, formats, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
@@ -108,10 +109,10 @@ export function DeckCatalog({ actions, input, focus }: {
           {['', ...types].map(t => <button key={t} aria-pressed={filters.type === t}
             onClick={() => type(t)}>{t ? prettify(t) : 'All'}</button>)}
         </div>
-        <select aria-label="Card type" value={filters.type} onChange={e => type(e.target.value)}>
+        <Select aria-label="Card type" value={filters.type} onChange={e => type(e.target.value)}>
           <option value="">All types</option>
           {types.map(t => <option key={t} value={t}>{prettify(t)}</option>)}
-        </select>
+        </Select>
         <button aria-label="Filters" onClick={() => open('filters')}>
           <Glyph name="settings" /> Filters{chips.length > 0 && ' · ' + chips.length}
         </button>
@@ -126,10 +127,10 @@ export function DeckCatalog({ actions, input, focus }: {
           {!filters.all && <span> · {prettify(deck.side)} · {formats[deck.format]}</span>}
         </span>
         <label className="ws-sort">Sort
-          <select aria-label="Sort cards" value={sort} onChange={e => order(e.target.value)}>
+          <Select aria-label="Sort cards" value={sort} onChange={e => order(e.target.value)}>
             <option value="best">{query.trim() ? 'Best match' : 'Faction first'}</option>
             <option value="name">Name A–Z</option><option value="cost">Lowest cost</option>
-          </select>
+          </Select>
         </label>
         {[false, true].map(g => <button key={String(g)} aria-pressed={gallery === g}
           title={g ? 'Gallery view' : 'List view'} aria-label={g ? 'Gallery view' : 'List view'}
