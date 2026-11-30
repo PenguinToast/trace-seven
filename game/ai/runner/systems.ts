@@ -1,4 +1,4 @@
-import { backupCards, expressCredits, perimeterCredits, type System } from '../../heist/systems.ts'
+import { backupCards, expressCredits, perimeterCredits, probeCredits, type System } from '../../heist/systems.ts'
 import type { Server, View } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, remote } from '../shared.ts'
@@ -25,6 +25,12 @@ export function systemRun(x: Context, s: Server, via: string, extra: number, cli
   const { v } = x
   const { corp: c, runner: r } = v
   let bonus = 0, income = 0, reason: string | undefined
+  // A failed probe can't pay for the current access or prevent lethal damage.
+  if (v.heist?.systems?.probe?.installed && systemReady(v, 'probe') && c.credits >= 3 &&
+      via !== 'tread_lightly' && s.ice.some(f => !f.rezzed)) {
+    bonus += 2
+    reason = `Test this ice. If the Corp rezzes it and the run fails, Ghost Probe pays ${probeCredits} credits and draws a card.`
+  }
   if (remote(s) && systemReady(v, 'perimeter'))
     reason = `Perimeter gives you ${perimeterCredits} credits to use during your first remote run this turn.`
   if (replaces.has(via)) return { bonus, income, reason }

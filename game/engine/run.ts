@@ -78,6 +78,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   if (r.successful) g.log('Run ends · successful')
   else if (r.ended) reportRunStop(g, r) // Also covers a vanished server.
   else g.log('Run ends')
+  if (g.heistEffects) yield* g.heistEffects.runEnd(g)
   yield* g.emit('runEnd', source)
   g.run = previousRun
 }

@@ -3,7 +3,9 @@ import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { nextHeist, offers, planHeist, type Heist, type Site } from '../../heist/model.ts'
-import type { System } from '../../heist/systems.ts'
+import { probeHost } from '../../heist/rules.ts'
+import { probeCredits, probeRefund, type System } from '../../heist/systems.ts'
+import type { Decision } from '../../engine/api.ts'
 import { add, exercise, install, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
 // Deterministic central accesses. Neither starter identity adds a trigger.
@@ -32,6 +34,84 @@ function endTurn(g: Match) {
 }
 
 const used = (g: Match) => g.project('runner').heist!.systems!.used
+
+const rez = (d: Decision) => {
+  const i = d.options.findIndex(a => a.kind === 'rez')
+  return i < 0 ? pass(d) : i
+}
+
+test('Ghost Probe patches the Relay loan and follows canonical equipment order into the finale', () => {
+  const first = planHeist('swift', 3, 5)
+  const sites: Site[] = [
+    { job: 'warehouse', loot: 'chisel', system: 'probe', result: 'stolen' },
+    { job: 'relay', loot: 'conduit', system: 'express' },
+    { job: 'lab', loot: 'docklands_pass', system: 'perimeter' },
+  ]
+  const relay: Heist = { ...first, sites, job: 'relay', stage: 2, gear: ['sang_kancil'] }
+  assert.equal(probeHost(relay), 'sang_kancil')
+  const hq = nextHeist(relay, 'conduit')
+  for (const gear of [['makler', 'carmen'], ['carmen', 'makler']])
+    assert.equal(probeHost({ ...hq, gear }), 'makler')
+  assert.equal(probeHost({ ...hq, sites: sites.map(s => ({ ...s, result: 'off' })) }), undefined)
+})
+
+test('Ghost Probe pays once for a stopped run with fresh ice and an installed patched breaker', () => {
+  const g = finale({ probe: 'stolen' })
+  endTurn(g)
+  g.corp.credits = 20
+  install(g, 'palisade', 'hq')
+  exercise(g.makeRun('hq'), rez)
+  assert.deepEqual(used(g), []) // The assigned breaker is missing.
+  install(g, 'makler')
+  exercise(g.makeRun('hq'), rez)
+  assert.deepEqual(used(g), []) // Re-running already rezzed ice cannot pay.
+  const balance = g.runner.credits, cards = g.runner.hand.length
+  for (const server of ['rd', 'archives']) {
+    install(g, 'palisade', server)
+    exercise(g.makeRun(server), rez)
+    assert.deepEqual(used(g), ['probe'])
+    assert.equal(g.runner.credits, balance + probeCredits)
+    assert.equal(g.runner.hand.length, cards + 1)
+  }
+})
+
+test('Ghost Probe stays ready after success and pays when the Runner jacks out after a new rez', () => {
+  const g = finale({ probe: 'stolen' })
+  endTurn(g)
+  install(g, 'makler')
+  g.runner.credits = 20
+  install(g, 'whitespace', 'hq')
+  exercise(g.makeRun('hq'), rez)
+  assert.equal(g.flags['success:hq'], 1)
+  assert.deepEqual(used(g), [])
+  install(g, 'whitespace', 'rd')
+  exercise(g.makeRun('rd'), d => {
+    const jack = d.options.findIndex(a => a.kind === 'jack-out')
+    if (jack >= 0) {
+      assert.equal(g.project('runner').heist!.systems!.probe!.live, true)
+      return jack
+    }
+    return rez(d)
+  })
+  assert.deepEqual(used(g), ['probe'])
+})
+
+test('Corp Ghost Probe pays for the first ice rezzed on a run each turn', () => {
+  const g = finale({ probe: 'lost' })
+  endTurn(g)
+  g.corp.credits = 20
+  exercise(g.rez(install(g, 'palisade', 'hq')))
+  assert.deepEqual(used(g), [])
+  for (const server of ['rd', 'archives']) {
+    install(g, 'palisade', server)
+    exercise(g.makeRun(server), rez)
+    assert.deepEqual(used(g), ['probe'])
+  }
+  assert.equal(g.corp.credits, 11 + probeRefund)
+  endTurn(g)
+  endTurn(g)
+  assert.deepEqual(used(g), [])
+})
 
 function accesses(g: Match, server: string) {
   let count = 0

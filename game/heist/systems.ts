@@ -2,6 +2,8 @@ export const expressCredits = 2
 export const perimeterCredits = 2
 export const backupCards = 2
 export const salvageDiscount = 2
+export const probeCredits = 5
+export const probeRefund = 1
 
 export const systems = {
   switchboard: {
@@ -39,6 +41,11 @@ export const systems = {
     boon: `Draw ${backupCards} cards the first time each turn you steal or trash a Corp card.`,
     threat: 'Take 1 net damage on your first agenda steal each turn.',
   },
+  probe: {
+    name: 'Ghost Probe',
+    boon: `With your patched breaker installed, gain ${probeCredits} credits and draw 1 card after an unsuccessful run where the Corp rezzed ice. Once per turn.`,
+    threat: `The Corp gains ${probeRefund} credit the first time each turn it rezzes ice during a run.`,
+  },
 } as const
 export type System = keyof typeof systems
 export const systemIds = Object.keys(systems) as System[]
@@ -47,7 +54,9 @@ export type Control = { runner: System[]; corp: System[] }
 export function control(h: import('./model.ts').Heist): Control {
   const active: Control = { runner: [], corp: [] }
   for (const site of h.sites ?? []) {
-    if (site.result === 'stolen') active.runner.push(site.system)
+    if (site.result === 'stolen') {
+      if (!site.audit) active.runner.push(site.system)
+    }
     else if (h.job === 'hq' && site.result !== 'off') active.corp.push(site.system)
   }
   return active
