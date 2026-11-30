@@ -2,7 +2,7 @@ import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import type { Match } from '../engine/match.ts'
 import { gearFor, kitCards, kits, runnerKit } from './kits.ts'
-import { offers, type Central, type Heist, type Job, type Rule } from './model.ts'
+import { offers, usesEquipment, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear'> & Partial<Pick<Heist, 'job'>>): Deck {
   return {
@@ -61,7 +61,7 @@ export class HeistRules {
 
   constructor(h: Heist) {
     this.job = h.job
-    if ((h.edition === 3 || (h.edition === 2 && h.security >= 2)) && h.job !== 'hq') this.scouted = new Set()
+    if ((usesEquipment(h) || (h.edition === 2 && h.security >= 2)) && h.job !== 'hq') this.scouted = new Set()
     if (h.bonusCard) this.rewards = {
       cards: [...offers(h).slice(0, 2), h.bonusCard],
       credits: h.edition ? prepCreditBonus : 0,

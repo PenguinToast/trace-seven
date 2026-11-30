@@ -7,7 +7,7 @@ import type { Side } from '../types.ts'
 import { bank, emptyCollection, ended, firstHeist, heistLevel, maxSecurity, nextHeist, nextRule,
   offers, signatures, souvenirs, type Collection, type Heist } from './model.ts'
 import { heistDeal, report, scout } from './setup.ts'
-import { equipment, kits, validGear } from './kits.ts'
+import { equipmentFor, kits, validGear } from './kits.ts'
 import { profile } from './corp.ts'
 
 const [mode = 'heists', prefix = 'heist', n = '4', start = '0'] = process.argv.slice(2)
@@ -32,7 +32,7 @@ function play(h: Heist, seed: string, policy: Policy) {
   const played = new Set<string>()
   const agendaSupport = new Set<string>()
   const damageSources = new Set<string>()
-  let peakRemotes = 0
+  let peakRemotes = 0, sabotage = 0, archiveAgenda = false
   const lines = { hqAccess: 0, rdAccess: 0, archiveRuns: 0, eventRuns: 0, sigRuns: 0,
     wakeCounters: 0, clicksRefunded: 0, iceTrashed: 0, replaced: 0 }
   let at = 0
@@ -50,8 +50,14 @@ function play(h: Heist, seed: string, policy: Policy) {
       lines.wakeCounters += v.actions.indexOf(a)
     if (side === 'runner' && v.focus?.id === 'pichacao' && a.answer) lines.clicksRefunded++
     if (process.env.TRACE === tag) console.error(g.turn, side, v[side].credits, v[side].hand.length, a.label)
+    const scored = g.runner.scored.length
     g.apply(side, key)
-    if (mode === 'gear') continue
+    if (mode === 'gear') {
+      if (side === 'runner' && v.focus?.id === 'cacophony' && a.answer === true) sabotage++
+      if (v.run?.server === 'archives' && g.runner.scored.slice(scored).some(p => p.card.type === 'agenda'))
+        archiveAgenda = true
+      continue
+    }
     // Private observations are only for scoring the trial, never for choose().
     peakRemotes = Math.max(peakRemotes, g.servers.filter(s => s.id.startsWith('remote') && s.root.length).length)
     for (const { uid, source } of g.resources.advancements('omni') ?? []) {
@@ -90,7 +96,7 @@ function play(h: Heist, seed: string, policy: Policy) {
       g.runner.scored.filter(p => p.id === 'jeitinho').length, Object.keys(heist.scouts ?? {}).length,
       plan, ice, peakRemotes, [...agendaSupport].join('/'), [...damageSources].join('/')].join(','))
   }
-  return { winner: g.winner, reason: g.reason, heist, turns: g.turn }
+  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, sabotage, archiveAgenda }
 }
 
 function attempt(h: Heist, seed: string, policy: Policy, collection?: Collection) {
@@ -104,9 +110,13 @@ function attempt(h: Heist, seed: string, policy: Policy, collection?: Collection
       // The isolated finale assumes both reports. Full heists use only
       // earned intel, falling back to the default pair if R&D wasn't breached.
       if (mode === 'hq') h = { ...h, ...report(h, seed, ['hq', 'rd']) }
-      const ice = h.dossier?.ice
-      if (ice) h = { ...h, gear: ice === 'barrier' ? ['cleaver', 'k2cp_turbine']
-        : [ice === 'sentry' ? 'carmen' : 'unity', 'dreamnet'] }
+      const { ice, plan } = h.dossier ?? {}
+      if (ice) {
+        const breaker = ice === 'barrier' ? 'cleaver' : ice === 'sentry' ? 'carmen' : 'unity'
+        const tool = plan === 'assets' ? 'cacophony'
+          : ice === 'barrier' || plan === 'rush' ? 'k2cp_turbine' : 'dreamnet'
+        h = { ...h, gear: [breaker, tool] }
+      }
     }
     // Isolate headquarters scaling with identical prep results across levels.
     const outcome = mode === 'hq' && h.job !== 'hq'
@@ -160,19 +170,21 @@ function compareGear(seed: string, i: number) {
   for (const pick of [rolls[1], rolls[2]]) h = nextHeist(h, offers(h)[pick % 2])
   h = { ...h, ...report(h, seed, ['hq', 'rd']) }
   if (process.env.ICE && process.env.ICE !== h.dossier!.ice) return
+  if (process.env.PLAN && process.env.PLAN !== h.dossier!.plan) return
+  const equipment = equipmentFor(h)
   for (const [j, first] of equipment.entries()) {
     for (const second of equipment.slice(j + 1)) {
       const gear = [first, second]
-      if (!validGear(gear)) continue
+      if (!validGear(gear, h)) continue
       const result = play({ ...h, gear }, seed, 'extract')
       console.log([seed, signature, security, h.rule, h.loot.join('/'), h.dossier!.plan,
         h.dossier!.ice, h.scouts!.hq, h.scouts!.rd, gear.join('/'), +(result.winner === 'runner'),
-        +(result.reason === 'Flatline'), result.turns].join(','))
+        +(result.reason === 'Flatline'), result.turns, result.sabotage, +result.archiveAgenda].join(','))
     }
   }
 }
 
-console.log(mode === 'gear' ? 'seed,signature,security,rule,loot,plan,ice,hq,rd,gear,won,flatline,turns'
+console.log(mode === 'gear' ? 'seed,signature,security,rule,loot,plan,ice,hq,rd,gear,won,flatline,turns,sabotage,archiveAgenda'
   : mode === 'refit' ? 'seed,rule,hq,rd,reward,focus,won' : mode === 'collect' ? 'profile,attempt,signature,security,won,unlocked'
   : 'seed,signature,security,rule,first,policy,job,loot,won,flatline,turns,choices,offered,bonus,signaturePlayed,latestPlayed,intel,supportPlayed,hqAccess,rdAccess,archiveRuns,eventRuns,sigRuns,wakeCounters,clicksRefunded,iceTrashed,replaced,jeitinho,scouted,plan,ice,peakRemotes,agendaSupport,damageSources')
 for (let i = offset; i < offset + count; i++) {

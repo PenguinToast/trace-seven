@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Heist matchup tuning · November 29, 2026
+
+Rules fingerprint `2-a9a244683419dfe2`. All 1,393 tests passed. The 19 heist setup, rules and collection tests also passed under Bun. TypeScript, the 473-clip voice check and the production build passed. Ruling coverage remained at 859 of 864 with five documented exceptions.
+
+A fresh guest in Chromium played all three jobs against the local test server, equipped Cleaver and Cacophony, then saved an unlock and reloaded. Simulated connections also verified Azimat on earlier heists and equipment inspection and switching at nine widths. [Paired self-play](bench/heist-results.md) isolates the effect of a specialist card within each matchup and the value of using both reports.
+
 ## Corp plans and equipment · November 29, 2026
 
 Rules fingerprint `2-da289abdd2309c3c`. All 1,391 tests passed with isolated PostgreSQL schemas. The 18 heist model, setup and rules tests also passed under Bun. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.

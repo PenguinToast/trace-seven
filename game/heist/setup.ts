@@ -4,7 +4,7 @@ import { library } from '../lists.ts'
 import type { MissionSetup } from '../types.ts'
 import { corpDeal, corpIce, profile } from './corp.ts'
 import { gearFor } from './kits.ts'
-import type { Central, Heist } from './model.ts'
+import { usesEquipment, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
 
 // Original defense packages for saved games from editions one and two.
@@ -20,7 +20,7 @@ function defenses(h: Heist, draw: Buffer): Record<Central, string | null> {
   const [gate, sentry, barrier] = packages[draw[0] % packages.length]
   if (h.security === 1) return { hq: null, rd: null }
   if (!h.edition) return { hq: barrier, rd: h.security === 3 ? gate : null }
-  const pool = h.edition === 3 ? corpIce(draw) : [gate, sentry, barrier, 'afshar', 'flyswatter']
+  const pool = usesEquipment(h) ? corpIce(draw) : [gate, sentry, barrier, 'afshar', 'flyswatter']
   const first = pool.splice(draw[3] % pool.length, 1)[0]
   const second = h.security === 3 ? pool[draw[4] % pool.length] : null
   return draw[5] % 2 ? { hq: first, rd: second } : { hq: second, rd: first }
@@ -35,7 +35,7 @@ export function scout(h: Heist, seed: string, sites: Central[]) {
 
 export function report(h: Heist, seed: string, sites: Central[]) {
   const scouts = scout(h, seed, sites)
-  if (h.edition !== 3) return { scouts }
+  if (!usesEquipment(h)) return { scouts }
   const { plan, ice } = profile(seed)
   const dossier = { ...h.dossier }
   if (sites.includes('hq')) dossier.plan = plan
@@ -58,14 +58,14 @@ function originalDeal(h: Heist, draw: Buffer) {
 
 export function heistDeal(h: Heist, seed: string) {
   const draw = createHash('sha256').update(seed).digest()
-  const { corp, remote, guards } = h.edition === 3 ? corpDeal(h, draw) : originalDeal(h, draw)
+  const { corp, remote, guards } = usesEquipment(h) ? corpDeal(h, draw) : originalDeal(h, draw)
   const { rig, ...prep } = prepKit(h)
   const setup: MissionSetup = h.job === 'hq' ? {
     runner: { hand: openingGrip(h), ...(h.edition && { credits: headquartersCredits(h) }) },
-    ...(h.edition === 3 && { rig: gearFor(h) }),
+    ...(usesEquipment(h) && { rig: gearFor(h) }),
     servers: [
       ...Object.entries(defenses(h, draw)).flatMap(([id, ice]) => ice ? [{ id, ice: [ice] }] : []),
-      ...(h.edition === 3 ? [remote] : []),
+      ...(usesEquipment(h) ? [remote] : []),
     ],
   } : {
     runner: prep, rig,

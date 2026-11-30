@@ -16,7 +16,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     let store = matchStore(db)
     const start = (heist: object, owner = 'runner') => store.write(() =>
       startSolo(store, limits(db), { owner, name: owner, ready: true }, { heist }))
-    const plan = { edition: 3, signature: 'docklands_pass', security: 2, rule: 'subsidy', job: 'warehouse', attempt: 1 }
+    const plan = { edition: 4, signature: 'docklands_pass', security: 2, rule: 'subsidy', job: 'warehouse', attempt: 1 }
     await assert.rejects(start({ ...plan, edition: undefined }), /Reload Trace Seven/)
     const { value: id } = await start(plan)
     const warehouse = await store.get('matches', id)
@@ -57,11 +57,11 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
       await store.move(lab, v.side, action.key)
     }
     assert.equal(lab.reason, 'Lockdown')
-    for (const gear of [undefined, ['unity'], ['unity', 'unity'], ['unity', 'swift'], ['azimat', 'dreamnet']])
+    for (const gear of [undefined, ['unity'], ['unity', 'unity'], ['unity', 'swift'], ['unity', 'azimat'], ['cacophony', 'dreamnet']])
       await assert.rejects(start({ previous: second, gear }), /two different/)
-    const { value: third } = await start({ previous: second, gear: ['azimat', 'unity'] })
+    const { value: third } = await start({ previous: second, gear: ['cacophony', 'unity'] })
     const finale = await store.get('matches', third)
-    assert.deepEqual(finale.heist!.gear, ['unity', 'azimat'])
+    assert.deepEqual(finale.heist!.gear, ['unity', 'cacophony'])
     assert.deepEqual(Object.keys(finale.heist!.dossier!), ['plan'])
     await store.move(finale, 'runner', 'concede')
     await assert.rejects(store.requestRewind(finale, 'runner', 0), /final/)

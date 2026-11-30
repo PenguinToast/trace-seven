@@ -15,26 +15,41 @@ const specialist = {
   'code gate': ['mestnichestvo', 'afshar', 'whitespace'],
   sentry: ['ballista', 'anemone', 'saisentan'],
 }
-const lists: Record<CorpPlan, { prep: string; finale: string; cards: Deck['cards'] }> = {
+const lists: Record<CorpPlan, { prep: string; finale: string; cards: Deck['cards']; original: Deck['cards'] }> = {
   assets: {
-    prep: 'nico_campaign', finale: 'public_health_portal',
     cards: {
+      longevity_serum: 1, project_yagi_uda: 3, hybrid_release: 1, let_them_dream: 3, send_a_message: 1,
+      nico_campaign: 3, regolith_mining_license: 3, public_health_portal: 3, bladderwort: 3,
+      magistrate_revontulet: 3, cohort_guidance_program: 3, flood_the_market: 2,
+    },
+    prep: 'nico_campaign', finale: 'public_health_portal',
+    original: {
       longevity_serum: 1, project_yagi_uda: 3, hybrid_release: 1, let_them_dream: 3, send_a_message: 1,
       nico_campaign: 3, regolith_mining_license: 3, public_health_portal: 3, bladderwort: 3, spin_doctor: 3,
       hedge_fund: 3, flood_the_market: 2,
     },
   },
   damage: {
-    prep: 'urtica_cipher', finale: 'phat_gioan_baotixita',
     cards: {
+      sting: 3, fujii_asset_retrieval: 3, project_yagi_uda: 1, offworld_office: 2,
+      phat_gioan_baotixita: 1, reaper_function: 2, urtica_cipher: 2, spin_doctor: 3,
+      hedge_fund: 3, hansei_review: 3, mindscaping: 3, petty_cash: 3,
+    },
+    prep: 'urtica_cipher', finale: 'phat_gioan_baotixita',
+    original: {
       sting: 2, fujii_asset_retrieval: 2, project_yagi_uda: 2, offworld_office: 3,
       phat_gioan_baotixita: 1, reaper_function: 2, regolith_mining_license: 3, urtica_cipher: 3, nico_campaign: 3,
       hedge_fund: 3, hansei_review: 3, anoetic_void: 2,
     },
   },
   rush: {
-    prep: 'la_costa_grid', finale: 'la_costa_grid',
     cards: {
+      longevity_serum: 1, project_yagi_uda: 3, sericulture_expansion: 3, send_a_message: 1, hybrid_release: 1,
+      la_costa_grid: 3, seamless_launch: 3, hedge_fund: 3,
+      hansei_review: 3, predictive_planogram: 3, petty_cash: 3, red_level_clearance: 2,
+    },
+    prep: 'la_costa_grid', finale: 'la_costa_grid',
+    original: {
       longevity_serum: 1, project_yagi_uda: 3, sericulture_expansion: 3, send_a_message: 1, hybrid_release: 1,
       la_costa_grid: 3, seamless_launch: 3, nico_campaign: 3, hedge_fund: 3,
       hansei_review: 3, predictive_planogram: 3, anoetic_void: 2,
@@ -58,7 +73,8 @@ export function corpIce(draw: Buffer) {
 export function corpDeal(h: Heist, draw: Buffer) {
   const { plan, ice } = fromDraw(draw)
   const list = lists[plan]
-  const cards = { ...list.cards }
+  // All jobs in an existing heist must keep the deck that was scouted.
+  const cards = { ...(h.edition === 3 ? list.original : list.cards) }
   for (const id of Object.values(common)) cards[id] = 2
   for (const id of specialist[ice]) cards[id] = 3
   const corp: Deck = {

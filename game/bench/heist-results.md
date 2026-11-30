@@ -2,7 +2,79 @@
 
 The goal was a forgiving first attempt, a meaningful risk on later jobs, a chance to use a new card right away, and harder victories to chase after the last unlock. The [seeded benchmark](../heist/bench.ts) runs the actual match engine. Unless stated otherwise, the Runner is Architect (Hard). The Corp uses the skill assigned to that job in the game.
 
+## Equipment against three Corp plans (edition 4)
+
+### What changed in the pilot
+
+Azimat already helped the Runner afford trashes. Encouraging more runs for cheap trashes raised the number of installed assets trashed from 4.05 to 4.72 per game without improving wins. Instead, the Hard Runner now weighs the cost of reaching **and** trashing a visible income asset. It discounts nearly empty campaigns and income the Corp can afford to lose. Before its first successful run it also values charging Cacophony. That timing is an approximation of the once-per-turn trigger.
+
+We checked the change on 659 fresh Clinic network deals at III with a matching breaker. Azimat wins held steady (224 to 223). Cacophony wins rose from 273 to 306 despite *fewer* installed assets trashed per game (3.05 to 2.74). This pilot comparison used the edition 3 Clinic list with Cacophony added as an equipment choice.
+
+### Complete heists
+
+These runs use the final lists, including three copies of Magistrate Revontulet in Clinic network. The pilot matches its breaker to the R&D report. It takes Cacophony if HQ reports Clinic network. Otherwise it takes K2CP Turbine against barriers or Accelerated trials and DreamNet in the remaining cases. Without an R&D report it takes Cleaver + Unity.
+
+In **240 first attempts** the Hard Runner completed both prep jobs every time and won 177 finales. Medium won 135 heists and cleared the Warehouse in 159 attempts. The first sentry remains a hurdle for that pilot.
+
+For later attempts, each cell counts successes across the same **512 starts** (64 seeds × 8 signatures).
+
+| Prep policy | I wins | II wins | III wins | Both pickups at III | Both reports at III |
+|---|---:|---:|---:|---:|---:|
+| Take safe exits | 353 | 306 | 186 | 465 | 492 |
+| Always push and take the bonus card | 333 | 308 | 235 | 163 | 496 |
+
+Pushing secured the Warehouse cache in 88% of visits and the lab cache in 33%. Despite the lost pickups, this pilot won 9.6 percentage points more often at III when it pushed. The approximate 95% interval is +4 to +15 points, using the 64 paired seed averages. The policies change which cards reach the finale as well as how many.
+
+Pushing earned **66 Perfect heists (12.9%)**, with at least four for every signature. Only two came against Retaliation in 152 starts. Combining both policies, III wins were 42% against Clinic network, 36% against Retaliation and 45% against Accelerated trials.
+
+All 96 collectors unlocked the full set in **7–11 attempts**, median 7. They took home a new signature on 370 of 397 losses. At that point the median collector had cleared III with one of the eight signatures.
+
+```sh
+node --experimental-strip-types heist/bench.ts first clinics-intro 240
+RUNNER=medium node --experimental-strip-types heist/bench.ts first clinics-intro 240
+node --experimental-strip-types heist/bench.ts heists clinics-road 64
+node --experimental-strip-types heist/bench.ts collect clinics-coll 96
+```
+
+### Which second card pays off?
+
+Retaliation used to have 14 trashable cards, just one fewer than Clinic network. Clinic now runs 18 assets and funds itself on the board. Retaliation uses operations for income and has Spin Doctor to recover agendas. Accelerated trials has no assets at all. Cacophony replaces Azimat in the equipment picker. The trash itself becomes progress toward a raid on Archives.
+
+One copy of Magistrate Revontulet made Clinic too easy. On 488 separate development deals we replaced two Working Prototypes with two more Magistrates. The win rate for Cacophony fell from 62.5% to 47.3%, and for Turbine from 43.2% to 27.0%. We kept three Magistrates. Trashing a rezzed copy removes its 3-credit steal cost, including on agendas in Archives.
+
+For the final trial we played all 12 equipment pairs per seed, fixing the Corp deal, signature, rule and two regular pickups. The table holds the permanent breaker fixed to match the main ice and changes only the utility. Each column uses the same 2,700 fresh Security III seeds.
+
+| Corp plan | Deals | Cacophony | DreamNet | K2CP Turbine |
+|---|---:|---:|---:|---:|
+| Clinic network | 897 | **43.3%** | 29.1% | 31.8% |
+| Retaliation | 867 | 24.7% | 24.0% | 26.3% |
+| Accelerated trials | 936 | 30.1% | 28.0% | **39.6%** |
+
+Cacophony beat Turbine by **11.5 points** against Clinic (approximate paired 95% interval +7.3 to +15.7). The Runner used sabotage 2.1 times per game on average and scored an agenda during an Archives run in 30.9% of games, up from 6.8% with Turbine. Against Accelerated trials, Turbine won by **9.5 points** (+5.7 to +13.3). The difference was large against barriers (44.8% vs 24.1%) and small against sentries (43.5% vs 42.3%). No tool clearly won against Retaliation.
+
+### How much more does the HQ report tell you?
+
+On 1,800 training seeds at III, choose the highest-win pair in each information group, breaking ties by the lexicographically last pair ID. Freeze those choices and score each on the same evaluation seeds. This also permits two-breaker strategies.
+
+| Equipment selection | III wins / 2,700 | II wins / 750 |
+|---|---:|---:|
+| Fixed pair from training · Cleaver + Cacophony | 659 (24.4%) | 251 (33.5%) |
+| Scouted ice only | 949 (35.1%) | 386 (51.5%) |
+| Scouted ice and Corp plan | 984 (36.4%) | 383 (51.1%) |
+
+At III the fixed pair from training was also the best fixed pair in hindsight. Knowing the plan added **1.3 points** over the ice-only policy (−0.1 to +2.7). The same policy gained nothing extra at II. The matchup reversals are clearer than the aggregate gain from the second report. For example, the ice-only policy already carries Cacophony against both sentries and code gates. These comparisons assume both jobs succeeded. They cannot establish how often a person should spend another click scouting or how much value a different pilot could get from DreamNet.
+
+```sh
+node --experimental-strip-types heist/bench.ts gear plan-learn 1800
+node --experimental-strip-types heist/bench.ts gear plan-eval 2700
+SECURITY=2 node --experimental-strip-types heist/bench.ts gear plan-middle 750
+```
+
+The gear CSV includes Cacophony activations and whether the Runner scored an agenda during an Archives run. Use `PLAN=assets`, `PLAN=damage` or `PLAN=rush` to restrict the comparison. Edition 3 results below describe the code at `4911de6`.
+
 ## Scouting and equipment (edition 3)
+
+These historical results and commands describe commit `4911de6`. A heist started with these lists and Azimat retains them.
 
 ### How we tuned the Corp
 

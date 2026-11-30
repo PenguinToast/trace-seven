@@ -26,6 +26,30 @@ function pick(v: View, m: Memory = {}) {
   return v.actions.find((a) => a.key === key)!
 }
 
+test('At headquarters the Runner weighs free trashes and sabotage against fresh agenda accesses', () => {
+  const g = fixture('jinteki_restoring_humanity', 'zahya_sadeghi_versatile_smuggler')
+  const nico = rez(g, 'nico_campaign', 'new')
+  const azimat = put(g, 'azimat')
+  for (let i = 0; i < 5; i++) add(g, 'cleaver')
+  g.corp.credits = 2
+  g.runner.credits = 2
+  function target() {
+    const v = position(g, 'runner')
+    v.heist = { job: 'hq', progress: 0, targets: [], pushing: false, bonus: false, intel: [] }
+    v.actions = v.actions.filter(a => a.kind === 'run')
+    return pick(v).server
+  }
+  assert.equal(target(), nico.server)
+  nico.counters.credit = 3
+  assert.equal(target(), 'rd')
+  nico.counters.credit = 9
+  azimat.counters.credit = 0
+  g.runner.credits = 3
+  assert.equal(target(), 'rd')
+  put(g, 'cacophony')
+  assert.equal(target(), nico.server)
+})
+
 test('The Corp hint saves Seamless Launch for the turn after installing Offworld Office', () => {
   const g = new Match('corp-intro-32', library['boosted-corp'], library['boosted-runner'], 'line')
   function decide() {
