@@ -544,11 +544,11 @@ test('A threatening Conduit draws a payable R&D guard first and a purge before m
   assert.equal(conduit.counters.virus ?? 0, 0)
 })
 
-function scoringGame(mode: 'skirmish' | 'heist' | 'legacy') {
+function scoringGame(mode: 'skirmish' | 'heist') {
   const g = fixture('jinteki_restoring_humanity')
   if (mode !== 'skirmish') {
     const h = planHeist('docklands_pass', 1, 1)
-    Object.assign(g, { heist: new HeistRules({ ...h, ...(mode === 'legacy' && { edition: 10 }), job: 'hq', sites: [] }) })
+    Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', sites: [] }) })
   }
   g.corp.clicks = 3
   return g
@@ -557,7 +557,7 @@ function scoringGame(mode: 'skirmish' | 'heist' | 'legacy') {
 const remoteList = { flood_the_market: 2, project_yagi_uda: 3, nico_campaign: 3, palisade: 3 }
 
 test('A funded Corp can trade an income asset for a defended score in Skirmish and heists', () => {
-  for (const mode of ['skirmish', 'heist', 'legacy'] as const) {
+  for (const mode of ['skirmish', 'heist'] as const) {
     const g = scoringGame(mode)
     const nico = rez(g, 'nico_campaign', 'new')
     const server = nico.server
@@ -565,11 +565,6 @@ test('A funded Corp can trade an income asset for a defended score in Skirmish a
     const agenda = add(g, 'let_them_dream')
     const step = pilot(g, remoteList)
     step()
-    if (mode === 'legacy') {
-      assert.equal(nico.zone, 'installed')
-      assert.equal(agenda.zone, 'hand')
-      continue
-    }
     assert.equal(agenda.server, server)
     assert.equal(nico.zone, 'discard')
     assert.equal(agenda.zone, 'installed')

@@ -45,7 +45,8 @@ export function MatchResult({
       <article className={'panel ' + b.winner}>
         <small>
           {lesson ? lesson.name + ' · ' : snap.view.turn > 0 && `Turn ${snap.view.turn} · `}
-          {b.winner} wins{!lesson && snap.view.reason && ' · ' + snap.view.reason.split(' · ')[0]}
+          {b.heistAbandoned && b.reason === 'Concession' ? b.title :
+            <>{b.winner} wins{!lesson && snap.view.reason && ' · ' + snap.view.reason.split(' · ')[0]}</>}
         </small>
         {b.heist ? <HeistResult m={b} /> : win && chapter && b.mission && b.runId !== 'lessons' ? (
           <h1 className="milestone">{milestone(b.mission, snap.view.reason)}</h1>
@@ -56,7 +57,7 @@ export function MatchResult({
         {snap.botTier !== undefined && <p className="resultOpponent">
           Adaptive · Finished on {adaptiveSkill(snap.botTier)}
         </p>}
-        {(!b.heist || !['Job complete', 'Bonus secured', 'Lockdown'].includes(b.reason ?? '')) &&
+        {!b.heistAbandoned && (!b.heist || !['Job complete', 'Bonus secured', 'Lockdown'].includes(b.reason ?? '')) &&
           <Ending view={snap.view} lesson={lesson} />}
         {complete && <section className="lessonNext">
           {fromBriefing && <button className="primary" onClick={() => go('camp')}>Return to briefing</button>}

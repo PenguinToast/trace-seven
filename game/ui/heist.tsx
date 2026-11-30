@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
+import { boardCommand } from './client.ts'
 import {
   bank, recruited, contacts, currentSignature, ended, featuredSignature, planHeist, raid, trainingRaid, urgentAudit, heistEdition, isPerfect, jobNames, maxSecurity, nextHeist, offers,
   usesRoster, rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
@@ -30,10 +31,41 @@ import './heist.css'
 
 const icons = { warehouse: 'archives', lab: 'rd', relay: 'rd', evidence: 'archives', hq: 'hq' } as const
 const hasJeitinho = (h: Heist) => h.signature === 'jeitinho' || h.loot.includes('jeitinho')
-// Opening an older result from history must never make it the next job.
+// Lobby games are newest first, just like the server's latestHeist.
+// A retry can be at stage 1 of the same attempt as an abandoned finale.
 export function pendingHeist(games: Brief[], collection: Collection) {
-  return games.filter(m => m.heist && m.heist.attempt > collection.attempts && !guestExpired(m))
-    .sort((a, b) => b.heist!.attempt - a.heist!.attempt || b.heist!.stage - a.heist!.stage)[0]
+  const latest = games.find(m => m.heist && !guestExpired(m))
+  return latest?.heist && !latest.heistAbandoned && latest.heist.attempt > collection.attempts ? latest : undefined
+}
+
+export function AbandonHeist({ match, close, complete }: {
+  match: Brief; close: () => void; complete?: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  async function abandon() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await boardCommand(match, 'abandonHeist')
+      complete?.()
+    } catch (e) {
+      setBusy(false)
+      setError(e instanceof Error ? e.message : 'Could not abandon the heist. Try again.')
+    }
+  }
+  return <Modal label="Abandon heist" close={() => { if (!busy) close() }}>
+    <h2>Abandon this heist?</h2>
+    <p>You’ll lose this heist’s loot and intel. Your Safehouse stays intact.</p>
+    <p>Return to planning and retry heist {two(match.heist!.attempt)} with a fresh deal.</p>
+    {error && <p role="alert">{error}</p>}
+    <div className="row">
+      <button disabled={busy} onClick={close}>Cancel</button>
+      <button className="heistAbandonConfirm" disabled={busy} onClick={abandon}>
+        {busy ? 'Abandoning…' : 'Abandon heist'}
+      </button>
+    </div>
+  </Modal>
 }
 
 function CollectionBook({ collection, signature, choose, migrated, close }: {
@@ -234,7 +266,7 @@ function debrief(m: Brief) {
 function HeistRecord({ m, games }: { m: Brief; games: Brief[] }) {
   const h = m.heist!, { heistReveal, score } = m
   const plan = heistReveal && planFor({ ...h, dossier: heistReveal })
-  const prior = games.filter(g => g.winner && g.score && g.heist?.job === 'hq' && g.heist.attempt < h.attempt &&
+  const prior = games.filter(g => !g.heistAbandoned && g.winner && g.score && g.heist?.job === 'hq' && g.heist.attempt < h.attempt &&
     g.heist.security === h.security && g.heist.runner === h.runner && g.heist.corp === h.corp)
     .sort((a, b) => b.heist!.attempt - a.heist!.attempt)[0]
   const missed = [!h.dossier?.plan && 'HQ', !h.dossier?.ice && 'R&D'].filter(Boolean).join(' and ')
@@ -256,7 +288,7 @@ function HeistRecord({ m, games }: { m: Brief; games: Brief[] }) {
 }
 
 export function heistNext(m: Brief, collection?: Collection) {
-  if (!collection || !m.heist) return 'Heist'
+  if (!collection || !m.heist || m.heistAbandoned) return 'Heist'
   if (ended(m)) return souvenirs(collection, m.heist).length ? 'Keep a signature' : 'Finish heist'
   if (m.heist.sites) return m.heist.stage === 1 ? 'Choose next raid' : 'Choose equipment'
   return m.winner === 'runner' ? 'Choose loot' :
@@ -264,6 +296,7 @@ export function heistNext(m: Brief, collection?: Collection) {
 }
 
 export function HeistResult({ m }: { m: Brief }) {
+  if (m.heistAbandoned) return <h1 className="milestone">Heist abandoned</h1>
   const h = m.heist!
   const site = raid(h)
   if (!ended(m) && site) {
@@ -395,6 +428,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const [reward, pick] = useState<string>()
   const [focus, refit] = useState<string>()
   const [book, showBook] = useState(false)
+  const [abandoning, askAbandon] = useState(false)
   const [gear, equip] = useState<string[]>([])
   const [pending, replace] = useState<string>()
   const [preparing, prepare] = useState(false)
@@ -479,8 +513,12 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       <button aria-haspopup="dialog" onClick={() => showBook(true)} aria-label={'Safehouse · Signatures ' + c.unlocked.length + '/' + signatures.length}>
         <Glyph name="deck" /> <span>Safehouse</span> {c.unlocked.length}/{signatures.length}
       </button>
-      {!h.sites ? <Route h={choosing && previous ? previous : h} /> :
-        previous && <span className="raidByline">{runnerFor(h).title} · {title(h.signature)}</span>}
+      <div className="heistRunInfo">
+        {!h.sites ? <Route h={choosing && previous ? previous : h} /> :
+          previous && <span className="raidByline">{runnerFor(h).title} · {title(h.signature)}</span>}
+        {match && !done && <button className="bare heistAbandon" aria-haspopup="dialog"
+          disabled={!conn.online} onClick={() => askAbandon(true)}>Abandon heist</button>}
+      </div>
     </header>
 
     {!previous && <Crew h={h} c={c} runner={setRunner} corp={setCorp} signature={() => showBook(true)} level={level} />}
@@ -568,6 +606,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           onClick={advance}>{action}<Icon name="arrow" /></button>
       </>}
     </footer>
+    {abandoning && match && !done && <AbandonHeist match={match} close={() => askAbandon(false)} />}
     {book && <CollectionBook collection={c} signature={currentSignature(h, h.signature)}
       migrated={!!profile.data.heist && !profile.data.heist.edition}
       choose={previous ? undefined : select} close={() => showBook(false)} />}

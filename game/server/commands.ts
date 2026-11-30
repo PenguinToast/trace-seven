@@ -1,3 +1,4 @@
+import { ended } from '../heist/model.ts'
 import { matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type Tape } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
 import { boardEvents } from '../logEvents.ts'
@@ -20,7 +21,7 @@ const operations = {
   playSpeed: read,
   reportBug: { ...write, cost: 10 },
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
-  solo: { ...write, cost: 20 },
+  solo: { ...write, cost: 20 }, abandonHeist: write,
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
   spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: { ...read, cost: 20 }, closeViewing: write,
@@ -32,7 +33,7 @@ type Operation = keyof typeof operations
 // New commands are account-only. Guest board commands must also target a
 // solo game, even if an older guest credential once held a multiplayer seat.
 const guestOperations = new Set<Operation>([
-  'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'watch', 'log', 'history', 'replay', 'move', 'rewind', 'rematch',
+  'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'log', 'history', 'replay', 'move', 'rewind', 'rematch',
 ])
 
 export function commandPolicy(value: unknown, guest: boolean) {
@@ -244,6 +245,24 @@ export async function handleCommand(
       return {}
     case 'solo':
       return startSolo(store, quota, player, p)
+    case 'abandonHeist': {
+      check(identifier(p.match))
+      // Use the same owner lock as advancing a job. An old tab must
+      // never abandon the next stage or a replacement attempt.
+      const latest = await store.latestHeist(owner)
+      check(latest && latest.id === p.match, 'This is no longer your current heist.')
+      const m = await store.get('matches', latest.id)
+      check(m.heist && !m.room && m.seats.runner.owner === owner && m.seats.corp.owner === 'AI',
+        'This is not your solo heist.')
+      checkBoard(m, p)
+      check(!m.heistAbandoned && !ended(m), 'This heist has already ended.')
+      // The last raid may already be complete. Its recorded outcome
+      // stays intact. Only a live board needs a terminal move.
+      if (!m.winner) await store.move(m, 'runner', 'concede')
+      m.heistAbandoned = true
+      await store.save(m)
+      return { match: m }
+    }
     case 'room':
       return openRoom(store, quota, player, p)
     case 'inspect':

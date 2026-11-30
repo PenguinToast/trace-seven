@@ -285,7 +285,7 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   // Once the opening is over, a funded remote can draw the Runner
   // away from a profitable central even if they can get in.
   const contest = x.strategy.aggressiveRace && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x) &&
-    (!x.strategy.shared || r.credits <= guard.tax + 3 || c.hand.filter(isAgenda).length >= 3)
+    (r.credits <= guard.tax + 3 || c.hand.filter(isAgenda).length >= 3)
   if (!guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest) return skip
   if (x.hard && !c.credits && now) return skip
   let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7

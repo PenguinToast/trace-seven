@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Abandon and retry · November 30, 2026
+
+Edition 11 rules fingerprint `2-5ba565ac8f58c74b`. All 1,485 Node tests passed with isolated PostgreSQL schemas. All 235 focused Bun tests passed for Heist, AI and server-side heist actions. TypeScript, 473 campaign clips and the production build passed.
+
+An isolated Chromium guest canceled an abandonment, then restarted from a live job, the route choice, equipment selection and Headquarters. Reload returned to the replacement Warehouse at stage 1. The archived result led to planning without a reward. Conceding the Lab and banking Swift unlocked the second signature. Abandoning the next heist left Swift and heist 02 intact. Checked desktop and 320-pixel planning and confirmation screens. Server tests covered ownership, stale tabs, clock skew, the unbankable result and replay preservation between jobs.
+
+Replaying six edition 11 heists with recorded Runner moves and the current Corp policy reproduced all six original final scores and outcomes. Older editions no longer have a separate opponent policy.
+
 ## Clinic and shared Corp decisions · November 30, 2026
 
 Edition 11 rules fingerprint `2-53e1e7f607ce6f36`. All 1,483 Node tests passed using the existing local PostgreSQL service with isolated schemas. All 239 focused Bun tests passed. TypeScript, 473 campaign clips and the production build passed. Checked 42 saved jobs from editions 8–10 against their original builds. Both seat projections matched for all 6,482 frames and the Corp made the same 1,105 choices.

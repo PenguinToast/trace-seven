@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-clinic-scoring'
+const notesId = 'heist-abandon'
 const notes: ReleaseNotes = {
-  title: 'Watch the Clinic’s income servers',
+  title: 'Start a heist over',
   changes: [
-    'A wealthy Clinic can replace an income asset with an agenda behind the same ice. Check a server when its face-up asset disappears.',
-    'In Skirmish and new heists, the Corp can cover an open central before adding more ice to the other one.',
-    'Headquarters still plays to 7 points. Heists already underway keep their original Corp behavior.',
+    'Choose Abandon heist from the planning screen or the table menu to retry with a fresh deal.',
+    'Your Safehouse and attempt number stay the same. The current heist’s loot and intel are discarded.',
+    'To end a heist as a loss and keep an earned signature, choose Concede heist at the table.',
   ],
 }
 

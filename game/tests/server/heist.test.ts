@@ -179,3 +179,70 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   await session(retry).move(owner, 'concede')
   assert.equal((await store.get('matches', retry)).version, compatible.version)
 })
+
+test('Abandon retires only the current heist and allows a fresh deal at the same attempt', async t => {
+  const { db, peer } = await localServer(t)
+  const owner = await peer('a'), other = await peer('b')
+  const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, job: 'warehouse', attempt: 1 }
+  const store = matchStore(db)
+  const first = await store.get('matches', await owner.send('solo', { heist: plan }))
+  await clearWarehouse(store, first)
+  const raid = { previous: first.id, reward: offers(first.heist!)[0], job: 'lab' }
+  const lab = await owner.send('solo', { heist: raid })
+  const game = session(lab)
+  const stale = game.stamp(await game.watch(owner))
+  await game.move(owner, 'credit')
+  await assert.rejects(owner.send('abandonHeist', stale), /board changed/)
+  const live = game.stamp(await game.watch(owner))
+  await assert.rejects(other.send('abandonHeist', live), /current heist/)
+  await owner.send('abandonHeist', live)
+  const after = (await game.watch(owner)).brief
+  assert.equal(after.heistAbandoned, true)
+  assert.equal(after.winner, 'corp')
+  assert.equal(bank(emptyCollection, after, raid.reward), emptyCollection)
+  const results = await store.archive.page(first.seats.runner.owner, 'abandoned', 0, 0, true)
+  assert.deepEqual(results.games.map(g => g.id), [lab])
+  await assert.rejects(owner.send('solo', { heist: { previous: lab } }), /cannot advance/)
+  const retry = await owner.send('solo', { heist: plan })
+  const fresh = await store.get('matches', retry)
+  assert.notEqual(fresh.heistSeed, first.heistSeed)
+  assert.equal(fresh.heist!.attempt, 1)
+  assert.equal(fresh.heist!.stage, 1)
+  assert.deepEqual(fresh.heist!.loot, [])
+  assert.deepEqual(fresh.heist!.intel, [])
+  assert.equal(fresh.heistAbandoned, undefined)
+  await assert.rejects(owner.send('abandonHeist', live), /current heist/)
+  assert.equal((await store.get('matches', retry)).winner, undefined)
+})
+
+test('Abandon between jobs preserves the completed raid and blocks late continuation', async t => {
+  const { db, peer } = await localServer(t)
+  const owner = await peer('a')
+  const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, job: 'warehouse', attempt: 1 }
+  const store = matchStore(db)
+  const raid = await store.get('matches', await owner.send('solo', { heist: plan }))
+  await clearWarehouse(store, raid)
+  // Earlier board on a faster server clock. A retry must still become
+  // the most recent job even though its stage and attempt are identical.
+  raid.at = Date.now() + 5000
+  await store.save(raid)
+  const game = session(raid.id)
+  const finished = await game.watch(owner)
+  const stamp = game.stamp(finished)
+  await owner.send('abandonHeist', stamp)
+  const abandoned = await game.watch(owner)
+  assert.equal(abandoned.brief.heistAbandoned, true)
+  assert.equal(abandoned.brief.winner, 'runner')
+  assert.equal(abandoned.brief.revision, finished.brief.revision)
+  assert.deepEqual(abandoned.view, finished.view)
+  await assert.rejects(owner.send('abandonHeist', stamp), /already ended/)
+  await assert.rejects(owner.send('solo', { heist: {
+    previous: raid.id, reward: offers(raid.heist!)[0], job: 'lab',
+  } }), /cannot advance/)
+  const retry = await owner.send('solo', { heist: plan })
+  assert.ok((await store.get('matches', retry)).at > raid.at)
+  await session(retry).move(owner, 'concede')
+  const done = await session(retry).watch(owner)
+  await assert.rejects(owner.send('abandonHeist', session(retry).stamp(done)), /already ended/)
+  await assert.rejects(owner.send('solo', { heist: plan }), /Finish your current heist/)
+})

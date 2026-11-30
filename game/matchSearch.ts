@@ -21,8 +21,9 @@ export function matchSummary(game: Brief) {
     : 'Skirmish'
   const opponent = game.opponent ? playerName(game.opponent)
     : lesson ? 'Opponent' : chapter?.opponent ?? difficulty[game.level ?? 0]
-  const status = !game.winner ? 'In progress' : game.winner === game.side ? 'Victory' : 'Defeat'
-  const detail = game.winner ? game.reason?.split(' · ')[0]
+  const status = game.heistAbandoned ? 'Abandoned' : !game.winner ? 'In progress' : game.winner === game.side ? 'Victory' : 'Defeat'
+  const detail = game.heistAbandoned && game.reason === 'Concession' ? undefined
+    : game.winner ? game.reason?.split(' · ')[0]
     : !game.score ? undefined : game.score.turn ? 'Turn ' + game.score.turn : 'Opening hands'
   return { mode, opponent, status, detail }
 }
