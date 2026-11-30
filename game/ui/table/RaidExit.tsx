@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { jobNames, type Site } from '../../heist/model.ts'
+import { missionName, payloadText } from '../heistContracts.tsx'
+import { type Site } from '../../heist/model.ts'
 import { jobTurns, safeExitCredits } from '../../heist/rules.ts'
 import { systems } from '../../heist/systems.ts'
 import type { Action } from '../../types.ts'
@@ -42,7 +43,7 @@ export function RaidExit({ controls, disabled, site, extract, push }: Props) {
       <section className="raidExit">
         <div className="raidOffer">
           <div className="raidLeave">
-            <small><Glyph name="check" /> {jobNames[site.job]} · Objective met</small>
+            <small><Glyph name="check" /> {missionName(site)} · Objective met</small>
             <h2>Leave or push?</h2>
             <HeistCard id={site.loot} unlock={site.loot} preview note="Loot at stake" />
             <p><b>Leave</b> with this card and {safeExitCredits}₡ for the finale. {system.name} goes offline.</p>
@@ -51,12 +52,13 @@ export function RaidExit({ controls, disabled, site, extract, push }: Props) {
             </div>}
           </div>
           <div className="raidPush">
-            <h3><Glyph name={systemIcons[site.system]} /> Push for {system.name} · No cash</h3>
+            <h3><Glyph name={systemIcons[site.system]} /> {site.audit ? 'Push for the project' : 'Push for ' + system.name + ' · No cash'}</h3>
             <p><b>{bonusGoal(v)}</b> by the end of turn {jobTurns(site.job)}.</p>
             <p className="raidTime" data-final={v.turn === jobTurns(site.job) || undefined}><Glyph name="lock" /> {timeLeft(v)}</p>
             <div className="raidTargets">
               {targets.map(id => {
-                const server = v.servers.find(s => s.id === id)!
+                const server = v.servers.find(s => s.id === id)
+                if (!server) return null
                 const hidden = server.ice.filter(ice => !ice.id).length
                 const count = server.ice.length
                 const ice = !count ? 'No ice' : count === hidden ? count + ' hidden ice'
@@ -66,7 +68,7 @@ export function RaidExit({ controls, disabled, site, extract, push }: Props) {
               <button onClick={inspect} aria-label="Inspect board"><Glyph name="search" /> <span>Inspect board</span></button>
             </div>
             <div className="raidEffect" data-side="runner">
-              <Glyph name="check" /><span><strong>Success · Card and {system.name}</strong><span>{system.boon}</span></span>
+              <Glyph name="check" /><span><strong>Success · Card and {site.audit ? 'project' : system.name}</strong><span>{site.audit ? payloadText(undefined) : system.boon}</span></span>
             </div>
             <div className="raidEffect" data-side="corp">
               <Glyph name="close" /><span><strong>Miss · No card. Corp keeps {system.name}</strong><span>{system.threat}</span></span>

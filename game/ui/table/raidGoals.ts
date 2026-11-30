@@ -1,3 +1,4 @@
+import { theftTarget } from '../../heist/contacts.ts'
 import { jobTurns, type HeistView } from '../../heist/rules.ts'
 import { centralIds } from '../../engine/state.ts'
 import type { View } from '../../types.ts'
@@ -5,13 +6,15 @@ import type { View } from '../../types.ts'
 // Evidence counts visits at this site, even before the choice to push.
 // An ice or plan report brought in from an earlier raid does not count.
 export function bonusTargets(raid: HeistView) {
+  if (raid.project) return raid.project === 'remote1' || raid.project === 'archives' ? [raid.project] : []
   return raid.job === 'evidence'
     ? (['hq', 'rd'] as const).filter(id => !raid.scouted?.includes(id))
-    : ['remote1']
+    : [theftTarget(raid.contract)]
 }
 
 export function bonusGoal(view: View) {
   const names = bonusTargets(view.heist!).map(id => view.servers.find(s => s.id === id)?.label ?? 'Server 1')
+  if (view.heist!.project) return names.length ? 'Steal the project from ' + names[0] : 'Find and steal the project'
   return names.length ? 'Breach ' + names.join(' and ') : 'Both centrals breached'
 }
 
@@ -40,7 +43,13 @@ export function liveGoal(view: View, jeitinho: boolean) {
     }
     return jeitinho ? amount + ' or Jeitinho' : 'Steal ' + amount
   }
+  if (view.heist!.project === 'stolen' && progress === 2) return 'Choose a payout'
   if (pushing) return bonusGoal(view)
+  if (view.heist!.project) {
+    if (progress === 2) return 'Both centrals breached'
+    const missing = ['hq', 'rd'].filter(id => targets.includes(id)).map(id => id === 'hq' ? 'HQ' : 'R&D')
+    return 'Breach ' + missing.join(' + ') + (view.heist!.project === 'stolen' ? ' · Project stolen' : '')
+  }
   if (progress === 2) return 'Objective met'
   if (job === 'evidence') return 'Steal or trash · ' + progress + '/2'
   if (job === 'warehouse') return progress ? 'Breach HQ' : 'Breach Archives → HQ'
