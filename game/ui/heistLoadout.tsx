@@ -1,0 +1,237 @@
+import { useState } from 'react'
+import { cards } from '../catalog.ts'
+import { kits, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, validSideboard } from '../heist/kits.ts'
+import { jobNames, runnerIds, type Collection, type Heist, type RunnerKey, type Security } from '../heist/model.ts'
+import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
+import { factions } from './deckPicker.tsx'
+import { Glyph } from './icons.tsx'
+import { Details, Modal, identityName } from './shared.tsx'
+import './heistLoadout.css'
+
+function Art({ id }: { id: string }) {
+  return <span className="loadoutArt" style={{ backgroundImage: 'url(' + cards[id].art + ')' }} />
+}
+
+type Option = { title?: string; identity: string; summary: string; choose: () => void; clear?: Security }
+function IdentityPicker({ role, identity, options }: { role: 'Runner' | 'Corp'; identity: string; options: Option[] }) {
+  const [open, show] = useState(false)
+  const [inspected, inspect] = useState<string>()
+  const label = 'Choose ' + role
+  const faction = (id: string) => factions[cards[id].faction]
+  return <>
+    <button className="heistSide" aria-label={label} aria-description={cards[identity].title}
+      aria-haspopup="dialog" onClick={() => show(true)}>
+      <Art id={identity} />
+      <span><small>{role === 'Runner' ? faction(identity) : role}</small>
+        <strong>{options.find(o => o.identity === identity)?.title ?? faction(identity)}</strong></span>
+      <Glyph name="swap" />
+    </button>
+    {open && <Modal label={label} close={() => show(false)}>
+      <h2>{label}</h2>
+      <div className="heistRoster">
+        {options.map(({ identity: id, clear, summary, choose }) => <div className="heistCard" key={id} data-selected={id === identity || undefined}>
+          <button className="heistPick" aria-label={cards[id].title} aria-description={summary}
+            aria-pressed={id === identity} onClick={() => { choose(); show(false) }}>
+            <Art id={id} />
+            <span className="heistCaption">
+              <small>{faction(id)}{clear && ' · Cleared ' + 'I'.repeat(clear)}</small>
+              <strong>{identityName(cards[id].title)}</strong>
+              <span>{summary}</span>
+            </span>
+            {id === identity && <span className="heistChosen"><Glyph name="check" /></span>}
+          </button>
+          <button className="heistRead" aria-haspopup="dialog" aria-label={'Inspect ' + cards[id].title}
+            data-preview={cards[id].art} onClick={() => inspect(id)}><Glyph name="info" /></button>
+        </div>)}
+      </div>
+      {inspected && <Modal wide label={cards[inspected].title} close={() => inspect(undefined)}>
+        <Details card={cards[inspected]} />
+      </Modal>}
+    </Modal>}
+  </>
+}
+
+export function HeistSides({ h, runner, corp, records }: {
+  h: Heist; runner: (id: RunnerKey) => void; corp: (id: CorpKey) => void; records: Collection['records']
+}) {
+  return <div className="heistSides">
+    <IdentityPicker role="Runner" identity={runnerFor(h).identity}
+      options={runnerIds.map(id => ({
+        ...runnerFor({ ...h, runner: id }), choose: () => runner(id), clear: records?.[id + '/' + h.corp],
+      }))} />
+    <IdentityPicker role="Corp" identity={corps[h.corp ?? 'jinteki'].identity}
+      options={Object.entries(corps).map(([id, spec]) => ({
+        ...spec, choose: () => corp(id as CorpKey), clear: records?.[h.runner + '/' + id],
+      }))} />
+  </div>
+}
+
+export function MatchupRecords({ records }: { records: Collection['records'] }) {
+  if (!records || !Object.keys(records).length) return null
+  const rivals = Object.keys(corps) as CorpKey[]
+  return <details>
+    <summary>Matchups cleared · {Object.keys(records).length}/{rivals.length * runnerIds.length}</summary>
+    <table className="heistRecords" aria-label="Highest security cleared by matchup">
+      <thead><tr><th>Runner</th>{rivals.map(c =>
+        <th key={c} scope="col">{c === 'hb' ? 'HB' : corps[c].name}</th>
+      )}</tr></thead>
+      <tbody>{runnerIds.map(r => <tr key={r}>
+        <th scope="row">{runnerFor({ edition: 5, runner: r }).title}</th>
+        {rivals.map(c => {
+          const level = records[r + '/' + c]
+          return <td key={c} data-level={level}>{level ? 'I'.repeat(level) : '–'}</td>
+        })}
+      </tr>)}</tbody>
+    </table>
+  </details>
+}
+
+const hints: Record<string, string> = {
+  tailgate: 'HQ +2 accesses',
+  tread_lightly: 'Raise ice rez costs',
+  alarm_clock: 'Run HQ at turn start',
+  joy_ride: 'Run R&D to draw 5',
+  bravado: 'Earn credits on a run',
+  trick_shot: 'Hit R&D and a remote',
+  into_the_depths: 'Pass ice for rewards',
+  spree: 'Move trojans on a run',
+  devil_charm: 'Weaken ice by 6',
+  scrounge: 'Recover a program',
+  airbladex_jsrf_ed: 'Prevent net damage on runs',
+  raindrops_cut_stone: 'Draw for firing subroutines',
+  rigging_up: 'Save 3 on an install',
+  jailbreak: 'HQ or R&D +1 access',
+  s_dobrado: 'Bypass central ice',
+  dreamnet: 'Draw on successful runs',
+  steelskin_scarring: 'Draw 3, or 2 if trashed',
+  ashen_epilogue: 'Recycle your heap. Draw 5',
+  azimat: '2 credits for trashing',
+  gourmand: 'Trash for free once',
+  overclock: '5 credits for a run',
+  creative_commission: 'Net 4 credits',
+  lie_low: 'Draw 4 or clear 2 tags',
+  vrcation: 'Draw 4 cards',
+  pinhole_threading: 'Reach another server’s root',
+  kompromat: 'Bad publicity or derez ice',
+  carpe_diem: 'Gain 4 and run your mark',
+  finality: 'Core damage for R&D +3',
+  ghosttongue: 'Core damage for cheaper events',
+  marrow: 'Console · +3 max hand size',
+  chastushka: 'Sabotage 4 instead of breaching',
+  coalescence: '2 credits per counter',
+  flux_capacitor: 'Break host ice to recharge',
+  dr_nuka_vrolyck: 'Draw 3 for a click and counter',
+  daeg_first_net_cat: 'Recharge on agendas',
+}
+const presetName: Record<string, string> = { signature: 'Kit', faction: 'Faction', protection: 'Protect', denial: 'Deny', pressure: 'Pressure' }
+const copies = (list: string[], id: string) => list.filter(item => item === id).length
+
+function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list: string[]) => void; close: () => void }) {
+  const [list, setList] = useState(() => sideboardFor(h))
+  const [inspected, inspect] = useState<string>()
+  const [incoming, swap] = useState<string>()
+  const plan = planFor(h)
+  const archives = archiveGuard(h)
+  const pool = poolFor(h)
+  const active = pool.filter(id => list.includes(id))
+  const runner = runnerFor(h)
+  const rig = rigFor(h)
+  const groups = [
+    ...[h.signature, ...h.loot].map(id => ({
+      label: (id === h.signature ? 'Signature' : 'Loot') + ' · ' + cards[id].title,
+      ids: kits[id].support,
+    })),
+    { label: identityName(cards[runner.identity].title), ids: runner.personal },
+    { label: 'Tactics', ids: pool },
+  ]
+  function update(next: string[]) {
+    swap(undefined)
+    setList(next)
+  }
+  // Replace the last copy so the first slot (opening pick) survives when possible.
+  function remove(id: string) {
+    const next = [...list]
+    next.splice(list.lastIndexOf(id), 1, ...(incoming ? [incoming] : []))
+    update(next)
+  }
+  function pin(id: string) {
+    const next = [...list]
+    next.splice(next.indexOf(id), 1)
+    update([id, ...next])
+  }
+  return <Modal label="Edit sideboard" close={close} wide>
+    <div className="boardEditor">
+      <h2>Sideboard <span aria-live="polite">{list.length}/6</span></h2>
+      <div className="boardPool">
+        <div className="boardBrief">
+          <strong>{jobNames[h.job]}</strong> · {goal}
+          {(plan || h.dossier?.ice) && <div>Finale · {[plan?.counterplay, h.dossier?.ice && 'Main ice · ' + h.dossier.ice].filter(Boolean).join(' · ')}</div>}
+          {archives && <div>HQ starts open · Archives {archives.ice ? '· ' + cards[archives.ice].title : 'guarded'}</div>}
+          {!!rig.length && <div>Installed · {rig.map(id => cards[id].title).join(' · ')}</div>}
+        </div>
+        <p>Edit six slots. Your choices carry over to the next job.</p>
+        <small>Presets</small>
+        <div className="boardPresets" role="group" aria-label="Presets">
+          {Object.entries(presets(h)).map(([key, ids]) => <button key={key}
+            aria-pressed={list[0] === ids[0] && list.length === ids.length && active.every(id => copies(list, id) === copies(ids, id))}
+            onClick={() => update(ids)}>{presetName[key]}</button>)}
+        </div>
+        {groups.map(group => <section key={group.label}>
+          <small>{group.label}</small>
+          <div className="boardGroup">{group.ids.filter(id => groups.find(g => g.ids.includes(id)) === group).map(id => {
+            const count = copies(list, id), card = cards[id]
+            return <div className="boardRow" key={id} data-used={!!count || undefined}
+              role="group" aria-label={card.title + ' · ' + count + ' of ' + sideboardLimit(id)}>
+              <button aria-label={'Inspect ' + card.title} data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(id)}>
+                <Art id={id} />
+                <span><strong>{card.title}</strong>
+                  {id === 'marrow' && (h.signature === 'swift' || h.loot.includes('swift')) ? 'Uses Swift’s console slot' : hints[id]}</span>
+              </button>
+              <button aria-label={(incoming ? 'Replace ' : 'Remove ') + card.title} disabled={!count || incoming === id}
+                onClick={() => remove(id)}><Glyph name="minus" /></button>
+              <span aria-label={count + ' copies'}>{count}</span>
+              <button aria-label={'Add ' + card.title} disabled={count >= sideboardLimit(id)} aria-pressed={incoming === id}
+                onClick={() => list.length < 6 ? update([...list, id]) : swap(incoming === id ? undefined : id)}>
+                <Glyph name="plus" /></button>
+            </div>
+          })}</div>
+        </section>)}
+      </div>
+      <div className="boardSave">
+        <div>
+          <strong aria-live="polite">{incoming ? 'Swap one for ' + cards[incoming].title : 'Pick one to start in hand'}</strong>
+          {incoming ? <button onClick={() => swap(undefined)}>Cancel</button> :
+            <button className="primary" disabled={!validSideboard(list, h)} onClick={() => { save(list); close() }}>
+              {list.length === 6 ? 'Apply' : 'Add ' + (6 - list.length) + ' more'}
+            </button>}
+        </div>
+        <div className="boardTargets" role="group" aria-label={incoming ? 'Replace one copy' : 'Starting card'}>
+          {active.map(id => <button key={id} disabled={id === incoming}
+            aria-label={(incoming ? 'Swap out ' : 'Start with ') + cards[id].title}
+            aria-pressed={incoming ? undefined : id === list[0]}
+            onClick={() => incoming ? remove(id) : pin(id)}>
+            {!incoming && id === list[0] && <Glyph name="check" />}{copies(list, id)}× {cards[id].title}
+          </button>)}
+        </div>
+      </div>
+      {inspected && <Modal wide label={cards[inspected].title} close={() => inspect(undefined)}>
+        <Details card={cards[inspected]} />
+      </Modal>}
+    </div>
+  </Modal>
+}
+
+export function Sideboard({ h, goal, reset, save }: { h: Heist; goal: string; reset: boolean; save: (list: string[]) => void }) {
+  const [open, show] = useState(false)
+  const [pick] = sideboardFor(h)
+  return <>
+    <button className="boardEntry" aria-haspopup="dialog" onClick={() => show(true)}
+      aria-label="Edit 6 cards" aria-description={cards[pick].title + ' starts in hand'}>
+      <Art id={pick} />
+      <span aria-live="polite"><small>{reset ? 'Deck reset · In hand' : 'Starts in hand'}</small>
+        <strong>{cards[pick].title}</strong></span>
+      <span><Glyph name="edit" /> Edit 6 cards</span>
+    </button>
+    {open && <Editor h={h} goal={goal} save={save} close={() => show(false)} />}
+  </>
+}

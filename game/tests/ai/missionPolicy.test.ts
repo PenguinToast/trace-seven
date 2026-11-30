@@ -26,6 +26,44 @@ function pick(v: View, m: Memory = {}) {
   return v.actions.find((a) => a.key === key)!
 }
 
+function retaliation(g: Match) {
+  const v = position(g, 'runner')
+  v.heist = { job: 'hq', plan: 'damage', progress: 0, targets: [], pushing: false, bonus: false, intel: [] }
+  return v
+}
+
+test('The Runner can count AirbladeX and the first DreamNet draw against a three-damage ambush', () => {
+  const g = fixture('jinteki_restoring_humanity')
+  put(g, 'dreamnet')
+  const blade = put(g, 'airbladex_jsrf_ed')
+  blade.counters.power = 1
+  const target = put(g, 'urtica_cipher', 'new')
+  target.counters.advancement = 1
+  add(g, 'sure_gamble')
+  function decide(success: boolean) {
+    const v = retaliation(g)
+    v.actions = v.actions.filter(a => a.server === target.server || a.kind === 'draw')
+    return pick(v, { turn: v.turn, success })
+  }
+  assert.equal(decide(false).server, target.server)
+  assert.equal(decide(true).kind, 'draw')
+  // DreamNet cannot absorb damage until the run gets through the ice.
+  rez(g, 'karuna', target.server)
+  assert.equal(decide(false).kind, 'draw')
+})
+
+test('AirbladeX cannot cover Corp scoring damage. Refill the grip and recycle an empty stack', () => {
+  const g = fixture('jinteki_restoring_humanity')
+  put(g, 'airbladex_jsrf_ed')
+  add(g, 'sure_gamble')
+  g.runner.clicks = 1
+  assert.equal(pick(retaliation(g)).kind, 'draw')
+  g.runner.deck = []
+  for (let i = 0; i < 12; i++) add(g, 'sure_gamble', 'discard')
+  const recycle = add(g, 'ashen_epilogue')
+  assert.equal(pick(retaliation(g)).card, recycle.uid)
+})
+
 test('At headquarters the Runner weighs free trashes and sabotage against fresh agenda accesses', () => {
   const g = fixture('jinteki_restoring_humanity', 'zahya_sadeghi_versatile_smuggler')
   const nico = rez(g, 'nico_campaign', 'new')

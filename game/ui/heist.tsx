@@ -2,15 +2,16 @@ import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
 import {
   bank, contacts, currentSignature, ended, firstHeist, heistEdition, isPerfect, jobNames, maxSecurity, nextHeist, nextRule, offers,
-  rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type Rule, type Security,
+  rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type Rule, type RunnerKey, type Security,
 } from '../heist/model.ts'
-import { equipmentFor, gearFor, kits, runnerKit, validGear } from '../heist/kits.ts'
-import { planFor } from '../heist/plans.ts'
+import { equipmentFor, kits, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
+import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepCreditBonus, prepKit, prepTurns } from '../heist/rules.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { SessionFrame } from './Frame.tsx'
 import { InspectDeck } from './deckPicker.tsx'
+import { HeistSides, MatchupRecords, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { Details, Modal, identityName, two } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
@@ -31,9 +32,9 @@ const tips: Record<string, string> = {
   chisel: 'Wear down a piece of ice until you trash it.',
   tsakhia_bankhar_gantulga: 'Take net damage in place of subroutines.',
   jeitinho: 'Run all three centrals in a turn. Score three copies to win.',
-  cleaver: 'Break barriers',
-  unity: 'Break code gates',
-  carmen: 'Break sentries',
+  cleaver: 'Break barriers', makler: 'Break barriers', pressure_spike: 'Break barriers',
+  unity: 'Break code gates', sang_kancil: 'Break code gates', buzzsaw: 'Break code gates',
+  carmen: 'Break sentries', boi_tata: 'Break sentries', orca: 'Break sentries',
   dreamnet: 'Draw on your first successful run',
   cacophony: 'Trash or steal to fill Archives',
   azimat: '2 recurring credits to trash cards',
@@ -61,7 +62,6 @@ const sabotageTip = <section className="futureKit">
   <small>Sabotage 3</small>
   <p>The Corp sends three cards to Archives. It picks from HQ and takes the rest unseen from the top of R&amp;D. Breach Archives to steal any agendas there.</p>
 </section>
-const isTool = (id: string) => !runnerKit.breakers.includes(id)
 
 function CardLink({ id, note }: { id: string; note?: string }) {
   const [detail, show] = useState(false)
@@ -129,6 +129,7 @@ function CollectionBook({ collection, signature, choose, migrated, close }: {
     </small>
     <h2>Signature kits</h2>
     <p>Keep one new loot card per heist to unlock its kit. Inspect any signature for its strategy and support cards.</p>
+    <MatchupRecords records={collection.records} />
     {migrated && <p>Your unlocks and records carry over to these kits.</p>}
     {[...new Set(Object.values(contacts))].map(name => {
       const ids = signatures.filter(id => contacts[id] === name)
@@ -158,6 +159,7 @@ function Route({ h }: { h: Heist }) {
 
 function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean }) {
   const plan = planFor(h)
+  const archives = archiveGuard(h)
   const ice = h.dossier?.ice
   const security = fitting && h.security > 1
   const ids = [...new Set([...h.intel, ...(view?.heist?.intel ?? []), ...Object.values(h.scouts ?? {}).filter(id => id !== null)])]
@@ -177,6 +179,9 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
         return id ? <CardLink key={server} id={id} note={name + ' · ' + cards[id].subtypes[0]} /> :
           <span key={server}>{name} · {id === null ? 'No ice' : view?.heist?.scouted?.includes(server) ? 'Pending' : 'Unknown'}</span>
       })}
+      {archives && (archives.ice
+        ? <CardLink id={archives.ice} note={'Archives · ' + cards[archives.ice].subtypes[0]} />
+        : <span>Archives · Guarded</span>)}
     </div>}
     {!usesEquipment(h) && h.security === 1 && <p>No starting ice. The same ice can appear at every site.</p>}
     {(!!ids.length || plan || security) && <details open={!usesEquipment(h) || undefined}>
@@ -189,15 +194,19 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
 }
 
 function SecurityRule({ h }: { h: Heist }) {
+  const sites = h.security !== 3 ? (h.edition ? 'HQ or R&D' : 'HQ')
+    : archiveGuard(h) ? 'R&D and Archives'
+    : h.edition === 5 && h.corp === 'jinteki' && !h.dossier?.plan ? 'R&D and one other central'
+    : 'HQ and R&D'
   return h.security === 1 ? null : <p>
     <b>{rules[h.rule].title}</b> · {rules[h.rule].text}
-    {' Starting ice on ' + (h.security === 3 ? 'HQ and R&D.' : h.edition ? 'HQ or R&D.' : 'HQ.')}
+    {' Starting ice on ' + sites + '.'}
   </p>
 }
 
 function Opening({ h }: { h: Heist }) {
   const hq = h.job === 'hq'
-  const { rig, hand } = hq ? { rig: gearFor(h), hand: openingGrip(h) } : prepKit(h)
+  const { rig, hand } = hq ? { rig: rigFor(h), hand: openingGrip(h) } : prepKit(h)
   return <details>
     <summary>Opening hand &amp; rig</summary>
     <small>In your first hand</small>
@@ -213,7 +222,7 @@ function PrepInfo({ h }: { h: Heist }) {
   const loot = offers(h)
   if (h.bonusCard && !h.bonus) loot.push(h.bonusCard)
   return <>
-    <small>Choose one on success{h.edition && ' · +' + prepCreditBonus + ' credits in the finale'}</small>
+    <small>Pick one on success{h.edition && ' · +' + prepCreditBonus + ' finale credits'}</small>
     <div className="heistPrizes">{loot.map(id => <HeistCard key={id} id={id} preview
       note={id === h.bonusCard ? 'Bonus' : undefined} unlock={currentSignature(h, id)} />)}</div>
     <details>
@@ -227,13 +236,20 @@ function PrepInfo({ h }: { h: Heist }) {
   </>
 }
 
+function firstTip(h: Heist) {
+  const warehouse = h.job === 'warehouse'
+  const id = runnerFor(h).breakers[warehouse ? 2 : 1]
+  const action = prepKit(h).rig.includes(id) ? 'Use ' : 'Install '
+  return action + title(id) + ' to break ' + (warehouse ? 'sentries.' : 'code gates.')
+}
+
 function Mission({ h, pushing }: { h: Heist; pushing?: boolean }) {
   return <>
     <small className="heistClock"><Glyph name={h.job === 'hq' ? 'credits' : 'lock'} /> {h.job === 'hq'
       ? headquartersCredits(h) + ' starting credits' : 'Lockdown after ' + prepTurns + ' Runner turns'}</small>
     <h2 className="heistGoal"><LessonText>{pushing ? 'Breach Server 1.' : goals[h.job]}</LessonText></h2>
     {h.job === 'hq' ? <SecurityRule h={h} /> : <>
-      {h.attempt === 1 && <p>{h.job === 'warehouse' ? 'Install Carmen to break sentries.' : 'Unity is installed to break code gates.'}</p>}
+      {h.attempt === 1 && <p>{firstTip(h)}</p>}
       {usesEquipment(h) && <p>Breach HQ to reveal the Corp’s plan or R&D for its main ice type.</p>}
       {h.edition === 2 && h.security >= 2 && <p>Breach HQ or R&D to reveal its starting ice in the finale.</p>}
       <PrepInfo h={h} />
@@ -301,9 +317,9 @@ function Signature({ h, change }: { h: Heist; change?: () => void }) {
       {h.loot.map(id => <CardLink key={id} id={id} note="Loot" />)}
     </div>}
     {!!h.edition && <details>
-      <summary>Strategy &amp; support cards</summary>
+      <summary>{h.edition === 5 ? 'Signature preset' : 'Strategy & support cards'}</summary>
       <Kit id={h.focus ?? h.signature} />
-      <CardLink id={runnerKit.identity} note="Runner" />
+      <CardLink id={runnerFor(h).identity} note="Runner" />
     </details>}
   </>
 }
@@ -343,19 +359,21 @@ function Refit({ h, choose }: { h: Heist; choose: (id: string) => void }) {
 
 function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose: (id: string) => void }) {
   const gear = h.gear!
-  const used = gear.reduce((total, id) => total + (cards[id].memory ?? 0), 0)
+  const rig = rigFor(h)
+  const used = rig.reduce((total, id) => total + (cards[id].memory ?? 0), 0)
   return <section>
     <div className="heistTitle">
       <h2>Install two for free</h2>
       <strong aria-live="polite"><Glyph name="memory" /> {4 - used} MU free</strong>
     </div>
     <p>Bring at least one breaker. The others stay behind.</p>
+    {rig.includes('coalescence') && <CardLink id="coalescence" note="Already installed · 2 counters" />}
     <div className="heistGear" role="group" aria-label="Equipment">
       {equipmentFor(h).map(id => <HeistCard key={id} id={id}
         selected={gear.includes(id)} pending={pending === id} select={() => choose(id)} />)}
     </div>
     <small>In your deck · Temporary tools for other ice</small>
-    <div className="heistLinks">{Object.entries(runnerKit.fallbacks).map(([id, n]) =>
+    <div className="heistLinks">{Object.entries(runnerFor(h).fallbacks).map(([id, n]) =>
       <CardLink key={id} id={id} note={n + '×'} />)}</div>
     <Opening h={h} />
   </section>
@@ -369,6 +387,13 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     const mastery = (id: string) => c.perfect.includes(id) ? 4 : c.clears[id] ?? 0
     return [...c.unlocked].reverse().sort((a, b) => mastery(a) - mastery(b))[0]
   })
+  const last = nav.games.find(m => m.heist?.attempt === c.attempts)?.heist
+  const [runnerPick, setRunner] = useState<RunnerKey>()
+  const [corpPick, setCorp] = useState<CorpKey>()
+  // On reload the collection can arrive before the lobby's match list.
+  const runner = runnerPick ?? last?.runner ?? 'criminal'
+  const corp = corpPick ?? last?.corp ?? 'jinteki'
+  const [sideboard, edit] = useState<string[]>()
   const [security, level] = useState(maxSecurity(c))
   const [rule, setRule] = useState(nextRule(c.attempts + 1))
   const [first, choose] = useState<Prep>('warehouse')
@@ -389,12 +414,17 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const picked = reward && options.includes(reward) ? reward : previous?.bonus && !done ? options.at(-1) :
     options.find(id => !c.unlocked.includes(unlockFor(id))) ?? options[0]
 
-  const next = !previous ? firstHeist(c.unlocked.includes(signature) ? signature : starterSignature,
-    Math.min(security, maxSecurity(c)) as Security, rule, first, c.attempts + 1)
+  const next = !previous ? { ...firstHeist(c.unlocked.includes(signature) ? signature : starterSignature,
+    Math.min(security, maxSecurity(c)) as Security, rule, first, c.attempts + 1), runner, corp }
     : done || resume ? previous : nextHeist(previous, picked, focus)
   const finale = !done && !resume && usesEquipment(next) && next.job === 'hq'
   const fitting = finale && (preparing || !picked)
-  const h = finale ? { ...next, gear } : next
+  const editable = next.edition === 5 && !done && !resume
+  const usable = editable && validSideboard(sideboard, next)
+  const h = {
+    ...next, ...(finale && { gear }), ...(usable && { sideboard }),
+  }
+  const isTool = (id: string) => !runnerFor(h).breakers.includes(id)
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
   const banked = done ? bank(c, match, picked) : c
   const action = done ? picked ? 'Keep ' + title(picked) : 'Plan another heist' :
@@ -418,8 +448,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     if (done) profile.setHeist(banked)
     else if (resume) nav.watch(match.id)
     else if (finale && !fitting) prepare(true)
-    else if (match) nav.solo({ heist: { previous: match.id, reward: picked, focus: h.focus, gear: h.gear } })
-    else nav.solo({ heist: { edition: heistEdition, signature: h.signature, security: h.security, rule, job: first, attempt: h.attempt } })
+    else if (match) nav.solo({ heist: { previous: match.id, reward: picked, focus: h.focus, gear: h.gear, sideboard: h.sideboard } })
+    else nav.solo({ heist: { edition: heistEdition, runner, corp, sideboard: h.sideboard, signature: h.signature, security: h.security, rule, job: first, attempt: h.attempt } })
   }
 
   const choosing = !!picked && !fitting
@@ -438,7 +468,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
 
   return <main className="heistSheet">
     <header>
-      <div><small>Jinteki heist {two(h.attempt)} · Security {levels[h.security - 1]}</small>
+      <div><small>{h.corp === 'hb' ? 'HB' : corps[h.corp ?? 'jinteki'].name} heist {two(h.attempt)} · Security {levels[h.security - 1]}</small>
         <h1>{heading}</h1>
       </div>
       <button aria-haspopup="dialog" onClick={() => showBook(true)} aria-label={'Signatures ' + c.unlocked.length + '/' + signatures.length}>
@@ -460,7 +490,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
         <aside>
           <small>Heist record</small>
           <h3>{match.winner === 'runner' ? 'Cleared security ' + levels[h.security - 1] : match.reason}</h3>
-          <p>{title(h.signature)} · {jobNames[h.job]}</p>
+          <p>{runnerFor(h).title} · {title(h.signature)} · {jobNames[h.job]}</p>
+          <MatchupRecords records={banked.records} />
           {maxSecurity(banked) > maxSecurity(c) && <p><b>Security {levels[maxSecurity(banked) - 1]} unlocked.</b></p>}
           {h.attempt === 1 && <p>Next time, choose your first site and risk your loot for a bonus option.</p>}
           {picked && <><small>{title(picked)} kit</small><Kit id={picked} /></>}
@@ -482,12 +513,13 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           <small>{debrief(match!)}{h.edition && ' · +' + prepCreditBonus + ' finale credits'}</small>
           <p>{canRefit ? 'Add one card. You can change your support kit.' : 'Your pick starts in hand next job.'}</p>
           {choices}
+          {editable && <small>{title(picked!)} adds two options to your sideboard</small>}
           {canRefit && <Refit h={h} choose={refit} />}
           <details>
             <summary>Deck changes</summary>
             <p>Two copies replace {previous?.loot.length ? 'Verbal Plasticity' : 'Side Hustle'}.
               {picked === 'jeitinho' && ' A third Jeitinho replaces one Daily Casts.'}
-              {usesEquipment(h) && ' Your signature and its support cards stay in the deck.'}</p>
+              {usesEquipment(h) && h.edition !== 5 && ' Your signature and its support cards stay in the deck.'}</p>
           </details>
         </section>
         <aside>
@@ -499,6 +531,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
         </aside>
       </> : <>
         <section>
+          {!previous && <HeistSides h={h} runner={setRunner} corp={setCorp} records={c.records} />}
           {!previous && h.attempt > 1 && <div className="heistSites" role="group" aria-label="First job">
             {(['warehouse', 'lab'] as const).map(j => <button key={j} onClick={() => choose(j)}
               aria-pressed={first === j}>{jobNames[j]}</button>)}
@@ -518,6 +551,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     </div>
 
     <footer className="heistActions">
+      {editable && !pending && <Sideboard h={h} goal={goals[h.job]} reset={!!sideboard && !usable} save={edit} />}
       {conn.heistProblem && <p role="status" className="heistProblem">{conn.heistProblem}</p>}
       {pending ? <div className="heistReplace" role="group" aria-label="Replace equipment">
         <span aria-live="polite">Equip {title(pending)}</span>

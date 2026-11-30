@@ -2,6 +2,127 @@
 
 The goal was a forgiving first attempt, a meaningful risk on later jobs, a chance to use a new card right away, and harder victories to chase after the last unlock. The [seeded benchmark](../heist/bench.ts) runs the actual match engine. Unless stated otherwise, the Runner is Architect (Hard). The Corp uses the skill assigned to that job in the game.
 
+## Factions and six editable slots (edition 5)
+
+### Does scouting the plan change which deck wins?
+
+At Security III against Jinteki, **using the plan added 4.4 percentage points** to a planner that already used the Runner and the dominant ice class. The approximate paired 95% interval is +2.6 to +6.2 points. The same comparison before moving the starting guard from HQ to Archives on two plans yielded only +0.3 points (−1.1 to +1.7 on a separate 3,600-deal validation set).
+
+On every deal the planner picked the permanent breaker matching R&D's report. It then chose one of 15 combinations of a six-card preset and a second installed tool. Even the fixed strategy matches its breaker. The in-game Runner pilot had the same intel in every trial. The comparison isolates **what the deck planner does with the information**.
+
+| Information used to choose preset and tool | Wins on 3,000 fresh deals | Win rate |
+|---|---:|---:|
+| One combination for everyone | 1,024 | 34.1% |
+| Runner | 1,125 | 37.5% |
+| Runner and ice | 1,137 | 37.9% |
+| Corp plan | 1,213 | 40.4% |
+| Runner and plan | 1,260 | 42.0% |
+| Runner, plan and ice | 1,268 | 42.3% |
+
+The three strategies below each led on a different plan in training. Here are their win rates on the fresh deals.
+
+| Preset and tool | Clinic network (952) | Retaliation (1,054) | Accelerated trials (994) |
+|---|---:|---:|---:|
+| Deny + Cacophony | 41.8% | 27.1% | 34.2% |
+| Protect + K2CP Turbine | 26.5% | 39.4% | 33.6% |
+| Pressure + K2CP Turbine | 27.6% | 31.4% | 40.2% |
+
+One reason to learn the matchup is that sabotage can put agendas *behind* ice you can't break. For example, if Retaliation favors code gates, your decoder can contest Server 1, but Palisade starts on Archives. Jinteki gives up its starting ice on HQ. That's a reason to bring Tailgate, attack HQ early, or take a fracter alongside your decoder.
+
+During development, an extra Archives guard cut wins even for decks that didn't rely on sabotage. Three copies of Byte! made Retaliation much harder. Moving one guard kept the total number of defended servers constant. In another development trial, a preset offering more credits for runs beat the one with Azimat and Gourmand. With Cacophony on 560 Clinic deals, the initial Deny preset won 34%, three variants using Audrey v2 won 35–36%, and three Gourmand plus three Overclock won 40%. We kept the latter. Azimat is still an option for custom builds.
+
+#### Method and reproduction
+
+Use two ordinary random loot picks, a seeded starting signature and Runner, both reports, and alternating security rules. Freeze these, the match seed and the Corp list within each deal. Fit the planner on 2,400 deals. For each group, choose the combination with the most training wins, resolving ties by benchmark order. For the three-way planner, average the win rate in its three-way group and each of its three two-way groups to reduce sensitivity to small samples. Use the same choices on the independent test set. The interval uses the standard error of the paired win differences, conditional on the trained policy.
+
+From the game directory, run the following with Node. The optional fourth argument to the benchmark sets the seed offset for splitting a batch. Use FACTION and CORP to test a specific matchup. SECURITY defaults to 3.
+
+```sh
+FACTION=all node --experimental-strip-types heist/bench.ts tactics faction-train 2400 > /tmp/train.csv
+FACTION=all node --experimental-strip-types heist/bench.ts tactics adapt-final 3000 > /tmp/test.csv
+node --experimental-strip-types heist/compare.ts /tmp/train.csv /tmp/test.csv
+```
+
+These results apply to the current pilots, a matching breaker and a limited set of presets. They exclude second breakers, custom mixes and changes to play or loot selection in the prep jobs. They don't show how quickly people learn these choices or whether mastery lasts. Older editions below record earlier experiments. Their commands reproduce the original numbers only with the corresponding older code and pilots.
+
+### Can the Runner prepare for Retaliation?
+
+In early tests most flatlines came after the Runner exhausted the stack. Once the HQ report reveals Retaliation, the Hard Runner saves grip cards for Corp scoring and avoids drawing just to discard. It counts AirbladeX only during runs, and DreamNet’s first successful-run draw only after passing ice.
+
+Two tuning results predate the change to the starting ice. With **HQ guarded**, the old breakers and three copies each of AirbladeX and Steelskin Scarring alongside DreamNet, the pilot changes cut flatlines from 37% to 21% and lifted wins from 26% to 36% in 666 paired games. In a later test with the new breakers, Padma won 24% with Protection before replacing an extra VRcation with a preinstalled Coalescence and teaching the pilot to preserve its last counter. She won 38% after both changes.
+
+With **Archives guarded and HQ open**, we replayed 614 Security III finales per Runner and sideboard. Each seed held the signature, two ordinary pickups and both reports fixed. We gave each Runner the matching breaker and Turbine against barriers or DreamNet otherwise. The table shows win rates. Custom counts refer to AirbladeX, Steelskin Scarring and Ashen Epilogue in that order, with AirbladeX guaranteed in the opening grip.
+
+| Runner | Signature | Protection (3/2/1) | 2/2/2 | 1/3/2 | 3/3/0 |
+|---|---:|---:|---:|---:|---:|
+| Zahya | 31.4% | 40.2% | 40.9% | 39.7% | 39.4% |
+| Esâ | 30.1% | 37.5% | 36.3% | 36.3% | 35.0% |
+| Padma | 34.7% | 42.7% | 39.7% | 39.4% | 40.6% |
+
+Protection raised wins by 7–9 percentage points per Runner (approximate paired 95% intervals of ±5 points). Flatlines fell from 37.9% to 14.0% for Zahya, 39.1% to 19.5% for Esâ and 31.6% to 9.0% for Padma. The smaller differences in wins between protection variants are inconclusive.
+
+Across the three Runners, opening HQ raised the Signature preset’s win rate from 26% to 35% in the 174 seeds with Docklands Pass or Wake Implant. It rose from 28% to 31% with the other signatures.
+
+Padma’s Coalescence paid an average of 11 credits per game with Protection. Changing her six slots to one pinned AirbladeX, one Ashen Epilogue, two Creative Commission and two Overclock yielded 252 wins and 102 flatlines, compared with 262 wins and 55 flatlines with Protection.
+
+To reproduce the two preset columns, run `PLAN=damage FACTION=shaper node --experimental-strip-types heist/bench.ts tactics retaliation-hq 1800` from `game/`, then repeat with `criminal` and `anarch`. Filter to the equipment policy above. The other columns used a local variation replacing the six protection slots with the counts shown.
+
+### Is Lie Low a counter to NBN?
+
+The old pilot always chose the draw effect. In heists it now spends Lie Low to clear two tags for one credit, uses basic removal for a single tag, and draws four when short of cards. With Lie Low guaranteed in the opening grip, it cleared a pair of tags in 47% of Blackout games and 28% of Paywall games.
+
+We measured **win rates** in 2,000 paired Security III finales using the three Runners, two ordinary pickups, both reports, the matching breaker and Turbine for barriers or DreamNet otherwise. The swap replaces both VRcations in Signature with Lie Low. Pinning guarantees Lie Low instead of the first signature support. The last column replaces all six slots with three Lie Low and three Steelskin Scarring, with Lie Low pinned.
+
+| NBN plan | Seeds | Signature | Swap | Swap, pinned | Lie Low + Steelskin |
+|---|---:|---:|---:|---:|---:|
+| Blackout | 1,009 | 36.9% | 37.3% | 39.5% | 38.1% |
+| Paywall | 991 | 35.6% | 37.6% | 33.6% | 35.4% |
+
+Pinning after the swap changed wins by +2.3 percentage points against Blackout and −4.0 against Paywall. It did little to prevent Blackout flatlines (26% with Signature, 27% with Lie Low pinned). In a separate control using the same pinned deck, enabling tag removal on Lie Low changed wins by +1.4 ± 2.2 points against Blackout and −0.4 ± 1.3 against Paywall (approximate paired 95% intervals). The results support offering Lie Low as a flexible choice. They give little reason to prescribe a dedicated anti-tag preset.
+
+The local trials used the seed and roster selection from `CORP=nbn FACTION=all node --experimental-strip-types heist/bench.ts tactics lie-low 2000` with the custom lists above. Changing a list or its opening card can also change the order of subsequent draws.
+
+### Expanded Corp roster
+
+The sample paired each Runner with all four Corps on 200 seeds. Padma started the finale with Coalescence installed and two hosted power counters. Retaliation and Accelerated trials started with ice on Archives and HQ open at Security III. Each finale was played at Security I, II and III on the same seed. The Runner had the signature preset, two regular loot picks, both reports and the breaker matching the dominant ice class. The second tool was K2CP Turbine against barriers or DreamNet against other ice. Neither choice used the Corp’s plan. The percentages are hard Runner wins and flatlines in isolated finales.
+
+| Plan | Deals per level | I | II | III | III flatlines |
+|---|---:|---:|---:|---:|---:|
+| Jinteki · Clinic network | 219 | 68% | 55% | 32% | 6% |
+| Jinteki · Retaliation | 201 | 64% | 44% | 28% | 38% |
+| Jinteki · Accelerated trials | 180 | 62% | 48% | 28% | 7% |
+| NBN · Blackout | 312 | 65% | 54% | 38% | 25% |
+| NBN · Paywall | 288 | 62% | 56% | 39% | 3% |
+| Weyland · Demolition | 312 | 71% | 56% | 44% | 44% |
+| Weyland · Fortress | 288 | 69% | 63% | 48% | 6% |
+| Haas-Bioroid · Skunkworks | 312 | 67% | 45% | 32% | 2% |
+| Haas-Bioroid · Memory wipe | 288 | 71% | 59% | 39% | 17% |
+
+The same Runners tried both prep jobs as the first job of a later heist. Each policy played 480 deals per Corp and job. The table reports Runner wins including any ordinary victory before the offer or automatic exit at the deadline.
+
+| Corp | Lab safe | Lab risk | Warehouse safe | Warehouse risk |
+|---|---:|---:|---:|---:|
+| Jinteki | 92% | 37% | 94% | 72% |
+| NBN | 91% | 62% | 95% | 48% |
+| Weyland | 84% | 70% | 96% | 54% |
+| Haas-Bioroid | 76% | 49% | 97% | 78% |
+
+At Security III, each cell shows Runner wins / losses across 200 deals.
+
+| Runner | Jinteki | NBN | Weyland | Haas-Bioroid |
+|---|---:|---:|---:|---:|
+| Zahya | 48 / 152 | 70 / 130 | 88 / 112 | 81 / 119 |
+| Esâ | 65 / 135 | 81 / 119 | 91 / 109 | 55 / 145 |
+| Padma | 63 / 137 | 81 / 119 | 97 / 103 | 75 / 125 |
+
+At Security III, NBN tagged the Runner in 98% of games. Fortress put counters on ice in 100%. The Runner took core damage in 77% of Memory wipe games and 23% of Skunkworks games. The core damage comparison excludes Esâ, who takes core damage to play Running Hot.
+
+Seeds were `roster-independent-5/0` through `/199` for finales and `/0` through `/159` for prep. The harness used the `compareGear` planner draw for the signature, picks, job order and rule. Match seeds append the job name. The jobs use the normal Corp pilot for their security and a hard Runner. Each board was capped at 4,000 steps. The shared draws are correlated, and the rates reflect a fixed pilot and a fixed equipment policy. They do not measure enjoyment or player retention.
+
+In an additional 800 Security III games, Padma kept the extra VRcation in her deck and started without Coalescence. With the same pilot and seeds, she won 222 games (27.8%) with VRcation and 316 (39.5%) with Coalescence. The comparison includes the change to the opening rig and the cards left in the stack.
+
+To check a single Security III pairing, run `FACTION=shaper CORP=hb SECURITY=3 node --experimental-strip-types heist/bench.ts gear roster-independent-5 200` and keep the rows with the equipment policy above. Substitute the Runner, Corp and security level to check another pairing.
+
 ## Equipment against three Corp plans (edition 4)
 
 ### What changed in the pilot

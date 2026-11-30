@@ -5,6 +5,8 @@ import { fixture, put, rez, add, play, next } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { library } from '../../lists.ts'
+import { firstHeist } from '../../heist/model.ts'
+import { HeistRules } from '../../heist/rules.ts'
 
 // Drive real options from the rules engine, including choices that do
 // not have a "fully break" shortcut. The policy sees only its own view.
@@ -27,6 +29,47 @@ function action(g: Match, decide: (d: Decision) => number) {
   const actions = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
   return actions[decide({ side: 'runner', phase: 'action', options: actions })]
 }
+
+test('Lie Low clears a pair of tags or refills the grip. One tag takes a basic removal', () => {
+  for (const tags of [0, 1, 2]) {
+    const g = fixture('nbn_reality_plus', 'zahya_sadeghi_versatile_smuggler')
+    g['heist'] = new HeistRules({ ...firstHeist('docklands_pass', 3, 'subsidy', 'warehouse', 2), job: 'hq' })
+    const event = add(g, 'lie_low')
+    g.runner.tags = tags
+    g.runner.clicks = 2
+    g.runner.credits = 4
+    const decide = policy(g, 'spar-criminal')
+    const move = action(g, decide)
+    if (tags === 1) assert.equal(move.kind, 'remove-tag')
+    else assert.equal(move.card, event.uid)
+    play(move.exec!(), decide)
+    assert.equal(g.runner.tags, 0)
+    assert.equal(g.runner.hand.length, [4, 1, 0][tags])
+    assert.equal(g.runner.credits, tags === 1 ? 2 : 3)
+  }
+})
+
+test('Padma saves a counter on Coalescence and funds the R&D encounter from the next charge', () => {
+  const g = fixture('jinteki_restoring_humanity', 'captain_padma_isbister_intrepid_explorer')
+  g['heist'] = new HeistRules({ ...firstHeist('conduit', 1, 'subsidy', 'lab', 2), job: 'hq' })
+  const account = put(g, 'coalescence')
+  put(g, 'cleaver')
+  rez(g, 'palisade', 'rd')
+  const agenda = add(g, 'offworld_office', 'deck')
+  for (let i = 0; i < 5; i++) add(g, 'cleaver')
+  const decide = policy(g, 'spar-shaper')
+  const spend = action(g, decide)
+  assert.equal(spend.card, account.uid)
+  play(spend.exec!(), decide)
+  assert.equal(account.counters.power, 1)
+  g.runner.credits = 0
+  const attack = action(g, decide)
+  assert.equal(attack.server, 'rd')
+  play(attack.exec!(), decide)
+  assert.ok(g.runner.scored.includes(agenda))
+  assert.equal(account.counters.power, 1)
+})
+
 test('Tāo opens R&D for Conduit and keeps that route on the next score', () => {
   const g = fixture(undefined, 'tao_salonga_telepresence_magician')
   const wall = rez(g, 'palisade', 'rd')

@@ -7,17 +7,27 @@ import type { Side } from '../types.ts'
 import { bank, emptyCollection, ended, firstHeist, heistLevel, maxSecurity, nextHeist, nextRule,
   offers, signatures, souvenirs, type Collection, type Heist } from './model.ts'
 import { heistDeal, report, scout } from './setup.ts'
-import { equipmentFor, kits, validGear } from './kits.ts'
+import { equipmentFor, kits, presets, runnerFor, runnerIds, validGear } from './kits.ts'
+import { corps, type CorpKey, type IceClass } from './plans.ts'
 import { profile } from './corp.ts'
 
 const [mode = 'heists', prefix = 'heist', n = '4', start = '0'] = process.argv.slice(2)
 const count = Number(n), offset = Number(start)
-if (!['heists', 'hq', 'first', 'collect', 'refit', 'gear'].includes(mode) || !Number.isSafeInteger(count) || count < 1 ||
+if (!['heists', 'hq', 'first', 'collect', 'refit', 'gear', 'tactics'].includes(mode) || !Number.isSafeInteger(count) || count < 1 ||
     !Number.isSafeInteger(offset) || offset < 0)
-  throw Error('usage: heist/bench.ts heists|hq|first|collect|refit|gear seed-prefix count [offset]')
+  throw Error('usage: heist/bench.ts heists|hq|first|collect|refit|gear|tactics seed-prefix count [offset]')
 const pilot = process.env.RUNNER ?? 'hard'
 if (pilot !== 'hard' && pilot !== 'medium') throw Error('Unknown Runner pilot')
 const runnerLevel = pilot === 'hard' ? 2 : 1
+const faction = process.env.FACTION ?? 'criminal'
+const corp = (process.env.CORP ?? 'jinteki') as CorpKey
+if (!Object.hasOwn(corps, corp) || (faction !== 'all' && !runnerIds.some(id => id === faction)))
+  throw Error('Unknown faction')
+function roster(h: Heist, seed: string): Heist {
+  const runner = runnerIds.find(id => id === faction) ?? runnerIds[planner(seed)[4] % runnerIds.length]
+  return { ...h, runner, corp }
+}
+const breakerFor = (h: Heist, ice: IceClass) => runnerFor(h).breakers[['barrier', 'code gate', 'sentry'].indexOf(ice)]
 type Policy = 'extract' | 'push'
 const planner = (seed: string) => createHash('sha256').update('planner/' + seed).digest()
 const firstJob = (i: number, seed: string) => i === 1 || planner(seed)[0] % 2 ? 'warehouse' : 'lab'
@@ -52,7 +62,7 @@ function play(h: Heist, seed: string, policy: Policy) {
     if (process.env.TRACE === tag) console.error(g.turn, side, v[side].credits, v[side].hand.length, a.label)
     const scored = g.runner.scored.length
     g.apply(side, key)
-    if (mode === 'gear') {
+    if (mode === 'gear' || mode === 'tactics') {
       if (side === 'runner' && v.focus?.id === 'cacophony' && a.answer === true) sabotage++
       if (v.run?.server === 'archives' && g.runner.scored.slice(scored).some(p => p.card.type === 'agenda'))
         archiveAgenda = true
@@ -88,8 +98,8 @@ function play(h: Heist, seed: string, policy: Policy) {
   const final = g.project('runner').heist!
   const learned = final.scouted?.length ? report(h, seed, final.scouted) : {}
   const heist = { ...h, ...learned, bonus: final.bonus, intel: [...new Set([...h.intel, ...final.intel])] }
-  if (mode !== 'collect' && mode !== 'refit' && mode !== 'gear') {
-    const { plan, ice } = profile(seed)
+  if (mode !== 'collect' && mode !== 'refit' && mode !== 'gear' && mode !== 'tactics') {
+    const { plan, ice } = profile(seed, h.corp)
     console.log([tag, h.loot.join('/'), +(g.winner === 'runner'), +(g.reason === 'Flatline'), g.turn, decisions,
       +offered, +final.bonus, +played.has(h.signature), latest ? +played.has(latest) : '', heist.intel.length,
       +kits[h.focus ?? h.signature].support.some(id => played.has(id)), ...Object.values(lines),
@@ -101,6 +111,7 @@ function play(h: Heist, seed: string, policy: Policy) {
 
 function attempt(h: Heist, seed: string, policy: Policy, collection?: Collection) {
   const rolls = planner(seed)
+  h = roster(h, seed)
   for (;;) {
     // Collectors risk the job only if the bonus is the only new card on offer.
     const unknown = (id: string) => !collection?.unlocked.includes(id)
@@ -111,8 +122,10 @@ function attempt(h: Heist, seed: string, policy: Policy, collection?: Collection
       // earned intel, falling back to the default pair if R&D wasn't breached.
       if (mode === 'hq') h = { ...h, ...report(h, seed, ['hq', 'rd']) }
       const { ice, plan } = h.dossier ?? {}
+      if (plan === 'assets') h.sideboard = presets(h).denial
+      if (plan === 'damage') h.sideboard = presets(h).protection
       if (ice) {
-        const breaker = ice === 'barrier' ? 'cleaver' : ice === 'sentry' ? 'carmen' : 'unity'
+        const breaker = breakerFor(h, ice)
         const tool = plan === 'assets' ? 'cacophony'
           : ice === 'barrier' || plan === 'rush' ? 'k2cp_turbine' : 'dreamnet'
         h = { ...h, gear: [breaker, tool] }
@@ -166,11 +179,21 @@ function compareGear(seed: string, i: number) {
   const rolls = planner(seed)
   const security = process.env.SECURITY === '2' ? 2 : process.env.SECURITY === '1' ? 1 : 3
   const signature = signatures[rolls[3] % signatures.length]
-  let h = firstHeist(signature, security, nextRule(i), firstJob(i + 2, seed), i + 2)
+  let h = roster(firstHeist(signature, security, nextRule(i), firstJob(i + 2, seed), i + 2), seed)
   for (const pick of [rolls[1], rolls[2]]) h = nextHeist(h, offers(h)[pick % 2])
   h = { ...h, ...report(h, seed, ['hq', 'rd']) }
   if (process.env.ICE && process.env.ICE !== h.dossier!.ice) return
   if (process.env.PLAN && process.env.PLAN !== h.dossier!.plan) return
+  if (mode === 'tactics') {
+    const { plan, ice } = h.dossier!
+    const breaker = breakerFor(h, ice!)
+    for (const tool of runnerFor(h).tools) for (const [preset, sideboard] of Object.entries(presets(h))) {
+      const outcome = play({ ...h, gear: [breaker, tool], sideboard }, seed, 'extract')
+      console.log([seed, h.runner, h.corp, signature, security, h.rule, plan, ice, tool, preset,
+        +(outcome.winner === 'runner'), +(outcome.reason === 'Flatline'), outcome.turns].join(','))
+    }
+    return
+  }
   const equipment = equipmentFor(h)
   for (const [j, first] of equipment.entries()) {
     for (const second of equipment.slice(j + 1)) {
@@ -184,12 +207,13 @@ function compareGear(seed: string, i: number) {
   }
 }
 
-console.log(mode === 'gear' ? 'seed,signature,security,rule,loot,plan,ice,hq,rd,gear,won,flatline,turns,sabotage,archiveAgenda'
+console.log(mode === 'tactics' ? 'seed,runner,corp,signature,security,rule,plan,ice,tool,preset,won,flatline,turns'
+  : mode === 'gear' ? 'seed,signature,security,rule,loot,plan,ice,hq,rd,gear,won,flatline,turns,sabotage,archiveAgenda'
   : mode === 'refit' ? 'seed,rule,hq,rd,reward,focus,won' : mode === 'collect' ? 'profile,attempt,signature,security,won,unlocked'
   : 'seed,signature,security,rule,first,policy,job,loot,won,flatline,turns,choices,offered,bonus,signaturePlayed,latestPlayed,intel,supportPlayed,hqAccess,rdAccess,archiveRuns,eventRuns,sigRuns,wakeCounters,clicksRefunded,iceTrashed,replaced,jeitinho,scouted,plan,ice,peakRemotes,agendaSupport,damageSources')
 for (let i = offset; i < offset + count; i++) {
   const seed = prefix + '/' + i
-  if (mode === 'gear') {
+  if (mode === 'gear' || mode === 'tactics') {
     compareGear(seed, i)
     continue
   }

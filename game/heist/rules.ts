@@ -1,14 +1,16 @@
 import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import type { Match } from '../engine/match.ts'
-import { gearFor, kitCards, kits, runnerKit } from './kits.ts'
+import type { CorpPlan } from './plans.ts'
+import { kitCards, kits, runnerFor, sideboardFor, type Loadout } from './kits.ts'
 import { offers, usesEquipment, type Central, type Heist, type Job, type Rule } from './model.ts'
 
-export function heistDeck(h: Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear'> & Partial<Pick<Heist, 'job'>>): Deck {
+export function heistDeck(h: Loadout): Deck {
+  const runnerKit = runnerFor(h)
   return {
     name: runnerKit.name, side: 'runner', format: 'open',
     identity: runnerKit.identity,
-    cards: h.edition ? kitCards(h.signature, h.loot, h.focus, gearFor(h)) : {
+    cards: h.edition ? kitCards(h) : {
       sure_gamble: 3, vrcation: 2, clean_getaway: 3, mutual_favor: 3,
       creative_commission: 2, carpe_diem: 2, daily_casts: 3,
       carmen: 2, unity: 2, cleaver: 2,
@@ -25,12 +27,19 @@ export function openingGrip(h: Heist) {
   const focus = h.focus ?? h.signature
   const pickup = h.edition === 2 && focus !== h.signature ? focus : h.loot.at(-1)
   const grip = pickup ? [h.signature, pickup] : [h.signature]
-  if (h.edition && h.job === 'hq') grip.push(kits[focus].support[0])
+  if (h.edition === 5) grip.push(sideboardFor(h)[0])
+  else if (h.edition && h.job === 'hq') grip.push(kits[focus].support[0])
   return grip
 }
 
 export function prepKit(h: Heist) {
   const first = h.attempt === 1
+  if (h.edition === 5) {
+    const [fracter, decoder, killer] = runnerFor(h).breakers
+    const [borrowed, missing] = h.job === 'lab' ? [decoder, fracter] : [fracter, decoder]
+    return { credits: 7, hand: [...openingGrip(h), 'sure_gamble', first ? missing : 'mutual_favor'],
+      rig: first ? [killer, borrowed] : [killer] }
+  }
   return {
     credits: 7,
     hand: [...openingGrip(h), 'sure_gamble', first ? 'carmen' : 'mutual_favor'],
@@ -46,11 +55,13 @@ export type HeistView = {
   bonus: boolean
   intel: string[]
   scouted?: Central[]
+  plan?: CorpPlan
 }
 
 export class HeistRules {
   readonly job: Job
   readonly rule?: Rule
+  private readonly plan?: CorpPlan
   private readonly rewards?: { cards: string[]; credits: number }
   private progress = 0
   private lastLabTurn = 0
@@ -61,6 +72,7 @@ export class HeistRules {
 
   constructor(h: Heist) {
     this.job = h.job
+    if (h.edition === 5 && h.job === 'hq') this.plan = h.dossier?.plan
     if ((usesEquipment(h) || (h.edition === 2 && h.security >= 2)) && h.job !== 'hq') this.scouted = new Set()
     if (h.bonusCard) this.rewards = {
       cards: [...offers(h).slice(0, 2), h.bonusCard],
@@ -134,6 +146,7 @@ export class HeistRules {
     const target = g.winner ? undefined : this.target(g.turn)
     return {
       job, progress, targets: target ? [target] : [], pushing, bonus,
+      ...(privateView && this.plan && { plan: this.plan }),
       intel: privateView ? [...this.intel] : [],
       ...(this.scouted ? { scouted: [...this.scouted] } : {}),
     }

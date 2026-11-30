@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decks } from '../../catalog.ts'
+import { supported } from '../../registry.ts'
+import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { equipmentFor, kits, validGear } from '../../heist/kits.ts'
+import { equipmentFor, kits, poolFor, presets, runnerFor, runnerIds, validGear, validSideboard } from '../../heist/kits.ts'
 import { firstHeist, nextHeist, offers, signatures, type Heist } from '../../heist/model.ts'
 import { heistDeck, prepTurns } from '../../heist/rules.ts'
 import { heistDeal, scout } from '../../heist/setup.ts'
@@ -32,13 +33,13 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
         assert.ok(g.runner.hand.some(c => c.id === kits[signature].support[0]))
         const defended = g.servers.filter(s => s.ice.length && s.id !== 'remote1')
         assert.equal(defended.length, security - 1)
-        assert.ok(defended.every(s => s.id === 'hq' || s.id === 'rd'))
+        assert.ok(defended.every(s => ['hq', 'rd', 'archives'].includes(s.id)))
         break
       }
       assert.equal(g.active, 'runner')
       assert.equal(g.turn, 1)
       assert.equal(g.runner.clicks, 4)
-      assert.deepEqual(g.rig.map(c => c.id), h.attempt === 1 ? ['unity', 'cleaver'] : ['carmen'])
+      assert.deepEqual(g.rig.map(c => c.id), h.attempt === 1 ? ['carmen', h.job === 'warehouse' ? 'makler' : 'sang_kancil'] : ['carmen'])
       h = nextHeist(h, offers(h)[0])
     }
   }
@@ -66,7 +67,7 @@ test('Every equipment pair starts installed alongside an unchanged signature kit
       assert.deepEqual(g.runner.hand.slice(0, 3).map(c => c.id), [signature, 'conduit', kits[signature].support[0]])
       const spare = [...g.runner.hand, ...g.runner.deck]
       assert.equal(spare.length, 28)
-      for (const id of ['carmen', 'cleaver', 'unity', 'mutual_favor']) assert.equal(spare.filter(c => c.id === id).length, 0)
+      for (const id of ['carmen', 'makler', 'sang_kancil', 'mutual_favor']) assert.equal(spare.filter(c => c.id === id).length, 0)
       assert.equal(spare.filter(c => c.id === 'boomerang').length, 3)
       assert.equal(spare.filter(c => c.id === 'mayfly').length, 2)
       if (signature === 'jeitinho') assert.equal(spare.filter(c => c.id === signature).length, 3)
@@ -271,4 +272,43 @@ test('Surveillance checks for a successful run at the end of each Runner turn', 
     endTurn(g)
     assert.equal(g.corp.credits, before + (breach ? 0 : 2))
   }
+})
+
+test('Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card', () => {
+  for (const runner of runnerIds) for (const signature of signatures) {
+    let h: Heist = { ...firstHeist(signature, 3, 'surveillance', 'warehouse', 2), runner }
+    const kit = runnerFor(h)
+    assert.ok([kit.identity, ...kit.breakers, ...kit.personal].every(id => cards[id].faction === runner))
+    for (;;) {
+      if (h.job === 'hq') h.gear = [kit.breakers[1], 'dreamnet']
+      for (const ids of Object.values(presets(h))) {
+        assert.ok(validSideboard(ids, h))
+        const job = { ...h, sideboard: ids }
+        const { runner: deck, setup } = heistDeal(job, 'presets')
+        assert.equal(deck.identity, kit.identity)
+        assert.equal(Object.values(deck.cards).reduce((a, b) => a + b), 30)
+        assert.ok(Object.entries(deck.cards).every(([id, n]) => supported.has(id) && n > 0 && n <= cards[id].copies))
+        const placed = { ...deck.cards }
+        for (const id of [...setup.rig!, ...setup.runner!.hand!]) assert.ok(--placed[id] >= 0)
+        assert.ok(setup.runner!.hand!.includes(ids[0]))
+        assert.ok(setup.runner!.hand!.length <= 5)
+      }
+      if (h.job === 'hq') break
+      const pick = offers(h)[0]
+      h = nextHeist(h, pick)
+      for (const id of kits[pick].support) assert.ok(poolFor(h).includes(id))
+    }
+  }
+  assert.ok(!validSideboard(Array(6).fill('tailgate'), warehouse))
+  assert.ok(!validSideboard(presets(warehouse).signature, { ...warehouse, edition: 4 }))
+})
+
+test('Only earned plan information reaches the Runner pilot at headquarters', () => {
+  const h = nextHeist(nextHeist(warehouse))
+  const { corp, runner, setup } = heistDeal(h, 'intel')
+  const board = (heist: Heist) => new Match('intel', corp, runner, { heist, setup })
+  assert.equal(status(board(h)).plan, undefined)
+  const informed = board({ ...h, dossier: { plan: 'damage' } })
+  assert.equal(status(informed).plan, 'damage')
+  assert.equal(informed.project('corp').heist?.plan, undefined)
 })

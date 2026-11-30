@@ -2,6 +2,8 @@ import type { Player } from '../../types.ts'
 import type { Context } from '../context.ts'
 
 export const esa = 'esa_afontov_eco_insurrectionist'
+export const padma = 'captain_padma_isbister_intrepid_explorer'
+export const canRecharge = (x: Context) => x.v.heist?.job === 'hq' && x.v.runner.identity.id === padma
 
 // Damage resolves after the card leaves the grip, before Esa can draw.
 const coreDamage: Record<string, number> = {

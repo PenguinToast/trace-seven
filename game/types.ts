@@ -19,6 +19,7 @@ export type MissionSetup = {
   corp?: SeatSetup
   runner?: SeatSetup
   rig?: string[]
+  rigPower?: Record<string, number>
   servers?: { id: string; ice?: string[]; root?: string[] }[]
 }
 // Potential outcomes a player can anticipate. Conditions, replacement

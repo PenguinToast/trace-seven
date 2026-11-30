@@ -4,8 +4,8 @@ import type { Context } from '../context.ts'
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
-import { lethalCore } from './core.ts'
-import { ambushBuffer, centralRisk, responseRisk, valuable } from './targets.ts'
+import { canRecharge, lethalCore, padma } from './core.ts'
+import { ambushBuffer, centralRisk, responseRisk, runShield, valuable } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -79,6 +79,21 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
   const { v } = x, r = v.runner
   if (a.pickPurpose === 'preventDamage' && typeof a.mode === 'number')
     return plan(a.mode * 5, 'Spend power counters to protect the grip.')
+  if (x.hard && v.heist?.job === 'hq' && source === 'airbladex_jsrf_ed' && a.answer === false) {
+    const ice = x.face(v.run?.ice)
+    // Saisentan adds damage only if a subroutine trashes a grip card.
+    if (ice?.id === 'saisentan' && (runShield(x) >= 3 || price(x, ice, x.server(v.run?.server)) <= r.credits))
+      return plan(10, 'Save AirbladeX. You can stop the damage from all three subroutines.')
+  }
+  if (a.kind === 'select' && canRecharge(x) && (source === padma || source === 'orca')) {
+    const power = counters(x.face(a.card), 'power')
+    if (id === 'coalescence')
+      return plan(r.credits < 6 ? 10 : 5, 'Turn the new counter into two credits during this run.')
+    if (id === 'devadatta_drone')
+      return plan(power === 1 ? 8 : 4, 'Keep the drone charged for another R&D breach.')
+    if (id === 'airbladex_jsrf_ed' && v.heist?.plan === 'damage')
+      return plan(power <= 3 ? 6 : 2, 'Recharge your protection against net damage.')
+  }
   if (source === 'baker' && a.pickPurpose === 'mode') {
     const hq = a.mode === 'hq'
     if (a.mode === 'archives')
@@ -101,6 +116,16 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
     return plan(v.actions.indexOf(a), 'Spend your counters to see additional cards from R&D.')
   if (source === 'the_twinning' && typeof a.mode === 'number')
     return plan(a.mode, 'Use counters for additional central accesses.')
+  if (v.heist && source === 'lie_low' && a.pickPurpose === 'mode') {
+    const clear = (r.tags ?? 0) >= 2 || (r.tags === 1 && (!r.deck || !r.clicks || r.credits < 2))
+    return a.mode === (clear ? 'remove-tags' : 'draw')
+      ? plan(10, clear ? 'Clear tags before the Corp can use them.' : 'Refill your grip.')
+      : skip
+  }
+  // The amount prompt has no focus, but the played event is still resolving.
+  if (v.heist && !source && !a.pickPurpose && typeof a.mode === 'number' &&
+      r.other.some(f => f.otherZone === 'resolving' && f.id === 'lie_low'))
+    return plan(a.mode * 5, 'Remove as many tags as possible.')
   if (source === 'bahia_bands' && a.pickPurpose === 'mode') {
     if (a.mode === 'remove-1-tag' && r.tags) return plan(12, 'Clear the tag before the Corp can use it.')
     if (a.mode === 'draw-2-cards') return plan(10, setupReason)
@@ -224,7 +249,7 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
         centralRisk(x, s, r.hand.length - 1, '') === 'steal')
       return plan(-50, 'Keep this card until after access so you can survive an agenda steal.')
   }
-  if (effect?.damage && r.hand.length < effect.damage + (x.hard ? remainingRisk(x) : 0))
+  if (effect?.damage && r.hand.length + (v.run ? runShield(x) : 0) < effect.damage + (x.hard ? remainingRisk(x) : 0))
     return plan(-50, 'Avoid damage that could leave too few cards to survive this run.')
   if (a.mode === 'end' || effect?.end) return plan(-2, 'Prefer to keep the run going.')
   if (effect?.tag || ((a.creditCost || a.clickCost) && v.actions.some(t => t.subEffect?.tag))) {
@@ -234,7 +259,7 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (a.pickPurpose === 'jackOut') {
     const next = x.face(v.run?.ice)?.subs?.[1]
     const leave = x.hard && source === 'karuna'
-      ? !next?.broken && r.hand.length < 2 + remainingRisk(x)
+      ? !next?.broken && r.hand.length + runShield(x) < 2 + remainingRisk(x)
       : r.hand.length < (x.hard ? 2 : 3)
     return plan(a.answer === leave ? 12 : 1, leave ? 'Jack out to protect your grip.' : 'Stay in the run.')
   }

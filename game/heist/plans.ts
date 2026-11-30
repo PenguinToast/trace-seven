@@ -1,11 +1,31 @@
 import type { Heist } from './model.ts'
 
 // Public briefing text. Deck composition and the draw live on the server.
-export type CorpPlan = 'assets' | 'damage' | 'rush'
+export type CorpKey = 'jinteki' | 'nbn' | 'weyland' | 'hb'
+export type CorpPlan = 'assets' | 'damage' | 'rush' | 'blackout' | 'paywall' | 'demolition' | 'fortress' | 'skunkworks' | 'overwrite'
 export type IceClass = 'barrier' | 'code gate' | 'sentry'
 export type Profile = { plan: CorpPlan; ice: IceClass }
 
-export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; summary: string; identity: string }> = {
+export const corps: Record<CorpKey, { name: string; identity: string; summary: string; plans: CorpPlan[] }> = {
+  jinteki: {
+    name: 'Jinteki', identity: 'jinteki_restoring_humanity', plans: ['assets', 'damage', 'rush'],
+    summary: 'Scout for income assets, agendas that deal net damage or a race to score.',
+  },
+  nbn: {
+    name: 'NBN', identity: 'nbn_reality_plus', plans: ['blackout', 'paywall'],
+    summary: 'The first tag each turn earns NBN credits or cards. Find out if you need to protect your grip or your credits.',
+  },
+  weyland: {
+    name: 'Weyland', identity: 'weyland_consortium_built_to_last', plans: ['demolition', 'fortress'],
+    summary: 'Weyland gets paid to advance cards. Watch for meat damage or ice that gets stronger over time.',
+  },
+  hb: {
+    name: 'Haas-Bioroid', identity: 'haas_bioroid_precision_design', plans: ['skunkworks', 'overwrite'],
+    summary: 'Haas-Bioroid can reuse a card from Archives whenever it scores. Expect to lose clicks or risk core damage.',
+  },
+}
+
+const legacyPlans = {
   assets: {
     title: 'Clinic network',
     counterplay: 'Trash income assets',
@@ -26,19 +46,51 @@ export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; s
   },
 }
 
-const currentPlans = {
-  assets: { ...corpPlans.assets,
+export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; summary: string; identity: string }> = {
+  assets: { ...legacyPlans.assets,
     counterplay: '18 assets · Steal tax',
     summary: 'Empty protected remotes to weaken Flood the Market. A rezzed Magistrate Revontulet adds 3 credits to each steal. Trash it before raiding Archives for agendas sent there by Cacophony.' },
-  damage: { ...corpPlans.damage,
+  damage: { ...legacyPlans.damage,
     counterplay: '6 damage agendas',
     summary: 'Keep a full grip. Six of nine agendas deal net damage when scored or stolen. Trash the executive in Server 1 and watch for Spin Doctor rescuing agendas from Archives.' },
-  rush: { ...corpPlans.rush,
+  rush: { ...legacyPlans.rush,
     counterplay: 'Fast scores · No assets',
     summary: 'Jinteki funds fast scores with operations. La Costa Grid is its only trashable card. Challenge Server 1 early and check new installs before Seamless Launch adds two counters.' },
+  blackout: {
+    identity: corps.nbn.identity, title: 'Blackout', counterplay: 'Clear tags · Meat damage',
+    summary: 'Clear tags before ending your turn. End of the Line and Orbital Superiority can each deal 4 meat damage if you’re tagged. Trash Drago Ivanov in Server 1 before he can tag you on NBN’s turn.',
+  },
+  paywall: {
+    identity: corps.nbn.identity, title: 'Paywall', counterplay: 'Save credits for steals',
+    summary: 'Trash Magistrate Revontulet in Server 1 to lift the 3-credit cost on every steal. Bellona still costs 5. Backroom Machinations can turn a tag into a point for NBN.',
+  },
+  demolition: {
+    identity: corps.weyland.identity, title: 'Demolition', counterplay: 'Trash Clearinghouse early',
+    summary: 'Clearinghouse in Server 1 can deal 1 meat damage per counter at the start of Weyland’s turn. Keep cards in your grip when trashing it. Hostile Architecture can hit you for 2.',
+  },
+  fortress: {
+    identity: corps.weyland.identity, title: 'Fortress', counterplay: 'Get through before ice grows',
+    summary: 'Trash Cayambe Grid in Server 1 early. It adds a counter to a piece of ice each turn and charges 2 credits per advanced piece of ice when you approach the server.',
+  },
+  skunkworks: {
+    identity: corps.hb.identity, title: 'Skunkworks', counterplay: 'Run early · Keep clicks',
+    summary: 'Save 2 clicks or 5 credits after passing the ice to get past Manegarm Skunkworks in Server 1. Steal Project Vacheron from Archives to get its 3 points without waiting four turns.',
+  },
+  overwrite: {
+    identity: corps.hb.identity, title: 'Memory wipe', counterplay: 'Core damage · Raid centrals',
+    summary: 'Djupstad Grid in Server 1 deals core damage on scores there. An advanced card could be Cerebral Overwriter. Raid centrals to avoid that trap. Core damage makes Ontological Dependence easier to score.',
+  },
 }
 
 export function planFor(h: Heist) {
   const id = h.dossier?.plan
-  return id && (h.edition === 3 ? corpPlans : currentPlans)[id]
+  if (!id) return
+  return h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush') ? legacyPlans[id] : corpPlans[id]
+}
+
+// At III these plans trade HQ ice for Archives protection. Knowing the plan
+// reveals the placement. The second report identifies the off-class ice.
+export function archiveGuard(h: Heist, profile = h.dossier) {
+  if (h.edition !== 5 || h.security !== 3 || (profile?.plan !== 'rush' && profile?.plan !== 'damage')) return
+  return { ice: profile.ice ? profile.ice === 'barrier' ? 'n_pot' : 'palisade' : undefined }
 }

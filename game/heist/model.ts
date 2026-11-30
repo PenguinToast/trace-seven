@@ -1,4 +1,4 @@
-import type { Profile } from './plans.ts'
+import { corps, type CorpKey, type Profile } from './plans.ts'
 import type { Brief } from '../protocol.ts'
 
 export type Prep = 'lab' | 'warehouse'
@@ -6,10 +6,15 @@ export type Job = Prep | 'hq'
 export type Security = 1 | 2 | 3
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 4
+export const heistEdition = 5
+export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
+export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | typeof heistEdition
+  edition?: 2 | 3 | 4 | typeof heistEdition
+  runner?: RunnerKey
+  corp?: CorpKey
+  sideboard?: string[]
   dossier?: Partial<Profile>
   gear?: string[]
   focus?: string
@@ -77,7 +82,7 @@ export function offers(h: Heist) {
   return h.bonus && h.bonusCard ? [...pair, h.bonusCard] : pair
 }
 export function firstHeist(signature: string, security: Security, rule: Rule, job: Prep, attempt: number): Heist {
-  return withBonus({ edition: heistEdition, signature, security, rule, job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] })
+  return withBonus({ edition: heistEdition, runner: 'criminal', corp: 'jinteki', signature, security, rule, job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] })
 }
 export function nextHeist(h: Heist, reward?: string, focus = h.focus): Heist {
   const { bonus, bonusCard, ...carry } = h
@@ -104,12 +109,17 @@ export type Collection = {
   unlocked: string[]
   clears: Partial<Record<string, Security>>
   perfect: string[]
+  records?: Record<string, Security>
 }
 export const emptyCollection: Collection = { edition: collectionEdition, attempts: 0, unlocked: [starterSignature], clears: {}, perfect: [] }
 export function upgradeCollection(c: Collection): Collection {
-  if (c.edition) return c
+  if (c.records) return c
+  // Every pre-roster win was Zahya against Jinteki.
+  const level = Math.max(0, ...Object.values(c.clears).map(n => n ?? 0))
+  const records: Record<string, Security> = level ? { 'criminal/jinteki': level as Security } : {}
+  if (c.edition) return { ...c, records }
   return {
-    edition: collectionEdition, attempts: c.attempts,
+    records, edition: collectionEdition, attempts: c.attempts,
     unlocked: c.unlocked.map(id => replacements[id]),
     clears: Object.fromEntries(Object.entries(c.clears).map(([id, level]) => [replacements[id], level])),
     perfect: c.perfect.map(id => replacements[id]),
@@ -133,15 +143,23 @@ export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason'
   // An active guest board can outlive the local save it was started from.
   const unlocked = [...new Set([...c.unlocked, signature, ...(card ? [card] : [])])]
   const perfect = isPerfect(m) && !c.perfect.includes(signature) ? [...c.perfect, signature] : c.perfect
-  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect }
+  const records = { ...upgradeCollection(c).records }
+  const pair = (h.runner ?? 'criminal') + '/' + (h.corp ?? 'jinteki')
+  if (h.job === 'hq' && m.winner === 'runner' && h.security > (records[pair] ?? 0))
+    records[pair] = h.security
+  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect, records }
 }
 
 export function validCollection(value: unknown): value is Collection {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const { edition, unlocked, attempts, clears, perfect } = value as Collection
+  const { edition, unlocked, attempts, clears, perfect, records } = value as Collection
   const legal = edition ? signatures : Object.keys(oldContacts)
   return (edition === undefined || edition === collectionEdition) &&
-    Object.keys(value).length === (edition ? 5 : 4) &&
+    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) &&
+    (records === undefined || (!!edition && !!records && typeof records === 'object' && !Array.isArray(records) &&
+      Object.entries(records).every(([key, n]) =>
+        runnerIds.some(r => key.startsWith(r + '/') && Object.hasOwn(corps, key.slice(r.length + 1))) &&
+        (n === 1 || n === 2 || n === 3)))) &&
     Number.isSafeInteger(attempts) && attempts >= 0 &&
     Array.isArray(unlocked) && unlocked.includes(edition ? starterSignature : 'jailbreak') &&
     unlocked.length <= signatures.length && new Set(unlocked).size === unlocked.length &&

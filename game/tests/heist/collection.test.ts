@@ -19,6 +19,8 @@ test('A Perfect heist needs both bonus breaches and a Security III win, regardle
   assert.equal(maxSecurity(c), 3)
   const replay = bank(c, { winner: 'runner', heist: { ...heist, security: 1, attempt: 5 } }, heist.loot[0])
   assert.equal(replay.clears.docklands_pass, 3)
+  assert.equal(replay.records?.['criminal/jinteki'], 3)
+  assert.ok(!validCollection({ ...replay, records: { 'criminal/invalid': 2 } }))
   assert.deepEqual(replay.perfect, c.perfect)
 })
 
@@ -30,6 +32,7 @@ test('Old records carry over once and an unfinished old heist can still bank its
   assert.deepEqual(c.unlocked, ['docklands_pass', 'wake_implant_v2a_jrj'])
   assert.deepEqual(c.perfect, ['wake_implant_v2a_jrj'])
   assert.equal(upgradeCollection(c), c)
+  assert.equal(c.records?.['criminal/jinteki'], 3)
   const legacy = { ...firstHeist('jailbreak', 2, 'subsidy', 'warehouse', 9), edition: undefined }
   const heist = nextHeist(nextHeist(legacy, 'bravado'))
   const earned = bank(c, { heist, winner: 'runner' }, 'pichacao')

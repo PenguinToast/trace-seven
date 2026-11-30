@@ -4,8 +4,9 @@ import type { Context } from '../context.ts'
 import { missionPreparation } from './mission.ts'
 import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
+import { canRecharge } from './core.ts'
 import { run } from './runs.ts'
-import { clicksToClear, facingBangun, responseRisk, scoreDamage, tagPunishment } from './targets.ts'
+import { clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -27,8 +28,33 @@ function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
     return plan(-1, 'Keep this card and the credits to survive Measured Response.')
 }
 
+function defendRetaliation(x: Context, a: Action, id: string) {
+  const r = x.v.runner
+  const hand = r.hand.length
+  const drawEvent = id === 'vrcation' || id === 'steelskin_scarring'
+  // The stack is finite. Hold Steelskin in a full grip for its damage
+  // trigger and avoid drawing just to discard down at turn end.
+  if (drawEvent && (r.deck < 2 || hand >= r.handSize - 1)) return skip
+  const need = Math.min(r.handSize, scoreDamage(x) + Math.max(2, stingDamage(r.scored)))
+  if (r.deck && hand < need && r.clicks <= need - hand && (drawEvent || a.kind === 'draw'))
+    return plan(drawEvent ? 14 : 13, 'Refill your grip before the Corp can score a damaging agenda.')
+  if (a.kind === 'draw') {
+    if (!r.deck || hand >= r.handSize) return skip
+    if (r.clicks > 1 && hand + runShield(x) + successDraw(x) >= 3)
+      return plan(2.5, 'Keep a card in reserve for net damage.')
+  } else if (!drawEvent && id !== 'ashen_epilogue' && !cards[id]?.subtypes.includes('run') &&
+      hand <= need && (!r.deck || r.clicks === 1)) {
+    return plan(-1, 'Save this card to absorb damage on the Corp turn.')
+  }
+}
+
 export function runner(x: Context, a: Action, f?: Face): Plan {
   const { v, hard, easy, m } = x
+  // The paid ability is available even mid-run after Padma's charge.
+  if (a.kind === 'ability' && f?.id === 'coalescence' && canRecharge(x))
+    return counters(f, 'power') > 1
+      ? plan(20, 'Gain two credits and leave a counter for Padma to recharge.')
+      : skip
   if (v.run) return duringRun(x, a, f)
   const r = v.runner, hand = r.hand.length, money = r.credits
   const id = f?.id ?? ''
@@ -46,6 +72,10 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
   }
   if (m.success && hard) {
     const defense = defendResponse(x, a, f)
+    if (defense) return defense
+  }
+  if (hard && v.heist?.job === 'hq' && v.heist.plan === 'damage' && (a.kind === 'play' || a.kind === 'draw')) {
+    const defense = defendRetaliation(x, a, id)
     if (defense) return defense
   }
   switch (a.kind) {

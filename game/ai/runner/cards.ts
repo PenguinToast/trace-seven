@@ -4,7 +4,7 @@ import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
 import { bestRun } from './runs.ts'
-import { delayCore, esa, lethalCore } from './core.ts'
+import { canRecharge, delayCore, esa, lethalCore } from './core.ts'
 import { bank, counters, has, plan, type Plan, skip, spec, subtypes } from '../shared.ts'
 
 export const moneyGoal = (x: Context) => x.hard ? 14 : 7
@@ -105,12 +105,20 @@ export function playValue(x: Context, a: Action, id: string): Plan {
   if (classes[id]) return plan(breakerValue(x, id), 'Cover an ice type your rig is missing.')
   if (a.replaces?.length) return skip
   if (v.heist && id === 'wake_implant_v2a_jrj' && hand < 2) return skip
+  if (v.heist && id === 'lie_low') {
+    if ((r.tags ?? 0) >= 2) return plan(12, 'Clear two tags and save three credits over basic removal.')
+    // One basic removal saves a click and keeps this card for a refill.
+    if (r.tags || r.deck < 4 || hand > r.handSize - 2) return skip
+    return plan(hand <= 2 ? 7.5 : 5, 'Spend two clicks to refill your grip.')
+  }
   if (
     has(rig, id) &&
     !['daily_casts', 'fermenter', 'rezeki', 'gourmand', 'friend_of_a_friend', 'cezve'].includes(id)
   )
     return skip
   if (v.heist?.job === 'hq') {
+    if (id === 'coalescence' && canRecharge(x))
+      return plan(8.4, 'Fund future runs by recharging Coalescence on R&D.')
     if (id === 'jeitinho') return plan(7.5, 'Hit all three centrals in one turn to score this copy of Jeitinho.')
     if (id === 'wake_implant_v2a_jrj') return plan(7.9, 'Charge Wake Implant on HQ before spending its counters at R&D.')
     if (id === 'pichacao') return plan(7, 'Gain a click when you pass this ice.')

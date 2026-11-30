@@ -1,6 +1,10 @@
-import { usesEquipment, type Heist } from './model.ts'
+import { usesEquipment, type Heist, type RunnerKey } from './model.ts'
 
-export const runnerKit = {
+export { runnerIds } from './model.ts'
+export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard'> & Partial<Pick<Heist, 'job'>>
+
+const runnerKit = {
+  title: 'Zahya', summary: 'Get paid for breaching centrals.', personal: [] as string[],
   name: 'Smuggler’s kit',
   identity: 'zahya_sadeghi_versatile_smuggler',
   core: {
@@ -12,25 +16,60 @@ export const runnerKit = {
   tools: ['dreamnet', 'cacophony', 'k2cp_turbine'],
   defaultGear: ['cleaver', 'unity'],
 }
-const equipment = [...runnerKit.breakers, ...runnerKit.tools]
+function faction(title: string, name: string, identity: string, summary: string,
+  breakers: [string, string, string], personal: string[], engine?: string) {
+  const core: Record<string, number> = {
+    sure_gamble: 3, clean_getaway: 3, mutual_favor: 2, daily_casts: 3, dzmz_optimizer: 1,
+  }
+  if (engine) {
+    core.clean_getaway--
+    core.daily_casts--
+    core[engine] = 2
+  }
+  for (const id of breakers) core[id] = 2
+  return { ...runnerKit, core, title, name, identity, summary, breakers, personal, defaultGear: breakers.slice(0, 2) }
+}
+
+const runners = {
+  criminal: faction('Zahya', 'Smuggler’s kit', runnerKit.identity,
+    'Earn credits on HQ or R&D once per turn. Chain run events to cut through code gates with Sang Kancil.',
+    ['makler', 'sang_kancil', 'carmen'], ['pinhole_threading', 'kompromat', 'carpe_diem']),
+  anarch: faction('Esâ', 'Saboteur’s kit', 'esa_afontov_eco_insurrectionist',
+    'Take core damage with Running Hot to gain clicks, draw and sabotage. Raid Archives for discarded agendas.',
+    ['cleaver', 'buzzsaw', 'boi_tata'], ['marrow', 'finality', 'chastushka', 'ghosttongue'], 'running_hot'),
+  shaper: faction('Padma', 'Explorer’s kit', 'captain_padma_isbister_intrepid_explorer',
+    'Run R&D to recharge Devadatta Drone for extra accesses. Keep a counter on your tools to recharge them.',
+    ['pressure_spike', 'unity', 'orca'], ['flux_capacitor', 'dr_nuka_vrolyck', 'daeg_first_net_cat', 'coalescence'], 'devadatta_drone'),
+} satisfies Record<RunnerKey, ReturnType<typeof faction>>
+
+export const runnerFor = (h: Pick<Heist, 'edition' | 'runner'>) =>
+  h.edition === 5 ? runners[h.runner ?? 'criminal'] : runnerKit
 
 const previousEquipment = [...runnerKit.breakers, 'dreamnet', 'azimat', 'k2cp_turbine']
-export const equipmentFor = (h: Heist) => h.edition === 3 ? previousEquipment : equipment
+export const equipmentFor = (h: Heist) => h.edition === 3 ? previousEquipment : [...runnerFor(h).breakers, ...runnerKit.tools]
 
 export function validGear(gear: unknown, h: Heist): gear is string[] {
   return Array.isArray(gear) && gear.length === 2 && gear[0] !== gear[1] &&
-    gear.every(id => equipmentFor(h).includes(id)) && gear.some(id => runnerKit.breakers.includes(id))
+    gear.every(id => equipmentFor(h).includes(id)) && gear.some(id => runnerFor(h).breakers.includes(id))
 }
 
-export function gearFor(h: Pick<Heist, 'edition' | 'gear'> & Partial<Pick<Heist, 'job'>>) {
-  return usesEquipment(h) && h.job === 'hq' ? h.gear ?? runnerKit.defaultGear : []
+export function gearFor(h: Pick<Heist, 'edition' | 'runner' | 'gear'> & Partial<Pick<Heist, 'job'>>) {
+  return usesEquipment(h) && h.job === 'hq' ? h.gear ?? runnerFor(h).defaultGear : []
+}
+
+export const bonusProgram = (h: Loadout) =>
+  h.edition === 5 && h.runner === 'shaper' && h.job === 'hq' ? 'coalescence' : undefined
+
+export function rigFor(h: Heist) {
+  const program = bonusProgram(h)
+  return program ? [...gearFor(h), program] : gearFor(h)
 }
 
 // The starting signature supplies its two support cards for all three jobs.
 // Edition 2 runs can still change the focus to an earned pickup.
 export const kits: Record<string, { plan: string; support: [string, string] }> = {
   docklands_pass: {
-    plan: 'Breach HQ every turn for an extra card. If Jinteki piles ice on HQ, Tailgate gets cheaper and lets you see two more.',
+    plan: 'Breach HQ every turn for an extra card. If the Corp piles ice on HQ, Tailgate gets cheaper and lets you see two more.',
     support: ['tailgate', 'tread_lightly'],
   },
   wake_implant_v2a_jrj: {
@@ -54,7 +93,7 @@ export const kits: Record<string, { plan: string; support: [string, string] }> =
     support: ['airbladex_jsrf_ed', 'raindrops_cut_stone'],
   },
   conduit: {
-    plan: 'Install Conduit for 1 credit with Rigging Up. Run from it repeatedly to dig deeper into R&D before Jinteki purges the virus counters.',
+    plan: 'Install Conduit for 1 credit with Rigging Up. Run from it repeatedly to dig deeper into R&D before the Corp purges the virus counters.',
     support: ['rigging_up', 'jailbreak'],
   },
   jeitinho: {
@@ -63,29 +102,66 @@ export const kits: Record<string, { plan: string; support: [string, string] }> =
   },
 }
 
-export function kitCards(signature: string, loot: string[], focus = signature, gear: string[] = []): Record<string, number> {
+const tactics = ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue', 'azimat', 'gourmand',
+  'overclock', 'creative_commission', 'lie_low', 'vrcation']
+
+export function poolFor(h: Loadout) {
+  return [...new Set([...kits[h.signature].support, ...h.loot.flatMap(id => kits[id].support),
+    ...runnerFor(h).personal, ...tactics])]
+}
+
+// Leave room for the copies supplied at headquarters.
+export const sideboardLimit = (id: string) => ['dreamnet', 'coalescence', 'vrcation'].includes(id) ? 2 : 3
+
+export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
+  if (h.edition !== 5 || !Array.isArray(ids) || ids.length !== 6) return false
+  const pool = poolFor(h)
+  return ids.every(id => pool.includes(id) && ids.filter(other => other === id).length <= sideboardLimit(id))
+}
+
+const pairs = (ids: string[]) => ids.flatMap(id => [id, id])
+export function presets(h: Loadout) {
+  return {
+    signature: pairs([...kits[h.signature].support, 'vrcation']),
+    faction: h.runner === 'anarch' ? ['marrow', 'finality', 'finality', 'chastushka', 'chastushka', 'ghosttongue']
+      : pairs(runnerFor(h).personal.slice(0, 3)),
+    protection: ['airbladex_jsrf_ed', 'airbladex_jsrf_ed', 'airbladex_jsrf_ed',
+      'steelskin_scarring', 'steelskin_scarring', 'ashen_epilogue'],
+    denial: ['gourmand', 'gourmand', 'gourmand', 'overclock', 'overclock', 'overclock'],
+    pressure: pairs(['overclock', 'creative_commission', 'vrcation']),
+  }
+}
+export const sideboardFor = (h: Loadout) => h.sideboard ?? presets(h).signature
+
+export function kitCards(h: Loadout): Record<string, number> {
+  const { signature, loot, focus = signature } = h
+  const gear = gearFor(h)
+  const kit = runnerFor(h)
   const [first, second] = kits[focus].support
   const cards: Record<string, number> = {
-    ...runnerKit.core,
-    [first]: 2, [second]: 2,
+    ...kit.core,
+    ...(h.edition !== 5 && { [first]: 2, [second]: 2 }),
     [signature]: 2, [loot[0] ?? 'side_hustle']: 2, [loot[1] ?? 'verbal_plasticity']: 2,
   }
+  // Only slot 0 affects the opening grip. Never let slot order steer the shuffle.
+  if (h.edition === 5) for (const id of [...sideboardFor(h)].sort()) cards[id] = (cards[id] ?? 0) + 1
   // All three copies are necessary for the alternate victory, even as loot.
   if (cards.jeitinho) {
     cards.daily_casts--
     cards.jeitinho++
   }
   // Exchange the borrowed prep rig and tutors for two installed tools,
-  // temporary answers to other ice and an extra draw event.
+  // temporary answers to other ice and an extra draw or income card.
   if (gear.length) {
-    for (const id of runnerKit.breakers) {
+    for (const id of kit.breakers) {
       if (gear.includes(id)) cards[id] = 1
       else delete cards[id]
     }
     delete cards.mutual_favor
-    cards.vrcation++
-    for (const id of gear) if (!runnerKit.breakers.includes(id)) cards[id] = (cards[id] ?? 0) + 1
-    Object.assign(cards, runnerKit.fallbacks)
+    const extra = bonusProgram(h) ?? 'vrcation'
+    cards[extra] = (cards[extra] ?? 0) + 1
+    for (const id of gear) if (!kit.breakers.includes(id)) cards[id] = (cards[id] ?? 0) + 1
+    Object.assign(cards, kit.fallbacks)
   }
   return cards
 }
