@@ -176,13 +176,25 @@ export function loanPreset(h: Loadout) {
     case 'courier':
       return {
         cards: [loan, zahya ? 'carpe_diem' : 'creative_commission', 'overclock', 'overclock', 'creative_commission', 'vrcation'],
-        plan: 'Install Virtuoso, then run your mark. A successful run on Archives or R&D also breaches HQ when the run ends.',
+        plan: 'Install Virtuoso before turn two. Run the mark to reach HQ from Archives or R&D, or gain an extra access if HQ is marked.',
       }
-    case 'dockworker':
+    case 'dockworker': {
+      if (h.job === 'relay') {
+        // Two turns rarely leave a spare click to cash out the console.
+        // Prefer a run event from the starter or first pickup when available.
+        const pool = poolFor(h)
+        const event = ['s_dobrado', 'into_the_depths', 'bravado', 'tread_lightly', 'jailbreak']
+          .find(id => pool.includes(id)) ?? 'overclock'
+        return {
+          cards: [event, loan, 'overclock', 'creative_commission', 'gourmand', 'vrcation'],
+          plan: 'Only two turns. Lead with a run event and save a click for Archives. Reapply at Headquarters to start with Pennyshaver.',
+        }
+      }
       return {
         cards: [loan, 'overclock', 'overclock', 'creative_commission', 'gourmand', 'vrcation'],
         plan: 'Install Pennyshaver, then chain cheap runs. Cash out once to fund a harder server. Leave a click to collect.',
       }
+    }
     case 'fence':
       return {
         cards: [loan, loan, 'lie_low', 'steelskin_scarring', 'steelskin_scarring', 'overclock'],

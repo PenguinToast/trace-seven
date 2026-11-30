@@ -1,6 +1,6 @@
 # Playing the contact loans
 
-I played the Runner by hand against the Corp bot using the Runner’s projected board, hand and action list. The opponent made its own choices. I advanced single-option prompts automatically. The probes below test choices and timing. There are too few games to estimate a win rate. The two finale samples were constructed openings with two safe exits and earned loans. I stopped once the relevant interaction played out.
+I played the Runner by hand against the Corp bot using the Runner’s projected board, hand and action list. The opponent made its own choices. I advanced single-option prompts automatically. The probes below test choices and timing. There are too few games to estimate a win rate. The three finale samples were constructed openings with two safe exits and earned loans. I stopped once the relevant interaction played out.
 
 ## Technician
 
@@ -24,8 +24,24 @@ In a separate finale (`loan-hands-jf-1`) I opened with the Badge, Azimat and Doc
 
 **Change.** The Journalist preset pins Overclock during raids and suggests the Badge at Headquarters. Reapply the preset at Headquarters to switch the opening pick. A saved raid loadout stays pinned until explicitly changed. The finale build includes a second Gourmand for turning accesses into trash and draws.
 
-## The other loans
+## Courier
 
-The Courier pairs Virtuoso with mark support when Zahya is available. The Dockworker offers Pennyshaver with cheap runs to build a payout. The Fence pairs Eye for an Eye with Steelskin Scarring for trashing directly from grip and Lie Low for tag management. These three are design candidates. They were checked for deck legality and correct opening cards, without manual matchup trials. The editor warns when a console competes with Swift.
+With Zahya and Docklands Pass at the Warehouse (`loan-hands-co-1`, attempt 6, III, HB), I played Sure Gamble, installed Virtuoso and paid four to break both of Drafter’s subroutines on Archives. Mutual Favor found Makler but I couldn’t yet afford to install it. By the time I had it installed on turn two, I was broke. I couldn’t pass Ablative Barrier on marked HQ. I finished on turn four with two agenda points and took the safe payout.
+
+On the replay I let Drafter fire, giving the Corp a chance to recover and install cards. Saving four credits let Mutual Favor install Makler on turn one. I had two left to pass the barrier on turn two. Virtuoso gave an extra HQ access on the mark and I stole two copies of Project Ingatan for four points. Both lines took the safe exit. The console stayed pinned. The hint now explains when to install it and what an HQ mark does.
+
+## Dockworker
+
+With Zahya and Docklands Pass at the Relay (`loan-hands-dock-1`, attempt 6, III, HB), I spent turn one playing Sure Gamble, installing Pennyshaver and running HQ. Pulse took the click I needed to pass. On turn two I spent a click to get through Pulse, used Mutual Favor to install Carmen, then played Overclock on R&D and took the safe payout. Pennyshaver had two credits on it when the job ended, with no click to collect.
+
+I replaced the pinned console with Tread Lightly on the same deal. It made the Corp spend three extra credits to rez Pulse and left me a click to pass. The HQ visit didn’t carry over into the second turn, so I still needed both centrals that turn. I finished with the same safe payout. The benefit was getting to see HQ on turn one and keeping more money, with no need to save a click for Pennyshaver.
+
+**Change.** The Relay preset now pins a run event from the starter or an earlier pickup when possible, with Overclock as a fallback. Reapply at Headquarters to pin Pennyshaver. The editor warns when a console competes with Swift.
+
+## Fence
+
+In the Zahya finale (`loan-hands-fnf-1`, III, NBN), I installed Docklands Pass and Swift and ran HQ with Eye for an Eye. Swift returned a click. I broke Capacitor and N-Pot to get in. The event plus the Pass gave me three accesses. I trashed a copy of Jeitinho from grip to take Daily Quest out of HQ, kept Clean Getaway and spent the click and two credits to clear the tag. I started turn two on five credits with no tag. Steelskin Scarring didn’t turn up, so I tested the discard decision and tag recovery, but its draw payoff remains untested in hand play.
+
+## How to try the presets
 
 With a loan unlocked, invite its contact, open **Edit 6 cards**, then **Use preset**. Adjust the six cards or pin a different one before choosing **Apply**. No loan costs a permanent slot, and accepting a preset is optional. The tests in [loans.test.ts](../tests/heist/loans.test.ts) cover all five contacts, all three Runners and eight signatures, raid and finale deck size, loan eligibility and preservation of the selected opener.
