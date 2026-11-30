@@ -1,4 +1,4 @@
-import { prepTurns } from '../../heist/rules.ts'
+import { jobTurns } from '../../heist/rules.ts'
 import type { View } from '../../types.ts'
 import './prepTimer.css'
 
@@ -6,6 +6,7 @@ import './prepTimer.css'
 // Runner's turn actually ends, including any last-click breach.
 export function PrepTimer({ view }: { view: View }) {
   const { turn, active, winner, reason } = view
+  const prepTurns = jobTurns(view.heist!.job)
   const locked = reason === 'Lockdown'
   const final = turn === prepTurns && !winner
   const playing = active === 'runner' && !winner

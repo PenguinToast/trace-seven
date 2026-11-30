@@ -1,0 +1,142 @@
+import type { View } from '../../types.ts'
+import { jobNames, raid, trainingRaid, type Heist, type Site } from '../../heist/model.ts'
+import { jobTurns, safeExitCredits, type HeistView } from '../../heist/rules.ts'
+import { corpPlans } from '../../heist/plans.ts'
+import { systems } from '../../heist/systems.ts'
+import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
+import { Glyph } from '../icons.tsx'
+import { LessonText } from './LessonText.tsx'
+import { PrepTimer } from './PrepTimer.tsx'
+import { bonusGoal, liveGoal, timeLeft } from './raidGoals.ts'
+import { CardLink, HeistCard } from '../heistCards.tsx'
+import './raidBoard.css'
+
+type Props = { h: Heist; view: View; jeitinho: boolean }
+
+function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
+  const active = view.heist!.systems
+  if (!active) return null
+  return (['runner', 'corp'] as const).map(side => {
+    const yours = side === 'runner'
+    if (!active[side].length) return null
+    const entries = active[side].map(id => {
+      const { name, boon, threat } = systems[id]
+      const text = yours ? boon : threat
+      const due = active.endCredits?.[id]
+      const used = due === 0 || active.used.includes(id)
+      const first = id === 'express' && yours && active.expressServer
+      const label = due === 0 ? 'No payout this turn' : due ? 'Corp +' + due + '₡ if you end now'
+        : used ? 'Used this turn' : first
+        ? 'Breach a different server from ' + (view.servers.find(s => s.id === first)?.label ?? 'the first one')
+        : ''
+      const title = (yours ? 'Stolen · ' : 'Corp · ') + name + '. ' + text + (label && ' ' + label)
+      const badge = <><Glyph name={systemIcons[id]} />{name}</>
+      if (compact) return <span key={id} data-used={used || undefined} title={title}>
+        {badge}{used && <span aria-label={label}><Glyph name="check" /></span>}{first && <span data-first aria-label={label}>1/2</span>}
+        {!!due && <span key={due} data-due aria-label={label}>+{due}₡</span>}
+        <span className="raidSummary">{used ? label : (yours ? shortPower : shortThreat)[id]}</span>
+      </span>
+      return <div className="raidEffect" data-side={side} key={id}>
+        <Glyph name={systemIcons[id]} />
+        <span><strong>{name}</strong>{label && <em>{label}</em>}<span>{text}</span></span>
+      </div>
+    })
+    return compact
+      ? <span className="raidChips" data-owner={side} key={side}>
+          <b>{yours ? 'You' : 'Corp'}</b>{entries}
+        </span>
+      : <section className="raidSystems" data-owner={side} key={side}>
+          <h3>{yours ? 'Stolen systems' : 'Corp systems'}</h3>{entries}
+        </section>
+  })
+}
+
+export function ScoutClues({ report: { plan, ice } }: { report: Pick<HeistView, 'plan' | 'ice'> }) {
+  return <>
+    {plan && <span className="raidClue" title="Scouted at HQ · Corp plan"><Glyph name="hq" />{corpPlans[plan].title}</span>}
+    {ice && <span className="raidClue" title="Scouted at R&D · Main ice"><Glyph name="rd" />{ice}</span>}
+  </>
+}
+
+export function RaidResult({ site, intel }: { site: Site; intel: Heist['dossier'] }) {
+  const { result, loot, system } = site
+  const { name, boon, threat } = systems[system]
+  return <>
+    <h1 className="milestone">{result === 'stolen' ? name + ' stolen' : result === 'off' ? 'Safe exit' : 'Job lost'}</h1>
+    <div className="raidReceipt" data-result={result}>
+      <div className="raidEffect">
+        <Glyph name={systemIcons[system]} />
+        <span>{result === 'stolen' ? boon : result === 'off'
+          ? <><b>+{safeExitCredits}₡ at Headquarters.</b> {name} is offline.</>
+          : <><b>The Corp keeps {name}.</b> {threat}</>}</span>
+      </div>
+      {result !== 'lost' && <HeistCard preview id={loot} unlock={loot} note="Starts in hand · Inspect kit" />}
+      {(intel?.plan || intel?.ice) && <div className="raidSignals">Intel kept <ScoutClues report={intel} /></div>}
+    </div>
+  </>
+}
+
+export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () => void }) {
+  const { pushing, progress, ice, plan, systems: active } = view.heist!
+  const site = raid(h)
+  const goal = liveGoal(view, jeitinho)
+  return <button className="objectiveTrack raidTrack" aria-haspopup="dialog" onClick={details}
+    aria-description="Open heist details for rewards, system effects and scout reports">
+    <span className="raidHead">
+      <span>{jobNames[h.job]}</span>
+      {site ? <PrepTimer view={view} /> : <span>{view.turn ? 'Turn ' + view.turn : 'Setup'}</span>}
+    </span>
+    <span className="raidStatus" aria-live="polite">
+      <strong key={goal}>{site && !view.winner && (pushing
+        ? <Glyph name={systemIcons[site.system]} />
+        : <span className="raidPips" aria-label={progress + ' of 2 complete'}>
+            {[1, 2].map(n => <Glyph key={n} name={progress >= n ? 'diamond' : 'outlineDiamond'} />)}
+          </span>)}{goal}</strong>
+      <Glyph name="info" />
+    </span>
+    {((site && (plan || ice)) || !!active?.runner.length || !!active?.corp.length) &&
+      <span className="raidSignals" aria-live="polite">
+        {site && <ScoutClues report={view.heist!} />}
+        <LiveSystems view={view} compact />
+      </span>}
+  </button>
+}
+
+export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
+  objective: string; tip?: string
+}) {
+  const site = raid(h), system = site && systems[site.system]
+  const { pushing, progress } = view.heist!
+  const training = trainingRaid(h)
+  return <>
+    <div className="raidHead"><span>{jobNames[h.job]} · {h.stage}/3</span>
+      {site && <PrepTimer view={view} />}
+    </div>
+    <h2 className="heistGoal"><LessonText>{view.winner ? view.reason ?? 'Job over'
+      : pushing ? bonusGoal(view) : objective}</LessonText></h2>
+    {site && system && !view.winner && <>
+      <p>Lockdown at the end of Runner turn {jobTurns(site.job)}. {timeLeft(view)}.</p>
+      {!pushing && progress === 1 && <p><b>{liveGoal(view, jeitinho)}.</b></p>}
+      {site.job === 'evidence' && !progress && <p>Server 1 starts with an agenda.</p>}
+      {!pushing && tip && <p>{tip}</p>}
+      <div className="raidPrize">
+        <CardLink id={site.loot} note="Loot" />
+        <p>{training ? 'Finish this raid to take the card and steal ' + system.name + '.'
+          : pushing ? 'You committed to stealing ' + system.name + '.'
+          : 'Leave with the card and ' + safeExitCredits + ' finale credits to disable ' + system.name + '. ' +
+            (site.job === 'evidence' ? 'Breach both HQ and R&D at any time during this raid'
+              : 'Push and breach Server 1') + ' for the card and system instead.'}</p>
+        <p><b>Stolen</b> · {system.boon}</p>
+        <p><b data-owner="corp">Miss</b> · Lose this raid’s rewards. The Corp keeps {system.name}. {system.threat}</p>
+      </div>
+      <p>Flatlining or conceding ends the whole heist.</p>
+    </>}
+    {!site && jeitinho && <p>
+      <b>Jeitinho · {view.runner.scored.filter(c => c.id === 'jeitinho').length}/3 scored.</b>{' '}
+      Make successful runs on HQ, R&amp;D and Archives in one turn. Score an installed copy at turn end, even if you installed it after the runs. Each is worth 0 points. Three copies win.
+      {view.active === 'runner' && view.heist!.centralRuns && <>{' '}Successful centrals this turn · {view.servers
+        .filter(s => view.heist!.centralRuns!.includes(s.id)).map(s => s.label).join(', ') || 'none'}.</>}
+    </p>}
+    <LiveSystems view={view} />
+  </>
+}

@@ -1,3 +1,5 @@
+import { raid } from '../../heist/model.ts'
+import { RaidExit } from './RaidExit.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
 import type { Feedback } from './ChangeFeedback.tsx'
@@ -205,12 +207,18 @@ export function DecisionPanel({ match, controls, changes }: Props) {
       <Icon name="log" />
     </button>
   )
+  const site = onMove && !review && b.heist && raid(b.heist)
+  const extract = site && v.actions.find(a => a.mode === 'extract')
+  const push = extract && v.actions.find(a => a.mode === 'push')
+  const exit = site && extract && push &&
+    <RaidExit site={site} extract={extract} push={push} controls={controls} disabled={disabled} />
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {puzzle}
       {!review?.playback && !focus && !funding && !puzzle && (!scripted || review) && <RecentLog view={v} open={() => open('log')} />}
-      <div
+      {exit}
+      {(!exit || chosen) && <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
         data-ice={encountered?.uid}
@@ -442,7 +450,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
             {chosen.id ? <PrintedRules id={chosen.id} face={chosen.face} rules={spec(chosen)!.text} /> : 'Facedown'}
           </div>
         )}
-      </div>
+      </div>}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
         {review.playback && <RecentLog view={v} replay={match.logReplay} open={() => open('log')} />}

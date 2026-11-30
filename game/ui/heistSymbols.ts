@@ -1,0 +1,16 @@
+import type { IconName } from './icons.tsx'
+import type { System } from '../heist/systems.ts'
+
+export const systemIcons: Record<System, IconName> = {
+  switchboard: 'hq', index: 'rd', salvage: 'trash', express: 'branch',
+  voltage: 'bolt', perimeter: 'target', backup: 'hand',
+}
+export const shortPower: Record<System, string> = {
+  switchboard: 'HQ +1 access', index: 'R&D +1 access', salvage: 'Trash costs −2₡',
+  express: '2 servers → +2₡', voltage: '+2 breaker strength', perimeter: '2₡ for a remote run', backup: 'Steal or trash → draw 2',
+}
+export const shortThreat: Record<System, string> = {
+  switchboard: 'Miss HQ → Corp +1₡', index: 'Miss R&D → Corp +1₡', salvage: 'Corp +1₡ per occupied remote',
+  express: 'Server 1 scores sooner', voltage: '+1 ice strength', perimeter: 'Remote ice +2 strength', backup: 'Steal → 1 net damage',
+}
+export const levels = ['I', 'II', 'III', 'IV'] as const

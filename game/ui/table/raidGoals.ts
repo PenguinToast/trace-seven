@@ -1,0 +1,62 @@
+import { jobTurns, type HeistView } from '../../heist/rules.ts'
+import { centralIds } from '../../engine/state.ts'
+import type { View } from '../../types.ts'
+
+// Evidence counts visits at this site, even before the choice to push.
+// An ice or plan report brought in from an earlier raid does not count.
+export function bonusTargets(raid: HeistView) {
+  return raid.job === 'evidence'
+    ? (['hq', 'rd'] as const).filter(id => !raid.scouted?.includes(id))
+    : ['remote1']
+}
+
+export function bonusGoal(view: View) {
+  const names = bonusTargets(view.heist!).map(id => view.servers.find(s => s.id === id)?.label ?? 'Server 1')
+  return names.length ? 'Breach ' + names.join(' and ') : 'Both centrals breached'
+}
+
+export function liveGoal(view: View, jeitinho: boolean) {
+  const { job, pushing, progress, targets } = view.heist!
+  if (view.winner) return view.reason ?? 'Job over'
+  if (job === 'hq') {
+    const { goal, points, scored, hand, clicks } = view.runner
+    const left = goal - points
+    const amount = left + (points ? ' more' : ' agenda') + (left === 1 ? ' point' : ' points')
+    const runs = view.heist!.centralRuns
+    if (runs) {
+      const count = scored.filter(c => c.id === 'jeitinho').length
+      const installed = view.rig.some(c => c.id === 'jeitinho')
+      if (runs.length === 3) {
+        if (installed) return count === 2 ? 'End turn to win with Jeitinho' : 'Score Jeitinho at turn end'
+        if (count === 2 && view.actions.some(a => a.kind === 'play' && a.id === 'jeitinho'))
+          return 'Install Jeitinho to win at turn end'
+        if (view.actions.some(a => a.kind === 'play' && a.id === 'deep_dive')) return 'Deep Dive ready'
+      }
+      if (runs.length && runs.length < 3 && clicks && (installed || hand.some(c => c.id === 'deep_dive'))) {
+        const need = view.servers.filter(s => centralIds.includes(s.id) && !runs.includes(s.id))
+        return (installed ? 'Jeitinho' : 'Deep Dive') + ' · Need ' + need.map(s => s.label).join(' + ')
+      }
+      return amount + ' or Jeitinho ' + count + '/3'
+    }
+    return jeitinho ? amount + ' or Jeitinho' : 'Steal ' + amount
+  }
+  if (pushing) return bonusGoal(view)
+  if (progress === 2) return 'Objective met'
+  if (job === 'evidence') return 'Steal or trash · ' + progress + '/2'
+  if (job === 'warehouse') return progress ? 'Breach HQ' : 'Breach Archives → HQ'
+  if (job === 'relay') return progress
+    ? 'Breach ' + (targets.includes('hq') ? 'HQ' : 'R&D') + ' this turn'
+    : 'Breach HQ + R&D in one turn'
+  if (!progress) return 'Breach R&D on 2 turns'
+  if (!targets.length && view.turn >= jobTurns(job)) return 'No more turns for R&D'
+  return targets.includes('rd') ? 'Breach R&D again' : 'Breach R&D next turn'
+}
+
+export function timeLeft(view: View) {
+  const clicks = view.runner.clicks
+  const active = view.active === 'runner'
+  const turns = jobTurns(view.heist!.job) - Math.max(0, view.turn - Number(!active))
+  const now = clicks + (clicks === 1 ? ' click' : ' clicks') + ' left this turn'
+  return [active && now, turns > 0 && turns + (turns === 1 ? ' more turn' : ' more turns')]
+    .filter(Boolean).join(' · ')
+}

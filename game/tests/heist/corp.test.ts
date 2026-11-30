@@ -1,11 +1,87 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { choose } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
-import { validGear } from '../../heist/kits.ts'
-import { firstHeist, nextHeist } from '../../heist/model.ts'
-import { archiveGuard, corps, planFor, type CorpKey } from '../../heist/plans.ts'
+import { Match } from '../../engine.ts'
+import { runnerFor, validGear } from '../../heist/kits.ts'
+import { firstHeist, heistLevel, nextHeist, planHeist, runnerIds } from '../../heist/model.ts'
+import { archiveGuard, bossFor, corps, planFor, relayGuards, type CorpKey } from '../../heist/plans.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
 import { supported } from '../../registry.ts'
+
+test('Security IV changes only the headquarters commander, a scored Hub and one guard', () => {
+  for (const faction of Object.keys(corps) as CorpKey[]) {
+    const h = { ...planHeist('docklands_pass', 4, 4), corp: faction }
+    const seed = 'rematch/' + faction
+    const intel = report(h, seed, ['hq', 'rd'])
+    const finale = nextHeist(nextHeist({ ...h, ...intel }))
+    const third = { ...finale, security: 3 as const }
+    assert.deepEqual(intel, report(third, seed, ['hq', 'rd']))
+    const normal = heistDeal(third, seed)
+    const { corp, runner, setup } = heistDeal(finale, seed)
+    const boss = bossFor(h)!
+    assert.equal(heistLevel(h), 1)
+    assert.equal(heistLevel(finale), 2)
+    assert.equal(heistDeal(h, seed).corp.identity, normal.corp.identity)
+    assert.equal(corp.identity, boss.identity)
+    assert.equal(planFor(finale)!.identity, boss.identity)
+    assert.notEqual(corp.identity, normal.corp.identity)
+    assert.deepEqual(corp.cards, normal.corp.cards)
+    assert.deepEqual(setup.servers, normal.setup.servers)
+    const g = new Match(seed, corp, runner, { heist: finale, setup })
+    const original = new Match(seed, normal.corp, runner, { heist: third, setup: normal.setup })
+    assert.deepEqual(g.corp.hand.map(p => p.id), original.corp.hand.map(p => p.id))
+    assert.equal(g.corp.hand.length, 5)
+    assert.equal(g.corp.points, 1)
+    assert.equal(g.handSize('corp'), 7)
+    const view = g.project('runner')
+    assert.equal(view.corp.scored[0].id, 'superconducting_hub')
+    const active = view.servers.filter(s => s.ice.some(p => p.id && p.rezzed))
+    assert.deepEqual(active.map(s => s.id), [faction === 'weyland' ? 'rd' : 'remote1'])
+    assert.equal(view.servers.find(s => s.id === 'remote1')!.root[0].id, undefined)
+    assert.equal(original.corp.scored.length, 0)
+  }
+})
+
+test('Fortress and Memory Wipe scouts reveal a second ice class on both centrals at III and IV', () => {
+  const h = { ...planHeist('swift', 3, 2), corp: 'weyland' as const }
+  const hb = { ...h, corp: 'hb' as const }
+  for (const seed of ['keep/0', 'keep/1', 'keep/4', 'core/2', 'core/3', 'core/4']) {
+    const board = seed.startsWith('keep') ? h : hb
+    const { dossier, scouts } = report(board, seed, ['hq', 'rd'])
+    assert.equal(dossier?.plan, board.corp === 'hb' ? 'overwrite' : 'fortress')
+    assert.equal(scouts.hq, scouts.rd)
+    assert(!cards[scouts.hq!].subtypes.includes(dossier!.ice!))
+    const finale = nextHeist(nextHeist(board))
+    const { setup } = heistDeal(finale, seed)
+    for (const id of ['hq', 'rd']) assert.deepEqual(setup.servers!.find(s => s.id === id)?.ice, [scouts.hq])
+    const remote = setup.servers!.find(s => s.id === 'remote1')!
+    assert(cards[remote.ice![0]].subtypes.includes(dossier!.ice!))
+  }
+  const wipe = heistDeal(hb, 'core/2').corp.cards
+  assert.equal(wipe.nightmare_archive, 3)
+  assert(!wipe.nico_campaign)
+  assert.deepEqual(heistDeal(nextHeist(nextHeist(hb)), 'core/2').corp.cards, wipe)
+  for (const earlier of [{ ...hb, security: 2 }, { ...hb, edition: 5 }] as const)
+    assert(!heistDeal(earlier, 'core/2').corp.cards.nightmare_archive)
+  assert.deepEqual(report({ ...h, edition: 5 }, 'keep/0', ['hq', 'rd']).scouts, { hq: 'akhet', rd: 'flywheel' })
+  const lower = report({ ...h, security: 2 }, 'keep/0', ['hq', 'rd'])
+  assert.equal(Object.values(lower.scouts).filter(Boolean).length, 1)
+
+  // Earth Station starts IV with Descent rezzed. Keep that wall in play
+  // instead of using its optional self-return on the first Corp turn.
+  const finale = nextHeist(nextHeist({ ...h, security: 4 }))
+  const { corp, runner, setup } = heistDeal(finale, 'keep/0')
+  const g = new Match('keep/0/hq', corp, runner, { heist: finale, setup })
+  for (let i = 0; i < 30; i++) {
+    const side = g.actingSeat!, v = g.project(side)
+    if (side === 'corp' && v.phase === 'action') break
+    g.apply(side, choose(v, heistLevel(finale), {}))
+  }
+  const start = g.project('corp')
+  assert.equal(start.phase, 'action')
+  assert.equal(start.servers.find(s => s.id === 'rd')!.ice[0].id, 'descent')
+})
 
 test('Each central reveals only its own briefing. Both reports describe the same Corp across all three jobs', () => {
   const combinations = new Set<string>()
@@ -81,6 +157,37 @@ test('The Warehouse adds a code gate on the bonus server in later NBN and Weylan
     assert.ok(cards[extra].subtypes.includes('code gate'))
     assert.deepEqual(usual, remote(start(1)))
     assert.deepEqual(usual, remote(nextHeist(start(2))))
+  }
+})
+
+test('Relay and Evidence borrow different breakers and use only cards from the scouted deck', () => {
+  for (const faction of Object.keys(corps) as CorpKey[]) for (let i = 0; i < 50; i++) {
+    const seed = 'sites/' + i
+    const h = { ...planHeist('swift', 2, 4, 'relay'), runner: runnerIds[i % runnerIds.length], corp: faction }
+    const relay = heistDeal(h, seed)
+    const evidence = heistDeal(nextHeist(h, undefined, undefined, 'evidence'), seed)
+    const [fracter, , killer] = runnerFor(h).breakers
+    assert.deepEqual(relay.setup.rig, [fracter])
+    const custom = { ...h, gear: [killer] }
+    assert.deepEqual(heistDeal(custom, seed).setup.rig, [killer])
+    assert.equal(nextHeist(custom).gear, undefined)
+    const lanes = relayGuards(report(h, seed, ['rd']).dossier!.ice!)
+    for (const id of ['hq', 'rd', 'archives'] as const) {
+      const ice = relay.setup.servers!.find(s => s.id === id)!.ice![0]
+      assert.ok(cards[ice].subtypes.includes(lanes[id]))
+    }
+    assert.deepEqual(evidence.setup.rig, [killer])
+    assert.deepEqual(relay.corp, evidence.corp)
+    const [first, second] = evidence.setup.servers!.filter(s => s.id.startsWith('remote'))
+    assert.equal(cards[first.root![0]].points, 2)
+    assert.ok(cards[second.root![0]].trash != null)
+    assert.ok(first.ice!.length && second.ice!.length)
+    for (const { setup, corp } of [relay, evidence]) {
+      const remaining = { ...corp.cards }
+      for (const s of setup.servers!) {
+        for (const id of [...(s.ice ?? []), ...(s.root ?? [])]) assert.ok(--remaining[id] >= 0)
+      }
+    }
   }
 })
 

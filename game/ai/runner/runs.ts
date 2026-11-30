@@ -1,12 +1,14 @@
 import { cards } from '../../catalog.ts'
 import { goal } from '../../story/setup.ts'
 import type { Server } from '../../types.ts'
+import { expressCredits, salvageDiscount } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
+import { dangerousAssets, systemReady, systemRun } from './systems.ts'
 import { openIce, price } from '../encounters.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge } from './core.ts'
 import {
-  ambushBuffer, bypassCount, centralBonus, centralRisk, exposedAgenda, facingBangun,
+  ambushBuffer, bypassCount, centralBonus, centralRisk, exposedAgenda, facingBangun, magistrateCost,
   responseRisk, runBonus, runClicks, runFunding, runShield, successDraw, suitable, valuable,
 } from './targets.ts'
 import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
@@ -17,6 +19,46 @@ function extraAccesses(x: Context, via: string) {
   if (via === 'conduit') return counters(x.v.rig.find((f) => f.id === 'conduit'), 'virus')
   if (via === 'tailgate') return 2
   return via === 'jailbreak' ? 1 : 0
+}
+
+// A spare click after all three runs can install Jeitinho just in time
+// for the turn-end trigger, or turn the sweep into a Deep Dive.
+function sweep(x: Context, s: Server, via: string) {
+  const { v } = x
+  const done = v.heist?.centralRuns
+  if (!done || remote(s) || done.includes(s.id)) return
+  const r = v.runner, spare = runClicks(v, via) - (2 - done.length)
+  const score = (spare >= 0 && has(v.rig, 'jeitinho')) || (spare >= 1 && has(r.hand, 'jeitinho'))
+  const dive = spare >= 1 && has(r.hand, 'deep_dive')
+  if (!score && !dive) return
+  if (score && r.scored.filter(f => f.id === 'jeitinho').length === 2)
+    return plan(26, 'Complete all three centrals to win with your third Jeitinho.')
+  const full = done.length === 2 ? 17 : (s.id === 'archives' ? 7 : 9) + Number(dive)
+  // Before spending a whole turn on this, price the remaining centrals.
+  // Hosted run credits can cover only this server. Leave cash for Deep Dive.
+  let budget = r.credits + (systemReady(v, 'express') ? expressCredits : 0) -
+    (dive ? 2 : Number(!has(v.rig, 'jeitinho')))
+  if (via === 'clean_getaway') budget += 6
+  if (v.phase === 'action' && cards[via]?.type === 'event') budget -= cards[via].cost ?? 0
+  for (const site of v.servers) {
+    if (remote(site) || done.includes(site.id)) continue
+    const event = site.id === s.id ? via : ''
+    const layers = site.ice.length - bypassCount(v, event)
+    let toll = 0
+    for (let i = 0; i < layers; i++) {
+      const ice = site.ice[i]
+      toll += ice.rezzed ? price(x, ice, site, event) : 2
+    }
+    budget -= Math.max(0, toll - (event ? runFunding(v, site, event) : 0))
+  }
+  // A first Jeitinho alone is worth zero points. Preserve room for
+  // economy and exposed agendas until a second payoff comes into reach.
+  const bonus = budget < 0 || magistrateCost(x) ? [0, 2, 9][done.length]
+    : dive || has(r.scored, 'jeitinho') ? full : [2, 4, 12][done.length]
+  if (!bonus) return
+  return plan(bonus, dive
+    ? 'Run all three centrals. Save a click and 2 credits for Deep Dive.'
+    : 'Hit all three centrals and have Jeitinho installed at turn end to score it.')
 }
 
 function targetValue(x: Context, s: Server, via: string) {
@@ -34,16 +76,25 @@ function targetValue(x: Context, s: Server, via: string) {
   const count = m.runs?.[s.id] ?? 0
   const repeat = count > 0 && (easy || m.reached?.[s.id])
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
+  const sequence = sweep(x, s, via)
   const first = !Object.values(m.runs ?? {}).some(Boolean)
   const extra = extraAccesses(x, via)
-  const asset = hard && v.heist?.job === 'hq' && remote(s) && s.root.length === 1 &&
-    incomeAssets.has(s.root[0].id ?? '') ? s.root[0] : undefined
-  const trashCost = asset ? Math.max(0, spec(asset).trash! - bank(v, 'azimat')) : undefined
+  const lone = remote(s) && s.root.length === 1 ? s.root[0] : undefined
+  const hostile = v.heist?.systems && dangerousAssets.has(lone?.id ?? '')
+  const asset = hard && v.heist?.job === 'hq' && (hostile || incomeAssets.has(lone?.id ?? '')) ? lone : undefined
+  // Evidence only counts when the card leaves play. Budget for a visible
+  // trash cost or reserve four credits when revisiting a checked remote.
+  const evidenceCost = v.heist?.job === 'evidence' && !v.heist.pushing && lone &&
+    !has(v.rig, 'gourmand') && !isAgenda(lone) && !m.agendas?.includes(lone.uid)
+      ? spec(lone)?.trash ?? (m.checked?.includes(lone.uid) ? 4 : 0)
+      : 0
+  const fee = asset && !(v.heist?.systems && has(v.rig, 'gourmand')) ? spec(asset).trash! : evidenceCost
+  const trashCost = fee ? Math.max(0, fee - bank(v, 'azimat') - (systemReady(v, 'salvage') ? salvageDiscount : 0)) : 0
   let reward: number,
     reason: string,
     risk = 0
   if (s.id === 'rd' || s.id === 'hq') {
-    if (!mission && (s.id === 'rd' ? !c.deck : !c.hand.length)) return
+    if (!mission && !sequence && (s.id === 'rd' ? !c.deck : !c.hand.length)) return
     reward = (hard ? 3.65 : 4.3) + (s.id === 'rd' ? 0.25 : 0)
     if (s.id === 'hq' && has(v.rig, 'docklands_pass') && !repeat) reward += 1.8
     if (extra) reward += (hard ? 1.45 : 1.9) * Math.min(3, extra)
@@ -82,7 +133,10 @@ function targetValue(x: Context, s: Server, via: string) {
         const premium = weight * (x.agendaProbability(s) - 0.55)
         reward += atAccess < 2 + placed ? Math.min(0, premium) : premium
       }
-      if (!easy && atAccess < 2 + placed && r.deck > 0 && 2 + placed <= r.handSize + 2) risk += hard ? 15 : 11
+      // Against Demolition, waiting lets an advanced Clearinghouse fire.
+      const demolition = v.heist?.systems && v.heist.job === 'hq' && v.heist.plan === 'demolition'
+      if (!easy && !demolition && atAccess < 2 + placed && r.deck > 0 && 2 + placed <= r.handSize + 2)
+        risk += hard ? 15 : 11
     } else if (
       s.root.some((f) => ['nico_campaign', 'regolith_mining_license', 'clearinghouse'].includes(f.id ?? ''))
     ) {
@@ -96,7 +150,12 @@ function targetValue(x: Context, s: Server, via: string) {
     reason = unknown.length
       ? 'Check this remote before the Corp can score. A facedown card could also be an ambush.'
       : 'Breach the remote to take its agenda or cut off the Corp’s income.'
-    if (asset) {
+    if (asset && hostile) {
+      reward = 13
+      reason = asset.id === 'magistrate_revontulet'
+        ? 'Trash Magistrate Revontulet to save 3 credits on every steal.'
+        : 'Trash this asset before the Corp can use it against you.'
+    } else if (asset) {
       // A rich Corp or a nearly empty campaign makes denial less urgent.
       if (c.credits >= 8) reward -= 3
       if (asset.counters?.credit && asset.counters.credit <= 3) reward -= 2
@@ -117,7 +176,10 @@ function targetValue(x: Context, s: Server, via: string) {
       if (s.id === 'rd') reward += 1.8 * Math.min(3, counters(wake, 'power'))
     }
     if (s.ice.some(t => t.hosted?.some(f => f.id === 'pichacao'))) reward += 1.5
-    if (has(v.rig, 'jeitinho') && !m.reached?.[s.id]) {
+    if (sequence) {
+      reward += sequence.score
+      reason = sequence.reason
+    } else if (!v.heist.centralRuns && has(v.rig, 'jeitinho') && !m.reached?.[s.id]) {
       const needed = ['rd', 'hq', 'archives'].filter(id => !m.reached?.[id]).length
       const win = r.scored.filter(f => f.id === 'jeitinho').length === 2
       // Let a useful run start the sequence. Prefer Archives last when
@@ -145,7 +207,7 @@ function targetValue(x: Context, s: Server, via: string) {
   if (via === 'bravado') reward += 5
   reward += runBonus(x, s, via)
   if (!repeat) reward += centralBonus(x, s, via)
-  if (hard && has(s.root, 'phat_gioan_baotixita')) reward += 8
+  if (hard && !(asset && hostile) && has(s.root, 'phat_gioan_baotixita')) reward += 8
   return { reward, reason, risk, grip, shield, atAccess, event, repeat, extra, charge, trashCost, unknown: unknown.length }
 }
 
@@ -250,7 +312,16 @@ export function run(x: Context, s: Server, via = ''): Plan {
   let reason = target.reason
   // Account for income and draw on success. With clicks left there is
   // usually time to rebuild the grip or take credits after the run.
-  const income = via === 'red_team' ? 3 : via === 'clean_getaway' ? 6 : 0
+  let income = via === 'red_team' ? 3 : via === 'clean_getaway' ? 6 : 0
+  if (hard && v.heist?.job === 'hq' && v.heist.systems) {
+    const breach = systemRun(x, s, via, extra, clicks)
+    income += breach.income
+    reward += breach.bonus
+    reason = breach.reason ?? reason
+    if ((s.id === 'hq' || s.id === 'rd') &&
+        magistrateCost(x) > r.credits - spent + income + route.runCredits)
+      risk += 5
+  }
   // All pilots account for Bangun's printed damage. Operator also plans
   // how to pay for the faceup agenda and clear the resulting tag.
   const bangun = facingBangun(v)
@@ -277,13 +348,13 @@ export function run(x: Context, s: Server, via = ''): Plan {
   // A basic run on a lone income asset needs enough money left to trash
   // it. Run events can still pay off without buying the trash.
   const trash = Math.max(0, (target.trashCost ?? 0) - route.runCredits)
-  if (trash && !via && trash > r.credits - spent) return skip
+  if (trash && !via && trash > r.credits - spent + income) return skip
   const tax = (spent + trash) * (hard ? 0.58 : 0.36)
   // Even an empty Archives can pay for the next attack. Compare net
   // income to a basic credit click when no ice threatens the payout.
   if (hard && income && !cost && s.id === 'archives' && !s.ice.length && r.credits < 7 && reward < 5.8 + tax) {
     reward = 5.8 + tax
-    reason = 'Earn credits on open Archives to fund your next attack.'
+    if (!systemReady(v, 'express')) reason = 'Earn credits on open Archives to fund your next attack.'
   }
   if (via === 'overclock' && cost === 0 && s.ice.some((f) => !f.rezzed) && x.breakers.length) reward += 0.55
   // Conduit makes a repeat breach reach one card deeper and grows the

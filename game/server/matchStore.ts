@@ -6,13 +6,13 @@ import { guestExpired, replayExpired } from '../protocol.ts'
 import { report } from '../heist/setup.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
-import type { MovePlan, Side } from '../types.ts'
+import type { Frame, MovePlan, Side, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
   id, guidedLesson, isSolo, lessonStep,
   type Match, type Room, type Seat, type Head,
 } from './model.ts'
-import { deal, decode, encode, restoreGame, type Move, type Step } from './recording.ts'
+import { deal, decode, encode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
 import { actionLabel, historyPoint, matchHistory } from './history.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
@@ -96,7 +96,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   // A Match object belongs to one queued request. Reuse its frame for
   // validation, broadcasts to both seats and the AI, without another read.
   const heads = new WeakMap<Match, Head>()
-  function summarize(m: Match, game: Game) {
+  function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
     // Only a new game outcome or accepted rewind sets this clock. A
     // proposal, chat message or sharing vote cannot extend retention.
@@ -107,8 +107,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   }
   async function add(m: Match, game: Game, side?: Side, move?: Move) {
     const f = game.frame()
-    const parent = m.head
-    m.head = m.revision
     summarize(m, game)
     if (m.heist && m.winner && f.runner.heist) {
       const { bonus, scouted } = f.runner.heist
@@ -117,18 +115,42 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }
     }
     if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') m.solved = true
+    await append(m, f, game.menu(), side, move)
+    cache(m, game)
+    return f
+  }
+  async function append(m: Match, f: Frame, menu: string[], side?: Side, move?: Move) {
+    const parent = m.head
+    m.head = m.revision
     await db.query('INSERT INTO steps VALUES ($1,$2,$3,$4,$5,$6)', [
       m.id,
       m.head,
       parent,
       side || null,
       move ? JSON.stringify(move) : null,
-      encode(f, game.menu()),
+      encode(f, menu),
     ])
     heads.set(m, { rev: m.head, parent, side, frame: f })
     await save(m)
-    cache(m, game)
-    return f
+  }
+  // An incompatible heist cannot rewind. Append only the owner's concession,
+  // keeping each perspective, the original recording and any prior raid loot.
+  async function concedeIncompatible(m: Match) {
+    const { frame } = await head(m)
+    function end(v: View): View {
+      const { side, turn, active, heist, corp, runner, servers, rig } = v
+      return { side, turn, active, heist, corp, runner, servers, rig, actions: [],
+        decision: 'corp', phase: 'finished', winner: 'corp', reason: 'Concession',
+        log: [...v.log, 'runner concedes'], logCount: v.logCount === undefined ? undefined : v.logCount + 1 }
+    }
+    const finished = { corp: end(frame.corp), runner: end(frame.runner), reversible: false,
+      omni: frame.omni && end(frame.omni) }
+    summarize(m, finished.runner)
+    m.revision++
+    await append(m, finished, [], 'runner', { key: 'concede', input: { control: 'concede', route: [] } })
+    release(m.id)
+    botErrors.delete(m.id)
+    observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
   }
   async function head(m: Match) {
     const cached = heads.get(m)
@@ -150,6 +172,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const game = await restore({ ...m })
       return { ...prev, frame: game.frame() }
     } catch (error) {
+      if (error instanceof IncompatibleHeist) botErrors.set(m.id, error.message)
       // A divergent match is still inspectable and can be rewound.
       if (error instanceof Invalid) return prev
       throw error
@@ -332,7 +355,14 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       )
       const refresh = needsProjection(m) || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.discards ||
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
-      const game = await restore(m)
+      let game: Game
+      try {
+        game = await restore(m)
+      } catch (error) {
+        if (error instanceof IncompatibleHeist && key === 'concede' && s === 'runner' &&
+            !m.winner && !m.room && m.seats.corp.owner === 'AI') return concedeIncompatible(m)
+        throw error
+      }
       const before = refresh ? game.project(s, false) : v
       const pos = m.lessonPos ?? 0
       const guided = key !== 'concede' && guidedLesson(m)

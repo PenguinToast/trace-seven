@@ -6,6 +6,16 @@ export type CorpPlan = 'assets' | 'damage' | 'rush' | 'blackout' | 'paywall' | '
 export type IceClass = 'barrier' | 'code gate' | 'sentry'
 export type Profile = { plan: CorpPlan; ice: IceClass }
 
+// The Relay moves the same three central guards in a cycle. A previous
+// R&D report or one revealed guard is enough to predict the other two.
+const nextClass: Record<IceClass, IceClass> = {
+  barrier: 'code gate', 'code gate': 'sentry', sentry: 'barrier',
+}
+export function relayGuards(ice: IceClass) {
+  const rd = nextClass[ice]
+  return { hq: ice, rd, archives: nextClass[rd] }
+}
+
 // Private scenario data. A saved match's briefing can advance, so remember
 // which reports were known at deal time for deterministic recovery and replay.
 export type IntelSetup = {
@@ -54,6 +64,29 @@ const legacyPlans = {
   },
 }
 
+const bosses = {
+  jinteki: {
+    identity: 'melies_u_only_the_brightest', ready: 'remote1',
+    summary: 'Méliès U predicts your first successful central run each turn. Vary your target to keep it from recovering a card from Archives.',
+  },
+  nbn: {
+    identity: 'nebula_talent_management_making_stars', ready: 'remote1',
+    summary: 'When Nebula flips to Gemilang Arena, its first operation each turn earns a click. Make a successful HQ or R&D run to flip it back.',
+  },
+  weyland: {
+    identity: 'earth_station_sea_headquarters', ready: 'rd',
+    summary: 'Earth Station has just one remote. When it ascends, a run on that remote costs 6 extra credits. Make a successful HQ run to lift the surcharge.',
+  },
+  hb: {
+    identity: 'mirrormorph_endless_iteration', ready: 'remote1',
+    summary: 'After three different actions, Mirrormorph can take a fourth different action for one fewer click. Check new installs before it can score.',
+  },
+} as const
+
+export function bossFor(h: Pick<Heist, 'corp' | 'security' | 'edition'>) {
+  return h.edition === 6 && h.security === 4 ? bosses[h.corp ?? 'jinteki'] : undefined
+}
+
 export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; summary: string; identity: string }> = {
   assets: { ...legacyPlans.assets,
     counterplay: '18 assets · Steal tax',
@@ -90,15 +123,30 @@ export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; s
   },
 }
 
+export function pairedCentrals(h: Heist, plan = h.dossier?.plan) {
+  return h.edition === 6 && h.security >= 3 && (plan === 'fortress' || plan === 'overwrite')
+}
+
 export function planFor(h: Heist) {
   const id = h.dossier?.plan
   if (!id) return
-  return h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush') ? legacyPlans[id] : corpPlans[id]
+  const boss = bossFor(h)
+  if (h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush')) return legacyPlans[id]
+  const plan = corpPlans[id]
+  const identity = boss?.identity ?? plan.identity
+  if (pairedCentrals(h)) {
+    const threat = id === 'overwrite'
+      ? 'Even in Archives, Nightmare Archive costs you 1 core damage or 1 agenda point. Core damage makes Ontological Dependence easier to score. Beware an advanced Cerebral Overwriter.'
+      : plan.summary
+    return { ...plan, identity, counterplay: id === 'overwrite' ? 'Paired guards · Core damage' : 'Same guard on HQ & R&D',
+      summary: 'HQ and R&D start behind matching ice outside the main class. A second breaker can cover both. ' + threat }
+  }
+  return { ...plan, identity }
 }
 
-// At III these plans trade HQ ice for Archives protection. Knowing the plan
+// At III and IV these plans trade HQ ice for Archives protection. Knowing the plan
 // reveals the placement. The second report identifies the off-class ice.
 export function archiveGuard(h: Heist, profile = h.dossier) {
-  if (h.edition !== 5 || h.security !== 3 || (profile?.plan !== 'rush' && profile?.plan !== 'damage')) return
+  if ((h.edition ?? 1) < 5 || h.security < 3 || (profile?.plan !== 'rush' && profile?.plan !== 'damage')) return
   return { ice: profile.ice ? profile.ice === 'barrier' ? 'n_pot' : 'palisade' : undefined }
 }

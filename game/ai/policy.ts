@@ -16,6 +16,12 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   if (a.kind === 'play' && a.secondary) return plan(-100, 'Save this card until it has a useful target.')
   const { v } = x
   const f = x.face(a.card) ?? (a.id ? { uid: '', id: a.id } : undefined)
+  if (v.heist?.centralRuns?.length === 3 && v.runner.scored.filter(f => f.id === 'jeitinho').length === 2) {
+    if (a.kind === 'play' && f?.id === 'jeitinho')
+      return plan(75, 'Install Jeitinho before turn end to score your third copy and win.')
+    if (a.kind === 'end-turn' && has(v.rig, 'jeitinho'))
+      return plan(90, 'End your turn and score your third Jeitinho to win.')
+  }
   switch (a.kind) {
     case 'end-turn':
       if (
@@ -30,6 +36,8 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
     case 'keep':
     case 'mulligan': {
       const hand = v[v.side].hand
+      if (v.heist?.centralRuns && has(hand, 'jeitinho'))
+        return plan(a.kind === 'keep' ? 8 : 0, 'Keep Jeitinho for an early run on all three centrals.')
       if (
         v.side === 'corp' &&
         v.mission &&

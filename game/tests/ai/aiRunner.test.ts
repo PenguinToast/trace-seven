@@ -5,7 +5,8 @@ import { fixture, put, rez, add, play, next } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { library } from '../../lists.ts'
-import { firstHeist } from '../../heist/model.ts'
+import { firstHeist, planHeist } from '../../heist/model.ts'
+import { expressCredits, perimeterCredits, type System } from '../../heist/systems.ts'
 import { HeistRules } from '../../heist/rules.ts'
 
 // Drive real options from the rules engine, including choices that do
@@ -30,10 +31,140 @@ function action(g: Match, decide: (d: Decision) => number) {
   return actions[decide({ side: 'runner', phase: 'action', options: actions })]
 }
 
+function withSystems(g: Match, ...keys: System[]) {
+  const h = planHeist('swift', 3, 2)
+  const sites = keys.map((system, i) => ({ ...h.sites![i], system, result: 'stolen' as const }))
+  Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', sites }) })
+}
+
+test('Stolen access picks the first breach, then Express changes the target even without bot memory', () => {
+  for (const central of ['hq', 'rd']) {
+    const g = fixture('nbn_reality_plus')
+    withSystems(g, 'express', central === 'hq' ? 'switchboard' : 'index')
+    add(g, 'hedge_fund')
+    add(g, 'hedge_fund')
+    for (let i = 0; i < 4; i++) add(g, 'sure_gamble')
+    g.runner.credits = 0
+    const decide = policy(g, 'spar-criminal')
+    const first = action(g, decide)
+    assert.equal(first.server, central)
+    play(first.exec!(), decide)
+    const second = action(g, policy(g, 'spar-criminal'))
+    assert.equal(second.server, central === 'hq' ? 'rd' : 'hq')
+    play(second.exec!(), decide)
+    assert.equal(g.runner.credits, expressCredits)
+  }
+})
+
+test('Clear the visible three-credit steal fee before chasing agendas in a Paywall finale', () => {
+  const g = fixture('nbn_reality_plus')
+  withSystems(g)
+  const magistrate = rez(g, 'magistrate_revontulet', 'new')
+  g.runner.credits = 4
+  for (let i = 0; i < 4; i++) add(g, 'sure_gamble')
+  const decide = policy(g, 'spar-criminal')
+  const first = action(g, decide)
+  assert.equal(first.server, magistrate.server)
+  play(first.exec!(), decide)
+  assert(g.corp.discard.includes(magistrate))
+})
+
+test('Fund a blocked R&D run or remove the steal fee before starting a Deep Dive sequence', () => {
+  for (const tax of [false, true]) {
+    const g = fixture('nbn_reality_plus')
+    const h = planHeist('jeitinho', 3, 2)
+    Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', sites: [] }) })
+    if (tax) rez(g, 'magistrate_revontulet', 'new')
+    else rez(g, 'maskirovka', 'rd')
+    add(g, 'hedge_fund')
+    put(g, 'jeitinho')
+    add(g, 'deep_dive')
+    add(g, 'sure_gamble')
+    add(g, 'sure_gamble')
+    g.runner.credits = 4
+    const first = action(g, policy(g, 'spar-criminal'))
+    if (tax) assert.equal(first.server, 'remote1')
+    else assert.equal(first.kind, 'credit')
+  }
+})
+
+test('Perimeter funds the ice before Express can cover the remaining Bellona steal fee', () => {
+  const g = fixture('nbn_reality_plus')
+  withSystems(g, 'express')
+  put(g, 'cleaver')
+  const prize = put(g, 'bellona', 'new')
+  prize.faceup = true
+  rez(g, 'ablative_barrier', prize.server)
+  // One credit for the barrier, five for Bellona.
+  g.runner.credits = Math.max(0, 6 - expressCredits - perimeterCredits)
+  play(g.makeRun('archives'))
+  const decide = policy(g, 'spar-criminal')
+  assert.notEqual(action(g, decide).server, prize.server)
+  withSystems(g, 'express', 'perimeter')
+  const strike = action(g, decide)
+  assert.equal(strike.server, prize.server)
+  play(strike.exec!(), decide)
+  assert.ok(g.runner.scored.includes(prize))
+})
+
+test('Decline a lethal trash unless Backup draws the cards before Hostile Architecture fires', () => {
+  for (const backup of [false, true]) {
+    const g = fixture()
+    withSystems(g, backup ? 'backup' : 'salvage')
+    const danger = rez(g, 'hostile_architecture', 'new')
+    play(g.makeRun(danger.server!), policy(g, 'spar-criminal'))
+    assert.equal(g.corp.discard.includes(danger), backup)
+    assert.equal(g.winner, undefined)
+  }
+})
+
+test('Nightmare Archive still threatens an Archives breach. Take the point loss when the grip is at risk.', () => {
+  for (const state of ['healthy', 'empty', 'injured']) {
+    const g = fixture('haas_bioroid_precision_design')
+    withSystems(g)
+    const nightmare = add(g, 'nightmare_archive', 'discard')
+    if (state !== 'empty') add(g, 'sure_gamble')
+    if (state === 'injured') g.runner.core = 3
+    const before = g.runner.core
+    play(g.makeRun('archives'), policy(g, 'spar-criminal'))
+    assert.equal(g.runner.core, before + Number(state === 'healthy'))
+    assert.equal(g.runner.scored.includes(nightmare), state !== 'healthy')
+    assert.equal(g.winner, undefined)
+  }
+})
+
+test('A Blackout dossier prompts the Runner to keep four cards through the last click', () => {
+  const g = fixture('nbn_reality_plus')
+  add(g, 'sure_gamble')
+  add(g, 'unity')
+  add(g, 'unity')
+  g.runner.clicks = 1
+  g.runner.credits = 5
+  const h = { ...planHeist('swift', 3, 2), job: 'hq' as const }
+  Object.assign(g, { heist: new HeistRules(h) })
+  assert.equal(action(g, policy(g, 'spar-criminal')).id, 'sure_gamble')
+  Object.assign(g, { heist: new HeistRules({ ...h, dossier: { plan: 'blackout' } }) })
+  assert.equal(action(g, policy(g, 'spar-criminal')).kind, 'draw')
+})
+
+test('A full grip can survive an Overwriter hit and still flatline at discard', () => {
+  const g = fixture('haas_bioroid_precision_design')
+  const h = planHeist('swift', 3, 2)
+  Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', dossier: { plan: 'overwrite' } }) })
+  const trap = put(g, 'cerebral_overwriter', 'new')
+  trap.counters.advancement = 2
+  for (let i = 0; i < 4; i++) add(g, 'sure_gamble')
+  g.runner.clicks = 1
+  g.runner.credits = 0
+  assert.equal(action(g, policy(g, 'spar-criminal')).server, trap.server)
+  g.runner.core = 4
+  assert.notEqual(action(g, policy(g, 'spar-criminal')).server, trap.server)
+})
+
 test('Prep funds the opening and fetches the right breaker without seeing the ice', () => {
   for (const job of ['lab', 'warehouse'] as const) {
     const g = fixture('jinteki_restoring_humanity', 'zahya_sadeghi_versatile_smuggler')
-    g['heist'] = new HeistRules(firstHeist('docklands_pass', 1, 'subsidy', job, 2))
+    Object.assign(g, { heist: new HeistRules(firstHeist('docklands_pass', 1, 'subsidy', job, 2)) })
     put(g, 'carmen')
     const gate = add(g, 'sang_kancil', 'deck')
     const wall = add(g, 'makler', 'deck')
@@ -60,10 +191,58 @@ test('Prep funds the opening and fetches the right breaker without seeing the ic
   }
 })
 
+test('Relay intel changes which central to attack first and which breaker to tutor', () => {
+  for (const ice of ['barrier', 'sentry'] as const) {
+    const g = fixture('nbn_reality_plus', 'zahya_sadeghi_versatile_smuggler')
+    const job = new HeistRules(planHeist('docklands_pass', 1, 4, 'relay'), {
+      known: ['rd'], guards: { hq: null, rd: null }, profile: { plan: 'paywall', ice },
+    })
+    Object.assign(g, { heist: job })
+    const first = ice === 'barrier' ? 'hq' : 'rd'
+    const second = first === 'hq' ? 'rd' : 'hq'
+    put(g, 'makler')
+    put(g, 'gold_farmer', first)
+    put(g, second === 'rd' ? 'n_pot' : 'f2p', second)
+    add(g, 'sang_kancil', 'deck')
+    add(g, 'carmen', 'deck')
+    add(g, 'docklands_pass')
+    add(g, 'sure_gamble')
+    add(g, 'mutual_favor')
+    g.runner.credits = 7
+    const decide = policy(g, 'spar-criminal')
+    for (const expected of ['sure_gamble', first, 'mutual_favor', second]) {
+      const move = action(g, decide)
+      assert.equal(move.id ?? move.server, expected)
+      play(move.exec!(), decide)
+    }
+    assert.ok(g.rig.some(p => p.id === (second === 'rd' ? 'sang_kancil' : 'carmen')))
+    assert.equal(job.view(g, true).progress, 2)
+  }
+})
+
+test('The Evidence room counts an early central breach and a paid trash toward different goals', () => {
+  const g = fixture('nbn_reality_plus')
+  const job = new HeistRules({ ...planHeist('docklands_pass', 1, 2), job: 'evidence' })
+  Object.assign(g, { heist: job })
+  const agenda = put(g, 'offworld_office', 'new')
+  const asset = put(g, 'daily_quest', 'new')
+  g.runner.credits = 3
+  const decide = policy(g, 'spar-criminal')
+  play(g.makeRun(agenda.server!), decide)
+  assert.equal(job.view(g, true).progress, 1)
+  const scout = action(g, decide)
+  assert.ok(scout.server === 'hq' || scout.server === 'rd')
+  play(scout.exec!(), decide)
+  assert.ok(job.view(g, true).scouted?.includes(scout.server))
+  play(g.makeRun(asset.server!), decide)
+  assert.ok(g.corp.discard.includes(asset))
+  assert.equal(job.view(g, true).progress, 2)
+})
+
 test('Lie Low clears a pair of tags or refills the grip. One tag takes a basic removal', () => {
   for (const tags of [0, 1, 2]) {
     const g = fixture('nbn_reality_plus', 'zahya_sadeghi_versatile_smuggler')
-    g['heist'] = new HeistRules({ ...firstHeist('docklands_pass', 3, 'subsidy', 'warehouse', 2), job: 'hq' })
+    Object.assign(g, { heist: new HeistRules({ ...firstHeist('docklands_pass', 3, 'subsidy', 'warehouse', 2), job: 'hq' }) })
     const event = add(g, 'lie_low')
     g.runner.tags = tags
     g.runner.clicks = 2
@@ -81,7 +260,7 @@ test('Lie Low clears a pair of tags or refills the grip. One tag takes a basic r
 
 test('Padma saves a counter on Coalescence and funds the R&D encounter from the next charge', () => {
   const g = fixture('jinteki_restoring_humanity', 'captain_padma_isbister_intrepid_explorer')
-  g['heist'] = new HeistRules({ ...firstHeist('conduit', 1, 'subsidy', 'lab', 2), job: 'hq' })
+  Object.assign(g, { heist: new HeistRules({ ...firstHeist('conduit', 1, 'subsidy', 'lab', 2), job: 'hq' }) })
   const account = put(g, 'coalescence')
   put(g, 'cleaver')
   rez(g, 'palisade', 'rd')
@@ -359,7 +538,7 @@ test('Pay the Manegarm toll when breaching the empty remote secures the cache', 
   const g = fixture()
   const gate = rez(g, 'manegarm_skunkworks', 'new')
   const job = new HeistRules(firstHeist('docklands_pass', 3, 'subsidy', 'warehouse', 2))
-  g['heist'] = job
+  Object.assign(g, { heist: job })
   job.breached(g, 'archives')
   job.breached(g, 'hq')
   play(job.offerExit(g), d => d.options.findIndex(a => a.mode === 'push'))

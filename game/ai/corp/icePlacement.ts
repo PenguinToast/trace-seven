@@ -3,7 +3,7 @@ import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { iceThreat, protection } from './defense.ts'
 import { protectMission } from './mission.ts'
-import { fortress } from './scoring.ts'
+import { fortress, nbnFinale } from './scoring.ts'
 
 type Placement = {
   budget: number
@@ -20,8 +20,12 @@ function remotePriority(x: Context, s: Server, site: Placement, occupied: boolea
   const { corp: c, runner: r } = v
   const { cost, coverage, defense, agendas, deployed, attrition } = site
   let score: number
-  // Keep investments concentrated in one scoring server.
-  if (!s.ice.length && v.servers.some((other) => remote(other) && other.ice.length)) return
+  // Keep one scoring server. NBN's starting asset can occupy Server 1
+  // for the entire finale, so build elsewhere while it stays in play.
+  if (!s.ice.length && v.servers.some(other => {
+    if (!remote(other) || !other.ice.length) return false
+    return !(nbnFinale(x) && other.id === 'remote1' && other.root.some(f => spec(f)?.type === 'asset'))
+  })) return
   if (occupied && !s.root.some(isAgenda) && !has(s.root, 'urtica_cipher')) return
   const enoughDefense = hard ? Math.min(r.credits + 5, 13) : easy ? 2 : 6
   if (!agendas.length && !deployed) score = hard ? 4.5 : 3.3

@@ -1,0 +1,163 @@
+.players .objectiveTrack.raidTrack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  font-family: cond;
+}
+.raidHead, .raidStatus, .raidSignals, .raidChips, .raidTargets, .raidDecision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.raidHead, .raidPips { color: #ffdc87; }
+.raidHead {
+  justify-content: space-between;
+  font: 1rem cond;
+}
+.raidStatus { color: white; }
+.raidStatus strong { font: 1.18rem/1.16 cond; }
+.raidPips { font-size: .68em; }
+.raidStatus > svg { margin-left: auto; flex: none; color: var(--dim); }
+.raidPips, .raidStatus strong > svg { margin-right: .4em; }
+.raidSignals {
+  border-top: 1px solid var(--line);
+  padding-top: 4px;
+  grid-column: 1/-1;
+  flex-wrap: wrap;
+  gap: 3px 10px;
+  font: .96rem/1.22 cond;
+}
+.raidClue { color: #ffdc87; text-transform: capitalize; }
+.raidClue svg, .raidChips svg { margin-right: .25em; }
+.raidChips { flex-wrap: wrap; gap: 3px 7px; }
+.raidChips > b { color: var(--dim); font: inherit; }
+.raidChips > span { white-space: nowrap; }
+.raidChips > span[data-used] { color: #bfced9; }
+.raidChips > span > :is(span, svg):not(:first-child) { margin: 0 0 0 .35em; }
+.raidSummary { display: none; }
+:is(.raidChips, .raidSystems)[data-owner=runner] { color: var(--mint); }
+:is(.raidChips, .raidSystems, .raidPrize b)[data-owner=corp] { color: #ffa499; }
+.heistObjective .raidHead { margin-right: 44px; }
+.raidSystems { margin-top: 12px; }
+.raidSystems h3 { color: inherit; }
+.raidSystems em { display: inline-block; margin-left: .6em; font: 1rem cond; }
+.raidPrize {
+  padding: .75em 1em;
+  background: #132232;
+  border-left: 2px solid #ffdc87;
+}
+.raidPrize .heistLink { display: inline-flex; margin-right: .4em; }
+.raidPrize p:last-child { margin-bottom: 0; }
+.raidReceipt {
+  --stamp: var(--mint);
+  display: grid;
+  gap: 10px;
+  margin: 16px auto;
+  width: min(100%, 420px);
+  padding: 12px;
+  border-left: 3px solid var(--stamp);
+  background: #132232;
+}
+.raidReceipt[data-result=off] { --stamp: #ffdc87; }
+.raidReceipt[data-result=lost] { --stamp: #ffa499; }
+.raidReceipt .raidEffect { color: #d9e7ed; line-height: 1.24; }
+.raidReceipt .raidEffect :is(svg, b) { color: var(--stamp); }
+.overlay .raidReceipt button, .overlay .raidReceipt small { margin: 0; }
+.raidReceipt .heistCaption { min-height: 62px; padding: 9px 12px; }
+.raidReceipt .raidSignals { padding-top: 8px; color: var(--dim); }
+.overlay .milestone:has(+ .raidReceipt) { font-size: clamp(1.65rem, 6vw, 2.5rem); text-wrap: balance; }
+.task.raidReview > button { width: 100%; color: #ffdc87; }
+dialog[open]:has(> div > .raidExit) {
+  --raid-pad: clamp(14px, 3vw, 24px);
+  width: min(94%, 500px);
+  padding: var(--raid-pad);
+}
+.raidExit {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  max-height: calc(min(94dvh, var(--dialog-height)) - 2 * var(--raid-pad) - 2px);
+}
+.raidOffer { overflow: auto; padding: 2px; }
+.raidExit > :is(.hint, .raidDecision, .raidWarning) { flex: none; }
+.raidExit .raidWarning { margin: .4em 0 0; font: 1rem cond; color: #ffa499; }
+.raidLeave > small { display: block; margin-right: 40px; }
+.raidLeave > small, .raidExit .raidTime { color: #ffdc87; font: 1rem cond; }
+.raidExit .raidTime[data-final] { color: #ffad91; }
+.raidLeave .raidSignals { border: 0; padding: 0; color: var(--dim); }
+.raidLeave > h2 { margin: 3px 0 .45em; }
+:is(.raidLeave, .raidPush) > p { margin: .5em 0; line-height: 1.36; }
+.raidExit .heistPick { min-height: 62px; }
+.raidExit .heistCaption { min-height: 0; }
+.raidPush { border-block: 1px solid var(--line); padding-block: .45em; margin-top: .8em; }
+.raidPush h3, .raidPush .raidTime { margin: 0; }
+.raidTargets { flex-wrap: wrap; gap: 4px 12px; margin: .45em 0; font: 1rem cond; }
+.raidTargets button { margin-left: auto; }
+.raidDecision { align-items: stretch; margin-top: .7em; }
+.raidExit :is(.raidDecision,.raidTargets) button { min-height: 42px; }
+.raidDecision button { padding-inline: .5em; }
+.raidDecision [data-exit] { flex: 1; font-size: 1.09rem; }
+.raidDecision [data-exit=extract] { border-color: var(--mint); color: var(--mint); }
+.raidDecision [data-exit=push] { border-color: #ffdc87; color: #ffdc87; }
+@media (min-width: 1081px) and (min-height: 850px) and (orientation: landscape) {
+  .raidChips { display: grid; }
+  .raidChips > span { white-space: normal; }
+  .raidSummary { display: inline; color: #c3d6e1; }
+}
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait) {
+  .players .objectiveTrack.raidTrack { grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; min-height: 40px; }
+  .raidStatus strong { font-size: 1.05rem; }
+  .raidSignals { padding-top: 3px; }
+  @container (max-width: 560px) {
+    .raidTrack .raidHead > span:first-child { display: none; }
+    .raidTrack .prepTimer { gap: 4px; }
+    .raidTrack .prepTimer svg { width: 21px; height: 21px; }
+  }
+}
+@media (max-height: 650px) {
+  dialog[open]:has(> div > .raidExit) { --raid-pad: 12px; }
+  .raidExit .heistPick { min-height: 50px; }
+  .raidExit .heistCaption { padding: 6px 10px; }
+  .raidLeave > p { font-family: cond; }
+  .raidLeave > small { font-size: .86rem; letter-spacing: 0; }
+  .raidLeave > h2 { font-size: 1.4rem; margin: 0 0 8px; }
+  :is(.raidLeave, .raidPush) > p { margin: .25em 0; line-height: 1.22; }
+  .raidPush { margin-top: .4em; padding-block: .3em; }
+  .raidPush .raidEffect { gap: 7px; }
+  .raidPush .raidEffect > svg { width: 28px; height: 28px; }
+  .raidPush .raidEffect + .raidEffect { margin-top: 6px; }
+  .raidTargets { margin: 4px 0; }
+  .raidDecision { margin-top: 6px; }
+  .raidDecision button, .raidTargets button { font-family: cond; padding-inline: .35em; }
+}
+@media (max-height: 570px) and (min-width: 650px) {
+  dialog[open]:has(> div > .raidExit) { width: min(94%, 804px); }
+  .raidOffer { display: grid; grid-template-columns: 38% minmax(0, 1fr); gap: 14px; }
+  .raidPush { margin: 0; border: 0; padding: 0 0 0 12px; border-left: 1px solid var(--line); }
+  .raidPush > h3, .raidPush > h3 + p { padding-right: 40px; }
+}
+@media (max-height: 650px) and (orientation: portrait) {
+  .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .39); }
+}
+@media (max-height: 420px) and (orientation: landscape) {
+  .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .53); }
+  .players .objectiveTrack.raidTrack { padding-block: 3px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) :is(.raidClue > svg, .raidChips [data-used] span svg, .raidReceipt .raidEffect > svg) {
+    animation: raidStamp calc(.4s * var(--play-duration, 1)) ease-out;
+  }
+  :root:not(.still) .raidReceipt .heistCard {
+    animation: raidSignal calc(.42s * var(--play-duration, 1)) ease-out;
+  }
+  :root:not(.still) :is(.raidStatus strong, .raidClue, .raidChips [data-used], .raidChips [data-first], .raidChips [data-due]) {
+    animation: raidFeedback calc(.64s * var(--play-duration, 1)) ease-out;
+  }
+}
+@keyframes raidFeedback {
+  18% { color: #fff; background: #ffdc8723; text-shadow: 0 0 9px #ffdc87; }
+}
+@keyframes raidStamp {
+  from { transform: scale(.6); }
+  50% { transform: scale(1.22); }
+}

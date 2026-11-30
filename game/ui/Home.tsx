@@ -15,7 +15,7 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
   const ongoing = games.find(g => !g.winner && g.id !== heist?.id && !retiredChapter(g))
   const guest = session.user === null
   const descriptions = {
-    heist: !heist?.heist ? 'Raid three sites' : heist.winner
+    heist: !heist?.heist ? 'Two raids & a finale' : heist.winner
       ? heistNext(heist, profile.heist) : jobNames[heist.heist.job] + ' · ' + heist.heist.stage + '/3',
     practice: 'Face the AI',
     puzzles: 'Solve in one turn',

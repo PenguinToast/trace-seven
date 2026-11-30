@@ -98,6 +98,7 @@ export class Match implements Game {
   private get reveal() { return this.accessing?.piece }
   private mission?: Mission
   private heist?: HeistRules
+  get heistEffects() { return this.heist?.effects }
   private objective?: Objective
   private accessedRoot?: string
   resolving?: Resolving
@@ -132,10 +133,10 @@ export class Match implements Game {
     this.transcript = new Transcript(spectators)
     this.lists = { corp: Object.freeze({ ...corp.cards }), runner: Object.freeze({ ...runner.cards }) }
     this.goal = corp.format === 'starter' && runner.format === 'starter' ? 6 : 7
-    this.corp = this.player(corp)
+    const spec = typeof scenario === 'string' ? { mission: scenario } : scenario
+    this.corp = this.player(corp, spec?.setup?.corp?.scoredAgenda)
     this.runner = this.player(runner)
     if (puzzle) this.objective = new Objective(puzzle)
-    const spec = typeof scenario === 'string' ? { mission: scenario } : scenario
     if (spec && 'mission' in spec) this.mission = new Mission(spec.mission)
     if (spec && 'heist' in spec) this.heist = new HeistRules(spec.heist, spec.setup.heistIntel)
     this.program = this.match(spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n))))
@@ -168,7 +169,7 @@ export class Match implements Game {
     }
     for (const p of d) p.uid = this.uid()
   }
-  private player(deck: Deck): PlayerState {
+  private player(deck: Deck, scoredAgenda?: string): PlayerState {
     const piece = (id: string, zone = 'deck'): Piece => {
       if (!supported.has(id)) throw Error('Unsupported card: ' + id)
       return {
@@ -191,14 +192,16 @@ export class Match implements Game {
         .flatMap((id) => Array.from({ length: deck.cards[id] }, () => piece(id))),
       hand: [],
       discard: [],
-      scored: [],
+      // The scenario grants this agenda outside the shuffled list. Its
+      // static effects apply, but no score event or on-score draw occurs.
+      scored: scoredAgenda ? [{ ...piece(scoredAgenda, 'scored'), faceup: true }] : [],
       other: [],
       credits: 5,
       clicks: 0,
       tags: 0,
       badPub: 0,
       core: 0,
-      points: 0,
+      points: scoredAgenda ? cards[scoredAgenda].points ?? 0 : 0,
       extraPoints: 0,
     }
   }
@@ -239,7 +242,7 @@ export class Match implements Game {
     if (amount > 0 && target.zone === 'installed')
       this.resources.placement(target.uid, amount, source)
   }
-  gain(side: Side, n: number, source?: Piece) {
+  gain(side: Side, n: number, source?: Piece | string) {
     gain(this, side, n, this.effectSide, source)
   }
   gainFrom(source: Piece, n: number): Flow {
@@ -332,6 +335,7 @@ export class Match implements Game {
       if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedBy(target)) return 1
     }
     let total = key === 'rezCost' && this.heist ? -this.heist.rezDiscount(this, target) : 0
+    if (this.heist?.effects) total += this.heist.effects.mod(key, target)
     for (const p of modifierSources(this, key, side)) {
       const value = def(p).mod?.[key]?.(this, p, target) ?? 0
       if (value) contributors?.push(p)
@@ -405,6 +409,7 @@ export class Match implements Game {
       if (pl.points >= this.goal + this.mod('goal', pl.identity, side)) {
         if (scored?.side === side)
           this.agendaWin = { source: scored.id, from: scored.from, previous: scored.previous }
+        if (side === 'runner') this.heist?.winningBreach(this)
         this.finish(side, 'Agenda points')
       }
     }
@@ -700,6 +705,7 @@ export class Match implements Game {
         if (p.owner === 'corp') {
           this.flags.runnerTrash = (this.flags.runnerTrash || 0) + 1
           m.runnerTrash = this.flags.runnerTrash
+          this.heist?.collected()
         }
       }
       if (faceup && direct.has(p)) p.faceup = true
@@ -716,6 +722,7 @@ export class Match implements Game {
     }
     if (damage) receipts.push({ event: 'damage' })
     this.check()
+    if (this.heist?.effects && receipts.some(r => r.target?.marks.runnerTrash)) yield* this.heist.effects.collected(this)
     yield* this.triggers({ event: 'trash', batch: receipts, retained })
   }
   private drawIntoHand(side: Side, count: number) {
@@ -942,6 +949,7 @@ export class Match implements Game {
     if (score && p.installed < this.serial) this.flags.scoredOlder = 1
     p.marks.advanced = counters
     this.flags[event] = (this.flags[event] ?? 0) + 1
+    if (!score) this.heist?.collected()
     if (!score) this.flags.stolenPoints = (this.flags.stolenPoints || 0) + (p.card.points || 0)
     if (score) this.flags.scoredPoints = (this.flags.scoredPoints || 0) + (p.card.points ?? 0)
     if (!score && this.run) this.run.stolen++
@@ -951,6 +959,7 @@ export class Match implements Game {
       (score ? 'Corp scores ' : 'Runner steals ') + title(p) + ' · ' + points + (points === 1 ? ' point' : ' points'),
     )
     this.check({ side, id: p.id, from: source, previous })
+    if (!score && this.heist?.effects) yield* this.heist.effects.collected(this, true)
     yield* this.triggers({ event, target: p, extra: def(p)[event] })
     this.mission?.resolve(this)
   }
@@ -1315,7 +1324,7 @@ export class Match implements Game {
     for (const p of this.rig) if (p.marks.muted === this.serial) delete p.marks.muted
     this.check()
     this.mission?.check(this, side)
-    if (side === 'runner') this.heist?.endTurn(this)
+    if (this.heist && side === 'runner') yield* this.heist.endTurn(this)
     if (this.objective) this.finish(other(side), 'Turn ended')
   }
   subs(ice: Piece) {

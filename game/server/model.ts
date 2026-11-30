@@ -7,6 +7,7 @@ import { defaultCardBack, isCardBack, rival, sides, retiredChapter, replayExpire
 import type { Brief, CardBack, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
+import { profile as corpProfile } from '../heist/corp.ts'
 import { check } from './validation.ts'
 
 // Room and Match are serialized verbatim. Return only the requesting seat's
@@ -174,6 +175,8 @@ export function brief(m: Match, s: Side): Brief {
     replayExpiresAt: winner ? m.guestExpiresAt ?? m.replayExpiresAt : undefined,
     replayExpired: expired || undefined,
     heist: m.heist,
+    heistReveal: winner && m.heist?.sites && m.heist.job === 'hq' && m.heistSeed
+      ? corpProfile(m.heistSeed, m.heist.corp) : undefined,
     puzzle: m.puzzle,
     solved: m.solved,
     chapter,

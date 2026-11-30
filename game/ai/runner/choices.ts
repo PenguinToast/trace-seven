@@ -1,12 +1,14 @@
 import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
+import { backupCards, expressCredits, salvageDiscount } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
+import { backupDraw, dangerousAssets, systemReady } from './systems.ts'
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
-import { ambushBuffer, centralRisk, responseRisk, runShield, valuable } from './targets.ts'
+import { ambushBuffer, centralRisk, exposedAgenda, responseRisk, runShield, valuable } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -32,12 +34,14 @@ function passSkunkworks(x: Context, a: Action) {
   const s = x.server(v.run?.server)
   const hosted = v.run?.credits ?? 0
   const cost = a.creditCost ?? 0
-  const fundsAfter = r.credits + trashFunds(x) - cost
+  const first = v.heist?.systems?.expressServer
+  const income = systemReady(v, 'express') && first && first !== s?.id ? expressCredits : 0
+  const fundsAfter = r.credits + trashFunds(x) + income - cost
   if (a.mode === 'end') return plan(0, 'Save the toll for a run that can reach an agenda.')
   const freeTrash = has(v.rig, 'gourmand') || (has(v.rig, 'carnivore') && r.hand.length >= 2)
   if (
     s && remote(s) && s.root.length === 1 && !v.mission && !v.heist?.targets.includes(s.id) && !freeTrash &&
-    fundsAfter < 3 && x.m.runCard !== 'clean_getaway'
+    fundsAfter < 3 - (systemReady(v, 'salvage') ? salvageDiscount : 0) && x.m.runCard !== 'clean_getaway'
   )
     return plan(-1, 'This remote contains only the upgrade, and you cannot afford to trash it.')
   const pay = hosted >= 3 || r.credits > 8 || (r.clicks === 2 && responseRisk(x, r.hand.length, r.credits))
@@ -53,6 +57,12 @@ function accessChoice(x: Context, a: Action, source: string) {
   if (a.access === 'leave') return plan(0.7, 'Save the credits for another run.')
   if (a.access === 'ability') return plan(1, 'Use the access ability.')
   if (a.access === 'trash') {
+    if (x.hard && v.heist?.job === 'hq' && v.heist.systems &&
+        x.roots.some(f => f.uid === v.focus?.uid)) {
+      const damage = x.roots.filter(f => f.id === 'hostile_architecture' && f.rezzed).length * 2
+      if (r.hand.length - (a.accessSource === 'carnivore' ? 2 : 0) + backupDraw(v) < damage)
+        return plan(-50, 'Trashing an installed card could let Hostile Architecture flatline you.')
+    }
     if (a.accessSource === 'carnivore') {
       if (x.hard && cards[source]?.type === 'upgrade' &&
           r.hand.length - 2 < ambushBuffer(x, x.server(v.run?.server)))
@@ -67,11 +77,13 @@ function accessChoice(x: Context, a: Action, source: string) {
     const fee = Math.max(0, (a.creditCost ?? 0) - funds)
     if (!r.clicks && r.credits >= 8 && responseRisk(x, r.hand.length, r.credits - fee))
       return plan(-5, 'Keep eight credits to survive Measured Response after this run.')
+    const backup = systemReady(v, 'backup') && r.deck > 0 && r.hand.length < r.handSize
     const { trash } = x.runnerStyle()
-    const benefit = valuable(source) + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
+    const urgent = v.heist?.job === 'hq' && v.heist.systems && dangerousAssets.has(source)
+    const benefit = (urgent ? 10 : valuable(source)) + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
     return plan(
-      benefit - fee * (trash ? 0.75 : 1.05),
-      'Deny the Corp a useful card and make progress with trash abilities.',
+      benefit - fee * (trash ? 0.75 : 1.05) + (backup ? backupCards : 0),
+      backup ? 'Deny this card and draw with Backup.' : 'Deny the Corp a useful card and make progress with trash abilities.',
     )
   }
 }
@@ -158,6 +170,7 @@ function installedValue(x: Context, a: Action, id: string) {
 }
 
 function gripValue(x: Context, id: string, duplicate: boolean) {
+  if (x.v.heist?.centralRuns && (id === 'jeitinho' || id === 'deep_dive')) return 8
   if (cashEvents.has(id)) return 7
   if (duplicate) return 0
   if (!classes[id]) return installValue(x, id)
@@ -238,11 +251,26 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  if (v.heist?.centralRuns && a.pickVerb === 'Access' && f && cards[id]?.type === 'agenda') {
+    // Deep Dive sets these cards aside, so R&D root upgrades do not apply.
+    const value = exposedAgenda(x, { id: 'rd', label: 'R&D', ice: [], root: [] }, f, {
+      hand: r.hand.length, clicks: r.clicks - Number(v.actions.some(t => t.mode === 'decline')),
+      credits: r.credits, runCredits: 0, afterRun: 0,
+    })
+    return value ? plan(20 + value.score, 'Take an agenda you can steal from the set-aside cards.') : skip
+  }
   // Mutual Favor sets the revealed breaker aside before offering the install.
   if (source === 'mutual_favor' && a.answer && lethalCore(r, r.other.at(-1)?.id ?? '', false))
     return plan(-200, 'Take the breaker into your grip until you can survive its install effect.')
   if (source === 'manegarm_skunkworks' && a.pickPurpose === 'mode')
     return passSkunkworks(x, a)
+  if (v.heist?.job === 'hq' && v.heist.systems && source === 'nightmare_archive' && a.pickPurpose === 'mode') {
+    const endure = r.hand.length > 0 && r.handSize > 2
+    if (endure && a.mode === 'damage')
+      return plan(7, 'Take 1 core damage to keep your points. This also makes Ontological Dependence easier to score.')
+    if (!endure && a.mode === 'score')
+      return plan(7, 'Accept the −1 point to protect your grip and its size limit.')
+  }
   const effect = a.subEffect
   const s = x.server(v.run?.server)
   if (x.hard && s) {

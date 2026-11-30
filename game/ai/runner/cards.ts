@@ -117,8 +117,16 @@ export function playValue(x: Context, a: Action, id: string): Plan {
   )
     return skip
   if (v.heist?.job === 'hq') {
+    if (id === 'basilar_synthgland_2kvj' && v.heist.systems)
+      return plan(11, 'Take 2 core damage for an extra click on future turns. Marrow can restore hand space.')
     if (id === 'coalescence' && canRecharge(x))
       return plan(8.4, 'Fund future runs by recharging Coalescence on R&D.')
+    if (id === 'jeitinho' && v.heist.centralRuns) {
+      const last = r.scored.filter(f => f.id === id).length === 2
+      if (v.heist.centralRuns.length === 3)
+        return plan(19, 'You hit all three centrals. Install Jeitinho now to score it at turn end.')
+      return plan(last ? 22 : 10, 'Install Jeitinho for your next sweep of all three centrals.')
+    }
     if (id === 'jeitinho') return plan(7.5, 'Hit all three centrals in one turn to score this copy of Jeitinho.')
     if (id === 'wake_implant_v2a_jrj') return plan(7.9, 'Charge Wake Implant on HQ before spending its counters at R&D.')
     if (id === 'pichacao') return plan(7, 'Gain a click when you pass this ice.')

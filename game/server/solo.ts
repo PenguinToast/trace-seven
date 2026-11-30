@@ -1,5 +1,5 @@
-import { equipmentFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
-import { ended, firstHeist, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, type Heist } from '../heist/model.ts'
+import { equipmentFor, runnerFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
+import { ended, planHeist, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
 import { corps, type CorpKey } from '../heist/plans.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
@@ -54,24 +54,27 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     check(focus === undefined || (prev.heist.edition === 2 && typeof focus === 'string' &&
       (focus === prev.heist.signature || prev.heist.loot.includes(focus) || focus === p.reward)),
     'Refit around your signature or a card you took on this heist.')
-    heist = nextHeist(prev.heist, p.reward, focus)
+    if (prev.heist.sites && prev.heist.stage === 1)
+      check(prev.heist.sites.some(site => site.job === p.job && site.job !== prev.heist!.job),
+        'Choose one of the two remaining sites.')
+    else check(p.job === undefined, 'This job has a fixed destination.')
+    heist = nextHeist(prev.heist, p.reward, focus, p.job as Prep | undefined)
     if (usesEquipment(heist) && heist.job === 'hq') {
       const gear = p.gear
       check(validGear(gear, heist), 'Choose two different tools for headquarters, including at least one breaker.')
       // Slot order cannot be used to manipulate the shuffle.
       heist.gear = equipmentFor(heist).filter(id => gear.includes(id))
-    } else check(p.gear === undefined, 'Choose tools before headquarters.')
+    }
     heistSeed = prev.heistSeed
   } else {
     check(p.edition === heistEdition, 'Reload Trace Seven to use the updated heist decks.')
-    const { signature, security, rule, job, attempt } = p
+    const { signature, security, job, attempt } = p
     check(typeof signature === 'string' && signatures.includes(signature), 'Choose a heist signature.')
-    check(security === 1 || security === 2 || security === 3)
-    check(rule === 'subsidy' || rule === 'surveillance')
-    check(job === 'warehouse' || job === 'lab')
+    check(validSecurity(security))
     check(typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0)
     check(!latest || (ended(latest) && attempt > latest.heist!.attempt), 'Finish your current heist first.')
-    heist = firstHeist(signature, security, rule, job, attempt)
+    heist = planHeist(signature, security, attempt, job as Prep)
+    check(job === heist.job && (attempt !== 1 || job === 'warehouse'), 'Choose a site on the current route.')
     if (p.runner !== undefined) {
       const runner = runnerIds.find(id => id === p.runner)
       check(runner, 'Choose a heist Runner.')
@@ -83,6 +86,12 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     }
     heistSeed = id()
   }
+  if (heist.job === 'relay' && p.gear !== undefined) {
+    const loan = p.gear
+    check(Array.isArray(loan) && loan.length === 1 && runnerFor(heist).breakers.includes(loan[0]),
+      'Borrow one of your own icebreakers at Relay.')
+    heist.gear = [loan[0]]
+  } else if (heist.job !== 'hq') check(p.gear === undefined, 'Choose tools before headquarters.')
   if (p.sideboard !== undefined) {
     check(validSideboard(p.sideboard, heist), 'Choose six cards available on this heist within their copy limits.')
     heist.sideboard = p.sideboard
