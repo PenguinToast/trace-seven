@@ -108,6 +108,13 @@ label.timingOption:has(select) {
   top: -2px;
   outline-offset: -2px;
 }
+/* A system's title or cost fills the top-left corner. Keep the inspect
+   control over the illustration in both a server and the Runner's rig. */
+.table :is(.roots, .rig) .cardWrap[data-preview^="/heist-art/"] .peek {
+  top: 16%;
+  left: auto;
+  right: 1px;
+}
 .icebank .peek {
   /* The art rotates inside the wrapper. Pin its visible lower left. */
   inset: auto auto calc(14.25% - 2px) calc(-.1425 * var(--h) - 2px);

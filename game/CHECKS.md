@@ -1,5 +1,9 @@
 # Trace Seven · Beta test results
 
+## Heist card frames · November 30, 2026
+
+Compared the previous frame, a dark full-bleed draft and a light foil draft at table size and next to Offworld Office, AMAZE Amusements and Docklands Pass. Kept the light frame because the full-bleed crop obscured the subject in several illustrations. Verified every rendered face in Chromium, including the text bounds, cost and trash badge clearances and the longest Ghost Probe rewards. Checked the live Warehouse agenda, the score area, the hardware in Test lab and the Corp upgrade in Headquarters. Tapping the inspect control at 320 × 568 opened the correct card without obscuring the title. TypeScript, the production build, 473 campaign clips and all 1,491 Node tests passed. Only artwork and UI placement changed. The rules fingerprint remains `2-dad2388a3947cc54`.
+
 ## Heist Safehouse and playable systems · November 30, 2026
 
 Edition 12 rules fingerprint `2-dad2388a3947cc54`. TypeScript, 473 campaign clips, the production build, all 1,491 Node tests and 241 focused Bun tests passed. Scenario cards resolve through ordinary agenda, upgrade and hardware actions. Tests cover the Corp scoring a system, recovery from Archives, Runner vs Corp trashing a contract, declining that trash, removal of hardware, derezzing and temporary root blanking. The new guard fixtures cover all four Corps, contact exceptions and the boundary between public guards and hidden finale intel.

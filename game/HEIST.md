@@ -90,7 +90,7 @@ Watch your grip before detouring. If Retaliation has been scouted and your hand 
 
 ## Systems
 
-A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands. Gold frames mark agendas, coral frames mark upgrades and teal frames mark hardware. All carry a Heist stamp. Both stolen powers can work together. The live tracker shows which powers you used this turn and how many credits an enemy system would pay if your turn ended now.
+A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands. Agendas have a gold honeycomb border. Corp upgrades have coral edges and a hexagonal cost badge. Hardware has teal vents and a round cost badge. **Contract** marks an upgrade you can take during a raid. The hardware reward appears below a divider. All four faces carry a Heist stamp. Both stolen powers can work together. The live tracker shows which powers you used this turn and how many credits an enemy system would pay if your turn ended now.
 
 | System | Yours if stolen | Corp upgrade if skipped, lost or scored |
 |---|---|---|
