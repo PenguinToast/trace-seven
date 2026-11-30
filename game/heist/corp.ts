@@ -161,7 +161,7 @@ export function corpDeal(h: Heist, draw: Buffer) {
   const list = lists[plan]
   // All jobs in an existing heist must keep the deck that was scouted.
   const cards = { ...(h.edition === 3 ? list.original : list.cards) }
-  if (h.edition === 6 && h.security >= 3 && plan === 'overwrite') {
+  if ((h.edition ?? 0) >= 6 && h.security >= 3 && plan === 'overwrite') {
     delete cards.nico_campaign
     cards.nightmare_archive = 3
   }

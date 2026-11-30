@@ -84,7 +84,7 @@ const bosses = {
 } as const
 
 export function bossFor(h: Pick<Heist, 'corp' | 'security' | 'edition'>) {
-  return h.edition === 6 && h.security === 4 ? bosses[h.corp ?? 'jinteki'] : undefined
+  return (h.edition ?? 0) >= 6 && h.security === 4 ? bosses[h.corp ?? 'jinteki'] : undefined
 }
 
 export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; summary: string; identity: string }> = {
@@ -124,7 +124,7 @@ export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; s
 }
 
 export function pairedCentrals(h: Heist, plan = h.dossier?.plan) {
-  return h.edition === 6 && h.security >= 3 && (plan === 'fortress' || plan === 'overwrite')
+  return (h.edition ?? 0) >= 6 && h.security >= 3 && (plan === 'fortress' || plan === 'overwrite')
 }
 
 export function planFor(h: Heist) {

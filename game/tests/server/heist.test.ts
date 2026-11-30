@@ -51,6 +51,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     await assert.rejects(start({ ...request, focus: 'conduit' }), /Refit/)
     await assert.rejects(start({ ...request, gear: ['unity', 'cleaver'] }), /before headquarters/)
     await assert.rejects(start({ ...request, runner: 'anarch' }), /Identities/)
+    await assert.rejects(start({ ...request, contact: 'dockworker' }), /contact/)
     await assert.rejects(start({ ...request, sideboard: [...sideboard.slice(1), 'ghosttongue'] }), /six cards/)
     const { value: second } = await start({ ...request, sideboard })
     await assert.rejects(start(request), /latest job/)
@@ -94,8 +95,17 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(maxSecurity(c), 1)
     assert.equal(bank(c, finale, request.reward), c)
     assert.deepEqual(JSON.parse(serializeProfile({}, serializeProfile({ heist: c }))).heist, c)
-    const { value: retry } = await start({ ...plan, signature: request.reward, security: 1, attempt: 2 })
+    const invitation = { ...plan, signature: request.reward, security: 1, attempt: 2, contact: 'dockworker', collection: c }
+    await assert.rejects(start(invitation), /unlocked contact/)
+    const available = { ...c, unlocked: [...c.unlocked, 'wake_implant_v2a_jrj'] }
+    const loan = ['pennyshaver', ...sideboard.slice(1)]
+    await assert.rejects(start({ ...invitation, collection: available, sideboard: loan }), /six cards/)
+    const { value: retry } = await start({ ...invitation, collection: { ...available, favors: { dockworker: 0 } },
+      sideboard: loan })
+
     const opening = (await store.get('matches', retry)).heist!
+    assert.equal(opening.lender, 'dockworker')
+    assert.equal(opening.sites!.find(s => s.job === 'relay')?.contract, 'dockworker')
     assert.equal(opening.sites!.length, 3)
     assert.ok(opening.sites!.every(site => !site.result))
     assert.deepEqual(opening.loot, [])

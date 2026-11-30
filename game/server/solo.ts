@@ -1,5 +1,6 @@
 import { equipmentFor, runnerFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
-import { ended, planHeist, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
+import { isContact } from '../heist/contacts.ts'
+import { ended, planHeist, validCollection, recruited, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
 import { corps, type CorpKey } from '../heist/plans.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
@@ -50,6 +51,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       check(typeof p.reward === 'string' && offers(prev.heist).includes(p.reward), 'Choose a reward from this job.')
     else check(p.reward === undefined, 'No loot recovered on this job.')
     check(p.runner === undefined && p.corp === undefined, 'Identities stay fixed for a heist.')
+    check(p.contact === undefined && p.collection === undefined, 'Choose your contact before the first raid.')
     const { focus } = p
     check(focus === undefined || (prev.heist.edition === 2 && typeof focus === 'string' &&
       (focus === prev.heist.signature || prev.heist.loot.includes(focus) || focus === p.reward)),
@@ -73,7 +75,15 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     check(validSecurity(security))
     check(typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0)
     check(!latest || (ended(latest) && attempt > latest.heist!.attempt), 'Finish your current heist first.')
-    heist = planHeist(signature, security, attempt, job as Prep)
+    const { contact, collection } = p
+    let loan = false
+    if (contact !== undefined) {
+      // Like the signature book, guest contact unlocks live in the local profile.
+      check(isContact(contact) && validCollection(collection) && attempt > 1 &&
+        attempt === collection.attempts + 1 && recruited(collection, contact), 'Invite an unlocked contact.')
+      loan = collection.favors?.[contact] !== undefined
+    }
+    heist = planHeist(signature, security, attempt, job as Prep, contact, loan)
     check(job === heist.job && (attempt !== 1 || job === 'warehouse'), 'Choose a site on the current route.')
     if (p.runner !== undefined) {
       const runner = runnerIds.find(id => id === p.runner)

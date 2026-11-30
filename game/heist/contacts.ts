@@ -1,0 +1,40 @@
+import type { Collection, Heist, Security, Site } from './model.ts'
+
+export const network = {
+  courier: { name: 'Courier', job: 'warehouse', target: 'rd', card: 'virtuoso' },
+  technician: { name: 'Technician', job: 'lab', target: 'hq', card: 'window_of_opportunity' },
+  dockworker: { name: 'Dockworker', job: 'relay', target: 'archives', card: 'pennyshaver' },
+  fence: { name: 'Fence', job: 'lab', target: 'archives', card: 'eye_for_an_eye' },
+  journalist: { name: 'Journalist', job: 'evidence', target: 'remote1', card: 'solidarity_badge' },
+} as const
+export type Contact = keyof typeof network
+export const contactIds = Object.keys(network) as Contact[]
+export const isContact = (id: unknown): id is Contact => typeof id === 'string' && Object.hasOwn(network, id)
+export const theftTarget = (id?: Contact) => id ? network[id].target : 'remote1'
+export const serverName = (id: string) =>
+  id === 'rd' ? 'R&D' : id === 'hq' ? 'HQ' : id === 'archives' ? 'Archives' : 'Server 1'
+
+// An invitation changes a job, never its loot or the stock of systems.
+// Keep the other two sites even when the invited contact's job was absent.
+export function invite(sites: Site[], id: Contact): Site[] {
+  const { job } = network[id]
+  const slot = sites.find(s => s.job === job) ?? sites[2]
+  return sites.map(s => s !== slot ? s : {
+    job, system: s.system, loot: s.loot, contract: id, ...(id === 'journalist' && { audit: true }),
+  })
+}
+
+export type Favors = Partial<Record<Contact, 0 | Security>>
+// Zero means the loan is earned. A positive number is the highest tier
+// won with the contract bonus. A later flatline never erases either.
+export function earnFavors(c: Collection, h: Heist, win: boolean) {
+  const favors = { ...c.favors }
+  for (const site of h.sites ?? []) {
+    if (site.result !== 'stolen') continue
+    const id = site.contract ?? (site.audit && h.payload === 'publish' ? 'journalist' : undefined)
+    if (!id) continue
+    const level = win ? h.security : 0
+    if (level > (favors[id] ?? -1)) favors[id] = level
+  }
+  return Object.keys(favors).length ? { favors } : {}
+}
