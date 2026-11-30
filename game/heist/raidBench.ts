@@ -18,7 +18,8 @@ export function plan(prefix: string, i: number, level: Security = 3) {
   return { h, seed, roll }
 }
 
-export function play(h: Heist, seed: string, risk?: 'push' | 'extract', pilot = 2) {
+export function play(h: Heist, seed: string, risk?: 'push' | 'extract', pilot = 2,
+  auditOpening?: 'rd' | 'remote1') {
   if (h.job === 'hq' && h.gear) {
     const gear = h.gear
     if (!validGear(gear, h)) throw Error('Illegal gear ' + gear)
@@ -28,11 +29,16 @@ export function play(h: Heist, seed: string, risk?: 'push' | 'extract', pilot = 
   const { corp, runner, setup } = heistDeal(h, seed)
   const g = new Match(seed + '/' + h.job, corp, runner, { heist: h, setup })
   const memories: { corp: Memory; runner: Memory } = { corp: {}, runner: {} }
-  let riskInfo = ''
+  let riskInfo = '', firstRun = ''
   let moves = 0, offered = false, pushed = false
   while (!g.winner) {
     if (++moves > 4000) throw Error('Possible stall on ' + seed + ' ' + JSON.stringify(h))
     const side = g.actingSeat, v = g.project(side)
+    if (!firstRun && v.run) firstRun = v.run.server
+    // Mask alternate first targets only for the matched Audit opening trials.
+    // After the first run begins the same pilot sees every available target.
+    if (!firstRun && auditOpening && side === 'runner' && v.heist?.project &&
+        v.heist.targets.includes(auditOpening)) v.heist.targets = [auditOpening]
     const offer = side === 'runner' && v.actions.some(a => a.mode === 'extract')
     const forced = offer && risk && v.actions.find(a => a.mode === risk)
     const key = forced ? forced.key : choose(v, side === 'runner' ? pilot : heistLevel(h), memories[side])
@@ -54,8 +60,9 @@ export function play(h: Heist, seed: string, risk?: 'push' | 'extract', pilot = 
   }
   const end = g.project('runner').heist!
   const learned = end.scouted?.length ? report(h, seed, end.scouted) : {}
-  const heist = { ...h, ...learned, bonus: end.bonus, intel: [...new Set([...h.intel, ...end.intel])] }
-  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, offered, pushed, riskInfo }
+  const heist = { ...h, ...learned, bonus: end.bonus, ...(end.payload && { payload: end.payload }),
+    intel: [...new Set([...h.intel, ...end.intel])] }
+  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, offered, pushed, riskInfo, firstRun }
 }
 
 // Force all nine combinations on the same two sites. Independent of prep

@@ -3,7 +3,8 @@ import type { Flow, Game, Piece } from '../engine/api.ts'
 import { centralIds } from '../engine/state.ts'
 import type { Match } from '../engine/match.ts'
 import { corpPlans, type CorpPlan, type IceClass, type IntelSetup } from './plans.ts'
-import { kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
+import { gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
+import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
 import { systems } from './systems.ts'
 import { offers, raid, trainingRaid, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
@@ -26,8 +27,9 @@ export const prepTurns = 4
 export const jobTurns = (job: Job) => job === 'relay' ? 2 : job === 'evidence' ? 3 : prepTurns
 export const prepCreditBonus = 2
 export const safeExitCredits = 3
+export const auditCredits = 9
 export const headquartersCredits = (h: Heist) => h.sites
-  ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off').length
+  ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off').length + (h.payload === 'sell' ? auditCredits : 0)
   : 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
 
 export function openingGrip(h: Heist) {
@@ -44,8 +46,19 @@ export function prepKit(h: Heist) {
   if (usesRoster(h)) {
     const [fracter, decoder, killer] = runnerFor(h).breakers
     const [borrowed, missing] = h.job === 'lab' ? [decoder, fracter] : [fracter, decoder]
-    return { credits: 7, hand: [...openingGrip(h), 'sure_gamble', first ? missing : 'mutual_favor'],
-      rig: first ? [killer, borrowed] : [h.job === 'relay' ? h.gear?.[0] ?? fracter : killer] }
+    const rig = first ? [killer, borrowed] : [h.job === 'relay' ? h.gear?.[0] ?? fracter : killer]
+    const hand = [...openingGrip(h), 'sure_gamble', first ? missing : 'mutual_favor']
+    // Contacts direct you to a third lane. Pull its breaker from the
+    // ordinary deck. Paying to install it still competes with leaving safely.
+    const contact = raid(h)?.contract
+    const extra = contact === 'courier' ? decoder : contact === 'technician' ? fracter : undefined
+    if (extra && !rig.includes(extra)) {
+      // On the second job the prior pickup already occupies the fifth slot.
+      // Trade the guaranteed Gamble for the breaker, keeping Mutual Favor.
+      if (hand.length === 5) hand[hand.indexOf('sure_gamble')] = extra
+      else hand.push(extra)
+    }
+    return { credits: 7, hand, rig }
   }
   return {
     credits: 7,
@@ -54,8 +67,17 @@ export function prepKit(h: Heist) {
   }
 }
 
+export function probeHost(h: Heist) {
+  if (!h.sites?.some(s => s.system === 'probe' && s.result === 'stolen' && !s.audit)) return
+  const equipped = h.job === 'hq' ? gearFor(h) : prepKit(h).rig
+  return runnerFor(h).breakers.find(id => equipped.includes(id))
+}
+
 export type HeistView = {
   job: Job
+  contract?: Contact
+  project?: 'remote1' | 'archives' | 'stolen' | 'scored' | 'unknown'
+  payload?: Heist['payload']
   systems?: SystemView
   progress: number
   targets: string[]
@@ -82,14 +104,17 @@ export class HeistRules {
   private relayFirst?: string
   private pushing = false
   private bonus = false
+  private project?: Piece
+  private projectStatus?: HeistView['project']
+  private payload?: Heist['payload']
   private readonly intel = new Set<string>()
   private readonly jeitinho: boolean
   private readonly scouted?: Set<Central>
 
   constructor(h: Heist, setup?: IntelSetup) {
     this.job = h.job
-    this.jeitinho = h.edition === 6 && h.job === 'hq' && (h.signature === 'jeitinho' || h.loot.includes('jeitinho'))
-    if (h.sites) this.effects = new Effects(h)
+    this.jeitinho = (h.edition ?? 0) >= 6 && h.job === 'hq' && (h.signature === 'jeitinho' || h.loot.includes('jeitinho'))
+    if (h.sites) this.effects = new Effects(h, probeHost(h))
     if (!trainingRaid(h)) this.site = raid(h)
     if (usesRoster(h) && h.job === 'hq' && h.dossier?.plan) this.reports.plan = h.dossier.plan
     this.setup = setup
@@ -100,6 +125,27 @@ export class HeistRules {
       credits: h.edition ? prepCreditBonus : 0,
     }
     if (!h.sites && h.job === 'hq' && h.security >= 2) this.rule = h.rule
+  }
+  beginRaid(g: Game) {
+    if (!this.site?.audit) return
+    this.project = g.servers.find(s => s.id === 'remote1')?.root.find(p => p.card.type === 'agenda')
+    if (!this.project) throw Error('Missing Audit project')
+    this.projectStatus = 'remote1'
+  }
+  // Hidden-zone moves replace card handles. Follow the physical copy without
+  // revealing its title or reporting its location after the trail goes cold.
+  moved(p: Piece) {
+    if (p !== this.project || this.projectStatus === 'stolen' || this.projectStatus === 'scored') return
+    this.projectStatus = p.zone === 'discard' && (p.faceup || this.projectStatus === 'remote1')
+      ? 'archives' : 'unknown'
+  }
+  agenda(g: Game, p: Piece, score: boolean) {
+    if (p !== this.project || this.projectStatus === 'stolen' || this.projectStatus === 'scored') return
+    this.projectStatus = score ? 'scored' : 'stolen'
+    g.log(score ? 'Corp scores the audit project' : 'Runner steals the audit project')
+  }
+  checkAudit(g: Game) {
+    if (this.projectStatus === 'scored' && this.pushing) g.finish('corp', 'Project scored')
   }
   observe(p: Piece) {
     if (p.card.type === 'ice') this.intel.add(p.id)
@@ -115,7 +161,11 @@ export class HeistRules {
   }
   private targets(g: Game): string[] {
     if (this.job === 'hq' || this.bonus) return []
-    if (this.pushing) return this.job === 'evidence' ? this.missingCentrals() : ['remote1']
+    if (this.projectStatus) {
+      const project = this.projectStatus === 'archives' || this.projectStatus === 'remote1' ? [this.projectStatus] : []
+      return [...this.missingCentrals(), ...project]
+    }
+    if (this.pushing) return this.job === 'evidence' ? this.missingCentrals() : [theftTarget(this.site?.contract)]
     if (this.progress >= 2) return []
     if (this.job === 'lab') return this.lastLabTurn === g.turn ? [] : ['rd']
     if (this.job === 'relay') return ['hq', 'rd'].filter(id => id !== this.relayFirst)
@@ -127,7 +177,7 @@ export class HeistRules {
     return [this.progress === 0 ? 'archives' : 'hq']
   }
   collected() {
-    if (this.job === 'evidence' && this.progress < 2) this.progress++
+    if (this.job === 'evidence' && !this.project && this.progress < 2) this.progress++
   }
   private learn(server: Central, g?: Game) {
     if (!this.setup || this.reports.scouts?.[server] !== undefined) return
@@ -146,6 +196,7 @@ export class HeistRules {
     if (server === 'hq' || server === 'rd') {
       this.scouted?.add(server)
       this.learn(server, g)
+      if (this.project) this.progress = 2 - this.missingCentrals().length
     }
     if (this.job === 'evidence' || !this.targets(g).includes(server)) return
     if (this.pushing) this.bonus = true
@@ -159,38 +210,56 @@ export class HeistRules {
     }
   }
   private evidenceBonus() {
-    return this.job === 'evidence' && this.site && this.progress === 2 && !this.missingCentrals().length
+    return this.job === 'evidence' && this.site && this.progress === 2 &&
+      (this.project ? this.projectStatus === 'stolen' : !this.missingCentrals().length)
   }
   // A winning steal ends the game before the ordinary breach callback.
   // Older recordings awarded only the committed remote bonus at this point.
   winningBreach(g: Game) {
     if (this.job === 'hq') return
-    if (this.pushing && this.job !== 'evidence' && g.run?.flags['breaching:remote1']) this.bonus = true
+    if (this.pushing && this.job !== 'evidence' && g.run?.flags['breaching:' + theftTarget(this.site?.contract)]) this.bonus = true
     if (!this.effects) return
     for (const central of ['hq', 'rd']) {
       if (g.run?.flags['breaching:' + central]) this.breached(g, central)
     }
-    if (this.evidenceBonus()) this.bonus = true
+    if (this.evidenceBonus()) {
+      this.bonus = true
+      if (this.project && !this.payload) {
+        this.payload = 'publish'
+        g.log('Winning steal · Audit published')
+      }
+    }
   }
   // Decide after the action or turn-start effects, including run-end triggers.
   *offerExit(g: Game): Flow {
     if (this.progress < 2) return
     const evidence = this.job === 'evidence'
     if (this.evidenceBonus()) this.bonus = true
+    if (this.bonus && this.project) {
+      const publish = yield* g.choose('runner', 'Audit secured. Choose your reward for Headquarters.', [
+        { value: 'sell', mode: 'sell', label: `Sell · Start with ${auditCredits} extra credits` },
+        { value: 'publish', mode: 'publish', label: 'Publish · Corp starts with 1 bad publicity' },
+      ])
+      this.payload = publish ? 'publish' : 'sell'
+      g.log(publish ? 'Audit published' : 'Audit sold')
+    }
     if (this.bonus) g.finish('runner', 'Bonus secured')
     if (this.pushing) return
     const deadline = jobTurns(this.job)
+    const target = theftTarget(this.site?.contract)
     if ((this.rewards || this.site) && (g.turn < deadline || g.runner.clicks > 0) &&
-        (evidence || g.servers.some(s => s.id === 'remote1'))) {
-      const destination = evidence ? this.missingCentrals().map(id => id === 'hq' ? 'HQ' : 'R&D').join(' and ') : 'Server 1'
+        this.projectStatus !== 'scored' && (evidence || g.servers.some(s => s.id === target))) {
+      const destination = this.project ? 'the audit project' : evidence ? this.missingCentrals().map(serverName).join(' and ') : serverName(target)
       let prompt: string, label: string
       if (this.site) {
         const system = systems[this.site.system]
         const loot = cards[this.site.loot].title
         prompt = `Disable ${system.name} and take ${loot} plus ${safeExitCredits} finale credits. ` +
-          `Or forgo the cash and breach ${destination} by the end of turn ${deadline} to take the card and the system. ${system.boon} ` +
+          (this.project
+            ? `Or steal the project by turn ${deadline} to take the card and choose ${auditCredits} credits or 1 bad publicity. `
+            : `Or forgo the cash and breach ${destination} by the end of turn ${deadline} to take the card and the system. ${system.boon} `) +
           `Miss and you lose the card. The Corp keeps ${system.name}. Flatline ends the heist.`
-        label = 'Risk it for ' + system.name
+        label = 'Risk it for ' + (this.project ? 'the project' : system.name)
       } else {
         const [first, second, prize] = this.rewards!.cards.map(id => cards[id].title)
         const risk = this.rewards!.credits
@@ -232,6 +301,9 @@ export class HeistRules {
     const bonus = g.winner === 'runner' && this.bonus
     return {
       job, progress, targets: g.winner ? [] : this.targets(g), pushing, bonus,
+      ...(this.site?.contract && { contract: this.site.contract }),
+      ...(this.projectStatus && { project: this.projectStatus }),
+      ...(this.payload && { payload: this.payload }),
       ...(this.effects && { systems: this.effects.view(g) }),
       ...(privateView && this.reports),
       ...(privateView && this.jeitinho && { centralRuns: centralIds.filter(id => g.flags['success:' + id]) }),
