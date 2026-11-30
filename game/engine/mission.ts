@@ -31,7 +31,9 @@ export function prepare(g: Game, side: Side, setup: MissionSetup): number {
           p.server = site.id
           p.zone = 'installed'
           p.installed = 0
-          if (slot === 'ice' && setup.corp?.readyIce === site.id) p.rezzed = p.faceup = true
+          if (slot === 'ice' && setup.corp?.readyIce === site.id &&
+              (setup.corp.readyIceIndex === undefined || setup.corp.readyIceIndex === site.ice.length))
+            p.rezzed = p.faceup = true
           site[slot].push(p)
         }
       }

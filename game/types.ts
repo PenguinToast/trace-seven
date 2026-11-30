@@ -16,7 +16,7 @@ export type MissionId =
 export type MissionView = { id: MissionId; progress: number[]; targets: string[] }
 type SeatSetup = { hand?: string[]; discard?: string[]; credits?: number }
 export type MissionSetup = {
-  corp?: SeatSetup & { scoredAgenda?: string; readyIce?: string }
+  corp?: SeatSetup & { scoredAgenda?: string; readyIce?: string; readyIceIndex?: number }
   runner?: SeatSetup
   rig?: string[]
   rigPower?: Record<string, number>
