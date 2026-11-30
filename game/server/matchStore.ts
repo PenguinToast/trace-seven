@@ -17,6 +17,7 @@ import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, Invalid } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
+import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 export type MatchOptions = Partial<Pick<Match,
@@ -25,12 +26,13 @@ export type MatchOptions = Partial<Pick<Match,
 
 // Each process serializes work on its own connection. Row locks serialize
 // other processes only when they operate on the same match or waiting room.
-export function matchStore(db: Client, rulesRelease = releaseNumber) {
+export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: GameplayTelemetry) {
   const { frames, timeline, matchLog, history, replay } = matchHistory(db)
   const archive = matchArchive(db)
   const live = new Map<string, { head: number; branch: number; game: Game }>()
   const botErrors = new Map<string, string>()
   let writing = false
+  let observations: ((metrics: GameplayTelemetry) => void)[] | undefined
 
   type Tables = { matches: Match; rooms: Room }
   async function get<T extends keyof Tables>(table: T, key: string): Promise<Tables[T]> {
@@ -114,6 +116,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     heads.set(m, { rev: m.head, parent, side, frame: f })
     await save(m)
     cache(m, game)
+    return f
   }
   async function head(m: Match) {
     const cached = heads.get(m)
@@ -155,11 +158,21 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
   async function write<T>(apply: () => Promise<T>, ws?: WebSocket): Promise<T> {
     await db.query('BEGIN')
     writing = true
+    // A command can advance several decisions, then fail before its receipt
+    // commits. Only the writing replica counts them, never a replay or resync.
+    observations = gameplay ? [] : undefined
     try {
       const result = await apply()
       // Logout or a claimed guest seat can invalidate a socket during a query.
       check(!ws || ws.readyState === ws.OPEN, 'Seat disconnected')
       await db.query('COMMIT')
+      if (gameplay && observations) {
+        try {
+          for (const observe of observations) observe(gameplay)
+        } catch {
+          console.warn('Unable to record committed gameplay metrics.')
+        }
+      }
       return result
     } catch (error) {
       await db.query('ROLLBACK')
@@ -168,6 +181,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     } finally {
       writing = false
       changedEngine = undefined
+      observations = undefined
     }
   }
   async function read<T>(apply: () => Promise<T>): Promise<T> {
@@ -241,7 +255,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     if (isSolo(m) && player.account === false) m.guestExpiresAt = m.at + guestLifetime
     await initializeAdaptive(m, db)
     const game = deal(m)
-    await add(m, game)
+    const frame = await add(m, game)
+    observations?.push(metrics => metrics.started(m, frame.corp))
     return m
   }
   async function rewind(m: Match, to: number) {
@@ -263,6 +278,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     // Reopening invalidates votes on the abandoned result. A puzzle's
     // solve record survives, as does chat at a human table.
     if (m.winner) {
+      // First finishes remain counted even if another replica later
+      // reopens this result and a different side wins on the new branch.
+      m.reopened = true
       m.votes = []
       delete m.swapSides
       m.shares = []
@@ -270,6 +288,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
     summarize(m, game)
     botErrors.delete(m.id)
     await save(m)
+    observations?.push(metrics => metrics.rewound(m))
   }
   async function move(m: Match, s: Side, key: string, plan: MovePlan = {}) {
     check(!m.rewind, 'Resolve the pending rewind first')
@@ -320,7 +339,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber) {
         actionLabel(before, key, plan),
         checkpoint(m),
       ])
-      await add(m, game, s, { key, input })
+      const frame = await add(m, game, s, { key, input })
+      observations?.push(metrics => metrics.moved(m, before, frame[s], 'choice' in input))
     }
   }
 

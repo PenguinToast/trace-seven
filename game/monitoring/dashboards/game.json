@@ -1,6 +1,6 @@
 {
   "uid": "trace7-game",
-  "title": "Trace Seven application",
+  "title": "Trace Seven · Gameplay and AI",
   "tags": [
     "trace7"
   ],
@@ -8,536 +8,1299 @@
   "schemaVersion": 39,
   "version": 1,
   "editable": false,
-  "refresh": "30s",
+  "refresh": "5m",
   "time": {
-    "from": "now-6h",
+    "from": "now-24h",
     "to": "now"
   },
   "links": [
     {
-      "title": "Service overview",
+      "title": "Service health",
       "type": "link",
       "url": "/d/trace7-overview",
-      "keepTime": true
+      "keepTime": true,
+      "icon": "dashboard"
     }
   ],
   "panels": [
     {
-      "type": "timeseries",
-      "id": 1,
-      "title": "HTTP request rate by route",
-      "description": "Route labels are bounded categories from the application.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
+      "id": 20,
+      "type": "row",
+      "title": "Activity · Estimated totals across all modes",
+      "collapsed": false,
+      "panels": [],
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "sum by (route) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
-          "legendFormat": "{{route}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 2,
-      "title": "HTTP p95 by route",
-      "description": "Response duration across instances, calculated from cumulative histogram buckets.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 0,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(trace7_http_request_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
-          "legendFormat": "{{route}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 3,
-      "title": "HTTP response classes",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 7,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "sum by (status_class) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
-          "legendFormat": "{{status_class}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 4,
-      "title": "HTTP request rate by replica",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 7,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "sum by (service_instance_id, service_version) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
-          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 5,
-      "title": "Open WebSockets by replica",
-      "description": "A reported zero means an idle instance; an absent series means no recent gauge.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 14,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"} and on(service_instance_id,service_version) (time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90)",
-          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 6,
-      "title": "Age of application telemetry",
-      "description": "Seconds since the SDK produced its last WebSocket gauge sample.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 14,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"})",
-          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 7,
-      "title": "WebSocket command outcomes",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 21,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "ops"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "sum by (kind, outcome) (rate(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
-          "legendFormat": "{{kind}} · {{outcome}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 8,
-      "title": "WebSocket p95 queue and command duration",
-      "description": "Queue wait combines all operations. Command duration is grouped by operation.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 21,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
-          "legendFormat": "queue wait",
-          "instant": false,
-          "range": true
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
-          "legendFormat": "command · {{kind}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 9,
-      "title": "HTTP requests and failures over time",
-      "description": "Five-minute service-wide rates from long-term Prometheus. Failures include server errors and aborted requests.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus-longterm"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 28,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "reqps"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus-longterm"
-          },
-          "expr": "trace7_service_http_requests_per_second:5m{cluster=\"trace7-production\"}",
-          "legendFormat": "requests",
-          "instant": false,
-          "range": true
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus-longterm"
-          },
-          "expr": "trace7_service_http_errors_per_second:5m{cluster=\"trace7-production\"}",
-          "legendFormat": "5xx or aborted",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 10,
-      "title": "HTTP p95 over time",
-      "description": "Five-minute service-wide latency from long-term Prometheus.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus-longterm"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 28,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus-longterm"
-          },
-          "expr": "trace7_service_http_request_duration_seconds:p95_5m{cluster=\"trace7-production\"}",
-          "legendFormat": "HTTP p95",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi"
-        }
-      }
-    },
-    {
-      "type": "timeseries",
-      "id": 11,
-      "title": "Average open WebSockets over time",
-      "description": "Five-minute service-wide connection count from long-term Prometheus.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus-longterm"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 35,
         "w": 24,
-        "h": 7
+        "h": 1
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Matches started",
+      "description": "New tables, including lessons and puzzles. Resuming does not start another match.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus-longterm"
+          "expr": "sum(increase(trace7_matches_started_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "First finishes",
+      "description": "Includes concessions. Finishes may belong to matches started before this window.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#38B5AB"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Concessions",
+      "description": "Matches whose first ending was a concession.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",finish=\"conceded\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F09656"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "Human choices",
+      "description": "Committed decisions including priority passes. Still counted if undone.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(trace7_moves_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",actor=\"human\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 25,
+      "type": "stat",
+      "title": "Rewinds",
+      "description": "Committed undos and rewinds, including after the first finish.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(trace7_rewinds_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#A68AE7"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 26,
+      "type": "stat",
+      "title": "AI failures",
+      "description": "Bot pauses after failures, including storage and quota errors. See the breakdown below.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
           },
-          "expr": "trace7_service_websocket_connections:avg5m{cluster=\"trace7-production\"}",
-          "legendFormat": "open WebSockets",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 27,
+      "type": "row",
+      "title": "Balance · First results only · Compare sample sizes",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 28,
+      "type": "table",
+      "title": "AI performance in skirmish",
+      "description": "AI wins ÷ played games at the selected difficulty. Includes custom and starter decks. Concessions are shown separately and excluded from both counts. Small samples and player choices affect these rates.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_join(\nlabel_replace((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0), \"stat\", \"Played\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"corp\",winner=\"corp\"}[$__range])) or sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"runner\",winner=\"runner\"}[$__range]))) and (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0)), \"stat\", \"AI wins\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"corp\",winner=\"corp\"}[$__range])) or sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\",ai_side=\"runner\",winner=\"runner\"}[$__range]))) / (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0)), \"stat\", \"AI win rate\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"conceded\"}[$__range])) > 0) or (0 * (sum by (ai_side, difficulty) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",mode=\"skirmish\",finish=\"played\"}[$__range])) > 0))), \"stat\", \"Conceded\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"ai_side\", \"difficulty\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "—",
+          "custom": {
+            "align": "auto",
+            "minWidth": 90
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^cohort.*"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "AI seat · Difficulty"
+              },
+              {
+                "id": "custom.filterable",
+                "value": true
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "AI win rate"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Played",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "cohort",
+            "columnField": "stat",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "type": "table",
+      "title": "Faction matchups",
+      "description": "Played games with known factions. Skirmish mixes both AI seats and all difficulties. Multiplayer is human against human. Use the first column filter to isolate matchups.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_join(\nlabel_replace((sum by (mode, corp_faction, runner_faction) (increase(trace7_matchups_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0), \"stat\", \"Played\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (mode, corp_faction, runner_faction) (increase(trace7_matchups_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",winner=\"corp\"}[$__range])) and (sum by (mode, corp_faction, runner_faction) (increase(trace7_matchups_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0)), \"stat\", \"Corp wins\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (mode, corp_faction, runner_faction) (increase(trace7_matchups_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",winner=\"corp\"}[$__range])) / (sum by (mode, corp_faction, runner_faction) (increase(trace7_matchups_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0)), \"stat\", \"Corp win rate\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"mode\", \"corp_faction\", \"runner_faction\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "—",
+          "custom": {
+            "align": "auto",
+            "minWidth": 90
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^cohort.*"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Mode · Corp faction · Runner faction"
+              },
+              {
+                "id": "custom.filterable",
+                "value": true
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 350
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Corp win rate"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Played",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "cohort",
+            "columnField": "stat",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "AI decisions · All solo modes",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Think time · p95",
+      "description": "Time spent choosing a move. Excludes scripted openings, pacing, observer evaluation, queue wait and storage. Compare spikes with queue wait in Service health.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, difficulty, side) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__rate_interval])))",
+          "legendFormat": "{{side}} · {{difficulty}}",
           "instant": false,
           "range": true
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
       "options": {
         "legend": {
-          "displayMode": "list",
+          "showLegend": true,
           "placement": "bottom",
-          "showLegend": true
+          "displayMode": "list"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
+    },
+    {
+      "id": 32,
+      "type": "table",
+      "title": "Bot workload and failures",
+      "description": "Think attempts are measured even if the chosen move is never committed. Pauses include storage and quota failures.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_join(\nlabel_replace((sum by (side, difficulty) (increase(trace7_ai_think_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0), \"stat\", \"Attempts\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, side, difficulty) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (side, difficulty) (increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0) or (0 * (sum by (side, difficulty) (increase(trace7_ai_think_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0))), \"stat\", \"Pauses\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"side\", \"difficulty\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "—",
+          "custom": {
+            "align": "auto",
+            "minWidth": 90
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^cohort.*"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "AI seat · Difficulty"
+              },
+              {
+                "id": "custom.filterable",
+                "value": true
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Attempts",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "cohort",
+            "columnField": "stat",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "type": "bargauge",
+      "title": "Adaptive tiers · Corp",
+      "description": "Estimated decisions at each effective tier. Higher tiers play stronger lines. Negative tiers give a new Runner more room to learn.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(sum by (tier) (increase(trace7_adaptive_decisions_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",side=\"corp\"}[$__range])) > 0)",
+          "legendFormat": "Tier {{tier}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#F09656"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 34,
+      "type": "bargauge",
+      "title": "Adaptive tiers · Runner",
+      "description": "Estimated decisions at each effective tier. A long match can contribute many decisions at different tiers.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 33,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(sum by (tier) (increase(trace7_adaptive_decisions_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",side=\"runner\"}[$__range])) > 0)",
+          "legendFormat": "Tier {{tier}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 35,
+      "type": "row",
+      "title": "Table activity · All modes",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 36,
+      "type": "table",
+      "title": "Matches and rewinds",
+      "description": "Starts and first finishes are independent counts. Rewinds include single-step undos.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_join(\nlabel_replace((sum by (mode) (increase(trace7_matches_started_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))), \"stat\", \"Starts\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (mode) (increase(trace7_matches_finished_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))), \"stat\", \"Finishes\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (mode) (increase(trace7_rewinds_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))), \"stat\", \"Rewinds\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"mode\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "—",
+          "custom": {
+            "align": "auto",
+            "minWidth": 90
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^cohort.*"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Mode"
+              },
+              {
+                "id": "custom.filterable",
+                "value": true
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 180
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Starts",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "cohort",
+            "columnField": "stat",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "type": "timeseries",
+      "title": "Decisions per minute",
+      "description": "Committed choices by actor and seat. Includes actions subsequently undone.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 41,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "60 * sum by (actor, side) (rate(trace7_moves_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__rate_interval]))",
+          "legendFormat": "{{actor}} · {{side}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "human · corp"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F09656"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "human · runner"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#43A8DE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ai · corp"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A68AE7"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ai · runner"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#38B5AB"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 38,
+      "type": "bargauge",
+      "title": "First endings",
+      "description": "Includes concessions and objectives from scripted modes. Exhaustion means the Corp could not draw from R&D.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(sum by (reason) (increase(trace7_match_endings_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0)",
+          "legendFormat": "{{reason}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#A68AE7"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 39,
+      "type": "bargauge",
+      "title": "Median match time",
+      "description": "Wall time until first finish, including concessions and time spent offline. Estimated from histogram buckets.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 48,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(histogram_quantile(0.5, sum by (mode, le) (increase(trace7_match_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))) >= 0)",
+          "legendFormat": "{{mode}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#38B5AB"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 40,
+      "type": "bargauge",
+      "title": "Median rounds",
+      "description": "Corp turns begun at first finish, including concessions. Estimated from histogram buckets.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 48,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(histogram_quantile(0.5, sum by (mode, le) (increase(trace7_match_turns_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))) >= 0)",
+          "legendFormat": "{{mode}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 41,
+      "type": "table",
+      "title": "Run outcomes",
+      "description": "Committed successful runs and stops, including branches later rewound. All remote servers are grouped together. A successful run does not necessarily lead to a steal.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 55,
+        "w": 24,
+        "h": 9
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "label_join(\nsum by (mode, actor, server, outcome) (increase(trace7_runs_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) and on(mode, actor, server) (sum by (mode, actor, server) (increase(trace7_runs_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0),\n\"cohort\", \" · \", \"mode\", \"actor\", \"server\")",
+          "legendFormat": "",
+          "instant": true,
+          "range": false,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "—",
+          "custom": {
+            "align": "auto",
+            "minWidth": 90
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^cohort.*"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Mode · Runner · Server"
+              },
+              {
+                "id": "custom.filterable",
+                "value": true
+              },
+              {
+                "id": "custom.minWidth",
+                "value": 180
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "success"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Successful"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "jack"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Jacked out"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ice"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Stopped by ice"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "stop"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Other stop"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "transformations": [
+        {
+          "id": "groupingToMatrix",
+          "options": {
+            "rowField": "cohort",
+            "columnField": "outcome",
+            "valueField": "Value",
+            "emptyValue": "null"
+          }
+        }
+      ]
     }
-  ]
+  ],
+  "description": "Production games at the selected releases. Totals estimate events observed within the selected range. Balance results exclude scripted modes and concessions.",
+  "templating": {
+    "list": [
+      {
+        "name": "build",
+        "label": "Release",
+        "type": "query",
+        "datasource": {
+          "uid": "trace7-prometheus",
+          "type": "prometheus"
+        },
+        "query": "label_values(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}, service_version)",
+        "refresh": 2,
+        "sort": 4,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "options": []
+      }
+    ]
+  }
 }

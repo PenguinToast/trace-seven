@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import test from 'node:test'
-import { localServer } from './testServer.ts'
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
+import { DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
+import { decks } from '../../catalog.ts'
+import { adaptiveLevel } from '../../protocol.ts'
+import { matchStore } from '../../server/matchStore.ts'
+import { gameSchema } from '../../server/schema.ts'
+import { createTelemetry } from '../../server/telemetry.ts'
+import { localServer, nextRevision, session, testDB } from './testServer.ts'
 import { proxy, publicOrigin } from './publicServer.ts'
 
 test('public HTTP and guest game commands reach the private OTLP collector without player data', {
@@ -39,6 +46,13 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   await player.send('playSpeed', { speed: 1 })
   await assert.rejects(player.send('rewind', { match: privateInput }), /unavailable|not found|invalid/i)
   await assert.rejects(player.send(privateInput), /Unknown request/)
+  const match = await player.send('solo', {
+    side: 'corp', level: adaptiveLevel, deck: decks['starter-corp'], enemy: decks['starter-runner'],
+  })
+  const botMove = nextRevision(player.ws, match, 2)
+  await session(match).move(player, 'keep')
+  await botMove
+  await session(match).move(player, 'concede')
   const closed = once(player.ws, 'close')
   player.ws.close()
   await closed
@@ -49,9 +63,75 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   const exported = Buffer.concat(exports)
   for (const field of ['trace7_http_request_duration_seconds', 'api', '2xx', 'trace7_websocket_connections',
     'trace7_websocket_queue_wait_seconds', 'trace7_websocket_command_duration_seconds',
+    'trace7_ai_think_seconds', 'trace7_match_duration_seconds',
     'hello', 'read', 'write', 'invalid', 'rejected']) {
     assert.ok(exported.includes(field), `Missing OTLP field: ${field}`)
   }
   assert.equal(exported.includes(privateInput), false)
+  assert.equal(exported.includes(match), false)
   assert.equal(exported.includes(account.guestCookie.split('=')[1]), false)
+})
+
+test('only committed decisions and the first result count across a rollback and a reopened game', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  let latest: ResourceMetrics
+  t.mock.method(OTLPMetricExporter.prototype, 'export', (...[batch, done]: Parameters<OTLPMetricExporter['export']>) => {
+    latest = batch
+    done({ code: 0 })
+  })
+  const telemetry = createTelemetry({ OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: 'http://127.0.0.1:4318/v1/metrics' })
+  t.after(() => telemetry.shutdown())
+  const store = matchStore(db, undefined, telemetry.gameplay)
+  const start = () => store.create({
+    corp: { name: 'AI', owner: 'AI', ready: true, deck: { ...decks['starter-corp'], cards: { offworld_office: 15 } } },
+    runner: { name: 'Player', owner: 'player', ready: true, deck: decks['starter-runner'] },
+  }, 'Practice', { seed: 'trace7', level: adaptiveLevel })
+  await assert.rejects(store.write(async () => {
+    const m = await start()
+    await store.move(m, 'runner', 'concede')
+    throw Error('No receipt')
+  }), /No receipt/)
+  const m = await store.write(start)
+  await store.write(async () => {
+    // Timing controls change the saved revision but aren't game choices.
+    await store.move(m, 'runner', 'hold')
+    await store.move(m, 'runner', 'hold')
+    const attack = ['run', 'continue', 'choice']
+    for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select', ...attack, ...attack, ...attack]) {
+      const v = (await store.head(m)).frame.omni!
+      const action = v.actions.find(a => a.kind === kind && (kind !== 'run' || a.server === 'rd'))!
+      await store.move(m, v.decision, action.key)
+    }
+    assert.equal(m.winner, 'runner')
+  })
+  await store.write(() => store.requestRewind(m, 'runner', 0))
+  const restarted = matchStore(db, undefined, telemetry.gameplay)
+  await restarted.write(async () => {
+    const saved = await restarted.get('matches', m.id)
+    await restarted.move(saved, 'runner', 'concede')
+    assert.equal(saved.winner, 'corp')
+  })
+  await telemetry.shutdown()
+  const metrics = latest!.scopeMetrics.flatMap(scope => scope.metrics)
+  function recorded(name: string) {
+    const metric = metrics.find(metric => metric.descriptor.name === 'trace7_' + name + '_total')
+    assert.ok(metric?.dataPointType === DataPointType.SUM)
+    return metric.dataPoints.filter(p => p.value).map(p => ({ ...p.attributes, count: p.value }))
+  }
+  const mode = 'skirmish'
+  assert.deepEqual(recorded('matches_started'), [{ mode, count: 1 }])
+  assert.deepEqual(recorded('rewinds'), [{ mode, count: 1 }])
+  assert.deepEqual(recorded('matches_finished'), [{
+    mode, difficulty: 'adaptive', ai_side: 'corp', winner: 'runner', finish: 'played', count: 1,
+  }])
+  assert.deepEqual(recorded('match_endings'), [{ mode, reason: 'points', count: 1 }])
+  assert.deepEqual(recorded('matchups'), [{
+    mode, corp_faction: 'neutral_corp', runner_faction: 'neutral_runner', winner: 'runner', count: 1,
+  }])
+  assert.deepEqual(recorded('runs'), [{ mode, actor: 'human', server: 'rd', outcome: 'success', count: 3 }])
+  assert.deepEqual(new Set(recorded('moves')), new Set([
+    { mode, side: 'corp', actor: 'ai', count: 6 },
+    { mode, side: 'runner', actor: 'human', count: 10 },
+  ]))
 })

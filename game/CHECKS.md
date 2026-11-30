@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Repeatable orders and production monitoring · November 29, 2026
+
+Rules fingerprint `2-444e4cb584d8176a`. All 1,364 tests passed using temporary PostgreSQL, including a Bun restart and rewind during a queued turn. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.
+
+The [order and chained-reaction walkthroughs](REACTION_AUDIT.md) passed in animated Chromium at 1440 × 900, 390 × 844 and 568 × 320. They include three consecutive Corp turns, a nested Runner draw, a changed final payout and cancellation. The engine tests also cover invalid orders, duplicate copies, reordered menus and Svyatogor trashing a queued card.
+
+A Bun guest game sent metrics to a local OTLP receiver. Database tests covered rolled-back commands, run outcomes and rewinding to a different winner. Both dashboard definitions and five publisher tests passed. An offline Prometheus engine evaluated all 59 panel queries against synthetic data, including two releases, stale samples, zero wins and concessions. Production collector delivery and Grafana rendering still require [rollout verification](monitoring/README.md#verify-after-rollout).
+
 ## Busy turns, hosting and credit sources · November 29, 2026
 
 Rules fingerprint `2-dfeef312c593fc3c`. All 1,357 tests passed with temporary PostgreSQL. TypeScript, the 473-clip voice check and the production build passed. Of 864 rulings, 859 are covered by passing tests and five have documented exceptions.

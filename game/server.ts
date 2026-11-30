@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { WebSocket } from 'ws'
 import pg from 'pg'
 import { servingRelease } from './server/releases.ts'
-import { version } from './version.ts'
+import { releaseNumber, version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import { InvalidPick } from './engine/groupPick.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
@@ -47,7 +47,8 @@ db.on('error', () => {
 })
 const auth = await accounts(db, multiActive)
 await db.query('DELETE FROM sessions WHERE expires <= now()')
-const store = matchStore(db)
+const telemetry = createTelemetry()
+const store = matchStore(db, releaseNumber, telemetry.gameplay)
 const quota = limits(db)
 const connections = new Map<WebSocket, PlayerConnection>()
 const timers = new Set<string>()
@@ -160,12 +161,21 @@ async function playBot(scheduled: Match, side: Side) {
       quota.revision(current.revision)
       const view = { ...seatView(state.frame, side), decklist: current.seats[side].deck?.cards }
       const tier = current.adaptive?.tier ?? current.level!
-      const key = lessonStep(current, view)?.key ?? choose(view, tier, current.memory)
+      let key = lessonStep(current, view)?.key
+      if (key === undefined) {
+        const started = performance.now()
+        try {
+          key = choose(view, tier, current.memory)
+        } finally {
+          telemetry.gameplay?.thought(current, side, performance.now() - started)
+        }
+      }
       await store.move(current, side, key)
       await cluster.changed(db, { match: current })
       return current
     })
   } catch (e) {
+    telemetry.gameplay?.aiError(scheduled, side)
     report(e)
     store.botErrors.set(scheduled.id, e instanceof Invalid ? e.message : 'Opponent paused. Retry the decision.')
     await publish(scheduled.id)
@@ -328,7 +338,6 @@ const assetPool = multiActive ? new pg.Pool({ connectionString: process.env.DATA
   max: 2, connectionTimeoutMillis: 3000 }) : undefined
 assetPool?.on('error', () => console.error('PostgreSQL browser asset connection lost.'))
 let release: ReleaseInfo
-const telemetry = createTelemetry()
 const stopListening = await listen(port, {
   async onBound() { release = await servingRelease(multiActive ? db : undefined) },
   findBundle: assetPool && archivedBundles(assetPool),
