@@ -46,6 +46,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   adaptiveFinished?: number
   chat?: ChatLine[]
   rewind?: Rewind
+  reopened?: true
 }
 export type Head = { rev: number; parent: number; side?: Side; frame: Frame }
 

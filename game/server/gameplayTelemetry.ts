@@ -1,0 +1,127 @@
+import type { MeterProvider } from '@opentelemetry/sdk-metrics'
+import { cards } from '../catalog.ts'
+import { centralIds } from '../engine/state.ts'
+import { boardEvents } from '../logEvents.ts'
+import { levels, sides } from '../protocol.ts'
+import type { Side, View } from '../types.ts'
+import type { Match } from './model.ts'
+
+const soloDifficulties = [...levels, 'adaptive']
+const modes = {
+  skirmish: soloDifficulties, campaign: soloDifficulties, lesson: levels,
+  puzzle: ['hard'], multiplayer: ['none'],
+}
+const reasons = ['points', 'flatline', 'exhaustion', 'concession', 'mission', 'puzzle', 'alternate'] as const
+const modeOf = (m: Match): keyof typeof modes =>
+  m.room ? 'multiplayer' : m.puzzle ? 'puzzle' : m.lesson || m.runId === 'lessons' ? 'lesson'
+    : m.chapter ? 'campaign' : 'skirmish'
+const difficultyOf = (m: Match) => soloDifficulties[m.level ?? -1] ?? 'none'
+const actorOf = (m: Match, side: Side) => m.seats[side].owner === 'AI' ? 'ai' : 'human'
+function reasonOf(reason?: string): typeof reasons[number] {
+  switch (reason) {
+    case 'Agenda points': return 'points'
+    case 'Flatline': return 'flatline'
+    case 'R&D exhausted': return 'exhaustion'
+    case 'Concession': return 'concession'
+    case 'Puzzle solved':
+    case 'Different win condition':
+    case 'Turn ended': return 'puzzle'
+    default: return reason?.startsWith('Mission ') ? 'mission' : 'alternate'
+  }
+}
+
+export type GameplayTelemetry = ReturnType<typeof gameplayMetrics>
+export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
+  const started = meter.createCounter('trace7_matches_started_total')
+  const finished = meter.createCounter('trace7_matches_finished_total')
+  const endings = meter.createCounter('trace7_match_endings_total')
+  const matchups = meter.createCounter('trace7_matchups_total')
+  const moves = meter.createCounter('trace7_moves_total')
+  const runs = meter.createCounter('trace7_runs_total')
+  const rewinds = meter.createCounter('trace7_rewinds_total')
+  const errors = meter.createCounter('trace7_ai_errors_total')
+  const adaptive = meter.createCounter('trace7_adaptive_decisions_total')
+  const duration = meter.createHistogram('trace7_match_duration_seconds', {
+    description: 'Wall time from deal to first finish, including time away from the table.', unit: 's',
+    advice: { explicitBucketBoundaries: [30, 60, 120, 300, 600, 900, 1800, 2700, 3600, 7200, 21600, 86400] },
+  })
+  const turns = meter.createHistogram('trace7_match_turns', {
+    description: 'Corp turns begun at first finish.',
+    advice: { explicitBucketBoundaries: [0, 1, 2, 3, 4, 5, 7, 10, 12, 15, 20, 30, 50] },
+  })
+  const think = meter.createHistogram('trace7_ai_think_seconds', {
+    description: 'Time spent choosing a bot move, excluding pacing, scripted moves and storage.', unit: 's',
+    advice: { explicitBucketBoundaries: [0.0001, 0.0005, 0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5] },
+  })
+
+  // Export a baseline for sparse events. Prometheus increase() cannot see
+  // the first win on a series that first appears with a value of one.
+  // Histograms stay empty until measured. Keep matchups separate from the
+  // difficulty and ending counters to avoid multiplying their cardinality.
+  const factions = { corp: new Set<string>(), runner: new Set<string>() }
+  for (const c of Object.values(cards)) if (c.type === 'identity') factions[c.side].add(c.faction)
+  for (const [mode, difficulties] of Object.entries(modes)) {
+    started.add(0, { mode })
+    rewinds.add(0, { mode })
+    for (const reason of reasons) endings.add(0, { mode, reason })
+    for (const actor of mode === 'multiplayer' ? ['human'] : ['human', 'ai']) {
+      for (const side of sides) moves.add(0, { mode, actor, side })
+      for (const server of [...centralIds, 'remote']) for (const outcome of ['success', 'jack', 'ice', 'stop'])
+        runs.add(0, { mode, actor, server, outcome })
+    }
+    for (const difficulty of difficulties) for (const ai_side of mode === 'multiplayer' ? ['none'] : sides) {
+      for (const winner of sides) for (const finish of ['played', 'conceded'])
+        finished.add(0, { mode, difficulty, ai_side, winner, finish })
+    }
+    if (mode === 'skirmish' || mode === 'multiplayer') {
+      for (const corp_faction of factions.corp) for (const runner_faction of factions.runner)
+        for (const winner of sides) matchups.add(0, { mode, corp_faction, runner_faction, winner })
+    }
+  }
+  for (const side of sides) {
+    for (const difficulty of soloDifficulties) errors.add(0, { difficulty, side })
+    for (let tier = side === 'corp' ? -1 : 0; tier <= 2; tier += 0.5)
+      adaptive.add(0, { side, tier: String(tier) })
+  }
+
+  function firstResult(m: Match, view: View) {
+    const { winner } = view
+    if (!winner || m.reopened) return
+    const mode = modeOf(m)
+    const ai_side = sides.find(s => actorOf(m, s) === 'ai') ?? 'none'
+    const difficulty = difficultyOf(m)
+    const reason = reasonOf(view.reason)
+    const finish = reason === 'concession' ? 'conceded' : 'played'
+    finished.add(1, { mode, difficulty, ai_side, winner, finish })
+    endings.add(1, { mode, reason })
+    duration.record(Math.max(0, Date.now() - m.at) / 1000, { mode })
+    turns.record(view.turn, { mode })
+    if (finish === 'played' && (mode === 'skirmish' || mode === 'multiplayer')) {
+      const corp_faction = cards[m.seats.corp.deck?.identity ?? '']?.faction
+      const runner_faction = cards[m.seats.runner.deck?.identity ?? '']?.faction
+      if (corp_faction && runner_faction) matchups.add(1, { mode, corp_faction, runner_faction, winner })
+    }
+  }
+  return {
+    started(m: Match, view: View) {
+      started.add(1, { mode: modeOf(m) })
+      firstResult(m, view)
+    },
+    moved(m: Match, before: View, after: View, choice: boolean) {
+      const mode = modeOf(m)
+      if (choice) moves.add(1, { mode, actor: actorOf(m, after.side), side: after.side })
+      for (const event of boardEvents(before, after)) {
+        if ((event.kind !== 'run' && event.kind !== 'successfulRun') || !event.outcome) continue
+        const { server, kind } = event.outcome
+        runs.add(1, { mode, actor: actorOf(m, 'runner'), server: centralIds.includes(server) ? server : 'remote', outcome: kind })
+      }
+      firstResult(m, after)
+    },
+    rewound(m: Match) { rewinds.add(1, { mode: modeOf(m) }) },
+    thought(m: Match, side: Side, ms: number) {
+      think.record(ms / 1000, { difficulty: difficultyOf(m), side })
+      if (m.adaptive) adaptive.add(1, { side, tier: String(m.adaptive.tier) })
+    },
+    aiError(m: Match, side: Side) { errors.add(1, { difficulty: difficultyOf(m), side }) },
+  }
+}

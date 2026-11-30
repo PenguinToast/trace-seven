@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
+import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
 
 const routes = ['health', 'api', 'asset', 'other'] as const
 const kinds = ['hello', 'read', 'write', 'invalid'] as const
@@ -11,6 +12,7 @@ export type CommandKind = (typeof kinds)[number]
 export type CommandOutcome = (typeof outcomes)[number]
 
 export interface GameTelemetry {
+  gameplay?: GameplayTelemetry
   http(method: string | undefined, route: HttpRoute, status: number, durationMs: number): void
   socketOpened(): void
   socketClosed(): void
@@ -78,6 +80,7 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
 
   let stopping: Promise<void> | undefined
   return {
+    gameplay: gameplayMetrics(meter),
     http(method, route, status, ms) {
       if (!Number.isFinite(ms) || ms < 0) return
       const statusClass = Number.isInteger(status) && status >= 100 && status < 600

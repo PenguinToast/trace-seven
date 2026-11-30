@@ -1,6 +1,6 @@
 {
   "uid": "trace7-overview",
-  "title": "Trace Seven overview",
+  "title": "Trace Seven · Service health",
   "tags": [
     "trace7"
   ],
@@ -15,93 +15,60 @@
   },
   "links": [
     {
-      "title": "Application telemetry",
+      "title": "Gameplay and AI",
       "type": "link",
       "url": "/d/trace7-game",
-      "keepTime": true
+      "keepTime": true,
+      "icon": "dashboard"
     }
   ],
   "panels": [
     {
-      "type": "stat",
-      "id": 1,
-      "title": "Public HTTPS",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
+      "id": 20,
+      "type": "row",
+      "title": "Service status at end of range",
+      "collapsed": false,
+      "panels": [],
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
-        "h": 4
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Public HTTPS",
+      "description": "Player-facing HTTPS probe from home.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Down",
-                  "color": "red"
-                },
-                "1": {
-                  "text": "Up",
-                  "color": "green"
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
           "expr": "probe_success{job=\"trace7-public-http\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-public-http\",cluster=\"trace7-production\"} == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
         }
       ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value",
-        "colorMode": "value",
-        "graphMode": "none"
-      }
-    },
-    {
-      "type": "stat",
-      "id": 2,
-      "title": "Public WebSocket",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 8,
-        "y": 0,
-        "w": 8,
-        "h": 4
-      },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          },
           "mappings": [
             {
               "type": "value",
@@ -120,159 +87,168 @@
         },
         "overrides": []
       },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Guest sign-in",
+      "description": "Public probe obtains a guest cookie and reads the WebSocket hello.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
           "expr": "trace7_public_websocket_up{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
-          "fields": "",
-          "values": false
+          "values": false,
+          "fields": ""
         },
         "textMode": "value",
         "colorMode": "value",
-        "graphMode": "none"
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     },
     {
-      "type": "stat",
       "id": 3,
+      "type": "stat",
       "title": "Serving release",
-      "description": "Production workflow number returned by the public WebSocket hello.",
+      "description": "Workflow number returned by the guest probe.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
       "gridPos": {
-        "x": 16,
-        "y": 0,
-        "w": 8,
+        "x": 8,
+        "y": 1,
+        "w": 4,
         "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
           "expr": "(trace7_public_websocket_release_number{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)) > 0",
           "legendFormat": "",
           "instant": true,
           "range": false
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          }
+        },
+        "overrides": []
+      },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
-          "fields": "",
-          "values": false
+          "values": false,
+          "fields": ""
         },
         "textMode": "value",
-        "colorMode": "none",
-        "graphMode": "none"
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     },
     {
-      "type": "stat",
       "id": 4,
-      "title": "Game deployment",
-      "description": "Ready replicas meet the desired count. A failed workload API read or exporter scrape leaves the status unknown.",
+      "type": "stat",
+      "title": "Game pods",
+      "description": "Ready replicas meet the desired count. A failed workload read or scrape leaves readiness unknown.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 4,
-        "w": 6,
+        "x": 12,
+        "y": 1,
+        "w": 4,
         "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "Not ready",
-                  "color": "red"
-                },
-                "1": {
-                  "text": "Ready",
-                  "color": "green"
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
           "expr": "trace7_workload_ready{job=\"trace7-probes\",cluster=\"trace7-production\",workload=\"game\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,workload) (trace7_workload_probe_up{job=\"trace7-probes\",cluster=\"trace7-production\",workload=\"game\"} == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
         }
       ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "textMode": "value",
-        "colorMode": "value",
-        "graphMode": "none"
-      }
-    },
-    {
-      "type": "stat",
-      "id": 5,
-      "title": "PostgreSQL",
-      "description": "Ready replicas meet the desired count. A failed workload API read or exporter scrape leaves the status unknown.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
-      },
-      "gridPos": {
-        "x": 6,
-        "y": 4,
-        "w": 6,
-        "h": 4
-      },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          },
           "mappings": [
             {
               "type": "value",
@@ -291,50 +267,118 @@
         },
         "overrides": []
       },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "PostgreSQL",
+      "description": "Ready replicas meet the desired count. A failed workload read or scrape leaves readiness unknown.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
           "expr": "trace7_workload_ready{job=\"trace7-probes\",cluster=\"trace7-production\",workload=\"postgres\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,workload) (trace7_workload_probe_up{job=\"trace7-probes\",cluster=\"trace7-production\",workload=\"postgres\"} == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Not ready",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Ready",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
-          "fields": "",
-          "values": false
+          "values": false,
+          "fields": ""
         },
         "textMode": "value",
         "colorMode": "value",
-        "graphMode": "none"
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     },
     {
-      "type": "stat",
       "id": 6,
-      "title": "Backup freshness",
-      "description": "",
+      "type": "stat",
+      "title": "Backup",
+      "description": "Freshness check on the last verified backup.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 4,
-        "w": 6,
+        "x": 20,
+        "y": 1,
+        "w": 4,
         "h": 4
       },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "trace7_backup_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          },
           "mappings": [
             {
               "type": "value",
@@ -353,163 +397,506 @@
         },
         "overrides": []
       },
-      "targets": [
-        {
-          "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "trace7_backup_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false
-        }
-      ],
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
-          "fields": "",
-          "values": false
+          "values": false,
+          "fields": ""
         },
         "textMode": "value",
         "colorMode": "value",
-        "graphMode": "none"
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     },
     {
+      "id": 21,
       "type": "stat",
-      "id": 7,
-      "title": "Age of last verified backup",
-      "description": "",
+      "title": "Game telemetry",
+      "description": "At least one replica sent a connection sample in the last 90 seconds. Check the collection and per-replica plots for missing data.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
       "gridPos": {
-        "x": 18,
-        "y": 4,
-        "w": 6,
+        "x": 0,
+        "y": 5,
+        "w": 4,
         "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "time() - ((trace7_backup_last_success_timestamp_seconds{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)) > 0)",
+          "expr": "(min(time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"})) < bool 90) and on() (max(up{cluster=\"trace7-production\",job=\"trace7-game\"}) == 1)",
           "legendFormat": "",
           "instant": true,
           "range": false
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Stale",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Recent",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
       "options": {
         "reduceOptions": {
           "calcs": [
-            "lastNotNull"
+            "last"
           ],
-          "fields": "",
-          "values": false
+          "values": false,
+          "fields": ""
         },
         "textMode": "value",
-        "colorMode": "none",
-        "graphMode": "none"
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
       }
     },
     {
-      "type": "timeseries",
-      "id": 8,
-      "title": "Public check latency",
-      "description": "Elapsed time of requests from the home mini.",
+      "id": 22,
+      "type": "stat",
+      "title": "Sockets open",
+      "description": "Sum of connection gauges sampled in the last 90 seconds. Includes multiple tabs and spectators.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
       "gridPos": {
-        "x": 0,
-        "y": 8,
-        "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s"
-        },
-        "overrides": []
+        "x": 4,
+        "y": 5,
+        "w": 4,
+        "h": 4
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
+          "expr": "sum(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"} and on(service_instance_id,service_version) (time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "HTTP errors · 5m",
+      "description": "Share of observed requests aborted or returning 5xx, including static files. No traffic leaves this blank.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",status_class=~\"5xx|aborted\"}[5m])) or (0 * sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])))) / (sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])) > 0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "No data",
+          "color": {
+            "mode": "thresholds"
           },
-          "expr": "probe_duration_seconds{job=\"trace7-public-http\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-public-http\",cluster=\"trace7-production\"} == 1)",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 24,
+      "type": "stat",
+      "title": "Queue p95 · 5m",
+      "description": "Time waiting to handle a command.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 2,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 25,
+      "type": "stat",
+      "title": "Command p95 · 5m",
+      "description": "Time handling a command after queuing.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 2,
+          "noValue": "No data",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#43A8DE"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Disk free",
+      "description": "Fraction of the PostgreSQL data volume available in the latest valid sample within 15 minutes.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 5,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(100 * last_over_time(trace7_postgres_filesystem_available_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) / (last_over_time(trace7_postgres_filesystem_size_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) > 0)) and (((time() - last_over_time(trace7_postgres_filesystem_sample_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\"}[15m])) >= 0) < 900) and on(job,instance,cluster) (up{job=\"trace7-game\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "noValue": "Unknown",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 10
+              },
+              {
+                "color": "green",
+                "value": 20
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        },
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "Reachability and rollout",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 26,
+      "type": "state-timeline",
+      "title": "Serving checks",
+      "description": "Gaps mean missing observations. Compare with monitor collection before attributing a gap to downtime.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "probe_success{job=\"trace7-public-http\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-public-http\",cluster=\"trace7-production\"} == 1)",
           "legendFormat": "HTTPS",
           "instant": false,
           "range": true
         },
         {
           "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "trace7_public_websocket_duration_seconds{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
-          "legendFormat": "WebSocket",
+          "expr": "trace7_public_websocket_up{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "Guest hello",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "trace7_workload_ready{job=\"trace7-probes\",cluster=\"trace7-production\",workload=\"game\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,workload) (trace7_workload_probe_up{job=\"trace7-probes\",cluster=\"trace7-production\",workload=\"game\"} == 1)",
+          "legendFormat": "Game",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "D",
+          "expr": "trace7_workload_ready{job=\"trace7-probes\",cluster=\"trace7-production\",workload=\"postgres\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,workload) (trace7_workload_probe_up{job=\"trace7-probes\",cluster=\"trace7-production\",workload=\"postgres\"} == 1)",
+          "legendFormat": "PostgreSQL",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "E",
+          "expr": "trace7_backup_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "Backup",
           "instant": false,
           "range": true
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Fail",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "OK",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 75,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
       "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
         "legend": {
-          "displayMode": "list",
+          "showLegend": true,
           "placement": "bottom",
-          "showLegend": true
+          "displayMode": "list"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "single"
         }
       }
     },
     {
-      "type": "timeseries",
       "id": 9,
+      "type": "state-timeline",
       "title": "Monitor collection",
-      "description": "One means the scrape or named workload read succeeded. Zero means the check failed.",
+      "description": "Scrape success by job and Kubernetes workload reads. A failed check can hide the corresponding serving signal.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
       "gridPos": {
         "x": 12,
-        "y": 8,
+        "y": 10,
         "w": 12,
-        "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
+        "h": 8
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
           "expr": "up{cluster=\"trace7-production\",job=~\"trace7-game|trace7-probes|trace7-public-http\"}",
           "legendFormat": "{{job}}",
           "instant": false,
@@ -517,55 +904,1086 @@
         },
         {
           "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
           "expr": "trace7_workload_probe_up{job=\"trace7-probes\",cluster=\"trace7-production\"}",
           "legendFormat": "{{workload}} API read",
           "instant": false,
           "range": true
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Fail",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "OK",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "lineWidth": 0,
+            "fillOpacity": 75,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
       "options": {
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
         "legend": {
-          "displayMode": "list",
+          "showLegend": true,
           "placement": "bottom",
-          "showLegend": true
+          "displayMode": "list"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "single"
         }
       }
     },
     {
+      "id": 27,
       "type": "timeseries",
-      "id": 10,
-      "title": "Public availability over time",
-      "description": "Successful probes as a percentage of observations in each five-minute window. The long-term store retains these service rollups for up to two years.",
+      "title": "Public release",
+      "description": "Workflow number seen at the edge. Compare changes to the per-replica plots.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus-longterm"
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 15,
-        "w": 12,
+        "y": 18,
+        "w": 8,
         "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent"
-        },
-        "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus-longterm"
+          "expr": "(trace7_public_websocket_release_number{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)) > 0",
+          "legendFormat": "Release",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
           },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Release"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#43A8DE"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Public round trip",
+      "description": "Elapsed time from the home probe. Includes network time.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 18,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "probe_duration_seconds{job=\"trace7-public-http\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-public-http\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "HTTPS",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "trace7_public_websocket_duration_seconds{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "WebSocket",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HTTPS"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#38B5AB"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "WebSocket"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A68AE7"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Public HTTP status",
+      "description": "Zero means the exchange failed before the server responded.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 18,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "probe_http_status_code{job=\"trace7-public-http\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-public-http\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "HTTP status",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 31,
+      "type": "row",
+      "title": "Live play and command handling",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 107,
+      "type": "timeseries",
+      "title": "Command outcomes",
+      "description": "Received WebSocket commands by outcome. Compare rejections, errors and disconnects with command latency.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (rate(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "{{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ok"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#38B5AB"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "error"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E56675"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "rejected"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F09656"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "disconnected"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A68AE7"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 108,
+      "type": "timeseries",
+      "title": "Queue and command p95",
+      "description": "Queue wait pools commands. Execution is grouped by command kind. The percentiles are independent.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
+          "legendFormat": "queue wait",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
+          "legendFormat": "command · {{kind}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "queue wait"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F09656"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 105,
+      "type": "timeseries",
+      "title": "Open sockets by replica",
+      "description": "Only samples newer than 90 seconds count. A replica can legitimately report zero.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"} and on(service_instance_id,service_version) (time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90)",
+          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 106,
+      "type": "timeseries",
+      "title": "Sample age by replica",
+      "description": "Age of the SDK connection gauge. Watch for a sustained rise above 90 seconds or disappearing series.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"})",
+          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "Unsuccessful commands",
+      "description": "Commands that failed, were rejected or lost the connection, grouped by operation.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kind, outcome) (rate(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",outcome!=\"ok\"}[$__rate_interval]))",
+          "legendFormat": "{{kind}} · {{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 104,
+      "type": "timeseries",
+      "title": "Requests by replica",
+      "description": "Look for a change in traffic distribution during a rollout.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 42,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (service_instance_id, service_version) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "row",
+      "title": "HTTP requests",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 101,
+      "type": "timeseries",
+      "title": "Traffic by route",
+      "description": "Includes static files and health probes.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (route) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "{{route}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 102,
+      "type": "timeseries",
+      "title": "Response p95 by route",
+      "description": "Histogram across all game replicas.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 50,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(trace7_http_request_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
+          "legendFormat": "{{route}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 103,
+      "type": "timeseries",
+      "title": "Response classes",
+      "description": "Compare client errors with server failures and aborted requests.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 50,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (status_class) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "{{status_class}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "2xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#38B5AB"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "3xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#43A8DE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "4xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F09656"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "5xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E56675"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "aborted"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A68AE7"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 33,
+      "type": "row",
+      "title": "Database and recovery",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "PostgreSQL disk available",
+      "description": "Mounted data filesystem. Samples expire after 15 minutes. Failed collector scrapes leave gaps.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 59,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(last_over_time(trace7_postgres_filesystem_available_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) and (last_over_time(trace7_postgres_filesystem_size_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) > 0)) and (((time() - last_over_time(trace7_postgres_filesystem_sample_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\"}[15m])) >= 0) < 900) and on(job,instance,cluster) (up{job=\"trace7-game\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "Available",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Available"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#43A8DE"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Time since verified backup",
+      "description": "Age rises between backups and falls after a successful verification.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 59,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - ((trace7_backup_last_success_timestamp_seconds{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)) > 0)",
+          "legendFormat": "Backup age",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Backup age"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A68AE7"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 34,
+      "type": "row",
+      "title": "Long-term history · Five-minute service rollups",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 66,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Public availability",
+      "description": "Share of observed probes that succeeded in each window. Retained for up to two years.",
+      "datasource": {
+        "uid": "trace7-prometheus-longterm",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 67,
+        "w": 12,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
           "expr": "100 * trace7_service_public_http_success_ratio:5m{cluster=\"trace7-production\"}",
           "legendFormat": "HTTPS",
           "instant": false,
@@ -573,167 +1991,258 @@
         },
         {
           "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus-longterm"
-          },
           "expr": "100 * trace7_service_public_websocket_success_ratio:5m{cluster=\"trace7-production\"}",
           "legendFormat": "WebSocket",
           "instant": false,
           "range": true
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          },
+          "max": 100
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HTTPS"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#38B5AB"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "WebSocket"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A68AE7"
+                }
+              }
+            ]
+          }
+        ]
+      },
       "options": {
         "legend": {
-          "displayMode": "list",
+          "showLegend": true,
           "placement": "bottom",
-          "showLegend": true
+          "displayMode": "list"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
+      "id": 109,
       "type": "timeseries",
-      "id": 11,
-      "title": "Public HTTP status",
-      "description": "HTTP status seen by the blackbox exporter; zero means the exchange failed before a response.",
+      "title": "HTTP traffic and failures",
+      "description": "Counts failures for 5xx responses and aborted requests.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus-longterm",
+        "type": "prometheus"
       },
       "gridPos": {
         "x": 12,
-        "y": 15,
+        "y": 67,
         "w": 12,
         "h": 7
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short"
-        },
-        "overrides": []
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "probe_http_status_code{job=\"trace7-public-http\",cluster=\"trace7-production\"} and on(job,instance) (up{job=\"trace7-public-http\",cluster=\"trace7-production\"} == 1)",
-          "legendFormat": "HTTP status",
+          "expr": "trace7_service_http_requests_per_second:5m{cluster=\"trace7-production\"}",
+          "legendFormat": "requests",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "trace7_service_http_errors_per_second:5m{cluster=\"trace7-production\"}",
+          "legendFormat": "5xx or aborted",
           "instant": false,
           "range": true
         }
       ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "requests"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#43A8DE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "5xx or aborted"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E56675"
+                }
+              }
+            ]
+          }
+        ]
+      },
       "options": {
         "legend": {
-          "displayMode": "list",
+          "showLegend": true,
           "placement": "bottom",
-          "showLegend": true
+          "displayMode": "list"
         },
         "tooltip": {
-          "mode": "multi"
+          "mode": "multi",
+          "sort": "desc"
         }
       }
     },
     {
-      "type": "stat",
-      "id": 12,
-      "title": "PostgreSQL disk free",
-      "description": "Available space on the mounted PostgreSQL data filesystem. A sample older than 15 minutes or a failed collector scrape leaves this value unknown.",
+      "id": 110,
+      "type": "timeseries",
+      "title": "Response p95",
+      "description": "Service-wide HTTP latency.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus-longterm",
+        "type": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 74,
         "w": 12,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "decimals": 1
-        },
-        "overrides": []
+        "h": 7
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "(last_over_time(trace7_postgres_filesystem_available_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) and (last_over_time(trace7_postgres_filesystem_size_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) > 0)) and (((time() - last_over_time(trace7_postgres_filesystem_sample_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\"}[15m])) >= 0) < 900) and on(job,instance,cluster) (up{job=\"trace7-game\",cluster=\"trace7-production\"} == 1)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false
+          "expr": "trace7_service_http_request_duration_seconds:p95_5m{cluster=\"trace7-production\"}",
+          "legendFormat": "HTTP p95",
+          "instant": false,
+          "range": true
         }
       ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
         },
-        "textMode": "value",
-        "colorMode": "none",
-        "graphMode": "none"
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       }
     },
     {
-      "type": "stat",
-      "id": 13,
-      "title": "PostgreSQL disk free (%)",
-      "description": "Available space on the mounted PostgreSQL data filesystem. A sample older than 15 minutes or a failed collector scrape leaves this value unknown.",
+      "id": 111,
+      "type": "timeseries",
+      "title": "Mean sockets open",
+      "description": "Average concurrent connections across replicas.",
       "datasource": {
-        "type": "prometheus",
-        "uid": "trace7-prometheus"
+        "uid": "trace7-prometheus-longterm",
+        "type": "prometheus"
       },
       "gridPos": {
         "x": 12,
-        "y": 22,
+        "y": 74,
         "w": 12,
-        "h": 4
-      },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "decimals": 1
-        },
-        "overrides": []
+        "h": 7
       },
       "targets": [
         {
           "refId": "A",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "trace7-prometheus"
-          },
-          "expr": "(100 * last_over_time(trace7_postgres_filesystem_available_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) / (last_over_time(trace7_postgres_filesystem_size_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) > 0)) and (((time() - last_over_time(trace7_postgres_filesystem_sample_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\"}[15m])) >= 0) < 900) and on(job,instance,cluster) (up{job=\"trace7-game\",cluster=\"trace7-production\"} == 1)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false
+          "expr": "trace7_service_websocket_connections:avg5m{cluster=\"trace7-production\"}",
+          "legendFormat": "open WebSockets",
+          "instant": false,
+          "range": true
         }
       ],
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
         },
-        "textMode": "value",
-        "colorMode": "none",
-        "graphMode": "none"
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       }
     }
-  ]
+  ],
+  "description": "Start with public reachability and readiness. Compare the serving release, collector health and queue wait before diagnosing a slow game."
 }
