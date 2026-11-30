@@ -14,13 +14,13 @@ export async function accountNodes(t: TestContext, config: Record<string, string
   return { db: database.db, a: proxy(left.url), b: proxy(right.url), left, right }
 }
 
-export function proxy(url: () => string, assertion?: string) {
+export function proxy(url: () => string, assertion?: string, origin = publicOrigin) {
   return async (op: string, data?: object, cookie = '', address = '192.0.2.1') => {
     const req = request(url() + '/api/' + op, {
       method: data ? 'POST' : 'GET',
       headers: {
-        Host: new URL(publicOrigin).host,
-        Origin: publicOrigin,
+        Host: new URL(origin).host,
+        Origin: origin,
         'X-Forwarded-Proto': 'https',
         'X-Real-IP': address,
         'Content-Type': 'application/json',

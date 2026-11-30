@@ -59,6 +59,30 @@ test('both transports require the configured public origin and TLS proxy', async
   }
 })
 
+test('each public hostname serves its own browser and WebSocket origin', async (t) => {
+  const alias = 'https://table.second.example'
+  const { url } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_ORIGIN_ALIASES: alias })
+  for (const site of [origin, alias]) {
+    const other = site === origin ? alias : origin
+    const headers = { ...proxy, host: new URL(site).host }
+    const page = await call(url() + '/', { ...headers, origin: site })
+    assert.equal(page.status, 200)
+    const policy = String(page.headers['content-security-policy'])
+    assert.ok(policy.includes(site.replace('https:', 'wss:')))
+    assert.ok(!policy.includes(other.replace('https:', 'wss:')))
+    assert.equal((await call(url() + '/api/account', { ...headers, origin: other })).status, 403)
+
+    const address = url().replace('http:', 'ws:')
+    const own = new WebSocket(address, { headers, origin: site })
+    await once(own, 'open')
+    own.close()
+    await once(own, 'close')
+    const cross = new WebSocket(address, { headers, origin: other })
+    await assert.rejects(once(cross, 'open'), /403/)
+  }
+  assert.equal((await call(url() + '/healthz', { ...proxy, host: 'unlisted.example' })).status, 403)
+})
+
 test('local play accepts the loopback authority only and refuses proxy headers', async (t) => {
   const { url } = await localServer(t)
   const health = url() + '/healthz'

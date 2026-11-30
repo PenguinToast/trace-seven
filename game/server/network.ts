@@ -1,23 +1,26 @@
 import type { IncomingMessage } from 'node:http'
 import { isIP } from 'node:net'
 
-// A public instance has exactly one TLS origin and one trusted proxy hop.
-// Never infer a public origin or a client identity from an arbitrary Host
-// or a chain of client-supplied forwarding headers.
+// Each public hostname reaches the same loopback proxy. Only configured
+// origins may be used for cookies, account links and WebSocket upgrades.
 export const publicOrigin = process.env.PUBLIC_ORIGIN || undefined
+const aliases = process.env.PUBLIC_ORIGIN_ALIASES
+if (aliases && !publicOrigin) throw Error('PUBLIC_ORIGIN_ALIASES requires PUBLIC_ORIGIN')
+export const publicOrigins: readonly string[] = publicOrigin
+  ? [publicOrigin, ...(aliases ? aliases.split(',').map(value => value.trim()) : [])]
+  : []
+const originsByHost = new Map<string, string>()
+for (const value of publicOrigins) {
+  const url = new URL(value)
+  if (url.origin !== value || url.protocol !== 'https:' || !/^[a-z0-9.-]+$/.test(url.hostname))
+    throw Error('Public origins must be exact HTTPS origins with no trailing slash')
+  originsByHost.set(url.host, value)
+}
 export const host = process.env.HOST || '127.0.0.1'
 if (!['127.0.0.1', '::1'].includes(host))
   throw Error('Bind HOST to loopback. For remote play configure PUBLIC_ORIGIN and a local HTTPS proxy.')
 if (publicOrigin && process.geteuid?.() === 0)
   throw Error('Run the public game under a dedicated unprivileged account.')
-const external = publicOrigin && new URL(publicOrigin)
-if (
-  external &&
-  (external.origin !== publicOrigin ||
-    external.protocol !== 'https:' ||
-    !/^[a-z0-9.-]+$/.test(external.hostname))
-)
-  throw Error('PUBLIC_ORIGIN must be one canonical HTTPS origin with no trailing slash')
 
 function realIP(req: IncomingMessage) {
   const ip = req.headers['x-real-ip']
@@ -30,9 +33,9 @@ export function accountOrigin(req: IncomingMessage): string | undefined {
   if (!['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress || '')) return
   const authority = req.headers.host
   if (req.headersDistinct.host?.length !== 1 || !authority) return
-  if (external) {
-    if (authority === external.host && req.headers['x-forwarded-proto'] === 'https' && realIP(req))
-      return external.origin
+  if (publicOrigin) {
+    if (req.headers['x-forwarded-proto'] === 'https' && realIP(req))
+      return originsByHost.get(authority)
   } else {
     if (
       Object.keys(req.headers).some(
@@ -48,7 +51,7 @@ export function accountOrigin(req: IncomingMessage): string | undefined {
 
 // Only called for requests which passed accountOrigin.
 export function clientAddress(req: IncomingMessage): string {
-  return external ? realIP(req)! : req.socket.remoteAddress!
+  return publicOrigin ? realIP(req)! : req.socket.remoteAddress!
 }
 
 // Count one public IPv4 address or IPv6 /64. realIP normalizes IPv6

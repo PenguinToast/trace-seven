@@ -8,7 +8,7 @@ import type { Library } from './deckPicker.tsx'
 import type { BackChoice } from './cards/CardBackSettings.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { playerName, sideName } from './playerName.ts'
-import { parseInvite, validRoom, watchLink } from './lobby/invite.ts'
+import { parseLobbyLink, validRoom } from './lobby/invite.ts'
 import { CreateRoom } from './lobby/setup.tsx'
 import { WaitingRoom } from './lobby/room.tsx'
 import './lobby/style.css'
@@ -47,10 +47,9 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
       <form className="mpJoin" onSubmit={e => {
         e.preventDefault()
         try {
-          const url = new URL(code.trim(), location.origin)
-          const watch = url.origin === location.origin && watchLink(url)
-          if (watch) nav.spectate(watch.match, watch.fullKey, watch.perspective)
-          else nav.room(parseInvite(code, location.origin))
+          const target = parseLobbyLink(code, location.origin, conn.lobby.publicOrigins)
+          if ('match' in target) nav.spectate(target.match, target.fullKey, target.perspective)
+          else nav.room(target.room)
         }
         catch (e) { report((e as Error).message) }
       }}>

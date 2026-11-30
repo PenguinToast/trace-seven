@@ -14,7 +14,7 @@ import type { Side } from './types.ts'
 import { choose } from './ai.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
-import { clientNetwork, publicOrigin } from './server/network.ts'
+import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
 import { createTelemetry, type CommandKind, type CommandOutcome } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
@@ -125,7 +125,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string) {
       if (!o) continue
       const rooms = all.filter((r) => seat(r, o) || (!r.private && (!r.match || r.spectators)))
         .map((r) => roomInfo(r, o, present))
-      send(ws, ws === initial ? { lobby: { games, rooms } } : { rooms })
+      send(ws, ws === initial ? { lobby: { games, rooms, publicOrigins } } : { rooms })
     }
   })
 }

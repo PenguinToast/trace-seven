@@ -144,7 +144,7 @@ export type Snapshot = {
   chat?: ChatLine[]
   rewind?: Rewind
 }
-export type Lobby = { rooms: RoomInfo[]; games: Brief[] }
+export type Lobby = { rooms: RoomInfo[]; games: Brief[]; publicOrigins?: readonly string[] }
 
 export const matchPageSize = 30
 export const matchQueryLimit = 120

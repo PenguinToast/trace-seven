@@ -25,17 +25,21 @@ export function watchPath(match: string, fullKey?: string, perspective?: Perspec
   return '/#' + hash
 }
 
-export function parseInvite(input: string, origin: string) {
+export function parseLobbyLink(input: string, origin: string, publicOrigins: readonly string[] = []) {
   const value = input.trim()
-  if (validRoom(value)) return value
+  if (validRoom(value)) return { room: value }
   let url: URL
   try {
     url = new URL(value, origin)
   } catch {
     throw Error('Check the invite link or code.')
   }
-  if (url.origin !== origin) throw Error('This invite is for a different server. Open the original link to join there.')
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      (url.origin !== origin && !publicOrigins.includes(url.origin)))
+    throw Error('This link is for a different server. Open the original link to join there.')
+  const watch = watchLink(url)
+  if (watch) return watch
   const id = invitedRoom(url)
   if (!id || !validRoom(id)) throw Error('Check the invite link or code.')
-  return id
+  return { room: id }
 }

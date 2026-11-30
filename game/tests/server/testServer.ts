@@ -49,6 +49,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
         DATABASE_URL: url,
         DB: '',
         PUBLIC_ORIGIN: '',
+        PUBLIC_ORIGIN_ALIASES: '',
         PUBLIC_REGISTRATION: '',
         HOST: '127.0.0.1',
         ...env,
