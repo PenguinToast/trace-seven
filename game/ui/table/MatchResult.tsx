@@ -1,6 +1,8 @@
 import { rival, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
+import type { Collection } from '../../heist/model.ts'
+import { HeistResult, heistNext } from '../heist.tsx'
 import { Voice } from '../campaign/dialogue.tsx'
 import { Replays } from '../campaign/speech.tsx'
 import { completedLesson, exercise, nextLesson } from '../../story/course.ts'
@@ -15,7 +17,7 @@ import { ViewingLinks } from './ViewingLinks.tsx'
 import type { MatchReview } from './Review.tsx'
 
 export function MatchResult({
-  snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room,
+  snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection,
 }: {
   snap: Snapshot
   chapter?: Chapter
@@ -27,6 +29,7 @@ export function MatchResult({
   review: MatchReview
   room?: RoomInfo
   online: boolean
+  heistCollection?: Collection
 }) {
   const { brief: b } = snap
   const win = b.winner === b.side
@@ -44,7 +47,7 @@ export function MatchResult({
           {lesson ? lesson.name + ' · ' : snap.view.turn > 0 && `Turn ${snap.view.turn} · `}
           {b.winner} wins{!lesson && snap.view.reason && ' · ' + snap.view.reason.split(' · ')[0]}
         </small>
-        {win && chapter && b.mission && b.runId !== 'lessons' ? (
+        {b.heist ? <HeistResult m={b} /> : win && chapter && b.mission && b.runId !== 'lessons' ? (
           <h1 className="milestone">{milestone(b.mission, snap.view.reason)}</h1>
         ) : (
           <h1>{complete ? (next ? 'Lesson complete' : 'Course complete') : win ? 'Victory' : 'Defeat'}</h1>
@@ -53,7 +56,8 @@ export function MatchResult({
         {snap.botTier !== undefined && <p className="resultOpponent">
           Adaptive · Finished on {adaptiveSkill(snap.botTier)}
         </p>}
-        <Ending view={snap.view} lesson={lesson} />
+        {(!b.heist || !['Job complete', 'Bonus secured', 'Lockdown'].includes(b.reason ?? '')) &&
+          <Ending view={snap.view} lesson={lesson} />}
         {complete && <section className="lessonNext">
           {fromBriefing && <button className="primary" onClick={() => go('camp')}>Return to briefing</button>}
           {next ? <>
@@ -104,6 +108,8 @@ export function MatchResult({
             <button className="primary" onClick={continueStory}>
               {win ? 'Continue story' : 'Back to briefing'}
             </button>
+          ) : b.heist ? (
+            <button className="primary runner" onClick={() => go('heist')}>{heistNext(b, heistCollection)}</button>
           ) : !b.room && (
             <button className="primary" disabled={!online} onClick={() => nav.soloRematch(b)}>Rematch</button>
           )}

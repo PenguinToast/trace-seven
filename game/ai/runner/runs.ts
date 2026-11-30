@@ -19,7 +19,11 @@ function extraAccesses(x: Context, via: string) {
 function targetValue(x: Context, s: Server, via: string) {
   const { v, m, hard, easy } = x
   const { runner: r, corp: c } = v
-  const mission = v.mission && missionRun(x, s, via)
+  const mission = (v.mission || v.heist) && missionRun(x, s, via)
+  // Prep has a short deadline. Checking a remote before the cache opens
+  // spends time and risks an ambush without counting toward either reward.
+  if (v.heist && v.heist.job !== 'hq' && !mission &&
+      (remote(s) || (via !== 'clean_getaway' && via !== 'bravado'))) return
   const event = cards[via]?.subtypes.includes('run')
   const grip = r.hand.length - (event && v.phase === 'action' ? 1 + Number(via === 'finality') : 0)
   const count = m.runs?.[s.id] ?? 0

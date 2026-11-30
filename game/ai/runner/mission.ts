@@ -9,6 +9,10 @@ import { plan, type Plan, spec } from '../shared.ts'
 export function missionRun(x: Context, s: Server, via = ''): Plan | undefined {
   const { v, m, easy, hard } = x
   const mission = v.mission
+  if (v.heist?.targets.includes(s.id)) {
+    if (v.heist.pushing) return plan(20, 'Breach Server 1 before time runs out to claim the bonus card.')
+    return plan(17, 'Breach ' + s.label + ' to complete the next step of the job.')
+  }
   if (!mission) return
   const { id, progress, targets } = mission
   if (via === 'pinhole_threading' && id === 'envelopes') {
@@ -75,8 +79,8 @@ export function missionRun(x: Context, s: Server, via = ''): Plan | undefined {
 export function missionPreparation(x: Context, a: Action, id: string): Plan | undefined {
   const { v } = x,
     r = v.runner,
-    mission = v.mission!
-  if (mission.id === 'license') {
+    mission = v.mission
+  if (mission?.id === 'license') {
     if (a.kind === 'remove-tag') return plan(36, 'Clear the tag before the Corp has a turn to use it.')
     if (a.kind === 'play' && id === 'marjanah' && !x.breakers.some((b) => b.id === id))
       return plan(9.1, 'Install a free fracter to get through barriers into HQ.')
@@ -100,10 +104,11 @@ export function missionPreparation(x: Context, a: Action, id: string): Plan | un
         return plan(29, 'Keep enough cards to survive a damage operation.')
     }
   }
-  if (x.easy || !['photo', 'renew', 'license', 'terms'].includes(mission.id)) return
-  if (mission.id === 'photo' && mission.progress[0] < goal.photo) return
+  const targets = mission?.targets ?? v.heist?.targets
+  if (!targets?.length || x.easy || (mission && !['photo', 'renew', 'license', 'terms'].includes(mission.id))) return
+  if (mission?.id === 'photo' && mission.progress[0] < goal.photo) return
   const walls = v.servers
-    .filter((s) => mission.targets.includes(s.id))
+    .filter((s) => targets.includes(s.id))
     .flatMap((s) =>
       s.ice.filter((t) => t.id && !Number.isFinite(price(x, t, s)) && iceEffects(t, s).some(fx => fx?.end)),
     )
@@ -119,7 +124,7 @@ export function missionPreparation(x: Context, a: Action, id: string): Plan | un
     if (a.kind === 'play' && id === 'mutual_favor')
       return plan(10.5, 'Search for a breaker to open the required server.')
     if (a.kind === 'draw' && r.deck > 0 && r.hand.length <= r.handSize + 1)
-      return plan(mission.id === 'photo' ? 8.9 : 5.7, 'Look for a breaker to get past the known ice.')
+      return plan(mission?.id === 'photo' ? 8.9 : 5.7, 'Look for a breaker to get past the known ice.')
   }
 }
 

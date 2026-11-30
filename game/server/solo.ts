@@ -1,3 +1,5 @@
+import { ended, firstHeist, heistLevel, jobNames, nextHeist, offers, signatures, type Heist } from '../heist/model.ts'
+import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
 import { findPuzzle } from '../puzzles/index.ts'
@@ -8,7 +10,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore, MatchOptions } from './matchStore.ts'
-import { matchChoices, priorChoices, type Match, type Seat } from './model.ts'
+import { id, matchChoices, priorChoices, type Match, type Seat } from './model.ts'
 import { check, cleanDeck, identifier, isRecord, selectCardBack, selectSide, type Fields } from './validation.ts'
 
 function seatsFor(side: Side, player: Seat, bot: Seat) {
@@ -32,8 +34,46 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: u
   return { match, value: match.id }
 }
 
+// Permanent unlocks live with the player's solo profile. Only the server
+// chooses the package and carries earned loot from one board to the next.
+async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unknown) {
+  check(isRecord(p))
+  const latest = await store.latestHeist(player.owner)
+  let heist: Heist, heistSeed: string
+  if (p.previous !== undefined) {
+    check(latest && latest.id === p.previous, 'Open the latest job to continue this heist.')
+    const prev = await store.get('matches', latest.id)
+    check(prev.heist && prev.winner && !ended(prev) && prev.heistSeed, 'This job cannot advance.')
+    if (prev.winner === 'runner')
+      check(typeof p.reward === 'string' && offers(prev.heist).includes(p.reward), 'Choose a reward from this job.')
+    else check(p.reward === undefined, 'No loot recovered on this job.')
+    heist = nextHeist(prev.heist, p.reward)
+    heistSeed = prev.heistSeed
+  } else {
+    const { signature, security, rule, job, attempt } = p
+    check(typeof signature === 'string' && signatures.includes(signature))
+    check(security === 1 || security === 2 || security === 3)
+    check(rule === 'subsidy' || rule === 'surveillance')
+    check(job === 'warehouse' || job === 'lab')
+    check(typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0)
+    check(!latest || (ended(latest) && attempt > latest.heist!.attempt), 'Finish your current heist first.')
+    heist = firstHeist(signature, security, rule, job, attempt)
+    heistSeed = id()
+  }
+  await quota.start(player.owner)
+  const { corp, runner, setup } = heistDeal(heist, heistSeed)
+  const level = heistLevel(heist)
+  player.deck = runner
+  const bot = { owner: 'AI', ready: true, name: difficulty[level], deck: corp }
+  const match = await store.create({ runner: player, corp: bot }, 'Heist · ' + jobNames[heist.job], {
+    heist, heistSeed, setup, level,
+  })
+  return { match, value: match.id }
+}
+
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   player.cardBack = selectCardBack(p.cardBack)
+  if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
   if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle)
 
   const { level, chapter } = p
@@ -93,6 +133,7 @@ export async function startSolo(store: MatchStore, quota: Limits, player: Seat, 
 }
 
 export async function soloRematch(store: MatchStore, quota: Limits, m: Match, side: Side, player: Seat, cardBack: unknown) {
+  check(!m.heist, 'Continue from the heist briefing.')
   // Replays keep the original lists. A retry of an old six-point chapter
   // needs the current lists to match its opening position and win condition.
   const seats = { ...m.seats }

@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'score-area-and-lesson-reveals'
+const notesId = 'jinteki-heist'
 const notes: ReleaseNotes = {
-  title: 'See which scored cards still matter',
+  title: 'Plan a heist against Jinteki',
   changes: [
-    'Score areas put ongoing effects first. The newest cards lead each group. On a crowded board, cards you can play stay within reach.',
-    'In Learn to play, watch HQ and Archives take shape, see where to look on a card and follow its points to the winner. Act as soon as you’re ready.',
+    'Choose Heist on the home screen. Scout the ice on two short jobs, pick cards for your rig and take on Jinteki headquarters.',
+    'Keep one new card for future opening hands, even if you lose the finale. On your next heist, choose the order of the jobs and decide whether to risk your loot for a third card option.',
+    'Wins unlock higher security. Secure both bonuses and win at Security III to record a Perfect heist with your signature card.',
   ],
 }
 

@@ -7,6 +7,8 @@ import { duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor }
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
+import type { Heist } from '../heist/model.ts'
+import { HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
 import { InvalidPick, planPicks } from './groupPick.ts'
@@ -95,6 +97,7 @@ export class Match implements Game {
   private accessing?: { piece: Piece; access: CardAccess; audience?: 'runner' }
   private get reveal() { return this.accessing?.piece }
   private mission?: Mission
+  private heist?: HeistRules
   private objective?: Objective
   private accessedRoot?: string
   resolving?: Resolving
@@ -122,7 +125,8 @@ export class Match implements Game {
   winner?: Side
   reason?: string
   constructor(seed: string, corp: Deck, runner: Deck,
-    scenario?: MissionId | { mission: MissionId; setup?: MissionSetup }, puzzle?: Puzzle, spectators = false) {
+    scenario?: MissionId | { mission: MissionId; setup?: MissionSetup } | { heist: Heist; setup: MissionSetup },
+    puzzle?: Puzzle, spectators = false) {
     this.seed = seed
     this.spectators = spectators
     this.transcript = new Transcript(spectators)
@@ -131,10 +135,10 @@ export class Match implements Game {
     this.corp = this.player(corp)
     this.runner = this.player(runner)
     if (puzzle) this.objective = new Objective(puzzle)
-    const mission = typeof scenario === 'string' ? scenario : scenario?.mission
-    const opening = typeof scenario === 'object' ? scenario.setup : undefined
-    if (mission) this.mission = new Mission(mission)
-    this.program = this.match(opening ?? (mission && selectSetup(mission, corp, runner, n => this.random(n))))
+    const spec = typeof scenario === 'string' ? { mission: scenario } : scenario
+    if (spec && 'mission' in spec) this.mission = new Mission(spec.mission)
+    if (spec && 'heist' in spec) this.heist = new HeistRules(spec.heist)
+    this.program = this.match(spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n))))
     this.next()
     this.transcript.endStep()
   }
@@ -327,7 +331,7 @@ export class Match implements Game {
     if (key === 'cannotTrash' && target?.owner === 'corp') {
       if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedBy(target)) return 1
     }
-    let total = 0
+    let total = key === 'rezCost' && this.heist ? -this.heist.rezDiscount(this, target) : 0
     for (const p of modifierSources(this, key, side)) {
       const value = def(p).mod?.[key]?.(this, p, target) ?? 0
       if (value) contributors?.push(p)
@@ -1160,6 +1164,12 @@ export class Match implements Game {
       if (setup) this.installs.lastRemote = Math.max(this.installs.lastRemote, prepare(this, side, setup))
       yield* this.draw(side, 5)
     }
+    if (this.heist && this.heist.job !== 'hq') {
+      this.active = 'runner'
+      this.turn = 1
+      this.serial = 1
+      return
+    }
     for (const side of sides) {
       const reset = yield {
         side,
@@ -1267,6 +1277,7 @@ export class Match implements Game {
       }
       this.check()
       yield* enforceMemory(this)
+      if (this.heist && side === 'runner') yield* this.heist.afterAction(this)
       // CR 5.4.3 skips every remaining action-phase window, including
       // the opportunity to score that normally follows the last click.
       if (this.flags.terminal) break
@@ -1303,6 +1314,7 @@ export class Match implements Game {
     for (const p of this.rig) if (p.marks.muted === this.serial) delete p.marks.muted
     this.check()
     this.mission?.check(this, side)
+    if (side === 'runner') this.heist?.endTurn(this)
     if (this.objective) this.finish(other(side), 'Turn ended')
   }
   subs(ice: Piece) {
@@ -1375,7 +1387,7 @@ export class Match implements Game {
     r.extra += r.flags['bonus:' + server] || 0
     delete r.flags['bonus:' + server]
     r.flags['breaching:' + server] = 1
-    const existing = this.mission && this.servers.some((s) => s.id === server)
+    const existing = (this.mission || this.heist) && this.servers.some((s) => s.id === server)
     const archiveSize = this.corp.discard.length
     this.mission?.begin()
     yield* breachCards(this, server)
@@ -1384,6 +1396,7 @@ export class Match implements Game {
     delete r.flags['breaching:' + server]
     this.run = previous
     if (existing) this.mission?.breached(this, server, archiveSize)
+    if (existing) this.heist?.breached(this, server)
     this.mission?.resolve(this)
   }
   *access(p: Piece): Flow {
@@ -1409,6 +1422,7 @@ export class Match implements Game {
       if (p.zone !== 'discard') return
     }
     this.flags.accessed = 1
+    this.heist?.observe(p)
     if (zone === 'hand' && r?.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
     if (r) r.accessed++
     const previous = this.accessing
@@ -1458,6 +1472,7 @@ export class Match implements Game {
       if (error !== Halt) throw error
       this.current = { side: this.winner!, phase: 'finished', options: [] }
     }
+    this.heist?.observeBoard(this)
   }
   /** Private identities of the pending actions, in the order sent to players. */
   menu(): string[] {
@@ -1653,6 +1668,7 @@ export class Match implements Game {
       ...(cascades ? { cascades } : {}),
       ...(flatline ? { flatline } : {}),
       ...(this.mission ? { mission: this.mission.view(this) } : {}),
+      ...(this.heist ? { heist: this.heist.view(this, viewer === 'runner' || viewer === 'omni') } : {}),
       ...(this.agendaWin ? { agendaWin: { ...this.agendaWin } } : {}),
       ...(this.failedDraw ? { failedDraw: this.failedDraw } : {}),
       ...(includeDeck && viewer === side ? { decklist: this.lists[viewer] } : {}),

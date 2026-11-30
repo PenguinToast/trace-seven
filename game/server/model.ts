@@ -34,6 +34,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   listed?: boolean
   fullKey?: string
   lessonPos?: number
+  heistSeed?: string
   setup?: MissionSetup
   unguided?: boolean
   shares: Side[]
@@ -76,6 +77,7 @@ export function isSolo(m: Match) {
   return !m.room && !!seat(m, 'AI')
 }
 export function sharedReplay(m: Match) {
+  if (m.heist && m.heist.job !== 'hq') return false
   return isSolo(m) || sides.every((s) => m.shares.includes(s))
 }
 export function seatView(frame: Frame, s: Side): View {
@@ -171,6 +173,7 @@ export function brief(m: Match, s: Side): Brief {
     guestExpiresAt: m.guestExpiresAt,
     replayExpiresAt: winner ? m.guestExpiresAt ?? m.replayExpiresAt : undefined,
     replayExpired: expired || undefined,
+    heist: m.heist,
     puzzle: m.puzzle,
     solved: m.solved,
     chapter,

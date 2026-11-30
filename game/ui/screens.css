@@ -123,7 +123,7 @@ nav {
 }
 .home footer {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: .85fr .92fr .85fr 1fr 1.25fr 1.13fr;
   gap: 14px;
   margin-top: 4vh;
 }

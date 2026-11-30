@@ -191,6 +191,8 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
 }
 
 export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined {
+  if (x.v.heist && a.mode === 'extract')
+    return plan(8, 'Secure a card from this job. Push only if the bonus is worth risking the reward.')
   const { v } = x,
     r = v.runner
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')

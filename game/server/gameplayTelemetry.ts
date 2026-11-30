@@ -9,12 +9,12 @@ import type { Match } from './model.ts'
 const soloDifficulties = [...levels, 'adaptive']
 const modes = {
   skirmish: soloDifficulties, campaign: soloDifficulties, lesson: levels,
-  puzzle: ['hard'], multiplayer: ['none'],
+  heist: levels, puzzle: ['hard'], multiplayer: ['none'],
 }
 const reasons = ['points', 'flatline', 'exhaustion', 'concession', 'mission', 'puzzle', 'alternate'] as const
 const modeOf = (m: Match): keyof typeof modes =>
   m.room ? 'multiplayer' : m.puzzle ? 'puzzle' : m.lesson || m.runId === 'lessons' ? 'lesson'
-    : m.chapter ? 'campaign' : 'skirmish'
+    : m.heist ? 'heist' : m.chapter ? 'campaign' : 'skirmish'
 const difficultyOf = (m: Match) => soloDifficulties[m.level ?? -1] ?? 'none'
 const actorOf = (m: Match, side: Side) => m.seats[side].owner === 'AI' ? 'ai' : 'human'
 function reasonOf(reason?: string): typeof reasons[number] {

@@ -20,6 +20,10 @@ export function lobbyGames(games: Brief[]): Brief[] {
 
   for (const game of games) {
     if (!game.winner) keep.add(game)
+    if (game.heist) {
+      completed('heist', game)
+      continue
+    }
     if (game.puzzle) {
       if (!attempts.has(game.puzzle)) {
         attempts.add(game.puzzle)

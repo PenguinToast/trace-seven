@@ -32,7 +32,7 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
   if (v.run) return duringRun(x, a, f)
   const r = v.runner, hand = r.hand.length, money = r.credits
   const id = f?.id ?? ''
-  if (v.mission) {
+  if (v.mission || v.heist?.targets.length) {
     const preparation = missionPreparation(x, a, id)
     if (preparation) return preparation
   }

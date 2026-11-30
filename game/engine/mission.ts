@@ -35,6 +35,15 @@ export function prepare(g: Game, side: Side, setup: MissionSetup): number {
         }
       }
     }
+  } else {
+    for (const id of setup.rig ?? []) {
+      const p = take(id)
+      if (!p) continue
+      p.zone = 'installed'
+      p.installed = 0
+      p.faceup = true
+      g.rig.push(p)
+    }
   }
   const preset = setup[side]
   pl.credits = preset?.credits ?? pl.credits

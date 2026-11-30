@@ -1,0 +1,115 @@
+.sheet.heistSheet {
+  width: min(96%, 1040px);
+  margin: 3dvh auto max(3dvh, var(--safe-bottom));
+  background: linear-gradient(100deg, #0d2230, #102633ad), url(/cel-relay.webp) center 40% / cover;
+  padding: clamp(12px, 3vw, 30px);
+}
+.heistSheet > header, .heistSheet label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.heistSheet h1 { font-size: clamp(2.3rem, 5vw, 3.4rem); margin: .08em 0; }
+.heistSheet > p { max-width: 64ch; text-shadow: 0 1px 3px #051520; }
+.heistSheet p, .heistObjective p { line-height: 1.4; margin: .6em 0; }
+.heistSheet h2 { margin: .12em 0 .34em; }
+.heistRoute {
+  display: flex;
+  align-items: center;
+  margin: 20px 0 0;
+  padding: 18px clamp(6px, 3vw, 26px);
+  background: #0b1c2be6;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  list-style: none;
+}
+.heistRoute li { display: flex; align-items: center; gap: 10px; color: var(--dim); }
+.heistRoute li:not(:last-child) { flex: 1; }
+.heistRoute li:not(:last-child)::after {
+  content: '';
+  margin: 0 18px 0 8px;
+  flex: 1;
+  border-top: 1px dashed currentColor;
+  opacity: .6;
+}
+.heistRoute small { display: block; color: inherit; }
+.heistRoute strong { font-size: 1.23rem; }
+.heistRoute svg { width: 48px; height: 48px; padding: 10px; background: #22384a; clip-path: var(--clip); }
+.heistRoute [data-past] { color: var(--mint); }
+.heistRoute [aria-current] { color: #ffda8e; }
+.heistRoute [aria-current] svg { color: #13202a; background: #ffda8e; }
+.heistGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--line);
+  background: #081724f5;
+}
+.heistGrid > section { min-width: 0; padding: clamp(14px, 2.5vw, 26px); }
+.heistGrid > section + section { border-left: 1px solid var(--line); background: #1a293554; }
+.heistGrid > section + section > small, .securityRule b { color: #ffda8e; }
+.heistGrid .segments, .iceIntel, .heistSheet label { margin-top: 10px; }
+.heistSheet label { font: 1.15rem cond; }
+.heistSheet select { flex: 1; max-width: 70%; }
+.heistGoal { display: block; font-size: 1.28rem; }
+.heistSettings summary { padding: 12px 0; cursor: pointer; font: 1.15rem cond; color: var(--c); }
+.heistActions {
+  position: sticky;
+  bottom: var(--safe-bottom);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #102431;
+  border: 1px solid var(--line);
+  z-index: 1;
+}
+.heistActions .primary { justify-content: space-between; }
+.heistActions .deck-inspect { justify-self: start; padding-left: clamp(14px, 2.5vw, 26px); }
+.heistGrid :is(button, select, summary) { scroll-margin-bottom: 80px; }
+.heistGrid .heistSave { font-size: .9rem; margin-bottom: 0; color: var(--dim); }
+.heistChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.heistObjective { margin-bottom: 18px; }
+.heistCard { display: flex; border: 1px solid var(--line); min-width: 0; }
+.heistCard[data-selected] { border-color: var(--mint); }
+.heistGrid section > .heistCard + .heistCard { margin-top: 6px; }
+.heistCard small { display: block; font-size: .69rem; }
+.heistCard strong { display: block; font-size: 1.2rem; color: #fff; }
+.heistCard button:first-child {
+  text-align: left;
+  justify-content: start;
+  flex: 1;
+  padding: 8px;
+  line-height: 1.25;
+  font-size: .94rem;
+  color: var(--dim);
+  border: none;
+}
+.heistCard button:is(:hover, [aria-pressed="true"]) strong { color: var(--mint); }
+.heistCard img { width: clamp(48px, 12vw, 62px); border-radius: 4px; }
+.heistCard .bare { width: 42px; }
+.heistCard[data-compact] button { padding: 6px 12px; }
+.heistCard[data-compact] strong { font-size: 1.05rem; }
+.contactCards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.contactCards h3 { grid-column: 1 / -1; }
+.iceIntel { border-top: 1px solid var(--line); padding-top: 12px; }
+.iceIntel p { font-size: .94rem; }
+@media (max-width: 720px) {
+  .heistGrid, .contactCards { grid-template-columns: minmax(0, 1fr); }
+  .heistGrid > section + section { border: 0; border-top: 1px solid var(--line); }
+  .heistRoute { margin-top: 12px; padding-block: 12px; justify-content: space-around; }
+  .heistRoute li, .heistRoute li:not(:last-child) { flex: none; flex-direction: column; gap: 2px; }
+  .heistRoute strong { font-size: 1rem; }
+  .heistRoute small, .heistRoute li::after { display: none; }
+  .heistRoute svg { width: 38px; height: 38px; padding: 8px; }
+  .heistActions { grid-template-columns: 2fr 3fr; }
+  .heistActions .primary { font-size: 1.03rem; padding: 10px; justify-content: center; }
+  .heistActions .deck-inspect { padding-inline: 4px; justify-self: center; white-space: normal; }
+  .heistActions svg { display: none; }
+}
+@media (min-width: 920px) and (max-height: 860px) {
+  .sheet.heistSheet { margin-block: 10px; padding-block: 15px; }
+  .heistSheet h1 { font-size: 2.4rem; }
+  .heistRoute { margin-top: 12px; padding-block: 9px; }
+  .heistGrid > section { padding-block: 15px; }
+  .heistGrid p { margin-block: .4em; }
+}

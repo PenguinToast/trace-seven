@@ -48,6 +48,9 @@ function player({ owner, name, account, cardBack }: Seat): Seat {
 function resultOnly(m: Match): Match {
   const { side, opponent, shared, share, rematch, rematched, swapSides, ...result } = brief(m, 'corp')
   return {
+    // A registered player may still advance a completed prep after its
+    // recording expires. Keep the private package seed for the next job.
+    ...(m.heist && m.heist.job !== 'hq' && { heistSeed: m.heistSeed }),
     ...result, replayExpired: true, version: m.version, rulesRelease: m.rulesRelease,
     seats: { corp: player(m.seats.corp), runner: player(m.seats.runner) },
     head: -1, seed: '', memory: {}, shares: [], votes: [],

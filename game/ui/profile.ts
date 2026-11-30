@@ -4,11 +4,12 @@ import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
 import { getChapter } from '../story/index.ts'
+import { emptyCollection, validCollection, type Collection } from '../heist/model.ts'
 import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = { custom?: Library; campaign?: Save; cardBack?: CardBack }
+type Data = { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
@@ -20,6 +21,11 @@ export type SessionControl = {
   session: Session
   accept: (result: Result, guestClaim?: { retainedGuestData: boolean }) => void
   check: () => void
+}
+
+export function guestHeist() {
+  const save = stored<unknown>('heist', null)
+  return validCollection(save) ? save : undefined
 }
 
 export function guestCardBack() {
@@ -103,7 +109,9 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const campaign = merge(base.data.campaign, data.campaign, remote.data.campaign, storyPlace)
   const cardBack = merge(base.data.cardBack, data.cardBack ?? base.data.cardBack, remote.data.cardBack,
     back => 'Card back · ' + (back ?? defaultCardBack))
-  return { conflicts, data: { custom, campaign, ...(cardBack && { cardBack }) } }
+  const heist = merge(base.data.heist, data.heist ?? base.data.heist, remote.data.heist, c =>
+    c ? 'Heist ' + c.attempts + ' · ' + c.unlocked.map(id => cards[id].title).join(', ') : 'No heists')
+  return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }) } }
 }
 
 export function useProfile({ session, check }: SessionControl, conn: Connection) {
@@ -112,7 +120,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
   const [initial] = useState(fresh)
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
-      return { data: { custom: stored('custom', {}), campaign: stored(campaignKey, initial), cardBack: guestCardBack() } }
+      return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial), cardBack: guestCardBack() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
       return { ...local, base: { ...local.base, user: session.user }, remote: session }
@@ -146,6 +154,15 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
       conn.report('Browser storage unavailable. Guest decks may be lost when you leave.')
     change({ custom })
   }
+  function setHeist(heist: Collection) {
+    if (!user) {
+      const saved = guestHeist()
+      if (saved && saved.attempts >= heist.attempts) return change({ heist: saved })
+      if (!local.set('heist', JSON.stringify(heist)))
+        conn.report('Browser storage unavailable. Your heist collection may reset when you leave.')
+    }
+    change({ heist })
+  }
   function setCardBack(cardBack: CardBack) {
     if (!user && !local.set('cardBack', JSON.stringify(cardBack)))
       conn.report('Browser storage unavailable. Your guest card back may reset when you leave.')
@@ -154,6 +171,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
   useLayoutEffect(() => {
     if (user) return
     function refresh(e: StorageEvent) {
+      if (e.key === 'heist' || e.key === null) change({ heist: guestHeist() })
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
       if (e.key === 'cardBack' || e.key === null) change({ cardBack: guestCardBack() })
     }
@@ -238,6 +256,8 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     custom: data.custom || {},
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
+    heist: data.heist ?? emptyCollection,
+    setHeist,
     setCardBack,
     put,
     update: (campaign: Save) => change({ campaign }),

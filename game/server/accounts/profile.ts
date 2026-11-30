@@ -1,3 +1,4 @@
+import { validCollection } from '../../heist/model.ts'
 import { cards, formats } from '../../catalog.ts'
 import { isCardBack } from '../../protocol.ts'
 import { chapterCount } from '../../story/index.ts'
@@ -61,7 +62,10 @@ export function serializeProfile(data: unknown, previous?: string) {
   if (!isRecord(data)) throw new AccountError(400, 'Missing save data.')
   // A tab opened before card backs synced can omit the selection when
   // saving a deck. Switching back to Classic is always an explicit choice.
-  const { custom, campaign, cardBack = previous && JSON.parse(previous).cardBack } = data
+  const old = previous ? JSON.parse(previous) : {}
+  const { custom, campaign, cardBack = old.cardBack, heist = old.heist } = data
+  if (heist !== undefined && !validCollection(heist))
+    throw new AccountError(400, 'Invalid heist progress.')
   if (cardBack !== undefined && !isCardBack(cardBack))
     throw new AccountError(400, 'Unknown card back.')
   if (custom !== undefined) {
@@ -74,7 +78,7 @@ export function serializeProfile(data: unknown, previous?: string) {
   }
   if (campaign !== undefined && !validCampaign(campaign))
     throw new AccountError(400, 'Invalid campaign progress.')
-  const json = JSON.stringify({ custom, campaign, cardBack })
+  const json = JSON.stringify({ custom, campaign, cardBack, heist })
   if (Buffer.byteLength(json) > maxSaveBytes) throw new AccountError(413, saveTooLarge)
   return json
 }

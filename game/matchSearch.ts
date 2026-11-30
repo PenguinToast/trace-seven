@@ -15,6 +15,7 @@ export function matchSummary(game: Brief) {
   const lesson = game.runId === 'lessons'
   const chapter = !lesson && game.chapter && !retiredChapter(game) ? getChapter(game.chapter, game.storyFlags) : undefined
   const mode = game.room ? 'Multiplayer · ' + game.title
+    : game.heist ? game.title
     : lesson ? 'Lesson · ' + matchTitle(game)
     : game.chapter ? 'Chapter ' + game.chapter + ' · ' + (chapter?.title ?? matchTitle(game))
     : 'Skirmish'
