@@ -4,9 +4,10 @@ import type { Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { openIce, price } from '../encounters.ts'
 import { missionRun } from './mission.ts'
+import { canRecharge } from './core.ts'
 import {
   ambushBuffer, bypassCount, centralBonus, centralRisk, exposedAgenda, facingBangun,
-  responseRisk, runBonus, runClicks, runFunding, suitable, valuable,
+  responseRisk, runBonus, runClicks, runFunding, runShield, successDraw, suitable, valuable,
 } from './targets.ts'
 import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
@@ -28,6 +29,8 @@ function targetValue(x: Context, s: Server, via: string) {
       (remote(s) || (via !== 'clean_getaway' && via !== 'bravado'))) return
   const event = cards[via]?.subtypes.includes('run')
   const grip = r.hand.length - (event && v.phase === 'action' ? 1 + Number(via === 'finality') : 0)
+  const shield = runShield(x)
+  const atAccess = grip + shield + successDraw(x)
   const count = m.runs?.[s.id] ?? 0
   const repeat = count > 0 && (easy || m.reached?.[s.id])
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
@@ -77,9 +80,9 @@ function targetValue(x: Context, s: Server, via: string) {
       if (hard && weight) {
         // A strong read never removes the danger of a lethal ambush.
         const premium = weight * (x.agendaProbability(s) - 0.55)
-        reward += grip < 2 + placed ? Math.min(0, premium) : premium
+        reward += atAccess < 2 + placed ? Math.min(0, premium) : premium
       }
-      if (!easy && grip < 2 + placed && r.deck > 0 && 2 + placed <= r.handSize + 2) risk += hard ? 15 : 11
+      if (!easy && atAccess < 2 + placed && r.deck > 0 && 2 + placed <= r.handSize + 2) risk += hard ? 15 : 11
     } else if (
       s.root.some((f) => ['nico_campaign', 'regolith_mining_license', 'clearinghouse'].includes(f.id ?? ''))
     ) {
@@ -125,6 +128,14 @@ function targetValue(x: Context, s: Server, via: string) {
       }
     }
   }
+  // At low cash prefer charging Coalescence. Padma charges at run start,
+  // early enough to fund the first encounter.
+  const charge = s.id === 'rd' && !count && canRecharge(x) &&
+    v.rig.some(f => f.id === 'coalescence' && counters(f, 'power') > 0)
+  if (charge) {
+    reward += 1.5
+    reason = 'Run on R&D to recharge an installed card with Padma.'
+  }
   if (v.mission?.id === 'photo' && v.mission.progress[0] < goal.photo && via === 'chastushka') {
     reward += 4
     reason = 'Use sabotage to put more cards in Archives.'
@@ -135,7 +146,7 @@ function targetValue(x: Context, s: Server, via: string) {
   reward += runBonus(x, s, via)
   if (!repeat) reward += centralBonus(x, s, via)
   if (hard && has(s.root, 'phat_gioan_baotixita')) reward += 8
-  return { reward, reason, risk, grip, event, repeat, extra, trashCost, unknown: unknown.length }
+  return { reward, reason, risk, grip, shield, atAccess, event, repeat, extra, charge, trashCost, unknown: unknown.length }
 }
 
 type Target = NonNullable<ReturnType<typeof targetValue>>
@@ -145,12 +156,13 @@ type Target = NonNullable<ReturnType<typeof targetValue>>
 function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   const { v, hard, easy } = x
   const { runner: r, corp: c } = v
-  const { grip, event } = target
+  const { event } = target
+  const grip = target.grip + target.shield
   let { reward, risk } = target
   const funding = runFunding(v, s, via)
   const entry =
     event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
-  const budget = r.credits + funding - entry
+  const budget = r.credits + funding - entry + (target.charge && r.credits < 6 ? 2 : 0)
   let cost = 0,
     clicks = runClicks(v, via),
     damage = 0
@@ -233,6 +245,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
   const { runner: r, corp: c } = v
   const { grip, repeat, extra, unknown } = target
   const { spent, cost, clicks, damage } = route
+  const buffer = target.atAccess - damage
   let { reward, risk } = route
   let reason = target.reason
   // Account for income and draw on success. With clicks left there is
@@ -245,7 +258,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
   if (agenda) {
     if (via === 'pinhole_threading') return skip
     const steal = exposedAgenda(x, s, agenda, {
-      hand: grip - damage, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
+      hand: buffer, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
       afterRun: via === 'bravado' ? 6 + s.ice.length : 0,
     })
     if (!steal) return skip
@@ -253,12 +266,12 @@ export function run(x: Context, s: Server, via = ''): Plan {
     reason = steal.reason
   } else if (!clicks && responseRisk(x, grip - damage + Number(via === 'jailbreak'), r.credits - spent + income))
     risk += 5
-  if ((hard || bangun) && grip - damage < ambushBuffer(x, s)) return skip
+  if ((hard || bangun) && buffer < ambushBuffer(x, s)) return skip
   if (hard && !agenda) {
     const danger = centralRisk(x, s, grip - damage, via)
     if (danger) risk += danger === 'steal' ? 13 : 2
   }
-  if (!easy && damage && remote(s) && unknown && grip - damage < 2) risk += 6
+  if (!easy && damage && remote(s) && unknown && buffer < 2) risk += 6
   // Preserve the bank for contesting a scoring window. Another central
   // access is rarely worth rebuilding several clicks' worth of credits.
   // A basic run on a lone income asset needs enough money left to trash

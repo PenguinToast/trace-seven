@@ -1,0 +1,129 @@
+.loadoutArt {
+  align-self: stretch;
+  flex: none;
+  width: 50px;
+  background-position: center 25%;
+  background-size: auto 310%;
+}
+.heistSides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 16px; }
+.heistSide, .boardEntry {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  text-align: left;
+  padding: 0 10px 0 0;
+  min-height: 52px;
+}
+:is(.heistSide, .boardEntry) small { display: block; font-size: .69rem; letter-spacing: .04em; }
+:is(.heistSide, .boardEntry) strong { font: 1.12rem cond; white-space: normal; }
+:is(.heistSide, .boardEntry) > :last-child { color: var(--mint); margin-left: auto; }
+.heistRoster { display: grid; gap: 9px; margin-top: 20px; }
+.heistRoster .loadoutArt { width: 20%; }
+.heistRoster .heistCaption { padding: 10px 14px; }
+.heistRoster .heistCaption > :is(small, strong) { padding-right: 32px; }
+.heistActions .boardEntry {
+  grid-column: 1 / -1;
+  min-height: 48px;
+  padding-inline: var(--inset);
+  background: #1e3946;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+}
+.boardEntry > :last-child { font: 1.08rem cond; white-space: nowrap; }
+.boardEntry:hover > :last-child { color: white; }
+dialog.wide[open]:has(> div > .boardEditor) {
+  --padding: clamp(12px, 2vw, 22px);
+  padding: var(--padding);
+  width: min(96vw, 920px);
+}
+.boardEditor {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(min(94dvh, var(--dialog-height)) - 2 * var(--padding) - 4px);
+}
+.boardEditor h2 { padding-right: 36px; }
+.boardEditor h2 span, .boardBrief strong { color: #ffda8e; }
+.boardPool { overflow: auto; padding: 4px 0; overscroll-behavior: contain; }
+.boardBrief { background: #1e3946; padding: 8px 10px; border-left: 2px solid #ffda8e; }
+.boardBrief > div { color: var(--dim); }
+.boardPresets { display: grid; grid-template-columns: repeat(5, auto); }
+.boardPresets button { text-transform: capitalize; padding: 6px 3px; font: 1rem cond; }
+.boardPool section { margin: 12px 0; }
+.boardGroup { display: grid; gap: 5px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 4px; }
+.boardRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px 20px 40px;
+  align-items: center;
+  background: #122939;
+  padding-right: 4px;
+  text-align: center;
+  border-left: 3px solid transparent;
+}
+.boardRow[data-used] { background: #1d3944; border-color: var(--mint); }
+.boardRow button { min-height: 40px; padding: 0; }
+.boardRow button:first-child {
+  min-height: 53px;
+  align-self: stretch;
+  background: none;
+  border: none;
+  justify-content: start;
+  white-space: normal;
+  text-align: left;
+  gap: 8px;
+}
+.boardRow button span + span { padding: 5px 4px 5px 0; color: var(--dim); font: .85rem bar; }
+.boardRow strong { display: block; font: 1.06rem cond; color: white; }
+.boardRow[data-used] strong, .boardRow button:hover strong { color: var(--mint); }
+.boardSave {
+  border-top: 1px solid var(--line);
+  padding-top: 7px;
+  max-height: 42dvh;
+  overflow: auto;
+  flex: none;
+}
+.boardSave > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.boardSave button { font: 1rem cond; padding: 5px 9px; min-height: 38px; }
+.heistActions .boardSave button.primary { min-width: 96px; padding: 6px 8px; justify-content: center; }
+.boardSave .boardTargets { justify-content: start; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+.boardTargets button { gap: 4px; }
+@media (min-width: 675px) {
+  .heistActions:has(.boardEntry) { grid-template-columns: 4fr 2fr 4fr; }
+  .heistActions .boardEntry { grid-column: 1; padding: 0 12px 0 0; align-self: stretch; }
+  .heistActions:has(.boardEntry) > :is(span,button.deck-inspect) {
+    justify-self: center;
+    margin: 0;
+    padding-inline: 5px;
+    white-space: normal;
+    text-align: center;
+  }
+  .heistActions:has(.boardEntry) .deck-inspect svg { display: none; }
+  .heistActions .heistProblem { grid-row: 1; }
+}
+@media (max-height: 500px) {
+  .boardPool > p, .boardPool > small { display: none; }
+  .boardSave { padding-top: 4px; }
+}
+@media (max-width: 760px) {
+  .boardGroup { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .heistSide { gap: 5px; padding-right: 6px; }
+  .heistSide .loadoutArt { width: 36px; }
+  .heistSide strong, .boardEntry strong { font-size: .97rem; }
+  .heistSide > svg, .boardEntry svg { font-size: .82rem; }
+  .heistRoster .heistCaption { padding: 8px; }
+  .boardRow .loadoutArt { width: 36px; }
+  .boardPresets button { font-size: .95rem; }
+}
+@media (max-width: 360px) {
+  .heistSide .loadoutArt { width: 25px; }
+  .boardEntry .loadoutArt { display: none; }
+  .boardPresets button { font-size: .88rem; }
+  .boardRow { grid-template-columns: minmax(0, 1fr) 36px 18px 36px; }
+}
+
+.heistRecords { width: 100%; border-collapse: collapse; margin-top: 6px; font: .92rem cond; }
+.heistRecords :is(th,td) { text-align: center; padding: 5px 2px; border-bottom: 1px solid var(--line); }
+.heistRecords th:first-child { text-align: left; }
+.heistRecords td[data-level] { color: var(--mint); }
+.heistRecords td[data-level="3"] { color: #ffda8e; }

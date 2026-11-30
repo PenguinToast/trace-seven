@@ -3,7 +3,7 @@ import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import type { Brief, CardBack, Perspective } from '../protocol.ts'
 import type { Flags } from '../story/index.ts'
-import type { heistEdition, Prep, Rule, Security } from '../heist/model.ts'
+import type { Heist, heistEdition, Prep, Rule, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
 import { boardCommand, rpc, type Connection } from './client.ts'
 import { invitedRoom, validRoom, watchLink, watchPath } from './lobby/invite.ts'
@@ -34,8 +34,8 @@ type Route = { page: Menu; room?: string; archive?: ArchivePosition } | {
 type Popup = 'learn' | 'help' | 'settings' | 'report'
 type Solo =
   | { puzzle: string }
-  | { heist: { edition: typeof heistEdition; signature: string; security: Security; rule: Rule; job: Prep; attempt: number } |
-      { previous: string; reward?: string; focus?: string; gear?: string[] } }
+  | { heist: { edition: typeof heistEdition; runner: Heist['runner']; corp: Heist['corp']; sideboard?: string[]; signature: string; security: Security; rule: Rule; job: Prep; attempt: number } |
+      { previous: string; reward?: string; focus?: string; gear?: string[]; sideboard?: string[] } }
   | { deck: Deck; enemy: Deck | string; side: Side; level: number }
   | { runId: string; chapter: number; side: Side; level: number; flags?: Flags; deck?: Deck }
   | { runId: 'lessons'; lesson: Exercise['key']; side: Side; level: 0 }

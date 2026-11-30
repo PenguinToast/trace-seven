@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Heist roster, scouting and sideboards · November 29, 2026
+
+Rules fingerprint `2-bc5fe3ad4294346d`. All 1,400 Node tests passed with isolated PostgreSQL schemas. The 23 heist and server admission tests also passed under Bun. TypeScript, the 473-clip voice check and the production build passed. Ruling coverage remained at 859 of 864 with five documented exceptions.
+
+Chromium played Padma against Haas-Bioroid at I and Jinteki at III through all three jobs, using the local test server. It changed the sideboard before each job, checked the pinned card and starting counters, reloaded the Warehouse and saved an unlock. One scripted replay of the Warehouse timed out waiting for the next board decision. Subsequent runs completed. A returning guest won against Retaliation with Archives guarded, resumed with Padma selected after reload and saw both the imported Zahya record and the new Security III record. Mocked sessions covered edition 3 and 4 choices and layout at five widths including a 320-pixel phone and landscape.
+
+[Paired self-play](bench/heist-results.md) covers all 12 matchups, damage and tag defenses, and deck adaptation on held-out Jinteki deals. The [Corp tests](tests/heist/corp.test.ts) check all 27 combinations of strategy and ice, including limited reports, guard placement and the older edition deals.
+
 ## Heist matchup tuning · November 29, 2026
 
 Rules fingerprint `2-a9a244683419dfe2`. All 1,393 tests passed. The 19 heist setup, rules and collection tests also passed under Bun. TypeScript, the 473-clip voice check and the production build passed. Ruling coverage remained at 859 of 864 with five documented exceptions.

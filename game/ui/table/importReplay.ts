@@ -1,3 +1,4 @@
+import { corpPlans } from '../../heist/plans.ts'
 import { cards } from '../../catalog.ts'
 import { defaultCardBack, isCardBack, maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
 import type { Action, BoardEvent, Face, Player, View } from '../../types.ts'
@@ -163,6 +164,7 @@ const view = shape({
   heist: opt(shape({
     job: oneOf('lab', 'warehouse', 'hq'), progress: count, targets: list(token),
     pushing: bool, bonus: bool, intel: list(card),
+    plan: opt(oneOf(...Object.keys(corpPlans))),
     scouted: opt(list(oneOf('hq', 'rd'), 2)),
   })),
   resources: opt(list(shape({

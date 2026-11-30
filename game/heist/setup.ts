@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
 import { library } from '../lists.ts'
 import type { MissionSetup } from '../types.ts'
-import { corpDeal, corpIce, profile } from './corp.ts'
-import { gearFor } from './kits.ts'
+import { corpDeal, corpIce, fromDraw, profile } from './corp.ts'
+import { archiveGuard } from './plans.ts'
+import { bonusProgram, rigFor } from './kits.ts'
 import { usesEquipment, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
 
@@ -16,14 +17,16 @@ const packages = [
 
 // Use the same private draw for the briefing and the actual installation.
 // Only the entries earned by breaching a central may cross the wire.
-function defenses(h: Heist, draw: Buffer): Record<Central, string | null> {
+function defenses(h: Heist, draw: Buffer): Record<Central, string | null> & { archives?: string } {
   const [gate, sentry, barrier] = packages[draw[0] % packages.length]
   if (h.security === 1) return { hq: null, rd: null }
   if (!h.edition) return { hq: barrier, rd: h.security === 3 ? gate : null }
-  const pool = usesEquipment(h) ? corpIce(draw) : [gate, sentry, barrier, 'afshar', 'flyswatter']
+  const pool = usesEquipment(h) ? corpIce(draw, h.corp ?? 'jinteki') : [gate, sentry, barrier, 'afshar', 'flyswatter']
   const first = pool.splice(draw[3] % pool.length, 1)[0]
   const second = h.security === 3 ? pool[draw[4] % pool.length] : null
-  return draw[5] % 2 ? { hq: first, rd: second } : { hq: second, rd: first }
+  const placement = draw[5] % 2 ? { hq: first, rd: second } : { hq: second, rd: first }
+  const archives = archiveGuard(h, fromDraw(draw, h.corp ?? 'jinteki'))?.ice
+  return archives ? { hq: null, rd: placement.rd, archives } : placement
 }
 
 export function scout(h: Heist, seed: string, sites: Central[]) {
@@ -36,7 +39,7 @@ export function scout(h: Heist, seed: string, sites: Central[]) {
 export function report(h: Heist, seed: string, sites: Central[]) {
   const scouts = scout(h, seed, sites)
   if (!usesEquipment(h)) return { scouts }
-  const { plan, ice } = profile(seed)
+  const { plan, ice } = profile(seed, h.corp)
   const dossier = { ...h.dossier }
   if (sites.includes('hq')) dossier.plan = plan
   if (sites.includes('rd')) dossier.ice = ice
@@ -59,10 +62,12 @@ function originalDeal(h: Heist, draw: Buffer) {
 export function heistDeal(h: Heist, seed: string) {
   const draw = createHash('sha256').update(seed).digest()
   const { corp, remote, guards } = usesEquipment(h) ? corpDeal(h, draw) : originalDeal(h, draw)
+  const program = bonusProgram(h)
   const { rig, ...prep } = prepKit(h)
   const setup: MissionSetup = h.job === 'hq' ? {
     runner: { hand: openingGrip(h), ...(h.edition && { credits: headquartersCredits(h) }) },
-    ...(usesEquipment(h) && { rig: gearFor(h) }),
+    ...(usesEquipment(h) && { rig: rigFor(h) }),
+    ...(program && { rigPower: { [program]: 2 } }),
     servers: [
       ...Object.entries(defenses(h, draw)).flatMap(([id, ice]) => ice ? [{ id, ice: [ice] }] : []),
       ...(usesEquipment(h) ? [remote] : []),

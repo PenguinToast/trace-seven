@@ -201,7 +201,7 @@ export function ReviewControls({ b, online, review, log, prose }: {
       {!replay ? <span title="Perspective saved in this file">{both ? 'Both sides' : sideName(b.side) + ' view'}</span>
         : b.shared ? <Perspectives value={tape.perspective} disabled={!online || loading}
         choose={view => { play(false); replay(view) }} />
-        : <span title={b.heist ? 'Prep replays keep Jinteki’s defenses hidden.' : 'Both players must agree to share other views'}><Glyph name="lock" /> {sideName(b.side)} view</span>}
+        : <span title={b.heist ? 'Prep replays keep the Corp’s defenses hidden.' : 'Both players must agree to share other views'}><Glyph name="lock" /> {sideName(b.side)} view</span>}
       {both && <button title="Flip board" aria-label="Flip board" onClick={() => flip(rival(near))}><Glyph name="swap" /></button>}
       {events}
     </div>

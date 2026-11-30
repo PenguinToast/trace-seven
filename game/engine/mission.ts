@@ -42,6 +42,7 @@ export function prepare(g: Game, side: Side, setup: MissionSetup): number {
       p.zone = 'installed'
       p.installed = 0
       p.faceup = true
+      if (setup.rigPower?.[id]) p.counters.power = setup.rigPower[id]
       g.rig.push(p)
     }
   }

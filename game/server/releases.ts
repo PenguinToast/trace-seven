@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'jinteki-heist-cacophony'
+const notesId = 'heist-faction-sideboard'
 const notes: ReleaseNotes = {
-  title: 'Turn Jinteki’s assets into a raid on Archives',
+  title: 'Build a heist deck for all seven factions',
   changes: [
-    'Cacophony replaces Azimat in new heists. Against the Clinic network, trash assets on two turns to make Jinteki send three cards to Archives. Run there to check for agendas.',
-    'Retaliation packs more copies of Sting! and Fujii Asset Retrieval. DreamNet draws a card on your first successful run each turn, just before you risk damage on access.',
-    'In Accelerated trials, Jinteki funds fast scores with operations. La Costa Grid is the only card with a trash cost. Bring a second breaker or K2CP Turbine to challenge Server 1 early.',
-    'Heists already in progress keep their original decks and equipment choices. Your signature unlocks and records carry over.',
+    'Pick Zahya, Esâ or Captain Padma and take on Jinteki, Haas-Bioroid, NBN or Weyland. Each Runner brings their own breakers and cards. Each Corp has several plans to scout.',
+    'Select Edit 6 cards before any job to change your deck and pick one card to start in hand. Try a preset or mix cards from your Runner, signature, loot and shared tactics. Changes carry over to the next job.',
+    'Breach HQ for a clue to the Corp’s plan. Breach R&D to learn which ice guards Server 1 in the finale. Choose two cards to start installed there, separately from your six deck slots.',
+    'Track the highest security you’ve cleared in each of the 12 matchups. Existing heists keep their original rules and decks. Signature unlocks are shared by all Runners.',
   ],
 }
 

@@ -1,5 +1,6 @@
-import { equipmentFor, validGear } from '../heist/kits.ts'
+import { equipmentFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
 import { ended, firstHeist, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, type Heist } from '../heist/model.ts'
+import { corps, type CorpKey } from '../heist/plans.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
@@ -48,6 +49,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     if (prev.winner === 'runner')
       check(typeof p.reward === 'string' && offers(prev.heist).includes(p.reward), 'Choose a reward from this job.')
     else check(p.reward === undefined, 'No loot recovered on this job.')
+    check(p.runner === undefined && p.corp === undefined, 'Identities stay fixed for a heist.')
     const { focus } = p
     check(focus === undefined || (prev.heist.edition === 2 && typeof focus === 'string' &&
       (focus === prev.heist.signature || prev.heist.loot.includes(focus) || focus === p.reward)),
@@ -70,7 +72,20 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     check(typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0)
     check(!latest || (ended(latest) && attempt > latest.heist!.attempt), 'Finish your current heist first.')
     heist = firstHeist(signature, security, rule, job, attempt)
+    if (p.runner !== undefined) {
+      const runner = runnerIds.find(id => id === p.runner)
+      check(runner, 'Choose a heist Runner.')
+      heist.runner = runner
+    }
+    if (p.corp !== undefined) {
+      check(typeof p.corp === 'string' && Object.hasOwn(corps, p.corp), 'Choose a heist Corp.')
+      heist.corp = p.corp as CorpKey
+    }
     heistSeed = id()
+  }
+  if (p.sideboard !== undefined) {
+    check(validSideboard(p.sideboard, heist), 'Choose six cards available on this heist within their copy limits.')
+    heist.sideboard = p.sideboard
   }
   await quota.start(player.owner)
   const { corp, runner, setup } = heistDeal(heist, heistSeed)

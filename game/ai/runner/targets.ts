@@ -209,6 +209,20 @@ export function scoreDamage(x: Context) {
   return damage
 }
 
+// Jinteki's heist ice and agendas deal net damage. AirbladeX covers either
+// during a run. DreamNet draws after ice and only on the first success.
+export function runShield(x: Context) {
+  if (x.v.heist?.job !== 'hq' || spec(x.v.corp.identity)?.faction !== 'jinteki') return 0
+  return x.v.rig.reduce((n, f) => n + (f.id === 'airbladex_jsrf_ed' ? counters(f, 'power') : 0), 0)
+}
+
+export function successDraw(x: Context) {
+  if (x.v.heist?.job !== 'hq' || x.m.success) return 0
+  return Math.min(x.v.runner.deck, x.v.rig.filter(f => f.id === 'dreamnet').length)
+}
+
+export const stingDamage = (opponent: Face[]) => 1 + opponent.filter(f => f.id === 'sting').length
+
 // Estimate possible damage from an unknown access. The winning steal
 // ends play before scored/stolen triggers, but access ambushes fire first.
 export function centralRisk(x: Context, s: Server, grip: number, via: string): 'steal' | 'access' | undefined {
@@ -218,9 +232,10 @@ export function centralRisk(x: Context, s: Server, grip: number, via: string): '
   const archives = s.id === 'archives' && via !== 'eru_ayase_pessoa' && via !== 'maintenance_access'
   if (archives && !c.discard.some(f => !f.id || isAgenda(f))) return
   const draws = via === 'bahia_bands' ? 2 : Number(via === 'jailbreak')
-  const remaining = grip + Math.min(draws, r.deck)
+  const remaining = grip + runShield(x) + Math.min(draws + successDraw(x), r.deck)
   const pointsLeft = r.goal - r.points
-  const onSteal = (pointsLeft > 3 ? 2 : 0) + (pointsLeft > 1 ? scoreDamage(x) : 0)
+  const sting = x.v.heist?.job === 'hq' && x.v.heist.plan === 'damage' && pointsLeft > 1 ? stingDamage(c.scored) : 0
+  const onSteal = Math.max(sting, pointsLeft > 3 ? 2 : 0) + (pointsLeft > 1 ? scoreDamage(x) : 0)
   if (remaining < onSteal) return 'steal'
   if (!archives && c.credits >= 4 && remaining < 3) return 'access' // Byte
 }
@@ -251,7 +266,8 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
   const points = spec(agenda).points ?? 0
   const total = r.points + (agenda.id === 'project_vacheron' ? 0 : points)
   if (total >= r.goal) return plan(48, 'Take the winning points before the Corp has another turn.')
-  hand -= scoreDamage(x) + (agenda.id === 'fujii_asset_retrieval' ? 2 : 0)
+  hand -= scoreDamage(x) + (agenda.id === 'fujii_asset_retrieval' ? 2
+    : v.heist?.job === 'hq' && agenda.id === 'sting' ? stingDamage(c.scored) : 0)
   if (hand < 0) return
   const deniesWin = c.points + points >= c.goal && left(agenda) <= 3
   let bonus = points + (deniesWin ? 24 : 0)
