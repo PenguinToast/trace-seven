@@ -61,6 +61,14 @@ Both stolen powers can work together. The live tracker shows which powers you us
 
 ## Scout the Corp
 
+### Two example routes after your first unlock
+
+**Attempt 2, starting with Swift.** The Evidence room offers WAKE Implant and Switchboard. The Warehouse offers Chisel and Perimeter. The Lab offers Pichação and Voltage. Try Evidence first. Take the agenda from Server 1 and check both centrals for the second piece of evidence. If you finish all three tasks, you have both scout reports, a new card and an extra HQ access each turn. At the Lab, WAKE Implant can now turn a successful HQ run into an extra R&D access. Pursue Voltage if you want +2 strength against expensive ice. The cost of skipping the Warehouse is stronger ice on the Corp’s remotes at Headquarters. Keep WAKE Implant at the debrief.
+
+**Attempt 3, starting with WAKE Implant.** Evidence offers Jeitinho and Index. The Lab offers Conduit and Switchboard. Raiding both gives you a shot at more accesses on both centrals, but leaves Salvage with the Corp. Suppose you scout Clinic network at Evidence. Switch to the Warehouse for Bankhar and Salvage if the Corp’s many occupied remotes look dangerous. A safe exit shuts off that income. Steal Salvage and you also save 2 credits each time you trash an asset. If you leave Switchboard behind, your regular trips to HQ can charge WAKE while denying the Corp its bonus.
+
+### What a breach reveals
+
 Each attempt pairs one of the chosen Corp’s plans with a deck heavy on barriers, code gates or sentries. The Corp keeps that deck for all three jobs, with fresh hands and boards at each site. After the first attempt, one prep central starts with a different piece of ice from the Corp’s favored class. Seeing it rezzed gives you a clue even if you can’t get through.
 
 | Breach during either prep job | What the breach reveals |
@@ -104,6 +112,8 @@ Before any job, use **Starts in hand** to change which support card is guarantee
 You can mix any of the available tactics, your Runner’s personal cards and support cards from your signature or loot. Most cards allow three copies. Coalescence, DreamNet and VRcation allow two, leaving room for another copy at headquarters. Your sideboard and opening pick carry over when you enter a job. You can change them again before the next job.
 
 For example, after learning NBN is running Blackout, add Lie Low and choose it for your opening hand. It can remove two tags or draw four cards. AirbladeX prevents net damage on runs. It won’t stop the meat damage from End of the Line.
+
+Against Retaliation, try Protect with DreamNet. Esâ can preserve her smaller grip after taking core damage. Padma can recharge AirbladeX on R&D runs while it still has a counter. With Zahya, experiment with replacing one or all three copies of AirbladeX with Overclock and starting with it in hand. With three copies, Zahya won more often and also flatlined more often in [self-play](bench/heist-results.md#can-you-protect-yourself-against-retaliation).
 
 ## Equip your rig
 

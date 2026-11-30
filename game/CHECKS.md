@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Heist raids, systems and commanders · November 30, 2026
+
+Rules fingerprint `2-54e5a74fba01ecf9`. All 1,445 Node tests passed, including server tests in temporary PostgreSQL schemas. All 196 focused AI, heist and admission tests passed under Bun. An earlier run got a broken pipe on guest sign-in. That test passed in isolation and in two subsequent full runs. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.
+
+Reconstructed 33,373 saved frames across 120 simulated attempts at III and IV, including 238 raids and 118 finales. The complete frames matched at every step, across all 12 matchups at both levels, all nine plans and all seven systems on both sides. The [server tests](tests/server/heist.test.ts) cover disallowed routes, carried cards, scouting privacy, the final reveal and ending an incompatible older heist without erasing its history.
+
+Headless Chromium played the default Warehouse and Lab, changed the card guaranteed in hand, and reloaded an active board and the next briefing. Separate runs as Padma against Haas-Bioroid exercised the Relay loan, Evidence room, custom cards, safe exits, thefts, timeouts, equipment, the debrief and continued play after all unlocks. The browser drove menu choices and the engine pilot played board moves.
+
+Touch runs at 320 × 568 and 720 × 400 with reduced motion reached the next heist. Checked reward inspection, live countdown text and a suggested pickup on the next map. At the risk prompt, inspecting the board, reopening the offer and toggling the hint left the revision unchanged. The sampled offers fit without scrolling after shortening the text and adjusting the phone layout. The local server and browser serve edition 6. See the [balance trials](bench/heist-results.md) for their scope and limits.
+
 ## Heist roster, scouting and sideboards · November 29, 2026
 
 Rules fingerprint `2-bc5fe3ad4294346d`. All 1,400 Node tests passed with isolated PostgreSQL schemas. The 23 heist and server admission tests also passed under Bun. TypeScript, the 473-clip voice check and the production build passed. Ruling coverage remained at 859 of 864 with five documented exceptions.
