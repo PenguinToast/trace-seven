@@ -2,20 +2,25 @@ import { corps, type CorpKey, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
 import type { Brief } from '../protocol.ts'
 
+import { earnFavors, invite, isContact, network, type Contact, type Favors } from './contacts.ts'
+
 export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence'] as const
 export type Prep = typeof prepJobs[number]
-export type Site = { job: Prep; system: System; loot: string; result?: 'off' | 'stolen' | 'lost' }
+export type Site = { job: Prep; system: System; loot: string; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' }
 export type Job = Prep | 'hq'
 export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 6
+export const heistEdition = 7
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | typeof heistEdition
+  response?: 1 | 2
+  payload?: 'sell' | 'publish'
+  lender?: Contact
   sites?: Site[]
   runner?: RunnerKey
   corp?: CorpKey
@@ -64,7 +69,7 @@ export const rules: Record<Rule, { title: string; text: string }> = {
   subsidy: { title: 'Subsidized Defense', text: 'The first piece of ice the Corp rezzes each turn costs 2 credits less.' },
   surveillance: { title: 'Surveillance', text: 'At the end of each Runner turn without a successful run, the Corp gains 2 credits.' },
 }
-export const heistLevel = (h: Heist) => h.job === 'hq' && h.security >= 3 ? 2 : 1
+export const heistLevel = (h: Heist) => h.job === 'hq' && (h.edition === 7 || h.security >= 3) ? 2 : 1
 export const nextRule = (attempt: number): Rule => attempt % 2 === 0 ? 'subsidy' : 'surveillance'
 
 // Each site has its own rotating stock. A permanent unlock never dilutes
@@ -113,7 +118,15 @@ export function dealSites(attempt: number, signature: string): Site[] {
   }
   const first = attempt === 1
   const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence'] : shuffle(prepJobs).slice(0, 3)
-  const systems: System[] = first ? ['switchboard', 'index', 'salvage'] : shuffle(systemIds)
+  const systems: System[] = first ? ['switchboard', 'index', 'salvage'] : shuffle(attempt <= 4 ? systemIds.slice(0, 7) : systemIds)
+  // The audit arrives on heist five. Show a playable patch on the next
+  // Warehouse, without waiting for it to appear in the random draw.
+  if (attempt === 6) {
+    const i = jobs.indexOf('warehouse')
+    const j = systems.indexOf('probe')
+    systems[j] = systems[i]
+    systems[i] = 'probe'
+  }
   // Deal from the same eight-card bag for three consecutive heists.
   // Only an already-owned starting card can be displaced, so nothing
   // still locked is starved even if the player changes kits every game.
@@ -121,13 +134,15 @@ export function dealSites(attempt: number, signature: string): Site[] {
   const bag = shuffle(signatures)
   const start = 3 * ((attempt - 2) % 3)
   const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel'] : [...bag.slice(start), ...bag.slice(0, start)]
-  return jobs.map((job, i) => ({ job, system: systems[i], loot: loot[loot[i] === signature ? 3 : i] }))
+  return jobs.map((job, i) => ({ job, ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }), system: systems[i], loot: loot[loot[i] === signature ? 3 : i] }))
 }
 
-export function planHeist(signature: string, security: Security, attempt: number, first?: Prep): Heist {
-  const sites = dealSites(attempt, signature)
+export function planHeist(signature: string, security: Security, attempt: number, first?: Prep, contact?: Contact, loan = false): Heist {
+  const map = dealSites(attempt, signature)
+  const invited = attempt > 1 ? contact : undefined
+  const sites = invited ? invite(map, invited) : map
   const job = sites.find(s => s.job === first)?.job ?? sites[0].job
-  return { edition: heistEdition, sites, runner: 'criminal', corp: 'jinteki', signature, security,
+  return { edition: heistEdition, sites, ...(invited && loan && { lender: invited }), runner: 'criminal', corp: 'jinteki', signature, security,
     rule: nextRule(attempt), job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] }
 }
 
@@ -169,6 +184,7 @@ export type Collection = {
   clears: Partial<Record<string, Security>>
   perfect: string[]
   records?: Record<string, Security>
+  favors?: Favors
 }
 export const emptyCollection: Collection = { edition: collectionEdition, attempts: 0, unlocked: [starterSignature], clears: {}, perfect: [] }
 export function upgradeCollection(c: Collection): Collection {
@@ -184,6 +200,11 @@ export function upgradeCollection(c: Collection): Collection {
     perfect: c.perfect.map(id => replacements[id]),
   }
 }
+export function recruited(c: Collection, id: Contact) {
+  return id === 'journalist' ? c.favors?.journalist !== undefined
+    : c.unlocked.filter(card => contacts[card] === network[id].name).length === 2
+}
+
 export function maxSecurity(c: Collection): Security {
   return Math.min(4, 1 + Math.max(0, ...Object.values(c.clears).map(n => n ?? 0))) as Security
 }
@@ -206,15 +227,18 @@ export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason'
   const pair = (h.runner ?? 'criminal') + '/' + (h.corp ?? 'jinteki')
   if (h.job === 'hq' && m.winner === 'runner' && h.security > (records[pair] ?? 0))
     records[pair] = h.security
-  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect, records }
+  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect, records,
+    ...earnFavors(c, h, h.job === 'hq' && m.winner === 'runner') }
 }
 
 export function validCollection(value: unknown): value is Collection {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const { edition, unlocked, attempts, clears, perfect, records } = value as Collection
+  const { edition, unlocked, attempts, clears, perfect, records, favors } = value as Collection
   const legal = edition ? signatures : Object.keys(oldContacts)
   return (edition === undefined || edition === collectionEdition) &&
-    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) &&
+    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) &&
+    (favors === undefined || (!!edition && !!favors && typeof favors === 'object' && !Array.isArray(favors) &&
+      Object.entries(favors).every(([id, n]) => isContact(id) && (n === 0 || validSecurity(n))))) &&
     (records === undefined || (!!edition && !!records && typeof records === 'object' && !Array.isArray(records) &&
       Object.entries(records).every(([key, n]) =>
         runnerIds.some(r => key.startsWith(r + '/') && Object.hasOwn(corps, key.slice(r.length + 1))) &&

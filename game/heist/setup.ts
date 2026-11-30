@@ -5,7 +5,7 @@ import type { MissionSetup } from '../types.ts'
 import { corpDeal, corpIce, fromDraw, pairedGuard, profile } from './corp.ts'
 import { archiveGuard, bossFor, relayGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
-import { usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
+import { raid, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
 import { finaleBudget, responseFor } from './response.ts'
 
@@ -85,6 +85,8 @@ export function heistDeal(h: Heist, seed: string) {
   const { rig, ...prep } = prepKit(h)
   const relay = (h.edition ?? 1) >= 6 && h.job === 'relay'
   const lanes = relay ? relayGuards(fromDraw(draw, h.corp ?? 'jinteki').ice) : undefined
+  // The Dockworker knows the Archives route. HQ's breaker covers both.
+  const archives = raid(h)?.contract === 'dockworker' ? lanes!.hq : lanes?.archives ?? 'sentry'
   const setup: MissionSetup = h.job === 'hq' ? {
     runner: { hand: openingGrip(h), ...(h.edition && { credits: headquartersCredits(h) }) },
     ...(usesEquipment(h) && { rig: rigFor(h) }),
@@ -103,7 +105,7 @@ export function heistDeal(h: Heist, seed: string) {
     servers: [
       { id: 'hq', ice: [guards[lanes?.hq ?? 'barrier']] },
       { id: 'rd', ice: [guards[lanes?.rd ?? 'code gate']] },
-      { id: 'archives', ice: [guards[lanes?.archives ?? 'sentry']] },
+      { id: 'archives', ice: [guards[archives]] },
       remote,
     ],
   }

@@ -1,7 +1,9 @@
 import { usesRoster, usesEquipment, type Heist, type RunnerKey } from './model.ts'
 
+import { network } from './contacts.ts'
+
 export { runnerIds } from './model.ts'
-export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard'> & Partial<Pick<Heist, 'job'>>
+export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender'> & Partial<Pick<Heist, 'job'>>
 
 const runnerKit = {
   title: 'Zahya', summary: 'Get paid for breaching centrals.', personal: [] as string[],
@@ -115,21 +117,21 @@ const previousJeitinho: typeof kits[string] = {
   support: ['s_dobrado', 'dreamnet'],
 }
 export const kitFor = (h: Pick<Heist, 'edition'>, id: string) =>
-  id === 'jeitinho' && h.edition !== 6 ? previousJeitinho : kits[id]
+  id === 'jeitinho' && (h.edition ?? 0) < 6 ? previousJeitinho : kits[id]
 
 const tactics = ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue', 'azimat', 'gourmand',
   'overclock', 'creative_commission', 'lie_low', 'vrcation']
 
 export function personalFor(h: Loadout) {
   const cards = runnerFor(h).personal
-  if (h.edition !== 6) return cards
+  if ((h.edition ?? 0) < 6) return cards
   const special = tacticsByRunner[h.runner ?? 'criminal'].filter(id => !tactics.includes(id))
   return [...new Set([...special, ...cards])]
 }
 
 export function poolFor(h: Loadout) {
   return [...new Set([...[h.signature, ...h.loot].flatMap(id => kitFor(h, id).support),
-    ...personalFor(h), ...tactics])]
+    ...(h.lender ? [network[h.lender].card] : []), ...personalFor(h), ...tactics])]
 }
 
 // Leave room for the copies supplied at headquarters.
@@ -149,7 +151,7 @@ export function presets(h: Loadout) {
   if (h.job !== 'hq' && support[0] === 'deep_dive') support.reverse()
   return {
     signature: pairs([...support, 'vrcation']),
-    faction: h.edition === 6 ? [...tacticsByRunner[h.runner ?? 'criminal']]
+    faction: (h.edition ?? 0) >= 6 ? [...tacticsByRunner[h.runner ?? 'criminal']]
       : h.runner === 'anarch' ? ['marrow', 'finality', 'finality', 'chastushka', 'chastushka', 'ghosttongue']
       : pairs(runnerFor(h).personal.slice(0, 3)),
     protection: ['airbladex_jsrf_ed', 'airbladex_jsrf_ed', 'airbladex_jsrf_ed',
