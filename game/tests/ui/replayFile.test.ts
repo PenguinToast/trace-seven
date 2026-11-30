@@ -34,6 +34,19 @@ test('JSON and gzip downloads preserve the recorded perspective, damage, and bot
   }
 })
 
+test('Imported raid replays preserve the edition and the moment a push starts the deadline', async () => {
+  const tape = recording('runner')
+  const raid = { edition: 10, job: 'lab' as const, progress: 2, targets: ['remote1'], pushing: false, bonus: false, intel: [] }
+  tape.views[0].heist = raid
+  tape.views[1].heist = { ...raid, pushing: true, pushDeadline: 6 }
+  const restored = (await importReplay(json(tape))).tape
+  assert.equal(restored.views[0].heist!.edition, 10)
+  assert.equal(restored.views[0].heist!.pushDeadline, undefined)
+  assert.equal(restored.views[1].heist!.pushDeadline, 6)
+  tape.views[1].heist.pushDeadline = -1
+  await assert.rejects(importReplay(json(tape)), /move 1/)
+})
+
 test('Legacy files upgrade without re-exporting extra data or the original compressed bytes', async () => {
   const tape = recording('runner')
   const raw = JSON.stringify({ ...tape, formatVersion: undefined, cardBacks: undefined, seed: 'private' })

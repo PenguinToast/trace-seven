@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Selective heist deadlines · November 30, 2026
+
+Edition 10 rules fingerprint `2-c5ab3382121bedcb`. All 1,478 Node tests passed with isolated PostgreSQL schemas. All 234 focused Bun tests passed for heists, AI, server admission and replay files. TypeScript, 473 voice clips and the production build passed. Rulings covered 859 of 864 with five documented exceptions.
+
+[Timing and pressure](bench/heist-pressure.md) covers two manually played kit scenarios, two continued finales, 144 paired stall checks, 480 fresh stall checks and 48 isolated finales. Against commit `f7adc09`, 12 edition 9 jobs had identical opening deals, 1,450 projected seat views and 250 Corp decisions.
+
+At 320 × 568 and 1280 × 802, Chromium checked the first briefing, board, push offer and equipment. The compact board kept its objective on one line. Checked inspecting the board from an offer, starting a push, reloading on its final turn, failing the push, keeping intel and reaching a finale with two seven-point goals and no countdown. A separate pass completed a successful push. Scripted UI checks used disposable guests and temporary schemas.
+
 ## Fresh heists and lockdown · November 30, 2026
 
 Edition 9 rules fingerprint `2-ffc6ac1534defbfc`. All 1,474 Node tests passed using isolated PostgreSQL schemas. All 225 focused heist, AI and server admission tests passed under Bun. TypeScript, 473 voice clips and the production build passed. The build covered 859 of 864 rulings, with five documented exceptions.

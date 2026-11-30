@@ -291,9 +291,8 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const split = currentFinale(x) && !x.roots.some(isAgenda) && c.hand.filter(isAgenda).length >= 2 &&
     c.hand.length <= (extraHQ(x) ? 5 : 3) && guard.tax >= 2 &&
     serverDefense(x, x.server('hq')!, reserve).tax < r.credits
-  // Don't spend the entire finale fortifying centrals while the clock
-  // runs. Once the opening is over, a payable, taxing remote can draw
-  // the Runner away from a profitable central even if they can get in.
+  // Once the opening is over, a funded remote can draw the Runner
+  // away from a profitable central even if they can get in.
   const contest = currentFinale(x) && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x)
   if (!guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest) return skip
   if (x.hard && !c.credits && now) return skip

@@ -3,7 +3,8 @@ import { cards } from '../catalog.ts'
 import { runnerFor, sideboardFor } from '../heist/kits.ts'
 import { challenge, maxSecurity, raid, signatures, trainingRaid, automaticTheft, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { bossFor, corps, planFor, relayGuards, type CorpKey } from '../heist/plans.ts'
-import { auditCredits, jobTurns, prepKit, safeExitCredits } from '../heist/rules.ts'
+import { auditCredits, prepKit, safeExitCredits } from '../heist/rules.ts'
+import { deadline, raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
 import { network } from '../heist/contacts.ts'
@@ -99,6 +100,10 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
 }) {
   const site = raid(h)!
   const first = trainingRaid(h)
+  const limit = (job: Prep) => deadline({ edition: h.edition, job })
+  const schedule = (job: Prep) => limit(job) === undefined
+    ? 'Corp wins at ' + raidCorpGoal + ' points' : limit(job) + ' Runner turns'
+  const finale = deadline({ edition: h.edition, job: 'hq' })
   const automatic = automaticTheft(h)
   const previous = h.sites!.find(s => s.result)
   const open = h.sites!.filter(s => !s.result)
@@ -116,11 +121,11 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
       <Response h={h} />
       {first ? <div className="raidIntro">
         <h2>Two raids. One finale.</h2>
-        <span>Keep one new card you recover, even if you lose.{!automatic && <span className="raidIntroRig"> Finale · 7 points in {jobTurns('hq')} turns.</span>}</span>
+        <span>Keep one new card, even on a loss.<span className="raidIntroRig"> Finale · {finale ? '7 points in ' + finale + ' turns.' : 'First to 7 points.'}</span></span>
         <ol>
           <li><b>Warehouse</b>Your breakers for Archives and HQ start installed.</li>
           <li><b>After HQ</b>{automatic ? 'Scout HQ for the Corp’s plan and R&D for its ice.' : 'Choose cash or push through the code gate on Server 1. Both exits earn Swift.'}</li>
-          <li><b>Headquarters</b>{automatic ? 'Steal 7 points to unlock Security II.' : 'Steal 7 points in ' + jobTurns('hq') + ' turns to unlock Security II.'}</li>
+          <li><b>Headquarters</b>{finale ? 'Steal 7 points in ' + finale + ' turns to unlock Security II.' : 'Race the Corp to 7 points to unlock Security II.'}</li>
         </ol>
       </div> : <>
         {previous && <div className="raidPrior"><Outcome site={previous} payload={h.payload} /></div>}
@@ -129,10 +134,11 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         <div className="raidChoices" role="group" aria-label={previous ? 'Last raid' : 'First raid'}>
           {open.map(s => <button key={s.job} disabled={!choose} onClick={() => choose?.(s.job)}
             aria-label={missionName(s)} aria-pressed={s.job === job}
-            aria-description={jobTurns(s.job) + ' turns. ' + missionGoal(s) + (urgentAudit(h, s) ? ' Advanced project. ' : ' ') + title(s.loot) + ' · ' + systems[s.system].name}>
+            aria-description={schedule(s.job) + '. ' + missionGoal(s) + (urgentAudit(h, s) ? ' Advanced project. ' : ' ') + title(s.loot) + ' · ' + systems[s.system].name}>
             <span className="raidTile" style={{backgroundImage: 'url(/cel-' + art[s.job] + '.webp)'}}>
               {s.job === job && <Glyph name="check" />}
-              <span title={jobTurns(s.job) + ' Runner turns'}><Glyph name="lock" /> {jobTurns(s.job)}</span>
+              <span title={schedule(s.job)}>{limit(s.job) === undefined
+                ? <><Glyph name="corp" /> {raidCorpGoal}</> : <><Glyph name="lock" /> {limit(s.job)}</>}</span>
             </span>
             <span>
               <span className="raidTop"><strong>{missionName(s)}{urgentAudit(h, s) && ' · Urgent'}{s.contract && !s.audit && ' · ' + network[s.contract].name}</strong>
@@ -152,9 +158,9 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
     </section>
     <section className="raidPreview" aria-live="polite" key={job}>
       <div className="raidTarget" style={{backgroundImage: 'url(/cel-' + art[job] + '.webp)'}}>
-        <small><Glyph name="lock" /> {jobTurns(job)} Runner turns · {missionName(site)}</small>
+        <small><Glyph name={limit(job) === undefined ? 'corp' : 'lock'} /> {schedule(job)}{!first && ' · ' + missionName(site)}</small>
         <h2>{missionGoal(site)}</h2>
-        {first && <span className="raidIntroRig">Your breakers for both servers start installed.</span>}
+        {first && <span className="raidIntroRig">Both breakers start installed.</span>}
         {labTip && <span>Try Tread Lightly in hand. Run events cut Sang Kancil’s boost to 1₡.</span>}
         {job === 'evidence' && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements and a faceup guard. The Corp may score next turn.' : site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
       </div>
@@ -168,7 +174,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         <div className="raidEffect" data-side="runner">
           <Glyph name={systemIcons[system]} />
           <span><strong>{site.audit ? 'Risk loot · Steal the project' : (automatic ? 'Steal ' : 'Risk loot · Steal ') + name}</strong>
-            <span>{!automatic && <b>{bonus} </b>}{site.audit ? 'Sell for ' + auditCredits + '₡ or publish for 1 bad publicity. Publish to recruit the Journalist.' : boon}</span>{guard && <span className="guardCost">On theft · {guard}</span>}</span>
+            <span>{!automatic && <b>{bonus} {limit(job) === undefined && 'A push lasts through your next turn. '}</b>}{site.audit ? 'Sell for ' + auditCredits + '₡ or publish for 1 bad publicity. Publish to recruit the Journalist.' : boon}</span>{guard && <span className="guardCost">On theft · {guard}</span>}</span>
         </div>
         {!!other && <div className="raidEffect" data-side="corp">
           <Glyph name={systemIcons[other.system]} />
@@ -176,7 +182,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         </div>}
         {!automatic && <details><summary>Safe exit or risk it?</summary>
           <p>Leave with {title(site.loot)} and {safeExitCredits} finale credits to disable {name}. {site.audit ? 'Steal the project and finish both breaches to replace that payout. Bad publicity funds each run at Headquarters.' : 'Push for the card and ' + name + ' instead. You can use a stolen system on every remaining job.'}</p>
-          <p>If you miss the deadline, the Corp keeps {name} at Headquarters. {threat}</p>
+          <p>{limit(job) === undefined ? 'A push lasts through your next turn. The Corp can still win at ' + raidCorpGoal + ' points.' : 'Pushing does not extend the deadline.'} Lose the job and the Corp keeps {name}. {threat}</p>
           <p>Flatline or concede and the heist ends. You can still keep a card from an earlier raid.</p>
         </details>}
         {opening}

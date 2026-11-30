@@ -1,6 +1,7 @@
 import type { View } from '../../types.ts'
 import { jobNames, raid, automaticTheft, type Heist, type Site } from '../../heist/model.ts'
-import { jobTurns, timedFinale, safeExitCredits, type HeistView } from '../../heist/rules.ts'
+import { safeExitCredits, type HeistView } from '../../heist/rules.ts'
+import { deadline, raceRaid, raidCorpGoal } from '../../heist/timing.ts'
 import { corpPlans } from '../../heist/plans.ts'
 import { systems } from '../../heist/systems.ts'
 import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
@@ -63,12 +64,15 @@ export function ScoutClues({ report: { plan, ice } }: { report: Pick<HeistView, 
   </>
 }
 
-export function RaidResult({ site, intel, payload }: { site: Site; intel: Heist['dossier']; payload?: Heist['payload'] }) {
+export function RaidResult({ site, heist, reason }: { site: Site; heist: Heist; reason?: string }) {
+  const { dossier: intel, payload } = heist
   const { result, loot, system } = site
   const { name, boon, threat } = systems[system]
   return <>
     <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'off' ? 'Safe exit' : 'Job lost'}</h1>
     <div className="raidReceipt" data-result={result}>
+      {result === 'lost' && raceRaid(heist) && reason === 'Lockdown' && <span>The push expired. Get your breaker and credits ready before finishing the objective.</span>}
+      {result === 'lost' && raceRaid(heist) && reason === 'Agenda points' && <span>The Corp reached {raidCorpGoal} points. Check advanced remotes to buy time.</span>}
       <div className="raidEffect">
         <Glyph name={systemIcons[system]} />
         <span>{result === 'stolen' ? (site.audit ? payloadText(payload) : boon) : result === 'off'
@@ -79,6 +83,13 @@ export function RaidResult({ site, intel, payload }: { site: Site; intel: Heist[
       {(intel?.plan || intel?.ice) && <div className="raidSignals">Intel kept <ScoutClues report={intel} /></div>}
     </div>
   </>
+}
+
+function Pressure({ view }: { view: View }) {
+  const h = view.heist!
+  if (deadline(h) !== undefined) return <PrepTimer view={view} />
+  const turn = view.turn ? 'Turn ' + view.turn : 'Setup'
+  return <span>{turn}{raceRaid(h) && <span className="raidCorpScore"> · Corp {view.corp.points}/{view.corp.goal}</span>}</span>
 }
 
 export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () => void }) {
@@ -93,7 +104,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     aria-description="Open heist details for rewards, system effects and scout reports">
     <span className="raidHead">
       <span>{site ? missionName(site) : jobNames[h.job]}</span>
-      {site || timedFinale(h) ? <PrepTimer view={view} /> : <span>{view.turn ? 'Turn ' + view.turn : 'Setup'}</span>}
+      <Pressure view={view} />
     </span>
     <span className="raidStatus" aria-live="polite">
       <strong key={goal}>{site && !view.winner && (pushing
@@ -129,18 +140,20 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
 }) {
   const site = raid(h), system = site && systems[site.system]
   const { pushing, progress } = view.heist!
+  const due = deadline(view.heist!)
   const training = automaticTheft(h)
   const guard = site && theftWarning(h, site, view.heist!.scouts)
   const grip = thinGrip(view)
   return <>
     <div className="raidHead"><span>{site ? missionName(site) : jobNames[h.job]} · {h.stage}/3</span>
-      {(site || timedFinale(h)) && <PrepTimer view={view} />}
+      <Pressure view={view} />
     </div>
     {grip && <p className="gripWarning">{grip.tip}</p>}
     <h2 className="heistGoal"><LessonText>{view.winner ? view.reason ?? 'Job over'
       : pushing ? bonusGoal(view) : objective}</LessonText></h2>
     {site && system && !view.winner && <>
-      <p>Lockdown at the end of Runner turn {jobTurns(site.job)}. {timeLeft(view)}.</p>
+      {raceRaid(h) && <p>The Corp wins this raid at {view.corp.goal} points.{!pushing && ' Push for the bonus and you have until the end of your next turn.'}</p>}
+      {due !== undefined && <p>Lockdown at the end of Runner turn {due}. {timeLeft(view, due)}.</p>}
       {!pushing && progress === 1 && <p><b>{liveGoal(view, jeitinho)}.</b></p>}
       {site.audit ? <p>Project · {projectLocation(view.heist!)}. {view.heist!.project === 'scored'
         ? 'Finish the central breaches for the safe exit.'
@@ -162,7 +175,7 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
       </div>
       <p>Flatlining or conceding ends the whole heist.</p>
     </>}
-    {timedFinale(h) && !view.winner && <p>Lockdown after Runner turn {jobTurns('hq')}. {timeLeft(view)}. Reach 7 points before then.</p>}
+    {h.job === 'hq' && due !== undefined && !view.winner && <p>Lockdown after Runner turn {due}. {timeLeft(view, due)}. Reach 7 points before then.</p>}
     {!site && jeitinho && <p>
       <b>Jeitinho · {view.runner.scored.filter(c => c.id === 'jeitinho').length}/3 scored.</b>{' '}
       Make successful runs on HQ, R&amp;D and Archives in one turn. Score an installed copy at turn end, even if you installed it after the runs. Each is worth 0 points. Three copies win.

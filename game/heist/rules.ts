@@ -7,6 +7,7 @@ import { gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from
 import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
 import { systems } from './systems.ts'
+import { deadline, pushBy, raceRaid } from './timing.ts'
 import { offers, raid, automaticTheft, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Loadout): Deck {
@@ -23,10 +24,6 @@ export function heistDeck(h: Loadout): Deck {
   }
 }
 
-export const prepTurns = 4
-export const finaleTurns = 9
-export const timedFinale = (h: { edition?: number, job: Job }) => h.job === 'hq' && (h.edition ?? 0) >= 9
-export const jobTurns = (job: Job) => job === 'hq' ? finaleTurns : job === 'relay' ? 2 : job === 'evidence' ? 3 : prepTurns
 export const prepCreditBonus = 2
 export const safeExitCredits = 3
 export const auditCredits = 9
@@ -34,7 +31,7 @@ export const headquartersCredits = (h: Heist) => h.sites
   ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off').length + (h.payload === 'sell' ? auditCredits : 0)
   : 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
 
-export const opensWithBoomerang = (h: Heist) => timedFinale(h) && h.security === 1
+export const opensWithBoomerang = (h: Heist) => (h.edition ?? 0) >= 9 && h.job === 'hq' && h.security === 1
 
 export function openingGrip(h: Heist) {
   const focus = h.focus ?? h.signature
@@ -90,6 +87,7 @@ export type HeistView = {
   progress: number
   targets: string[]
   pushing: boolean
+  pushDeadline?: number
   bonus: boolean
   intel: string[]
   scouted?: Central[]
@@ -111,6 +109,7 @@ export class HeistRules {
   private lastLabTurn = 0
   private relayFirst?: string
   private pushing = false
+  private pushDeadline?: number
   private bonus = false
   private readonly edition?: number
   private readonly urgent: boolean
@@ -270,9 +269,9 @@ export class HeistRules {
     }
     if (this.bonus) g.finish('runner', 'Bonus secured')
     if (this.pushing) return
-    const deadline = jobTurns(this.job)
+    const due = pushBy({ job: this.job, edition: this.edition }, g.turn)
     const target = theftTarget(this.site?.contract)
-    if ((this.rewards || this.site) && (g.turn < deadline || g.runner.clicks > 0) &&
+    if ((this.rewards || this.site) && (g.turn < due || g.runner.clicks > 0) &&
         this.projectStatus !== 'scored' && (evidence || g.servers.some(s => s.id === target))) {
       const destination = this.project ? 'the audit project' : evidence ? this.missingCentrals().map(serverName).join(' and ') : serverName(target)
       let prompt: string, label: string
@@ -281,8 +280,8 @@ export class HeistRules {
         const loot = cards[this.site.loot].title
         prompt = `Disable ${system.name} and take ${loot} plus ${safeExitCredits} finale credits. ` +
           (this.project
-            ? `Or steal the project by turn ${deadline} to take the card and choose ${auditCredits} credits or 1 bad publicity. `
-            : `Or forgo the cash and breach ${destination} by the end of turn ${deadline} to take the card and the system. ${system.boon} `) +
+            ? `Or steal the project by turn ${due} to take the card and choose ${auditCredits} credits or 1 bad publicity. `
+            : `Or forgo the cash and breach ${destination} by the end of turn ${due} to take the card and the system. ${system.boon} `) +
           `Miss and you lose the card. The Corp keeps ${system.name}. Flatline ends the heist.`
         label = 'Risk it for ' + (this.project ? 'the project' : system.name)
       } else {
@@ -290,7 +289,7 @@ export class HeistRules {
         const risk = this.rewards!.credits
           ? `Leave with ${first} or ${second} and ${this.rewards!.credits} extra starting credits for the finale. Risk the card and credits`
           : `Leave with ${first} or ${second}. Risk both`
-        prompt = `${risk} to add ${prize} to your choices. Breach ${destination} by the end of turn ${deadline}. Flatline ends the heist.`
+        prompt = `${risk} to add ${prize} to your choices. Breach ${destination} by the end of turn ${due}. Flatline ends the heist.`
         label = 'Risk it for ' + prize
       }
       const push = yield* g.choose('runner', prompt, [
@@ -299,7 +298,8 @@ export class HeistRules {
       ])
       if (push) {
         this.pushing = true
-        g.log('Runner commits to ' + destination)
+        if (raceRaid({ job: this.job, edition: this.edition })) this.pushDeadline = due
+        g.log('Runner commits to ' + destination + (this.pushDeadline ? ' · Lockdown after turn ' + due : ''))
         return
       }
     }
@@ -319,8 +319,8 @@ export class HeistRules {
       g.gain('corp', 2)
       g.log('Surveillance · Corp gains 2 credits')
     }
-    if ((this.job !== 'hq' || timedFinale({ job: this.job, edition: this.edition })) && g.turn >= jobTurns(this.job))
-      g.finish('corp', 'Lockdown')
+    const due = deadline({ job: this.job, edition: this.edition, pushDeadline: this.pushDeadline })
+    if (due !== undefined && g.turn >= due) g.finish('corp', 'Lockdown')
   }
   view(g: Match, privateView: boolean): HeistView {
     const { job, progress, pushing } = this
@@ -328,6 +328,7 @@ export class HeistRules {
     return {
       job, progress, targets: g.winner ? [] : this.targets(g), pushing, bonus,
       ...((this.edition ?? 0) >= 9 && { edition: this.edition }),
+      ...(this.pushDeadline !== undefined && { pushDeadline: this.pushDeadline }),
       ...(this.site?.contract && { contract: this.site.contract }),
       ...(this.projectStatus && { project: this.projectStatus }),
       // Only the counters on the original, publicly tracked project are known.

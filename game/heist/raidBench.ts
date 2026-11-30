@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto'
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
-import { jobTurns } from './rules.ts'
+import { pushBy } from './timing.ts'
 import { profile } from './corp.ts'
 import { equipmentFor, presets, runnerFor, validGear, validSideboard } from './kits.ts'
 import { heistLevel, nextHeist, planHeist, raid, runnerIds, signatures, validSecurity, type Heist, type Security } from './model.ts'
@@ -48,7 +48,7 @@ export function play(h: Heist, seed: string, risk?: 'push' | 'extract', pilot = 
       const hint = v.actions.find(a => a.key === advice)!.mode === 'push'
       const { ice, plan } = v.heist!
       const { credits, tags, clicks, hand } = v.runner
-      const time = 4 * (jobTurns(h.job) - v.turn) + clicks
+      const time = 4 * (pushBy(v.heist!, v.turn) - v.turn) + clicks
       const mask = runnerFor(h).breakers.reduce((n, b, i) => n + Number(v.rig.some(f => f.id === b)) * (1 << i), 0)
       riskInfo = [+hint, time, credits, hand.length, tags, mask, remote?.ice.length ?? 0,
         +(hand.some(f => f.id === 'overclock')), +(hand.some(f => f.id === 'mutual_favor')),

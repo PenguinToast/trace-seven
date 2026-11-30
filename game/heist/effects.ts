@@ -1,6 +1,7 @@
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
+import { raidCorpGoal, raceRaid } from './timing.ts'
 import { backupCards, control, expressCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount, systems, type Control, type System } from './systems.ts'
 
 export type SystemView = Control & {
@@ -19,14 +20,17 @@ function payout(g: Game, key: System) {
 export class Effects {
   private readonly active: Control
   private readonly host?: string
+  private readonly shorterRace: boolean
   constructor(h: Heist, host?: string) {
     this.active = control(h)
+    this.shorterRace = raceRaid(h)
     if (this.active.runner.includes('probe')) this.host = host
   }
   get trashDiscount() { return this.active.runner.includes('salvage') ? systems.salvage.name : undefined }
 
   mod(key: string, target?: Piece) {
     const { runner, corp } = this.active
+    if (key === 'goal' && this.shorterRace && target?.owner === 'corp') return raidCorpGoal - 7
     if (key === 'strength') {
       if (runner.includes('voltage') && target?.card.subtypes.includes('icebreaker')) return 2
       if (target?.card.type === 'ice')

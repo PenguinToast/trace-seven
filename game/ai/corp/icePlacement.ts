@@ -1,4 +1,5 @@
 import type { Face, Server } from '../../types.ts'
+import { agendaRace } from '../../heist/timing.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { iceThreat, protection, trap } from './defense.ts'
@@ -20,15 +21,16 @@ function remotePriority(x: Context, s: Server, site: Placement, occupied: boolea
   const { corp: c, runner: r } = v
   const { cost, coverage, defense, agendas, deployed, attrition } = site
   let score: number
+  const scoringRoom = currentFinale(x) || (v.heist && agendaRace(v.heist))
   // An income or damage asset blocks an ordinary agenda install. It
   // cannot be the only scoring remote, even if it already has ice.
   if (!s.ice.length && v.servers.some(other => {
     if (!remote(other) || !other.ice.length) return false
-    if (currentFinale(x) && other.root.some(f => spec(f)?.type === 'asset' && !trap(f))) return false
+    if (scoringRoom && other.root.some(f => spec(f)?.type === 'asset' && !trap(f))) return false
     return !(nbnFinale(x) && other.id === 'remote1' && other.root.some(f => spec(f)?.type === 'asset'))
   })) return
   if (occupied && !s.root.some(isAgenda) && !has(s.root, 'urtica_cipher')) return
-  if (currentFinale(x) && agendas.length && !deployed && !s.ice.length && !occupied &&
+  if (scoringRoom && agendas.length && !deployed && !s.ice.length && !occupied &&
       coverage >= 2 && cost <= site.budget) return 10.3
   const enoughDefense = hard ? Math.min(r.credits + 5, 13) : easy ? 2 : 6
   if (!agendas.length && !deployed) score = hard ? 4.5 : 3.3
@@ -152,8 +154,13 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   if (x.m.corpStyle?.horizontal && remote(s)) {
     // Flood the Market counts occupied, protected remotes. Reuse the
     // existing vacant lane before spending another click on an empty one.
-    if (currentFinale(x) && !s.root.length && !s.ice.length &&
-        v.servers.some(room => remote(room) && !room.root.length && room.ice.length)) return skip
+    const vacant = v.servers.some(room => remote(room) && !room.root.length && room.ice.length)
+    const race = v.heist && agendaRace(v.heist)
+    if (!s.root.length && !s.ice.length) {
+      if ((currentFinale(x) || race) && vacant) return skip
+      if (race && !deployed && agendas.length && coverage >= 1.3 && cost <= budget)
+        return plan(10.3, 'Build a scoring remote while the assets keep paying.')
+    }
     if (s.ice.length)
       return plan(0.1, 'Use one ice per remote to maximize the strength of your operations.')
     return plan(

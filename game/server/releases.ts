@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-lockdown'
+const notesId = 'heist-agenda-race'
 const notes: ReleaseNotes = {
-  title: 'One more run before lockdown',
+  title: 'Build your rig, then make your move',
   changes: [
-    'At the Warehouse, leave with Swift and 3 finale credits or push past a visible code gate to steal Switchboard.',
-    'On Security I and II, a stolen system can bring a guard to Headquarters. Check the cost at the exit and match your free installs to the starting ice.',
-    'Reach 7 points in 9 turns at Headquarters. On Security I, your first hand includes a Boomerang for a tough encounter.',
-    'Finish both Evidence room breaches early and you can still choose the credits. When your grip runs low, the board flags the risk.',
+    'Headquarters is a race to 7 agenda points. There is no turn limit.',
+    'In the Warehouse, Lab and Evidence room, finish your objective before the Corp reaches 4 points. Contest a scoring remote to buy time.',
+    'Push for the bonus and you have through your next turn to get out. Relay is still a two-turn sprint.',
+    'Ongoing heists keep their original deadlines.',
   ],
 }
 

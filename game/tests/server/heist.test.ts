@@ -55,20 +55,33 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     await assert.rejects(start({ ...request, sideboard: [...sideboard.slice(1), 'ghosttongue'] }), /six cards/)
     const { value: second } = await start({ ...request, sideboard })
     await assert.rejects(start(request), /latest job/)
-    const lab = await store.get('matches', second)
+    let lab = await store.get('matches', second)
     assert.equal(lab.heistSeed, warehouse.heistSeed)
     assert.deepEqual(lab.heist!.intel, warehouse.heist!.intel)
     assert.deepEqual(Object.keys(lab.heist!.dossier!), ['plan'])
     assert.deepEqual(lab.heist!.scouts, warehouse.heist!.scouts)
     assert.deepEqual(lab.heist!.loot, [request.reward])
     assert.ok((await store.head(lab)).frame.runner.runner.hand.some(c => c.id === request.reward))
-    // Wait out the lab. Even a failed job advances to the gear choice.
-    for (let i = 0; i < 150 && !lab.winner; i++) {
+    // Scout on turns five and six, then let a committed push expire.
+    // Rebuilding from stored actions must preserve its relative deadline.
+    let restored = false
+    for (let i = 0; i < 300 && !lab.winner; i++) {
       const { frame } = await store.head(lab)
       const v = frame[frame.runner.decision]
-      const action = v.actions.find(a => ['credit', 'end-turn', 'continue'].includes(a.kind)) ?? v.actions[0]
+      const action = v.actions.find(a => a.mode === 'push')
+        ?? v.actions.find(a => a.kind === 'run' && v.turn >= 5 && a.server === 'rd' && v.heist!.targets.includes('rd'))
+        ?? v.actions.find(a => ['credit', 'end-turn', 'continue'].includes(a.kind))
+        ?? v.actions.find(a => a.kind !== 'rez')!
       await store.move(lab, v.side, action.key)
+      if (action.mode === 'push') {
+        assert.equal(v.turn, 6)
+        store = matchStore(db)
+        lab = await store.get('matches', second)
+        assert.equal((await store.head(lab)).frame.runner.heist!.pushDeadline, 7)
+        restored = true
+      }
     }
+    assert.equal(restored, true)
     assert.equal(lab.reason, 'Lockdown')
     for (const gear of [undefined, ['unity'], ['unity', 'unity'], ['unity', 'swift'], ['unity', 'azimat'], ['cacophony', 'dreamnet']])
       await assert.rejects(start({ previous: second, gear }), /two different/)
@@ -81,13 +94,14 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.ok(openingView.runner.hand.some(c => c.id === sideboard[0]))
     assert.equal(openingView.rig.find(c => c.id === 'coalescence')?.counters?.power, 2)
     assert.deepEqual(finale.heist!.gear, ['unity', 'cacophony'])
-    assert.deepEqual(Object.keys(finale.heist!.dossier!), ['plan'])
+    assert.deepEqual(Object.keys(finale.heist!.dossier!).sort(), ['ice', 'plan'])
+    assert.equal(openingView.heist!.pushDeadline, undefined)
     assert.equal(brief(finale, 'runner').heistReveal, undefined)
     await store.move(finale, 'runner', 'concede')
     const result = brief(finale, 'runner')
     assert.ok(result.heistReveal?.ice)
     assert.equal(result.heistReveal.plan, result.heist!.dossier!.plan)
-    assert.equal(result.heist!.dossier!.ice, undefined)
+    assert.equal(result.heist!.dossier!.ice, result.heistReveal.ice)
     assert.ok(!JSON.stringify(result).includes(finale.heistSeed!))
     await assert.rejects(store.requestRewind(finale, 'runner', 0), /final/)
     const c = bank(emptyCollection, finale, request.reward)

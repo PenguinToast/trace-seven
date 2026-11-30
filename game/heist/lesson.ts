@@ -3,7 +3,7 @@ import type { Brief } from '../protocol.ts'
 import { runnerFor, sideboardFor } from './kits.ts'
 import { planFor, type IceClass } from './plans.ts'
 import { control } from './systems.ts'
-import { finaleTurns, timedFinale } from './rules.ts'
+import { finaleTurns, timedFinale } from './timing.ts'
 import type { Heist } from './model.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
@@ -26,7 +26,7 @@ export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | '
       title: 'Save a click to draw',
       text: 'Retaliation can deal damage between turns. Keep at least two cards before passing. You can leave with the loot as soon as you meet the objective.',
     }
-    return { title: 'Keep a card in reserve', text: 'Damage hits the cards in your grip. Draw before another risky run. A missed deadline still lets you continue the heist.' }
+    return { title: 'Keep a card in reserve', text: 'Damage hits the cards in your grip. Draw before another risky run. A flatline ends the whole heist.' }
   }
   if (m.reason === 'Lockdown' && timedFinale(h)) {
     const points = m.score?.runner ?? 0

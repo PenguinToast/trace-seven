@@ -1,4 +1,4 @@
-import { jobTurns } from '../../heist/rules.ts'
+import { deadline, pushBy } from '../../heist/timing.ts'
 import { serverName, theftTarget } from '../../heist/contacts.ts'
 import { relayGuards, type IceClass } from '../../heist/plans.ts'
 import type { Action, Server } from '../../types.ts'
@@ -146,7 +146,7 @@ export function prepRun(x: Context, s: Server, via: string) {
 }
 
 export function prepAction(x: Context, a: Action, id: string) {
-  const { v } = x, h = v.heist!, r = v.runner, prepTurns = jobTurns(h.job)
+  const { v } = x, h = v.heist!, r = v.runner, prepTurns = deadline(h) ?? Infinity
   if (h.systems && h.job === 'lab' && h.progress === 1 && !h.targets.length && v.turn < prepTurns && !r.tags) {
     const fund = 'R&D can count again next turn. Save credits for that breach and ' + serverName(theftTarget(h.contract)) + '.'
     const draw = 'You’ve breached R&D this turn. Draw before you try again next turn.'
@@ -167,7 +167,7 @@ export function prepAction(x: Context, a: Action, id: string) {
           ? 'After a successful Archives run, Mutual Favor can find and install your fracter in one click.'
           : routeReason(x, need))
     }
-    if (['docklands_pass', 'conduit', 'tailgate', 'wake_implant_v2a_jrj', 'jeitinho'].includes(id) ||
+    if ((Number.isFinite(prepTurns) && ['docklands_pass', 'conduit', 'tailgate', 'wake_implant_v2a_jrj', 'jeitinho'].includes(id)) ||
         (id === 'daily_casts' && v.turn >= prepTurns - 1))
       return plan(0, 'Save credits for getting through the ice before lockdown.')
   }
@@ -186,7 +186,7 @@ function cacheAdvice(x: Context) {
   const { v } = x, r = v.runner
   const h = v.heist!
   const remote = x.server(h.project === 'archives' ? 'archives' : theftTarget(h.contract))
-  const time = (jobTurns(h.job) - v.turn) * 4 + r.clicks
+  const time = (pushBy(h, v.turn) - v.turn) * 4 + r.clicks
   if (h.project || (h.contract && theftTarget(h.contract) !== 'remote1')) {
     if (!remote || h.project === 'unknown' || r.tags || r.hand.length < 2 || time < 1)
       return { push: false, reason: 'Take the safe exit. Your route to the bonus is uncertain.' }

@@ -6,7 +6,8 @@ import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
 import { equipmentFor, kitFor, poolFor, presets, runnerFor, runnerIds, validGear, validSideboard } from '../../heist/kits.ts'
 import { firstHeist, nextHeist, offers, planHeist, signatures, type Heist } from '../../heist/model.ts'
-import { finaleTurns, heistDeck, prepTurns } from '../../heist/rules.ts'
+import { heistDeck } from '../../heist/rules.ts'
+import { finaleTurns, prepTurns, raidCorpGoal } from '../../heist/timing.ts'
 import { heistDeal, scout } from '../../heist/setup.ts'
 import { add, exercise, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
@@ -335,9 +336,9 @@ test('Both Evidence breaches give a payout choice unless a winning steal or an o
   }
 })
 
-test('Evidence expires on turn three and still pays out on a last-click steal', () => {
+test('Edition 9 Evidence expires on turn three and still pays out on a last-click steal', () => {
   for (const steal of [false, true]) {
-    const g = game(planHeist('swift', 2, 4, 'evidence'))
+    const g = game({ ...planHeist('swift', 2, 4, 'evidence'), edition: 9 })
     while (g.turn < 3) {
       endTurn(g)
       endTurn(g)
@@ -498,28 +499,96 @@ test('A live breach reveals just its own report before the risk choice, includin
   assert.deepEqual(status(game(next, known)).scouts, finished.scouts)
 })
 
-test('Headquarters allows the last click to score and only new heists expire at lockdown', () => {
+test('Only edition 9 Headquarters locks down. A final-click steal counts before the deadline', () => {
   const finale = nextHeist(nextHeist(planHeist('docklands_pass', 1, 1)))
-  for (const scenario of ['late steal', 'lockdown', 'legacy']) {
-    const g = game(scenario === 'legacy' ? { ...finale, edition: 8 } : finale)
+  for (const scenario of ['late steal', 'lockdown', 'legacy', 'current']) {
+    const edition = scenario === 'legacy' ? 8 : scenario === 'current' ? finale.edition : 9
+    const g = game({ ...finale, edition })
+    assert.equal(g.project('runner').corp.goal, 7)
     while (g.turn < finaleTurns || g.active !== 'runner') endTurn(g)
     while (g.runner.clicks > 1) step(g, 'credit')
     assert.equal(g.winner, undefined)
-    g.runner.extraPoints = 5
-    if (scenario === 'late steal') {
-      add(g, 'offworld_office', 'deck')
-      run(g, 'rd')
-      assert.equal(g.winner, 'runner')
-      assert.equal(g.reason, 'Agenda points')
-    } else {
+    if (scenario === 'lockdown') {
       endTurn(g)
-      if (scenario === 'legacy') {
-        assert.equal(g.winner, undefined)
-        assert.equal(g.turn, finaleTurns + 1)
-      } else {
-        assert.equal(g.winner, 'corp')
-        assert.equal(g.reason, 'Lockdown')
+      assert.equal(g.winner, 'corp')
+      assert.equal(g.reason, 'Lockdown')
+      continue
+    }
+    if (scenario !== 'late steal') {
+      endTurn(g)
+      endTurn(g)
+      assert.equal(g.winner, undefined)
+      assert.equal(g.turn, finaleTurns + 1)
+    }
+    g.runner.extraPoints = 5
+    add(g, 'offworld_office', 'deck')
+    run(g, 'rd')
+    assert.equal(g.winner, 'runner')
+    assert.equal(g.reason, 'Agenda points')
+  }
+})
+
+test('Take time to set up, then push from the last click. Only that commitment starts the clock', () => {
+  for (const outcome of ['finish', 'expire', 'corp scores', 'leave']) {
+    const g = game(planHeist('swift', 2, 4, 'lab'))
+    while (g.turn < 4) {
+      endTurn(g)
+      endTurn(g)
+    }
+    run(g, 'rd')
+    endTurn(g)
+    endTurn(g)
+    assert.equal(g.turn, 5)
+    assert.equal(status(g).pushDeadline, undefined)
+    while (g.runner.clicks > 1) step(g, 'credit')
+    run(g, 'rd')
+    assert.equal(g.runner.clicks, 0)
+    assert.match(g.project('runner').prompt!, /end of turn 6/)
+    if (outcome === 'leave') {
+      choose(g, 'extract')
+      assert.equal(g.reason, 'Job complete')
+      assert.equal(status(g).pushDeadline, undefined)
+      continue
+    }
+    choose(g, 'push')
+    assert.equal(status(g).pushDeadline, 6)
+    assert.equal(g.project('corp').heist!.pushDeadline, 6)
+    endTurn(g)
+    if (outcome === 'corp scores') {
+      g.corp.extraPoints = raidCorpGoal
+      endTurn(g)
+      assert.equal(g.winner, 'corp')
+      assert.equal(g.reason, 'Agenda points')
+      continue
+    }
+    endTurn(g)
+    assert.equal(g.turn, 6)
+    while (g.runner.clicks > 1) step(g, 'credit')
+    if (outcome === 'finish') run(g, 'remote1')
+    else endTurn(g)
+    assert.equal(g.reason, outcome === 'finish' ? 'Bonus secured' : 'Lockdown')
+    assert.equal(status(g).bonus, outcome === 'finish')
+  }
+})
+
+test('Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits', () => {
+  for (const job of ['warehouse', 'lab', 'evidence', 'relay'] as const) {
+    for (const old of [true, false]) {
+      const h = planHeist('swift', 2, 4, job)
+      if (old) h.edition = 9
+      const g = game(h)
+      const race = !old && job !== 'relay'
+      for (const side of ['runner', 'corp'] as const) {
+        assert.equal(g.project(side).corp.goal, race ? raidCorpGoal : 7)
+        assert.equal(g.project(side).runner.goal, 7)
       }
+      g.corp.extraPoints = raidCorpGoal - 1
+      step(g, 'credit')
+      assert.equal(g.winner, undefined)
+      g.corp.extraPoints++
+      step(g, 'credit')
+      assert.equal(g.winner, race ? 'corp' : undefined)
+      if (race) assert.equal(g.reason, 'Agenda points')
     }
   }
 })

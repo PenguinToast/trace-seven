@@ -1,4 +1,5 @@
 import { corpTraits } from '../traits.ts'
+import { agendaRace } from '../../heist/timing.ts'
 import { goal } from '../../story/setup.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -83,6 +84,8 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   }
   if (has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)) return skip
   if (s.ice.length && !x.m.corpStyle?.horizontal && !trap(f) && id !== 'spin_doctor') return skip
+  if (s.ice.length && x.m.corpStyle?.horizontal && v.heist && agendaRace(v.heist) &&
+      c.hand.some(isAgenda) && !x.roots.some(isAgenda)) return skip
   if (s.ice.length && x.m.corpStyle?.horizontal)
     return plan(9.1, 'Complete a defended remote to strengthen your operations.')
   if (trap(f))

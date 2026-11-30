@@ -2,6 +2,10 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Selective deadlines (edition 10)
+
+[Timing and Corp pressure](heist-pressure.md) records two kit-specific playthroughs, two continuations of prior finales, and the Corp’s ability to win without opposition. Ordinary raids now race a four-point Corp goal, a push starts a short deadline, Relay retains its two-turn sprint and Headquarters uses the natural seven-point race. Earlier clock results below describe superseded builds.
+
 ## Fresh careers by hand (edition 9)
 
 [Fresh starts and the finale clock](heist-fresh-starts.md) records every attempt across the previous release and the prototypes. The Runner chose actions from the player view on unseen deals. Only the Corp used its normal pilot. The two final careers each ended with a win and a loss. Earlier experiments and deliberate wrong-breaker branches below describe other builds.

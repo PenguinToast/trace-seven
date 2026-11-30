@@ -1,5 +1,6 @@
 import { contactIds } from '../../heist/contacts.ts'
 import type { SystemView } from '../../heist/effects.ts'
+import type { HeistView } from '../../heist/rules.ts'
 import { systemIds } from '../../heist/systems.ts'
 import { corpPlans } from '../../heist/plans.ts'
 import { cards } from '../../catalog.ts'
@@ -165,6 +166,7 @@ const view = shape({
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
   mission: opt(shape({ id: token, progress: list(integer), targets: list(token) })),
   heist: opt(shape({
+    edition: opt(count), pushDeadline: opt(count), projectAdvancement: opt(count),
     systems: opt(shape({
       runner: list(oneOf(...systemIds), 2), corp: list(oneOf(...systemIds), 3),
       used: list(oneOf(...systemIds), 3), expressServer: opt(token),
@@ -180,7 +182,7 @@ const view = shape({
     scouts: opt(dictionary(oneOf('hq', 'rd'), v => v === null || card(v))),
     scouted: opt(list(oneOf('hq', 'rd'), 2)),
     centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
-  })),
+  } satisfies Fields<HeistView>)),
   resources: opt(list(shape({
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, bank: opt(text),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token),
