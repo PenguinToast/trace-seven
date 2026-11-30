@@ -7,6 +7,7 @@ import { archiveGuard, bossFor, relayGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
 import { usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
+import { finaleBudget, responseFor } from './response.ts'
 
 // Original defense packages for saved games from editions one and two.
 const packages = [
@@ -39,14 +40,20 @@ export function scout(h: Heist, seed: string, sites: Central[]) {
   return scouts
 }
 
-export function report(h: Heist, seed: string, sites: Central[]) {
+export function report(h: Heist, seed: string, sites: Central[]): {
+  scouts: NonNullable<Heist['scouts']>
+  dossier?: Heist['dossier']
+  response?: Heist['response']
+} {
   const scouts = scout(h, seed, sites)
   if (!usesEquipment(h)) return { scouts }
   const { plan, ice } = profile(seed, h.corp)
   const dossier = { ...h.dossier }
   if (sites.includes('hq')) dossier.plan = plan
   if (sites.includes('rd')) dossier.ice = ice
-  return { scouts, dossier }
+  const watch = responseFor(h, sites)
+  const response = watch?.triggered ? 2 as const : watch?.first ? 1 as const : undefined
+  return { scouts, dossier, ...(response && { response }) }
 }
 
 function originalDeal(h: Heist, draw: Buffer) {
@@ -76,7 +83,7 @@ export function heistDeal(h: Heist, seed: string) {
   const { corp, remote, guards } = usesEquipment(h) ? corpDeal(h, draw) : originalDeal(h, draw)
   const program = bonusProgram(h)
   const { rig, ...prep } = prepKit(h)
-  const relay = h.edition === 6 && h.job === 'relay'
+  const relay = (h.edition ?? 1) >= 6 && h.job === 'relay'
   const lanes = relay ? relayGuards(fromDraw(draw, h.corp ?? 'jinteki').ice) : undefined
   const setup: MissionSetup = h.job === 'hq' ? {
     runner: { hand: openingGrip(h), ...(h.edition && { credits: headquartersCredits(h) }) },
@@ -111,6 +118,25 @@ export function heistDeal(h: Heist, seed: string) {
   if (boss && h.job === 'hq') {
     corp.identity = boss.identity
     setup.corp = { scoredAgenda: 'superconducting_hub', readyIce: boss.ready }
+  }
+  if ((h.edition ?? 1) >= 7 && h.job === 'hq') {
+    setup.corp = { ...setup.corp, credits: finaleBudget(h) }
+    const response = responseFor(h)
+    if (response?.triggered) {
+      const { target } = response
+      let central = setup.servers!.find(s => s.id === target)
+      if (!central) {
+        central = { id: target, ice: [] }
+        setup.servers!.push(central)
+      }
+      // Move the real card, including its rez status. The scouted guard
+      // remains on the inside. The response never funds a second rez.
+      if (boss?.ready === 'remote1') {
+        setup.corp.readyIce = target
+        setup.corp.readyIceIndex = central.ice!.length
+      } else if (boss?.ready === target) setup.corp.readyIceIndex = 0
+      central.ice!.push(remote.ice.pop()!)
+    }
   }
   return { corp, runner: heistDeck(h), setup }
 }
