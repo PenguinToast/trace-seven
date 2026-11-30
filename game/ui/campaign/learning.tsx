@@ -12,7 +12,7 @@ import { LessonText } from '../table/LessonText.tsx'
 function AgendaExample() {
   const [winner, choose] = useState<Side>()
   return <>
-    <ReadingButton lesson={{ card: 'offworld_office', part: 'agenda' }} preview />
+    <ReadingButton lesson={{ card: 'offworld_office', part: winner ? 'points' : 'agenda' }} preview />
     <div className="coursePrize">
       <h3>First to 7 points wins</h3>
       <p>The <b className="corp">Corporation (Corp)</b> earns points by completing secret projects called <LessonText>agendas</LessonText>.

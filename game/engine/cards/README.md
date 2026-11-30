@@ -20,6 +20,8 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 
 Keep rules that distinguish one card from another on its definition. For example, Rime supplies `rezAsNonIce`, Bankhar supplies `replacementSub`, and Ganked supplies `revealFromRD`. For a persistent upgrade, name only the `mod` or `on` keys that survive an access trash. List any events that work from the discard pile in `discardTriggers`. The registry indexes these events at startup.
 
+To keep a card with ongoing effects near the top of the score tray, set `scoreEffect` on the definition to the relevant seat or a predicate over public state. Agendas with counters get this priority automatically. The Runner’s pile still requires `stolenActive`. A delayed effect should remain visible until it resolves. The view carries the result to both seats and replays. The engine keeps each score area in arrival order.
+
 If a rule needs a new timing point, implement that point in the appropriate phase and let the card opt in. Read the effective definition so suppression works. Avoid checks for specific card IDs, English rules text or button labels in the shared rules. Use a typed field on the run for a restriction or permission that expires when that run ends.
 
 For a “first time” condition, record each qualifying occurrence at its source even while the observing card is inactive. Use [turn history](../turnHistory.ts) for shared occurrence counts. Keep a voluntary “once per turn” use separate. Test installing or rezzing a card after an earlier occurrence.

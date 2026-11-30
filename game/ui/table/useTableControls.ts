@@ -12,7 +12,7 @@ import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { LogReplay } from './matchLog.tsx'
 import type { Review } from './Review.tsx'
-import { describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
+import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
 import { discardButton, focusServer, followLesson, followPlay, reveal } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
@@ -280,6 +280,15 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (document.activeElement === document.body || document.activeElement?.closest('.table'))
       button.focus({ preventScroll: true })
   }, [instruction?.number, taught?.key, chosen, busy, waiting, drag])
+
+  // Some centrals are introduced between the learner's actions. On a
+  // small mat the last decision can leave that end of the table offscreen.
+  const newestCentral = snap.lessonBoard?.findLast(s => !!centrals[s])
+  useLayoutEffect(() => {
+    if (!newestCentral || !snap.lessonWatch || review) return
+    const title = siteRow.current?.querySelector<HTMLElement>('[data-central="' + newestCentral + '"] .sitename')
+    if (title) followPlay(title)
+  }, [newestCentral])
 
   const decision = describeBoard(v, menu, chosen)
   const { attention, choosingSite } = decision

@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'build-your-first-server'
+const notesId = 'score-area-and-lesson-reveals'
 const notes: ReleaseNotes = {
-  title: 'Build your first server',
+  title: 'See which scored cards still matter',
   changes: [
-    'In Learn to play, install ice from your hand to create a server. Then switch sides and watch the Corp set its defenses before you try to get through.',
-    'Cards glide into place as the board opens up. On small screens the lesson keeps your next move in view. Recent changes, payment controls and campaign dialogue stay steadier, too.',
+    'Score areas put ongoing effects first. The newest cards lead each group. On a crowded board, cards you can play stay within reach.',
+    'In Learn to play, watch HQ and Archives take shape, see where to look on a card and follow its points to the winner. Act as soon as you’re ready.',
   ],
 }
 

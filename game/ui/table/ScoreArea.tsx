@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Face, Side } from '../../types.ts'
-import { rival } from '../../protocol.ts'
+import type { Side } from '../../types.ts'
 import { ScorePips } from '../icons.tsx'
 import { Readout } from './Readout.tsx'
 import { BoardCard } from './BoardCard.tsx'
+import { scoreOrder } from './scoreOrder.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './scoreArea.css'
 
@@ -34,29 +34,18 @@ export function useScoreSpace({ v, actions, chosen }: BoardControls) {
     return () => observer.disconnect()
   }, [hasCards, !!v.mission])
 
-  // Share room between seats. Keep actionable cards and counters in view
-  // first, but do not rearrange cards in a tray when priority changes.
   const ready = new Set(actions.filter((a) => a.card && !a.secondary).map((a) => a.card!))
-  const mine = v[v.side].scored,
-    theirs = v[rival(v.side)].scored
-  const candidates: Face[] = []
-  for (let i = 0; i < Math.max(mine.length, theirs.length); i++) {
-    if (mine[i]) candidates.push(mine[i])
-    if (theirs[i]) candidates.push(theirs[i])
-  }
-  const priority = (f: Face) =>
-    f === chosen ? 3 : ready.has(f.uid) ? 2 : Object.values(f.counters ?? {}).some((n) => n > 0) ? 1 : 0
-  const visible = new Set(candidates.sort((a, b) => priority(b) - priority(a)).slice(0, slots))
-  return { rail, visible, ready }
+  return { rail, ready, ...scoreOrder(v, slots, ready, chosen) }
 }
 
 type Props = { side: Side; controls: BoardControls; scores: ReturnType<typeof useScoreSpace> }
 
 export function ScoreArea({ side, controls, scores }: Props) {
   const p = controls.v[side]
-  const rows = p.scored.filter((f) => scores.visible.has(f))
-  const more = p.scored.length - rows.length
-  const hasPlay = p.scored.some((f) => !scores.visible.has(f) && scores.ready.has(f.uid))
+  const pile = scores.piles[side]
+  const rows = pile.filter((f) => scores.visible.has(f))
+  const more = pile.length - rows.length
+  const hasPlay = pile.some((f) => !scores.visible.has(f) && scores.ready.has(f.uid))
   const label = (side === 'corp' ? 'Corp' : 'Runner') + ' score area'
   const hint = 'Open ' + label + (hasPlay ? ' · Play available' : '')
   return (
@@ -67,8 +56,9 @@ export function ScoreArea({ side, controls, scores }: Props) {
         aria-label={hint + ' · ' + p.points + ' of ' + p.goal + ' agenda points'}
         label={p.points + ' of ' + p.goal + ' agenda points'}
         help={'The ' + (side === 'corp' ? 'Corp scores' : 'Runner steals') +
-          ' agendas. Reach ' + p.goal + ' points to win. Open the score area to read these cards and use any available abilities.'}
-        open={() => controls.inspect({ title: label, faces: p.scored })}
+          ' agendas. Reach ' + p.goal + ' points to win. Open to read cards or use abilities.' +
+          (pile.length > 1 ? ' Cards with ongoing effects come first. Each group is newest first.' : '')}
+        open={() => controls.inspect({ title: label, faces: pile })}
       >
         <ScorePips points={p.points} goal={p.goal} />
         {hasPlay ? <b>Ready</b> : more > 0 && rows.length > 0 ? <b>{more} more</b> : null}

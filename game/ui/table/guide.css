@@ -1,6 +1,28 @@
 .table.guided {
   --guide: #ffe194;
 }
+.table[data-lesson] {
+  --cue-time: min(620ms, 280ms * var(--play-duration, 1.75));
+}
+/* The luminous edge travels with the portion of the central's frame
+   already drawn. It is behind the real icon, labels and controls. */
+.siteFrame:has(> .serverScan) { overflow: clip; }
+.serverScan {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    linear-gradient(90deg, white, var(--zone) 14%, transparent 49%, var(--zone) 86%, white) bottom / 100% 2px no-repeat,
+    linear-gradient(transparent 76%, color-mix(in srgb, var(--zone) 22%, transparent));
+}
+.corp .serverScan { rotate: 180deg; }
+/* The guide outlines the whole server. Indicate keyboard focus on
+   its name without boxing in the title a second time. */
+.table.guided .sitename[data-guide]:focus-visible {
+  outline: none !important;
+  > span { text-decoration: underline; text-underline-offset: .18em; }
+}
 .readingExamples { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
 .explainCard {
   gap: 5px;
@@ -65,7 +87,7 @@
       border-radius: inherit;
       box-shadow: 0 0 0 2px #ceebff, 0 0 10px 2px #7acaff;
       opacity: 0;
-      animation: guideGlow 3s ease-in-out infinite;
+      animation: lessonOutline var(--cue-time, 450ms) ease-out, guideGlow 3s var(--cue-time, 450ms) ease-in-out infinite;
     }
   }
 }
@@ -196,6 +218,34 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
 @keyframes guideGlow {
   33% { opacity: .78; }
   86% { opacity: 0; }
+}
+/* Draw the accent toward a new target, then return to the familiar
+   slow pulse. The underlying outline is always readable at rest. */
+@media (prefers-reduced-motion: no-preference) {
+  .table.guided[data-lesson] :is([data-guide]:not(.sitename), .site:has(> .sitename[data-guide]))::after {
+    animation: lessonOutline var(--cue-time) ease-out, guideGlow 3s var(--cue-time) ease-in-out infinite;
+  }
+  .table.guided[data-lesson] .site:has(.siteFrame > .serverScan)::after { animation: none; }
+  .table[data-intro-board~=clicks] .pilot:last-child .clickPips,
+  .table[data-intro-board~=credits] .pilot:last-child .money > span,
+  .table[data-intro-board~=bothCredits] .pilot:first-child .money > span {
+    animation: lessonReadout var(--cue-time) ease-out;
+  }
+  .table[data-lesson] .addSite > strong { animation: lessonSymbol var(--cue-time) ease-out; }
+}
+@keyframes lessonOutline {
+  from { opacity: 0; clip-path: inset(-24px 50%); }
+  58% { opacity: .82; clip-path: inset(-24px); }
+  to { opacity: 0; clip-path: inset(-24px); }
+}
+@keyframes lessonReadout {
+  from { clip-path: inset(-8px 100% -8px -8px); }
+  65% { color: white; clip-path: inset(-8px); }
+  to { clip-path: inset(-8px); }
+}
+@keyframes lessonSymbol {
+  from { scale: .55; opacity: 0; rotate: -45deg; }
+  65% { scale: 1.09; color: white; rotate: 0deg; }
 }
 .guided .task .commands:empty {
   display: none;

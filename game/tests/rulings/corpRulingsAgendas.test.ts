@@ -309,11 +309,13 @@ test('NRDB 1054 1055 · simultaneous Lightning rezzes give both Echoes two power
   run(g)
   exercise(g.emit('runStart'))
   assert.equal(lab.counters.agenda, 0)
+  assert.ok(g.project('runner').corp.scored[0].scoreEffect, 'Derez is pending until turn end')
   assert.equal(a.counters.power, 2)
   assert.equal(b.counters.power, 2)
   exercise(g.trash(a))
   exercise(g.emit('turnEnd'))
   assert.ok(!b.rezzed)
+  assert.ok(!g.project('runner').corp.scored[0].scoreEffect)
 })
 test('NRDB 1066 1070 1071 · forced encounters bypass independently and do not pass ice again (Kyuban fixture)', (t) => {
   const g = fixture()

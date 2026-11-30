@@ -21,12 +21,38 @@ test('Remastered Edition supplies a fourth advancement to Yagi', () => {
   const g = fixture(), remaster = agenda(g, 'remastered_edition')
   exercise(g.score(remaster))
   assert.equal(remaster.counters.agenda, 1)
+  assert.ok(g.project('runner').corp.scored[0].scoreEffect)
   const yagi = agenda(g, 'project_yagi_uda')
   use(g, remaster, (d) => pick(d, yagi))
   assert.equal(remaster.counters.agenda, 0)
+  assert.ok(!g.project('runner').corp.scored[0].scoreEffect)
   assert.equal(yagi.counters.advancement, 4)
   exercise(g.score(yagi))
   assert.equal(yagi.counters.agenda, 1)
+})
+
+test('Both seats see ongoing effects in the correct score area between decisions', () => {
+  const g = fixture()
+  for (const side of ['corp', 'runner'] as const)
+    for (const id of ['superconducting_hub', 'salvo_testing', 'offworld_office', 'oracle_thinktank', 'let_them_dream']) {
+      const p = add(g, id)
+      g.move(p, 'scored', side)
+    }
+  for (const side of ['corp', 'runner'] as const) {
+    const v = g.project(side)
+    assert.deepEqual(v.corp.scored.filter(p => p.scoreEffect).map(p => p.id), ['superconducting_hub', 'salvo_testing'])
+    assert.deepEqual(v.runner.scored.filter(p => p.scoreEffect).map(p => p.id), ['oracle_thinktank', 'let_them_dream'])
+  }
+})
+
+test('Transferred counters persist even when their score-area effect becomes inactive', () => {
+  const g = fixture(), vacheron = add(g, 'project_vacheron')
+  g.move(vacheron, 'scored', 'runner')
+  assert.ok(g.project('corp').runner.scored[0].scoreEffect)
+  g.move(vacheron, 'scored', 'corp')
+  const transferred = g.project('runner').corp.scored[0]
+  assert.equal(transferred.counters?.agenda, 4)
+  assert.equal(transferred.scoreEffect, false)
 })
 
 test('Stegodon derezzes only off-server ice and penalizes breakers for that run alone', () => {
@@ -181,8 +207,10 @@ test('Tomorrow’s Headline tags either way, but only a scored Witch Hunt resets
     }
     assert.equal(g.corp.badPub, 1)
     assert.equal(g.runner.tags, 5)
+    assert.equal(!!g.project(side)[side].scored[1].scoreEffect, side === 'corp')
     exercise(g.emit('actionEnd'))
     assert.equal(g.runner.tags, side === 'corp' ? 3 : 5)
+    assert.ok(!g.project(side)[side].scored[1].scoreEffect)
   }
 })
 

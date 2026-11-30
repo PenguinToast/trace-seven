@@ -76,6 +76,7 @@ export const agendaCards: Record<string, Definition> = {
     abilities: paid('Place 1 advancement counter', advance(1), (g) => !!all(g).length),
   },
   divested_trust: {
+    scoreEffect: 'corp',
     on: {
       steal: orderAs((g, _p, t) => t && g.runner.scored.includes(t) ? undefined : 'noTargets', function* (g, p, t) {
         if (
@@ -105,6 +106,7 @@ export const agendaCards: Record<string, Definition> = {
   vulnerability_audit: { canScore: (g, p) => p.installed !== g.serial },
   project_vacheron: {
     stolenActive: true,
+    scoreEffect: (_g, p, side) => side === 'runner' && p.counters.agenda > 0,
     addedToScore(g, p, s, origin) {
       if (s === 'runner' && origin !== 'discard') p.counters.agenda = (p.counters.agenda || 0) + 4
     },
@@ -152,6 +154,7 @@ export const agendaCards: Record<string, Definition> = {
     ),
   },
   cyberdex_sandbox: {
+    scoreEffect: 'corp',
     when: { purge: (g, p) => (g.flags.purges ?? 0) <= 1 && once(g, p) },
     on: {
       purge: orderAs(agendaGainOrder, function* (g, p) {
@@ -167,6 +170,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   false_lead: {
+    scoreEffect: 'corp',
     smartStop: ({ game: g, window }) => {
       if (g.active !== 'runner' || g.runner.clicks < 2) return false
       if (window === 'start-window' || (window === 'response' && g.runner.clicks === 2)) return true

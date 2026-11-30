@@ -415,13 +415,27 @@ dialog .courseIntro p { margin: 0; font: 1.08rem/1.36 bar; }
 .agendaEndings .track { display: flex; align-items: center; gap: 5px; font-size: 1rem; }
 .agendaEndings .track span { gap: 2px; }
 .agendaEndings .track i { height: 6px; }
+/* Match the printed points to the player claiming them. Keep the
+   controls in place when switching between the two endings. */
+.courseIntro:has(.agendaEndings .corp[aria-pressed=true]) { --winner: var(--ember); }
+.courseIntro:has(.agendaEndings .runner[aria-pressed=true]) { --winner: var(--mint); }
+.courseIntro .readingRing { --ink: var(--winner, #97dbff); }
+.agendaRace [role=status] { color: var(--winner, inherit); }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .agendaEndings i.point:nth-child(n+6) { animation: claimPoint .38s ease both; }
-  :root:not(.still) .agendaEndings i.point:last-child { animation-delay: .18s; }
+  :root:not(.still) .agendaEndings [aria-pressed=true] {
+    --beat: clamp(100ms, calc(80ms * var(--play-duration, 1.75)), 180ms);
+    i.point:nth-child(n+6) { animation: claimPoint calc(2 * var(--beat)) var(--beat) ease backwards; }
+    i.point:last-child { animation-delay: calc(2 * var(--beat)); }
+    .track strong { animation: claimTotal calc(2 * var(--beat)) calc(3 * var(--beat)) ease; }
+  }
+  :root:not(.still) .courses [aria-current=step] .courseNumber { animation: claimTotal .55s ease; }
 }
 @keyframes claimPoint {
   from { opacity: .18; }
   50% { background: white; }
+}
+@keyframes claimTotal {
+  40% { color: white; text-shadow: 0 0 8px var(--c); }
 }
 .courseStart { display: grid; gap: 9px; border-top: 1px solid var(--line); padding-top: 12px; }
 .courseStart .primary { width: 100%; justify-content: space-between; }

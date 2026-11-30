@@ -40,6 +40,10 @@ export function Modal({
     return () => {
       d.close()
       prev?.focus({ preventScroll: true })
+      // Escape restores keyboard focus. Leave the opener's help closed
+      // so it doesn't cover the cards or controls the player returns to.
+      const tip = prev instanceof HTMLButtonElement ? prev.popoverTargetElement : null
+      if (tip instanceof HTMLElement && tip.matches('[role=tooltip]:popover-open')) tip.hidePopover()
     }
   }, [])
   return (

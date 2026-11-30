@@ -51,7 +51,19 @@ dialog.wide[open]:has(> div > .cardReading) {
   filter: drop-shadow(0 0 1px #442d00) drop-shadow(0 0 4px var(--ink));
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .readingRing { animation: readingLight 2.7s ease-in-out infinite; }
+  :root:not(.still) .readingRing {
+    --draw: clamp(240ms, calc(230ms * var(--play-duration, 1.75)), 520ms);
+    animation: readingLight 2.7s var(--draw) ease-in-out infinite;
+    transition: stroke .18s;
+    /* Each region draws once when the card or the part changes. The
+       printed details and the inspector controls stay legible throughout. */
+    rect { animation: readingTrace var(--draw) ease-out backwards; }
+    rect + rect { animation-delay: calc(.28 * var(--draw)); }
+  }
+}
+@keyframes readingTrace {
+  from { stroke-dasharray: 100; stroke-dashoffset: 100; }
+  to { stroke-dasharray: 100; stroke-dashoffset: 0; }
 }
 @keyframes readingLight { 50% { opacity: .65; } }
 .readingTarget { fill: transparent; cursor: pointer; }

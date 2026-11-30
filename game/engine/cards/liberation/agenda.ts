@@ -42,6 +42,7 @@ const bruise: Effect = function* (g, p) {
 
 export const agendaCards: Record<string, Definition> = {
   salvo_testing: {
+    scoreEffect: 'corp',
     on: {
       score: function* (g, p) {
         if (yield* g.yes('corp', 'Do 1 core damage?', p)) yield* g.damage(1, 'core', p)
@@ -49,6 +50,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   stegodon_mk_iv: {
+    scoreEffect: 'corp',
     mod: {
       strength: (g, p, t) => (g.run?.flags.derezzedIce && t?.card.subtypes.includes('icebreaker') ? -2 : 0),
     },
@@ -69,6 +71,7 @@ export const agendaCards: Record<string, Definition> = {
   }),
   oracle_thinktank: {
     stolenActive: true,
+    scoreEffect: 'runner',
     steal: function* (g) {
       yield* g.tag(1)
     },
@@ -90,6 +93,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   slash_and_burn_agriculture: { handAbilities: handAbility(advance(2, true)) },
   lightning_laboratory: {
+    scoreEffect: (g, p) => p.counters.agenda > 0 || p.marks.used === g.serial,
     score: count(1),
     when: { runStart: (g, p) => p.counters.agenda > 0, turnEnd: (g, p) => p.marks.used === g.serial },
     on: {
@@ -115,11 +119,13 @@ export const agendaCards: Record<string, Definition> = {
           hint: 'Choose any 2 rezzed ice on this server.',
         })
         for (const t of picked) yield* derez(g, t)
+        delete p.marks.used
       }),
     },
   },
   see_how_they_run: { score: bruise },
   sisyphus_protocol: {
+    scoreEffect: 'corp',
     when: {
       passIce: (g, p, t) =>
         !!t &&

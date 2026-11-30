@@ -48,8 +48,8 @@ export function MarkedArt({ cardId, note, targets, children }: {
           {note.boxes.map((box, i) => <rect key={i} {...region(box)} fill="black" />)}
         </mask>
         <rect width="100%" height="100%" mask={`url(#${mask})`} fill="#02132189" />
-        <g key={note.label} className="readingRing">
-          {note.boxes.map((box, i) => <rect key={i} {...region(box)} />)}
+        <g key={cardId + '/' + note.label} className="readingRing">
+          {note.boxes.map((box, i) => <rect key={i} {...region(box)} pathLength={100} />)}
         </g>
         {targets}
       </svg>

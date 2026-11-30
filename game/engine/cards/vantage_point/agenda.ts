@@ -14,6 +14,8 @@ const gridTargets = (g: Game, p: Piece) =>
 const grids = (g: Game) =>
   g.installed('corp').filter((t) => t.card.type === 'upgrade' && t.rezzed && gridTargets(g, t).length)
 
+const pendingTags = (g: Game, p: Piece) => p.marks.scored === g.serial
+
 export const agendaCards: Record<string, Definition> = {
   melies_city_luxury_line: {
     canSteal: (g) => g.runner.clicks > 0,
@@ -54,15 +56,17 @@ export const agendaCards: Record<string, Definition> = {
     ),
   },
   witch_hunt: {
+    scoreEffect: pendingTags,
     ...both(function* (g, p) {
       p.marks.scored = g.serial
       yield* g.badPublicity(1)
     }),
-    when: { actionEnd: (g, p) => p.marks.scored === g.serial },
+    when: { actionEnd: pendingTags },
     on: {
       actionEnd: function* (g, p) {
         yield* g.removeTags(g.runner.tags, p)
         yield* g.tag(3)
+        delete p.marks.scored
       },
     },
   },
@@ -89,6 +93,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   let_them_dream: {
     stolenActive: true,
+    scoreEffect: 'runner',
     mod: { points: (g, p, t) => (p === t && !isCorp(g, p) ? -1 : 0) },
     score: function* (g, p) {
       const n = yield* g.choose(
