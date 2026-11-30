@@ -163,6 +163,7 @@ const view = shape({
   heist: opt(shape({
     job: oneOf('lab', 'warehouse', 'hq'), progress: count, targets: list(token),
     pushing: bool, bonus: bool, intel: list(card),
+    scouted: opt(list(oneOf('hq', 'rd'), 2)),
   })),
   resources: opt(list(shape({
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, bank: opt(text),

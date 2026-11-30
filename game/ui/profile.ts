@@ -4,7 +4,7 @@ import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
 import { getChapter } from '../story/index.ts'
-import { emptyCollection, validCollection, type Collection } from '../heist/model.ts'
+import { emptyCollection, upgradeCollection, validCollection, type Collection } from '../heist/model.ts'
 import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
@@ -256,7 +256,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection)
     custom: data.custom || {},
     save: data.campaign || initial,
     cardBack: isCardBack(data.cardBack) ? data.cardBack : defaultCardBack,
-    heist: data.heist ?? emptyCollection,
+    heist: data.heist ? upgradeCollection(data.heist) : emptyCollection,
     setHeist,
     setCardBack,
     put,

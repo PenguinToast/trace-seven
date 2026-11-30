@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Heist kits and scouting · November 29, 2026
+
+Rules fingerprint `2-4a045703f297c1e4`. All 1,388 tests passed with isolated PostgreSQL schemas. The first run had one connection reset in the public guest test. The full rerun passed. All 15 heist rules and collection tests also passed under Bun. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.
+
+Reproduced the Warehouse request failure against a pre-Heist local server. Chromium showed the new compatibility warning there and opened a playable Warehouse after the server update. On an isolated server, fresh and migrated guests resumed after a reload, selected support kits, played all three jobs and returned to their collections. One Security III guest missed the Warehouse bonus deadline but kept its HQ report, then got the R&D report and a bonus at the lab. See the [paired self-play results](bench/heist-results.md) for difficulty, collection progress and the effect of choosing a plan after scouting.
+
 ## Home menu · November 29, 2026
 
 All 1,382 tests passed. TypeScript, the 473-clip voice check and the production build passed. The rules fingerprint is unchanged.

@@ -64,35 +64,72 @@
   z-index: 1;
 }
 .heistActions .primary { justify-content: space-between; }
+.heistActions .heistProblem {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--line);
+  color: #ffda8e;
+}
 .heistActions .deck-inspect { justify-self: start; padding-left: clamp(14px, 2.5vw, 26px); }
 .heistGrid :is(button, select, summary) { scroll-margin-bottom: 80px; }
 .heistGrid .heistSave { font-size: .9rem; margin-bottom: 0; color: var(--dim); }
 .heistChips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .heistObjective { margin-bottom: 18px; }
-.heistCard { display: flex; border: 1px solid var(--line); min-width: 0; }
+.heistCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
 .heistCard[data-selected] { border-color: var(--mint); }
 .heistGrid section > .heistCard + .heistCard { margin-top: 6px; }
-.heistCard small { display: block; font-size: .69rem; }
-.heistCard strong { display: block; font-size: 1.2rem; color: #fff; }
-.heistCard button:first-child {
+.heistCard > button small { display: block; font-size: .69rem; }
+.heistCard > button strong { display: block; font-size: 1.2rem; color: #fff; }
+.heistCard > button:first-child {
   text-align: left;
   justify-content: start;
-  flex: 1;
+  overflow-wrap: anywhere;
   padding: 8px;
   line-height: 1.25;
   font-size: .94rem;
   color: var(--dim);
   border: none;
 }
-.heistCard button:is(:hover, [aria-pressed="true"]) strong { color: var(--mint); }
-.heistCard img { width: clamp(48px, 12vw, 62px); border-radius: 4px; }
-.heistCard .bare { width: 42px; }
-.heistCard[data-compact] button { padding: 6px 12px; }
-.heistCard[data-compact] strong { font-size: 1.05rem; }
+.heistCard > button:is(:hover, [aria-pressed="true"]) strong { color: var(--mint); }
+.heistCard > button img { width: clamp(48px, 12vw, 62px); flex: none; border-radius: 4px; }
+.heistCard > .bare { width: 42px; }
+.heistCard[data-compact] > button { padding: 6px 12px; }
+.heistCard[data-compact] > button strong { font-size: 1.05rem; }
+.heistSupport {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--line);
+  background: #081724;
+}
+.heistSupport > button.bare {
+  gap: 6px;
+  font: 1rem/1.15 cond;
+  color: var(--mint);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.heistSupport > button + button.bare { border-left-color: var(--line); }
+.heistSupport > button span { flex: none; color: var(--dim); }
+.futureKit { border-top: 1px solid var(--line); margin: .8em 0; padding-top: .8em; }
 .contactCards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
 .contactCards h3 { grid-column: 1 / -1; }
 .iceIntel { border-top: 1px solid var(--line); padding-top: 12px; }
+.iceIntel:first-child { border-top: none; border-bottom: 1px solid var(--line); padding: 0 0 12px; margin: 0 0 12px; }
 .iceIntel p { font-size: .94rem; }
+.heistScouts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 12px; }
+.heistScouts > div:not(.heistCard) { border: 1px dashed var(--line); padding: 6px 12px; color: var(--dim); }
+.heistScouts small { display: block; }
+.heistRefit { margin: 12px 0; background: #081724; padding: 12px; border: 1px solid var(--line); }
+.heistFocus { display: flex; flex-wrap: wrap; gap: 4px; }
+.heistFocus button { padding: 6px 10px; flex: 1 auto; font: 1.08rem cond; }
 @media (max-width: 720px) {
   .heistGrid, .contactCards { grid-template-columns: minmax(0, 1fr); }
   .heistGrid > section + section { border: 0; border-top: 1px solid var(--line); }
@@ -102,6 +139,7 @@
   .heistRoute small, .heistRoute li::after { display: none; }
   .heistRoute svg { width: 38px; height: 38px; padding: 8px; }
   .heistActions { grid-template-columns: 2fr 3fr; }
+  .heistSheet:has(.heistRefit) .heistActions { position: static; }
   .heistActions .primary { font-size: 1.03rem; padding: 10px; justify-content: center; }
   .heistActions .deck-inspect { padding-inline: 4px; justify-self: center; white-space: normal; }
   .heistActions svg { display: none; }

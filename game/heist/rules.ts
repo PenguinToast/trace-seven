@@ -1,13 +1,14 @@
 import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import type { Match } from '../engine/match.ts'
-import { offers, type Heist, type Job, type Rule } from './model.ts'
+import { kitCards, kits } from './kits.ts'
+import { offers, type Central, type Heist, type Job, type Rule } from './model.ts'
 
-export function heistDeck(h: Pick<Heist, 'signature' | 'loot'>): Deck {
+export function heistDeck(h: Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus'>): Deck {
   return {
     name: 'Smuggler’s kit', side: 'runner', format: 'open',
     identity: 'zahya_sadeghi_versatile_smuggler',
-    cards: {
+    cards: h.edition === 2 ? kitCards(h.signature, h.loot, h.focus) : {
       sure_gamble: 3, vrcation: 2, clean_getaway: 3, mutual_favor: 3,
       creative_commission: 2, carpe_diem: 2, daily_casts: 3,
       carmen: 2, unity: 2, cleaver: 2,
@@ -17,7 +18,16 @@ export function heistDeck(h: Pick<Heist, 'signature' | 'loot'>): Deck {
 }
 
 export const prepTurns = 4
-export const openingGrip = (h: Heist) => [h.signature, ...h.loot.slice(-1)]
+export const prepCreditBonus = 2
+export const headquartersCredits = (h: Heist) => 5 + (h.edition === 2 ? h.loot.length * prepCreditBonus : 0)
+
+export function openingGrip(h: Heist) {
+  const focus = h.focus ?? h.signature
+  const pickup = h.edition === 2 && focus !== h.signature ? focus : h.loot.at(-1)
+  const grip = pickup ? [h.signature, pickup] : [h.signature]
+  if (h.edition === 2 && h.job === 'hq') grip.push(kits[focus].support[0])
+  return grip
+}
 
 export function prepKit(h: Heist) {
   const first = h.attempt === 1
@@ -35,21 +45,27 @@ export type HeistView = {
   pushing: boolean
   bonus: boolean
   intel: string[]
+  scouted?: Central[]
 }
 
 export class HeistRules {
   readonly job: Job
   readonly rule?: Rule
-  private readonly rewards?: string[]
+  private readonly rewards?: { cards: string[]; credits: number }
   private progress = 0
   private lastLabTurn = 0
   private pushing = false
   private bonus = false
   private readonly intel = new Set<string>()
+  private readonly scouted?: Set<Central>
 
   constructor(h: Heist) {
     this.job = h.job
-    if (h.bonusCard) this.rewards = [...offers(h).slice(0, 2), h.bonusCard]
+    if (h.edition === 2 && h.security >= 2 && h.job !== 'hq') this.scouted = new Set()
+    if (h.bonusCard) this.rewards = {
+      cards: [...offers(h).slice(0, 2), h.bonusCard],
+      credits: h.edition === 2 ? prepCreditBonus : 0,
+    }
     if (h.job === 'hq' && h.security >= 2) this.rule = h.rule
   }
   observe(p: Piece) {
@@ -67,6 +83,7 @@ export class HeistRules {
     return this.progress === 0 ? 'archives' : 'hq'
   }
   breached(g: Game, server: string) {
+    if (server === 'hq' || server === 'rd') this.scouted?.add(server)
     if (this.target(g.turn) !== server) return
     if (this.pushing) this.bonus = true
     else {
@@ -74,15 +91,18 @@ export class HeistRules {
       if (this.job === 'lab') this.lastLabTurn = g.turn
     }
   }
-  // Decide after the whole action, including accesses and run-end triggers.
-  *afterAction(g: Game): Flow {
+  // Decide after the action or turn-start effects, including run-end triggers.
+  *offerExit(g: Game): Flow {
     if (this.bonus) g.finish('runner', 'Bonus secured')
     if (this.progress < 2 || this.pushing) return
     if (this.rewards && (g.turn < prepTurns || g.runner.clicks > 0) &&
         g.servers.some(s => s.id === 'remote1')) {
-      const [first, second, prize] = this.rewards.map(id => cards[id].title)
+      const [first, second, prize] = this.rewards.cards.map(id => cards[id].title)
+      const risk = this.rewards.credits
+        ? `Leave with ${first} or ${second} and ${this.rewards.credits} extra starting credits for the finale. Risk the card and credits`
+        : `Leave with ${first} or ${second}. Risk both`
       const push = yield* g.choose('runner',
-        `Leave with ${first} or ${second}. Risk both to add ${prize} to your choices. ` +
+        `${risk} to add ${prize} to your choices. ` +
         `Breach Server 1 by the end of turn ${prepTurns}. Flatline ends the heist.`,
         [
           { value: 'extract', mode: 'extract', label: 'Take the safe exit' },
@@ -112,6 +132,10 @@ export class HeistRules {
     const bonus = g.winner === 'runner' && pushing &&
       (this.bonus || (g.reason === 'Agenda points' && !!g.run?.flags['breaching:remote1']))
     const target = g.winner ? undefined : this.target(g.turn)
-    return { job, progress, targets: target ? [target] : [], pushing, bonus, intel: privateView ? [...this.intel] : [] }
+    return {
+      job, progress, targets: target ? [target] : [], pushing, bonus,
+      intel: privateView ? [...this.intel] : [],
+      ...(this.scouted ? { scouted: [...this.scouted] } : {}),
+    }
   }
 }

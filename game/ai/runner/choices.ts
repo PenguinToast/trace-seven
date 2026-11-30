@@ -96,6 +96,9 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
       'An agenda moved to Archives can be stolen on the next run.',
     )
   }
+  // Wake Implant's breach menu enumerates spends in order from 0 through 3.
+  if (v.heist && source === 'wake_implant_v2a_jrj' && a.kind === 'choice' && v.run?.server === 'rd')
+    return plan(v.actions.indexOf(a), 'Spend your counters to see additional cards from R&D.')
   if (source === 'the_twinning' && typeof a.mode === 'number')
     return plan(a.mode, 'Use counters for additional central accesses.')
   if (source === 'bahia_bands' && a.pickPurpose === 'mode') {
@@ -150,6 +153,8 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     if (!s || !f) return
     const cost = f.id ? price(x, f, s) : 3
     const score = Number.isFinite(cost) ? Math.min(cost, 6) : 9
+    if (v.heist && v.focus?.id === 'pichacao')
+      return plan((remote(s) ? 0 : 5) - score, 'Put Pichação on ice you can pass cheaply and often.')
     return plan(
       score + (s.id === 'rd' ? 1 : remote(s) && s.root.length ? 2 : 0),
       'Put the tool on the ice that would otherwise stop this run.',

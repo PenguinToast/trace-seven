@@ -2,12 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { kits } from '../../heist/kits.ts'
 import { firstHeist, nextHeist, offers, signatures, type Heist } from '../../heist/model.ts'
-import { prepTurns } from '../../heist/rules.ts'
-import { heistDeal } from '../../heist/setup.ts'
+import { heistDeck, prepTurns } from '../../heist/rules.ts'
+import { heistDeal, scout } from '../../heist/setup.ts'
 import { add, exercise, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
-const warehouse = firstHeist('jailbreak', 2, 'subsidy', 'warehouse', 2)
+const warehouse = firstHeist('docklands_pass', 2, 'subsidy', 'warehouse', 2)
 const status = (g: Match) => g.project('runner').heist!
 
 test('A heist shares one Corp list and puts its signature and latest loot in the first grip', () => {
@@ -21,13 +22,17 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
       assert.equal(Object.values(runner.cards).reduce((a, b) => a + b), 30)
       const g = new Match('deal ' + h.job, corp, runner, { heist: h, setup })
       for (const id of [signature, ...h.loot.slice(-1)]) {
-        assert.equal(runner.cards[id], 2)
+        assert.equal(runner.cards[id], id === 'jeitinho' ? 3 : 2)
         assert.ok(g.runner.hand.some(c => c.id === id))
       }
       assert.deepEqual(status(g).intel, [])
       if (h.job === 'hq') {
         assert.equal(g.goal, 7)
-        assert.deepEqual(g.servers.filter(s => s.ice.length).map(s => s.id), ['hq', 'rd'].slice(0, security - 1))
+        assert.equal(g.runner.credits, 9)
+        assert.ok(g.runner.hand.some(c => c.id === kits[signature].support[0]))
+        const defended = g.servers.filter(s => s.ice.length)
+        assert.equal(defended.length, security - 1)
+        assert.ok(defended.every(s => s.id === 'hq' || s.id === 'rd'))
         break
       }
       assert.equal(g.active, 'runner')
@@ -37,6 +42,33 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
       h = nextHeist(h, offers(h)[0])
     }
   }
+})
+
+test('Refitting to the older pickup replaces both support cards and guarantees the focus at headquarters', () => {
+  const h: Heist = { ...warehouse, job: 'hq', loot: ['chisel', 'conduit'], focus: 'chisel' }
+  const { corp, runner, setup } = heistDeal(h, 'refit')
+  for (const id of kits[h.signature].support) assert.equal(runner.cards[id], undefined)
+  for (const id of [h.signature, ...h.loot, ...kits.chisel.support]) assert.equal(runner.cards[id], 2)
+  const g = new Match('refit', corp, runner, { heist: h, setup })
+  assert.deepEqual(g.runner.hand.slice(0, 3).map(c => c.id), [h.signature, 'chisel', kits.chisel.support[0]])
+})
+
+test('Loot preserves the starting kit, including room for three assassination agendas', () => {
+  for (const signature of signatures) {
+    const loot = signature === 'jeitinho' ? ['wake_implant_v2a_jrj', 'chisel'] : ['jeitinho']
+    const { cards } = heistDeck({ edition: 2, signature, loot })
+    assert.equal(Object.values(cards).reduce((a, b) => a + b), 30)
+    assert.equal(cards.jeitinho, 3)
+    assert.equal(cards.daily_casts, 2)
+    for (const id of kits[signature].support) assert.equal(cards[id], 2)
+    for (const id of loot) assert.equal(cards[id], id === 'jeitinho' ? 3 : 2)
+    assert.equal(cards.side_hustle, undefined)
+    assert.equal(cards.verbal_plasticity, loot.length === 1 ? 2 : undefined)
+  }
+  const legacy = heistDeck({ signature: 'docklands_pass', loot: ['bravado'] }).cards
+  assert.equal(legacy.carpe_diem, 2)
+  assert.equal(legacy.tailgate, undefined)
+  assert.equal(legacy.bravado, 2)
 })
 
 // Isolate the scenario from random agenda accesses and identity abilities.
@@ -84,8 +116,54 @@ test('Warehouse requires Archives before HQ and offers a safe exit after the run
   assert.equal(status(g).bonus, false)
 })
 
+test('Any completed HQ or R&D breach scouts the finale, even out of order or off the job route', () => {
+  const g = game()
+  assert.deepEqual(status(g).scouted, [])
+  run(g, 'rd')
+  run(g, 'hq')
+  run(g, 'hq')
+  assert.deepEqual(status(g).scouted, ['rd', 'hq'])
+  assert.equal(status(g).progress, 0)
+  for (const h of [{ ...warehouse, security: 1 } as const, { ...warehouse, edition: undefined }])
+    assert.equal(status(game(h)).scouted, undefined)
+})
+
+test('Separate scouting reports reveal only probed servers and match the opening HQ deal', () => {
+  for (const security of [2, 3] as const) {
+    const h = { ...warehouse, security }
+    const seed = 'private package'
+    const scouts = scout(h, seed, ['rd'])
+    assert.deepEqual(Object.keys(scouts), ['rd'])
+    const second = nextHeist({ ...h, scouts }, 'chisel', 'chisel')
+    const reports = scout(second, seed, ['hq'])
+    const { setup } = heistDeal(nextHeist(second), seed)
+    for (const id of ['hq', 'rd'] as const) {
+      const opening = setup.servers!.find(s => s.id === id)
+      assert.equal(reports[id], opening?.ice?.[0] ?? null)
+    }
+  }
+})
+
+test('Alarm Clock can complete a Warehouse at turn start without spending another click', () => {
+  const g = game()
+  run(g, 'archives')
+  install(g, 'alarm_clock')
+  endTurn(g)
+  endTurn(g)
+  for (let i = 0; i < 10; i++) {
+    const v = g.project(g.actingSeat)
+    if (v.actions.some(a => a.mode === 'extract')) break
+    assert.notEqual(v.phase, 'action')
+    const a = v.actions.find(o => o.answer || o.kind === 'continue') ?? v.actions[0]
+    g.apply(v.side, a.key)
+  }
+  assert.equal(g.runner.clicks, 4)
+  choose(g, 'extract')
+  assert.equal(g.reason, 'Job complete')
+})
+
 test('Lab requires different turns, records only revealed ice, and gives first-timers an automatic exit', () => {
-  const g = game(firstHeist('jailbreak', 1, 'surveillance', 'lab', 1))
+  const g = game(firstHeist('docklands_pass', 1, 'surveillance', 'lab', 1))
   run(g, 'rd')
   run(g, 'rd')
   assert.equal(status(g).progress, 1)

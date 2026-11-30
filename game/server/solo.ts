@@ -1,4 +1,4 @@
-import { ended, firstHeist, heistLevel, jobNames, nextHeist, offers, signatures, type Heist } from '../heist/model.ts'
+import { ended, firstHeist, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, type Heist } from '../heist/model.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
@@ -47,11 +47,16 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     if (prev.winner === 'runner')
       check(typeof p.reward === 'string' && offers(prev.heist).includes(p.reward), 'Choose a reward from this job.')
     else check(p.reward === undefined, 'No loot recovered on this job.')
-    heist = nextHeist(prev.heist, p.reward)
+    const { focus } = p
+    check(focus === undefined || (prev.heist.edition === heistEdition && typeof focus === 'string' &&
+      (focus === prev.heist.signature || prev.heist.loot.includes(focus) || focus === p.reward)),
+    'Refit around your signature or a card you took on this heist.')
+    heist = nextHeist(prev.heist, p.reward, focus)
     heistSeed = prev.heistSeed
   } else {
+    check(p.edition === heistEdition, 'Reload Trace Seven to use the updated heist decks.')
     const { signature, security, rule, job, attempt } = p
-    check(typeof signature === 'string' && signatures.includes(signature))
+    check(typeof signature === 'string' && signatures.includes(signature), 'Choose a heist signature.')
     check(security === 1 || security === 2 || security === 3)
     check(rule === 'subsidy' || rule === 'surveillance')
     check(job === 'warehouse' || job === 'lab')
