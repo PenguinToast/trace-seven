@@ -133,6 +133,14 @@ const lists: Record<CorpPlan, { prep: string; finale: string; cards: Deck['cards
   },
 }
 
+// Draw the faction independently of the plan and ice. A new heist
+// always faces a different faction, including after an abandonment.
+export function drawCorp(seed: string, last?: CorpKey): CorpKey {
+  const pool = (Object.keys(corps) as CorpKey[]).filter(id => id !== last)
+  const draw = createHash('sha256').update('heist-corp/' + seed).digest().readUInt32BE()
+  return pool[draw % pool.length]
+}
+
 export function fromDraw(draw: Buffer, faction: CorpKey): Profile {
   const { plans } = corps[faction]
   return { plan: plans[draw[6] % plans.length], ice: classes[draw[0] % classes.length] }

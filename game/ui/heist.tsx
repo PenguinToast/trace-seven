@@ -6,7 +6,7 @@ import {
   usesRoster, rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
 import { equipmentFor, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
-import { bossFor, archiveGuard, corpPlans, corps, planFor, type CorpKey } from '../heist/plans.ts'
+import { bossFor, archiveGuard, corpPlans, corps, planFor } from '../heist/plans.ts'
 import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
 import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
@@ -415,10 +415,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const [signature, select] = useState(() => featuredSignature(c))
   const last = nav.games.find(m => m.heist?.attempt === c.attempts)?.heist
   const [runnerPick, setRunner] = useState<RunnerKey>()
-  const [corpPick, setCorp] = useState<CorpKey>()
   // On reload the collection can arrive before the lobby's match list.
   const runner = runnerPick ?? last?.runner ?? 'criminal'
-  const corp = corpPick ?? last?.corp ?? 'jinteki'
   const [sideboard, edit] = useState<string[]>()
   const [security, level] = useState(maxSecurity(c))
   const [destination, choose] = useState<Prep>()
@@ -444,7 +442,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     options.find(id => !c.unlocked.includes(unlockFor(id))) ?? options[0]
 
   const next = !previous ? { ...planHeist(c.unlocked.includes(signature) ? signature : starterSignature,
-    Math.min(security, maxSecurity(c)) as Security, c.attempts + 1, destination, contact, !!contact && c.favors?.[contact] !== undefined), runner, corp }
+    Math.min(security, maxSecurity(c)) as Security, c.attempts + 1, destination, contact, !!contact && c.favors?.[contact] !== undefined), runner, corp: undefined }
     : done || resume ? previous : nextHeist(previous, picked, focus, destination)
   const finale = !done && !resume && usesEquipment(next) && next.job === 'hq'
   const fitting = finale && (!!next.sites || preparing || !picked)
@@ -484,7 +482,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     else if (finale && !fitting) prepare(true)
     else if (match) nav.solo({ heist: { previous: match.id, job: h.sites && h.job !== 'hq' ? h.job : undefined,
       reward: picked, focus: h.focus, gear: h.gear, sideboard: h.sideboard } })
-    else nav.solo({ heist: { edition: heistEdition, ...(contact && { contact, collection: c }), runner, corp, sideboard: h.sideboard, signature: h.signature, security: h.security, gear: h.gear, job: h.first, attempt: h.attempt } })
+    else nav.solo({ heist: { edition: heistEdition, ...(contact && { contact, collection: c }), runner, sideboard: h.sideboard, signature: h.signature, security: h.security, gear: h.gear, job: h.first, attempt: h.attempt } })
   }
 
   const choosing = !!picked && !fitting && (done || !h.sites)
@@ -507,7 +505,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const liveRaid = h.sites && !done && h.job !== 'hq'
   return <main className="heistSheet" data-raid={h.sites ? h.job : undefined}>
     <header>
-      <div><small>{h.corp === 'hb' ? 'HB' : corps[h.corp ?? 'jinteki'].name} heist {two(h.attempt)} · Security {levels[h.security - 1]}</small>
+      <div><small>{h.corp && (h.corp === 'hb' ? 'HB' : corps[h.corp].name) + ' · '}Heist {two(h.attempt)} · Security {levels[h.security - 1]}</small>
         <h1>{heading}</h1>
       </div>
       <button aria-haspopup="dialog" onClick={() => showBook(true)} aria-label={'Safehouse · Signatures ' + c.unlocked.length + '/' + signatures.length}>
@@ -521,7 +519,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       </div>
     </header>
 
-    {!previous && <Crew h={h} c={c} runner={setRunner} corp={setCorp} signature={() => showBook(true)} level={level} />}
+    {!previous && <Crew h={h} c={c} runner={setRunner} signature={() => showBook(true)} level={level} />}
     {liveRaid ? <Briefing h={h} collection={c} choose={resume ? undefined : choose} borrow={resume ? undefined : borrow}
       invite={!previous && <Invite c={c} contact={contact} set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
       intel={<Intel h={h} />} opening={<Opening h={h} />} /> : <div className="heistGrid">

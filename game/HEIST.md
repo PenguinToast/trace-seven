@@ -6,13 +6,15 @@ Choose **Heist** to raid two sites and race the Corp to 7 agenda points at Headq
 
 Choose **Abandon heist** on the planning screen, including between raids or while choosing equipment. During a job, open **Match** on desktop or **Menu** on a phone. Confirm to return to the opening plan. Cancel or press Escape to keep playing.
 
-Abandoning discards the current loot, intel and loadout. Your Safehouse and attempt number stay the same. You can change your matchup and start again on the same route with a fresh deal. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
+Abandoning discards the current loot, intel and loadout. Your Safehouse and attempt number stay the same. You can change your Runner and start again on the same route with a fresh deal and a different Corp. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
 
 To take a loss and keep an earned signature instead, use **Concede heist** during a job and finish the debrief.
 
-## Choose your matchup
+## Choose your Runner
 
-Tap either portrait to choose who you play or who you face. You can inspect each identity before selecting it. Your first heist defaults to Zahya against Jinteki. If your last attempt is still in match history, the next one starts with those portraits selected. All 12 matchups are available from the start and share the same eight signature kits.
+Choose your Runner, signature and first raid before you see the opponent. Zahya is selected for your first heist. Tap the portrait to inspect or switch Runners. All three Runners share the eight signature kits.
+
+Entering the first raid draws Jinteki, NBN, Weyland or Haas-Bioroid. The Corp stays with you through Headquarters. The next heist draws from the other three, even after an abandonment. Reopening the same job keeps the original draw. Tap the objective during the first raid for a faction briefing. Breach HQ to identify the plan and R&D to find out which ice to prepare for. Use those reports to choose your next raid, sideboard and finale equipment.
 
 | Runner | Faction | What to try |
 |---|---|---|
@@ -232,7 +234,7 @@ Win the finale to unlock the next security level for every Runner and Corp. You 
 
 **Draw the guard away.** At III and IV one watched central is announced before the first raid. Breach it in both raids, even if you miss a deadline, and the guard on Server 1 moves to the outside of that central for the finale. Multiple breaches in a single raid count once. No ice is added. The old central guard, if any, stays inside. Server 1 starts unguarded but the Corp may reinstall ice on its first turn. Against Clinic you might want that opening. Against Fortress you might prefer keeping both centrals cheap.
 
-At IV, inspect the commander before entering the first job. The Corp changes identity at Headquarters. Its strategy, deck and scout reports still apply.
+At IV, inspect the commander in the first raid’s objective once the Corp is revealed. The Corp changes identity at Headquarters. Its strategy, deck and scout reports still apply.
 
 | Corp | Commander | What changes |
 |---|---|---|
@@ -243,7 +245,7 @@ At IV, inspect the commander before entering the first job. The Corp changes ide
 
 Weyland rezzes its initial R&D guard. The other three commanders rez the Server 1 guard, even when it moves to a watched central.
 
-Track your highest security for each of the 12 matchups and eight starting signatures. Steal both systems and win at III or IV to record a **Perfect heist** on that signature. When you have all eight kits, the planning screen suggests an unbeaten matchup at your selected security. You can play any combination, chase missing clears and Perfect marks, or try a different kit on the same public route before entering.
+Track your highest security for each of the 12 matchups and eight starting signatures. Steal both systems and win at III or IV to record a **Perfect heist** on that signature. When you have all eight kits, the planning screen suggests switching to a Runner with fewer matchup clears at your selected security, if one exists. The Runner picker shows your progress against the four Corps. The Safehouse shows the full matchup record.
 
 ## Saving and replay
 

@@ -94,7 +94,8 @@ export function fit(h: Heist): Heist {
   const { ice, plan } = h.dossier ?? {}
   const deals = presets(h), kit = runnerFor(h)
   if (h.job === 'relay') {
-    const loan = ice ? (ice === 'code gate' ? 2 : 0) : Number(h.corp === 'weyland' || h.corp === 'hb')
+    // The first raid's loan is picked before the Corp is revealed.
+    const loan = ice ? (ice === 'code gate' ? 2 : 0) : Number(h.stage > 1 && (h.corp === 'weyland' || h.corp === 'hb'))
     return { ...h, sideboard: deals.pressure, gear: [kit.breakers[loan]] }
   }
   if (h.job !== 'hq') return { ...h, sideboard: deals.signature }

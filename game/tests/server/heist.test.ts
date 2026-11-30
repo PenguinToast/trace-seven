@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bank, emptyCollection, heistEdition, maxSecurity, nextHeist, offers } from '../../heist/model.ts'
+import { corps } from '../../heist/plans.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { limits } from '../../server/limits.ts'
 import { matchStore, type MatchStore } from '../../server/matchStore.ts'
@@ -28,13 +29,16 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     let store = matchStore(db)
     const start = (heist: object, owner = 'runner') => store.write(() =>
       startSolo(store, limits(db), { owner, name: owner, ready: true }, { heist }))
-    const plan = { edition: heistEdition, runner: 'shaper', corp: 'hb', signature: 'docklands_pass', security: 2, rule: 'subsidy', job: 'warehouse', attempt: 1 }
+    const plan = { edition: heistEdition, runner: 'shaper', signature: 'docklands_pass', security: 2, rule: 'subsidy', job: 'warehouse', attempt: 1 }
     await assert.rejects(start({ ...plan, edition: undefined }), /Reload Trace Seven/)
     const sideboard = ['bravado', 'coalescence', 'coalescence', 'steelskin_scarring', 'gourmand', 'vrcation']
     await assert.rejects(start({ ...plan, sideboard }), /six cards/)
-    await assert.rejects(start({ ...plan, corp: 'invalid' }), /heist Corp/)
+    await assert.rejects(start({ ...plan, corp: 'hb' }), /Corp is drawn/)
     const { value: id } = await start(plan)
     const warehouse = await store.get('matches', id)
+    const faction = warehouse.heist!.corp!
+    assert.ok(Object.hasOwn(corps, faction))
+    assert.equal(warehouse.seats.corp.deck!.identity, corps[faction].identity)
     await assert.rejects(start(plan), /Finish your current heist/)
     await assert.rejects(start({ previous: id }), /cannot advance/)
     await clearWarehouse(store, warehouse)
@@ -51,12 +55,14 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     await assert.rejects(start({ ...request, focus: 'conduit' }), /Refit/)
     await assert.rejects(start({ ...request, gear: ['unity', 'cleaver'] }), /before headquarters/)
     await assert.rejects(start({ ...request, runner: 'anarch' }), /Identities/)
+    await assert.rejects(start({ ...request, corp: 'weyland' }), /Identities/)
     await assert.rejects(start({ ...request, contact: 'dockworker' }), /contact/)
     await assert.rejects(start({ ...request, sideboard: [...sideboard.slice(1), 'ghosttongue'] }), /six cards/)
     const { value: second } = await start({ ...request, sideboard })
     await assert.rejects(start(request), /latest job/)
     let lab = await store.get('matches', second)
     assert.equal(lab.heistSeed, warehouse.heistSeed)
+    assert.equal(lab.heist!.corp, faction)
     assert.deepEqual(lab.heist!.intel, warehouse.heist!.intel)
     assert.deepEqual(Object.keys(lab.heist!.dossier!), ['plan'])
     assert.deepEqual(lab.heist!.scouts, warehouse.heist!.scouts)
@@ -88,7 +94,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     const { value: third } = await start({ previous: second, gear: ['cacophony', 'unity'] })
     const finale = await store.get('matches', third)
     assert.equal(finale.heist!.runner, 'shaper')
-    assert.equal(finale.heist!.corp, 'hb')
+    assert.equal(finale.heist!.corp, faction)
     assert.deepEqual(finale.heist!.sideboard, sideboard)
     const openingView = (await store.head(finale)).frame.runner
     assert.ok(openingView.runner.hand.some(c => c.id === sideboard[0]))
@@ -118,6 +124,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
       sideboard: loan })
 
     const opening = (await store.get('matches', retry)).heist!
+    assert.notEqual(opening.corp, faction)
     assert.equal(opening.lender, 'dockworker')
     assert.equal(opening.sites!.find(s => s.job === 'relay')?.contract, 'dockworker')
     assert.equal(opening.sites!.length, 3)
@@ -126,7 +133,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.deepEqual(opening.intel, [])
     const hq = nextHeist(nextHeist(opening))
     const won = bank(c, { heist: hq, winner: 'runner' })
-    assert.equal(won.records?.['shaper/hb'], 1)
+    assert.equal(won.records?.['shaper/' + opening.corp], 1)
     assert.equal(won.clears[request.reward], 1)
     assert.equal(maxSecurity(won), 2)
   } finally { await db.end() }
@@ -206,6 +213,7 @@ test('Abandon retires only the current heist and allows a fresh deal at the same
   const retry = await owner.send('solo', { heist: plan })
   const fresh = await store.get('matches', retry)
   assert.notEqual(fresh.heistSeed, first.heistSeed)
+  assert.notEqual(fresh.heist!.corp, first.heist!.corp)
   assert.equal(fresh.heist!.attempt, 1)
   assert.equal(fresh.heist!.stage, 1)
   assert.deepEqual(fresh.heist!.loot, [])

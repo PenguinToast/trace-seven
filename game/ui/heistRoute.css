@@ -7,12 +7,11 @@
 .raidByline { color: #b1cad5; font: 1rem cond; }
 .raidCrew {
   display: grid;
-  grid-template-columns: 2.3fr 1.45fr 1fr;
+  grid-template-columns: 1.1fr 1.35fr 1fr 1fr;
   gap: 6px;
   padding: 0 var(--inset) 12px;
   background: linear-gradient(110deg,#091725 42%,#122737);
 }
-.raidCrew .heistSides { margin: 0; }
 .raidCrew .heistSide { min-width: 0; }
 label.raidLevel {
   margin: 0;
@@ -26,13 +25,28 @@ label.raidLevel {
 }
 .raidLevel small { font-size: .69rem; letter-spacing: .05em; }
 .raidLevel select { margin: 0; width: 100%; min-height: 24px; padding: 0; background: #162d3b; border: none; font: 1.05rem cond; }
-.raidNextPair, .raidLeader { grid-column: 1 / -1; justify-self: end; font: 1rem cond; }
-button.raidNextPair { color: var(--mint); background: none; border: 0; padding: 5px 0; }
-.raidContext { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; }
-.raidLeader .heistLink { min-height: 32px; }
-.raidBoss > div, .raidLeader { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.raidOpponent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  color: #c3d8e2;
+  font: 1.04rem cond;
+}
+.raidOpponent > svg { color: #ffdc87; flex: none; }
+.raidOpponent small { display: block; font-size: .69rem; letter-spacing: .05em; }
+button.raidNextRunner {
+  grid-column: 1 / -1;
+  justify-self: end;
+  font: 1rem cond;
+  color: var(--mint);
+  background: none;
+  border: 0;
+  padding: 5px 0;
+}
+.raidBoss > div { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .raidBoss { margin: 8px 0 12px; font-size: .94rem; }
-.heistSheet summary:is(.raidBoss > *), .raidLeader { color: #ffdc87; }
+.heistSheet summary:is(.raidBoss > *) { color: #ffdc87; }
 .heistRecords td[data-level="4"] { color: #ffa499; }
 .raidLayout {
   display: grid;
@@ -167,7 +181,6 @@ button.raidNextPair { color: var(--mint); background: none; border: 0; padding: 
   .heistSheet[data-raid] { --inset: 12px; }
   .heistSheet[data-raid] > header { padding-block: 12px; }
   .raidCrew { grid-template-columns: 1fr 1fr; padding-bottom: 10px; }
-  .raidCrew .heistSides { grid-column: 1 / -1; }
   .raidCrew .heistSide { min-height: 44px; }
   .raidChoices button { grid-template-columns: 52px 1fr; gap: 9px; }
   .raidChoices button > span + span { gap: 3px; padding: 8px 7px 8px 0; }
@@ -184,9 +197,7 @@ button.raidNextPair { color: var(--mint); background: none; border: 0; padding: 
   .raidIntroRig { display: inline; }
   .raidIntro ol { display: none; }
   .raidIntro h2 { font-size: 1.3rem; margin-bottom: 2px; }
-  .raidContext { font-size: .93rem; }
-  .raidLeader { white-space: nowrap; font-size: .93rem; }
-  button.raidNextPair { min-height: 32px; padding: 0; font-size: .93rem; }
+  button.raidNextRunner { min-height: 32px; padding: 0; font-size: .93rem; }
   .raidIntro li { padding-bottom: 12px; }
   .raidPrior { margin: 0 0 8px; padding-bottom: 8px; }
   .raidLayout details.raidIntel { margin-top: 6px; }

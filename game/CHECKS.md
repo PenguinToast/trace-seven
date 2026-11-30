@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Draw the Corp on entry · November 30, 2026
+
+Edition 11 rules fingerprint `2-efc63b209660e870`. All 1,487 Node tests and 237 focused Bun tests passed. TypeScript, 473 campaign clips and the production build passed. Server tests reject a named Corp at launch or between jobs, preserve the faction through the finale, and record the right matchup. Seeded draws reached every eligible faction with and without a prior opponent.
+
+An isolated Chromium guest chose Padma, entered the Warehouse and saw the Corp in the objective strip at 320 pixels. Reload and resume kept that Corp. Four restarts drew a different faction from the preceding run. The final Warehouse revealed Skunkworks at HQ and carried that intel and HB into the Lab. Planning and first-raid screens also fit at 1,280 pixels.
+
+`node --experimental-strip-types heist/learningBench.ts early corp-reveal 8` ran eight first/second-heist pairs with five policies per deal. The 16 draws were Jinteki 5, Weyland 5, HB 4 and NBN 2. All eight pairs changed opponents. The strategic pilot won 9/16. This small simulated sample checks the draw and progression, and does not estimate human difficulty.
+
 ## Abandon and retry · November 30, 2026
 
 Edition 11 rules fingerprint `2-5ba565ac8f58c74b`. All 1,485 Node tests passed with isolated PostgreSQL schemas. All 235 focused Bun tests passed for Heist, AI and server-side heist actions. TypeScript, 473 campaign clips and the production build passed.

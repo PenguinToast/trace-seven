@@ -1,7 +1,7 @@
 import { equipmentFor, runnerFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
 import { isContact } from '../heist/contacts.ts'
 import { ended, planHeist, validCollection, recruited, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
-import { corps, type CorpKey } from '../heist/plans.ts'
+import { drawCorp } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
@@ -94,11 +94,9 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       check(runner, 'Choose a heist Runner.')
       heist.runner = runner
     }
-    if (p.corp !== undefined) {
-      check(typeof p.corp === 'string' && Object.hasOwn(corps, p.corp), 'Choose a heist Corp.')
-      heist.corp = p.corp as CorpKey
-    }
+    check(p.corp === undefined, 'The Corp is drawn when you enter your first raid. Reload to start.')
     heistSeed = id()
+    heist.corp = drawCorp(heistSeed, latest?.heist?.corp)
   }
   if (heist.job === 'relay' && p.gear !== undefined) {
     const loan = p.gear

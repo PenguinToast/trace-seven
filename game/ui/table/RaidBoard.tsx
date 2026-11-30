@@ -2,7 +2,7 @@ import type { View } from '../../types.ts'
 import { jobNames, raid, automaticTheft, type Heist, type Site } from '../../heist/model.ts'
 import { safeExitCredits, type HeistView } from '../../heist/rules.ts'
 import { deadline, raceRaid, raidCorpGoal } from '../../heist/timing.ts'
-import { corpPlans } from '../../heist/plans.ts'
+import { corpPlans, corps } from '../../heist/plans.ts'
 import { systems } from '../../heist/systems.ts'
 import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
@@ -103,7 +103,10 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
   return <button className="objectiveTrack raidTrack" aria-haspopup="dialog" onClick={details}
     aria-description="Open heist details for rewards, system effects and scout reports">
     <span className="raidHead">
-      <span>{site ? missionName(site) : jobNames[h.job]}</span>
+      <span className="raidLocation">
+        {h.stage === 1 && h.corp && <span className="raidFaction">{h.corp === 'hb' ? 'HB' : corps[h.corp].name}</span>}
+        <span className="raidSite">{site ? missionName(site) : jobNames[h.job]}</span>
+      </span>
       <Pressure view={view} />
     </span>
     <span className="raidStatus" aria-live="polite">
@@ -148,6 +151,7 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
     <div className="raidHead"><span>{site ? missionName(site) : jobNames[h.job]} · {h.stage}/3</span>
       <Pressure view={view} />
     </div>
+    {h.stage === 1 && h.corp && <p><b>{corps[h.corp].name}</b> · {corps[h.corp].summary}</p>}
     {grip && <p className="gripWarning">{grip.tip}</p>}
     <h2 className="heistGoal"><LessonText>{view.winner ? view.reason ?? 'Job over'
       : pushing ? bonusGoal(view) : objective}</LessonText></h2>

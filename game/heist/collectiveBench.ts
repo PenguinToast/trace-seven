@@ -1,6 +1,7 @@
 /** A contact-seeking career. Policy sees only public offers, current
  * collection, and whatever the Runner scouted in actual games. */
 import { equip, route } from './campaignBench.ts'
+import { drawCorp } from './corp.ts'
 import { contactIds, network } from './contacts.ts'
 import { bank, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid,
   recruited, souvenirs, validCollection, type Collection, type Heist } from './model.ts'
@@ -14,6 +15,7 @@ console.log('i,attempt,win,signatureCount,recruited,loans,security,contractClear
 for (let i = start; i < start + count; i++) {
   let c: Collection = emptyCollection
   const { h: pair } = plan(prefix, i)
+  let lastCorp: Heist['corp']
   for (let attempt = 1; attempt <= limit; attempt++) {
     const seed = prefix + '/' + i + '/' + attempt
     const sig = featuredSignature(c)
@@ -22,7 +24,8 @@ for (let i = start; i < start + count; i++) {
     // Prioritize an unclaimed natural Audit over inserting a new site.
     const audit = !recruited(c, 'journalist') && base.sites!.some(s => s.audit)
     const invited = !audit ? contactIds.find(id => recruited(c, id) && c.favors?.[id] === undefined) : undefined
-    const h = { ...planHeist(sig, security, attempt, undefined, invited), runner: pair.runner, corp: pair.corp }
+    const h = { ...planHeist(sig, security, attempt, undefined, invited), runner: pair.runner, corp: drawCorp(seed, lastCorp) }
+    lastCorp = h.corp
     const objective = audit ? 'evidence' : invited ? network[invited].job : undefined
     const order = route(h, true)
     const rank = (s: typeof order[number]) => (s.job === objective ? 10 : 0)

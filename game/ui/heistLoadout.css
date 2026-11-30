@@ -5,7 +5,6 @@
   background-position: center 25%;
   background-size: auto 310%;
 }
-.heistSides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 16px; }
 .heistSide, .boardEntry {
   display: flex;
   gap: 8px;
