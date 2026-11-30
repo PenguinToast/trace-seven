@@ -3,7 +3,7 @@ import { fit, plan, play } from './raidBench.ts'
 import { presets, runnerFor, startWith } from './kits.ts'
 import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid, runnerIds,
   signatures, souvenirs, validCollection, type Collection, type Heist, type Site } from './model.ts'
-import { profile } from './corp.ts'
+import { drawCorp, profile } from './corp.ts'
 import { corps, pairedCentrals } from './plans.ts'
 import { control } from './systems.ts'
 
@@ -14,8 +14,7 @@ export function route(h: Heist, prioritize: boolean) {
   const rank = (a: Site, b: Site) => order.indexOf(a.job) - order.indexOf(b.job)
   const interest = (s: Site) => !prioritize ? 0 :
     Number(s.loot === 'docklands_pass') +
-    Number(['express', 'switchboard', 'voltage'].includes(s.system) || h.corp === 'hb' && s.system === 'salvage') +
-    Number(h.corp === 'jinteki' && s.job === 'evidence' || h.corp === 'weyland' && s.job === 'relay')
+    Number(['express', 'switchboard', 'voltage'].includes(s.system))
   return [...h.sites!].sort((a, b) => interest(b) - interest(a) || rank(a, b)).slice(0, 2).sort(rank)
 }
 
@@ -142,9 +141,11 @@ function careers(prefix: string, count: number, start: number) {
         const chase = policy === 'perfect' && full && !c.perfect.includes(signature)
         const security = chase && before.ivSig === kits && before.ivPair === pairs ? 3 : maxSecurity(c)
         const map = planHeist(signature, security, attempt)
-        if (last) Object.assign(map, { runner: last.runner, corp: last.corp })
-        if (full) Object.assign(map, challenge(c, map))
+        if (last) map.runner = last.runner
+        const suggestion = full && challenge(c, map)
+        if (suggestion) map.runner = suggestion.runner
         const [a, b] = attempt === 1 ? map.sites! : route(map, true)
+        map.corp = drawCorp(prefix + '/' + i + '/' + attempt, last?.corp)
         let h: Heist = { ...map, first: a.job, job: a.job }, turns = 0
         let end: ReturnType<typeof play>
         while (true) {

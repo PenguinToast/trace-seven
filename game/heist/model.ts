@@ -276,14 +276,15 @@ export function featuredSignature(c: Collection) {
   return rank(remaining[0]) === 5 ? remaining[c.attempts % remaining.length] : remaining[0]
 }
 
-// The next challenge is a suggestion. No progress or reward depends on
-// accepting it. Keep the current Runner when another matchup needs a clear.
-export function challenge(c: Collection, h: Pick<Heist, 'runner' | 'corp' | 'security'>) {
-  const pending = runnerIds.flatMap(runner =>
-    (Object.keys(corps) as CorpKey[]).map(corp => ({ runner, corp })))
-    .filter(p => (p.runner !== h.runner || p.corp !== h.corp) &&
-      (c.records?.[p.runner + '/' + p.corp] ?? 0) < h.security)
-  const same = pending.filter(p => p.runner === h.runner)
-  const choices = same.length ? same : pending
-  return choices.length ? choices[c.attempts % choices.length] : undefined
+export function matchupClears(c: Collection, runner: RunnerKey, security: Security) {
+  return Object.keys(corps).filter(corp => (c.records?.[runner + '/' + corp] ?? 0) >= security).length
+}
+
+// Only suggest a switch when another Runner has more matchups left
+// at this security. The player cannot pick the other side of the table.
+export function challenge(c: Collection, h: Pick<Heist, 'runner' | 'security'>) {
+  const clears = (runner: RunnerKey) => matchupClears(c, runner, h.security)
+  const current = h.runner ?? 'criminal'
+  const best = runnerIds.reduce((a, b) => clears(b) < clears(a) ? b : a, current)
+  return best === current ? undefined : { runner: best, cleared: clears(best) }
 }

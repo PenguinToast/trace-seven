@@ -4,7 +4,7 @@
  */
 import { fit, play, plan } from './raidBench.ts'
 import { equip, route } from './campaignBench.ts'
-import { profile } from './corp.ts'
+import { drawCorp, profile } from './corp.ts'
 import { heistLevel, nextHeist, planHeist, raid, type Heist, type Security } from './model.ts'
 import { equipmentFor, presets, startWith } from './kits.ts'
 import { responseFor } from './response.ts'
@@ -22,10 +22,14 @@ function prepare(h: Heist) {
 
 function early(prefix: string, i: number, all: boolean) {
   const { h: pair } = plan(prefix, i)
+  let last: Heist['corp']
   for (const attempt of [1, 2]) {
     const seed = `${prefix}/${i}/${attempt}`
     const base = planHeist('docklands_pass', 1, attempt)
-    const map = all ? { ...base, runner: pair.runner, corp: pair.corp } : base
+    // The all-matchups study deliberately fixes the pair across both
+    // deals. Ordinary fresh starts draw the opponent like the live game.
+    const map = all ? { ...base, runner: pair.runner, corp: pair.corp } : { ...base, corp: drawCorp(seed, last) }
+    last = map.corp
     const cache = new Map<string, ReturnType<typeof play>>()
     function playOnce(h: Heist, pilot: number) {
       const key = JSON.stringify([h, pilot])

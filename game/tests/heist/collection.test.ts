@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { bank, dealSites, emptyCollection, firstHeist, isPerfect, maxSecurity, nextHeist, offers, planHeist, signatures, upgradeCollection, validCollection } from '../../heist/model.ts'
+import { bank, challenge, dealSites, emptyCollection, firstHeist, isPerfect, maxSecurity, nextHeist, offers, planHeist, signatures, upgradeCollection, validCollection } from '../../heist/model.ts'
 
 test('Changing signature cannot reroll the site systems or strand an unowned card', () => {
   for (const locked of signatures) {
@@ -81,4 +81,13 @@ test('Old records carry over once and an unfinished old heist can still bank its
   assert.ok(earned.unlocked.includes('pichacao'))
   assert.equal(earned.clears.docklands_pass, 2)
   assert.equal(earned.clears.wake_implant_v2a_jrj, 3)
+})
+
+test('Runner suggestions target uncleared matchups at the selected security', () => {
+  const c = { ...emptyCollection, records: {
+    'criminal/jinteki': 4, 'criminal/hb': 3, 'anarch/nbn': 3, 'shaper/hb': 1,
+  } as const }
+  assert.deepEqual(challenge(c, { runner: 'criminal', security: 3 }), { runner: 'shaper', cleared: 0 })
+  assert.equal(challenge(c, { runner: 'shaper', security: 3 }), undefined)
+  assert.equal(challenge(c, { runner: 'anarch', security: 1 }), undefined)
 })

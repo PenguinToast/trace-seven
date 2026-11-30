@@ -3,11 +3,20 @@ import test from 'node:test'
 import { choose } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { drawCorp } from '../../heist/corp.ts'
 import { runnerFor, validGear } from '../../heist/kits.ts'
 import { firstHeist, heistLevel, nextHeist, planHeist, runnerIds } from '../../heist/model.ts'
 import { archiveGuard, bossFor, corps, planFor, relayGuards, type CorpKey } from '../../heist/plans.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
 import { supported } from '../../registry.ts'
+
+test('A fresh draw can reach every faction except the last opponent', () => {
+  const factions = Object.keys(corps) as CorpKey[]
+  for (const last of [undefined, ...factions]) {
+    const results = new Set(Array.from({ length: 64 }, (_, i) => drawCorp('heist-draw/' + i, last)))
+    assert.deepEqual(results, new Set(factions.filter(corp => corp !== last)))
+  }
+})
 
 test('Security IV changes only the headquarters commander, a scored Hub and one guard', () => {
   for (const faction of Object.keys(corps) as CorpKey[]) {

@@ -2,28 +2,27 @@ import type { ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { runnerFor, sideboardFor } from '../heist/kits.ts'
 import { challenge, maxSecurity, raid, signatures, trainingRaid, automaticTheft, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
-import { bossFor, corps, planFor, relayGuards, type CorpKey } from '../heist/plans.ts'
+import { corps, planFor, relayGuards } from '../heist/plans.ts'
 import { auditCredits, prepKit, safeExitCredits } from '../heist/rules.ts'
 import { deadline, raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
 import { network } from '../heist/contacts.ts'
-import { CardLink, HeistCard, title } from './heistCards.tsx'
-import { HeistSides } from './heistLoadout.tsx'
+import { HeistCard, title } from './heistCards.tsx'
+import { RunnerPicker } from './heistLoadout.tsx'
 import { levels, shortPower, shortThreat, systemIcons } from './heistSymbols.ts'
 import { theftWarning } from '../heist/reinforcement.ts'
 import { Glyph } from './icons.tsx'
 import './heistRoute.css'
 
-export function Crew({ h, c, runner, corp, signature, level }: {
-  h: Heist; c: Collection; runner: (r: RunnerKey) => void; corp: (p: CorpKey) => void
+export function Crew({ h, c, runner, signature, level }: {
+  h: Heist; c: Collection; runner: (r: RunnerKey) => void
   signature: () => void; level: (s: Security) => void
 }) {
   const playable = maxSecurity(c)
   const next = c.unlocked.length === signatures.length && challenge(c, h)
-  const boss = bossFor(h)
   return <div className="raidCrew">
-    <HeistSides h={h} runner={runner} corp={corp} records={c.records} />
+    <RunnerPicker h={h} runner={runner} collection={c} />
     <button className="heistSide" aria-label="Choose signature" aria-haspopup="dialog" onClick={signature}>
       <span className="loadoutArt" style={{backgroundImage: 'url(' + cards[h.signature].art + ')'}} />
       <span><small>Signature</small><strong>{title(h.signature)}</strong></span><Glyph name="swap" />
@@ -36,13 +35,12 @@ export function Crew({ h, c, runner, corp, signature, level }: {
           </option>)}
       </select>
     </label>
-    {(boss || next) && <div className="raidContext">
-    {boss && <div className="raidLeader"><CardLink id={boss.identity} note="Finale" />
-      <span>1 pt · {boss.ready === 'rd' ? 'R&D' : 'Server 1'} ice rezzed</span></div>}
-    {next && <button className="raidNextPair" onClick={() => { runner(next.runner); corp(next.corp) }}>
-      Try {runnerFor({ ...h, runner: next.runner }).title} vs {next.corp === 'hb' ? 'HB' : corps[next.corp].name} · Unbeaten on {levels[h.security - 1]} <Glyph name="swap" />
+    <div className="raidOpponent">
+      <Glyph name="corp" /><span><small>Corp</small>Drawn on entry</span>
+    </div>
+    {next && <button className="raidNextRunner" onClick={() => runner(next.runner)}>
+      Try {runnerFor({ ...h, runner: next.runner }).title} · {next.cleared}/{Object.keys(corps).length} Corps cleared on {levels[h.security - 1]} <Glyph name="swap" />
     </button>}
-    </div>}
   </div>
 }
 

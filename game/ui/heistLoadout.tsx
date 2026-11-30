@@ -3,7 +3,7 @@ import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
 import { kitFor, loanPreset, personalFor, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, startWith, validSideboard } from '../heist/kits.ts'
-import { jobNames, raid, runnerIds, type Collection, type Heist, type RunnerKey, type Security } from '../heist/model.ts'
+import { jobNames, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
 import { factions } from './deckPicker.tsx'
 import { levels } from './heistSymbols.ts'
@@ -16,58 +16,48 @@ function Art({ id }: { id: string }) {
   return <span className="loadoutArt" style={{ backgroundImage: 'url(' + cards[id].art + ')' }} />
 }
 
-type Option = { title?: string; identity: string; summary: string; choose: () => void; clear?: Security }
-function IdentityPicker({ role, identity, options }: { role: 'Runner' | 'Corp'; identity: string; options: Option[] }) {
+export function RunnerPicker({ h, runner, collection }: {
+  h: Heist; runner: (id: RunnerKey) => void; collection: Collection
+}) {
   const [open, show] = useState(false)
   const [inspected, inspect] = useState<string>()
-  const label = 'Choose ' + role
+  const current = runnerFor(h)
   const faction = (id: string) => factions[cards[id].faction]
   return <>
-    <button className="heistSide" aria-label={label} aria-description={cards[identity].title}
+    <button className="heistSide" aria-label="Choose Runner" aria-description={cards[current.identity].title}
       aria-haspopup="dialog" onClick={() => show(true)}>
-      <Art id={identity} />
-      <span><small>{role === 'Runner' ? faction(identity) : role}</small>
-        <strong>{options.find(o => o.identity === identity)?.title ?? faction(identity)}</strong></span>
+      <Art id={current.identity} />
+      <span><small>{faction(current.identity)}</small><strong>{current.title}</strong></span>
       <Glyph name="swap" />
     </button>
-    {open && <Modal label={label} close={() => show(false)}>
-      <h2>{label}</h2>
+    {open && <Modal label="Choose Runner" close={() => show(false)}>
+      <h2>Choose Runner</h2>
       <div className="heistRoster">
-        {options.map(({ identity: id, clear, summary, choose }) => <div className="heistCard" key={id} data-selected={id === identity || undefined}>
-          <button className="heistPick" aria-label={cards[id].title} aria-description={summary}
-            aria-pressed={id === identity} onClick={() => { choose(); show(false) }}>
-            <Art id={id} />
-            <span className="heistCaption">
-              <small>{faction(id)}{clear && ' · Cleared ' + levels[clear - 1]}</small>
-              <strong>{identityName(cards[id].title)}</strong>
-              <span>{summary}</span>
-            </span>
-            {id === identity && <span className="heistChosen"><Glyph name="check" /></span>}
-          </button>
-          <button className="heistRead" aria-haspopup="dialog" aria-label={'Inspect ' + cards[id].title}
-            data-preview={cards[id].art} onClick={() => inspect(id)}><Glyph name="info" /></button>
-        </div>)}
+        {runnerIds.map(key => {
+          const { identity: id, summary } = runnerFor({ ...h, runner: key })
+          const selected = id === current.identity
+          const clears = matchupClears(collection, key, h.security)
+          return <div className="heistCard" key={id} data-selected={selected || undefined}>
+            <button className="heistPick" aria-label={cards[id].title} aria-description={summary}
+              aria-pressed={selected} onClick={() => { runner(key); show(false) }}>
+              <Art id={id} />
+              <span className="heistCaption">
+                <small>{faction(id)}{clears > 0 && ' · ' + clears + '/' + Object.keys(corps).length + ' Corps cleared on ' + levels[h.security - 1]}</small>
+                <strong>{identityName(cards[id].title)}</strong>
+                <span>{summary}</span>
+              </span>
+              {selected && <span className="heistChosen"><Glyph name="check" /></span>}
+            </button>
+            <button className="heistRead" aria-haspopup="dialog" aria-label={'Inspect ' + cards[id].title}
+              data-preview={cards[id].art} onClick={() => inspect(id)}><Glyph name="info" /></button>
+          </div>
+        })}
       </div>
       {inspected && <Modal wide label={cards[inspected].title} close={() => inspect(undefined)}>
         <Details card={cards[inspected]} />
       </Modal>}
     </Modal>}
   </>
-}
-
-export function HeistSides({ h, runner, corp, records }: {
-  h: Heist; runner: (id: RunnerKey) => void; corp: (id: CorpKey) => void; records: Collection['records']
-}) {
-  return <div className="heistSides">
-    <IdentityPicker role="Runner" identity={runnerFor(h).identity}
-      options={runnerIds.map(id => ({
-        ...runnerFor({ ...h, runner: id }), choose: () => runner(id), clear: records?.[id + '/' + h.corp],
-      }))} />
-    <IdentityPicker role="Corp" identity={corps[h.corp ?? 'jinteki'].identity}
-      options={Object.entries(corps).map(([id, spec]) => ({
-        ...spec, choose: () => corp(id as CorpKey), clear: records?.[h.runner + '/' + id],
-      }))} />
-  </div>
 }
 
 export function MatchupRecords({ records }: { records: Collection['records'] }) {

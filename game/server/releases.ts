@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-abandon'
+const notesId = 'heist-random-corp'
 const notes: ReleaseNotes = {
-  title: 'Start a heist over',
+  title: 'Meet the Corp on your first raid',
   changes: [
-    'Choose Abandon heist from the planning screen or the table menu to retry with a fresh deal.',
-    'Your Safehouse and attempt number stay the same. The current heist’s loot and intel are discarded.',
-    'To end a heist as a loss and keep an earned signature, choose Concede heist at the table.',
+    'Choose your Runner, signature and first raid. The Corp is revealed when you enter.',
+    'Each new heist draws a different Corp from the last one. It stays with you through Headquarters.',
+    'Scout HQ for the plan and R&D for the ice, then tune your deck between raids.',
   ],
 }
 
