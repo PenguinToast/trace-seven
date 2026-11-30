@@ -543,3 +543,91 @@ test('A threatening Conduit draws a payable R&D guard first and a purge before m
   assert.equal(step().kind, 'purge')
   assert.equal(conduit.counters.virus ?? 0, 0)
 })
+
+function scoringGame(mode: 'skirmish' | 'heist' | 'legacy') {
+  const g = fixture('jinteki_restoring_humanity')
+  if (mode !== 'skirmish') {
+    const h = planHeist('docklands_pass', 1, 1)
+    Object.assign(g, { heist: new HeistRules({ ...h, ...(mode === 'legacy' && { edition: 10 }), job: 'hq', sites: [] }) })
+  }
+  g.corp.clicks = 3
+  return g
+}
+
+const remoteList = { flood_the_market: 2, project_yagi_uda: 3, nico_campaign: 3, palisade: 3 }
+
+test('A funded Corp can trade an income asset for a defended score in Skirmish and heists', () => {
+  for (const mode of ['skirmish', 'heist', 'legacy'] as const) {
+    const g = scoringGame(mode)
+    const nico = rez(g, 'nico_campaign', 'new')
+    const server = nico.server
+    rez(g, 'palisade', server)
+    const agenda = add(g, 'let_them_dream')
+    const step = pilot(g, remoteList)
+    step()
+    if (mode === 'legacy') {
+      assert.equal(nico.zone, 'installed')
+      assert.equal(agenda.zone, 'hand')
+      continue
+    }
+    assert.equal(agenda.server, server)
+    assert.equal(nico.zone, 'discard')
+    assert.equal(agenda.zone, 'installed')
+    step()
+    assert.ok(agenda.counters.advancement > 0)
+  }
+})
+
+test('A free defended scoring server beats giving up income, and a steal tax stays online', () => {
+  for (const vacant of [false, true]) {
+    const g = scoringGame('skirmish')
+    const asset = rez(g, vacant ? 'nico_campaign' : 'magistrate_revontulet', 'new')
+    rez(g, 'palisade', asset.server)
+    const other = vacant ? rez(g, 'palisade', 'new') : undefined
+    const agenda = add(g, 'project_yagi_uda')
+    pilot(g, remoteList)()
+    assert.equal(asset.zone, 'installed')
+    if (vacant) assert.equal(agenda.server, other!.server)
+    else assert.equal(agenda.zone, 'hand')
+  }
+})
+
+test('Three funded protected remotes justify drawing for agendas ahead of another economy asset', () => {
+  for (const mode of ['skirmish', 'heist'] as const) {
+    const g = scoringGame(mode)
+    for (let i = 0; i < 3; i++) {
+      const asset = rez(g, 'regolith_mining_license', 'new')
+      rez(g, 'palisade', asset.server)
+    }
+    add(g, 'nico_campaign')
+    const next = add(g, 'project_yagi_uda', 'deck')
+    const step = pilot(g, remoteList)
+    assert.equal(step().kind, 'draw')
+    assert.equal(next.zone, 'hand')
+    step()
+    assert.equal(next.zone, 'installed')
+  }
+})
+
+test('A payable first guard closes HQ after R&D has two layers, even with no agenda in hand', () => {
+  for (const mode of ['skirmish', 'heist'] as const) {
+    const g = scoringGame(mode)
+    rez(g, 'whitespace', 'rd')
+    rez(g, 'whitespace', 'rd')
+    put(g, 'conduit')
+    put(g, 'makler')
+    const gate = add(g, 'palisade')
+    pilot(g, { palisade: 3, whitespace: 3, hedge_fund: 3 })()
+    assert.equal(gate.server, 'hq')
+  }
+})
+
+test('Fully Operational can still fill a protected remote before setting aside a scoring lane', () => {
+  const g = scoringGame('skirmish')
+  const guard = rez(g, 'whitespace', 'new')
+  put(g, 'unity')
+  const asset = add(g, 'nico_campaign')
+  add(g, 'send_a_message')
+  pilot(g, { ...remoteList, fully_operational: 3 })()
+  assert.equal(asset.server, guard.server)
+})

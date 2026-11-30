@@ -106,7 +106,7 @@ For an early look, breach R&D at the Warehouse before finishing the job. Each re
 
 | Corp | Plan | What to watch |
 |---|---|---|
-| Jinteki | Clinic network | Empty protected remotes to slow Flood the Market. Trash Magistrate Revontulet before raiding Archives to avoid its 3-credit cost on each steal. |
+| Jinteki | Clinic network | Empty protected remotes to slow Flood the Market. When an income asset disappears and a facedown card takes its place, check that server for an agenda. Trash Magistrate Revontulet to avoid its 3-credit cost on each steal. |
 | Jinteki | Retaliation | Keep a full grip. Sting! and Fujii Asset Retrieval deal net damage even when Jinteki scores them. Trash Phật Gioan Baotixita in Server 1 to stop the extra damage. |
 | Jinteki | Accelerated trials | La Costa Grid is the only card with a trash cost. Check new installs early. Most agendas need just three counters. |
 | Haas-Bioroid | Skunkworks | Run early. After the ice, Manegarm Skunkworks can demand 2 clicks or 5 credits. Steal Project Vacheron from Archives for all 3 points immediately. |
@@ -243,6 +243,6 @@ You can leave in the middle of any job or decision. Select **Continue heist** to
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 
-Heists already in progress keep their original decks, equipment choices and rules through the finale. Edition 9 still uses the nine-turn finale. Earlier editions have no finale deadline. All pre-edition-10 jobs keep their printed raid limits. Their first Warehouse still awards Switchboard automatically when applicable. If your heist offered Azimat as starting equipment or support refits, those options remain available. Existing unlocks and records carry over. Collections from before signature kits transfer to the corresponding kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
+Heists already in progress keep their original decks, equipment choices and rules through the finale. The updated Corp decisions apply to new heists starting in edition 11. Edition 10 keeps its previous opponent and the same selective deadlines. Edition 9 still uses the nine-turn finale. Earlier editions have no finale deadline. All pre-edition-10 jobs keep their printed raid limits. Their first Warehouse still awards Switchboard automatically when applicable. If your heist offered Azimat as starting equipment or support refits, those options remain available. Existing unlocks and records carry over. Collections from before signature kits transfer to the corresponding kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
 
 See the [self-play results and reproduction commands](bench/heist-results.md) for difficulty, contracts, patch tuning and their limits.

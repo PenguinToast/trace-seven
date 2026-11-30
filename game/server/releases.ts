@@ -5,14 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-agenda-race'
+const notesId = 'heist-clinic-scoring'
 const notes: ReleaseNotes = {
-  title: 'Build your rig, then make your move',
+  title: 'Watch the Clinic’s income servers',
   changes: [
-    'Headquarters is a race to 7 agenda points. There is no turn limit.',
-    'In the Warehouse, Lab and Evidence room, finish your objective before the Corp reaches 4 points. Contest a scoring remote to buy time.',
-    'Push for the bonus and you have through your next turn to get out. Relay is still a two-turn sprint.',
-    'Ongoing heists keep their original deadlines.',
+    'A wealthy Clinic can replace an income asset with an agenda behind the same ice. Check a server when its face-up asset disappears.',
+    'In Skirmish and new heists, the Corp can cover an open central before adding more ice to the other one.',
+    'Headquarters still plays to 7 points. Heists already underway keep their original Corp behavior.',
   ],
 }
 

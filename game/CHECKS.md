@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Clinic and shared Corp decisions · November 30, 2026
+
+Edition 11 rules fingerprint `2-53e1e7f607ce6f36`. All 1,483 Node tests passed using the existing local PostgreSQL service with isolated schemas. All 239 focused Bun tests passed. TypeScript, 473 campaign clips and the production build passed. Checked 42 saved jobs from editions 8–10 against their original builds. Both seat projections matched for all 6,482 frames and the Corp made the same 1,105 choices.
+
+An isolated Chromium guest entered Warehouse, inspected the board and resumed a push after a reload, lost the bonus, then took the safe exit at the Lab. The equipment screen led into Headquarters with a seven-point goal and no turn timer. Reload preserved edition 11. At widths of 320 and 1,280 pixels the page stayed within the viewport. No page errors occurred.
+
+[Clinic playtests](bench/heist-clinic.md) covers the 12 manual heists and the paired AI comparisons.
+
 ## Selective heist deadlines · November 30, 2026
 
 Edition 10 rules fingerprint `2-c5ab3382121bedcb`. All 1,478 Node tests passed with isolated PostgreSQL schemas. All 234 focused Bun tests passed for heists, AI, server admission and replay files. TypeScript, 473 voice clips and the production build passed. Rulings covered 859 of 864 with five documented exceptions.

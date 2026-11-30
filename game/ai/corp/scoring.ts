@@ -9,16 +9,7 @@ import { immediateIncome } from './turnAssets.ts'
 
 export const defaultServer: Server = { id: 'new', label: 'New remote', root: [], ice: [] }
 
-// Use only what the Corp can see. A stolen Switchboard threatens an
-// extra HQ access even before the Runner has installed any cards.
-export const currentFinale = (x: Context) =>
-  x.v.heist?.job === 'hq' && (x.v.heist.edition ?? 0) >= 9
-export const extraHQ = (x: Context) => has(x.v.rig, 'docklands_pass') ||
-  (currentFinale(x) && !!x.v.heist!.systems?.runner.includes('switchboard'))
-
 export const fortress = (x: Context) => x.hard && x.m.corpStyle?.fortress
-export const nbnFinale = ({ v }: Context) =>
-  v.heist?.job === 'hq' && !!v.heist.systems && spec(v.corp.identity)?.faction === 'nbn'
 export const incomeOnAdvance = (x: Context) =>
   x.v.corp.identity.id === 'weyland_consortium_built_to_last' ? 2 : 0
 export const bonusAdvance = (x: Context) => x.v.corp.hand.filter((f) => f.id === 'seamless_launch').length
@@ -285,15 +276,16 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   // offering a free steal. Wait to draw or finance another layer.
   // NBN's tax ice may never stop a funded Runner. Leave time for
   // several scoring attempts if NBN still needs several points.
-  const drawReserve = 6 + (nbnFinale(x) ? 3 * (c.goal - c.points) : 0)
+  const drawReserve = 6 + (x.strategy.nbnScoring ? 3 * (c.goal - c.points) : 0)
   // A thin HQ can lose multiple agendas on one breach. With a funded
   // remote, move one out now so the Runner has to attack two servers.
-  const split = currentFinale(x) && !x.roots.some(isAgenda) && c.hand.filter(isAgenda).length >= 2 &&
-    c.hand.length <= (extraHQ(x) ? 5 : 3) && guard.tax >= 2 &&
+  const split = x.strategy.aggressiveRace && !x.roots.some(isAgenda) && c.hand.filter(isAgenda).length >= 2 &&
+    c.hand.length <= (x.strategy.multiHQ ? 5 : 3) && guard.tax >= 2 &&
     serverDefense(x, x.server('hq')!, reserve).tax < r.credits
   // Once the opening is over, a funded remote can draw the Runner
   // away from a profitable central even if they can get in.
-  const contest = currentFinale(x) && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x)
+  const contest = x.strategy.aggressiveRace && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x) &&
+    (!x.strategy.shared || r.credits <= guard.tax + 3 || c.hand.filter(isAgenda).length >= 3)
   if (!guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest) return skip
   if (x.hard && !c.credits && now) return skip
   let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
