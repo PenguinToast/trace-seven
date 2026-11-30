@@ -62,3 +62,15 @@ node heist/learningBench.ts fee fresh-learning-fee 4800 > /tmp/fee.csv
 ```
 
 For the early trial, group by arm, then by pair index i. Compute wins on each attempt and the fraction of pairs with no wins. For paired gains, average the two attempts per arm within i and take differences. For every interval reported here, use 1.96 times the sample standard deviation of the paired differences divided by the square root of the number of independent pairs. The optional `roster` mode repeats early with equal representation of every matchup when count is a multiple of 12.
+
+## Cross-check across all 12 opening matchups
+
+`node heist/learningBench.ts roster beginner-other-v7 240` ran 240 paired starts, 20 per matchup. All used Docklands Pass and Security I. Each pair plays the first two public maps, even after a win. The mixed roster is easier than the default Zahya versus Jinteki pairing. The stock pilot still loses most individual attempts. Its chance of losing *both* is about even, with substantial uncertainty in the smaller per-matchup samples.
+
+| Pilot | Attempt 1 wins | Attempt 2 wins | Lost both |
+|---|---:|---:|---:|
+| Previous rules, stock | 49.6% | 45.0% | 30.8% |
+| Current rules, stock | 27.1% | 32.9% | 50.4% |
+| Stock play, adapt gear and preset | 47.1% | 52.9% | 20.4% |
+| Stronger play, stock setup | 42.5% | 41.3% | 33.8% |
+| Stronger play and planning | 60.0% | 59.6% | 14.2% |

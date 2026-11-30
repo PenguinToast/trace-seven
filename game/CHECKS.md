@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Safehouse, contracts and learning · November 30, 2026
+
+Edition 7 rules fingerprint `2-b8367edf5606f271`. All 1,462 Node tests passed, including server checks with temporary PostgreSQL schemas. Bun passed 213 AI, heist and heist admission tests. TypeScript, the 473-clip voice check and the production build passed. The build verified 859 of 864 rulings with five documented exceptions.
+
+Played 48 edition 6 heists with the original pilot and engine at commit `683410b`. The new engine produced identical setup/deck data and all 12,849 projected acting-seat decision and final views, covering 144 boards. Replayed 167 projected frames containing Ghost Probe state. No original player saves were used.
+
+Isolated Chromium tested the guided Warehouse through a fresh next heist on a 320 × 568 touch viewport with reduced motion, including exit review, a hint, changing the opener and resuming a board. An advanced guest fixture opened Safehouse, invited the Dockworker, put Pennyshaver in the sideboard and opened with it at Relay, then reloaded the board. Another guest published the Audit trail, conceded the second job, banked the result and could add Solidarity Badge on the next heist after a reload. All UI data used temporary test schemas and fresh profiles. The live local handshake and browser manifest agree on edition 7 and the rules fingerprint. See [matched trials](bench/heist-results.md) for AI results and limitations.
+
 ## Heist raids, systems and commanders · November 30, 2026
 
 Rules fingerprint `2-54e5a74fba01ecf9`. All 1,445 Node tests passed, including server tests in temporary PostgreSQL schemas. All 196 focused AI, heist and admission tests passed under Bun. An earlier run got a broken pipe on guest sign-in. That test passed in isolation and in two subsequent full runs. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.

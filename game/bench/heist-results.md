@@ -2,6 +2,17 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Safehouse and contracts (edition 7)
+
+The first two raids still teach the tools. The finale now uses a Hard pilot with 11 credits on every tier. Records and old in-progress heists retain their previous rules. The following reports cover different questions and samples.
+
+- [Learning and difficulty](heist-learning.md) compares stock play, better equipment and better execution on the same deals, then measures deliberately drawing a guard away from Server 1.
+- [Audit trail](heist-audit.md) compares first targets and the cash versus bad publicity payout.
+- [Contact progression](heist-contacts.md) compares four alternate targets plus Audit, individual card loans, and the pace of a career.
+- [Ghost Probe](heist-probe.md) compares different payouts and what happens when the pilot plans an unsuccessful run.
+
+The edition 6 trials below are historical. Their commands point to the current benchmark. To reproduce the former rules and pilots use commit `683410b`.
+
 ## Raids, powers and commanders (edition 6)
 
 **Scouting pays most when it changes which servers you can reach.** At Security III–IV, a strong fixed plan that already matched its first breaker won 46.64% of attempts. Changing the six-card preset and second tool for the matchup, scouted plan, ice and stolen powers raised that to 52.10%. Also choosing jobs for the particular map raised it to **53.88%**. The total gain was **7.24 ± 0.52 percentage points**. The gain from just the finale loadout was **5.46 ± 0.45**. We kept two short raids and put more of the decisions before and during each one.
