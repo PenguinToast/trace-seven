@@ -12,12 +12,12 @@ export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 8
+export const heistEdition = 9
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | typeof heistEdition
   response?: 1 | 2
   payload?: 'sell' | 'publish'
   lender?: Contact
@@ -119,6 +119,14 @@ export function dealSites(attempt: number, signature: string): Site[] {
   const first = attempt === 1
   const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence'] : shuffle(prepJobs).slice(0, 3)
   const systems: System[] = first ? ['switchboard', 'index', 'salvage'] : shuffle(attempt <= 4 ? systemIds.slice(0, 7) : systemIds)
+  // Show different rewards on the second route. Express rewards changing
+  // servers, while the first Warehouse already taught repeat HQ accesses.
+  if (attempt === 2) {
+    const switchboard = systems.indexOf('switchboard')
+    const express = systems.indexOf('express')
+    systems[switchboard] = 'express'
+    systems[express] = 'switchboard'
+  }
   // The audit arrives on heist five. Show a playable patch on the next
   // Warehouse, without waiting for it to appear in the random draw.
   if (attempt === 6) {
@@ -152,11 +160,13 @@ export const raid = (h: Heist) => h.sites?.find(s => s.job === h.job)
 export const urgentAudit = (h: Pick<Heist, 'edition' | 'attempt'>, site?: Site) =>
   !!site?.audit && (h.edition ?? 1) >= 8 && h.attempt % 4 >= 2
 export const trainingRaid = (h: Heist) => h.attempt === 1 && h.stage === 1
+// Old saves paid out the entire first job without an exit decision.
+export const automaticTheft = (h: Heist) => trainingRaid(h) && (h.edition ?? 1) < 9
 
 export function nextHeist(h: Heist, reward?: string, focus = h.focus, destination?: Prep): Heist {
   const { bonus, bonusCard, ...carry } = h
   if (h.sites) {
-    const result: Site['result'] = !reward ? 'lost' : bonus || trainingRaid(h) ? 'stolen' : 'off'
+    const result: Site['result'] = !reward ? 'lost' : bonus || automaticTheft(h) ? 'stolen' : 'off'
     const sites = h.sites.map(site => site.job === h.job ? { ...site, result } : site)
     if (h.job === 'relay') delete carry.gear
     const open = sites.filter(site => !site.result)

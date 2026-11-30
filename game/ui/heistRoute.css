@@ -132,6 +132,11 @@ button.raidNextPair { color: var(--mint); background: none; border: 0; padding: 
   margin-top: -1.6rem;
 }
 .heistGear .heistCaption { z-index: 0; }
+/* At narrow widths the inspection button occupies most of the artwork.
+   Keep the scout label with the caption instead of under that button. */
+@media (max-width: 500px) {
+  .heistGear .heistCaption > small { margin-top: 0; order: 1; }
+}
 .raidPower > span { display: block; padding-bottom: 8px; }
 .raidPower svg { margin-right: 6px; }
 .raidSteps .raidEffect, .raidPrior { animation: raidSignal .28s ease-out; }

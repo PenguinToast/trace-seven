@@ -3,6 +3,7 @@ import type { Brief } from '../protocol.ts'
 import { runnerFor, sideboardFor } from './kits.ts'
 import { planFor, type IceClass } from './plans.ts'
 import { control } from './systems.ts'
+import { finaleTurns, timedFinale } from './rules.ts'
 import type { Heist } from './model.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
@@ -21,7 +22,21 @@ export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | '
   if (!h?.sites || m.winner !== 'corp' || m.reason === 'Concession') return
   if (h.job !== 'hq') {
     if (m.reason !== 'Flatline') return
+    if (h.dossier?.plan === 'damage') return {
+      title: 'Save a click to draw',
+      text: 'Retaliation can deal damage between turns. Keep at least two cards before passing. You can leave with the loot as soon as you meet the objective.',
+    }
     return { title: 'Keep a card in reserve', text: 'Damage hits the cards in your grip. Draw before another risky run. A missed deadline still lets you continue the heist.' }
+  }
+  if (m.reason === 'Lockdown' && timedFinale(h)) {
+    const points = m.score?.runner ?? 0
+    const short = 7 - points
+    return {
+      title: 'Lockdown · ' + short + (short === 1 ? ' point' : ' points') + ' short',
+      text: points >= 5
+        ? 'By turn ' + (finaleTurns - 1) + ', save enough credits for two runs. Check a fresh remote or change centrals after an empty access.'
+        : 'You have ' + finaleTurns + ' turns. Start attacking with your two free installs. Seeing several cards per run buys time for a second route.',
+    }
   }
   const reveal = m.heistReveal
   if (!reveal) return

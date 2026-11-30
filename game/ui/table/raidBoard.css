@@ -80,6 +80,7 @@ dialog[open]:has(> div > .raidExit) {
 }
 .raidOffer { overflow: auto; padding: 2px; }
 .raidExit > :is(.hint, .raidDecision, .raidWarning) { flex: none; }
+.raidClue.gripWarning { color: #ffa499; border-color: #ffa49988; }
 .raidExit .raidWarning { margin: .4em 0 0; font: 1rem cond; color: #ffa499; }
 .raidLeave > small { display: block; margin-right: 40px; }
 .raidLeave > small, .raidExit .raidTime { color: #ffdc87; font: 1rem cond; }
@@ -93,12 +94,13 @@ dialog[open]:has(> div > .raidExit) {
 .raidPush h3, .raidPush .raidTime { margin: 0; }
 .raidTargets { flex-wrap: wrap; gap: 4px 12px; margin: .45em 0; font: 1rem cond; }
 .raidTargets button { margin-left: auto; }
+.raidPush .raidEffect .briefThreat { display: none; }
 .raidDecision { align-items: stretch; margin-top: .7em; }
 .raidExit :is(.raidDecision,.raidTargets) button { min-height: 42px; }
 .raidDecision button { padding-inline: .5em; }
 .raidDecision [data-exit] { flex: 1; font-size: 1.09rem; }
 .raidDecision [data-exit=extract] { border-color: var(--mint); color: var(--mint); }
-.raidDecision [data-exit=push] { border-color: #ffdc87; color: #ffdc87; }
+.raidDecision :is([data-exit=push],[data-exit=theft]) { border-color: #ffdc87; color: #ffdc87; }
 @media (min-width: 1081px) and (min-height: 850px) and (orientation: landscape) {
   .raidChips { display: grid; }
   .raidChips > span { white-space: normal; }
@@ -138,8 +140,9 @@ dialog[open]:has(> div > .raidExit) {
 }
 @media (max-height: 650px) and (max-width: 400px) {
   .raidLeave > small { display: none; }
-  .raidTargets:has(> span + span) button { width: 42px; }
-  .raidTargets:has(> span + span) button span { display: none; }
+  .raidTargets button { width: 42px; }
+  .raidTargets button span, .raidPush .raidEffect[data-side=corp] strong + span { display: none; }
+  .raidPush .raidEffect .briefThreat { display: block; }
   .raidPush > p, .raidPush .raidEffect span > span { font: 1rem/1.14 cond; }
   .raidPush .raidEffect strong { font-size: 1.06rem; }
 }

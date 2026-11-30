@@ -481,3 +481,40 @@ test('Brân installs affordable ice inside the current encounter even on a defen
   assert.equal(m.servers.find(s => s.id === 'rd')!.ice[0], wall)
   assert.equal(m.corp.credits, 3)
 })
+
+test('Heist Corp can build a scoring server while Phật occupies its only guarded remote', () => {
+  const g = fixture('jinteki_restoring_humanity')
+  const h = planHeist('docklands_pass', 1, 1)
+  Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', sites: [] }) })
+  g.runner.credits = 0
+  const phat = rez(g, 'phat_gioan_baotixita', 'new')
+  for (const id of [phat.server, 'hq', 'rd']) rez(g, 'palisade', id)
+  g.corp.clicks = 3
+  const ice = add(g, 'karuna')
+  const agenda = add(g, 'offworld_office')
+  const step = pilot(g, { offworld_office: 3, karuna: 3, palisade: 3, phat_gioan_baotixita: 1 })
+  step()
+  assert.equal(ice.zone, 'installed')
+  assert.match(ice.server!, /^remote/)
+  assert.notEqual(ice.server, phat.server)
+  step()
+  assert.equal(agenda.server, ice.server)
+  assert.equal(phat.zone, 'installed')
+})
+
+test('A threatening Conduit draws a payable R&D guard first and a purge before more economy', () => {
+  const g = fixture('jinteki_restoring_humanity')
+  const h = planHeist('docklands_pass', 1, 1)
+  Object.assign(g, { heist: new HeistRules({ ...h, job: 'hq', sites: [] }) })
+  const conduit = put(g, 'conduit')
+  conduit.counters.virus = 4
+  g.corp.clicks = 3
+  add(g, 'hedge_fund')
+  const ice = add(g, 'karuna')
+  const step = pilot(g, { hedge_fund: 3, karuna: 3 })
+  step()
+  assert.equal(ice.server, 'rd')
+  g.corp.clicks = 3
+  assert.equal(step().kind, 'purge')
+  assert.equal(conduit.counters.virus ?? 0, 0)
+})

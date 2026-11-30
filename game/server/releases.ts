@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-urgent-audit'
+const notesId = 'heist-lockdown'
 const notes: ReleaseNotes = {
-  title: 'Read the guard and race the Corp',
+  title: 'One more run before lockdown',
   changes: [
-    'Look for Urgent on Audit trail. Server 1 starts with a faceup guard and two advancements. Steal the project early or breach both centrals for a safe exit.',
-    'Borrow a contact card and open Edit 6 cards to try its preset. Change any slot or choose a different opener before applying.',
-    'Check your starting breakers against the ice you scouted. After a loss, the debrief suggests one change to try next time.',
-    'When you keep a signature, see which contact it recruits and which kit you still need.',
+    'At the Warehouse, leave with Swift and 3 finale credits or push past a visible code gate to steal Switchboard.',
+    'On Security I and II, a stolen system can bring a guard to Headquarters. Check the cost at the exit and match your free installs to the starting ice.',
+    'Reach 7 points in 9 turns at Headquarters. On Security I, your first hand includes a Boomerang for a tough encounter.',
+    'Finish both Evidence room breaches early and you can still choose the credits. When your grip runs low, the board flags the risk.',
   ],
 }
 

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
 import type { Heist } from './model.ts'
+import { commonIce } from './reinforcement.ts'
 import { corps, pairedCentrals, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
@@ -10,7 +11,7 @@ const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
 // specialist slots put 11 of 15 in the class reported by R&D.
 const defenses = {
   jinteki: {
-    common: { barrier: 'palisade', 'code gate': 'n_pot', sentry: 'karuna' },
+    common: commonIce.jinteki,
     specialist: {
       barrier: ['boto', 'semak_samun', 'ivik'],
       'code gate': ['mestnichestvo', 'afshar', 'whitespace'],
@@ -18,7 +19,7 @@ const defenses = {
     },
   },
   nbn: {
-    common: { barrier: 'gold_farmer', 'code gate': 'n_pot', sentry: 'vasilisa' },
+    common: commonIce.nbn,
     specialist: {
       barrier: ['ping', 'capacitor', 'paywall'],
       'code gate': ['funhouse', 'virtual_service_agent', 'mestnichestvo'],
@@ -26,7 +27,7 @@ const defenses = {
     },
   },
   weyland: {
-    common: { barrier: 'maskirovka', 'code gate': 'descent', sentry: 'flywheel' },
+    common: commonIce.weyland,
     specialist: {
       barrier: ['akhet', 'tree_line', 'logjam'],
       'code gate': ['syailendra', 'afshar', 'tocsin'],
@@ -34,7 +35,7 @@ const defenses = {
     },
   },
   hb: {
-    common: { barrier: 'ablative_barrier', 'code gate': 'scatter_field', sentry: 'drafter' },
+    common: commonIce.hb,
     specialist: {
       barrier: ['hakarl_1_0', 'reverb', 'bran_1_0'],
       'code gate': ['m_i_c', 'pulse', 'sleipnir'],

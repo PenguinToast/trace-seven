@@ -124,7 +124,7 @@ function accesses(g: Match, server: string) {
 
 test('A stolen system works on the next raid, a safe exit disables its system and a skipped threat waits for the finale', () => {
   const first = planHeist('docklands_pass', 1, 1, 'warehouse')
-  const second = nextHeist(first, offers(first)[0], undefined, 'lab')
+  const second = nextHeist({ ...first, bonus: true }, offers(first)[0], undefined, 'lab')
   const prep = match(second)
   assert.equal(accesses(prep, 'hq'), 2)
   assert.deepEqual(prep.project('runner').heist!.systems!.corp, [])

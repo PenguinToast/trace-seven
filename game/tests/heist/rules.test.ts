@@ -6,7 +6,7 @@ import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
 import { equipmentFor, kitFor, poolFor, presets, runnerFor, runnerIds, validGear, validSideboard } from '../../heist/kits.ts'
 import { firstHeist, nextHeist, offers, planHeist, signatures, type Heist } from '../../heist/model.ts'
-import { heistDeck, prepTurns } from '../../heist/rules.ts'
+import { finaleTurns, heistDeck, prepTurns } from '../../heist/rules.ts'
 import { heistDeal, scout } from '../../heist/setup.ts'
 import { add, exercise, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 
@@ -122,7 +122,7 @@ function run(g: Match, server: string) {
   g.apply('runner', a.key)
   while (!g.winner) {
     const v = g.project(g.actingSeat)
-    if (v.phase === 'action' || v.actions.some(o => o.mode === 'push')) break
+    if (v.phase === 'action' || v.actions.some(o => o.mode === 'push' || o.mode === 'theft')) break
     g.apply(v.side, (v.actions.find(o => o.kind === 'continue') ?? v.actions[0]).key)
   }
 }
@@ -134,7 +134,7 @@ function endTurn(g: Match) {
     g.apply(v.side, (a ?? v.actions[0]).key)
   }
 }
-function choose(g: Match, mode: 'extract' | 'push') {
+function choose(g: Match, mode: 'extract' | 'push' | 'theft') {
   g.apply('runner', g.project('runner').actions.find(a => a.mode === mode)!.key)
 }
 
@@ -311,9 +311,12 @@ test('Evidence counts Runner trashes and steals, then requires local breaches ev
   assert.equal(status(g).bonus, true)
 })
 
-test('Evidence can earn the bonus on the primary objective, including a game-winning steal', () => {
-  for (const points of [0, 5]) {
-    const g = game(planHeist('swift', 2, 4, 'evidence'), {
+test('Both Evidence breaches give a payout choice unless a winning steal or an old deal already awarded the bonus', () => {
+  for (const mode of ['extract', 'theft', 'winning', 'legacy'] as const) {
+    const points = mode === 'winning' ? 5 : 0
+    const h = planHeist('swift', 2, 4, 'evidence')
+    if (mode === 'legacy') h.edition = 8
+    const g = game(h, {
       known: [], profile: { ice: 'barrier', plan: 'rush' }, guards: { hq: null, rd: 'boto' },
     })
     run(g, 'hq')
@@ -321,8 +324,12 @@ test('Evidence can earn the bonus on the primary objective, including a game-win
     add(g, 'offworld_office', 'deck')
     g.runner.extraPoints = points
     run(g, 'rd')
-    assert.equal(g.reason, points ? 'Agenda points' : 'Bonus secured')
-    assert.equal(status(g).bonus, true)
+    if (mode === 'theft' || mode === 'extract') {
+      assert.deepEqual(g.project('runner').actions.map(a => a.mode), ['extract', 'theft'])
+      choose(g, mode)
+    }
+    assert.equal(g.reason, points ? 'Agenda points' : mode === 'extract' ? 'Job complete' : 'Bonus secured')
+    assert.equal(status(g).bonus, mode !== 'extract')
     assert.deepEqual(status(g).scouted, ['hq', 'rd'])
     assert.equal(status(g).scouts!.rd, 'boto')
   }
@@ -489,4 +496,49 @@ test('A live breach reveals just its own report before the risk choice, includin
   const next = nextHeist(finished)
   const known = heistDeal(next, 'live reports').setup.heistIntel
   assert.deepEqual(status(game(next, known)).scouts, finished.scouts)
+})
+
+test('Headquarters allows the last click to score and only new heists expire at lockdown', () => {
+  const finale = nextHeist(nextHeist(planHeist('docklands_pass', 1, 1)))
+  for (const scenario of ['late steal', 'lockdown', 'legacy']) {
+    const g = game(scenario === 'legacy' ? { ...finale, edition: 8 } : finale)
+    while (g.turn < finaleTurns || g.active !== 'runner') endTurn(g)
+    while (g.runner.clicks > 1) step(g, 'credit')
+    assert.equal(g.winner, undefined)
+    g.runner.extraPoints = 5
+    if (scenario === 'late steal') {
+      add(g, 'offworld_office', 'deck')
+      run(g, 'rd')
+      assert.equal(g.winner, 'runner')
+      assert.equal(g.reason, 'Agenda points')
+    } else {
+      endTurn(g)
+      if (scenario === 'legacy') {
+        assert.equal(g.winner, undefined)
+        assert.equal(g.turn, finaleTurns + 1)
+      } else {
+        assert.equal(g.winner, 'corp')
+        assert.equal(g.reason, 'Lockdown')
+      }
+    }
+  }
+})
+
+test('The first Warehouse offers a real choice. Earlier deals award the bonus automatically', () => {
+  const first = planHeist('docklands_pass', 1, 1)
+  for (const mode of ['push', 'extract', 'legacy'] as const) {
+    const h: Heist = mode === 'legacy' ? { ...first, edition: 8 } : first
+    const g = game(h)
+    run(g, 'archives')
+    run(g, 'hq')
+    if (mode !== 'legacy') {
+      assert.equal(g.winner, undefined)
+      choose(g, mode)
+      if (mode === 'push') run(g, 'remote1')
+    }
+    assert.equal(g.winner, 'runner')
+    const next = nextHeist({ ...h, bonus: status(g).bonus }, 'swift')
+    assert.equal(next.sites![0].result, mode === 'extract' ? 'off' : 'stolen')
+    assert.equal(next.caches, mode === 'extract' ? 0 : 1)
+  }
 })

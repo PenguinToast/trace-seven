@@ -1,9 +1,9 @@
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
-import { iceThreat, protection } from './defense.ts'
+import { iceThreat, protection, trap } from './defense.ts'
 import { protectMission } from './mission.ts'
-import { fortress, nbnFinale } from './scoring.ts'
+import { currentFinale, extraHQ, fortress, nbnFinale } from './scoring.ts'
 
 type Placement = {
   budget: number
@@ -20,13 +20,16 @@ function remotePriority(x: Context, s: Server, site: Placement, occupied: boolea
   const { corp: c, runner: r } = v
   const { cost, coverage, defense, agendas, deployed, attrition } = site
   let score: number
-  // Keep one scoring server. NBN's starting asset can occupy Server 1
-  // for the entire finale, so build elsewhere while it stays in play.
+  // An income or damage asset blocks an ordinary agenda install. It
+  // cannot be the only scoring remote, even if it already has ice.
   if (!s.ice.length && v.servers.some(other => {
     if (!remote(other) || !other.ice.length) return false
+    if (currentFinale(x) && other.root.some(f => spec(f)?.type === 'asset' && !trap(f))) return false
     return !(nbnFinale(x) && other.id === 'remote1' && other.root.some(f => spec(f)?.type === 'asset'))
   })) return
   if (occupied && !s.root.some(isAgenda) && !has(s.root, 'urtica_cipher')) return
+  if (currentFinale(x) && agendas.length && !deployed && !s.ice.length && !occupied &&
+      coverage >= 2 && cost <= site.budget) return 10.3
   const enoughDefense = hard ? Math.min(r.credits + 5, 13) : easy ? 2 : 6
   if (!agendas.length && !deployed) score = hard ? 4.5 : 3.3
   else if (!s.ice.length) {
@@ -45,9 +48,9 @@ function centralPriority(x: Context, s: Server, site: Placement, redTeam: boolea
   const { corp: c, runner: r } = v
   const { cost, coverage, defense, agendas, deployed, attrition, budget } = site
   let score: number
-  const multiHQ = s.id === 'hq' && has(v.rig, 'docklands_pass')
+  const multiHQ = s.id === 'hq' && extraHQ(x)
   const rd = s.id === 'rd'
-  const pressure = rd ? has(v.rig, 'conduit') : agendas.length > 1 || (agendas.length > 0 && multiHQ)
+  const pressure = rd ? has(v.rig, 'conduit') || (currentFinale(x) && v.heist!.systems?.runner.includes('index')) : agendas.length > 1 || (agendas.length > 0 && multiHQ)
   if (!rd && !agendas.length) score = 2.7
   else if (attrition) score = 8
   else if (fortress(x)) score = rd ? 4.55 : 4.45
@@ -128,6 +131,12 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     return skip
   const duplicate = s.ice.some((i) => i.id === id)
   const coverage = missionThreat ?? iceThreat(x, f, s)
+  // A purge without a gate gives Conduit a free rebuild. If the first
+  // R&D layer can actually charge a toll, place it before a routine purge.
+  if (currentFinale(x) && s.id === 'rd' && !s.ice.length &&
+      (has(v.rig, 'conduit') || v.heist!.systems?.runner.includes('index')) &&
+      coverage >= 1.3 && cost <= budget)
+    return plan(10.9 + Math.min(coverage, 8) * 0.15, 'Protect R&D before the next multiaccess run.')
   if (x.m.corpStyle?.swarm && x.m.corpStyle.ice < 0.23) {
     // Sparse ice protects cards in HQ and the top of R&D. An otherwise
     // undefended acceleration upgrade deserves the first spare layer.
@@ -141,6 +150,10 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     }
   }
   if (x.m.corpStyle?.horizontal && remote(s)) {
+    // Flood the Market counts occupied, protected remotes. Reuse the
+    // existing vacant lane before spending another click on an empty one.
+    if (currentFinale(x) && !s.root.length && !s.ice.length &&
+        v.servers.some(room => remote(room) && !room.root.length && room.ice.length)) return skip
     if (s.ice.length)
       return plan(0.1, 'Use one ice per remote to maximize the strength of your operations.')
     return plan(

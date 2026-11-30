@@ -12,6 +12,7 @@ import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
 import {
   bonusAdvance,
   canScoreByAdvancing,
+  currentFinale,
   defaultServer,
   findScoringLine,
   fortress,
@@ -77,8 +78,12 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       return skip
     case 'purge': {
       const conduit = v.rig.find((t) => t.id === 'conduit')
+      const count = counters(conduit, 'virus')
+      // Once Conduit sees five cards, prefer a purge to more income.
+      // A first payable R&D guard and a live scoring line still come first.
+      const urgent = currentFinale(x) && count >= 4
       return plan(
-        hard && !installed && counters(conduit, 'virus') >= 3 ? 7.6 : 0,
+        hard && !installed && count >= 3 ? (urgent ? 10.6 : 7.6) : 0,
         'Purge virus counters to reduce the number of R&D cards the Runner can access.',
       )
     }

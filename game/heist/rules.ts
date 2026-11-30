@@ -7,7 +7,7 @@ import { gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from
 import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
 import { systems } from './systems.ts'
-import { offers, raid, trainingRaid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
+import { offers, raid, automaticTheft, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Loadout): Deck {
   const runnerKit = runnerFor(h)
@@ -24,7 +24,9 @@ export function heistDeck(h: Loadout): Deck {
 }
 
 export const prepTurns = 4
-export const jobTurns = (job: Job) => job === 'relay' ? 2 : job === 'evidence' ? 3 : prepTurns
+export const finaleTurns = 9
+export const timedFinale = (h: { edition?: number, job: Job }) => h.job === 'hq' && (h.edition ?? 0) >= 9
+export const jobTurns = (job: Job) => job === 'hq' ? finaleTurns : job === 'relay' ? 2 : job === 'evidence' ? 3 : prepTurns
 export const prepCreditBonus = 2
 export const safeExitCredits = 3
 export const auditCredits = 9
@@ -32,10 +34,14 @@ export const headquartersCredits = (h: Heist) => h.sites
   ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off').length + (h.payload === 'sell' ? auditCredits : 0)
   : 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
 
+export const opensWithBoomerang = (h: Heist) => timedFinale(h) && h.security === 1
+
 export function openingGrip(h: Heist) {
   const focus = h.focus ?? h.signature
   const pickup = h.edition === 2 && focus !== h.signature ? focus : h.loot.at(-1)
   const grip = h.sites ? [h.signature, ...h.loot] : pickup ? [h.signature, pickup] : [h.signature]
+  // Draw from the existing three copies. Keep the sideboard pin last.
+  if (opensWithBoomerang(h)) grip.push('boomerang')
   if (usesRoster(h)) grip.push(sideboardFor(h)[0])
   else if (h.edition && h.job === 'hq') grip.push(kitFor(h, focus).support[0])
   return grip
@@ -74,6 +80,7 @@ export function probeHost(h: Heist) {
 }
 
 export type HeistView = {
+  edition?: number
   job: Job
   contract?: Contact
   project?: 'remote1' | 'archives' | 'stolen' | 'scored' | 'unknown'
@@ -105,6 +112,7 @@ export class HeistRules {
   private relayFirst?: string
   private pushing = false
   private bonus = false
+  private readonly edition?: number
   private readonly urgent: boolean
   private project?: Piece
   private projectStatus?: HeistView['project']
@@ -117,7 +125,8 @@ export class HeistRules {
     this.job = h.job
     this.jeitinho = (h.edition ?? 0) >= 6 && h.job === 'hq' && (h.signature === 'jeitinho' || h.loot.includes('jeitinho'))
     if (h.sites) this.effects = new Effects(h, probeHost(h))
-    if (!trainingRaid(h)) this.site = raid(h)
+    if (!automaticTheft(h)) this.site = raid(h)
+    this.edition = h.edition
     this.urgent = urgentAudit(h, this.site)
     if (usesRoster(h) && h.job === 'hq' && h.dossier?.plan) this.reports.plan = h.dossier.plan
     this.setup = setup
@@ -238,6 +247,18 @@ export class HeistRules {
   *offerExit(g: Game): Flow {
     if (this.progress < 2) return
     const evidence = this.job === 'evidence'
+    // The Runner may already have both reports when they get the
+    // second piece of evidence. A stolen system can now cost a guard.
+    if ((this.edition ?? 0) >= 9 && !this.pushing && this.evidenceBonus() && !this.project && this.site) {
+      const name = systems[this.site.system].name
+      const take = yield* g.choose('runner', 'Both breaches complete. Keep your loot and choose a payout.', [
+        { value: 'extract', mode: 'extract', label: 'Take the safe exit' },
+        { value: 'theft', mode: 'theft', label: 'Steal ' + name },
+      ])
+      this.bonus = !!take
+      g.finish('runner', take ? 'Bonus secured' : 'Job complete')
+      return
+    }
     if (this.evidenceBonus()) this.bonus = true
     if (this.bonus && this.project) {
       const publish = yield* g.choose('runner', 'Audit secured. Choose your reward for Headquarters.', [
@@ -298,13 +319,15 @@ export class HeistRules {
       g.gain('corp', 2)
       g.log('Surveillance · Corp gains 2 credits')
     }
-    if (this.job !== 'hq' && g.turn >= jobTurns(this.job)) g.finish('corp', 'Lockdown')
+    if ((this.job !== 'hq' || timedFinale({ job: this.job, edition: this.edition })) && g.turn >= jobTurns(this.job))
+      g.finish('corp', 'Lockdown')
   }
   view(g: Match, privateView: boolean): HeistView {
     const { job, progress, pushing } = this
     const bonus = g.winner === 'runner' && this.bonus
     return {
       job, progress, targets: g.winner ? [] : this.targets(g), pushing, bonus,
+      ...((this.edition ?? 0) >= 9 && { edition: this.edition }),
       ...(this.site?.contract && { contract: this.site.contract }),
       ...(this.projectStatus && { project: this.projectStatus }),
       // Only the counters on the original, publicly tracked project are known.

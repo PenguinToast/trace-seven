@@ -209,9 +209,9 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   )
   const site = onMove && !review && b.heist && raid(b.heist)
   const extract = site && v.actions.find(a => a.mode === 'extract')
-  const push = extract && v.actions.find(a => a.mode === 'push')
+  const push = extract && v.actions.find(a => a.mode === 'push' || a.mode === 'theft')
   const exit = site && extract && push &&
-    <RaidExit site={site} extract={extract} push={push} controls={controls} disabled={disabled} />
+    <RaidExit h={b.heist!} site={site} extract={extract} push={push} controls={controls} disabled={disabled} />
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
   return (
     <aside ref={desk} className="desk" inert={covered}>
