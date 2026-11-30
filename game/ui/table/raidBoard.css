@@ -136,6 +136,13 @@ dialog[open]:has(> div > .raidExit) {
   .raidPush { margin: 0; border: 0; padding: 0 0 0 12px; border-left: 1px solid var(--line); }
   .raidPush > h3, .raidPush > h3 + p { padding-right: 40px; }
 }
+@media (max-height: 650px) and (max-width: 400px) {
+  .raidLeave > small { display: none; }
+  .raidTargets:has(> span + span) button { width: 42px; }
+  .raidTargets:has(> span + span) button span { display: none; }
+  .raidPush > p, .raidPush .raidEffect span > span { font: 1rem/1.14 cond; }
+  .raidPush .raidEffect strong { font-size: 1.06rem; }
+}
 @media (max-height: 650px) and (orientation: portrait) {
   .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .39); }
 }
