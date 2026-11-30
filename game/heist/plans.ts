@@ -1,10 +1,18 @@
-import type { Heist } from './model.ts'
+import type { Central, Heist } from './model.ts'
 
 // Public briefing text. Deck composition and the draw live on the server.
 export type CorpKey = 'jinteki' | 'nbn' | 'weyland' | 'hb'
 export type CorpPlan = 'assets' | 'damage' | 'rush' | 'blackout' | 'paywall' | 'demolition' | 'fortress' | 'skunkworks' | 'overwrite'
 export type IceClass = 'barrier' | 'code gate' | 'sentry'
 export type Profile = { plan: CorpPlan; ice: IceClass }
+
+// Private scenario data. A saved match's briefing can advance, so remember
+// which reports were known at deal time for deterministic recovery and replay.
+export type IntelSetup = {
+  profile: Profile
+  guards: Record<Central, string | null>
+  known: Central[]
+}
 
 export const corps: Record<CorpKey, { name: string; identity: string; summary: string; plans: CorpPlan[] }> = {
   jinteki: {

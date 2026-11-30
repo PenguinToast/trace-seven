@@ -94,11 +94,11 @@ test('Loot preserves the starting kit, including room for three assassination ag
 })
 
 // Isolate the scenario from random agenda accesses and identity abilities.
-function game(heist = warehouse) {
+function game(heist = warehouse, heistIntel?: import('../../heist/plans.ts').IntelSetup) {
   const corp = { ...decks['starter-corp'], cards: { palisade: 40, urtica_cipher: 1 }, format: 'open' }
   const runner = { ...decks['starter-runner'], cards: { sure_gamble: 30 }, format: 'open' }
   const g = new Match('rules', corp, runner, { heist, setup: {
-    servers: [{ id: 'remote1', root: ['urtica_cipher'] }],
+    heistIntel, servers: [{ id: 'remote1', root: ['urtica_cipher'] }],
   } })
   if (heist.job === 'hq') start(g)
   return g
@@ -311,4 +311,29 @@ test('Only earned plan information reaches the Runner pilot at headquarters', ()
   const informed = board({ ...h, dossier: { plan: 'damage' } })
   assert.equal(status(informed).plan, 'damage')
   assert.equal(informed.project('corp').heist?.plan, undefined)
+})
+
+test('A live breach reveals just its own report before the risk choice, including after a restart', () => {
+  const { heistIntel } = heistDeal(warehouse, 'live reports').setup
+  assert.ok(heistIntel)
+  const g = game(warehouse, heistIntel)
+  assert.equal(status(g).scouts, undefined)
+  run(g, 'rd')
+  const first = status(g)
+  assert.equal(first.ice, heistIntel.profile.ice)
+  assert.equal(first.plan, undefined)
+  run(g, 'archives')
+  run(g, 'hq')
+  assert.ok(g.project('runner').actions.some(a => a.mode === 'push'))
+  assert.deepEqual(first.scouts, { rd: heistIntel.guards.rd })
+  assert.equal(status(g).plan, heistIntel.profile.plan)
+  assert.equal(g.project('corp').heist!.plan, undefined)
+  assert.equal(g.project('corp').heist!.scouts, undefined)
+
+  const finished = { ...warehouse, dossier: heistIntel.profile, scouts: status(g).scouts }
+  // Reconstructing a finished game must start with only the intel earned BEFORE it.
+  assert.equal(status(game(finished, heistIntel)).plan, undefined)
+  const next = nextHeist(finished)
+  const known = heistDeal(next, 'live reports').setup.heistIntel
+  assert.deepEqual(status(game(next, known)).scouts, finished.scouts)
 })

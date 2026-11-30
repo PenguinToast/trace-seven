@@ -5,7 +5,7 @@ import {
   rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type Rule, type RunnerKey, type Security,
 } from '../heist/model.ts'
 import { equipmentFor, kits, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
-import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
+import { archiveGuard, corpPlans, corps, planFor, type CorpKey } from '../heist/plans.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepCreditBonus, prepKit, prepTurns } from '../heist/rules.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
 import type { View } from '../types.ts'
@@ -158,6 +158,8 @@ function Route({ h }: { h: Heist }) {
 }
 
 function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean }) {
+  const earned = view?.heist
+  if (earned?.scouts) h = { ...h, scouts: earned.scouts, dossier: { plan: earned.plan, ice: earned.ice } }
   const plan = planFor(h)
   const archives = archiveGuard(h)
   const ice = h.dossier?.ice
@@ -259,7 +261,7 @@ function Mission({ h, pushing }: { h: Heist; pushing?: boolean }) {
 }
 
 export function HeistTracker({ heist: h, view, details }: { heist: Heist; view: View; details: () => void }) {
-  const { pushing, progress } = view.heist!
+  const { pushing, progress, ice, plan } = view.heist!
   const title = view.winner ? jobNames[h.job] : h.job === 'hq' ? hasJeitinho(h) ? '7 points or Jeitinho' : 'Steal 7 points'
     : pushing ? 'Breach Server 1' : progress === 2 ? 'Leave or push?' : h.job === 'lab' ? 'R&D · ' + progress + '/2 turns'
     : progress ? 'Breach HQ' : 'Breach Archives'
@@ -269,6 +271,9 @@ export function HeistTracker({ heist: h, view, details }: { heist: Heist; view: 
       {h.job === 'hq' ? <span>{view.turn ? 'Turn ' + view.turn : 'Setup'}</span> : <PrepTimer view={view} />}
     </span>
     <span className="objectiveBody" aria-live="polite"><strong>{title}</strong>
+      {h.job !== 'hq' && (plan || ice) && <span className="checks">
+        {[plan && corpPlans[plan].title, ice && 'Main ice · ' + ice].filter(Boolean).join(' · ')}
+      </span>}
       {h.job === 'hq' && h.security >= 2 && <span className="checks">{rules[h.rule].title}</span>}
     </span>
   </button>

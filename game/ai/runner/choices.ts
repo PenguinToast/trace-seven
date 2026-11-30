@@ -4,6 +4,7 @@ import type { Context } from '../context.ts'
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
+import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
 import { ambushBuffer, centralRisk, responseRisk, runShield, valuable } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
@@ -35,7 +36,7 @@ function passSkunkworks(x: Context, a: Action) {
   if (a.mode === 'end') return plan(0, 'Save the toll for a run that can reach an agenda.')
   const freeTrash = has(v.rig, 'gourmand') || (has(v.rig, 'carnivore') && r.hand.length >= 2)
   if (
-    s && remote(s) && s.root.length === 1 && !v.mission && !freeTrash &&
+    s && remote(s) && s.root.length === 1 && !v.mission && !v.heist?.targets.includes(s.id) && !freeTrash &&
     fundsAfter < 3 && x.m.runCard !== 'clean_getaway'
   )
     return plan(-1, 'This remote contains only the upgrade, and you cannot afford to trash it.')
@@ -221,10 +222,12 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
 }
 
 export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined {
-  if (x.v.heist && a.mode === 'extract')
-    return plan(8, 'Secure a card from this job. Push only if the bonus is worth risking the reward.')
   const { v } = x,
     r = v.runner
+  if (v.heist && v.heist.job !== 'hq') {
+    const decision = prepChoice(x, a, f?.id ?? a.id ?? '')
+    if (decision) return decision
+  }
   if (v.phase === 'access') return accessChoice(x, a, v.focus?.id ?? '')
   if (v.run?.ice && a.subIndex !== undefined) {
     const sub = x.face(v.run.ice)?.subs?.[a.subIndex]

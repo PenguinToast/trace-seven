@@ -2,6 +2,7 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { missionPreparation } from './mission.ts'
+import { prepAction } from './heist.ts'
 import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
 import { canRecharge } from './core.ts'
@@ -58,6 +59,10 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
   if (v.run) return duringRun(x, a, f)
   const r = v.runner, hand = r.hand.length, money = r.credits
   const id = f?.id ?? ''
+  if (v.heist && v.heist.job !== 'hq') {
+    const action = prepAction(x, a, id)
+    if (action) return action
+  }
   if (v.mission || v.heist?.targets.length) {
     const preparation = missionPreparation(x, a, id)
     if (preparation) return preparation

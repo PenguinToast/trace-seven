@@ -29,7 +29,7 @@ Each attempt pairs one of the chosen Corp’s plans with a deck heavy on barrier
 | HQ | The Corp’s plan for the finale |
 | R&D | Which ice class makes up 11 of the 15 pieces in the Corp’s deck |
 
-Completing both prep objectives gets you both reports. For an early look, breach R&D at the Warehouse before finishing the job. You’ll learn the main ice type in time to choose your first pickup. At Security II and III, a report also tells you which ice starts on the central you breached or that it starts open. At Security III, Retaliation and Accelerated trials protect Archives and leave HQ open at the start. Both reports together identify the Archives guard, which is outside the dominant ice class. Consider an early HQ run or a second breaker for Archives. The Corp can install more ice on its first turn.
+Completing both prep objectives gets you both reports. For an early look, breach R&D at the Warehouse before finishing the job. Each report appears on the board as soon as the breach finishes. Learning the ice type early can help you decide whether to risk a run on Server 1. You can’t undo a newly revealed report. At Security II and III, a report also tells you which ice starts on the central you breached or that it starts open. At Security III, Retaliation and Accelerated trials protect Archives and leave HQ open at the start. Both reports together identify the Archives guard, which is outside the dominant ice class. Consider an early HQ run or a second breaker for Archives. The Corp can install more ice on its first turn.
 
 **Server 1** starts protected by the dominant ice class at headquarters. What’s inside depends on the Corp’s plan. Open **Counterplay** in the briefing for advice on a plan you’ve scouted.
 

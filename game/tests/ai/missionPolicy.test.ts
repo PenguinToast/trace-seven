@@ -32,6 +32,40 @@ function retaliation(g: Match) {
   return v
 }
 
+test('A cache hint depends on earned intel, breaker coverage and time to recover', () => {
+  const g = fixture('jinteki_restoring_humanity')
+  const site = put(g, 'urtica_cipher', 'new')
+  put(g, 'n_pot', site.server)
+  put(g, 'unity')
+  for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
+  const v = position(g, 'runner')
+  v.heist = { job: 'lab', progress: 2, targets: [], pushing: false, bonus: false, intel: [] }
+  v.turn = 2
+  v.phase = 'choice'
+  v.actions = ['push', 'extract'].map(mode => ({ kind: 'choice', key: mode, mode, label: '' }))
+  assert.equal(recommend(v)?.action.mode, 'extract')
+  v.heist.ice = 'barrier'
+  assert.equal(recommend(v)?.action.mode, 'extract')
+  v.heist.ice = 'code gate'
+  assert.equal(recommend(v)?.action.mode, 'push')
+  v.turn = 4
+  assert.equal(recommend(v)?.action.mode, 'extract')
+})
+
+test('Prepare for Blackout if two basic tag removals would cost more credits than available', () => {
+  const g = fixture('nbn_reality_plus')
+  add(g, 'sure_gamble')
+  add(g, 'sure_gamble')
+  g.runner.tags = 2
+  g.runner.clicks = 2
+  g.runner.credits = 2
+  const v = position(g, 'runner')
+  v.heist = { job: 'lab', progress: 1, targets: [], pushing: false, bonus: false, intel: [], plan: 'blackout' }
+  assert.equal(pick(v).kind, 'draw')
+  v.runner.credits = 4
+  assert.equal(pick(v).kind, 'remove-tag')
+})
+
 test('The Runner can count AirbladeX and the first DreamNet draw against a three-damage ambush', () => {
   const g = fixture('jinteki_restoring_humanity')
   put(g, 'dreamnet')

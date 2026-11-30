@@ -30,6 +30,36 @@ function action(g: Match, decide: (d: Decision) => number) {
   return actions[decide({ side: 'runner', phase: 'action', options: actions })]
 }
 
+test('Prep funds the opening and fetches the right breaker without seeing the ice', () => {
+  for (const job of ['lab', 'warehouse'] as const) {
+    const g = fixture('jinteki_restoring_humanity', 'zahya_sadeghi_versatile_smuggler')
+    g['heist'] = new HeistRules(firstHeist('docklands_pass', 1, 'subsidy', job, 2))
+    put(g, 'carmen')
+    const gate = add(g, 'sang_kancil', 'deck')
+    const wall = add(g, 'makler', 'deck')
+    add(g, 'docklands_pass')
+    const money = add(g, 'sure_gamble')
+    const search = add(g, 'mutual_favor')
+    put(g, 'n_pot', 'rd')
+    put(g, 'palisade', 'hq')
+    g.runner.credits = 7
+    const decide = policy(g, 'spar-criminal')
+    const fund = action(g, decide)
+    assert.equal(fund.card, money.uid)
+    play(fund.exec!(), decide)
+    if (job === 'warehouse') {
+      const archives = action(g, decide)
+      assert.equal(archives.server, 'archives')
+      play(archives.exec!(), decide)
+    }
+    const tutor = action(g, decide)
+    assert.equal(tutor.card, search.uid)
+    play(tutor.exec!(), decide)
+    if (job === 'warehouse') assert.ok(g.rig.includes(wall))
+    else assert.equal(action(g, decide).card, gate.uid)
+  }
+})
+
 test('Lie Low clears a pair of tags or refills the grip. One tag takes a basic removal', () => {
   for (const tags of [0, 1, 2]) {
     const g = fixture('nbn_reality_plus', 'zahya_sadeghi_versatile_smuggler')
@@ -323,6 +353,20 @@ test('Decline the Manegarm toll on an empty remote if even the upgrade cannot be
   const agenda = put(g, 'project_ingatan', gate.server!)
   play(g.makeRun(gate.server!), decide)
   assert.ok(g.runner.scored.includes(agenda))
+})
+
+test('Pay the Manegarm toll when breaching the empty remote secures the cache', () => {
+  const g = fixture()
+  const gate = rez(g, 'manegarm_skunkworks', 'new')
+  const job = new HeistRules(firstHeist('docklands_pass', 3, 'subsidy', 'warehouse', 2))
+  g['heist'] = job
+  job.breached(g, 'archives')
+  job.breached(g, 'hq')
+  play(job.offerExit(g), d => d.options.findIndex(a => a.mode === 'push'))
+  g.runner.credits = 0
+  g.runner.clicks = 2
+  play(g.makeRun(gate.server!), policy(g, 'spar-criminal'))
+  assert.equal(g.runner.clicks, 0)
 })
 
 test('A Runner with two clicks left clears both tags instead of drawing through the last safe window', () => {

@@ -1,7 +1,7 @@
 import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import type { Match } from '../engine/match.ts'
-import type { CorpPlan } from './plans.ts'
+import { corpPlans, type CorpPlan, type IceClass, type IntelSetup } from './plans.ts'
 import { kitCards, kits, runnerFor, sideboardFor, type Loadout } from './kits.ts'
 import { offers, usesEquipment, type Central, type Heist, type Job, type Rule } from './model.ts'
 
@@ -56,12 +56,15 @@ export type HeistView = {
   intel: string[]
   scouted?: Central[]
   plan?: CorpPlan
+  ice?: IceClass
+  scouts?: Heist['scouts']
 }
 
 export class HeistRules {
   readonly job: Job
   readonly rule?: Rule
-  private readonly plan?: CorpPlan
+  private readonly setup?: IntelSetup
+  private readonly reports: Pick<HeistView, 'plan' | 'ice' | 'scouts'> = {}
   private readonly rewards?: { cards: string[]; credits: number }
   private progress = 0
   private lastLabTurn = 0
@@ -70,9 +73,11 @@ export class HeistRules {
   private readonly intel = new Set<string>()
   private readonly scouted?: Set<Central>
 
-  constructor(h: Heist) {
+  constructor(h: Heist, setup?: IntelSetup) {
     this.job = h.job
-    if (h.edition === 5 && h.job === 'hq') this.plan = h.dossier?.plan
+    if (h.edition === 5 && h.job === 'hq' && h.dossier?.plan) this.reports.plan = h.dossier.plan
+    this.setup = setup
+    if (setup) for (const server of setup.known) this.learn(server)
     if ((usesEquipment(h) || (h.edition === 2 && h.security >= 2)) && h.job !== 'hq') this.scouted = new Set()
     if (h.bonusCard) this.rewards = {
       cards: [...offers(h).slice(0, 2), h.bonusCard],
@@ -94,8 +99,24 @@ export class HeistRules {
     if (this.job === 'lab') return this.lastLabTurn === turn ? undefined : 'rd'
     return this.progress === 0 ? 'archives' : 'hq'
   }
+  private learn(server: Central, g?: Game) {
+    if (!this.setup || this.reports.scouts?.[server] !== undefined) return
+    const { profile, guards } = this.setup
+    if (server === 'hq') this.reports.plan = profile.plan
+    else this.reports.ice = profile.ice
+    // Replace, never mutate, guards already included in a projected frame.
+    this.reports.scouts = { ...this.reports.scouts, [server]: guards[server] }
+    if (g) {
+      // Private log entries also set the Undo barrier.
+      const clue = server === 'hq' ? corpPlans[profile.plan].title : 'Main ice · ' + profile.ice
+      g.log('Scouted ' + (server === 'hq' ? 'HQ' : 'R&D') + ' · ' + clue, 'runner')
+    }
+  }
   breached(g: Game, server: string) {
-    if (server === 'hq' || server === 'rd') this.scouted?.add(server)
+    if (server === 'hq' || server === 'rd') {
+      this.scouted?.add(server)
+      this.learn(server, g)
+    }
     if (this.target(g.turn) !== server) return
     if (this.pushing) this.bonus = true
     else {
@@ -146,7 +167,7 @@ export class HeistRules {
     const target = g.winner ? undefined : this.target(g.turn)
     return {
       job, progress, targets: target ? [target] : [], pushing, bonus,
-      ...(privateView && this.plan && { plan: this.plan }),
+      ...(privateView && this.reports),
       intel: privateView ? [...this.intel] : [],
       ...(this.scouted ? { scouted: [...this.scouted] } : {}),
     }
