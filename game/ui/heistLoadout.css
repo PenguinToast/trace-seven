@@ -57,6 +57,15 @@ dialog.wide[open]:has(> div > .boardEditor) {
 .boardBrief > div { color: var(--dim); }
 .boardPresets { display: grid; grid-template-columns: repeat(5, auto); }
 .boardPresets button { text-transform: capitalize; padding: 6px 3px; font: 1rem cond; }
+.boardLoan {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-left: 2px solid var(--mint);
+  background: #183139;
+}
+.boardLoan > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.boardLoan button { flex: none; min-height: 36px; padding: 5px 9px; color: var(--mint); }
+.boardLoan > span { display: block; color: var(--dim); font: .95rem bar; }
 .boardPool section { margin: 12px 0; }
 .boardGroup { display: grid; gap: 5px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 4px; }
 .boardRow {

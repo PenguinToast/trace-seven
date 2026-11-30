@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
-import { kitFor, personalFor, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, startWith, validSideboard } from '../heist/kits.ts'
+import { kitFor, loanPreset, personalFor, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, startWith, validSideboard } from '../heist/kits.ts'
 import { jobNames, runnerIds, type Collection, type Heist, type RunnerKey, type Security } from '../heist/model.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
 import { factions } from './deckPicker.tsx'
@@ -129,6 +129,11 @@ const hints: Record<string, string> = {
   flux_capacitor: 'Break host ice to recharge',
   dr_nuka_vrolyck: 'Draw 3 for a click and counter',
   daeg_first_net_cat: 'Recharge on agendas',
+  solidarity_badge: 'Trash a Corp card to bank a draw or clear a tag',
+  window_of_opportunity: 'Install and run. Derez one guard',
+  pennyshaver: 'Cash out credits from successful runs',
+  virtuoso: 'Run your mark to reach HQ',
+  eye_for_an_eye: 'HQ +1 access, take a tag. Trash from grip on access',
 }
 const presetName: Record<string, string> = { signature: 'Kit', faction: 'Faction', protection: 'Protect', denial: 'Deny', pressure: 'Pressure' }
 const copies = (list: string[], id: string) => list.filter(item => item === id).length
@@ -144,6 +149,9 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
   const active = pool.filter(id => list.includes(id))
   const runner = runnerFor(h)
   const rig = rigFor(h)
+  const loan = loanPreset(h)
+  const matches = (ids: string[]) => list[0] === ids[0] && list.length === ids.length &&
+    active.every(id => copies(list, id) === copies(ids, id))
   const groups = [
     ...[h.signature, ...h.loot].map(id => ({
       label: (id === h.signature ? 'Signature' : 'Loot') + ' · ' + cards[id].title,
@@ -179,9 +187,20 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
         <small>Presets</small>
         <div className="boardPresets" role="group" aria-label="Presets">
           {Object.entries(presets(h)).map(([key, ids]) => <button key={key}
-            aria-pressed={list[0] === ids[0] && list.length === ids.length && active.every(id => copies(list, id) === copies(ids, id))}
+            aria-pressed={matches(ids)}
             onClick={() => update(ids)}>{key === 'faction' && (h.edition ?? 0) >= 6 ? runner.title : presetName[key]}</button>)}
         </div>
+        {loan && h.lender && <div className="boardLoan">
+          <div>
+            <strong>{network[h.lender].name} · Start with {cards[loan.cards[0]].title}</strong>
+            <button aria-pressed={matches(loan.cards)} onClick={() => update(loan.cards)}>
+              {matches(loan.cards) ? 'Loaded' : 'Use preset'}
+            </button>
+          </div>
+          <span>{loan.plan}</span>
+          {cards[network[h.lender].card].subtypes.includes('console') &&
+            (h.signature === 'swift' || h.loot.includes('swift')) && <span>Uses Swift’s console slot.</span>}
+        </div>}
         {groups.map(group => <section key={group.label}>
           <div className="boardKit">
             <small>{group.label}</small>

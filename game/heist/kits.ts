@@ -144,6 +144,53 @@ export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
 }
 
 const pairs = (ids: string[]) => ids.flatMap(id => [id, id])
+
+// Opt-in templates use the ordinary legal pool. Between jobs a saved board
+// stays intact until the player explicitly asks for the new opener.
+export function loanPreset(h: Loadout) {
+  if (!h.lender) return
+  const loan = network[h.lender].card
+  const zahya = h.runner === 'criminal' || !h.runner
+  const lab = h.job === 'lab'
+  const finale = h.job === 'hq'
+  switch (h.lender) {
+    case 'technician': {
+      const pichacao = h.signature === 'pichacao' || h.loot.includes('pichacao')
+      return {
+        cards: [loan, loan, 'overclock', pichacao ? 'into_the_depths' : 'creative_commission',
+          pichacao ? 'into_the_depths' : 'overclock', 'vrcation'],
+        plan: lab ? 'Find your decoder with Mutual Favor. Window installs it and runs R&D in one click. Pay the install cost.'
+          : 'Window installs a program or hardware as you run. Derez a guard to make the Corp pay again if it wants to stop you now.',
+      }
+    }
+    case 'journalist': {
+      const extra = zahya ? 'transfer_of_wealth' : 'azimat'
+      return {
+        cards: finale ? [loan, 'azimat', 'gourmand', 'gourmand', extra, 'overclock']
+          : ['overclock', loan, 'azimat', 'gourmand', extra, 'overclock'],
+        plan: finale
+          ? 'Install the Badge before trashing assets. Use Azimat or Gourmand to clear a remote, then draw or remove a tag next turn.'
+          : 'Open with Overclock to get through ice. Load this set again at Headquarters to start with the Badge against assets.',
+      }
+    }
+    case 'courier':
+      return {
+        cards: [loan, zahya ? 'carpe_diem' : 'creative_commission', 'overclock', 'overclock', 'creative_commission', 'vrcation'],
+        plan: 'Install Virtuoso, then run your mark. A successful run on Archives or R&D also breaches HQ when the run ends.',
+      }
+    case 'dockworker':
+      return {
+        cards: [loan, 'overclock', 'overclock', 'creative_commission', 'gourmand', 'vrcation'],
+        plan: 'Install Pennyshaver, then chain cheap runs. Cash out once to fund a harder server. Leave a click to collect.',
+      }
+    case 'fence':
+      return {
+        cards: [loan, loan, 'lie_low', 'steelskin_scarring', 'steelskin_scarring', 'overclock'],
+        plan: 'Run HQ with Eye for an Eye for an extra access and a tag. Trash Steelskin from your grip on access to trash a Corp card and draw two.',
+      }
+  }
+}
+
 export function presets(h: Loadout) {
   const support = [...kitFor(h, h.signature).support]
   // The standard kit opens raids with a bypass and the finale with Deep Dive.
