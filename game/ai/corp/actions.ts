@@ -12,12 +12,12 @@ import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
 import {
   bonusAdvance,
   canScoreByAdvancing,
-  currentFinale,
   defaultServer,
   findScoringLine,
   fortress,
   incomeOnAdvance,
   prioritizeScore,
+  protectedRemotes,
   scoringPosition,
   type ScoringPosition,
 } from './scoring.ts'
@@ -81,7 +81,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       const count = counters(conduit, 'virus')
       // Once Conduit sees five cards, prefer a purge to more income.
       // A first payable R&D guard and a live scoring line still come first.
-      const urgent = currentFinale(x) && count >= 4
+      const urgent = x.strategy.pressure && count >= 4
       return plan(
         hard && !installed && count >= 3 ? (urgent ? 10.6 : 7.6) : 0,
         'Purge virus counters to reduce the number of R&D cards the Runner can access.',
@@ -113,6 +113,11 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
     if (money >= 5 && spare < 4)
       return plan(7, 'Four spare cards let Anoetic Void stop two runs through the same ice.')
   }
+  // Once three protected remotes can power Flood, the next bottleneck
+  // is an agenda. Leave the last few R&D cards and a slot in HQ intact.
+  if (x.strategy.shared && x.m.corpStyle?.horizontal && !installed && !c.hand.some(isAgenda) &&
+      money >= 10 && c.deck > 5 && c.hand.length < c.handSize && protectedRemotes(x) >= 3)
+    return plan(9.4, 'Draw for a score while the defended remotes are still paying.')
   if (x.m.corpStyle?.horizontal && c.deck >= 4 && c.hand.length <= c.handSize && money >= 4)
     return plan(6, 'Look for the tools to turn established remotes into a score.')
   let score = 0

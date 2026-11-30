@@ -1,5 +1,4 @@
 import { corpTraits } from '../traits.ts'
-import { agendaRace } from '../../heist/timing.ts'
 import { goal } from '../../story/setup.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -40,12 +39,19 @@ function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan 
     return skip
   if (occupied && !s.root.some(trap)) {
     const immediate = findScoringLine(x, s, f, true)
-    if (
-      !immediate ||
-      (immediate.uid && s.root.some((p) => p.uid === immediate.uid && spec(p).type === 'asset'))
-    )
-      return skip
-    return plan(24 + (spec(f).points ?? 0), 'Replace an asset and score immediately.')
+    if (immediate) {
+      if (immediate.uid && s.root.some((p) => p.uid === immediate.uid && spec(p).type === 'asset')) return skip
+      return plan(24 + (spec(f).points ?? 0), 'Replace an asset and score immediately.')
+    }
+    // A full set of income servers must not strand an agenda in HQ.
+    // Retire a replaceable economy asset only when the defense can
+    // support an actual next-turn score. Keep engines and steal taxes.
+    if (!x.strategy.shared || !x.m.corpStyle?.horizontal || c.credits < 10 || !s.ice.length ||
+        !s.root.some(p => p.id === 'nico_campaign' || p.id === 'regolith_mining_license' ||
+          p.id === 'public_health_portal')) return skip
+    const replacement = agendaRoom(x, s, f)
+    if (replacement === skip) return skip
+    return plan(replacement.score - 0.8, 'Replace an income asset to score behind its ice.')
   }
   const room = agendaRoom(x, s, f)
   if (v.mission && room !== skip) {
@@ -84,7 +90,7 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
   }
   if (has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)) return skip
   if (s.ice.length && !x.m.corpStyle?.horizontal && !trap(f) && id !== 'spin_doctor') return skip
-  if (s.ice.length && x.m.corpStyle?.horizontal && v.heist && agendaRace(v.heist) &&
+  if (s.ice.length && x.m.corpStyle?.horizontal && x.strategy.reserveRoom &&
       c.hand.some(isAgenda) && !x.roots.some(isAgenda)) return skip
   if (s.ice.length && x.m.corpStyle?.horizontal)
     return plan(9.1, 'Complete a defended remote to strengthen your operations.')

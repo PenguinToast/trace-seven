@@ -2,6 +2,10 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Clinic and the shared Corp pilot (edition 11)
+
+[Clinic and first attempts](heist-clinic.md) covers six fresh two-heist careers, the counterplay to an asset becoming a scoring server, three rejected deck variants and the paired Skirmish results.
+
 ## Selective deadlines (edition 10)
 
 [Timing and Corp pressure](heist-pressure.md) records two kit-specific playthroughs, two continuations of prior finales, and the Corp’s ability to win without opposition. Ordinary raids now race a four-point Corp goal, a push starts a short deadline, Relay retains its two-turn sprint and Headquarters uses the natural seven-point race. Earlier clock results below describe superseded builds.

@@ -1,3 +1,4 @@
+import { corpStrategy } from './corp/strategy.ts'
 import { levels } from '../protocol.ts'
 import type { Face, Server, View } from '../types.ts'
 import { runnerStyle } from './decks.ts'
@@ -53,6 +54,7 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   return {
     v,
     m,
+    strategy: corpStrategy(v, depth <= 0),
     easy: depth <= 0,
     hard: depth === 2,
     intro: Math.max(0, -tier),
