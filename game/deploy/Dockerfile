@@ -16,6 +16,7 @@ RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 # independent of game logic, so a normal code change reuses it at the registry.
 FROM base AS art
 COPY --link game/catalog.ts game/package.json ./
+COPY --link game/heist/physical.ts game/heist/systems.ts game/heist/contacts.ts ./heist/
 COPY --link game/data/cards.json game/data/cardArt.json game/data/decks.json game/data/banLists.json ./data/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/deploy/stage-art.mjs ./deploy/

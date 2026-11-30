@@ -30,6 +30,7 @@
 !game/public/back-orbit.webp
 !game/public/back-koi.webp
 !game/public/cel-*.webp
+!game/public/heist-art/*.webp
 !game/public/barlow*.ttf
 !game/public/credit.ttf
 !game/public/barlow*-OFL.txt

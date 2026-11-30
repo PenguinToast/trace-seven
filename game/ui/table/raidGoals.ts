@@ -49,7 +49,7 @@ export function liveGoal(view: View, jeitinho: boolean) {
   if (view.heist!.project) {
     if (progress === 2) return 'Both centrals breached'
     const missing = ['hq', 'rd'].filter(id => targets.includes(id)).map(id => id === 'hq' ? 'HQ' : 'R&D')
-    return 'Breach ' + missing.join(' + ') + (view.heist!.project === 'stolen' ? ' · Project stolen' : view.heist!.project === 'scored' ? ' · Safe exit' : '')
+    return 'Breach ' + missing.join(' + ') + (view.heist!.project === 'stolen' ? ' · Project stolen' : view.heist!.project === 'scored' ? ' · Loot + credits' : '')
   }
   if (progress === 2) return 'Objective met'
   if (job === 'evidence') return 'Steal or trash · ' + progress + '/2'

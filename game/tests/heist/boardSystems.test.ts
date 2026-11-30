@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { cards, cardLegality } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
+import { nextHeist, planHeist, raid, type Heist } from '../../heist/model.ts'
+import { heistDeal } from '../../heist/setup.ts'
+import { headquartersCredits } from '../../heist/rules.ts'
+import { control } from '../../heist/systems.ts'
+import { exercise, run } from '../rulings/corpRulingsHelpers.ts'
+
+const start = () => planHeist('docklands_pass', 1, 1, 'warehouse')
+function deal(h: Heist) {
+  const d = heistDeal(h, 'systems-board')
+  return new Match('systems-board/' + h.job, d.corp, d.runner, { heist: h, setup: d.setup })
+}
+const view = (g: Match) => g.project('runner').heist!
+const prize = (g: Match) => g.servers.find(s => s.id === 'remote1')!.root[0]
+
+// Use normal runner clicks and accesses. The Corp passes on its two
+// central rezzes to isolate whether the optional card was actually taken.
+function breach(g: Match, lane: string) {
+  const a = g.project('runner').actions.find(a => a.kind === 'run' && a.server === lane)!
+  assert.ok(a, lane)
+  g.apply('runner', a.key)
+  for (let n = 0; !g.winner; n++) {
+    assert.ok(n < 75)
+    const v = g.project(g.actingSeat)
+    assert.ok(!v.actions.some(a => a.mode === 'push' || a.mode === 'extract'))
+    if (v.phase === 'action') return
+    const action = v.actions.find(a => a.access === 'steal') ?? v.actions.find(a => a.kind === 'continue') ??
+      v.actions.find(a => a.kind !== 'rez')!
+    g.apply(v.side, action.key)
+  }
+}
+
+test('Taking the actual agenda earns hardware. An overwritten copy can be recovered from Archives', () => {
+  const h = start()
+  const g = deal(h)
+  const card = prize(g)
+  assert.equal(card.id, 'heist_agenda_switchboard')
+  assert.equal(cardLegality(cards[card.id], 'open'), 'outside')
+  assert.equal(Object.keys(cards).includes(card.id), false)
+  exercise(g.agenda(card, 'runner'))
+  assert.equal(g.runner.points, 1)
+  assert.equal(view(g).systemTarget?.status, 'stolen')
+  assert.deepEqual(view(g).systems!.runner, [])
+  breach(g, 'archives')
+  breach(g, 'hq')
+  assert.equal(g.winner, 'runner')
+  assert.equal(view(g).bonus, true)
+  const next = nextHeist({ ...h, bonus: view(g).bonus }, raid(h)!.loot)
+  const lab = deal(next)
+  const hardware = lab.rig.find(c => c.id === 'heist_hardware_switchboard')!
+  assert.equal(hardware.card.type, 'hardware')
+  assert.deepEqual(view(lab).systems!.runner, ['switchboard'])
+  exercise(lab.trashMany([hardware], 'corp', true))
+  assert.deepEqual(view(lab).systems!.runner, [])
+
+  const unclaimed = deal(h)
+  const objective = prize(unclaimed)
+  exercise(unclaimed.trashMany([objective], 'corp', true))
+  assert.equal(view(unclaimed).systemTarget?.status, 'archives')
+  // A central breach can recover an overwritten agenda, including from Archives.
+  breach(unclaimed, 'archives')
+  assert.equal(view(unclaimed).systemTarget?.status, 'stolen')
+  breach(unclaimed, 'hq')
+  assert.equal(view(unclaimed).bonus, true)
+})
+
+test('A Corp score gives a real trashable upgrade even if the Runner completes the raid for cash', () => {
+  const h = start()
+  const g = deal(h)
+  const objective = prize(g)
+  objective.counters.advancement = 4
+  exercise(g.agenda(objective, 'corp'))
+  assert.equal(view(g).systemTarget?.status, 'scored')
+  assert.equal(g.corp.points, 1)
+  breach(g, 'archives')
+  breach(g, 'hq')
+  assert.equal(g.winner, 'runner')
+  assert.equal(view(g).bonus, false)
+  const lab = nextHeist({ ...h, systemScored: true }, raid(h)!.loot)
+  const finale = nextHeist(lab, raid(lab)!.loot)
+  assert.equal(headquartersCredits(finale), 13)
+  assert.ok(control(finale).corp.includes('switchboard'))
+  const boss = deal({ ...finale, gear: ['makler', 'sang_kancil'] })
+  const corpUpgrade = boss.servers.find(s => s.id === 'hq')!.root.find(p => p.id === 'heist_upgrade_switchboard')!
+  assert.ok(corpUpgrade.rezzed)
+  assert.ok(view(boss).systems!.corp.includes('switchboard'))
+  // Light the Fire! blanks only the root under attack, only during that run.
+  const r = run(boss)
+  r.flags.blankRoot = 1
+  assert.ok(view(boss).systems!.corp.includes('switchboard'))
+  r.server = 'hq'
+  assert.ok(!view(boss).systems!.corp.includes('switchboard'))
+  boss.run = undefined
+  assert.ok(view(boss).systems!.corp.includes('switchboard'))
+  corpUpgrade.rezzed = false
+  assert.ok(!view(boss).systems!.corp.includes('switchboard'))
+  corpUpgrade.rezzed = true
+  exercise(boss.trashMany([corpUpgrade], 'runner', true))
+  assert.ok(!view(boss).systems!.corp.includes('switchboard'))
+})
+
+test('A contract depends on who trashes the exact upgrade. Breaching the central alone earns nothing', () => {
+  const h = planHeist('swift', 1, 3, 'warehouse', 'courier')
+  const declined = deal(h)
+  breach(declined, 'rd')
+  assert.equal(view(declined).systemTarget?.status, 'installed')
+  breach(declined, 'archives')
+  breach(declined, 'hq')
+  assert.equal(view(declined).bonus, false)
+  assert.equal(declined.winner, 'runner')
+  for (const by of ['corp', 'runner'] as const) {
+    const g = deal(h)
+    const site = g.servers.find(s => s.id === 'rd')!
+    const upgrade = site.root.find(p => p.card.type === 'upgrade')!
+    assert.ok(upgrade.rezzed)
+    assert.equal(upgrade.card.trash, 3)
+    exercise(g.trashMany([upgrade], by, true))
+    assert.equal(view(g).systemTarget?.status, by === 'runner' ? 'stolen' : 'removed')
+    breach(g, 'archives')
+    breach(g, 'hq')
+    assert.equal(view(g).bonus, by === 'runner')
+    assert.equal(g.winner, 'runner')
+  }
+})

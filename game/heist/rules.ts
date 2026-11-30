@@ -1,3 +1,5 @@
+import { heistCardIds, prizeId, prizeLane } from './physical.ts'
+import type { MissionSetup, Side } from '../types.ts'
 import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import { centralIds } from '../engine/state.ts'
@@ -28,7 +30,7 @@ export const prepCreditBonus = 2
 export const safeExitCredits = 3
 export const auditCredits = 9
 export const headquartersCredits = (h: Heist) => h.sites
-  ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off').length + (h.payload === 'sell' ? auditCredits : 0)
+  ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off' || s.result === 'scored').length + (h.payload === 'sell' ? auditCredits : 0)
   : 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
 
 export const opensWithBoomerang = (h: Heist) => (h.edition ?? 0) >= 9 && h.job === 'hq' && h.security === 1
@@ -80,6 +82,8 @@ export type HeistView = {
   edition?: number
   job: Job
   contract?: Contact
+  systemTarget?: { id: string; lane: string; status: 'installed' | 'stolen' | 'scored' | 'archives' | 'removed' | 'unknown' }
+  boardCards?: true
   project?: 'remote1' | 'archives' | 'stolen' | 'scored' | 'unknown'
   projectAdvancement?: number
   payload?: Heist['payload']
@@ -113,6 +117,9 @@ export class HeistRules {
   private bonus = false
   private readonly edition?: number
   private readonly urgent: boolean
+  private boardCards = false
+  private target?: Piece
+  private targetStatus?: NonNullable<HeistView['systemTarget']>['status']
   private project?: Piece
   private projectStatus?: HeistView['project']
   private payload?: Heist['payload']
@@ -137,6 +144,34 @@ export class HeistRules {
     }
     if (!h.sites && h.job === 'hq' && h.security >= 2) this.rule = h.rule
   }
+  placeSystems(g: Match, entries: NonNullable<MissionSetup['systemCards']>, create: (id: string, side: Side) => Piece) {
+    this.boardCards = true
+    const pieces = new Map<string, Piece>()
+    for (const { id, lane } of entries) {
+      if (!heistCardIds.has(id) || pieces.has(id)) throw Error('Invalid system card')
+      const spec = cards[id]
+      const p = create(id, spec.side)
+      p.installed = 0
+      p.faceup = true
+      if (lane === 'rig' && spec.type === 'hardware') g.rig.push(p)
+      else {
+        const server = g.servers.find(s => s.id === lane)
+        if (!server || spec.side !== 'corp' || (spec.type === 'agenda' &&
+            (!lane.startsWith('remote') || server.root.some(c => c.card.type !== 'upgrade'))))
+          throw Error('Invalid system location')
+        p.server = lane
+        p.rezzed = spec.type === 'upgrade'
+        server.root.push(p)
+      }
+      pieces.set(id, p)
+    }
+    this.effects?.bind(pieces, p => g.activeCorpInstall(p))
+    if (this.site && !this.site.audit) {
+      this.target = pieces.get(prizeId(this.site))
+      if (!this.target || this.target.server !== prizeLane(this.site)) throw Error('Missing raid system')
+      this.targetStatus = 'installed'
+    }
+  }
   beginRaid(g: Game) {
     if (!this.site?.audit) return
     this.project = g.servers.find(s => s.id === 'remote1')?.root.find(p => p.card.type === 'agenda')
@@ -147,11 +182,19 @@ export class HeistRules {
   // Hidden-zone moves replace card handles. Follow the physical copy without
   // revealing its title or reporting its location after the trail goes cold.
   moved(p: Piece) {
+    if (p === this.target && this.targetStatus !== 'stolen' && this.targetStatus !== 'scored') {
+      const discarded = p.zone === 'discard' && (p.faceup || this.targetStatus === 'installed')
+      this.targetStatus = discarded ? (p.card.type === 'agenda' ? 'archives' : 'removed') : 'unknown'
+    }
     if (p !== this.project || this.projectStatus === 'stolen' || this.projectStatus === 'scored') return
     this.projectStatus = p.zone === 'discard' && (p.faceup || this.projectStatus === 'remote1')
       ? 'archives' : 'unknown'
   }
   agenda(g: Game, p: Piece, score: boolean) {
+    if (p === this.target && this.targetStatus !== 'stolen' && this.targetStatus !== 'scored') {
+      this.targetStatus = score ? 'scored' : 'stolen'
+      this.bonus = !score
+    }
     if (p !== this.project || this.projectStatus === 'stolen' || this.projectStatus === 'scored') return
     this.projectStatus = score ? 'scored' : 'stolen'
     g.log(score ? 'Corp scores the audit project' : 'Runner steals the audit project')
@@ -172,7 +215,7 @@ export class HeistRules {
     return (['hq', 'rd'] as const).filter(id => !this.scouted?.has(id))
   }
   private targets(g: Game): string[] {
-    if (this.job === 'hq' || this.bonus) return []
+    if (this.job === 'hq' || (this.bonus && !this.boardCards)) return []
     if (this.projectStatus) {
       const project = this.projectStatus === 'archives' || this.projectStatus === 'remote1' ? [this.projectStatus] : []
       return [...this.missingCentrals(), ...project]
@@ -188,7 +231,11 @@ export class HeistRules {
     }
     return [this.progress === 0 ? 'archives' : 'hq']
   }
-  collected() {
+  collected(p?: Piece) {
+    if (p && p === this.target && p.card.type === 'upgrade') {
+      this.targetStatus = 'stolen'
+      this.bonus = true
+    }
     if (this.job === 'evidence' && !this.project && this.progress < 2) this.progress++
   }
   private learn(server: Central, g?: Game) {
@@ -229,6 +276,7 @@ export class HeistRules {
   // Older recordings awarded only the committed remote bonus at this point.
   winningBreach(g: Game) {
     if (this.job === 'hq') return
+    if (this.boardCards && !this.project) return
     if (this.pushing && this.job !== 'evidence' && g.run?.flags['breaching:' + theftTarget(this.site?.contract)]) this.bonus = true
     if (!this.effects) return
     for (const central of ['hq', 'rd']) {
@@ -245,6 +293,21 @@ export class HeistRules {
   // Decide after the action or turn-start effects, including run-end triggers.
   *offerExit(g: Game): Flow {
     if (this.progress < 2) return
+    // Closing the main objective ends a raid. There is no second mode,
+    // extra clock, or payout for merely breaching an empty server.
+    if (this.boardCards) {
+      if (this.project && this.projectStatus === 'stolen') {
+        this.bonus = true
+        const publish = yield* g.choose('runner', 'Choose the Audit project payout.', [
+          { value: 'sell', mode: 'sell', label: `Sell · Start with ${auditCredits} extra credits` },
+          { value: 'publish', mode: 'publish', label: 'Publish · Corp starts with 1 bad publicity' },
+        ])
+        this.payload = publish ? 'publish' : 'sell'
+        g.log(publish ? 'Audit published' : 'Audit sold')
+      }
+      g.finish('runner', this.bonus ? 'Bonus secured' : 'Job complete')
+      return
+    }
     const evidence = this.job === 'evidence'
     // The Runner may already have both reports when they get the
     // second piece of evidence. A stolen system can now cost a guard.
@@ -330,6 +393,10 @@ export class HeistRules {
       ...((this.edition ?? 0) >= 9 && { edition: this.edition }),
       ...(this.pushDeadline !== undefined && { pushDeadline: this.pushDeadline }),
       ...(this.site?.contract && { contract: this.site.contract }),
+      ...(this.boardCards && { boardCards: true as const }),
+      ...(this.target && this.site && this.targetStatus && {
+        systemTarget: { id: prizeId(this.site), lane: prizeLane(this.site), status: this.targetStatus },
+      }),
       ...(this.projectStatus && { project: this.projectStatus }),
       // Only the counters on the original, publicly tracked project are known.
       ...(this.projectStatus === 'remote1' && this.project?.counters.advancement &&

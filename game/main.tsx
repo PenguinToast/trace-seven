@@ -13,7 +13,7 @@ import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
 import { PuzzleLibrary } from './ui/puzzles.tsx'
-import { HeistScreen, pendingHeist } from './ui/heist.tsx'
+import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Home } from './ui/Home.tsx'
 import { destinations, useNavigation } from './ui/navigation.ts'
 import { Frame, SignInPrompt } from './ui/Frame.tsx'
@@ -76,11 +76,12 @@ function App({ account }: { account: SessionControl }) {
   const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : destinations[page]
   return (
     <Frame {...frame} title={title}
-      back={room ? page === 'deck' ? () => nav.room(room) : () => go('lobby') : undefined}>
+      back={page === 'heist' ? () => go('safehouse') : room ? page === 'deck' ? () => nav.room(room) : () => go('lobby') : undefined}>
       {page === 'home' && <Home frame={frame} heist={heist} />}
       {page === 'camp' && <Campaign startLesson={nav.startLesson} online={conn.online}
         {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
+      {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
       {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
       {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} />}

@@ -1,3 +1,4 @@
+import { theftTarget } from './contacts.ts'
 import type { Central, Heist, Site } from './model.ts'
 import type { CorpKey } from './plans.ts'
 
@@ -8,6 +9,14 @@ export const commonIce = {
   weyland: { barrier: 'maskirovka', 'code gate': 'descent', sentry: 'flywheel' },
   hb: { barrier: 'ablative_barrier', 'code gate': 'scatter_field', sentry: 'drafter' },
 } satisfies Record<CorpKey, Record<'barrier' | 'code gate' | 'sentry', string>>
+
+// A public guard lets the Runner plan an agenda run without revealing the
+// specialist ice hidden in the finale. Contracts use their own targets.
+export function raidGuard(h: Heist, site?: Site) {
+  if ((h.edition ?? 0) < 12 || !site || site.job === 'evidence' || theftTarget(site.contract) !== 'remote1') return
+  const type = site.job === 'lab' ? 'barrier' : 'code gate'
+  return { type, id: h.corp && commonIce[h.corp][type] } as const
+}
 
 export function theftGuard(h: Heist, lane: Central) {
   if ((h.edition ?? 1) < 9 || h.security > 2) return

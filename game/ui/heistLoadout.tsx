@@ -256,13 +256,13 @@ export function Sideboard({ h, goal, reset, save }: { h: Heist; goal: string; re
     <div className="boardEntry">
       <Art id={pick} />
       <label>
-        <small>{reset ? 'Deck reset · In hand' : 'Starts in hand'}</small>
+        <small>{reset ? 'Deck reset · In hand' : 'Sideboard · In hand'}</small>
         <Select aria-label="Starting card" value={pick} title={cards[pick].title}
           onChange={e => save(startWith(list, e.target.value))}>
           {[...new Set(list)].map(id => <option key={id} value={id}>{cards[id].title}</option>)}
         </Select>
       </label>
-      <button aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="edit" /> Edit 6 cards</button>
+      <button aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="edit" /> Edit sideboard</button>
     </div>
     {open && <Editor h={h} goal={goal} save={save} close={() => show(false)} />}
   </>

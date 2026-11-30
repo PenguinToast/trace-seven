@@ -2,7 +2,6 @@
 import { createHash } from 'node:crypto'
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
-import { pushBy } from './timing.ts'
 import { profile } from './corp.ts'
 import { equipmentFor, presets, runnerFor, validGear, validSideboard } from './kits.ts'
 import { heistLevel, nextHeist, planHeist, raid, runnerIds, signatures, validSecurity, type Heist, type Security } from './model.ts'
@@ -18,7 +17,7 @@ export function plan(prefix: string, i: number, level: Security = 3) {
   return { h, seed, roll }
 }
 
-export function play(h: Heist, seed: string, risk?: 'push' | 'extract', pilot = 2,
+export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot = 2,
   auditOpening?: 'rd' | 'remote1') {
   if (h.job === 'hq' && h.gear) {
     const gear = h.gear
@@ -29,8 +28,8 @@ export function play(h: Heist, seed: string, risk?: 'push' | 'extract', pilot = 
   const { corp, runner, setup } = heistDeal(h, seed)
   const g = new Match(seed + '/' + h.job, corp, runner, { heist: h, setup })
   const memories: { corp: Memory; runner: Memory } = { corp: {}, runner: {} }
-  let riskInfo = '', firstRun = ''
-  let moves = 0, offered = false, pushed = false
+  let firstRun = ''
+  let moves = 0, forkable = false, targetFirst = false
   while (!g.winner) {
     if (++moves > 4000) throw Error('Possible stall on ' + seed + ' ' + JSON.stringify(h))
     const side = g.actingSeat, v = g.project(side)
@@ -39,30 +38,35 @@ export function play(h: Heist, seed: string, risk?: 'push' | 'extract', pilot = 
     // After the first run begins the same pilot sees every available target.
     if (!firstRun && auditOpening && side === 'runner' && v.heist?.project &&
         v.heist.targets.includes(auditOpening)) v.heist.targets = [auditOpening]
-    const offer = side === 'runner' && v.actions.some(a => a.mode === 'extract')
-    const forced = offer && risk && v.actions.find(a => a.mode === risk)
-    const key = forced ? forced.key : choose(v, side === 'runner' ? pilot : heistLevel(h), memories[side])
-    if (offer) {
-      const remote = v.servers.find(s => s.id === 'remote1')
-      const advice = forced ? choose(v, pilot, structuredClone(memories.runner)) : key
-      const hint = v.actions.find(a => a.key === advice)!.mode === 'push'
-      const { ice, plan } = v.heist!
-      const { credits, tags, clicks, hand } = v.runner
-      const time = 4 * (pushBy(v.heist!, v.turn) - v.turn) + clicks
-      const mask = runnerFor(h).breakers.reduce((n, b, i) => n + Number(v.rig.some(f => f.id === b)) * (1 << i), 0)
-      riskInfo = [+hint, time, credits, hand.length, tags, mask, remote?.ice.length ?? 0,
-        +(hand.some(f => f.id === 'overclock')), +(hand.some(f => f.id === 'mutual_favor')),
-        plan ?? '', ice ?? '', v.corp.credits, v.heist!.scouted?.join('+')].join('|')
-      offered = true
-      pushed = v.actions.some(a => a.key === key && a.mode === 'push')
+    let key = choose(v, side === 'runner' ? pilot : heistLevel(h), memories[side])
+    // Change only the first ordinary run, leaving the initial economy,
+    // encounters, later runs and all Corp decisions to the shared pilots.
+    // Nothing here inspects a facedown root, hidden ice or the Corp hand.
+    if (side === 'runner' && !firstRun && !forkable && v.heist) {
+      const selected = v.actions.find(a => a.key === key)
+      const { systemTarget, project, targets } = v.heist
+      const lane = systemTarget?.status === 'installed' ? systemTarget.lane
+        : project === 'remote1' || project === 'archives' ? project : undefined
+      if (lane && selected?.kind === 'run') {
+        const target = v.actions.find(a => a.kind === 'run' && a.server === lane)
+        const job = selected.server !== lane && targets.includes(selected.server!) ? selected
+          : v.actions.find(a => a.kind === 'run' && a.server !== lane && targets.includes(a.server!))
+        if (target && job) {
+          forkable = true
+          key = opening === 'target' ? target.key : opening === 'job' ? job.key : key
+          targetFirst = key === target.key
+        }
+      }
     }
     g.apply(side, key)
   }
   const end = g.project('runner').heist!
   const learned = end.scouted?.length ? report(h, seed, end.scouted) : {}
-  const heist = { ...h, ...learned, bonus: end.bonus, ...(end.payload && { payload: end.payload }),
+  const scored = end.systemTarget?.status === 'scored' || (end.boardCards && end.project === 'scored')
+  const heist = { ...h, ...learned, bonus: end.bonus,
+    ...(scored && { systemScored: true }), ...(end.payload && { payload: end.payload }),
     intel: [...new Set([...h.intel, ...end.intel])] }
-  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, offered, pushed, riskInfo, firstRun }
+  return { winner: g.winner, reason: g.reason, heist, turns: g.turn, forkable, targetFirst, firstRun }
 }
 
 // Force all nine combinations on the same two sites. Independent of prep
@@ -105,22 +109,22 @@ export function fit(h: Heist): Heist {
   return { ...h, gear: [breaker, denial ? 'cacophony' : 'k2cp_turbine'], sideboard: board }
 }
 
-// Branch at both risk calls, for all six site orders. A premature flatline
-// scores a loss on all routes passing through it. No-offer branches coincide.
+// Pair job-first and target-first openings across all six site orders.
+// If the pilot starts with a run event or has no alternative, both arms coincide.
 export function routes(prefix: string, count: number, start = 0, level: Security = 3) {
-  console.log('seed,runner,corp,sig,job1,job2,job3,sys1,sys2,threat,id1,id2,id3,push1,push2,decision1,decision2,' +
+  console.log('seed,runner,corp,sig,job1,job2,job3,sys1,sys2,threat,id1,id2,id3,targetFirst1,targetFirst2,firstRun1,firstRun2,' +
     'result1,result2,plan1,ice1,plan2,ice2,flat,turns1,turns2,turns3,win')
   for (let i = start; i < count + start; i++) {
     const { h, seed } = plan(prefix, i, level)
     const fork = (before: Heist) => {
       const paid = fit(before)
-      const exit = play(paid, seed, 'extract')
-      return [exit, exit.offered ? play(paid, seed, 'push') : exit]
+      const job = play(paid, seed, 'job')
+      return [job, job.forkable ? play(paid, seed, 'target') : job]
     }
     const advance = (end: ReturnType<typeof play>, job?: Heist['first']) =>
       nextHeist(end.heist, end.winner === 'runner' ? raid(end.heist)!.loot : undefined, undefined, job)
     const result = (end?: ReturnType<typeof play>) =>
-      !end || end.winner !== 'runner' ? 'lost' : end.heist.bonus ? 'stolen' : 'off'
+      !end || end.winner !== 'runner' ? 'lost' : end.heist.bonus ? 'stolen' : end.heist.systemScored ? 'scored' : 'off'
     const scores = new Map<string, ReturnType<typeof play>>()
     for (const a of h.sites!) {
       const first = fork({ ...h, first: a.job, job: a.job })
@@ -139,7 +143,7 @@ export function routes(prefix: string, count: number, start = 0, level: Security
               scores.set(key, hq)
             }
             console.log([i, h.runner, h.corp, h.signature, a.job, b.job, c.job, a.system, b.system, c.system,
-              a.loot, b.loot, c.loot, u, w, one.riskInfo, two?.riskInfo, result(one), result(two),
+              a.loot, b.loot, c.loot, u, w, one.firstRun, two?.firstRun, result(one), result(two),
               one.heist.dossier?.plan, one.heist.dossier?.ice, two?.heist.dossier?.plan, two?.heist.dossier?.ice,
               dead ? 1 : !hq ? 2 : hq.reason === 'Flatline' ? 3 : 0, one.turns, two?.turns, hq?.turns,
               Number(hq?.winner === 'runner')].join(','))

@@ -9,8 +9,9 @@ import { Glyph } from './icons.tsx'
 
 export const missionName = (site: Site) => site.audit ? 'Audit trail' : jobNames[site.job]
 export const missionGoal = (site: Site) => site.audit ? 'Breach HQ and R&D.' : goals[site.job]
-export const bonusText = (site: Site) => site.audit ? 'Steal the project that started in Server 1, in any order.'
-  : site.job === 'evidence' ? 'Breach HQ and R&D at any time.' : 'Then breach ' + serverName(theftTarget(site.contract)) + '.'
+export const bonusText = (site: Site) => site.audit ? 'Steal the project before finishing the central breaches.'
+  : theftTarget(site.contract) === 'remote1' ? 'Steal the agenda in Server 1 before finishing the job.'
+  : 'Trash the upgrade in ' + serverName(theftTarget(site.contract)) + ' before finishing the job.'
 
 export const payloadText = (payload: Heist['payload']) => payload === 'sell'
   ? 'Sold · +' + auditCredits + '₡ at Headquarters' : payload === 'publish'
@@ -33,7 +34,7 @@ export function Response({ h, scouted }: { h: Heist; scouted?: Central[] }) {
 function contractGoal(id: Contact) {
   const spec = network[id]
   return id === 'journalist' ? 'Audit trail · Steal the project and breach both centrals.'
-    : jobNames[spec.job] + ' · Push for ' + serverName(spec.target) + '.'
+    : jobNames[spec.job] + ' · Trash the upgrade in ' + serverName(spec.target) + '.'
 }
 
 export function Invite({ c, contact, set }: { c: Collection; contact?: Contact; set: (id?: Contact) => void }) {

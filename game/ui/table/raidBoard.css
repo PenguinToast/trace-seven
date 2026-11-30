@@ -67,41 +67,10 @@
 .raidReceipt .heistCaption { min-height: 62px; padding: 9px 12px; }
 .raidReceipt .raidSignals { padding-top: 8px; color: var(--dim); }
 .overlay .milestone:has(+ .raidReceipt) { font-size: clamp(1.65rem, 6vw, 2.5rem); text-wrap: balance; }
-.task.raidReview > button { width: 100%; color: #ffdc87; }
-dialog[open]:has(> div > .raidExit) {
-  --raid-pad: clamp(14px, 3vw, 24px);
-  width: min(94%, 500px);
-  padding: var(--raid-pad);
-}
-.raidExit {
-  display: flex;
-  flex-direction: column;
-  text-align: left;
-  max-height: calc(min(94dvh, var(--dialog-height)) - 2 * var(--raid-pad) - 2px);
-}
-.raidOffer { overflow: auto; padding: 2px; }
-.raidExit > :is(.hint, .raidDecision, .raidWarning) { flex: none; }
 .raidClue.gripWarning { color: #ffa499; border-color: #ffa49988; }
-.raidExit .raidWarning { margin: .4em 0 0; font: 1rem cond; color: #ffa499; }
-.raidLeave > small { display: block; margin-right: 40px; }
-.raidLeave > small, .raidExit .raidTime { color: #ffdc87; font: 1rem cond; }
-.raidExit .raidTime[data-final] { color: #ffad91; }
-.raidLeave .raidSignals { border: 0; padding: 0; color: var(--dim); }
-.raidLeave > h2 { margin: 3px 0 .45em; }
-:is(.raidLeave, .raidPush) > p { margin: .5em 0; line-height: 1.36; }
-.raidExit .heistPick { min-height: 62px; }
-.raidExit .heistCaption { min-height: 0; }
-.raidPush { border-block: 1px solid var(--line); padding-block: .45em; margin-top: .8em; }
-.raidPush h3, .raidPush .raidTime { margin: 0; }
-.raidTargets { flex-wrap: wrap; gap: 4px 12px; margin: .45em 0; font: 1rem cond; }
-.raidTargets button { margin-left: auto; }
-.raidPush .raidEffect .briefThreat { display: none; }
-.raidDecision { align-items: stretch; margin-top: .7em; }
-.raidExit :is(.raidDecision,.raidTargets) button { min-height: 42px; }
-.raidDecision button { padding-inline: .5em; }
-.raidDecision [data-exit] { flex: 1; font-size: 1.09rem; }
-.raidDecision [data-exit=extract] { border-color: var(--mint); color: var(--mint); }
-.raidDecision :is([data-exit=push],[data-exit=theft]) { border-color: #ffdc87; color: #ffdc87; }
+.raidTargetLine { font: .98rem/1.17 cond; color: #ffdc87; }
+.raidTargetLine[data-claimed] { color: var(--mint); }
+.raidTargetLine[data-scored] { color: #ffa499; }
 @media (min-width: 1081px) and (min-height: 850px) and (orientation: landscape) {
   .raidChips { display: grid; }
   .raidChips > span { white-space: normal; }
@@ -117,36 +86,6 @@ dialog[open]:has(> div > .raidExit) {
     .raidTrack .prepTimer { gap: 4px; }
     .raidTrack .prepTimer svg { width: 21px; height: 21px; }
   }
-}
-@media (max-height: 650px) {
-  dialog[open]:has(> div > .raidExit) { --raid-pad: 12px; }
-  .raidExit .heistPick { min-height: 50px; }
-  .raidExit .heistCaption { padding: 6px 10px; }
-  .raidLeave > p { font-family: cond; }
-  .raidLeave > small { font-size: .86rem; letter-spacing: 0; }
-  .raidLeave > h2 { font-size: 1.4rem; margin: 0 0 8px; }
-  :is(.raidLeave, .raidPush) > p { margin: .25em 0; line-height: 1.22; }
-  .raidPush { margin-top: .4em; padding-block: .3em; }
-  .raidPush .raidEffect { gap: 7px; }
-  .raidPush .raidEffect > svg { width: 28px; height: 28px; }
-  .raidPush .raidEffect + .raidEffect { margin-top: 6px; }
-  .raidTargets { margin: 4px 0; }
-  .raidDecision { margin-top: 6px; }
-  .raidDecision button, .raidTargets button { font-family: cond; padding-inline: .35em; }
-}
-@media (max-height: 570px) and (min-width: 650px) {
-  dialog[open]:has(> div > .raidExit) { width: min(94%, 804px); }
-  .raidOffer { display: grid; grid-template-columns: 38% minmax(0, 1fr); gap: 14px; }
-  .raidPush { margin: 0; border: 0; padding: 0 0 0 12px; border-left: 1px solid var(--line); }
-  .raidPush > h3, .raidPush > h3 + p { padding-right: 40px; }
-}
-@media (max-height: 650px) and (max-width: 400px) {
-  .raidLeave > small { display: none; }
-  .raidTargets button { width: 42px; }
-  .raidTargets button span, .raidPush .raidEffect[data-side=corp] strong + span { display: none; }
-  .raidPush .raidEffect .briefThreat { display: block; }
-  .raidPush > p, .raidPush .raidEffect span > span { font: 1rem/1.14 cond; }
-  .raidPush .raidEffect strong { font-size: 1.06rem; }
 }
 @media (max-height: 650px) and (orientation: portrait) {
   .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .39); }

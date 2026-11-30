@@ -1,5 +1,26 @@
 # Trace Seven · Beta test results
 
+## Heist Safehouse and playable systems · November 30, 2026
+
+Edition 12 rules fingerprint `2-dad2388a3947cc54`. TypeScript, 473 campaign clips, the production build, all 1,491 Node tests and 241 focused Bun tests passed. Scenario cards resolve through ordinary agenda, upgrade and hardware actions. Tests cover the Corp scoring a system, recovery from Archives, Runner vs Corp trashing a contract, declining that trash, removal of hardware, derezzing and temporary root blanking. The new guard fixtures cover all four Corps, contact exceptions and the boundary between public guards and hidden finale intel.
+
+In Chromium, a temporary guest entered Warehouse, inspected the faceup agenda and reloaded the game. One playthrough stole Switchboard and found the hardware installed in Test lab. The other completed both jobs for cash, then ran HQ at Headquarters, accessed Salvage and paid 3 credits to trash it. The effect left the tracker. Each flow ended with a concession and banking Swift. Reloading the Safehouse showed 2/8 kits. A separate 8/8 fixture inspected records, entered a raid, cancelled an abandon and then abandoned it. Tested desktop and 320-pixel mobile widths. No page errors in the completed runs.
+
+All 32 rendered faces decoded with artwork in Chromium. Measured the text bounding boxes for paper-panel overflow and trash badge collisions, including the Ghost Probe agenda and contract. Inspected all eight paintings and verified the illustrated cards on the actual board. The lightweight deployment catalog staging step packaged 1,240 normal images using only its declared inputs. The eight scenario paintings are separate runtime assets. The full Docker release image was not built.
+
+The original Runner pilot went straight for the job in every ordinary Warehouse, Lab and Relay opening across 48 seeds per job at Security I. Evidence was the exception because the system agenda itself counts as evidence. These autopilot games cannot measure the value of targeting an agenda. The Corp uses its usual scoring, installation, rez and run decisions.
+
+For a paired comparison, run `node --experimental-strip-types heist/raidBench.ts routes physical-01 24` at the default Security III. Each of 24 seeds has six ordered pairs of raids. Each order is played through Headquarters with four opening policies. When the pilot selects a basic run and both targets are legal, change that first run to the primary objective or to the public target. Initial economy, run-event openings, subsequent choices and the Corp pilot stay the same. The CSV records the actual first server, including where no fork was possible.
+
+| First raid opening | Second raid opening | Secured targets across both raids | Lost raids | Heists won / 144 |
+|---|---|---:|---:|---:|
+| Job | Job | 48 | 18 | 60 |
+| Job | Target | 79 | 37 | 62 |
+| Target | Job | 73 | 32 | 64 |
+| Target | Target | 110 | 48 | 68 |
+
+Target-first in both raids flipped 22 losses to wins and 14 wins to losses against job-first. It helped more with Relay first (21 vs 14 heist wins) than with Lab first (15 vs 16). An opening changes subsequent board states, cash, intel and Corp upgrades as well as hardware. These are paired pilot outcomes on repeated maps, not an isolated hardware effect or a human win-rate estimate. The manual checks cover natural steals and trashes, including paying full trash cost from a regular HQ access.
+
 ## Shared dropdowns · November 30, 2026
 
 All 12 in-game dropdowns use the shared Select control. TypeScript, 473 campaign clips, the production build and all 1,487 Node tests passed.

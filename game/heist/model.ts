@@ -6,18 +6,18 @@ import { earnFavors, invite, isContact, network, type Contact, type Favors } fro
 
 export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence'] as const
 export type Prep = typeof prepJobs[number]
-export type Site = { job: Prep; system: System; loot: string; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' }
+export type Site = { job: Prep; system: System; loot: string; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' | 'scored' }
 export type Job = Prep | 'hq'
 export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 11
+export const heistEdition = 12
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | typeof heistEdition
   response?: 1 | 2
   payload?: 'sell' | 'publish'
   lender?: Contact
@@ -41,6 +41,7 @@ export type Heist = {
   intel: string[]
   bonusCard?: string
   bonus?: boolean
+  systemScored?: boolean
 }
 
 export const usesRoster = (h: Pick<Heist, 'edition'>) => (h.edition ?? 1) >= 5
@@ -164,9 +165,9 @@ export const trainingRaid = (h: Heist) => h.attempt === 1 && h.stage === 1
 export const automaticTheft = (h: Heist) => trainingRaid(h) && (h.edition ?? 1) < 9
 
 export function nextHeist(h: Heist, reward?: string, focus = h.focus, destination?: Prep): Heist {
-  const { bonus, bonusCard, ...carry } = h
+  const { bonus, bonusCard, systemScored, ...carry } = h
   if (h.sites) {
-    const result: Site['result'] = !reward ? 'lost' : bonus || automaticTheft(h) ? 'stolen' : 'off'
+    const result: Site['result'] = !reward ? 'lost' : bonus || automaticTheft(h) ? 'stolen' : systemScored ? 'scored' : 'off'
     const sites = h.sites.map(site => site.job === h.job ? { ...site, result } : site)
     if (h.job === 'relay') delete carry.gear
     const open = sites.filter(site => !site.result)

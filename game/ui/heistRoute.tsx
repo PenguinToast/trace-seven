@@ -2,17 +2,18 @@ import { Select } from './Select.tsx'
 import type { ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { runnerFor, sideboardFor } from '../heist/kits.ts'
-import { challenge, maxSecurity, raid, signatures, trainingRaid, automaticTheft, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
+import { challenge, maxSecurity, raid, signatures, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { corps, planFor, relayGuards } from '../heist/plans.ts'
 import { auditCredits, prepKit, safeExitCredits } from '../heist/rules.ts'
 import { deadline, raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
-import { network } from '../heist/contacts.ts'
-import { HeistCard, title } from './heistCards.tsx'
+import { network, serverName } from '../heist/contacts.ts'
+import { prizeId, prizeLane, systemId, corpLanes } from '../heist/physical.ts'
+import { CardLink, HeistCard, title } from './heistCards.tsx'
 import { RunnerPicker } from './heistLoadout.tsx'
 import { levels, shortPower, shortThreat, systemIcons } from './heistSymbols.ts'
-import { theftWarning } from '../heist/reinforcement.ts'
+import { raidGuard, theftWarning } from '../heist/reinforcement.ts'
 import { Glyph } from './icons.tsx'
 import './heistRoute.css'
 
@@ -52,25 +53,25 @@ export function Outcome({ site, summary = false, payload }: { site: Site; summar
   return <div className="raidEffect" data-side={closed ? 'off' : owned ? 'runner' : 'corp'}>
     <Glyph name={systemIcons[system]} />
     <span><strong>{site.audit && owned ? payloadText(payload) : spec.name}</strong><small>{owned ? 'Stolen' : closed ? 'Offline' : 'Corp'}</small>
-      <span>{summary ? missionName(site) + (result === 'lost' ? ' · Job lost' : result ? ' · ' + title(site.loot) : ' · Skipped')
+      <span>{summary ? missionName(site) + (result === 'lost' ? ' · Job lost' : result === 'scored' ? ' · Corp scored · ' + title(site.loot) : result ? ' · ' + title(site.loot) : ' · Skipped')
         : owned ? (site.audit ? 'Project secured. The system is offline.' : spec.boon) : closed ? '+' + safeExitCredits + '₡ at Headquarters.' : spec.threat}</span>
     </span>
   </div>
 }
 
 export function Network({ h, summary }: { h: Heist; summary?: boolean }) {
-  const active = h.sites?.filter(s => summary || s.result !== 'off') ?? []
+  const active = h.sites?.filter(s => summary ? h.job === 'hq' || s.result : s.result !== 'off') ?? []
   if (summary) return <div className="raidNetwork">{active.map(s => <Outcome key={s.job} site={s} payload={h.payload} summary />)}</div>
   return <div className="raidNetwork">
     {active.map(({ system, result, audit }) => {
       const owned = result === 'stolen'
       if (audit && owned) return <div className="raidWatch" key={system}><Glyph name="check" />{payloadText(h.payload)}</div>
-      return <details className="raidPower" key={system} data-side={owned ? 'runner' : 'corp'}>
-        <summary><Glyph name={systemIcons[system]} />
-          {owned ? 'Yours' : systems[system].name} · {owned ? shortPower[system] : shortThreat[system]}
-        </summary>
-        <span><b>{systems[system].name}</b> · {owned ? systems[system].boon : systems[system].threat}</span>
-      </details>
+      const id = systemId(system, owned ? 'hardware' : 'upgrade')
+      const index = active.filter(s => s.result !== 'stolen').findIndex(s => s.system === system)
+      return <div className="raidEffect" key={system} data-side={owned ? 'runner' : 'corp'}>
+        <CardLink id={id} note={owned ? 'Hardware · Installed' : 'Upgrade · ' + serverName(corpLanes[index])} />
+        <span>{owned ? systems[system].boon : systems[system].threat}</span>
+      </div>
     })}
   </div>
 }
@@ -102,34 +103,41 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   const limit = (job: Prep) => deadline({ edition: h.edition, job })
   const schedule = (job: Prep) => limit(job) === undefined
     ? 'Corp wins at ' + raidCorpGoal + ' points' : limit(job) + ' Runner turns'
-  const finale = deadline({ edition: h.edition, job: 'hq' })
-  const automatic = automaticTheft(h)
   const previous = h.sites!.find(s => s.result)
   const open = h.sites!.filter(s => !s.result)
   const other = previous && open.find(s => s !== site)
   const { system, job } = site
   const perfect = h.security >= 3 && previous?.result === 'stolen' && !collection.perfect.includes(h.signature)
   const labTip = h.attempt === 1 && job === 'lab' && h.runner === 'criminal' && sideboardFor(h).includes('tread_lightly')
-  const { name, boon, threat } = systems[system]
+  const { name, threat, boon } = systems[system]
   const bonus = bonusText(site)
   const guard = theftWarning(h, site)
+  const wall = raidGuard(h, site)
+  const [fracter, , killer] = runnerFor(h).breakers
   const fresh = (s: Site) => !collection.unlocked.includes(s.loot)
   return <div className="raidLayout">
     <section className="raidMenu">
       {invite}
       <Response h={h} />
       {first ? <div className="raidIntro">
-        <h2>Two raids. One finale.</h2>
-        <span>Keep one new card, even on a loss.<span className="raidIntroRig"> Finale · {finale ? '7 points in ' + finale + ' turns.' : 'First to 7 points.'}</span></span>
+        <small>First raid · Your route</small>
         <ol>
-          <li><b>Warehouse</b>Your breakers for Archives and HQ start installed.</li>
-          <li><b>After HQ</b>{automatic ? 'Scout HQ for the Corp’s plan and R&D for its ice.' : 'Choose cash or push through the code gate on Server 1. Both exits earn Swift.'}</li>
-          <li><b>Headquarters</b>{finale ? 'Steal 7 points in ' + finale + ' turns to unlock Security II.' : 'Race the Corp to 7 points to unlock Security II.'}</li>
+          <li><b>Run Archives</b>{title(killer)} starts installed for sentries.</li>
+          <li><b>Optional · Server 1</b>Steal {name} for hardware in later jobs, or skip it for {safeExitCredits} finale credits.</li>
+          <li><b>Finish at HQ</b>{title(fracter)} breaks barriers. Breach HQ to reveal the Corp’s plan and end the raid.</li>
         </ol>
       </div> : <>
-        {previous && <div className="raidPrior"><Outcome site={previous} payload={h.payload} /></div>}
+        {previous && <div className="raidPrior">
+          <small>From {missionName(previous)}</small>
+          <Outcome site={previous} payload={h.payload} />
+          <div className="raidIntelLine">
+            <b>{planFor(h)?.title ?? 'Plan unknown'}</b>
+            <span>{h.dossier?.ice ? 'Main ice · ' + h.dossier.ice : 'Breach R&D for main ice'}</span>
+          </div>
+          {planFor(h) && <span className="planTip">{planFor(h)!.counterplay}</span>}
+        </div>}
         <p>{perfect ? <>Steal one more system and win for a <b>Perfect heist</b>.</>
-          : previous ? 'The other site stays with the Corp.' : 'Raid two sites. The Corp uses the one you leave.'}</p>
+          : previous ? 'The Corp keeps the system you skip.' : 'Choose two of three sites. The skipped system helps the Corp in the finale.'}</p>
         <div className="raidChoices" role="group" aria-label={previous ? 'Last raid' : 'First raid'}>
           {open.map(s => <button key={s.job} disabled={!choose} onClick={() => choose?.(s.job)}
             aria-label={missionName(s)} aria-pressed={s.job === job}
@@ -149,7 +157,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
           </button>)}
         </div>
         {previous && <details className="raidIntel">
-          <summary>{planFor(h)?.title ?? 'Plan unknown'} · {h.dossier?.ice ?? 'Ice unknown'}</summary>
+          <summary>Full finale intel</summary>
           {intel}
         </details>}
         {!previous && <small>Scout HQ for the plan · R&amp;D for ice</small>}
@@ -159,7 +167,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
       <div className="raidTarget" style={{backgroundImage: 'url(/cel-' + art[job] + '.webp)'}}>
         <small><Glyph name={limit(job) === undefined ? 'corp' : 'lock'} /> {schedule(job)}{!first && ' · ' + missionName(site)}</small>
         <h2>{missionGoal(site)}</h2>
-        {first && <span className="raidIntroRig">Both breakers start installed.</span>}
+        {first && <span className="raidIntroRig">Server 1 starts behind a rezzed code gate.</span>}
         {labTip && <span>Try Tread Lightly in hand. Run events cut Sang Kancil’s boost to 1₡.</span>}
         {job === 'evidence' && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements and a faceup guard. The Corp may score next turn.' : site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
       </div>
@@ -168,22 +176,29 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         {site.contract && ['courier', 'technician'].includes(site.contract) &&
           <span className="raidWatch">Your contact puts the bonus breaker in hand. With a full hand it replaces Sure Gamble.</span>}
         {site.contract === 'dockworker' && <span className="raidWatch">HQ and Archives start with the same guard. One breaker covers both.</span>}
-        <HeistCard id={site.loot} unlock={site.loot} note={(fresh(site) ? 'New loot' : 'Loot') +
-          (automatic ? ' · Starts in hand' : ' · +' + safeExitCredits + '₡ on safe exit')} />
-        <div className="raidEffect" data-side="runner">
-          <Glyph name={systemIcons[system]} />
-          <span><strong>{site.audit ? 'Risk loot · Steal the project' : (automatic ? 'Steal ' : 'Risk loot · Steal ') + name}</strong>
-            <span>{!automatic && <b>{bonus} {limit(job) === undefined && 'A push lasts through your next turn. '}</b>}{site.audit ? 'Sell for ' + auditCredits + '₡ or publish for 1 bad publicity. Publish to recruit the Journalist.' : boon}</span>{guard && <span className="guardCost">On theft · {guard}</span>}</span>
-        </div>
-        {!!other && <div className="raidEffect" data-side="corp">
-          <Glyph name={systemIcons[other.system]} />
-          <span><strong>Leave {systems[other.system].name} to the Corp</strong><span>{systems[other.system].threat}</span></span>
+        <HeistCard id={site.loot} unlock={site.loot} note={fresh(site) ? 'Loot · New signature' : 'Loot · In your collection'} />
+        {!first && <div className="raidFork">
+          <div><small>Finish the job</small><strong>Keep {title(site.loot)}</strong>
+            <span>Without the system, also start the finale with +{safeExitCredits} credits.</span></div>
+          <div><small>Optional</small><strong>{bonus}</strong>
+            {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={'Rezzed ' + wall.type} /> : 'Guard · Rezzed ' + wall.type}</span>}
+          </div>
         </div>}
-        {!automatic && <details><summary>Safe exit or risk it?</summary>
-          <p>Leave with {title(site.loot)} and {safeExitCredits} finale credits to disable {name}. {site.audit ? 'Steal the project and finish both breaches to replace that payout. Bad publicity funds each run at Headquarters.' : 'Push for the card and ' + name + ' instead. You can use a stolen system on every remaining job.'}</p>
-          <p>{limit(job) === undefined ? 'A push lasts through your next turn. The Corp can still win at ' + raidCorpGoal + ' points.' : 'Pushing does not extend the deadline.'} Lose the job and the Corp keeps {name}. {threat}</p>
-          <p>Flatline or concede and the heist ends. You can still keep a card from an earlier raid.</p>
-        </details>}
+        <div className="raidEffect" data-side="runner">
+          {site.audit ? <Glyph name="archives" /> : <CardLink id={prizeId(site)} note={serverName(prizeLane(site)) + ' · ' + (prizeLane(site) === 'remote1' ? 'Agenda' : 'Upgrade')} />}
+          <span><strong>{site.audit ? 'Sell or publish' : 'Hardware · Next jobs'}</strong>
+            <span>{site.audit ? payloadText(undefined) : boon}</span></span>
+        </div>
+        {guard && <span className="guardCost">On theft · {guard}</span>}
+        {other && <div className="skippedSystem">
+          <small>Skipped · Corp gets {systems[other.system].name}</small>
+          <span>{systems[other.system].threat}</span>
+        </div>}
+        <details><summary>What carries over?</summary>
+          <p>{title(site.loot)} starts in hand in each remaining job. Keep one new signature at the end of the heist, even on a loss.</p>
+          <p>{site.audit ? 'Sell the project for ' + auditCredits + ' finale credits or publish for 1 bad publicity. Publishing recruits the Journalist.' : 'Finish with the system and its hardware starts installed in later jobs. It replaces the extra finale credits.'}</p>
+          <p>If you lose this raid or the Corp scores the {site.audit ? 'project' : 'system'}, its upgrade starts in the finale. Trash it to switch it off. {threat} Flatlining or conceding ends the heist.</p>
+        </details>
         {opening}
       </div>
     </section>

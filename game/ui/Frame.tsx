@@ -140,7 +140,7 @@ export function Frame({
       {popup === 'report' && <Modal label="Report a bug" close={() => open(undefined)}>
         {conn.user
           ? <ReportForm online={conn.online} shown={shown} position={position} close={() => open(undefined)}
-              page={position?.move !== undefined ? 'replay' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
+              page={position?.move !== undefined ? 'replay' : route.page === 'safehouse' ? 'heist' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
           : <SignInPrompt account={account} reason="report" />}
       </Modal>}
       {(popup === 'settings' || popup === 'help') && (

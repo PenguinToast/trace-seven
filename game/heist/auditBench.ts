@@ -8,7 +8,7 @@ import { nextHeist, raid, type Heist } from './model.ts'
 
 const [prefix = 'audit', count = '1200', start = '0'] = process.argv.slice(2)
 if (![count, start].every(n => Number.isSafeInteger(+n) && +n >= 0)) throw Error('Expected count and offset')
-console.log('seed,runner,corp,open,first,plan,ice,risk,project,cleared,win,sell,publish')
+console.log('seed,runner,corp,open,first,plan,ice,projectStatus,project,cleared,win,sell,publish')
 for (let i = +start; i < +start + +count; i++) {
   const { h, seed } = plan(prefix, i, 3)
   const list = h.sites!
@@ -29,11 +29,11 @@ for (let i = +start; i < +start + +count; i++) {
     const one = play(raid1, seed, undefined, 2, opening)
     const two = one.reason !== 'Flatline' ? play(advance(one), seed) : undefined
     const last = two && two.reason !== 'Flatline' ? advance(two) : undefined
-    const risk = one.offered ? one.pushed ? 'push' : 'extract' : '-'
+    const projectStatus = one.heist.systemScored ? 'scored' : one.heist.bonus ? 'stolen' : 'missed'
     const win = last ? finale(last) : 0
     const paired = (p: Heist['payload']) => one.heist.payload ? last ? finale({ ...last, payload: p }) : 0 : ''
     console.log([seed, h.runner, h.corp, opening ?? 'adaptive', one.firstRun, one.heist.dossier?.plan ?? '',
-      one.heist.dossier?.ice ?? '', risk, Number(one.heist.bonus), Number(one.winner === 'runner'),
+      one.heist.dossier?.ice ?? '', projectStatus, Number(one.heist.bonus), Number(one.winner === 'runner'),
       win, paired('sell'), paired('publish')].join(','))
   }
 }
