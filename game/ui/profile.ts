@@ -4,6 +4,7 @@ import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
 import { getChapter } from '../story/index.ts'
+import { contactIds, network } from '../heist/contacts.ts'
 import { emptyCollection, upgradeCollection, validCollection, type Collection } from '../heist/model.ts'
 import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
@@ -110,7 +111,9 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const cardBack = merge(base.data.cardBack, data.cardBack ?? base.data.cardBack, remote.data.cardBack,
     back => 'Card back · ' + (back ?? defaultCardBack))
   const heist = merge(base.data.heist, data.heist ?? base.data.heist, remote.data.heist, c =>
-    c ? 'Heist ' + c.attempts + ' · ' + c.unlocked.map(id => cards[id].title).join(', ') : 'No heists')
+    c ? ['Heist ' + c.attempts, c.unlocked.map(id => cards[id].title).join(', '),
+      ...contactIds.filter(id => c.favors?.[id] !== undefined)
+        .map(id => network[id].name + (c.favors![id] ? ' ' + c.favors![id] : ' loan'))].join(' · ') : 'No heists')
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }) } }
 }
 

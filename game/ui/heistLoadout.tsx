@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
+import { responseFor } from '../heist/response.ts'
+import { network } from '../heist/contacts.ts'
 import { kitFor, personalFor, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, startWith, validSideboard } from '../heist/kits.ts'
 import { jobNames, runnerIds, type Collection, type Heist, type RunnerKey, type Security } from '../heist/model.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
@@ -137,6 +139,7 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
   const [incoming, swap] = useState<string>()
   const plan = planFor(h)
   const archives = archiveGuard(h)
+  const watch = responseFor(h)
   const pool = poolFor(h)
   const active = pool.filter(id => list.includes(id))
   const runner = runnerFor(h)
@@ -148,6 +151,7 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
       lootKit: id !== h.signature && h.sites ? id : undefined,
     })),
     { label: identityName(cards[runner.identity].title), ids: personalFor(h) },
+    ...(h.lender ? [{ label: 'Loan · ' + network[h.lender].name, ids: [network[h.lender].card] }] : []),
     { label: 'Tactics', ids: pool },
   ]
   function update(next: string[]) {
@@ -166,9 +170,9 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
       <div className="boardPool">
         <div className="boardBrief">
           <strong>{jobNames[h.job]}</strong> · {goal}
-          {h.job === 'evidence' && <div>To steal the system, bring a way past both central guards.</div>}
+          {h.job === 'evidence' && <div>Bring a way past both central guards.</div>}
           {(plan || h.dossier?.ice) && <div>Finale · {[plan?.counterplay, h.dossier?.ice && 'Main ice · ' + h.dossier.ice].filter(Boolean).join(' · ')}</div>}
-          {archives && <div>HQ starts open · Archives {archives.ice ? '· ' + cards[archives.ice].title : 'guarded'}</div>}
+          {archives && <div>{watch?.triggered && watch.target === 'hq' ? 'HQ gets the Server 1 guard' : 'HQ starts open'} · Archives {archives.ice ? '· ' + cards[archives.ice].title : 'guarded'}</div>}
           {!!rig.length && <div>Installed · {rig.map(id => cards[id].title).join(' · ')}</div>}
         </div>
         <p>Edit six slots. Your choices carry over to the next job.</p>
@@ -176,7 +180,7 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
         <div className="boardPresets" role="group" aria-label="Presets">
           {Object.entries(presets(h)).map(([key, ids]) => <button key={key}
             aria-pressed={list[0] === ids[0] && list.length === ids.length && active.every(id => copies(list, id) === copies(ids, id))}
-            onClick={() => update(ids)}>{key === 'faction' && h.edition === 6 ? runner.title : presetName[key]}</button>)}
+            onClick={() => update(ids)}>{key === 'faction' && (h.edition ?? 0) >= 6 ? runner.title : presetName[key]}</button>)}
         </div>
         {groups.map(group => <section key={group.label}>
           <div className="boardKit">
@@ -194,7 +198,9 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
               <button aria-label={'Inspect ' + card.title} data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(id)}>
                 <Art id={id} />
                 <span><strong>{card.title}</strong>
-                  {id === 'marrow' && (h.signature === 'swift' || h.loot.includes('swift')) ? 'Uses Swift’s console slot' : hints[id]}</span>
+                  {card.subtypes.includes('console') && (h.signature === 'swift' || h.loot.includes('swift')) ? 'Uses Swift’s console slot'
+                    : card.subtypes.includes('console') && list.some(k => k !== id && cards[k].subtypes.includes('console'))
+                      ? 'Only one console at a time' : hints[id]}</span>
               </button>
               <button aria-label={(incoming ? 'Replace ' : 'Remove ') + card.title} disabled={!count || incoming === id}
                 onClick={() => remove(id)}><Glyph name="minus" /></button>

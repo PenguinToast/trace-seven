@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-raids-and-systems'
+const notesId = 'heist-safehouse-and-contracts'
 const notes: ReleaseNotes = {
-  title: 'Choose your raids and steal the Corp’s powers',
+  title: 'Recruit contacts and change the finale',
   changes: [
-    'Raid two of three sites before Headquarters. Each has a signature card and a system. The Corp uses the systems you skip or lose. Your first Warehouse is a guided job.',
-    'Leave safely with the card and 3 extra credits for the finale. Or give up the cash and risk the card to steal a power for the rest of the heist.',
-    'Breach HQ to learn the Corp’s plan and R&D to scout its ice. Change your opening card or edit six slots before each job. Pick two tools to start installed at Headquarters.',
-    'Keep a new signature even after a loss. Beat Security III to face four new Corp commanders on IV. Heists already underway keep their original rules.',
+    'Expect a tougher first finale. Take a signature home after a loss and use the debrief to try a different setup.',
+    'Collect both signatures from a contact to invite them. Earn their contract bonus to borrow a new sideboard card on future heists.',
+    'Steal the Audit trail project and sell it for 9 credits or publish it to recruit the Journalist and give the Corp 1 bad publicity.',
+    'Steal Ghost Probe to earn credits and a card on a failed run against newly rezzed ice. At Security III and IV, bait the Corp into moving a guard away from Server 1.',
   ],
 }
 
