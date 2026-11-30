@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-faction-sideboard'
+const notesId = 'heist-raids-and-systems'
 const notes: ReleaseNotes = {
-  title: 'Build a heist deck for all seven factions',
+  title: 'Choose your raids and steal the Corp’s powers',
   changes: [
-    'Pick Zahya, Esâ or Captain Padma and take on Jinteki, Haas-Bioroid, NBN or Weyland. Each Runner brings their own breakers and cards. Each Corp has several plans to scout.',
-    'Select Edit 6 cards before any job to change your deck and pick one card to start in hand. Try a preset or mix cards from your Runner, signature, loot and shared tactics. Changes carry over to the next job.',
-    'Breach HQ for a clue to the Corp’s plan. Breach R&D to learn which ice guards Server 1 in the finale. Choose two cards to start installed there, separately from your six deck slots.',
-    'Track the highest security you’ve cleared in each of the 12 matchups. Existing heists keep their original rules and decks. Signature unlocks are shared by all Runners.',
+    'Raid two of three sites before Headquarters. Each has a signature card and a system. The Corp uses the systems you skip or lose. Your first Warehouse is a guided job.',
+    'Leave safely with the card and 3 extra credits for the finale. Or give up the cash and risk the card to steal a power for the rest of the heist.',
+    'Breach HQ to learn the Corp’s plan and R&D to scout its ice. Change your opening card or edit six slots before each job. Pick two tools to start installed at Headquarters.',
+    'Keep a new signature even after a loss. Beat Security III to face four new Corp commanders on IV. Heists already underway keep their original rules.',
   ],
 }
 

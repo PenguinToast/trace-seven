@@ -22,6 +22,8 @@ Start with **Docklands Pass**. The lock counts Runner turns, including the curre
 
 Suppose HQ reveals a Clinic network. In the Evidence room, take the agenda in Server 1 and look for a card to trash. Breach HQ and R&D there as well to steal **Salvage**. In the finale it makes the Corp’s many assets cheaper to trash. You left **Index** behind, so ending your turn without breaching R&D gives the Corp a credit. If you choose the lab instead, you can stack Index with Conduit, but the Corp will profit from every occupied remote.
 
+For Zahya’s first lab, try changing **Starts in hand** from Tailgate to Tread Lightly. Sang Kancil is already installed. A run event cuts its strength boost from 3 credits to 1. Against Jinteki’s N-Pot, check both players’ points. If neither has 2 yet, only the first subroutine can stop you. Spend 3 credits with N-Pot’s own ability or break just that subroutine with Sang Kancil. You can save the rest for a run on Server 1.
+
 ## Plan a route
 
 From your second heist on, you see three different sites, each with a signature card and one of seven systems. Pick your first raid, then choose between the other two after seeing the first result. The card goes with the site. Each unlocked kit stays available as a starting signature.

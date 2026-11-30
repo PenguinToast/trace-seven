@@ -161,6 +161,27 @@ test('A full grip can survive an Overwriter hit and still flatline at discard', 
   assert.notEqual(action(g, policy(g, 'spar-criminal')).server, trap.server)
 })
 
+test('The Lab opening saves the cost of a fracter when the rig already covers R&D', () => {
+  const g = fixture('jinteki_restoring_humanity', 'zahya_sadeghi_versatile_smuggler')
+  const heist = { ...planHeist('docklands_pass', 1, 1), job: 'lab' as const, stage: 2 as const }
+  Object.assign(g, { heist: new HeistRules(heist), turn: 1 })
+  put(g, 'carmen')
+  put(g, 'sang_kancil')
+  put(g, 'n_pot', 'rd')
+  for (const id of ['docklands_pass', 'swift', 'tailgate', 'makler']) add(g, id)
+  g.corp.credits = 9
+  g.runner.credits = 11
+  g.runner.clicks = 3
+  const decide = policy(g, 'spar-criminal')
+  let move = action(g, decide)
+  if (move.kind === 'credit') {
+    play(move.exec!(), decide)
+    move = action(g, decide)
+  }
+  assert.equal(move.server, 'rd')
+  assert.ok(g.runner.credits >= 11)
+})
+
 test('Prep funds the opening and fetches the right breaker without seeing the ice', () => {
   for (const job of ['lab', 'warehouse'] as const) {
     const g = fixture('jinteki_restoring_humanity', 'zahya_sadeghi_versatile_smuggler')

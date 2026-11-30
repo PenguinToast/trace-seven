@@ -4,7 +4,7 @@ import type { Server } from '../../types.ts'
 import { expressCredits, salvageDiscount } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun } from './systems.ts'
-import { openIce, price } from '../encounters.ts'
+import { classes, openIce, price } from '../encounters.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge } from './core.ts'
 import {
@@ -239,7 +239,11 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
           if (grip - damage < 3 && available >= 3 && c.hand.length && r.deck &&
               (spec(c.identity)?.faction === 'jinteki' || v.servers.some(t => has(t.ice, 'anemone'))))
             risk += grip - damage < 2 ? 14 : 6
-          const missing = has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
+          // The starting guard on Lab R&D is a code gate. Adding a fracter
+          // to this rig can't improve our chance of matching that class.
+          const covered = v.turn === 1 && v.heist?.systems && v.heist.job === 'lab' && s.id === 'rd' &&
+            i === 0 && x.breakers.some(f => classes[f.id!] === 'code gate')
+          const missing = covered || has(v.rig, 'mayfly') ? 0 : Math.max(0, 3 - x.breakers.length)
           risk += 0.25 + missing * (remote(s) ? 0.9 : 0.36)
           if (budget - cost < 4) risk += remote(s) ? 2 : 0.7
         } else risk += x.breakers.length >= 2 ? 0.4 : 0.9
