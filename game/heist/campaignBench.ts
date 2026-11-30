@@ -1,9 +1,10 @@
 /** Matched complete attempts. The same seed and public map drive every arm. */
 import { fit, plan, play } from './raidBench.ts'
 import { presets, runnerFor, startWith } from './kits.ts'
-import { nextHeist, raid, type Heist, type Site } from './model.ts'
+import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid, runnerIds,
+  signatures, souvenirs, validCollection, type Collection, type Heist, type Site } from './model.ts'
 import { profile } from './corp.ts'
-import { pairedCentrals } from './plans.ts'
+import { corps, pairedCentrals } from './plans.ts'
 import { control } from './systems.ts'
 
 // Human-readable strategies chosen on earlier, separate development deals.
@@ -49,6 +50,14 @@ export function equip(h: Heist, adaptive: boolean, blind: boolean): Heist {
   return { ...h, sideboard, gear: [breaker, tool] }
 }
 
+function prepare(h: Heist) {
+  const prep = fit(h)
+  if (h.job === 'warehouse' && h.attempt > 1) prep.sideboard = presets(h).pressure
+  if (h.job === 'evidence' && h.signature === 'docklands_pass')
+    prep.sideboard = startWith(presets(h).signature, 'tread_lightly')
+  return prep
+}
+
 type Strategy = { prioritize?: boolean; adapt?: boolean; risk?: 'push' | 'extract'; blind?: boolean; personal?: boolean; medium?: boolean }
 const strategies: Record<string, Strategy> = {
   blind: { blind: true },
@@ -85,11 +94,7 @@ function run(prefix: string, count: number, start: number) {
         let h: Heist = { ...map, security, first: a.job, job: a.job }
         let turns = 0, offers = 0, pushes = 0
         while (h.job !== 'hq') {
-          const prep = fit(h)
-          if (prep.job === 'warehouse') prep.sideboard = presets(h).pressure
-          if (prep.job === 'evidence' && h.signature === 'docklands_pass')
-            prep.sideboard = startWith(presets(h).signature, 'tread_lightly')
-          const end = game(prep, s.risk, 2)
+          const end = game(prepare(h), s.risk, 2)
           turns += end.turns
           offers += Number(end.offered)
           pushes += Number(end.pushed)
@@ -111,10 +116,79 @@ function run(prefix: string, count: number, start: number) {
   }
 }
 
+function records(c: Collection) {
+  const sig = Object.values(c.clears), pair = Object.values(c.records ?? {})
+  return { sig: sig.length, pair: pair.length, ivSig: sig.filter(n => n === 4).length,
+    ivPair: pair.filter(n => n === 4).length, perfect: c.perfect.length }
+}
+
+// Follow real collection suggestions. No accounts, saves or unlocks outside this process.
+function careers(prefix: string, count: number, start: number) {
+  console.log('i,policy,attempt,runner,corp,sig,level,winner,reason,where,turns,stolen,loot,' +
+    'newCard,unlocked,security,perfect,ivSig,ivPair,pairs,signatures,progress')
+  const kits = signatures.length, pairs = runnerIds.length * Object.keys(corps).length
+  for (let i = start; i < start + count; i++) {
+    const cache = new Map<string, ReturnType<typeof play>>()
+    function trial(h: Heist, risk?: Strategy['risk']) {
+      const key = JSON.stringify([h, risk])
+      if (!cache.has(key)) cache.set(key, play(h, prefix + '/' + i + '/' + h.attempt, risk))
+      return cache.get(key)!
+    }
+    for (const policy of ['hints', 'perfect', 'collector']) {
+      let c = emptyCollection, last: Heist | undefined
+      for (let attempt = 1; attempt <= 500; attempt++) {
+        const full = c.unlocked.length === kits, before = records(c)
+        const signature = featuredSignature(c)
+        const chase = policy === 'perfect' && full && !c.perfect.includes(signature)
+        const security = chase && before.ivSig === kits && before.ivPair === pairs ? 3 : maxSecurity(c)
+        const map = planHeist(signature, security, attempt)
+        if (last) Object.assign(map, { runner: last.runner, corp: last.corp })
+        if (full) Object.assign(map, challenge(c, map))
+        const [a, b] = attempt === 1 ? map.sites! : route(map, true)
+        let h: Heist = { ...map, first: a.job, job: a.job }, turns = 0
+        let end: ReturnType<typeof play>
+        while (true) {
+          if (h.job === 'hq') {
+            end = trial(equip(h, true, false))
+            break
+          }
+          const site = raid(h)!
+          const need = !c.unlocked.includes(site.loot) && !souvenirs(c, h).length
+          const risk = policy === 'collector' && need ? 'extract'
+            : chase && security >= 3 && h.caches === h.stage - 1 ? 'push' : undefined
+          end = trial(prepare(h), risk)
+          if (end.reason === 'Flatline') break
+          turns += end.turns
+          const take = end.winner === 'runner' ? site.loot : undefined
+          // Divert to a locked card if neither raid on the planned route would unlock one.
+          const divert = h.stage === 1 && !(take && need) && c.unlocked.includes(b.loot)
+          const next = divert && map.sites!.find(s => s !== a && !c.unlocked.includes(s.loot))
+          h = nextHeist(end.heist, take, undefined, (next || b).job)
+        }
+        const newCard = souvenirs(c, end.heist)[0]
+        const saved = bank(c, end, newCard)
+        if (!validCollection(saved) || saved.attempts !== attempt) throw Error('Invalid career ' + i)
+        const r = records(saved), pair = h.runner + '/' + h.corp
+        const progress = !!newCard || r.perfect > before.perfect ||
+          saved.records?.[pair] !== c.records?.[pair] || saved.clears[signature] !== c.clears[signature]
+        c = saved
+        last = h
+        console.log([i, policy, attempt, h.runner, h.corp, signature, security, end.winner, end.reason, h.job,
+          turns + end.turns, h.caches, h.loot.length, newCard, c.unlocked.length, maxSecurity(c),
+          r.perfect, r.ivSig, r.ivPair, r.pair, r.sig, Number(progress)].join(','))
+        if (policy === 'collector' ? c.unlocked.length === kits
+          : r.ivSig === kits && r.ivPair === pairs && r.perfect === kits) break
+      }
+    }
+  }
+}
+
 if (process.argv[1]?.endsWith('/campaignBench.ts')) {
-  const [prefix, n, offset] = process.argv.slice(2)
+  const career = process.argv[2] === '--careers'
+  const [prefix, n, offset] = process.argv.slice(career ? 3 : 2)
   const count = Number(n), start = Number(offset ?? 0)
   if (!prefix || !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(start) || start < 0)
-    throw Error('Usage: node heist/campaignBench.ts prefix count [offset]')
-  run(prefix, count, start)
+    throw Error('Usage: node heist/campaignBench.ts [--careers] prefix count [offset]')
+  if (career) careers(prefix, count, start)
+  else run(prefix, count, start)
 }

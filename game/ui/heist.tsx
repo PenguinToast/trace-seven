@@ -327,17 +327,22 @@ function NextLead({ c }: { c: Collection }) {
   const newCard = h.sites!.find(site => !c.unlocked.includes(site.loot))
   const target = newCard?.loot ?? signature
   const full = c.unlocked.length === signatures.length
+  const perfect = full && h.security >= 3 && !c.perfect.includes(signature)
+  const pass = full && h.sites!.find(site => site.loot === 'docklands_pass')
+  const goal = newCard ? 'New lead · ' + jobNames[newCard.job] : perfect ? 'Try for a Perfect heist'
+    : (c.clears[signature] ?? 0) < h.security ? 'Clear Security ' + levels[h.security - 1] : 'Try another kit'
   return <div className="nextLead">
     <small>Next heist</small>
-    <h2>{newCard ? 'New lead · ' + jobNames[newCard.job] : title(signature)}</h2>
+    <h2>{goal}</h2>
     <HeistCard id={target} unlock={target} note={newCard ? 'Available on your next route' : 'Suggested signature'} />
+    {pass && <p>Start with {title(signature)} and pick up Docklands Pass at the {jobNames[pass.job]}.</p>}
     {full && <>
       <div className="masterMarks">
         <span><b>{Object.values(c.records ?? {}).filter(n => n === 4).length}/12</b> Matchups · IV</span>
         <span><b>{c.unlocked.filter(id => c.clears[id] === 4).length}/8</b> Signatures · IV</span>
         <span><b>{c.perfect.length}/8</b> Perfect</span>
       </div>
-      <p>Steal two systems and win on III or IV for a Perfect heist.</p>
+      {c.perfect.length < signatures.length && <p>Steal two systems and win on III or IV for a Perfect heist.</p>}
     </>}
   </div>
 }
