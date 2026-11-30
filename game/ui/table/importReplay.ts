@@ -160,6 +160,10 @@ const view = shape({
   holding: opt(bool), manualFunding: opt(bool), manualWindows: opt(bool),
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
   mission: opt(shape({ id: token, progress: list(integer), targets: list(token) })),
+  heist: opt(shape({
+    job: oneOf('lab', 'warehouse', 'hq'), progress: count, targets: list(token),
+    pushing: bool, bonus: bool, intel: list(card),
+  })),
   resources: opt(list(shape({
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, bank: opt(text),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token),

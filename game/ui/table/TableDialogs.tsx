@@ -6,6 +6,7 @@ import { cards } from '../../catalog.ts'
 import { Modal, Details, title, richText, two } from '../shared.tsx'
 import { exercise } from '../../story/course.ts'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
+import { HeistObjective } from '../heist.tsx'
 import { ChoiceAgenda, CurrentResources, RecentChanges, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
@@ -301,12 +302,16 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
       )}
       {popup === 'exit' && (
         <Modal close={() => open('')}>
-          <h2>Concede this match?</h2>
-          <p>This records a loss. Use the back arrow to leave and resume later.</p>
-          <button onClick={() => pressed('concede')}>Concede match</button>
+          <h2>{b.heist ? 'End this heist?' : 'Concede this match?'}</h2>
+          <p>This records a loss{b.heist && ' and ends the whole heist'}. Use the back arrow to leave and resume later.</p>
+          <button onClick={() => pressed('concede')}>{b.heist ? 'Concede heist' : 'Concede match'}</button>
         </Modal>
       )}
       {popup === 'timing' && <TimingDialog match={match} controls={controls} />}
+      {popup === 'mission' && b.heist && <Modal close={() => open('')} label="Heist objective">
+        <HeistObjective heist={b.heist} view={v} />
+        <button className="primary" onClick={() => open('')}>Return to table</button>
+      </Modal>}
       {popup === 'mission' && (v.mission || (b.fullGame && chapter)) && (
         <Modal close={() => open('')}>
           <small className="chapter-label">

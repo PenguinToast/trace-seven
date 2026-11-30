@@ -24,6 +24,7 @@
     "ui",
     "ai",
     "story",
+    "heist",
     "puzzles",
     "server",
     "tests"

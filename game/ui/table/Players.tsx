@@ -7,6 +7,7 @@ import { CardTokens } from '../cards/CardTokens.tsx'
 import { identityName, title, two } from '../shared.tsx'
 import { adaptiveSkill, playerName } from '../playerName.ts'
 import { FullGame, Tracker } from '../campaign/mission.tsx'
+import { HeistTracker } from '../heist.tsx'
 import { faceArt } from './presentation.ts'
 import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
 import { ExtraPiles, SeatResources } from './SeatResources.tsx'
@@ -116,6 +117,8 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
         <OpenHand controls={controls} />
       ) : v.mission ? (
         <Tracker mission={v.mission} campaign={!!chapter} lesson={b.runId === 'lessons'} turn={v.turn} details={() => open('mission')} />
+      ) : b.heist && v.heist ? (
+        <HeistTracker heist={b.heist} view={v} details={() => open('mission')} />
       ) : b.fullGame && chapter ? (
         <FullGame chapter={chapter} turn={v.turn} details={() => open('mission')} />
       ) : (

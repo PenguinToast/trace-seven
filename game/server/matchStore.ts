@@ -21,7 +21,7 @@ import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 export type MatchOptions = Partial<Pick<Match,
-  'room' | 'spectators' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle'
+  'room' | 'spectators' | 'fullKey' | 'listed' | 'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup'
 >>
 
 // Each process serializes work on its own connection. Row locks serialize
@@ -55,6 +55,11 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       const m: Match = JSON.parse(row.data)
       if (!guestExpired(m) && !replayExpired(m)) return m.id
     }
+  }
+  async function latestHeist(owner: string) {
+    // Serialize concurrent stage starts, even across serving replicas.
+    await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':heist'), hashtext($1))", [owner])
+    return (await archive.lobbyGames(owner, true)).find(m => m.heist)
   }
   // Filter before returning private records to the lobby builder. The
   // broadcaster narrows the result again to the recipient of each message.
@@ -104,6 +109,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const parent = m.head
     m.head = m.revision
     summarize(m, game)
+    if (m.heist && m.winner && f.runner.heist) {
+      m.heist = { ...m.heist, bonus: f.runner.heist.bonus,
+        intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }
+    }
     if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') m.solved = true
     await db.query('INSERT INTO steps VALUES ($1,$2,$3,$4,$5,$6)', [
       m.id,
@@ -351,6 +360,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
 
   async function requestRewind(m: Match, s: Side, to: number) {
     check(!m.rewind, 'Resolve the pending rewind first')
+    check(!m.heist, 'Heist decisions are final.')
     check(Number.isSafeInteger(to) && to >= 0)
     const path = await timeline(m)
     const target = path.find((d) => d.parent === to)
@@ -387,7 +397,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     }
   }
   return {
-    get, save, saveRoom, deleteRoom, archive, puzzleAttempt, listRooms,
+    get, save, saveRoom, deleteRoom, archive, puzzleAttempt, latestHeist, listRooms,
     head, displayHead, read, write, create, move, release,
     matchLog, history, replay, requestRewind, answerRewind, botErrors,
   }

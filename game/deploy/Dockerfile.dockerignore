@@ -8,6 +8,7 @@
 !game/rulingChecks.mjs
 !game/deploy/stage-art.mjs
 !game/ai/**/*.ts
+!game/heist/**/*.ts
 !game/engine/**/*.ts
 !game/server/**/*.ts
 !game/puzzles/**/*.ts

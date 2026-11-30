@@ -71,6 +71,7 @@ export type Brief = {
   branch: number
   winner?: Side
   reason?: string
+  heist?: import('./heist/model.ts').Heist
   puzzle?: string
   solved?: boolean
   chapter?: number
@@ -100,6 +101,7 @@ export function guestExpired(b: Pick<Brief, 'guestExpiresAt'>, now = Date.now())
 // closes permanently once both seats reveal their cards or leave for a rematch.
 export function rewindBlock(b: Brief) {
   if (replayExpired(b)) return 'The recording expired. The result is still in Match history.'
+  if (b.heist) return 'Heist decisions are final. You can still undo eligible moves during play.'
   if (!b.winner || !b.room) return
   if (b.rematched) return 'Rewind is closed because both players agreed to a rematch.'
   if (b.shared) return 'Rewind is closed because both players shared the full replay.'
@@ -156,7 +158,7 @@ export type MatchHistoryPage = {
 
 export const bugTextLimit = 3000
 export const reportPages = [
-  'home', 'camp', 'practice', 'puzzles', 'lobby', 'deck', 'archive', 'table', 'replay', 'spectator', 'file',
+  'home', 'camp', 'practice', 'heist', 'puzzles', 'lobby', 'deck', 'archive', 'table', 'replay', 'spectator', 'file',
 ] as const
 export type BugReport = {
   description: string

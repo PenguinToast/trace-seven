@@ -44,7 +44,7 @@ RUN mkdir -p public && npm run build
 # The build records ruling coverage via node:test. Exercise the same game
 # logic with the serving runtime, isolating temporary card definitions.
 RUN --mount=type=bind,from=bun,source=/usr/local/bin/bun,target=/usr/local/bin/bun \
-    bun test --no-env-file --no-install --isolate tests/ai tests/engine tests/rulings
+    bun test --no-env-file --no-install --isolate tests/ai tests/engine tests/heist tests/rulings
 
 FROM bun AS release
 WORKDIR /srv/netrunner/game
@@ -63,6 +63,7 @@ COPY --link --exclude=voice --exclude=*.html game/public/ ./public/
 COPY --link game/public/*.html ./public/
 COPY --link game/data/ ./data/
 COPY --link game/ai/ ./ai/
+COPY --link --exclude=bench.ts game/heist/ ./heist/
 COPY --link game/engine/ ./engine/
 COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/

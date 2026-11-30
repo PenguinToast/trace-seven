@@ -14,6 +14,7 @@ import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
 import { PuzzleLibrary } from './ui/puzzles.tsx'
+import { HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Glyph, Icon } from './ui/icons.tsx'
 import { two } from './ui/shared.tsx'
 import { destinations, matchTitle, useNavigation } from './ui/navigation.ts'
@@ -74,6 +75,7 @@ function App({ account }: { account: SessionControl }) {
   const { page, room } = route
   const all = { ...library, ...custom }
   const ongoing = games.find((g) => !g.winner && !retiredChapter(g))
+  const heist = pendingHeist(games, profile.heist)
   const title = page === 'home' ? 'São Paulo' : page === 'camp' ? 'Second Shift' : destinations[page]
   return (
     <Frame {...frame} title={title}
@@ -118,7 +120,7 @@ function App({ account }: { account: SessionControl }) {
             {(Object.keys(destinations) as (keyof typeof destinations)[]).map(k => (
               <button key={k} onClick={() => go(k)} title={k === 'lobby' && !conn.user ? 'Sign in to play online' : undefined}>
                 <Icon name={k} />
-                {destinations[k]}
+                {k === 'heist' && heist ? 'Continue heist' : destinations[k]}
                 <span><Glyph name={k === 'lobby' && !conn.user ? 'lock' : 'launch'} /></span>
               </button>
             ))}
@@ -128,6 +130,7 @@ function App({ account }: { account: SessionControl }) {
       {page === 'camp' && <Campaign startLesson={nav.startLesson} online={conn.online}
         {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
       {page === 'practice' && <Practice all={all} initial={deck} solo={solo} />}
+      {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
       {page === 'puzzles' && <PuzzleLibrary {...{ expert, setExpert }} games={conn.lobby.games} play={p => solo({ puzzle: p.id })} offline={!conn.online} />}
       {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} />}
       {page === 'deck' && (

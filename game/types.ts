@@ -18,6 +18,7 @@ type SeatSetup = { hand?: string[]; discard?: string[]; credits?: number }
 export type MissionSetup = {
   corp?: SeatSetup
   runner?: SeatSetup
+  rig?: string[]
   servers?: { id: string; ice?: string[]; root?: string[] }[]
 }
 // Potential outcomes a player can anticipate. Conditions, replacement
@@ -326,6 +327,7 @@ export type View = {
   cascades?: Cascade[]
   side: Side
   mission?: MissionView
+  heist?: import('./heist/rules.ts').HeistView
   // Initial composition for the viewing seat. Never shuffled order or the other deck.
   decklist?: Record<string, number>
   turn: number

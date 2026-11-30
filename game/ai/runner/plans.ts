@@ -76,7 +76,7 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
   const targets = v.servers.filter(
     (s) =>
       (remote(s) && s.root.some((c) => isAgenda(c) || (!c.id && !x.m.checked?.includes(c.uid)))) ||
-      (v.mission && missionRun(x, s)),
+      ((v.mission || v.heist) && missionRun(x, s)),
   )
   if (!targets.length) return best
   // Compare running now with a run after installing a breaker, funding the
@@ -109,7 +109,7 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
               action: step.a,
               score,
               reason:
-                v.mission && !remote(s)
+                (v.mission && !remote(s)) || v.heist?.targets.includes(s.id)
                   ? 'Prepare to breach ' + s.label + ' for this objective.'
                   : step.draw
                     ? 'Draw before the run to survive damage from a possible ambush.'

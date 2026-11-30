@@ -9,6 +9,7 @@ import { useTableAudio } from './audio.ts'
 import { boardCommand } from './client.ts'
 import { matchTitle } from './navigation.ts'
 import { nextPuzzle } from './puzzles.tsx'
+import { pendingHeist } from './heist.tsx'
 import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
@@ -84,10 +85,10 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
   const opponentOffline = opponentOnline === false
   const warning = connectionWarning(conn.online, opponentOffline)
-  const backPage = fromHistory ? 'archive' : b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : isStory ? 'camp' : 'home'
+  const backPage = fromHistory ? 'archive' : b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : b.heist ? 'heist' : isStory ? 'camp' : 'home'
   const toLessons = !fromHistory && !fromBriefing && b.runId === 'lessons'
   const destination = toLessons ? 'Lessons' :
-    { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history' }[backPage]
+    { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', heist: 'Heist' }[backPage]
   const title = (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
 
   function back() {
@@ -146,6 +147,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
             {...{ snap, chapter, nav, review, reviewed, room }}
             fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
+            heistCollection={b.heist && pendingHeist(nav.games, profile.heist)?.id === b.id ? profile.heist : undefined}
             voiceLevel={audio.voiceLevel}
             online={conn.online}
           />

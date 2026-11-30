@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Jinteki heist · November 29, 2026
+
+Rules fingerprint `2-b5567acd181f6a3c`. All 1,382 tests passed with isolated PostgreSQL schemas. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions. All nine heist rules and collection tests also passed under Bun.
+
+[Heist playtests](bench/heist-results.md) cover first attempts, collecting signatures, the bonus decision, a comparison of opening grips and both higher-security rules. The [server test](tests/server/heist.test.ts) checks stage admission, persistence across store instances and banking a pickup after a loss. The [rules tests](tests/heist/rules.test.ts) cover both objectives, the deadline, immediate wins and lethal accesses.
+
+Headless Chromium exercised the briefing, risk choice, post-job rewards, wins and losses, and the Security III unlock with a real local game server. The automated Runner sent ordinary board commands. Reloading resumed an active job and preserved confirmed guest unlocks. A separate simulated guest session checked the Perfect heist debrief and layout at widths from 320 to 1441 pixels. These checks do not measure human pacing or motivation.
+
 ## Score areas and tutorial reveals · November 29, 2026
 
 Rules fingerprint `2-6b76646b93cbb5e9`. All 1,368 tests passed with temporary PostgreSQL. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.

@@ -33,7 +33,8 @@ export function moveFrom(key: string): { key: string; input?: ReplayInput } {
 export function deal(m: Match) {
   const puzzle = m.puzzle ? findPuzzle(m.puzzle) : undefined
   check(!m.puzzle || puzzle, 'This puzzle is no longer available.')
-  return new Game(m.seed, m.seats.corp.deck!, m.seats.runner.deck!, scenarioFor(m), puzzle, !!m.room && m.spectators)
+  const scenario = m.heist ? { setup: m.setup!, heist: m.heist } : scenarioFor(m)
+  return new Game(m.seed, m.seats.corp.deck!, m.seats.runner.deck!, scenario, puzzle, !!m.room && m.spectators)
 }
 
 // Keep the hidden hands, deck order, run position, card state, mission,

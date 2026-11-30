@@ -48,7 +48,8 @@ export function ExportReplay({ game, close }: { game: Brief; close: () => void }
     }.</p>}
     {game.shared
       ? <Perspectives value={view} disabled={false} choose={side => { ready(undefined); choose(side) }} />
-      : <span><Glyph name="lock" /> {sideName(game.side)} view · Both players must agree to share other views.</span>}
+      : <span><Glyph name="lock" /> {sideName(game.side)} view · {game.heist
+        ? 'Prep replays keep Jinteki’s defenses hidden.' : 'Both players must agree to share other views.'}</span>}
     <div className="archiveDownloads">
       {!result ? <p role="status">Preparing replay…</p>
         : typeof result === 'string' ? <p role="alert">{result}</p>

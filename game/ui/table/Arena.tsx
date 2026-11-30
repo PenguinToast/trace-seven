@@ -48,7 +48,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
         onFocus={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
       >
         {sites.map((s) => {
-          const missionTarget = v.mission?.targets.includes(s.id)
+          const missionTarget = v.mission?.targets.includes(s.id) || v.heist?.targets.includes(s.id)
           const dest = menu.targets.get(s.id)
           const install = installIntent(v, dest)
           const installHint = install?.hint

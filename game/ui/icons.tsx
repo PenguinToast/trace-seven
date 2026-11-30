@@ -2,6 +2,7 @@ import creditPath from '../data/creditPath.json' with { type: 'json' }
 
 // Inline glyphs share a 24-unit grid with the larger control icons.
 const paths = {
+  heist: 'M3 3h18v17H3zM6 20v2m12-2v2M6 9v5m7-2.5 4-4m-4 4-4 4m4-4 4 4m-4-4-4-4m4 .5a3.5 3.5 0 1 1-.01 0',
   bug: 'M8 8V7a4 4 0 0 1 8 0v1M6 8h12v7a6 6 0 0 1-12 0zM12 12v8M6 11 3 8m3 6H2m4 3-3 3m15-9 3-3m-3 6h4m-4 3 3 3M9 4 7 2m8 2 2-2',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 6 6',
   grid: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
