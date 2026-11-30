@@ -25,6 +25,16 @@ function equipped(x: Context, type: IceClass) {
   return x.breakers.some(f => classes[f.id!] === type)
 }
 
+// A faceup guard is usable information even if the player has not bought
+// the R&D report. The report still requires an actual central breach.
+function projectGuard(x: Context) {
+  const h = x.v.heist!
+  if (h.project !== 'remote1') return
+  const guard = x.server('remote1')?.ice[0]
+  const type = (['barrier', 'code gate', 'sentry'] as const).find(t => spec(guard)?.subtypes.includes(t)) ?? h.ice
+  return { type, stops: !!guard?.subs?.some(s => s.subEffect?.end) }
+}
+
 // After the Corp's first turn the regular planner accounts for new ice.
 function openingBreaker(x: Context) {
   const { v } = x
@@ -37,9 +47,10 @@ function openingBreaker(x: Context) {
     return
   }
   if (h.project) {
-    const project = h.project === 'remote1' ? h.ice : undefined
+    const guard = projectGuard(x)
+    const project = guard?.type
     if (project && !equipped(x, project) && h.targets.includes('remote1') &&
-        (h.pushing || x.m.success || v.runner.hand.some(c => classes[c.id!] === project))) return project
+        (guard.stops || h.pushing || x.m.success || v.runner.hand.some(c => classes[c.id!] === project))) return project
     return
   }
   if (v.turn !== 1 || h.pushing) return
@@ -64,8 +75,11 @@ const routes = {
 function routeReason(x: Context, type: keyof typeof routes) {
   if (x.v.heist!.contract && x.v.heist!.pushing && !x.v.heist!.project)
     return 'Install a breaker for the ' + type + ' guarding ' + serverName(theftTarget(x.v.heist!.contract)) + '.'
-  if (x.v.heist!.project)
-    return 'Install a breaker for the ' + type + ' guarding an Audit target.'
+  if (x.v.heist!.project) {
+    const breaker = { barrier: 'fracter', 'code gate': 'decoder', sentry: 'killer' }[type]
+    return 'Get a ' + breaker + ' for the ' + type + ' on Server 1.' +
+      ((x.v.heist!.projectAdvancement ?? 0) >= 2 ? ' The Corp may score next turn.' : '')
+  }
   return x.v.heist!.job === 'relay'
     ? 'Get a breaker for the ' + type + ' on ' + (relayLanes(x)?.hq === type ? 'HQ' : 'R&D') +
       '. Both breaches must happen this turn.'
@@ -91,15 +105,18 @@ export function prepRun(x: Context, s: Server, via: string) {
     if (h.project) {
       if (s.id === 'archives') return plan(25, 'The Corp discarded the project. Recover it from Archives.')
       if (s.id === 'remote1') {
-        const ready = via === 's_dobrado' || !!h.ice && equipped(x, h.ice)
-        const urgent = s.root.some(f => counters(f))
-        const probe = !h.ice && (has(v.runner.hand, 'tread_lightly') || has(v.runner.hand, 's_dobrado'))
-        return plan(h.pushing || ready || urgent || probe ? 25 : h.ice ? 14 : 19,
+        const guard = projectGuard(x)
+        const ready = via === 's_dobrado' || !!guard?.type && equipped(x, guard.type)
+        const urgent = !!h.projectAdvancement
+        const probe = !guard?.type && (has(v.runner.hand, 'tread_lightly') || has(v.runner.hand, 's_dobrado'))
+        if (!ready && guard?.stops && openingBreaker(x) && has(v.runner.hand, 'mutual_favor'))
+          return plan(14, 'Fetch the matching breaker before running Server 1.')
+        return plan(h.pushing || ready || urgent || probe ? 25 : guard?.type ? 14 : 19,
           'Steal the project before it scores. Breach both centrals to get it out.')
       }
       const need = s.id === 'hq' ? 'barrier' : 'code gate'
       const ready = !s.ice.length || via === 's_dobrado' || equipped(x, need)
-      if (s.id === 'rd' && !h.ice)
+      if (s.id === 'rd' && h.project === 'remote1' && !projectGuard(x)?.type)
         return plan(ready ? 24 : 20, 'Breach R&D to identify the ice class protecting the audit project.')
       return plan(ready || h.project === 'stolen' ? 23 : 16, 'Breach ' + s.label + ' to secure the Audit exit.')
     }

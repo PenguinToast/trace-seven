@@ -113,7 +113,11 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
 
 function projectLocation(raid: HeistView) {
   const loc = raid.project
-  return loc === 'remote1' ? 'Server 1' : loc === 'archives' ? 'Archives' : loc === 'stolen' ? 'Stolen' :
+  if (loc === 'remote1') {
+    const n = raid.projectAdvancement
+    return 'Server 1' + (n ? ' · ' + n + (n === 1 ? ' advancement' : ' advancements') : '')
+  }
+  return loc === 'archives' ? 'Archives' : loc === 'stolen' ? 'Stolen' :
     loc === 'scored' ? 'Corp scored' : 'Unknown'
 }
 
@@ -132,7 +136,11 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
     {site && system && !view.winner && <>
       <p>Lockdown at the end of Runner turn {jobTurns(site.job)}. {timeLeft(view)}.</p>
       {!pushing && progress === 1 && <p><b>{liveGoal(view, jeitinho)}.</b></p>}
-      {site.audit ? <p>Project · {projectLocation(view.heist!)}. Only the original copy from Server 1 counts.</p>
+      {site.audit ? <p>Project · {projectLocation(view.heist!)}. {view.heist!.project === 'scored'
+        ? 'Finish the central breaches for the safe exit.'
+        : (view.heist!.projectAdvancement ?? 0) >= 2
+          ? 'The Corp may score next turn. Take the project now or focus on the safe exit.'
+          : 'Only the original copy from Server 1 counts.'}</p>
         : site.job === 'evidence' && !progress && <p>Server 1 starts with an agenda.</p>}
       <Response h={h} scouted={view.heist!.scouted} />
       {!pushing && tip && <p>{tip}</p>}

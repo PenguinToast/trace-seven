@@ -5,7 +5,7 @@ import type { MissionSetup } from '../types.ts'
 import { corpDeal, corpIce, fromDraw, pairedGuard, profile } from './corp.ts'
 import { archiveGuard, bossFor, relayGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
-import { raid, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
+import { raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
 import { finaleBudget, responseFor } from './response.ts'
 
@@ -114,6 +114,9 @@ export function heistDeal(h: Heist, seed: string) {
       id: 'remote2', root: remote.root, ice: [h.corp === 'hb' ? guards.barrier : guards.sentry],
     })
     remote.root = [evidenceAgenda[setup.heistIntel.profile.plan]]
+    // An imminent project has a visible guard. Spend some of the Corp's
+    // opening budget here so skipping that guard still buys a central window.
+    if (urgentAudit(h, raid(h))) setup.corp = { credits: 5, readyIce: 'remote1' }
   }
   if (h.job === 'relay' && h.corp === 'nbn') remote.ice.unshift('n_pot')
   const boss = bossFor(h)

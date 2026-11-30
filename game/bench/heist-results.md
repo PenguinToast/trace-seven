@@ -2,6 +2,14 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Reading the board by hand (edition 8)
+
+These playthroughs used the projected Runner view to make decisions against the Corp bot. Branches share deals and are useful for checking whether the alternatives were readable and playable. They cannot estimate human difficulty or retention. The numerical results below are from earlier editions.
+
+- [First heists](heist-first-hands.md) covers the Clinic win, Retaliation flatline and the equipment swap that survived it.
+- [Audit trail](heist-audit-hands.md) covers the quiet project, urgent guard and alternate orders for three Runner and Corp pairs.
+- [Contact loans](heist-loan-hands.md) covers loan openings, tradeoffs and the builds available from the sideboard.
+
 ## Safehouse and contracts (edition 7)
 
 The first two raids still teach the tools. The finale now uses a Hard pilot with 11 credits on every tier. Records and old in-progress heists retain their previous rules. The following reports cover different questions and samples.

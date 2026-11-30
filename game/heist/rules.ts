@@ -7,7 +7,7 @@ import { gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from
 import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
 import { systems } from './systems.ts'
-import { offers, raid, trainingRaid, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
+import { offers, raid, trainingRaid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Loadout): Deck {
   const runnerKit = runnerFor(h)
@@ -77,6 +77,7 @@ export type HeistView = {
   job: Job
   contract?: Contact
   project?: 'remote1' | 'archives' | 'stolen' | 'scored' | 'unknown'
+  projectAdvancement?: number
   payload?: Heist['payload']
   systems?: SystemView
   progress: number
@@ -104,6 +105,7 @@ export class HeistRules {
   private relayFirst?: string
   private pushing = false
   private bonus = false
+  private readonly urgent: boolean
   private project?: Piece
   private projectStatus?: HeistView['project']
   private payload?: Heist['payload']
@@ -116,6 +118,7 @@ export class HeistRules {
     this.jeitinho = (h.edition ?? 0) >= 6 && h.job === 'hq' && (h.signature === 'jeitinho' || h.loot.includes('jeitinho'))
     if (h.sites) this.effects = new Effects(h, probeHost(h))
     if (!trainingRaid(h)) this.site = raid(h)
+    this.urgent = urgentAudit(h, this.site)
     if (usesRoster(h) && h.job === 'hq' && h.dossier?.plan) this.reports.plan = h.dossier.plan
     this.setup = setup
     if (setup) for (const server of setup.known) this.learn(server)
@@ -130,6 +133,7 @@ export class HeistRules {
     if (!this.site?.audit) return
     this.project = g.servers.find(s => s.id === 'remote1')?.root.find(p => p.card.type === 'agenda')
     if (!this.project) throw Error('Missing Audit project')
+    if (this.urgent) this.project.counters.advancement = 2
     this.projectStatus = 'remote1'
   }
   // Hidden-zone moves replace card handles. Follow the physical copy without
@@ -303,6 +307,9 @@ export class HeistRules {
       job, progress, targets: g.winner ? [] : this.targets(g), pushing, bonus,
       ...(this.site?.contract && { contract: this.site.contract }),
       ...(this.projectStatus && { project: this.projectStatus }),
+      // Only the counters on the original, publicly tracked project are known.
+      ...(this.projectStatus === 'remote1' && this.project?.counters.advancement &&
+        { projectAdvancement: this.project.counters.advancement }),
       ...(this.payload && { payload: this.payload }),
       ...(this.effects && { systems: this.effects.view(g) }),
       ...(privateView && this.reports),
