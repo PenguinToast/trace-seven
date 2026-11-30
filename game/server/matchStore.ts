@@ -3,6 +3,7 @@ import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
 import { guestExpired, replayExpired } from '../protocol.ts'
+import { scout } from '../heist/setup.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
 import type { MovePlan, Side } from '../types.ts'
@@ -110,7 +111,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     m.head = m.revision
     summarize(m, game)
     if (m.heist && m.winner && f.runner.heist) {
-      m.heist = { ...m.heist, bonus: f.runner.heist.bonus,
+      const { bonus, scouted } = f.runner.heist
+      m.heist = { ...m.heist, bonus,
+        ...(scouted?.length && { scouts: scout(m.heist, m.heistSeed!, scouted) }),
         intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }
     }
     if (m.puzzle && m.winner && m.seats[m.winner].owner !== 'AI') m.solved = true

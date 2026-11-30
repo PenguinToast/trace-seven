@@ -104,11 +104,22 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     return plan(1.5, 'Keep Self-modifying Code in hand. Install it with Arissana during a run to save a click.')
   if (classes[id]) return plan(breakerValue(x, id), 'Cover an ice type your rig is missing.')
   if (a.replaces?.length) return skip
+  if (v.heist && id === 'wake_implant_v2a_jrj' && hand < 2) return skip
   if (
     has(rig, id) &&
     !['daily_casts', 'fermenter', 'rezeki', 'gourmand', 'friend_of_a_friend', 'cezve'].includes(id)
   )
     return skip
+  if (v.heist?.job === 'hq') {
+    if (id === 'jeitinho') return plan(7.5, 'Hit all three centrals in one turn to score this copy of Jeitinho.')
+    if (id === 'wake_implant_v2a_jrj') return plan(7.9, 'Charge Wake Implant on HQ before spending its counters at R&D.')
+    if (id === 'pichacao') return plan(7, 'Gain a click when you pass this ice.')
+    if (id === 'tsakhia_bankhar_gantulga') return plan(6.5, 'Turn a stop into damage on your first encounter next turn.')
+    if (id === 'airbladex_jsrf_ed') return plan(7, 'Prevent net damage during runs.')
+    if (id === 'devil_charm' && v.decklist?.chisel) return plan(7, 'Lower the strength of ice before Chisel resolves.')
+    if (id === 'alarm_clock' && v.decklist?.wake_implant_v2a_jrj)
+      return plan(6.5, 'Use the free HQ run to charge Wake Implant.')
+  }
   switch (id) {
     case 'marrow':
       if (hard && r.identity.id === esa)

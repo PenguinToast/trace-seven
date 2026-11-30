@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
@@ -29,6 +30,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   const sentSpeed = useRef(animation.speed)
   const [error, report] = useState('')
   const [online, setOnline] = useState(false)
+  const [heistProblem, setHeistProblem] = useState<string>()
   const [version, setVersion] = useState(0)
   const [release, setRelease] = useState<ReleaseInfo>()
   const [lobby, setLobby] = useState<Lobby>({ games: [], rooms: [] })
@@ -107,6 +109,10 @@ export function useConnection({ session, check: changed }: SessionControl) {
         if (msg.profileVersion !== undefined) setVersion(msg.profileVersion)
         if (msg.hello) {
           setRelease(msg.release)
+          setHeistProblem(msg.heistEdition === heistEdition ? undefined :
+            (msg.heistEdition ?? 0) < heistEdition && msg.release?.live.number === 0
+              ? 'This local server predates the current heist decks. Restart ./play, then reload the game.'
+              : 'The server and this tab have different heist decks. Reload the game once the update finishes.')
           delay = 1200
           setOnline((ready = true))
           for (const job of pending.values()) socket.send(job.raw)
@@ -149,6 +155,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     version,
     online,
     release,
+    heistProblem: online ? heistProblem : undefined,
     lobby,
     snaps,
     error,

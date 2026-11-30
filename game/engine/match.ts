@@ -1226,6 +1226,7 @@ export class Match implements Game {
       const side = this.active,
         pl = this[side]
       if (!this.objective) yield* this.beginTurn(side, pl)
+      if (this.heist && side === 'runner') yield* this.heist.offerExit(this)
       yield* this.actionPhase(side, pl)
       yield* this.endTurn(side, pl)
       this.active = other(side)
@@ -1277,7 +1278,7 @@ export class Match implements Game {
       }
       this.check()
       yield* enforceMemory(this)
-      if (this.heist && side === 'runner') yield* this.heist.afterAction(this)
+      if (this.heist && side === 'runner') yield* this.heist.offerExit(this)
       // CR 5.4.3 skips every remaining action-phase window, including
       // the opportunity to score that normally follows the last click.
       if (this.flags.terminal) break

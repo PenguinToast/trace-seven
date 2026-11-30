@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'jinteki-heist-and-home-menu'
+const notesId = 'jinteki-heist-signature-kits'
 const notes: ReleaseNotes = {
-  title: 'Plan a heist against Jinteki',
+  title: 'Scout Jinteki and refit your heist deck',
   changes: [
-    'The home screen groups four ways to play below the campaign, with Deck workshop and Match history along the bottom.',
-    'Choose Heist on the home screen. Scout the ice on two short jobs, pick cards for your rig and take on Jinteki headquarters.',
-    'Keep one new card for future opening hands, even if you lose the finale. On your next heist, choose the order of the jobs and decide whether to risk your loot for a third card option.',
-    'Wins unlock higher security. Secure both bonuses and win at Security III to record a Perfect heist with your signature card.',
+    'Heist now has eight signature kits. Start with Docklands Pass to raid HQ. Try Chisel to destroy ice, or score three copies of Jeitinho for an alternate win.',
+    'After each prep job, refit around any card you picked up. Each successful job adds 2 starting credits at headquarters. Your first hand there includes a support card from the kit you chose.',
+    'At Security II and III, breach HQ or R&D during prep to learn what ice will start there in the finale. Review your report before choosing your loot.',
+    'Earlier unlocks and records transfer to the new kits. Heists already in progress keep their original decks and rules through the finale.',
   ],
 }
 

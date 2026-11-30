@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { WebSocket } from 'ws'
 import pg from 'pg'
 import { servingRelease } from './server/releases.ts'
+import { heistEdition } from './heist/model.ts'
 import { releaseNumber, version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import { InvalidPick } from './engine/groupPick.ts'
@@ -221,7 +222,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         return
       }
       connections.set(ws, { owner: player.owner, user: player.user, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
-      send(ws, { hello: version, release })
+      send(ws, { hello: version, release, heistEdition })
       if (player.user) await roomsChanged(ws)
       else await store.read(async () => {
         if ((await auth.authorizedSockets([ws], db)).has(ws))

@@ -11,6 +11,7 @@ import { counters, has, isAgenda, left, plan, type Plan, runServer, skip } from 
 
 function retain(x: Context, id: string) {
   if (cards[id]?.type === 'agenda') return 18
+  if (x.v.heist?.job === 'hq' && id === 'jeitinho') return 8
   if (has(x.v.rig, id)) return 0
   if (x.hard && (id === 'retribution' || id === 'public_trail')) return 6
   if (classes[id]) return Math.max(1, breakerValue(x, id))

@@ -93,6 +93,24 @@ function targetValue(x: Context, s: Server, via: string) {
     reward = mission.score + (extra ? 0.45 : 0)
     reason = mission.reason
   }
+  if (v.heist?.job === 'hq' && !repeat && !remote(s)) {
+    const wake = v.rig.find(f => f.id === 'wake_implant_v2a_jrj')
+    if (wake) {
+      if (s.id === 'hq' && counters(wake, 'power') < 3) reward += 1.5
+      if (s.id === 'rd') reward += 1.8 * Math.min(3, counters(wake, 'power'))
+    }
+    if (s.ice.some(t => t.hosted?.some(f => f.id === 'pichacao'))) reward += 1.5
+    if (has(v.rig, 'jeitinho') && !m.reached?.[s.id]) {
+      const needed = ['rd', 'hq', 'archives'].filter(id => !m.reached?.[id]).length
+      const win = r.scored.filter(f => f.id === 'jeitinho').length === 2
+      // Let a useful run start the sequence. Prefer Archives last when
+      // the other two centrals still offer a chance at agenda points.
+      if (runClicks(v, via) >= needed - 1 && (win || needed === 1 || (needed === 2 && s.id !== 'archives'))) {
+        reward += win ? 25 : needed === 1 ? 17 : 7
+        reason = 'Make successful runs on the three centrals this turn to score Jeitinho.'
+      }
+    }
+  }
   if (v.mission?.id === 'photo' && v.mission.progress[0] < goal.photo && via === 'chastushka') {
     reward += 4
     reason = 'Use sabotage to put more cards in Archives.'
