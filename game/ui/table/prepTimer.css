@@ -1,0 +1,36 @@
+.prepTimer {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.prepTimer svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  flex: none;
+}
+.prepTimer circle { stroke-width: 3; opacity: .72; }
+.prepTimer [data-spent] { opacity: .18; }
+.prepTimer [data-current] { stroke-width: 4; opacity: 1; }
+.prepTimer[data-final] { color: #ffad91; }
+.objectiveTrack:has(.prepTimer[data-final]) { border-color: #ffad91; }
+.prepDeadline { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .prepTimer circle {
+    transition: opacity calc(.24s * var(--play-duration, 1));
+  }
+  :root:not(.still) .prepTimer[data-playing] [data-current] {
+    animation: prepArc calc(.45s * var(--play-duration, 1)) ease-out;
+  }
+  :root:not(.still) .objectiveTrack:has(.prepTimer[data-playing][data-final]) {
+    animation: prepWarning calc(.75s * var(--play-duration, 1)) ease-out;
+  }
+}
+@keyframes prepArc {
+  from { stroke: white; stroke-dashoffset: .86; }
+}
+@keyframes prepWarning {
+  25% { box-shadow: inset 0 0 22px #ff865153; }
+}

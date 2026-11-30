@@ -16,7 +16,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     let store = matchStore(db)
     const start = (heist: object, owner = 'runner') => store.write(() =>
       startSolo(store, limits(db), { owner, name: owner, ready: true }, { heist }))
-    const plan = { edition: 2, signature: 'docklands_pass', security: 2, rule: 'subsidy', job: 'warehouse', attempt: 1 }
+    const plan = { edition: 3, signature: 'docklands_pass', security: 2, rule: 'subsidy', job: 'warehouse', attempt: 1 }
     await assert.rejects(start({ ...plan, edition: undefined }), /Reload Trace Seven/)
     const { value: id } = await start(plan)
     const warehouse = await store.get('matches', id)
@@ -39,21 +39,36 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     await assert.rejects(start(request, 'other'), /latest job/)
     await assert.rejects(start({ ...request, reward: 'swift' }), /Choose a reward/)
     await assert.rejects(start({ ...request, focus: 'conduit' }), /Refit/)
-    const { value: second } = await start({ ...request, focus: request.reward })
+    await assert.rejects(start({ ...request, gear: ['unity', 'cleaver'] }), /before headquarters/)
+    const { value: second } = await start(request)
     await assert.rejects(start(request), /latest job/)
     const lab = await store.get('matches', second)
     assert.equal(lab.heistSeed, warehouse.heistSeed)
     assert.deepEqual(lab.heist!.intel, warehouse.heist!.intel)
-    assert.equal(lab.heist!.focus, request.reward)
+    assert.deepEqual(Object.keys(lab.heist!.dossier!), ['plan'])
     assert.deepEqual(lab.heist!.scouts, warehouse.heist!.scouts)
     assert.deepEqual(lab.heist!.loot, [request.reward])
     assert.ok((await store.head(lab)).frame.runner.runner.hand.some(c => c.id === request.reward))
-    await store.move(lab, 'runner', 'concede')
-    await assert.rejects(store.requestRewind(lab, 'runner', 0), /final/)
-    const c = bank(emptyCollection, lab, request.reward)
+    // Wait out the lab. Even a failed job advances to the gear choice.
+    for (let i = 0; i < 150 && !lab.winner; i++) {
+      const { frame } = await store.head(lab)
+      const v = frame[frame.runner.decision]
+      const action = v.actions.find(a => ['credit', 'end-turn', 'continue'].includes(a.kind)) ?? v.actions[0]
+      await store.move(lab, v.side, action.key)
+    }
+    assert.equal(lab.reason, 'Lockdown')
+    for (const gear of [undefined, ['unity'], ['unity', 'unity'], ['unity', 'swift'], ['azimat', 'dreamnet']])
+      await assert.rejects(start({ previous: second, gear }), /two different/)
+    const { value: third } = await start({ previous: second, gear: ['azimat', 'unity'] })
+    const finale = await store.get('matches', third)
+    assert.deepEqual(finale.heist!.gear, ['unity', 'azimat'])
+    assert.deepEqual(Object.keys(finale.heist!.dossier!), ['plan'])
+    await store.move(finale, 'runner', 'concede')
+    await assert.rejects(store.requestRewind(finale, 'runner', 0), /final/)
+    const c = bank(emptyCollection, finale, request.reward)
     assert.deepEqual(c.unlocked, ['docklands_pass', 'wake_implant_v2a_jrj'])
     assert.equal(maxSecurity(c), 1)
-    assert.equal(bank(c, lab, request.reward), c)
+    assert.equal(bank(c, finale, request.reward), c)
     assert.deepEqual(JSON.parse(serializeProfile({}, serializeProfile({ heist: c }))).heist, c)
     const { value: retry } = await start({ ...plan, signature: request.reward, security: 1, attempt: 2 })
     const opening = (await store.get('matches', retry)).heist!

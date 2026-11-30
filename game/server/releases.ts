@@ -5,14 +5,15 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'jinteki-heist-signature-kits'
+const notesId = 'jinteki-heist-dossier-and-equipment'
 const notes: ReleaseNotes = {
-  title: 'Scout Jinteki and refit your heist deck',
+  title: 'Uncover Jinteki’s plan and equip your rig',
   changes: [
-    'Heist now has eight signature kits. Start with Docklands Pass to raid HQ. Try Chisel to destroy ice, or score three copies of Jeitinho for an alternate win.',
-    'After each prep job, refit around any card you picked up. Each successful job adds 2 starting credits at headquarters. Your first hand there includes a support card from the kit you chose.',
-    'At Security II and III, breach HQ or R&D during prep to learn what ice will start there in the finale. Review your report before choosing your loot.',
-    'Earlier unlocks and records transfer to the new kits. Heists already in progress keep their original decks and rules through the finale.',
+    'Jinteki can flood the board with assets, threaten a flatline or race to score. Breach HQ during prep to learn its plan. Breach R&D to find out which type of ice dominates its deck.',
+    'Choose two cards to start installed at headquarters. At least one must be a permanent breaker. Three Boomerangs and two Mayflies help you get through other ice.',
+    'Your starting signature supplies the support cards for the whole heist. Keep a new loot card at the debrief to unlock its kit for next time.',
+    'The lock beside your prep objective shows how many turns you have left and highlights your final turn.',
+    'Keep your signature unlocks and records. Heists already in progress finish under their original rules.',
   ],
 }
 

@@ -6,14 +6,15 @@ import { Match } from '../engine.ts'
 import type { Side } from '../types.ts'
 import { bank, emptyCollection, ended, firstHeist, heistLevel, maxSecurity, nextHeist, nextRule,
   offers, signatures, souvenirs, type Collection, type Heist } from './model.ts'
-import { heistDeal, scout } from './setup.ts'
-import { kits } from './kits.ts'
+import { heistDeal, report, scout } from './setup.ts'
+import { equipment, kits, validGear } from './kits.ts'
+import { profile } from './corp.ts'
 
 const [mode = 'heists', prefix = 'heist', n = '4', start = '0'] = process.argv.slice(2)
 const count = Number(n), offset = Number(start)
-if (!['heists', 'hq', 'first', 'collect', 'refit'].includes(mode) || !Number.isSafeInteger(count) || count < 1 ||
+if (!['heists', 'hq', 'first', 'collect', 'refit', 'gear'].includes(mode) || !Number.isSafeInteger(count) || count < 1 ||
     !Number.isSafeInteger(offset) || offset < 0)
-  throw Error('usage: heist/bench.ts heists|hq|first|collect|refit seed-prefix count [offset]')
+  throw Error('usage: heist/bench.ts heists|hq|first|collect|refit|gear seed-prefix count [offset]')
 const pilot = process.env.RUNNER ?? 'hard'
 if (pilot !== 'hard' && pilot !== 'medium') throw Error('Unknown Runner pilot')
 const runnerLevel = pilot === 'hard' ? 2 : 1
@@ -29,6 +30,9 @@ function play(h: Heist, seed: string, policy: Policy) {
   const g = new Match(seed + '/' + h.job, corp, runner, { setup, heist: h })
   const memories: Record<Side, Memory> = { runner: {}, corp: {} }
   const played = new Set<string>()
+  const agendaSupport = new Set<string>()
+  const damageSources = new Set<string>()
+  let peakRemotes = 0
   const lines = { hqAccess: 0, rdAccess: 0, archiveRuns: 0, eventRuns: 0, sigRuns: 0,
     wakeCounters: 0, clicksRefunded: 0, iceTrashed: 0, replaced: 0 }
   let at = 0
@@ -47,11 +51,20 @@ function play(h: Heist, seed: string, policy: Policy) {
     if (side === 'runner' && v.focus?.id === 'pichacao' && a.answer) lines.clicksRefunded++
     if (process.env.TRACE === tag) console.error(g.turn, side, v[side].credits, v[side].hand.length, a.label)
     g.apply(side, key)
+    if (mode === 'gear') continue
+    // Private observations are only for scoring the trial, never for choose().
+    peakRemotes = Math.max(peakRemotes, g.servers.filter(s => s.id.startsWith('remote') && s.root.length).length)
+    for (const { uid, source } of g.resources.advancements('omni') ?? []) {
+      if (!source || source === 'pool' || !source.id) continue
+      if ([...g.installed('corp'), ...g.corp.scored].some(p => p.uid === uid && p.card.type === 'agenda'))
+        agendaSupport.add(source.id)
+    }
     // Count accesses and declared runs, including redirected and stopped runs.
     // The event window repeats older entries. Only this step's log rows are new.
     const report = g.transcript.project('runner')
     for (const event of report.events ?? []) {
       if (event.at <= at) continue
+      if (event.kind === 'damage' && event.source) damageSources.add(event.source)
       if ((event.kind === 'play' || event.kind === 'install') && event.id && event.side === 'runner')
         played.add(event.id)
       if (event.kind === 'trash' && event.zone === 'installed' && cards[event.id ?? '']?.type === 'ice')
@@ -67,14 +80,17 @@ function play(h: Heist, seed: string, policy: Policy) {
     at = report.logCount
   }
   const final = g.project('runner').heist!
-  const scouts = final.scouted?.length ? scout(h, seed, final.scouted) : h.scouts
-  const heist = { ...h, scouts, bonus: final.bonus, intel: [...new Set([...h.intel, ...final.intel])] }
-  if (mode !== 'collect' && mode !== 'refit')
+  const learned = final.scouted?.length ? report(h, seed, final.scouted) : {}
+  const heist = { ...h, ...learned, bonus: final.bonus, intel: [...new Set([...h.intel, ...final.intel])] }
+  if (mode !== 'collect' && mode !== 'refit' && mode !== 'gear') {
+    const { plan, ice } = profile(seed)
     console.log([tag, h.loot.join('/'), +(g.winner === 'runner'), +(g.reason === 'Flatline'), g.turn, decisions,
       +offered, +final.bonus, +played.has(h.signature), latest ? +played.has(latest) : '', heist.intel.length,
       +kits[h.focus ?? h.signature].support.some(id => played.has(id)), ...Object.values(lines),
-      g.runner.scored.filter(p => p.id === 'jeitinho').length, Object.keys(scouts ?? {}).length].join(','))
-  return { winner: g.winner, reason: g.reason, heist }
+      g.runner.scored.filter(p => p.id === 'jeitinho').length, Object.keys(heist.scouts ?? {}).length,
+      plan, ice, peakRemotes, [...agendaSupport].join('/'), [...damageSources].join('/')].join(','))
+  }
+  return { winner: g.winner, reason: g.reason, heist, turns: g.turn }
 }
 
 function attempt(h: Heist, seed: string, policy: Policy, collection?: Collection) {
@@ -84,6 +100,14 @@ function attempt(h: Heist, seed: string, policy: Policy, collection?: Collection
     const unknown = (id: string) => !collection?.unlocked.includes(id)
     if (collection && h.job !== 'hq')
       policy = h.bonusCard && unknown(h.bonusCard) && !offers(h).some(unknown) ? 'push' : 'extract'
+    if (h.job === 'hq') {
+      // The isolated finale assumes both reports. Full heists use only
+      // earned intel, falling back to the default pair if R&D wasn't breached.
+      if (mode === 'hq') h = { ...h, ...report(h, seed, ['hq', 'rd']) }
+      const ice = h.dossier?.ice
+      if (ice) h = { ...h, gear: ice === 'barrier' ? ['cleaver', 'k2cp_turbine']
+        : [ice === 'sentry' ? 'carmen' : 'unity', 'dreamnet'] }
+    }
     // Isolate headquarters scaling with identical prep results across levels.
     const outcome = mode === 'hq' && h.job !== 'hq'
       ? { winner: process.env.NO_LOOT === '1' ? 'corp' as const : 'runner' as const, reason: '', heist: h }
@@ -114,7 +138,7 @@ function collect(prefix: string) {
 // Compare two legal pickups and their kits on the same finale. Assume both
 // objectives and the lab cache, so both reports are known before the choice.
 function refit(seed: string, i: number) {
-  const start = firstHeist('chisel', 2, nextRule(i), 'warehouse', 10)
+  const start: Heist = { ...firstHeist('chisel', 2, nextRule(i), 'warehouse', 10), edition: 2 }
   const lab = { ...nextHeist(start, offers(start)[0]), bonus: true }
   const scouts = scout(lab, seed, ['hq', 'rd'])
   for (const reward of ['docklands_pass', 'conduit']) {
@@ -126,10 +150,37 @@ function refit(seed: string, i: number) {
   }
 }
 
-console.log(mode === 'refit' ? 'seed,rule,hq,rd,reward,focus,won' : mode === 'collect' ? 'profile,attempt,signature,security,won,unlocked'
-  : 'seed,signature,security,rule,first,policy,job,loot,won,flatline,turns,choices,offered,bonus,signaturePlayed,latestPlayed,intel,supportPlayed,hqAccess,rdAccess,archiveRuns,eventRuns,sigRuns,wakeCounters,clicksRefunded,iceTrashed,replaced,jeitinho,scouted')
+// Freeze the signature, two earned picks, public rule and Corp shuffle,
+// then try every pair. No hidden deal information is input to the planner.
+function compareGear(seed: string, i: number) {
+  const rolls = planner(seed)
+  const security = process.env.SECURITY === '2' ? 2 : process.env.SECURITY === '1' ? 1 : 3
+  const signature = signatures[rolls[3] % signatures.length]
+  let h = firstHeist(signature, security, nextRule(i), firstJob(i + 2, seed), i + 2)
+  for (const pick of [rolls[1], rolls[2]]) h = nextHeist(h, offers(h)[pick % 2])
+  h = { ...h, ...report(h, seed, ['hq', 'rd']) }
+  if (process.env.ICE && process.env.ICE !== h.dossier!.ice) return
+  for (const [j, first] of equipment.entries()) {
+    for (const second of equipment.slice(j + 1)) {
+      const gear = [first, second]
+      if (!validGear(gear)) continue
+      const result = play({ ...h, gear }, seed, 'extract')
+      console.log([seed, signature, security, h.rule, h.loot.join('/'), h.dossier!.plan,
+        h.dossier!.ice, h.scouts!.hq, h.scouts!.rd, gear.join('/'), +(result.winner === 'runner'),
+        +(result.reason === 'Flatline'), result.turns].join(','))
+    }
+  }
+}
+
+console.log(mode === 'gear' ? 'seed,signature,security,rule,loot,plan,ice,hq,rd,gear,won,flatline,turns'
+  : mode === 'refit' ? 'seed,rule,hq,rd,reward,focus,won' : mode === 'collect' ? 'profile,attempt,signature,security,won,unlocked'
+  : 'seed,signature,security,rule,first,policy,job,loot,won,flatline,turns,choices,offered,bonus,signaturePlayed,latestPlayed,intel,supportPlayed,hqAccess,rdAccess,archiveRuns,eventRuns,sigRuns,wakeCounters,clicksRefunded,iceTrashed,replaced,jeitinho,scouted,plan,ice,peakRemotes,agendaSupport,damageSources')
 for (let i = offset; i < offset + count; i++) {
   const seed = prefix + '/' + i
+  if (mode === 'gear') {
+    compareGear(seed, i)
+    continue
+  }
   if (mode === 'refit') {
     refit(seed, i)
     continue

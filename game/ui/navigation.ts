@@ -34,8 +34,8 @@ type Route = { page: Menu; room?: string; archive?: ArchivePosition } | {
 type Popup = 'learn' | 'help' | 'settings' | 'report'
 type Solo =
   | { puzzle: string }
-  | { heist: { edition: 2; signature: string; security: Security; rule: Rule; job: Prep; attempt: number } |
-      { previous: string; reward?: string; focus?: string } }
+  | { heist: { edition: 3; signature: string; security: Security; rule: Rule; job: Prep; attempt: number } |
+      { previous: string; reward?: string; focus?: string; gear?: string[] } }
   | { deck: Deck; enemy: Deck | string; side: Side; level: number }
   | { runId: string; chapter: number; side: Side; level: number; flags?: Flags; deck?: Deck }
   | { runId: 'lessons'; lesson: Exercise['key']; side: Side; level: 0 }

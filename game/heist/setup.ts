@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
 import { library } from '../lists.ts'
 import type { MissionSetup } from '../types.ts'
+import { corpDeal, corpIce, profile } from './corp.ts'
+import { gearFor } from './kits.ts'
 import type { Central, Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
 
-// All three sites run the same defenses. The private heist seed picks
-// the package. Each match is shuffled separately with its own deal seed.
+// Original defense packages for saved games from editions one and two.
 const packages = [
   ['diviner', 'karuna', 'palisade'],
   ['whitespace', 'anemone', 'boto'],
@@ -19,7 +20,7 @@ function defenses(h: Heist, draw: Buffer): Record<Central, string | null> {
   const [gate, sentry, barrier] = packages[draw[0] % packages.length]
   if (h.security === 1) return { hq: null, rd: null }
   if (!h.edition) return { hq: barrier, rd: h.security === 3 ? gate : null }
-  const pool = [gate, sentry, barrier, 'afshar', 'flyswatter']
+  const pool = h.edition === 3 ? corpIce(draw) : [gate, sentry, barrier, 'afshar', 'flyswatter']
   const first = pool.splice(draw[3] % pool.length, 1)[0]
   const second = h.security === 3 ? pool[draw[4] % pool.length] : null
   return draw[5] % 2 ? { hq: first, rd: second } : { hq: second, rd: first }
@@ -32,10 +33,18 @@ export function scout(h: Heist, seed: string, sites: Central[]) {
   return scouts
 }
 
-export function heistDeal(h: Heist, seed: string) {
-  const draw = createHash('sha256').update(seed).digest()
+export function report(h: Heist, seed: string, sites: Central[]) {
+  const scouts = scout(h, seed, sites)
+  if (h.edition !== 3) return { scouts }
+  const { plan, ice } = profile(seed)
+  const dossier = { ...h.dossier }
+  if (sites.includes('hq')) dossier.plan = plan
+  if (sites.includes('rd')) dossier.ice = ice
+  return { scouts, dossier }
+}
+
+function originalDeal(h: Heist, draw: Buffer) {
   const [gate, sentry, barrier] = packages[draw[0] % packages.length]
-  const runner = heistDeck(h)
   const base = library['spar-jinteki']
   const cards = { ...base.cards }
   for (const old of ['diviner', 'karuna', 'palisade', 'semak_samun', 'n_pot']) delete cards[old]
@@ -43,19 +52,30 @@ export function heistDeal(h: Heist, seed: string) {
     name: 'Jinteki', side: 'corp', format: 'open', identity: base.identity,
     cards: { ...cards, [gate]: 3, [sentry]: 3, [barrier]: 3, flyswatter: 3, afshar: 3 },
   }
+  const remote = { id: 'remote1', ice: [sentry], root: [draw[h.stage] % 2 ? 'urtica_cipher' : 'regolith_mining_license'] }
+  return { corp, remote, guards: { barrier, 'code gate': gate, sentry } }
+}
+
+export function heistDeal(h: Heist, seed: string) {
+  const draw = createHash('sha256').update(seed).digest()
+  const { corp, remote, guards } = h.edition === 3 ? corpDeal(h, draw) : originalDeal(h, draw)
   const { rig, ...prep } = prepKit(h)
-  const central = [{ id: 'hq', ice: [barrier] }, { id: 'rd', ice: [gate] }]
   const setup: MissionSetup = h.job === 'hq' ? {
     runner: { hand: openingGrip(h), ...(h.edition && { credits: headquartersCredits(h) }) },
-    servers: Object.entries(defenses(h, draw)).flatMap(([id, ice]) => ice ? [{ id, ice: [ice] }] : []),
+    ...(h.edition === 3 && { rig: gearFor(h) }),
+    servers: [
+      ...Object.entries(defenses(h, draw)).flatMap(([id, ice]) => ice ? [{ id, ice: [ice] }] : []),
+      ...(h.edition === 3 ? [remote] : []),
+    ],
   } : {
     runner: prep, rig,
     corp: { credits: 9 },
     servers: [
-      ...central,
-      { id: 'archives', ice: [sentry] },
-      { id: 'remote1', ice: [sentry], root: [draw[h.stage] % 2 ? 'urtica_cipher' : 'regolith_mining_license'] },
+      { id: 'hq', ice: [guards.barrier] },
+      { id: 'rd', ice: [guards['code gate']] },
+      { id: 'archives', ice: [guards.sentry] },
+      remote,
     ],
   }
-  return { corp, runner, setup }
+  return { corp, runner: heistDeck(h), setup }
 }

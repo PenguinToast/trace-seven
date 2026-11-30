@@ -1,5 +1,30 @@
-// Bring both support cards for the chosen focus. The other signatures
-// need to work on their own when looted or after a refit.
+import type { Heist } from './model.ts'
+
+export const runnerKit = {
+  name: 'Smuggler’s kit',
+  identity: 'zahya_sadeghi_versatile_smuggler',
+  core: {
+    sure_gamble: 3, vrcation: 2, clean_getaway: 3, mutual_favor: 2,
+    daily_casts: 3, dzmz_optimizer: 1, carmen: 2, unity: 2, cleaver: 2,
+  },
+  breakers: ['cleaver', 'unity', 'carmen'],
+  fallbacks: { boomerang: 3, mayfly: 2 },
+  tools: ['dreamnet', 'azimat', 'k2cp_turbine'],
+  defaultGear: ['cleaver', 'unity'],
+}
+export const equipment = [...runnerKit.breakers, ...runnerKit.tools]
+
+export function validGear(gear: unknown): gear is string[] {
+  return Array.isArray(gear) && gear.length === 2 && gear[0] !== gear[1] &&
+    gear.every(id => equipment.includes(id)) && gear.some(id => runnerKit.breakers.includes(id))
+}
+
+export function gearFor(h: Pick<Heist, 'edition' | 'gear'> & Partial<Pick<Heist, 'job'>>) {
+  return h.edition === 3 && h.job === 'hq' ? h.gear ?? runnerKit.defaultGear : []
+}
+
+// The starting signature supplies its two support cards for all three jobs.
+// Edition 2 runs can still change the focus to an earned pickup.
 export const kits: Record<string, { plan: string; support: [string, string] }> = {
   docklands_pass: {
     plan: 'Breach HQ every turn for an extra card. If Jinteki piles ice on HQ, Tailgate gets cheaper and lets you see two more.',
@@ -35,11 +60,10 @@ export const kits: Record<string, { plan: string; support: [string, string] }> =
   },
 }
 
-export function kitCards(signature: string, loot: string[], focus = signature): Record<string, number> {
+export function kitCards(signature: string, loot: string[], focus = signature, gear: string[] = []): Record<string, number> {
   const [first, second] = kits[focus].support
-  const cards = {
-    sure_gamble: 3, vrcation: 2, clean_getaway: 3, mutual_favor: 2,
-    daily_casts: 3, dzmz_optimizer: 1, carmen: 2, unity: 2, cleaver: 2,
+  const cards: Record<string, number> = {
+    ...runnerKit.core,
     [first]: 2, [second]: 2,
     [signature]: 2, [loot[0] ?? 'side_hustle']: 2, [loot[1] ?? 'verbal_plasticity']: 2,
   }
@@ -47,6 +71,18 @@ export function kitCards(signature: string, loot: string[], focus = signature): 
   if (cards.jeitinho) {
     cards.daily_casts--
     cards.jeitinho++
+  }
+  // Exchange the borrowed prep rig and tutors for two installed tools,
+  // temporary answers to other ice and an extra draw event.
+  if (gear.length) {
+    for (const id of runnerKit.breakers) {
+      if (gear.includes(id)) cards[id] = 1
+      else delete cards[id]
+    }
+    delete cards.mutual_favor
+    cards.vrcation++
+    for (const id of gear) if (!runnerKit.breakers.includes(id)) cards[id] = (cards[id] ?? 0) + 1
+    Object.assign(cards, runnerKit.fallbacks)
   }
   return cards
 }
