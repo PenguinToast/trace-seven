@@ -1,6 +1,6 @@
 # Heist
 
-Choose **Heist** to raid two sites and play a full game at headquarters. On the first two jobs, find out how the Corp plans to win and which ice you’ll face most often. Use those clues to change your deck and equip your rig. At the end, keep one new signature kit and any earned contact loans, even if you lose. The Warehouse teaches the basics. The Corp plays hard at Headquarters from your first attempt.
+Choose **Heist** to raid two sites and play a nine-turn finale at Headquarters. On the first two jobs, find out how the Corp plans to win and which ice you’ll face most often. Use those clues to change your deck and equip your rig. At the end, keep one new signature kit and any earned contact loans, even if you lose. The Warehouse teaches the basics. The Corp plays hard at Headquarters from your first attempt.
 
 ## Choose your matchup
 
@@ -16,11 +16,11 @@ Tap either portrait to choose who you play or who you face. You can inspect each
 
 Start with **Docklands Pass**. The lock counts Runner turns, including the current one. You can finish on your last click. Tap the objective to inspect the deadline, your rewards and the Corp’s known defenses.
 
-1. **Warehouse.** Breach Archives, then HQ. Both can count on the same turn. With Zahya, Carmen handles the sentry on Archives and Makler handles the barrier on HQ. Finish within four turns to pick up **Swift** and steal **Switchboard** automatically. HQ also reveals the Corp’s plan.
+1. **Warehouse.** Breach Archives, then HQ. Both can count on the same turn. With Zahya, Carmen handles the sentry on Archives and Makler handles the barrier on HQ. Finish within four turns to earn an exit. Leave with **Swift** and 3 finale credits, or risk Swift to steal **Switchboard** by breaching Server 1. Its code gate is faceup. Read the subroutines before buying a decoder. With Jinteki’s N-Pot at threat 0, paying 3 credits to break the first subroutine is enough. HQ also reveals the Corp’s plan.
 2. **Choose one more site.** At the Test lab, earn **Conduit** by breaching R&D on two different turns. Or go to the Evidence room for **Pichação** by stealing or trashing two Corp cards. The skipped site supplies the Corp with a power at Headquarters. The site you raid gives you a chance to steal its power.
-3. **Headquarters.** Equip two tools and adjust your sideboard. Steal 7 agenda points before the Corp scores 7. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game. Win or lose, choose one new pickup to keep as a future starter.
+3. **Headquarters.** Equip two tools and adjust your sideboard. Steal 7 agenda points by the end of your ninth turn, before the Corp scores 7. The last click still counts. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game. Win or lose, choose one new pickup to keep as a future starter.
 
-Suppose HQ reveals a Clinic network. In the Evidence room, take the agenda in Server 1 and look for a card to trash. Breach HQ and R&D there as well to steal **Salvage**. In the finale it makes the Corp’s many assets cheaper to trash. You left **Index** behind, so ending your turn without breaching R&D gives the Corp a credit. If you choose the lab instead, you can stack Index with Conduit, but the Corp will profit from every occupied remote.
+Suppose HQ reveals a Clinic network. In the Evidence room, take the agenda in Server 1 and look for a card to trash. Breach HQ and R&D there as well for the option to steal **Salvage**. In the finale it makes the Corp’s many assets cheaper to trash. You left **Index** behind, so ending your turn without breaching R&D gives the Corp a credit. If you choose the lab instead, you can stack Index with Conduit, but the Corp will profit from every occupied remote.
 
 For Zahya’s first lab, try changing **Starts in hand** from Tailgate to Tread Lightly. Sang Kancil is already installed. A run event cuts its strength boost from 3 credits to 1. Against Jinteki’s N-Pot, check both players’ points. If neither has 2 yet, only the first subroutine can stop you. Spend 3 credits with N-Pot’s own ability or break just that subroutine with Sang Kancil. You can save the rest for a run on Server 1.
 
@@ -52,11 +52,15 @@ If you get both breaches and the project, the site’s system goes offline. You 
 
 ## Leave or push
 
-- **Take the safe exit** after completing the objective. Get the pickup and three extra credits for Headquarters. The system goes offline for both sides.
-- **Push** and give up the cash. Complete the extra objective by lockdown to take the card and the power. It works on every remaining job. The exit offer shows the targets, time left and visible ice. You can inspect the board before committing.
+- **Card + 3₡** is the safe exit after completing the objective. Get the pickup and three extra credits for Headquarters. The system goes offline for both sides.
+- **Risk it** and give up the cash. Complete the extra objective by lockdown to take the card and the power. It works on every remaining job. The exit offer shows the targets, time left and visible ice. You can inspect the board before committing.
 - **Miss the deadline** and you keep your scout reports but lose this site’s card and credits. Its system stays with the Corp at Headquarters, as does the skipped site’s.
 
-Finish the primary goal on your last click and you get the safe reward. Complete both Evidence room goals together and you steal the system outright. A normal Runner win also clears a raid. A winning steal on the committed bonus breach secures the bonus. Flatlining or conceding ends the whole heist. Earlier pickups still count at the debrief.
+A theft in the first raid puts a barrier on HQ in the finale. A theft in the second puts a code gate on R&D. At Security I or II this only fills an empty slot. A scouted guard stays put and the exit warns you if an unscouted slot might fill. Higher security has its own response. Audit projects never add this ice.
+
+On your last click a primary goal alone earns the safe reward. Complete both Evidence room goals together and you can still choose the cash or the system. If you already pushed, completing the bonus pays the system. A normal Runner win also clears a raid. A game-winning steal that finishes both Evidence goals awards the system immediately. A winning steal on the committed bonus breach secures the bonus. Flatlining or conceding ends the whole heist. Earlier pickups still count at the debrief.
+
+Watch your grip before a push. If Retaliation has been scouted and your hand drops to two cards, the board warns about damage between turns. With one card or less, hidden ice is dangerous against any plan. AirbladeX covers damage on runs. Save a click to draw before ending the turn.
 
 ## Systems
 
@@ -79,7 +83,7 @@ Ghost Probe first appears at the Warehouse on heist six. Once stolen it attaches
 
 ### Two example routes after your first unlock
 
-**Attempt 2, starting with Swift.** The Evidence room offers WAKE Implant and Switchboard. The Warehouse offers Chisel and Perimeter. The Lab offers Pichação and Voltage. Try Evidence first. Take the agenda from Server 1 and check both centrals for the second piece of evidence. If you finish all three tasks, you have both scout reports, a new card and an extra HQ access each turn. At the Lab, WAKE Implant can now turn a successful HQ run into an extra R&D access. Pursue Voltage if you want +2 strength against expensive ice. The cost of skipping the Warehouse is stronger ice on the Corp’s remotes at Headquarters. Keep WAKE Implant at the debrief.
+**Attempt 2, starting with Swift.** The Evidence room offers WAKE Implant and Express. The Warehouse offers Chisel and Perimeter. The Lab offers Pichação and Voltage. Try Evidence first. Take the agenda from Server 1 and check both centrals for the second piece of evidence. If you finish all three tasks, choose 3 finale credits or steal Express. Express pays 2 credits once a turn when you breach two different servers. Taking it first puts a barrier on HQ at Security I. At the Lab, WAKE Implant can now turn a successful HQ run into an extra R&D access. Pursue Voltage if you want +2 strength against expensive ice. The cost of skipping the Warehouse is stronger ice on the Corp’s remotes at Headquarters. Keep WAKE Implant at the debrief.
 
 **Attempt 3, starting with WAKE Implant.** Evidence offers Jeitinho and Index. The Lab offers Conduit and Switchboard. Raiding both gives you a shot at more accesses on both centrals, but leaves Salvage with the Corp. Suppose you scout Clinic network at Evidence. Switch to the Warehouse for Bankhar and Salvage if the Corp’s many occupied remotes look dangerous. A safe exit shuts off that income. Steal Salvage and you also save 2 credits each time you trash an asset. If you leave Switchboard behind, your regular trips to HQ can charge WAKE while denying the Corp its bonus.
 
@@ -155,7 +159,7 @@ The breakers you equip are your only permanent ones. The other breakers and Mutu
 
 All Runners get five temporary answers to other ice.
 
-- **Boomerang** comes in three copies. Choose a piece of ice when you install it. Trash it to break up to two subroutines on that ice. If the run succeeds, you can shuffle a copy back into your stack.
+- **Boomerang** comes in three copies. One of those three is guaranteed in your first hand at Security I. A mulligan can shuffle it away. Choose a piece of ice when you install it. Trash it to break up to two subroutines on that ice. If the run succeeds, you can shuffle a copy back into your stack.
 - **Mayfly** comes in two copies. It’s an AI breaker that can handle different ice types. Once it breaks a subroutine, it’s trashed at the end of the run.
 
 Check the ice text. Only a fracter such as Cleaver can break Semak-samun’s printed subroutine. Mayfly needs 2 memory units, so leave room for it when installing programs.
@@ -209,8 +213,8 @@ Win the finale to unlock the next security level for every Runner and Corp. You 
 
 | Security | Headquarters |
 |---|---|
-| I | Ice on Server 1 |
-| II | Additional guard on HQ or R&D |
+| I | Ice on Server 1. A system theft can guard HQ or R&D. Start with a Boomerang in hand. |
+| II | Extra ice on one central. A theft can guard the other. Boomerang is in the deck, with no guaranteed copy in hand. |
 | III | Guards on Server 1, R&D and one other central. The Corp watches a central during prep. |
 | IV | Security III defenses, a new Corp commander, one rezzed guard and Superconducting Hub already scored for 1 point and +2 maximum hand size |
 
@@ -235,6 +239,6 @@ You can leave in the middle of any job or decision. Select **Continue heist** to
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 
-Heists already in progress keep their original decks, equipment choices and rules through the finale. If your heist offered Azimat as starting equipment or support refits, those options remain available. Existing unlocks and records carry over. Collections from before signature kits transfer to the corresponding kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
+Heists already in progress keep their original decks, equipment choices and rules through the finale. Heists from edition 8 and earlier have no finale deadline. Their first Warehouse still awards Switchboard automatically when applicable. If your heist offered Azimat as starting equipment or support refits, those options remain available. Existing unlocks and records carry over. Collections from before signature kits transfer to the corresponding kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
 
 See the [self-play results and reproduction commands](bench/heist-results.md) for difficulty, contracts, patch tuning and their limits.

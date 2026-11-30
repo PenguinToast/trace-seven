@@ -261,6 +261,8 @@ export function prepChoice(x: Context, a: Action, id: string) {
       ? 'Sell for credits to pressure a fast-scoring Corp immediately.'
       : 'Publish to fund repeated runs at Headquarters.') : skip
   }
+  if (a.mode === 'theft') return plan(12, 'Both breaches are complete. Steal the system for future jobs or take the credits instead.')
+  if (a.mode === 'extract' && x.v.actions.some(action => action.mode === 'theft')) return skip
   if (a.mode === 'extract' || a.mode === 'push') {
     const { push, reason } = cacheAdvice(x)
     return (a.mode === 'push') === push ? plan(8, reason) : skip

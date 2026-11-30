@@ -69,3 +69,18 @@ export function timeLeft(view: View) {
   return [active && now, turns > 0 && turns + (turns === 1 ? ' more turn' : ' more turns')]
     .filter(Boolean).join(' · ')
 }
+
+// Only use the scouted strategy and your own hand. No inspection of
+// facedown assets or inference about a particular hidden card.
+export function thinGrip(view: View) {
+  if (view.winner || !view.heist || (view.heist.edition ?? 0) < 9 || view.active !== 'runner') return
+  const n = view.runner.hand.length
+  const retaliation = view.heist.plan === 'damage'
+  if (n > (retaliation ? 2 : 1)) return
+  if (!retaliation && !view.servers.some(server => server.ice.some(ice => !ice.id))) return
+  return {
+    label: n + (n === 1 ? ' card' : ' cards') + ' in grip',
+    tip: retaliation ? 'Retaliation can hit between turns. Draw before passing.'
+      : 'Hidden ice can deal damage. Draw before probing it.',
+  }
+}

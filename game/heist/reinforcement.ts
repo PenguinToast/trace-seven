@@ -1,0 +1,42 @@
+import type { Central, Heist, Site } from './model.ts'
+import type { CorpKey } from './plans.ts'
+
+// Shared with the Corp deck so the announced guard is always a real card.
+export const commonIce = {
+  jinteki: { barrier: 'palisade', 'code gate': 'n_pot', sentry: 'karuna' },
+  nbn: { barrier: 'gold_farmer', 'code gate': 'n_pot', sentry: 'vasilisa' },
+  weyland: { barrier: 'maskirovka', 'code gate': 'descent', sentry: 'flywheel' },
+  hb: { barrier: 'ablative_barrier', 'code gate': 'scatter_field', sentry: 'drafter' },
+} satisfies Record<CorpKey, Record<'barrier' | 'code gate' | 'sentry', string>>
+
+export function theftGuard(h: Heist, lane: Central) {
+  if ((h.edition ?? 1) < 9 || h.security > 2) return
+  const type = lane === 'hq' ? 'barrier' : 'code gate'
+  return { lane, type, id: commonIce[h.corp ?? 'jinteki'][type] }
+}
+
+// The first and second jobs are identified by visit order, not by map
+// slot. A published or sold Audit disables the system without stealing it.
+export function reinforced(h: Heist, lane: Central) {
+  const site = h.sites?.find(s => s.result === 'stolen' && !s.audit && (s.job === h.first) === (lane === 'hq'))
+  return site && theftGuard(h, lane)
+}
+
+// Use only the reports earned so far for the player-facing forecast.
+// An unknown Security II slot could already contain a guard.
+export function theftWarning(h: Heist, site: Site, scouts = h.scouts) {
+  const lane = h.stage === 1 ? 'hq' : 'rd'
+  const guard = theftGuard(h, lane)
+  if (h.stage === 3 || site.audit || !guard || scouts?.[lane]) return
+  const zone = lane === 'hq' ? 'HQ' : 'R&D'
+  const conditional = h.security === 2 && scouts?.[lane] === undefined
+  return zone + ' starts the finale with a ' + guard.type + (conditional ? ' if unguarded.' : '.')
+}
+
+// A scouted report describes base ice. Apply a successful theft when
+// presenting it. A missing report at II must remain unknown.
+export function knownDefense(h: Heist, lane: Central) {
+  const known = h.scouts?.[lane]
+  if (known || (known === undefined && h.security !== 1)) return known
+  return reinforced(h, lane)?.id ?? ((h.edition ?? 0) >= 9 && h.security === 1 ? null : known)
+}

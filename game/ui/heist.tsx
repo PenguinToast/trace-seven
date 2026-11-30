@@ -6,7 +6,7 @@ import {
 } from '../heist/model.ts'
 import { equipmentFor, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { bossFor, archiveGuard, corpPlans, corps, planFor, type CorpKey } from '../heist/plans.ts'
-import { headquartersCredits, heistDeck, openingGrip, probeHost, prepCreditBonus, prepKit, prepTurns } from '../heist/rules.ts'
+import { headquartersCredits, heistDeck, jobTurns, timedFinale, openingGrip, opensWithBoomerang, probeHost, prepCreditBonus, prepKit, prepTurns } from '../heist/rules.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { SessionFrame } from './Frame.tsx'
@@ -16,6 +16,7 @@ import { Glyph, Icon } from './icons.tsx'
 import { CardLink, Kit, HeistCard, goals, title } from './heistCards.tsx'
 import { contactIds, network, serverName, type Contact } from '../heist/contacts.ts'
 import { responseFor, finaleBudget } from '../heist/response.ts'
+import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { missingBreaker, nextLesson } from '../heist/lesson.ts'
 import { ContactStatus, Invite, NewFavors, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
@@ -105,9 +106,9 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
       <span><small>Main ice · 11/15</small><strong>{ice ?? status('rd')}</strong>
         Guards {moved || 'Server 1'}</span>
     </div>}
-    {h.edition && h.security > 1 && <div className="heistLinks heistGuards" aria-label="Starting ice">
+    {h.edition && (h.security > 1 || reinforced(h, 'hq') || reinforced(h, 'rd')) && <div className="heistLinks heistGuards" aria-label="Starting ice">
       {(['hq', 'rd'] as const).map(server => {
-        const name = server === 'hq' ? 'HQ' : 'R&D', id = h.scouts?.[server]
+        const name = server === 'hq' ? 'HQ' : 'R&D', id = knownDefense(h, server)
         return id ? <CardLink key={server} id={id} note={name + ' · ' + cards[id].subtypes[0]} /> :
           <span key={server}>{name} · {id === null ? (moved === name ? 'Diverted guard only' : 'No ice') : view?.heist?.scouted?.includes(server) ? 'Pending' : 'Unknown'}</span>
       })}
@@ -271,6 +272,9 @@ export function HeistResult({ m }: { m: Brief }) {
   }
   return <>
     <h1 className="milestone">{debrief(m)}</h1>
+    {m.reason === 'Lockdown' && timedFinale(h) && m.score && <p>
+      You stole {m.score.runner} of 7 points before the end of turn {jobTurns('hq')}.
+    </p>}
     {!ended(m) && <p>{m.winner === 'runner'
       ? 'Choose one loot card.' + (h.edition ? ' You earned ' + prepCreditBonus + ' extra credits for the finale.' : '')
       : 'No loot this time. Your intel carries over.'}</p>}
@@ -310,13 +314,14 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
   const gear = h.gear!
   const rig = rigFor(h)
   const gap = missingBreaker(h)
-  const guards = { HQ: h.scouts?.hq, 'R&D': h.scouts?.rd, Archives: archiveGuard(h)?.ice }
+  const guards = { HQ: knownDefense(h, 'hq'), 'R&D': knownDefense(h, 'rd'), Archives: archiveGuard(h)?.ice }
   function coverage(id: string) {
     const type = ['barrier', 'code gate', 'sentry'][runnerFor(h).breakers.indexOf(id)]
     if (!type) return
-    if (type === h.dossier?.ice) return 'Main ice'
-    return Object.entries(guards).filter(([, ice]) => ice && cards[ice].subtypes.includes(type))
-      .map(([name]) => name).join(' + ')
+    const lanes = Object.entries(guards).filter(([, ice]) => ice && cards[ice].subtypes.includes(type))
+      .map(([name]) => name)
+    if (type === h.dossier?.ice) lanes.unshift('Main ice')
+    return lanes.join(' + ')
   }
   const used = rig.reduce((total, id) => total + (cards[id].memory ?? 0), 0)
   return <section>
@@ -324,6 +329,7 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
       <h2>Install two for free</h2>
       <strong aria-live="polite"><Glyph name="memory" /> {4 - used} MU free</strong>
     </div>
+    {timedFinale(h) && <p className="mobileGearIntel">{planFor(h)?.title ?? 'Plan unknown'} · {h.dossier?.ice ? 'Main ice · ' + h.dossier.ice : 'Ice unknown'}</p>}
     <p aria-live="polite">{gap
       ? 'No permanent breaker for ' + gap.against + '. Pick ' + title(gap.id) + ' to swap it in.'
       : 'Bring at least one breaker. Leave the rest behind.'}</p>
@@ -333,7 +339,7 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
       {equipmentFor(h).map(id => <HeistCard key={id} id={id} note={coverage(id)}
         selected={gear.includes(id)} pending={pending === id} select={() => choose(id)} />)}
     </div>
-    <small>In your deck · Temporary tools for other ice</small>
+    <small>{opensWithBoomerang(h) ? 'Boomerang starts in hand · Mark one ice to break up to 2 subroutines' : 'In your deck · Temporary tools for other ice'}</small>
     <div className="heistLinks">{Object.entries(runnerFor(h).fallbacks).map(([id, n]) =>
       <CardLink key={id} id={id} note={n + '×'} />)}</div>
     <Opening h={h} />
@@ -420,7 +426,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const action = done ? picked ? 'Keep ' + title(picked) : 'Plan another heist' :
     finale && !fitting ? 'Choose equipment' :
     !resume && urgentAudit(h, raid(h)) ? 'Enter urgent Audit' :
-    (resume ? 'Resume ' : 'Enter ') + (raid(h) ? missionName(raid(h)!) : jobNames[h.job])
+    (resume ? 'Resume ' : 'Enter ') + (raid(h) ? missionName(raid(h)!) : jobNames[h.job]) +
+      (!resume && timedFinale(h) ? ' · ' + jobTurns('hq') + ' turns' : '')
 
   function chooseLoot(id: string) {
     if (canRefit && focus === picked) refit(id)
@@ -499,18 +506,18 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           {picked && <><small>{title(picked)} kit</small><Kit id={picked} /></>}
         </aside>
       </> : fitting ? <>
+        <Equipment h={h} pending={pending} choose={chooseGear} />
         <aside>
           <Intel h={h} fitting />
           {h.sites && <Network h={h} />}
           <div className="heistTitle">
-            <strong>You {headquartersCredits(h)}₡ · Corp {finaleBudget(h)}₡ · Play to 7</strong>
+            <strong>You {headquartersCredits(h)}₡ · Corp {finaleBudget(h)}₡ · {timedFinale(h) ? '7 points by turn ' + jobTurns('hq') : 'Play to 7'}</strong>
             {picked && !h.sites && <button className="bare" onClick={() => { replace(undefined); prepare(false) }}>
               <Glyph name="back" />Change loot
             </button>}
           </div>
           {h.security >= 3 && h.caches === 2 && <p><b>Win here for a Perfect heist.</b></p>}
         </aside>
-        <Equipment h={h} pending={pending} choose={chooseGear} />
       </> : choosing ? <>
         <section>
           <small>{debrief(match!)}{h.edition && ' · +' + prepCreditBonus + ' finale credits'}</small>

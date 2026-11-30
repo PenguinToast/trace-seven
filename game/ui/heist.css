@@ -225,3 +225,9 @@
   .heistSheet > header, .heistGrid > * { padding-block: 16px; }
   .heistSheet h1 { font-size: 2.7rem; }
 }
+
+.mobileGearIntel { display: none; }
+@media (max-width: 820px) {
+  .mobileGearIntel { display: block; color: #ffdc87; font-family: cond; }
+}
+.raidEffect .guardCost { color: #ffcd89; }

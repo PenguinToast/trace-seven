@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Fresh heists and lockdown · November 30, 2026
+
+Edition 9 rules fingerprint `2-ffc6ac1534defbfc`. All 1,474 Node tests passed using isolated PostgreSQL schemas. All 225 focused heist, AI and server admission tests passed under Bun. TypeScript, 473 voice clips and the production build passed. The build covered 859 of 864 rulings, with five documented exceptions.
+
+[Fresh starts](bench/heist-fresh-starts.md) records 22 manual heists across 12 collections, including 10 second attempts. Default Zahya versus Jinteki at Security I throughout. Only the Corp used the automated pilot. The final two paired careers split their results in opposite orders. No player saves were used. Compared 12 edition 8 boards with commit `ba5d13c`. Starting deals, 2,098 projected frames across both seats and 326 Corp decisions matched.
+
+Chromium checked Warehouse and Test Lab, exit inspection and returning to the same choice, equipment, Boomerang in the opening hand, and reloading the finale at 1280 × 802 and 320 × 568. The revised first exit fits the narrow viewport without scrolling. In a separate UI-only test, advancing through the clock verified the final-turn warning, loss at turn nine, banking Swift and seeing Express on attempt two. That scripted timer check is excluded from the playthrough results. Servers used temporary schemas and fresh guest profiles.
+
 ## Reading the board · November 30, 2026
 
 Edition 8 rules fingerprint `2-e5e67e8df819dbb1`. All 1,468 Node tests passed, including isolated PostgreSQL server tests. Bun passed 219 focused AI, heist and admission tests. TypeScript, 473 voice clips and the production build passed. Ruling coverage was 859 of 864 with five documented exceptions.

@@ -4,6 +4,7 @@ import { Match } from '../../engine.ts'
 import { heistLevel, nextHeist, planHeist, type Heist } from '../../heist/model.ts'
 import { corps, type CorpKey } from '../../heist/plans.ts'
 import { responseFor } from '../../heist/response.ts'
+import { commonIce, knownDefense, theftWarning } from '../../heist/reinforcement.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
 
 test('Reinforcements require a breach in each raid, even when one site was lost', () => {
@@ -63,4 +64,56 @@ test('First security changes its Corp budget and pilot in new finales only', () 
   assert.equal(heistDeal(old, 'first').setup.corp?.credits, undefined)
   assert.equal(heistLevel(finale), 2)
   assert.equal(heistDeal(finale, 'first').setup.corp?.credits, 11)
+})
+
+test('Taking a power guards the correct central in visit order without doubling existing ice', () => {
+  for (const corp of Object.keys(corps) as CorpKey[]) {
+    for (const security of [1, 2] as const) {
+      const first = { ...planHeist('docklands_pass', security, 2, 'lab'), corp }
+      const seed = 'two-powers/' + corp + security
+      const site = first.sites!.find(s => s.job === first.job)!
+      const reportBoth = report(first, seed, ['hq', 'rd'])
+      if (security === 2) {
+        assert.match(theftWarning(first, site)!, /if unguarded/)
+        assert.equal(knownDefense(first, 'hq'), undefined)
+      }
+      const next = nextHeist({ ...first, ...reportBoth, bonus: true }, site.loot, undefined, 'warehouse')
+      const pickup = next.sites!.find(s => s.job === next.job)!.loot
+      const h = nextHeist({ ...next, bonus: true }, pickup)
+      const { setup, corp: deck, runner } = heistDeal(h, seed)
+      for (const lane of ['hq', 'rd'] as const) {
+        const base = reportBoth.scouts[lane]
+        const card = base || commonIce[corp][lane === 'hq' ? 'barrier' : 'code gate']
+        assert.deepEqual(setup.servers!.find(s => s.id === lane)!.ice, [card])
+        assert.equal(knownDefense(h, lane), card)
+        assert.ok(deck.cards[card])
+      }
+      const m = new Match(seed + '/hq', deck, runner, { heist: h, setup })
+      assert.equal(setup.runner!.hand!.includes('boomerang'), security === 1)
+      if (security === 1) assert.ok(m.runner.hand.some(p => p.id === 'boomerang'))
+      assert.equal(m.runner.hand.length, 5)
+      assert.equal(m.runner.hand.concat(m.runner.deck).filter(p => p.id === 'boomerang').length, 3)
+      const old = { ...h, edition: 8 } as const
+      const oldSetup = heistDeal(old, seed).setup
+      assert.equal(oldSetup.servers!.filter(s => s.id === 'hq' || s.id === 'rd').length, security - 1)
+      assert.equal(theftWarning({ ...first, edition: 8 }, site), undefined)
+      assert.equal(oldSetup.runner!.hand!.includes('boomerang'), false)
+    }
+  }
+})
+
+test('The first Warehouse code gate is visible. Leaving safely and publishing an Audit add no guard', () => {
+  const first = planHeist('docklands_pass', 1, 1)
+  const start = heistDeal(first, 'gate')
+  const m = new Match('gate/warehouse', start.corp, start.runner, { heist: first, setup: start.setup })
+  const gate = m.project('runner').servers.find(s => s.id === 'remote1')!.ice[0]
+  assert.equal(gate.id, 'n_pot')
+  assert.equal(gate.rezzed, true)
+  assert.equal(start.setup.corp?.credits, 9)
+  const audit = planHeist('swift', 1, 5, 'evidence')
+  const site = audit.sites!.find(s => s.job === 'evidence')!
+  assert.ok(site.audit)
+  const after = nextHeist({ ...audit, bonus: true, payload: 'publish' }, site.loot)
+  const finale = nextHeist(after, after.sites!.find(s => s.job === after.job)!.loot)
+  assert.equal(heistDeal(finale, 'skip').setup.servers!.some(s => s.id === 'hq' || s.id === 'rd'), false)
 })

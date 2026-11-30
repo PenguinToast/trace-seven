@@ -2,6 +2,10 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Fresh careers by hand (edition 9)
+
+[Fresh starts and the finale clock](heist-fresh-starts.md) records every attempt across the previous release and the prototypes. The Runner chose actions from the player view on unseen deals. Only the Corp used its normal pilot. The two final careers each ended with a win and a loss. Earlier experiments and deliberate wrong-breaker branches below describe other builds.
+
 ## Reading the board by hand (edition 8)
 
 These playthroughs used the projected Runner view to make decisions against the Corp bot. Branches share deals and are useful for checking whether the alternatives were readable and playable. They cannot estimate human difficulty or retention. The numerical results below are from earlier editions.

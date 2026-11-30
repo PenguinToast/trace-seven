@@ -1,13 +1,14 @@
 import type { View } from '../../types.ts'
-import { jobNames, raid, trainingRaid, type Heist, type Site } from '../../heist/model.ts'
-import { jobTurns, safeExitCredits, type HeistView } from '../../heist/rules.ts'
+import { jobNames, raid, automaticTheft, type Heist, type Site } from '../../heist/model.ts'
+import { jobTurns, timedFinale, safeExitCredits, type HeistView } from '../../heist/rules.ts'
 import { corpPlans } from '../../heist/plans.ts'
 import { systems } from '../../heist/systems.ts'
 import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
 import { LessonText } from './LessonText.tsx'
 import { PrepTimer } from './PrepTimer.tsx'
-import { bonusGoal, liveGoal, timeLeft } from './raidGoals.ts'
+import { bonusGoal, liveGoal, thinGrip, timeLeft } from './raidGoals.ts'
+import { theftWarning } from '../../heist/reinforcement.ts'
 import { responseFor } from '../../heist/response.ts'
 import { serverName } from '../../heist/contacts.ts'
 import { missionName, bonusText, payloadText, Response } from '../heistContracts.tsx'
@@ -84,6 +85,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
   const { pushing, progress, ice, plan, systems: active } = view.heist!
   const site = raid(h)
   const goal = liveGoal(view, jeitinho)
+  const grip = thinGrip(view)
   const watch = site && responseFor(h, view.heist!.scouted)
   const warning = watch && (watch.triggered ? 'Guard diverted to ' + serverName(watch.target)
     : h.stage === 2 && watch.first ? 'Watching ' + serverName(watch.target) : undefined)
@@ -91,7 +93,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     aria-description="Open heist details for rewards, system effects and scout reports">
     <span className="raidHead">
       <span>{site ? missionName(site) : jobNames[h.job]}</span>
-      {site ? <PrepTimer view={view} /> : <span>{view.turn ? 'Turn ' + view.turn : 'Setup'}</span>}
+      {site || timedFinale(h) ? <PrepTimer view={view} /> : <span>{view.turn ? 'Turn ' + view.turn : 'Setup'}</span>}
     </span>
     <span className="raidStatus" aria-live="polite">
       <strong key={goal}>{site && !view.winner && (pushing
@@ -101,8 +103,9 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
           </span>)}{goal}</strong>
       <Glyph name="info" />
     </span>
-    {((site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
+    {(grip || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
       <span className="raidSignals" aria-live="polite">
+        {grip && <span className="raidClue gripWarning" title={grip.tip}>{grip.label} · Draw</span>}
         {warning && <span className="raidClue">{warning}</span>}
         {site?.audit && <span className="raidClue">Project · {projectLocation(view.heist!)}</span>}
         {site && <ScoutClues report={view.heist!} />}
@@ -126,11 +129,14 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
 }) {
   const site = raid(h), system = site && systems[site.system]
   const { pushing, progress } = view.heist!
-  const training = trainingRaid(h)
+  const training = automaticTheft(h)
+  const guard = site && theftWarning(h, site, view.heist!.scouts)
+  const grip = thinGrip(view)
   return <>
     <div className="raidHead"><span>{site ? missionName(site) : jobNames[h.job]} · {h.stage}/3</span>
-      {site && <PrepTimer view={view} />}
+      {(site || timedFinale(h)) && <PrepTimer view={view} />}
     </div>
+    {grip && <p className="gripWarning">{grip.tip}</p>}
     <h2 className="heistGoal"><LessonText>{view.winner ? view.reason ?? 'Job over'
       : pushing ? bonusGoal(view) : objective}</LessonText></h2>
     {site && system && !view.winner && <>
@@ -142,6 +148,7 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
           ? 'The Corp may score next turn. Take the project now or focus on the safe exit.'
           : 'Only the original copy from Server 1 counts.'}</p>
         : site.job === 'evidence' && !progress && <p>Server 1 starts with an agenda.</p>}
+      {guard && <p>On theft · {guard}</p>}
       <Response h={h} scouted={view.heist!.scouted} />
       {!pushing && tip && <p>{tip}</p>}
       <div className="raidPrize">
@@ -155,6 +162,7 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
       </div>
       <p>Flatlining or conceding ends the whole heist.</p>
     </>}
+    {timedFinale(h) && !view.winner && <p>Lockdown after Runner turn {jobTurns('hq')}. {timeLeft(view)}. Reach 7 points before then.</p>}
     {!site && jeitinho && <p>
       <b>Jeitinho · {view.runner.scored.filter(c => c.id === 'jeitinho').length}/3 scored.</b>{' '}
       Make successful runs on HQ, R&amp;D and Archives in one turn. Score an installed copy at turn end, even if you installed it after the runs. Each is worth 0 points. Three copies win.

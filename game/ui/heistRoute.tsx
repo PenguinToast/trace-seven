@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { runnerFor, sideboardFor } from '../heist/kits.ts'
-import { challenge, maxSecurity, raid, signatures, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
+import { challenge, maxSecurity, raid, signatures, trainingRaid, automaticTheft, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { bossFor, corps, planFor, relayGuards, type CorpKey } from '../heist/plans.ts'
 import { auditCredits, jobTurns, prepKit, safeExitCredits } from '../heist/rules.ts'
 import { systems } from '../heist/systems.ts'
@@ -10,6 +10,7 @@ import { network } from '../heist/contacts.ts'
 import { CardLink, HeistCard, title } from './heistCards.tsx'
 import { HeistSides } from './heistLoadout.tsx'
 import { levels, shortPower, shortThreat, systemIcons } from './heistSymbols.ts'
+import { theftWarning } from '../heist/reinforcement.ts'
 import { Glyph } from './icons.tsx'
 import './heistRoute.css'
 
@@ -66,7 +67,7 @@ export function Network({ h, summary }: { h: Heist; summary?: boolean }) {
       if (audit && owned) return <div className="raidWatch" key={system}><Glyph name="check" />{payloadText(h.payload)}</div>
       return <details className="raidPower" key={system} data-side={owned ? 'runner' : 'corp'}>
         <summary><Glyph name={systemIcons[system]} />
-          {owned ? 'Yours' : 'Corp'} · {owned ? shortPower[system] : shortThreat[system]}
+          {owned ? 'Yours' : systems[system].name} · {owned ? shortPower[system] : shortThreat[system]}
         </summary>
         <span><b>{systems[system].name}</b> · {owned ? systems[system].boon : systems[system].threat}</span>
       </details>
@@ -98,6 +99,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
 }) {
   const site = raid(h)!
   const first = trainingRaid(h)
+  const automatic = automaticTheft(h)
   const previous = h.sites!.find(s => s.result)
   const open = h.sites!.filter(s => !s.result)
   const other = previous && open.find(s => s !== site)
@@ -106,6 +108,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   const labTip = h.attempt === 1 && job === 'lab' && h.runner === 'criminal' && sideboardFor(h).includes('tread_lightly')
   const { name, boon, threat } = systems[system]
   const bonus = bonusText(site)
+  const guard = theftWarning(h, site)
   const fresh = (s: Site) => !collection.unlocked.includes(s.loot)
   return <div className="raidLayout">
     <section className="raidMenu">
@@ -113,11 +116,11 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
       <Response h={h} />
       {first ? <div className="raidIntro">
         <h2>Two raids. One finale.</h2>
-        <span>Keep one new card you recover, even if you lose.</span>
+        <span>Keep one new card you recover, even if you lose.{!automatic && <span className="raidIntroRig"> Finale · 7 points in {jobTurns('hq')} turns.</span>}</span>
         <ol>
-          <li><b>Warehouse</b>Breach Archives, then HQ. Your breakers for both servers start installed.</li>
-          <li><b>Choose another site</b>Scout HQ for the Corp’s plan and R&amp;D for its ice.</li>
-          <li><b>Headquarters</b>Bring both pickups to the finale. Steal 7 points to unlock Security II.</li>
+          <li><b>Warehouse</b>Your breakers for Archives and HQ start installed.</li>
+          <li><b>After HQ</b>{automatic ? 'Scout HQ for the Corp’s plan and R&D for its ice.' : 'Choose cash or push through the code gate on Server 1. Both exits earn Swift.'}</li>
+          <li><b>Headquarters</b>{automatic ? 'Steal 7 points to unlock Security II.' : 'Steal 7 points in ' + jobTurns('hq') + ' turns to unlock Security II.'}</li>
         </ol>
       </div> : <>
         {previous && <div className="raidPrior"><Outcome site={previous} payload={h.payload} /></div>}
@@ -161,17 +164,17 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
           <span className="raidWatch">Your contact puts the bonus breaker in hand. With a full hand it replaces Sure Gamble.</span>}
         {site.contract === 'dockworker' && <span className="raidWatch">HQ and Archives start with the same guard. One breaker covers both.</span>}
         <HeistCard id={site.loot} unlock={site.loot} note={(fresh(site) ? 'New loot' : 'Loot') +
-          (first ? ' · Starts in hand' : ' · +' + safeExitCredits + '₡ on safe exit')} />
+          (automatic ? ' · Starts in hand' : ' · +' + safeExitCredits + '₡ on safe exit')} />
         <div className="raidEffect" data-side="runner">
           <Glyph name={systemIcons[system]} />
-          <span><strong>{site.audit ? 'Risk loot · Steal the project' : (first ? 'Steal ' : 'Risk loot · Steal ') + name}</strong>
-            <span>{!first && <b>{bonus} </b>}{site.audit ? 'Sell for ' + auditCredits + '₡ or publish for 1 bad publicity. Publish to recruit the Journalist.' : boon}</span></span>
+          <span><strong>{site.audit ? 'Risk loot · Steal the project' : (automatic ? 'Steal ' : 'Risk loot · Steal ') + name}</strong>
+            <span>{!automatic && <b>{bonus} </b>}{site.audit ? 'Sell for ' + auditCredits + '₡ or publish for 1 bad publicity. Publish to recruit the Journalist.' : boon}</span>{guard && <span className="guardCost">On theft · {guard}</span>}</span>
         </div>
         {!!other && <div className="raidEffect" data-side="corp">
           <Glyph name={systemIcons[other.system]} />
           <span><strong>Leave {systems[other.system].name} to the Corp</strong><span>{systems[other.system].threat}</span></span>
         </div>}
-        {!first && <details><summary>Safe exit or risk it?</summary>
+        {!automatic && <details><summary>Safe exit or risk it?</summary>
           <p>Leave with {title(site.loot)} and {safeExitCredits} finale credits to disable {name}. {site.audit ? 'Steal the project and finish both breaches to replace that payout. Bad publicity funds each run at Headquarters.' : 'Push for the card and ' + name + ' instead. You can use a stolen system on every remaining job.'}</p>
           <p>If you miss the deadline, the Corp keeps {name} at Headquarters. {threat}</p>
           <p>Flatline or concede and the heist ends. You can still keep a card from an earlier raid.</p>

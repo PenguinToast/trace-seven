@@ -8,6 +8,7 @@ import { bonusProgram, rigFor } from './kits.ts'
 import { raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
 import { finaleBudget, responseFor } from './response.ts'
+import { commonIce, reinforced } from './reinforcement.ts'
 
 // Original defense packages for saved games from editions one and two.
 const packages = [
@@ -108,6 +109,19 @@ export function heistDeal(h: Heist, seed: string) {
       { id: 'archives', ice: [guards[archives]] },
       remote,
     ],
+  }
+  if ((h.edition ?? 1) >= 9 && h.attempt === 1 && h.job === 'warehouse') {
+    // Even after both central guards rez, the first push asks the
+    // Runner to read and pay for a real third encounter.
+    remote.ice = [commonIce[h.corp ?? 'jinteki']['code gate']]
+    setup.corp = { ...setup.corp, readyIce: 'remote1' }
+  }
+  if (h.job === 'hq') {
+    for (const lane of ['hq', 'rd'] as const) {
+      const guard = reinforced(h, lane)
+      if (guard && !setup.servers!.some(s => s.id === lane && s.ice?.length))
+        setup.servers!.push({ id: lane, ice: [guard.id] })
+    }
   }
   if (h.job === 'evidence' && setup.heistIntel) {
     setup.servers!.push({

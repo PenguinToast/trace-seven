@@ -9,6 +9,13 @@ import { immediateIncome } from './turnAssets.ts'
 
 export const defaultServer: Server = { id: 'new', label: 'New remote', root: [], ice: [] }
 
+// Use only what the Corp can see. A stolen Switchboard threatens an
+// extra HQ access even before the Runner has installed any cards.
+export const currentFinale = (x: Context) =>
+  x.v.heist?.job === 'hq' && (x.v.heist.edition ?? 0) >= 9
+export const extraHQ = (x: Context) => has(x.v.rig, 'docklands_pass') ||
+  (currentFinale(x) && !!x.v.heist!.systems?.runner.includes('switchboard'))
+
 export const fortress = (x: Context) => x.hard && x.m.corpStyle?.fortress
 export const nbnFinale = ({ v }: Context) =>
   v.heist?.job === 'hq' && !!v.heist.systems && spec(v.corp.identity)?.faction === 'nbn'
@@ -279,7 +286,16 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   // NBN's tax ice may never stop a funded Runner. Leave time for
   // several scoring attempts if NBN still needs several points.
   const drawReserve = 6 + (nbnFinale(x) ? 3 * (c.goal - c.points) : 0)
-  if (!guard.stop && guard.tax < minTax && c.deck >= drawReserve) return skip
+  // A thin HQ can lose multiple agendas on one breach. With a funded
+  // remote, move one out now so the Runner has to attack two servers.
+  const split = currentFinale(x) && !x.roots.some(isAgenda) && c.hand.filter(isAgenda).length >= 2 &&
+    c.hand.length <= (extraHQ(x) ? 5 : 3) && guard.tax >= 2 &&
+    serverDefense(x, x.server('hq')!, reserve).tax < r.credits
+  // Don't spend the entire finale fortifying centrals while the clock
+  // runs. Once the opening is over, a payable, taxing remote can draw
+  // the Runner away from a profitable central even if they can get in.
+  const contest = currentFinale(x) && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x)
+  if (!guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest) return skip
   if (x.hard && !c.credits && now) return skip
   let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
   score += Math.min(12, guard.tax) * 0.13
@@ -292,5 +308,6 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45
     if (c.points + (spec(f)?.points ?? 0) >= c.goal) score += 1.4
   }
+  if (split) return plan(Math.max(12, score), 'Spread the agendas across HQ and a defended scoring remote.')
   return plan(score, 'Keep the remote funded and finish this agenda on your next turn.')
 }
