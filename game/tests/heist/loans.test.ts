@@ -34,3 +34,13 @@ test('The Journalist suggests a faster opener during raids and preserves a manua
   assert.equal(loanPreset(finale)!.cards[0], 'solidarity_badge')
   assert.equal(openingGrip(finale).at(-1), 'overclock')
 })
+
+test('Dockworker borrows an available run event at Relay and opens the finale with the console', () => {
+  const relay = planHeist('docklands_pass', 2, 6, 'relay', 'dockworker', true)
+  assert.equal(loanPreset(relay)!.cards[0], 'tread_lightly')
+  const afterFirst = { ...relay, loot: ['jeitinho'] }
+  assert.equal(loanPreset(afterFirst)!.cards[0], 's_dobrado')
+  assert.ok(validSideboard(loanPreset(afterFirst)!.cards, afterFirst))
+  assert.equal(loanPreset({ ...relay, signature: 'chisel' })!.cards[0], 'overclock')
+  assert.equal(loanPreset({ ...relay, job: 'hq' })!.cards[0], 'pennyshaver')
+})
