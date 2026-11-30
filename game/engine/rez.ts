@@ -55,6 +55,7 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   g.resources.publish(p, 'Rez')
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)))
   g.log('Corp rezzes ' + title(p) + ' for ' + creditText(cost))
+  if (p.card.type === 'ice') g.heistEffects?.iceRezzed(g)
   g.disclosure++
   if (p.card.unique)
     yield* g.trashMany(

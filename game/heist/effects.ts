@@ -1,10 +1,11 @@
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
-import { backupCards, control, expressCredits, perimeterCredits, salvageDiscount, systems, type Control, type System } from './systems.ts'
+import { backupCards, control, expressCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount, systems, type Control, type System } from './systems.ts'
 
 export type SystemView = Control & {
   used: System[]
+  probe?: { id: string; installed: boolean; live: boolean }
   expressServer?: string
   endCredits?: Partial<Record<System, number>>
 }
@@ -17,7 +18,11 @@ function payout(g: Game, key: System) {
 
 export class Effects {
   private readonly active: Control
-  constructor(h: Heist) { this.active = control(h) }
+  private readonly host?: string
+  constructor(h: Heist, host?: string) {
+    this.active = control(h)
+    if (this.active.runner.includes('probe')) this.host = host
+  }
   get trashDiscount() { return this.active.runner.includes('salvage') ? systems.salvage.name : undefined }
 
   mod(key: string, target?: Piece) {
@@ -42,6 +47,28 @@ export class Effects {
     if (!g.run || !this.trigger(g, 'perimeter', `${perimeterCredits} credits for this run`)) return
     g.run.credits += perimeterCredits
     g.resources.record('runner', 'runCredits', perimeterCredits, systems.perimeter.name)
+  }
+  private patched(g: Match) {
+    return g.rig.some(p => p.id === this.host && p.faceup)
+  }
+  private probing(g: Match) {
+    const r = g.run
+    return !!r?.flags.probe && !r.successful && !r.flags.noSuccess && !r.flags.vanished && !g.flags['system:probe']
+  }
+  iceRezzed(g: Match) {
+    if (!g.run || g.run.flags.offRun || g.run.phase === 'run-end' || g.flags['system:probe']) return
+    if (this.host) g.run.flags.probe = 1
+    if (this.active.corp.includes('probe')) {
+      g.flags['system:probe'] = 1
+      g.gain('corp', probeRefund, systems.probe.name)
+      g.log(`Ghost Probe · Corp gains ${probeRefund} credit`)
+    }
+  }
+  *runEnd(g: Match): Flow {
+    if (!this.probing(g) ||
+        !this.patched(g) || !this.trigger(g, 'probe', `Runner gains ${probeCredits} credits and draws 1 card`)) return
+    g.gain('runner', probeCredits, systems.probe.name)
+    yield* g.draw('runner', 1)
   }
   breach(g: Game, server: string) {
     if ((server === 'hq' || server === 'rd') &&
@@ -71,10 +98,15 @@ export class Effects {
   view(g: Match): SystemView {
     const used = this.active.runner.filter(k => g.flags['system:' + k])
     if (this.active.corp.includes('backup') && g.flags.steal) used.push('backup')
+    if (this.active.corp.includes('probe') && g.flags['system:probe']) used.push('probe')
     // Express counts breaches, including empty Archives and redirected runs.
     const breach = this.active.runner.includes('express') && !used.includes('express') &&
       Object.keys(g.flags).find(key => key.startsWith('breach:') && g.flags[key])
     const view: SystemView = { ...this.active, used, ...(breach && { expressServer: breach.slice('breach:'.length) }) }
+    if (this.host) {
+      const installed = this.patched(g)
+      view.probe = { id: this.host, installed, live: installed && this.probing(g) }
+    }
     if (g.active === 'runner' && !g.winner) for (const id of this.active.corp) {
       const credits = payout(g, id)
       if (credits !== undefined) (view.endCredits ??= {})[id] = credits

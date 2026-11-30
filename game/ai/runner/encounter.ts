@@ -21,6 +21,9 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     const buffer = hand + runShield(x) + successDraw(x)
     if (s && (buffer < ambushBuffer(x, s) || centralRisk(x, s, hand, x.m.runCard ?? '') === 'steal'))
       return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush or agenda.')
+    if (hard && v.heist?.job === 'hq' && v.heist.systems?.probe?.live && s && !s.id.startsWith('remote') &&
+        !x.m.runCard && r.credits < 4 && r.clicks && r.points < 5)
+      return plan(15, 'Jack out to collect Ghost Probe and fund a second attack.')
   }
   const blocker = x.face(v.run.ice)
   if (!blocker || !f) return skip
