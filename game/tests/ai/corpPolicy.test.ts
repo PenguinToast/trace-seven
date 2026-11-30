@@ -10,7 +10,7 @@ import { HeistRules } from '../../heist/rules.ts'
 
 // Offer legal actions exactly as the seat sees them, then drive any resulting
 // prompts through the same policy. No hidden engine state enters the chooser.
-function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}) {
+function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}, tier: 'hard' | 'medium' = 'hard') {
   m.active = 'corp'
   function decide(options: Option[], extra: Partial<View> = {}) {
     const v: View = {
@@ -24,7 +24,7 @@ function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}) 
       actions: options.map(({ exec, ...a }, i) => ({ ...a, key: String(i) })),
       ...extra,
     }
-    return Number(choose(v, 'hard', memory))
+    return Number(choose(v, tier, memory))
   }
   return (execute = true) => {
     const options = [...m['basics']('corp'), ...m['paid']('corp', 'action', true, true)]
@@ -58,6 +58,31 @@ test('Paywall builds a scoring remote while keeping Magistrate protected in Serv
   assert.equal(agenda.zone, 'installed')
   assert.equal(agenda.server, barrier.server)
   assert.notEqual(agenda.server, magistrate.server)
+})
+
+test('An untimed raid needs a scoring server even if an income asset is already protected', () => {
+  for (const horizontal of [false, true]) {
+    const g = fixture('nbn_reality_plus')
+    const h = planHeist('docklands_pass', 1, 1, 'lab')
+    Object.assign(g, { heist: new HeistRules(h) })
+    const paying = rez(g, 'nico_campaign', 'new')
+    for (const server of [paying.server, 'rd', 'hq']) rez(g, 'ping', server)
+    g.corp.clicks = 3
+    g.corp.credits = 20
+    const guard = add(g, 'capacitor')
+    const agenda = add(g, 'artificial_cryptocrash')
+    const assets = add(g, 'public_health_portal')
+    const step = pilot(g, { artificial_cryptocrash: 3, ping: 3, capacitor: 2, nico_campaign: 2,
+      flood_the_market: horizontal ? 3 : 0 }, {}, 'medium')
+    step()
+    assert.equal(guard.zone, 'installed')
+    assert.notEqual(guard.server, paying.server)
+    step()
+    assert.equal(agenda.zone, 'installed')
+    assert.equal(agenda.server, guard.server)
+    assert.equal(paying.zone, 'installed')
+    assert.equal(assets.zone, 'hand')
+  }
 })
 
 test('NBN risks a taxed remote sooner in a finale when R&D is short of cards', () => {

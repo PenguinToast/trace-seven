@@ -6,7 +6,8 @@ import {
 } from '../heist/model.ts'
 import { equipmentFor, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { bossFor, archiveGuard, corpPlans, corps, planFor, type CorpKey } from '../heist/plans.ts'
-import { headquartersCredits, heistDeck, jobTurns, timedFinale, openingGrip, opensWithBoomerang, probeHost, prepCreditBonus, prepKit, prepTurns } from '../heist/rules.ts'
+import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
+import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { SessionFrame } from './Frame.tsx'
@@ -268,12 +269,12 @@ export function HeistResult({ m }: { m: Brief }) {
   if (!ended(m) && site) {
     const won = m.winner === 'runner'
     const after = nextHeist(h, won ? site.loot : undefined)
-    return <RaidResult site={after.sites!.find(s => s.job === h.job)!} intel={h.dossier} payload={h.payload} />
+    return <RaidResult site={after.sites!.find(s => s.job === h.job)!} heist={h} reason={m.reason} />
   }
   return <>
     <h1 className="milestone">{debrief(m)}</h1>
     {m.reason === 'Lockdown' && timedFinale(h) && m.score && <p>
-      You stole {m.score.runner} of 7 points before the end of turn {jobTurns('hq')}.
+      You stole {m.score.runner} of 7 points before the end of turn {finaleTurns}.
     </p>}
     {!ended(m) && <p>{m.winner === 'runner'
       ? 'Choose one loot card.' + (h.edition ? ' You earned ' + prepCreditBonus + ' extra credits for the finale.' : '')
@@ -329,7 +330,7 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
       <h2>Install two for free</h2>
       <strong aria-live="polite"><Glyph name="memory" /> {4 - used} MU free</strong>
     </div>
-    {timedFinale(h) && <p className="mobileGearIntel">{planFor(h)?.title ?? 'Plan unknown'} · {h.dossier?.ice ? 'Main ice · ' + h.dossier.ice : 'Ice unknown'}</p>}
+    {(h.edition ?? 0) >= 9 && <p className="mobileGearIntel">{planFor(h)?.title ?? 'Plan unknown'} · {h.dossier?.ice ? 'Main ice · ' + h.dossier.ice : 'Ice unknown'}</p>}
     <p aria-live="polite">{gap
       ? 'No permanent breaker for ' + gap.against + '. Pick ' + title(gap.id) + ' to swap it in.'
       : 'Bring at least one breaker. Leave the rest behind.'}</p>
@@ -427,7 +428,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     finale && !fitting ? 'Choose equipment' :
     !resume && urgentAudit(h, raid(h)) ? 'Enter urgent Audit' :
     (resume ? 'Resume ' : 'Enter ') + (raid(h) ? missionName(raid(h)!) : jobNames[h.job]) +
-      (!resume && timedFinale(h) ? ' · ' + jobTurns('hq') + ' turns' : '')
+      (!resume && timedFinale(h) ? ' · ' + finaleTurns + ' turns' : '')
 
   function chooseLoot(id: string) {
     if (canRefit && focus === picked) refit(id)
@@ -511,7 +512,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           <Intel h={h} fitting />
           {h.sites && <Network h={h} />}
           <div className="heistTitle">
-            <strong>You {headquartersCredits(h)}₡ · Corp {finaleBudget(h)}₡ · {timedFinale(h) ? '7 points by turn ' + jobTurns('hq') : 'Play to 7'}</strong>
+            <strong>You {headquartersCredits(h)}₡ · Corp {finaleBudget(h)}₡ · {timedFinale(h) ? '7 points by turn ' + finaleTurns : 'Play to 7'}</strong>
             {picked && !h.sites && <button className="bare" onClick={() => { replace(undefined); prepare(false) }}>
               <Glyph name="back" />Change loot
             </button>}

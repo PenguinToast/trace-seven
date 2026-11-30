@@ -1,5 +1,6 @@
 import { theftTarget } from '../../heist/contacts.ts'
-import { jobTurns, type HeistView } from '../../heist/rules.ts'
+import type { HeistView } from '../../heist/rules.ts'
+import { deadline } from '../../heist/timing.ts'
 import { centralIds } from '../../engine/state.ts'
 import type { View } from '../../types.ts'
 
@@ -57,14 +58,15 @@ export function liveGoal(view: View, jeitinho: boolean) {
     ? 'Breach ' + (targets.includes('hq') ? 'HQ' : 'R&D') + ' this turn'
     : 'Breach HQ + R&D in one turn'
   if (!progress) return 'Breach R&D on 2 turns'
-  if (!targets.length && view.turn >= jobTurns(job)) return 'No more turns for R&D'
+  const due = deadline(view.heist!)
+  if (!targets.length && due !== undefined && view.turn >= due) return 'No more turns for R&D'
   return targets.includes('rd') ? 'Breach R&D again' : 'Breach R&D next turn'
 }
 
-export function timeLeft(view: View) {
+export function timeLeft(view: View, due: number) {
   const clicks = view.runner.clicks
   const active = view.active === 'runner'
-  const turns = jobTurns(view.heist!.job) - Math.max(0, view.turn - Number(!active))
+  const turns = due - Math.max(0, view.turn - Number(!active))
   const now = clicks + (clicks === 1 ? ' click' : ' clicks') + ' left this turn'
   return [active && now, turns > 0 && turns + (turns === 1 ? ' more turn' : ' more turns')]
     .filter(Boolean).join(' · ')

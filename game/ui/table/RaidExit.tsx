@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { missionName, payloadText } from '../heistContracts.tsx'
 import { type Heist, type Site } from '../../heist/model.ts'
-import { jobTurns, safeExitCredits } from '../../heist/rules.ts'
+import { safeExitCredits } from '../../heist/rules.ts'
+import { pushBy, raceRaid } from '../../heist/timing.ts'
 import { cards } from '../../catalog.ts'
 import { theftWarning } from '../../heist/reinforcement.ts'
 import { systems } from '../../heist/systems.ts'
@@ -26,6 +27,7 @@ export function RaidExit({ controls, disabled, h, site, extract, push }: Props) 
   const system = systems[site.system]
   const targets = bonusTargets(v.heist!)
   const secured = push.mode === 'theft'
+  const due = pushBy(v.heist!, v.turn)
   const grip = thinGrip(v)
   const guard = theftWarning(h, site, v.heist!.scouts)
   function inspect() {
@@ -59,8 +61,8 @@ export function RaidExit({ controls, disabled, h, site, extract, push }: Props) 
           <div className="raidPush">
             <h3><Glyph name={systemIcons[site.system]} /> {site.audit ? 'Push for the project' : (secured ? 'Take ' : 'Push for ') + system.name + ' · No cash'}</h3>
             {!secured && <>
-            <p><b>{bonusGoal(v)}</b> by the end of turn {jobTurns(site.job)}.</p>
-            <p className="raidTime" data-final={v.turn === jobTurns(site.job) || undefined}><Glyph name="lock" /> {timeLeft(v)}</p>
+            <p><b>{bonusGoal(v)}</b> by the end of turn {due}.</p>
+            <p className="raidTime" data-final={v.turn === due || undefined}><Glyph name="lock" /> {timeLeft(v, due)}{raceRaid(v.heist!) && ' · Corp ' + v.corp.points + '/' + v.corp.goal}</p>
             <div className="raidTargets">
               {targets.map(id => {
                 const server = v.servers.find(s => s.id === id)

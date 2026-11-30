@@ -111,7 +111,7 @@ dialog[open]:has(> div > .raidExit) {
   .raidStatus strong { font-size: 1.05rem; }
   .raidSignals { padding-top: 3px; }
   @container (max-width: 560px) {
-    .raidTrack .raidHead > span:first-child { display: none; }
+    .raidTrack .raidHead > span:first-child, .raidTrack .raidCorpScore { display: none; }
     .raidTrack .prepTimer { gap: 4px; }
     .raidTrack .prepTimer svg { width: 21px; height: 21px; }
   }
