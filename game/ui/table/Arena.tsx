@@ -31,7 +31,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
   const newPrice = newRemote && priceLabel(newRemote)
   const layout = {
     '--count': sites.length,
-    '--layers': Math.max(...sites.map((s) => s.ice.length)),
+    '--layers': Math.max(0, ...sites.map((s) => s.ice.length)),
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
@@ -203,7 +203,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   const dragControls = useCardDrag(controls)
   const side = v.side
   const our = v[side]
-  const corp = (!intro || intro.includes('hq')) && <Servers controls={controls} intro={intro} />
+  const corp = <Servers controls={controls} intro={intro} />
   const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (
     <div className="rig">
       {side === 'runner' && drag && <PlayTarget controls={controls} />}
@@ -217,8 +217,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   return (
     <main className="arena" inert={covered} {...dragControls}>
       {side === 'runner' ? corp : rig}
-      {!intro || intro.includes('hq') ? <TurnRibbon controls={controls} stage={stage} /> :
-        <div className={'divider ' + side}><small>Your hand</small></div>}
+      <TurnRibbon controls={controls} stage={stage} handOnly={!!intro && !intro.includes('hq')} />
       {side === 'runner' ? rig : corp}
       {controls.discard ? <DiscardHand key={controls.decisionId} controls={controls} /> : <div className="hand">
         <div>{our.hand.map((c, i) => <BoardCard key={c.uid} face={c} handIndex={i} controls={controls} owner={side} />)}</div>

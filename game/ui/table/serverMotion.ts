@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { duration } from '../animationSpeed.ts'
 import { glide, type Glide } from './glide.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -37,8 +38,8 @@ function layout(site: HTMLElement, corp: boolean): Server {
 
 const ms = 205 // Layout responds to input independently of playback speed.
 
-function appear(el: HTMLElement) {
-  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-out' }).id = 'boardMotion'
+function appear(el: HTMLElement, time = ms) {
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: time, easing: 'ease-out' }).id = 'boardMotion'
 }
 
 // Retire just the empty frame. Never keep buttons or private card faces
@@ -62,10 +63,9 @@ function depart(row: HTMLElement, slot: Server, corp: boolean, scroll: number) {
 
 type Mat = {
   key: string
-  emptyRig: boolean
   scroll: number
   sites: Map<HTMLElement, Server>
-  rows: Map<HTMLElement, { y: number; glide?: Glide }>
+  rows: Map<HTMLElement, { x: number; y: number; width: number; glide?: Glide }>
 }
 
 function form(el: HTMLElement, site: Server, start: Server | undefined, scroll: number, corp: boolean) {
@@ -83,6 +83,10 @@ function form(el: HTMLElement, site: Server, start: Server | undefined, scroll: 
 }
 
 function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
+  // Teach the spatial change from a hand to a table in a single,
+  // gently accelerating move. It never gates the next input.
+  const reveal = !old.sites.size && next.sites.size > 0
+  const time = reveal ? Math.max(245, Math.min(480, duration(210))) : ms
   const gone = [...old.sites].filter(([el]) => !next.sites.has(el))
   const incoming = [...next.sites].find(([el, site]) => !old.sites.has(el) && !site.placeholder)
   const placeholder = incoming && gone.find(([, site]) => site.placeholder)?.[1]
@@ -93,10 +97,11 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
   // whole row, hand, rig and turn divider. Keep their spacing in sync.
   for (const [el, part] of next.rows) {
     const prior = old.rows.get(el)
-    // Installing the Runner's first card can push the hand down a full
-    // card height, even when no server has changed size.
-    const moved = resized || (!corp && el.matches('.hand') && old.emptyRig !== next.emptyRig)
-    if (prior) part.glide = glide(el, prior.glide, 0, moved ? prior.y - part.y : 0, ms)
+    // CardRows handles sideways movement within a row of unchanged width.
+    // When the lesson splits into columns, move the whole fan instead.
+    if (prior) part.glide = glide(el, prior.glide, prior.width === part.width ? 0 : prior.x - part.x, prior.y - part.y, time, 1, 1,
+      reveal ? 'cubic-bezier(.32,0,.28,1)' : undefined)
+    else if (reveal && el === row) appear(el, time)
   }
   for (const [, site] of gone)
     if (site !== placeholder) depart(row, site, corp, scroll)
@@ -145,15 +150,24 @@ export function useServerMotion({ siteRow, menu, timeline, v }: BoardControls) {
     queueMicrotask(() => {
       if (skip) return
       const still = !!row.closest('.still')
-      const key = timeline + '/' + row.clientWidth + '/' + innerHeight + '/' + still
+      const arena = row.parentElement!
+      const key = timeline + '/' + arena.clientWidth + '/' + innerHeight + '/' + still
       const old = last.current
-      const next: Mat = { key, emptyRig: !v.rig.length, scroll: row.scrollLeft, sites: new Map(), rows: new Map() }
+      const next: Mat = { key, scroll: row.scrollLeft, sites: new Map(), rows: new Map() }
       last.current = next
       if (!still) {
         for (const el of row.querySelectorAll<HTMLElement>('.sites > .site'))
           if (el.offsetWidth) next.sites.set(el, layout(el, corp))
-        for (const part of row.parentElement!.querySelectorAll<HTMLElement>(':scope > *'))
-          next.rows.set(part, { y: part.offsetTop })
+        for (const part of arena.querySelectorAll<HTMLElement>(':scope > *')) {
+          if (!part.offsetHeight) continue
+          // Reveals and new prompts can move the mat without resizing
+          // a server. Follow the cards, including the fan's auto margin.
+          const anchor = part.matches('.hand, .rig') ? part.querySelector<HTMLElement>('.cardWrap') : null
+          next.rows.set(part, {
+            x: part.offsetLeft + (anchor?.offsetLeft ?? 0) - part.scrollLeft,
+            y: part.offsetTop + (anchor?.offsetTop ?? 0), width: part.clientWidth,
+          })
+        }
       }
       if (!old) return
       if (old.key !== key) {

@@ -20,7 +20,7 @@ export const runnerTrace: Lesson = {
     corp('keep'),
     runner(
       'This time you’re the Runner',
-      'You just saw the danger of a last-click run. Steal 2 points from HQ and finish the turn with no tags. Keep this hand.',
+      'This lesson starts with ice guarding HQ. Keep this hand. Steal 2 points from HQ and leave enough clicks to clear every tag before the turn ends.',
       'keep',
     ),
     corp('play', 'hedge_fund'),

@@ -396,7 +396,7 @@ test(
     assert.deepEqual(first.lessonBoard, [])
     assert.ok(first.view.corp.hand.some(f => f.id === 'superconducting_hub'))
     assert.equal(first.view.corp.deckOrder, undefined)
-    assert.equal(first.view.servers.find(s => s.id === 'archives')!.ice[0].id, undefined)
+    assert.ok(first.view.servers.every(s => !s.ice.length))
     await follow(first)
     const attack = await runnerDecision(match)
     assert.equal(attack.instruction?.number, 2)

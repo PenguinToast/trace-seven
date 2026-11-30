@@ -7,7 +7,7 @@ const glides = new WeakSet<Animation>()
 // an earlier move when a player acts again before it has settled.
 export function glide(
   el: HTMLElement, previous: Glide | undefined, x: number, y = 0,
-  ms = duration(155), zoom = 1, zoomY = zoom,
+  ms = duration(155), zoom = 1, zoomY = zoom, easing = 'cubic-bezier(.2,.72,.3,1)',
 ): Glide | undefined {
   if (!x && !y && zoom === 1 && zoomY === 1) return previous
   if (previous) {
@@ -25,7 +25,7 @@ export function glide(
     from.transform = 'scale(' + zoom + ', ' + zoomY + ')'
     to.transform = 'scale(1)'
   }
-  const move = el.animate([from, to], { duration: ms, easing: 'cubic-bezier(.2,.72,.3,1)' })
+  const move = el.animate([from, to], { duration: ms, easing })
   move.id = 'boardMotion'
   glides.add(move)
   return { move, x, y, zoom, zoomY }

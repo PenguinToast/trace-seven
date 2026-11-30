@@ -249,7 +249,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       seed: id(),
       ...extras,
     }
-    if (m.lesson) m.seed = lessons[m.lesson].seed
+    if (m.lesson) {
+      // Preserve the deal even if a later lesson uses the same mission
+      // with different cards in hand or on the table.
+      m.seed = lessons[m.lesson].seed
+      m.setup = lessons[m.lesson].setup
+    }
     // Only new anonymous solo games opt in. Older saves keep their existing lifetime.
     const player = seats.corp.owner === 'AI' ? seats.runner : seats.corp
     if (isSolo(m) && player.account === false) m.guestExpiresAt = m.at + guestLifetime

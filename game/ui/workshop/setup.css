@@ -29,7 +29,7 @@ dialog[open]:has(> div > .deckSetup) {
 .identityTools .ws-search { flex: 1 1 290px; }
 .identityFactions { gap: 4px; }
 .identityFactions button {
-  min-height: 36px; padding: 4px 10px; font-size: .91rem;
+  min-height: 36px; padding: 4px 10px; font: 1rem cond;
   color: var(--faction, var(--dim)); background: transparent;
   --c: var(--faction, #fff);
 }
@@ -89,7 +89,8 @@ dialog[open]:has(> div > .deckSetup) {
   .deckSetup { gap: 8px; }
   .deckSetup > footer { grid-template-columns: minmax(0,1fr) auto; gap: 4px 8px; padding-top: 5px; }
   .identityChosen { grid-column: 1 / -1; }
-  .identityFactions button { padding-inline: 6px; }
+  .identityFactions { width: 100%; }
+  .identityFactions button { flex: auto; padding-inline: 4px; }
   .identityTile { padding: 10px; }
   .identityArt { width: 62px; height: 55px; }
   .deckSetup > footer .primary { padding-inline: 14px; }
@@ -101,6 +102,9 @@ dialog[open]:has(> div > .deckSetup) {
   .deckSetup .segments button { padding-inline: 6px; gap: 5px; }
   .deckSetup .formatPicker { flex: 1; }
   .deckSetup > footer .primary svg { display: none; }
+}
+@media (max-width: 355px) {
+  .identityFactions { display: grid; grid-template-columns: repeat(3, 1fr); }
 }
 /* Short landscape layouts have room beside the list for deck controls. */
 @media (max-height: 470px) and (min-width: 500px) {

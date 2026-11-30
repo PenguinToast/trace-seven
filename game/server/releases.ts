@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'repeat-turn-order'
+const notesId = 'build-your-first-server'
 const notes: ReleaseNotes = {
-  title: 'Start your turn in the same order',
+  title: 'Build your first server',
   changes: [
-    'When several abilities start your turn, choose them one by one or drag them into order. Next time, repeat the order with one tap.',
-    'Review new cards and changed effects before repeating. During a choice or payment, see what comes next and stop the order if you change your mind.',
+    'In Learn to play, install ice from your hand to create a server. Then switch sides and watch the Corp set its defenses before you try to get through.',
+    'Cards glide into place as the board opens up. On small screens the lesson keeps your next move in view. Recent changes, payment controls and campaign dialogue stay steadier, too.',
   ],
 }
 

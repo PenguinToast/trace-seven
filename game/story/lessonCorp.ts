@@ -1,5 +1,5 @@
 import type { Lesson } from './lessons.ts'
-import { stepsFor, access, read, reveal, spotlight } from './lessonSteps.ts'
+import { stepsFor, access, read, reveal, spotlight, watch } from './lessonSteps.ts'
 
 const { teach: corp, opponent: runner } = stepsFor('corp')
 
@@ -17,8 +17,8 @@ const guard = read({ card: 'whitespace', part: 'rez' }, corp(
   'hq',
 ))
 const office = corp(
-  'Hide Offworld Office',
-  'To score an agenda you need to move it out of HQ. Install Offworld Office in Server 1, a remote server. Palisade already guards it.',
+  'Put the agenda behind the ice',
+  'See the empty space behind Palisade? That’s the root of Server 1. Select Offworld Office in your hand, then Server 1 to install it there.',
   'play',
   'offworld_office',
   'remote1',
@@ -36,47 +36,43 @@ const advance = read({ card: 'offworld_office', part: 'advance' }, corp(
   'offworld_office',
 ))
 
-// Chapter 4 starts with Palisade on Server 1. The second turn
-// demonstrates scoring even after the last click has been spent.
+// Same objective as chapter 4. Here the player builds the server
+// and installs every card themselves, one click at a time.
 export const corpIntro: Lesson = {
-  seed: 'corp-intro-32',
+  seed: 'corp-remote-12',
+  setup: { corp: { hand: ['seamless_launch', 'offworld_office', 'hedge_fund', 'palisade'] } },
   openHands: true,
   steps: [
     spotlight('hand', corp(
       'How could you stop that theft?',
-      'Now you’re the Corp. Keep Offworld Office safe long enough to score its 2 points yourself. Choose Keep hand. You get a free draw and 3 clicks each turn.',
+      'Now you’re the Corp. Get Offworld Office out of your hand (HQ) and score its 2 points yourself. Choose Keep hand. Each Corp turn you draw 1 card for free and get 3 clicks.',
       'keep',
     )),
-    runner('keep'),
+    ...watch('The Runner is looking over their hand. You’ll play first.', runner('keep')),
     reveal(['clicks', 'credits'], fund),
-    reveal(['hq', 'ice'], guard),
-    reveal(['remote1'], office),
+    reveal(['hq', 'remote1', 'ice'], read({ card: 'palisade', part: 'rez' }, corp(
+      'Build a place to score',
+      'You score agendas in remote servers. Select Palisade, then New remote. One click creates Server 1 and installs Palisade in front of it. This defense is called ice.',
+      'play', 'palisade', 'new',
+    ))),
+    office,
     spotlight('turn', corp(
       'What can the Runner see?',
-      'An agenda is in Server 1 and another is still in HQ. The crossed-out eye marks facedown cards. You see the front. The Runner sees the back. Both defenses are off. End your turn.',
+      'The crossed-out eye means facedown. You see both cards. The Runner sees only their backs. Your ice is off for now. End your turn.',
       'end-turn',
     )),
-    reveal(['bothCredits'], runner('play', 'sure_gamble')),
-    runner('run', undefined, 'hq'),
-    read({ card: 'whitespace', part: 'lines' }, corp(
-      'Turn on Whitespace',
-      'They’re after HQ. Rez Whitespace for 2 credits to reveal it and switch it on. Each arrow is a subroutine. The first drops them from 9 credits to 6, so the second stops the run.',
-      'rez',
-      'whitespace',
-    )),
-    runner('continue'),
-    runner('run', undefined, 'remote1'),
+    ...watch('Will the Runner go after the card you just hid?', runner('run', undefined, 'remote1')),
     read({ card: 'palisade', part: 'stop' }, corp(
-      'Protect Offworld Office',
-      'HQ held. Now they’re after Server 1. Rez Palisade for 3 credits. Its only arrow says “End the run.” Leave it off and they’d walk right in.',
+      'Turn on Palisade',
+      'They’re coming for your agenda. Rez Palisade for 3 credits to reveal it and turn it on. The arrow marks an instruction called a subroutine. This one ends the run.',
       'rez', 'palisade',
     )),
-    runner('continue'),
-    runner('draw'),
-    runner('end-turn'),
+    ...watch('Palisade is on. The Runner has no way to break its subroutine.', runner('continue')),
+    ...watch('Palisade stopped the Runner. Your agenda is safe while they stock up for another turn.',
+      runner('play', 'sure_gamble'), runner('draw'), runner('credit'), runner('end-turn')),
     corp(
       'Start your second turn',
-      'Both defenses stay on. They bought you a turn to finish Offworld Office. Choose Start turn for your free draw and 3 fresh clicks.',
+      'Palisade stopped the run. It stays on, and your agenda is still hidden. Choose Start turn for your free draw and 3 fresh clicks.',
       'continue',
     ),
     advance,

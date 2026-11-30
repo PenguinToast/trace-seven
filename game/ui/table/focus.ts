@@ -78,10 +78,6 @@ export function reframeBoard() {
 
 function frameDecision(table: HTMLElement, mark: HTMLElement | null) {
   if (table.matches('.guided')) {
-    // Opponent replies can replace the lesson for a single frame. Keep
-    // the mat's viewport intact until the next instruction arrives.
-    const desk = table.querySelector<HTMLElement>('.desk')!
-    desk.style.setProperty('--lesson-height', desk.offsetHeight + 'px')
     // Keep the attacked server in view where possible. On a tight mat
     // the actual control (e.g. a breaker in the rig) takes precedence.
     const ice = runTarget()
@@ -115,6 +111,13 @@ export function followReplay(target: HTMLElement, speed: number) {
     return !r || (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
   })) return
   panBoard(table, () => reveal(target, true), speed)
+}
+
+// Live play follows the entire actionable target. Keep keyboard navigation
+// immediate, but ease automatic reframing inside the board scrollports.
+export function followPlay(button: HTMLElement) {
+  const table = button.closest<HTMLElement>('.table')!
+  panBoard(table, () => reveal(button))
 }
 
 export function followLesson(button: HTMLElement) {
@@ -169,7 +172,7 @@ function panBoard(table: HTMLElement, position: () => void, speed = 1) {
   function step() {
     if (!table.isConnected) return stop()
     const t = table.closest('.still') ? 1 : Math.min(1, (performance.now() - start) / ms)
-    place(t * (2 - t))
+    place(t * t * (3 - 2 * t))
     if (t === 1) stop()
     else frame = requestAnimationFrame(step)
   }

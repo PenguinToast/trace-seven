@@ -12,19 +12,30 @@ function playLesson(lesson: Lesson, chapter?: number) {
     lesson.seed,
     library[c?.deck ?? 'starter-corp'],
     library[c?.enemyDeck ?? 'starter-runner'],
-    c?.mission,
+    c && { mission: c.mission, setup: lesson.setup },
   )
   for (const [i, step] of lesson.steps.entries()) {
     const v = g.project(g.project('corp').decision)
     const action = step.pick(v)
     assert.ok(action, lesson.seed + ' step ' + (i + 1) + ' · ' + v.phase)
     assert.equal(!!(step.title && step.text), v.side === 'corp')
+    if (lesson === corpIntro && action.id === 'palisade' && action.kind === 'play') {
+      assert.equal(action.server, 'new')
+      assert.equal(v.servers.length, 3, 'There are only centrals before the first install')
+      assert.ok(v.corp.hand.some(f => f.uid === action.card))
+    }
+    if (lesson === corpIntro && action.id === 'offworld_office' && action.kind === 'play') {
+      const server = v.servers.find(s => s.id === action.server)!
+      assert.equal(server.ice[0].id, 'palisade')
+      assert.ok(!server.ice[0].rezzed && !server.root.length)
+      assert.equal(v.corp.credits, 9, 'Install is free, rez comes later')
+    }
     g.apply(v.side, action.key)
   }
   return g
 }
 
-test('Guided Corp mission stops both opening runs and wins with a score behind ice', () => {
+test('The Corp builds the remote from hand, stops the opening run and scores behind ice', () => {
   const g = playLesson(corpIntro, 4)
   const v = g.project('corp')
   assert.equal(v.corp.goal, 7)
@@ -34,9 +45,8 @@ test('Guided Corp mission stops both opening runs and wins with a score behind i
   assert.equal(v.reason, 'Mission complete')
   assert.equal(v.corp.points, 2)
   assert.equal(v.corp.scored[0].id, 'offworld_office')
-  assert.equal(v.corp.credits, 8, 'Offworld Office pays 7 even on the score that finishes this lesson')
-  for (const server of ['hq', 'remote1'])
-    assert.equal(v.servers.find((s) => s.id === server)!.ice[0].rezzed, true)
+  assert.equal(v.corp.credits, 10, 'Offworld Office pays 7 even on the score that finishes this lesson')
+  assert.equal(v.servers.find(s => s.id === 'remote1')!.ice[0].rezzed, true)
 })
 
 test('After the full Corp tutorial the player can afford the suggested score and play on', () => {

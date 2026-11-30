@@ -226,6 +226,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
             <OpponentStatus
               view={v}
               phase={phase}
+              watching={!!snap.lessonWatch}
               name={snap.spectator?.[v.decision] ?? (b.opponent && playerName(b.opponent))}
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
@@ -284,6 +285,8 @@ export function DecisionPanel({ match, controls, changes }: Props) {
             </button>
           )}
         </div>}
+        {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
+          <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
         {result && !chosen && <PsiResult key={result.at} event={result}
           nextChoice={!psi && v.phase === 'choice' && focus?.uid === result.uid && !!v.prompt} />}
         {incoming && <IncomingDamage threat={incoming} grip={v.runner.hand.length}

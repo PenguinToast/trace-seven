@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
 import type { Brief, CardBack, Perspective } from '../protocol.ts'
@@ -71,6 +71,11 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   const starting = useRef(false)
   const games = useMemo(() => conn.lobby.games.filter(g => !g.puzzle).sort((a, b) => b.at - a.at), [conn.lobby.games])
 
+  // Reset document scroll before the new screen paints. Seat flips and
+  // dialogs stay put. History restores its own position once rows arrive.
+  const place = route.page === 'table' ? route.match : 'room' in route ? route.room : undefined
+  useLayoutEffect(() => { window.scrollTo(0, 0) }, [route.page, place])
+
   function go(page: Menu) {
     navigate({ page, archive: page === 'archive' ? route.archive : undefined })
   }
@@ -90,11 +95,9 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   }, [])
   function watch(match: string, fromBriefing = false) {
     open(undefined)
-    window.scrollTo(0, 0)
     navigate({ page: 'table', match, fromBriefing })
   }
   function historyMatch(match: string, fromHistory: 'board' | 'replay', archive: ArchivePosition) {
-    window.scrollTo(0, 0)
     navigate({ page: 'table', match, fromBriefing: false, fromHistory, archive })
   }
   async function historyFile(input: File, archive: ArchivePosition) {

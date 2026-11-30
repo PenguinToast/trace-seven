@@ -11,7 +11,7 @@ export const runnerBreakers: Lesson = {
     corp('keep'),
     spotlight('hand', runner(
       'No more peeking',
-      'Hands are private now. Keep this hand. It has a way past each of the three main types of ice. Get into HQ, then Archives, to finish this lesson.',
+      'Hands are private now. This lesson starts with one ice at Archives. Keep this hand for its three kinds of breakers. Get into HQ, then Archives.',
       'keep',
     )),
     corp('play', 'hedge_fund'),
@@ -21,7 +21,7 @@ export const runnerBreakers: Lesson = {
     corp('end-turn'),
     read({ card: 'sure_gamble', part: 'cost' }, runner(
       'Two unknowns at Archives',
-      'You might need two different breakers. Play Sure Gamble to fund them. Like Hedge Fund, it costs 5 and pays 9. A one-use Runner card like this is called an event.',
+      'The Corp just added a second piece of ice. You may need two different breakers. Play Sure Gamble. This one-use card, called an event, costs 5 and pays 9.',
       'play', 'sure_gamble',
     )),
     runner(

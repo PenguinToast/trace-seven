@@ -105,7 +105,7 @@ function App({ account }: { account: SessionControl }) {
             </button>
             {ongoing && (
               <button className="bare resume" onClick={() => watch(ongoing.id)}>
-                <Icon name="play" /> Resume {matchTitle(ongoing)}
+                <Icon name="play" /> <span>Resume {matchTitle(ongoing)}</span>
               </button>
             )}
             {account.session.user === null && (

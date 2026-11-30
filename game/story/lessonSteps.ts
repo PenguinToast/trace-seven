@@ -20,6 +20,12 @@ export function read(reading: Reading, step: Step): Step {
   return { ...step, reading }
 }
 
+// One note stays up across the opponent's routine decisions. Describe
+// the position before these steps, including the last completed action.
+export function watch(note: string, ...steps: Step[]): Step[] {
+  return steps.map(step => ({ ...step, watch: note }))
+}
+
 // Match the legal menu for this seat without storing a handle, menu
 // position or a copy of the wording shown on the table.
 function action(kind: string | Pick, id?: string, server?: string): Pick {

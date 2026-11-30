@@ -61,7 +61,7 @@ for (const level of ['medium', 'hard'] as const) {
       const script = [1, 2, 4].includes(i) ? lessonFor(c.side, i)?.key : undefined
       const lesson = guided && script ? lessons[script] : undefined
       const deal = lesson?.seed ?? seed + '/' + route + '/' + i
-      const scenario = legacy ? c.mission : scenarioFor(c)
+      const scenario = scenarioFor({ mission: c.mission, fullGame: !legacy && c.fullGame, setup: lesson?.setup })
       const g = new Match(deal, pair[0], pair[1], scenario)
       const memory: { corp: Memory; runner: Memory } = { corp: {}, runner: {} }
       let count = 0

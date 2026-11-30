@@ -47,7 +47,7 @@
 }
 .ident.bare {
   padding: 0;
-  max-width: 100%;
+  width: 100%;
   text-align: left;
   justify-content: start;
 }
@@ -56,8 +56,19 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
-.ident > div { min-width: 0; overflow-wrap: anywhere; }
+/* Identity counters share the pilot line, leaving the name full-width
+   and the other readouts in place when the first counter arrives. */
+.ident > div {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: minmax(16px, auto) auto;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 .ident h3 {
+  grid-column: 1 / -1;
   margin: 3px 0;
 }
 .ident small {
@@ -132,7 +143,7 @@
   align-items: center;
   font-size: 2.3rem;
   color: #ffda8e;
-  animation: pop calc(0.38s * var(--play-duration, 1));
+  font-variant-numeric: tabular-nums;
 }
 .pilot .money small {
   margin-left: .25em;
@@ -180,6 +191,8 @@
   font-size: 1.3rem;
 }
 .arena {
+  /* Focus and layout motion own the scroll position during a move. */
+  overflow-anchor: none;
   display: grid;
   min-height: 0;
   grid-template-rows: 1.7fr auto 0.91fr 1.22fr;

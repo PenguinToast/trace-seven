@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Tutorial and UI motion · November 29, 2026
+
+Rules fingerprint `2-4d2e7613e4b2963e`. All 1,364 tests passed with temporary PostgreSQL. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.
+
+After building, run `node --experimental-strip-types tests/audit/lessonSequences.mjs` with Playwright and Chromium. Repeat with `STILL=1` for reduced motion. Both passes completed the scripted portions of all nine lessons at 1440 × 900, 390 × 844 and 568 × 320. The walkthrough renders opponent moves and tries the first run while HQ is appearing. At 1440 × 900 the first card moved from y=386 to y=618 over the reveal. A separate frame check confirmed that a mid-glide click or tap started one run across five sizes. The short-screen walkthroughs also showed the ice install, draw, breaker install, rez, break, breach and final score.
+
+The run, payment, order, hosting, reaction, prevention and multi-choice walkthroughs passed. Additional checks covered the first three lessons and The Price into Overclock at 320 × 568, around the 680-pixel layout breakpoint and with a 34-pixel hinge in both orientations. No highlighted target crossed the hinge. In the five-source payment, the amount buttons stayed at the same height. The ready heap shortcut no longer moved the board down by 40 pixels.
+
+Menu checks used local account, lobby and history fixtures. The portrait speaker panel held its position across 20 opening lines. Home, deck selection, Workshop, puzzles, history and spectator settings were checked with short and long content. Long descriptions can still grow a panel, and short screens can require scrolling through lesson text. These were Chromium checks with simulated touch and folds. Physical devices and other browsers remain unverified.
+
 ## Repeatable orders and production monitoring · November 29, 2026
 
 Rules fingerprint `2-444e4cb584d8176a`. All 1,364 tests passed using temporary PostgreSQL, including a Bun restart and rewind during a queued turn. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.

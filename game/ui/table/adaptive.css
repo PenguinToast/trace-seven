@@ -108,6 +108,12 @@
     .tablePage .desk .task:has(.lessonText) { max-height: none; }
     .table .task .commands { grid-template-columns: minmax(0, 1fr); }
     .table .focusCard img { width: auto; height: 70px; }
+    /* Without the log above it, keep a heading and its first action
+       at the same height even as the list of choices changes. */
+    @media (max-height: 939px) {
+      .table:not(.replay) .desk .task { margin-top: 0; }
+      .table:not(.replay) .desk .tools { margin-top: auto; }
+    }
     @media (min-height: 940px) {
       .table .players { --tablet-scores: 2; }
       .table .scoreTray { display: flex; }
@@ -163,6 +169,14 @@
   .pilot .seatStats { grid-area: 2 / 2; margin-left: 6px; }
   .pilot .seatStat.bare { min-height: 26px; padding: 0 4px; font-size: 15px; }
   .pilot .row { grid-row: 3; min-height: 25px; }
+  /* Leave room for run credits without sliding the hand toward the clicks. */
+  .table:not([data-intro-board]) .players:not([data-expanded]) .pilot > .row {
+    display: grid;
+    grid-template-columns: minmax(max-content, 1.3fr) max-content minmax(0, 1fr);
+    .money { justify-self: start; }
+    .seatHand { min-width: 42px; }
+    .clicks { justify-self: end; }
+  }
   .table .players .pilot .money { font: 19px/21px cond; }
   .pilot .seatHand { display: flex; min-height: 25px; padding: 0 2px; font: 15px cond; gap: 2px; }
   .seatHand svg { width: 15px; height: 15px; }
@@ -172,21 +186,34 @@
   .pilot .seatInfo { display: contents; }
   .extraPiles { grid-row: 6; grid-column: 1 / -1; }
   .pilot .extraPiles button { min-height: 32px; }
-  /* Keep the board still while an effect is resolving. The first pile
-     shares the history row. Expand the rail to see all piles and names. */
-  .players:not([data-expanded]) .extraPiles {
-    grid-row: 4;
-    justify-self: end;
-    width: 40px;
+  /* A playable discard gets the temporary pile slot beside the receipt.
+     Revealing all three piles here would push the entire board down. */
+  .players:not([data-expanded]) {
+    .pilot :is(.extraPiles, .zones) {
+      grid-row: 4;
+      justify-self: end;
+      width: 44px;
+      margin: 0;
+      border: none;
+    }
+    :is(.extraPiles, .zones) button {
+      width: 100%;
+      padding: 0;
+      min-height: 32px;
+      font-size: 14px;
+    }
+    .zones:not(:has(.pileReady, [data-guide])),
+    .zones button:not(.pileReady, [data-guide]),
+    .zones:has(.pileReady, [data-guide]) ~ .seatInfo .extraPiles,
+    .extraPiles button ~ button,
+    .corp .zones .readyPileName { display: none; }
+    .pilot:has(.extraPiles, .zones .pileReady, .zones [data-guide]) .seatChanges {
+      margin-right: 47px;
+      .changeMore { display: none; }
+    }
   }
-  .players:not([data-expanded]) .extraPiles button { width: 100%; padding: 1px; }
-  .players:not([data-expanded]) .extraPiles + .seatChanges { margin-right: 43px; }
   .players[data-expanded] .extraPiles button span { display: inline; }
-  .players:not([data-expanded]) .extraPiles button ~ button,
-  .players:not([data-expanded]) .extraPiles + .seatChanges .changeMore,
-  .players[data-expanded] .seatHand,
-  .pilot:has(.zones :is(.pileReady, [data-guide])) .seatHand,
-  .players:not([data-expanded]) .zones:not(:has(.pileReady, [data-guide])) { display: none; }
+  .players[data-expanded] .seatHand { display: none; }
   .players .objectiveTrack { margin-top: 4px; min-height: 32px; }
   @container (max-width: 448px) {
     .table .players .pilot .track {
@@ -245,7 +272,10 @@
 /* A reported physical hinge separates the board and controls. */
 @media (horizontal-viewport-segments: 2) {
   .tablePage:has(.arena:not([inert])) .boardJumps { display: none; }
-  .tablePage .table {
+  /* A wide foldable also matches the two-to-one desktop lesson layout. */
+  .tablePage .table,
+  .tablePage .table[data-intro-board] {
+    max-width: none;
     grid-template-columns: calc(env(viewport-segment-width 0 0) - env(safe-area-inset-left) - 2 * var(--gutter)) minmax(0, 1fr);
     column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 2 * var(--gutter));
   }
@@ -264,7 +294,7 @@
    Secondary tools follow it instead of covering the confirmation. */
 @media (max-height: 365px) and (orientation: landscape) {
   /* Keep the pile counts legible below recent changes on short phones. */
-  .tablePage .table .players:is([data-expanded], :has(.zones :is(.pileReady, [data-guide]))) {
+  .tablePage .table .players[data-expanded] {
     max-height: clamp(calc(var(--mat-height) * .48), 170px, calc(var(--mat-height) * .55));
   }
   .tablePage .desk .task { flex: none; order: -1; }

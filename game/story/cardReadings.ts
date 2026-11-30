@@ -107,7 +107,7 @@ export const cardReadings = {
   },
   palisade: {
     rez: {
-      label: 'Rez', boxes: [[1, 0, 19, 14]],
+      label: 'Rez', cue: 'Install facedown · 3[credit] to turn on later', boxes: [[1, 0, 19, 14]],
       help: 'Palisade starts facedown and off. On a run, the Corp can pay 3 credits to turn it on as the Runner approaches.',
     },
     stop: {

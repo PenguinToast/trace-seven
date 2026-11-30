@@ -13,7 +13,7 @@ type Resolution = Extract<BoardEvent, { kind: 'resolve' }>
 
 function identityBox(table: Element, side: Side) {
   const seat = table.querySelector('.pilot.' + side)!
-  return visibleBox(seat.querySelector('.avatar')) ?? visibleBox(seat.querySelector('.ident h3'))
+  return visibleBox(seat.querySelector('.avatar')) ?? visibleBox(seat.querySelector('.ident h3, .introSeat'))
 }
 
 // Keep the caption as a source for the run and advancement trails.

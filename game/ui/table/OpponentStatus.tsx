@@ -7,9 +7,10 @@ import { capitalize } from './presentation.ts'
 
 // Use only public state. A nested effect can switch between an action and
 // several private choices without changing whose turn it is.
-export function OpponentStatus({ view: v, phase, paused, name, offline }: {
+export function OpponentStatus({ view: v, phase, paused, name, offline, watching }: {
   view: View
   phase: string
+  watching?: boolean
   paused?: string
   name?: string
   offline?: boolean
@@ -50,7 +51,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline }: {
       </span>
       <div>
         <strong>{heading}</strong>
-        <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>{name && !paused && !offline && decision + ' · '}{detail}</span>
+        {(!watching || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>{name && !paused && !offline && decision + ' · '}{detail}</span>}
       </div>
     </div>
   )

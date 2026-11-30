@@ -49,6 +49,10 @@
   min-height: 0;
   overflow: auto;
 }
+.table:not(.guided, .replay) .task {
+  animation: decisionIn 150ms ease-out;
+}
+@keyframes decisionIn { from { opacity: .52; } }
 .task h3 {
   margin: 0.45em 0 0.85em;
 }
@@ -225,12 +229,6 @@
   from {
     opacity: 0.4;
     transform: perspective(400px) rotateY(68deg);
-  }
-}
-@keyframes pop {
-  40% {
-    scale: 1.19;
-    color: white;
   }
 }
 .still *,

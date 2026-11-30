@@ -2,7 +2,7 @@ import { duration } from '../animationSpeed.ts'
 import { clearOnInteraction, svgNS, visibleBox } from './motionElements.ts'
 
 export function runnerBox(table: Element) {
-  const runner = table.querySelector('.pilot.runner .ident')
+  const runner = table.querySelector('.pilot.runner :is(.ident, .introSeat)')
   return visibleBox(runner?.querySelector('.avatar')) ?? visibleBox(runner)
 }
 

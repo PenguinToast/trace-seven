@@ -4,7 +4,6 @@ import { fixture, add, put, rez } from '../rulings/rigCases.ts'
 import { choose, recommend, type Memory } from '../../ai.ts'
 import { Match } from '../../engine.ts'
 import { library } from '../../lists.ts'
-import { corpIntro } from '../../story/lessonCorp.ts'
 import { goal } from '../../story/setup.ts'
 import type { View, Side, MissionView } from '../../types.ts'
 
@@ -28,7 +27,7 @@ function pick(v: View, m: Memory = {}) {
 }
 
 test('The Corp hint saves Seamless Launch for the turn after installing Offworld Office', () => {
-  const g = new Match(corpIntro.seed, library['boosted-corp'], library['boosted-runner'], 'line')
+  const g = new Match('corp-intro-32', library['boosted-corp'], library['boosted-runner'], 'line')
   function decide() {
     return g.project(g.project('corp').decision)
   }

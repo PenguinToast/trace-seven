@@ -13,7 +13,7 @@ import { useStored } from '../storage.ts'
 import type { LogReplay } from './matchLog.tsx'
 import type { Review } from './Review.tsx'
 import { describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, focusServer, followLesson, reveal } from './focus.ts'
+import { discardButton, focusServer, followLesson, followPlay, reveal } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
@@ -311,7 +311,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     const tab = !keyboardMove.current && next.matches('.sitename, .addSite')
       ? next.closest('.site')?.querySelector<HTMLElement>('.siteVerb')
       : undefined
-    reveal(tab ?? next)
+    if (keyboardMove.current) reveal(next)
+    else followPlay(tab ?? next)
     if (keyboardMove.current && (chosen || suggested || choosingSite || attention?.kind === 'select'))
       next.focus({ preventScroll: true })
   }, [b.revision, chosen, advice, zone, quick, picking])

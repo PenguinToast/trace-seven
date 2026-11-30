@@ -39,7 +39,7 @@ export function Modal({
     d.showModal()
     return () => {
       d.close()
-      prev?.focus()
+      prev?.focus({ preventScroll: true })
     }
   }, [])
   return (

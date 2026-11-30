@@ -57,6 +57,7 @@
 }
 .ws-search {
   display: flex; align-items: center; color: var(--c); min-width: 0; padding-inline: 12px 3px;
+  min-height: 44px;
   background: #081724; border: 1px solid #7396a897;
 }
 .ws-search:focus-within { border-color: var(--c); box-shadow: 0 0 0 1px var(--c); }
@@ -196,6 +197,8 @@
   .editor.page { --pad: 7px; padding-bottom: 4px; }
   .ws-tools { gap: 4px; padding-block: 5px; }
   .ws-search input { padding-block: 5px; }
+  .ws-search { min-height: 34px; }
+  .ws-search button { min-height: 32px; }
   .ws-tools :is(button,select), .workshop-nav button, .workshop-save .row button { min-height: 32px; height: 32px; padding-block: 2px; }
   .workshop-save { padding-block: 0 4px; }
   .ws-budget.bare { padding-block: 1px; }

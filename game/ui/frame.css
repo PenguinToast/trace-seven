@@ -148,8 +148,19 @@
 .home { padding-bottom: max(5dvh, calc(var(--safe-bottom) + 8px)); }
 .lead h1 { font-size: clamp(3.6rem, min(8.55vw, 14.7vh), 10rem); }
 .lead p { text-wrap: balance; }
-.lead .guestProgress { display: block; margin-top: 12px; color: var(--dim); text-transform: none; }
+/* The list of saved matches can arrive after the menu. Keep the launch
+   buttons steady while the resume link and beginner hint appear. */
+.lead:not(:has(.resume, .guestProgress)) { padding-bottom: 42px; }
+.lead .resume { height: 42px; max-width: 100%; animation: menuReveal .18s ease-out; }
+.lead .resume span { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+.lead .guestProgress {
+  display: block; grid-column: 1 / -1; margin-top: 54px;
+  color: var(--dim); text-transform: none; text-shadow: 0 1px 5px #071520;
+}
+.resume + .guestProgress { margin-top: 12px; }
 .lead .learnLink {
+  min-height: 52px;
+  min-width: 8.4rem;
   margin-left: 10px;
   vertical-align: middle;
   padding: 13px 20px;
@@ -173,9 +184,11 @@
     justify-content: start;
   }
   .lead :is(h1, p, .resume) { grid-column: 1 / -1; }
+  .lead .learnLink { min-width: 0; }
   .lead .primary { min-width: 0; }
-  .lead .resume { justify-self: start; text-align: left; }
+  .lead .resume { min-width: 0; justify-self: start; text-align: left; }
 }
+@keyframes menuReveal { from { opacity: .25; } }
 @media (max-width: 850px) and (orientation: landscape) {
   .lead p { max-width: 42vw; }
 }
@@ -260,6 +273,21 @@
   .lead p { margin: 0 0 2.4dvh; max-width: 42vw; font-size: 0.94rem; }
   .home footer { margin-top: 5px; }
   .home footer button { line-height: 1.1; min-height: 48px; }
+  .lead .learnLink { min-width: 8.4rem; }
+  .lead .resume { contain: inline-size; width: 100%; justify-content: start; }
+}
+@media (orientation: landscape) and (max-height: 400px) and (min-width: 540px) {
+  .lead:has(.guestProgress) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .lead:has(.guestProgress) .resume { grid-column: 1; align-self: center; }
+  .lead .guestProgress {
+    grid-column: 2;
+    margin: 4px 0 0 6px;
+    min-height: 42px;
+    font: .8rem/1.2 bar;
+    letter-spacing: 0;
+  }
 }
 @media (orientation: landscape) and (max-width: 768px) {
   .home footer { grid-template-columns: .91fr .85fr 1fr 1.16fr 1.08fr; }
