@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { cards } from '../catalog.ts'
-import { runnerFor } from '../heist/kits.ts'
+import { runnerFor, sideboardFor } from '../heist/kits.ts'
 import { challenge, jobNames, maxSecurity, raid, signatures, trainingRaid, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { bossFor, corps, planFor, relayGuards, type CorpKey } from '../heist/plans.ts'
 import { jobTurns, prepKit, safeExitCredits } from '../heist/rules.ts'
@@ -99,6 +99,8 @@ export function Briefing({ h, collection, choose, borrow, intel, opening }: {
   const open = h.sites!.filter(s => !s.result)
   const other = previous && open.find(s => s !== site)
   const { system, job } = site
+  const perfect = h.security >= 3 && previous?.result === 'stolen' && !collection.perfect.includes(h.signature)
+  const labTip = h.attempt === 1 && job === 'lab' && h.runner === 'criminal' && sideboardFor(h).includes('tread_lightly')
   const { name, boon, threat } = systems[system]
   const bonus = job === 'evidence' ? 'Breach HQ and R&D at any time.' : 'Then breach Server 1.'
   const fresh = (s: Site) => !collection.unlocked.includes(s.loot)
@@ -114,7 +116,8 @@ export function Briefing({ h, collection, choose, borrow, intel, opening }: {
         </ol>
       </div> : <>
         {previous && <div className="raidPrior"><Outcome site={previous} /></div>}
-        <p>{previous ? 'The other site stays with the Corp.' : 'Raid two sites. The Corp uses the one you leave.'}</p>
+        <p>{perfect ? <>Steal one more system and win for a <b>Perfect heist</b>.</>
+          : previous ? 'The other site stays with the Corp.' : 'Raid two sites. The Corp uses the one you leave.'}</p>
         <div className="raidChoices" role="group" aria-label={previous ? 'Last raid' : 'First raid'}>
           {open.map(s => <button key={s.job} disabled={!choose} onClick={() => choose?.(s.job)}
             aria-label={jobNames[s.job]} aria-pressed={s.job === job}
@@ -144,6 +147,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening }: {
         <small><Glyph name="lock" /> {jobTurns(job)} Runner turns · {jobNames[job]}</small>
         <h2>{goals[job]}</h2>
         {first && <span className="raidIntroRig">Your breakers for both servers start installed.</span>}
+        {labTip && <span>Try Tread Lightly in hand. Run events cut Sang Kancil’s boost to 1₡.</span>}
         {job === 'evidence' && <span>Server 1 starts with an agenda.</span>}
       </div>
       <div className="raidSteps">
