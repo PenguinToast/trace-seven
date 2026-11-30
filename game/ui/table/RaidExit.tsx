@@ -63,13 +63,13 @@ export function RaidExit({ controls, disabled, site, extract, push }: Props) {
                   : count + ' ice' + (hidden ? ' (' + hidden + ' hidden)' : '')
                 return <span key={id}>{server.label} · {ice}</span>
               })}
-              <button onClick={inspect}><Glyph name="search" /> Inspect board</button>
+              <button onClick={inspect} aria-label="Inspect board"><Glyph name="search" /> <span>Inspect board</span></button>
             </div>
             <div className="raidEffect" data-side="runner">
-              <Glyph name="check" /><span><strong>Take the card and steal {system.name}</strong><span>{system.boon}</span></span>
+              <Glyph name="check" /><span><strong>Success · Card and {system.name}</strong><span>{system.boon}</span></span>
             </div>
             <div className="raidEffect" data-side="corp">
-              <Glyph name="close" /><span><strong>Miss the deadline and lose the card</strong><span>The Corp keeps {system.name}. {system.threat}</span></span>
+              <Glyph name="close" /><span><strong>Miss · No card. Corp keeps {system.name}</strong><span>{system.threat}</span></span>
             </div>
           </div>
         </div>
