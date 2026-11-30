@@ -1,3 +1,5 @@
+import type { Heist } from './model.ts'
+
 // Public briefing text. Deck composition and the draw live on the server.
 export type CorpPlan = 'assets' | 'damage' | 'rush'
 export type IceClass = 'barrier' | 'code gate' | 'sentry'
@@ -22,4 +24,21 @@ export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; s
     summary: 'Most agendas need just three advancements. Trash La Costa Grid in Server 1 and check new installs before Seamless Launch adds two counters.',
     identity: 'jinteki_restoring_humanity',
   },
+}
+
+const currentPlans = {
+  assets: { ...corpPlans.assets,
+    counterplay: '18 assets · Steal tax',
+    summary: 'Empty protected remotes to weaken Flood the Market. A rezzed Magistrate Revontulet adds 3 credits to each steal. Trash it before raiding Archives for agendas sent there by Cacophony.' },
+  damage: { ...corpPlans.damage,
+    counterplay: '6 damage agendas',
+    summary: 'Keep a full grip. Six of nine agendas deal net damage when scored or stolen. Trash the executive in Server 1 and watch for Spin Doctor rescuing agendas from Archives.' },
+  rush: { ...corpPlans.rush,
+    counterplay: 'Fast scores · No assets',
+    summary: 'Jinteki funds fast scores with operations. La Costa Grid is its only trashable card. Challenge Server 1 early and check new installs before Seamless Launch adds two counters.' },
+}
+
+export function planFor(h: Heist) {
+  const id = h.dossier?.plan
+  return id && (h.edition === 3 ? corpPlans : currentPlans)[id]
 }

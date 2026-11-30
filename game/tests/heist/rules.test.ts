@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { equipment, kits, validGear } from '../../heist/kits.ts'
+import { equipmentFor, kits, validGear } from '../../heist/kits.ts'
 import { firstHeist, nextHeist, offers, signatures, type Heist } from '../../heist/model.ts'
 import { heistDeck, prepTurns } from '../../heist/rules.ts'
 import { heistDeal, scout } from '../../heist/setup.ts'
@@ -54,9 +54,10 @@ test('Refitting to the older pickup replaces both support cards and guarantees t
 })
 
 test('Every equipment pair starts installed alongside an unchanged signature kit and latest pickup', () => {
+  const equipment = equipmentFor(warehouse)
   for (const [i, a] of equipment.entries()) {
     for (const b of equipment.slice(i + 1)) {
-      if (!validGear([a, b])) continue
+      if (!validGear([a, b], warehouse)) continue
       const signature = i % 2 ? 'swift' : 'jeitinho'
       const h: Heist = { ...warehouse, signature, job: 'hq', gear: [a, b], loot: ['chisel', 'conduit'] }
       const { runner, corp, setup } = heistDeal(h, 'tools')

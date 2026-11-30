@@ -1,5 +1,5 @@
-import { equipment, validGear } from '../heist/kits.ts'
-import { ended, firstHeist, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, type Heist } from '../heist/model.ts'
+import { equipmentFor, validGear } from '../heist/kits.ts'
+import { ended, firstHeist, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, type Heist } from '../heist/model.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
@@ -53,11 +53,11 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       (focus === prev.heist.signature || prev.heist.loot.includes(focus) || focus === p.reward)),
     'Refit around your signature or a card you took on this heist.')
     heist = nextHeist(prev.heist, p.reward, focus)
-    if (heist.edition === 3 && heist.job === 'hq') {
+    if (usesEquipment(heist) && heist.job === 'hq') {
       const gear = p.gear
-      check(validGear(gear), 'Choose two different tools for headquarters, including at least one breaker.')
+      check(validGear(gear, heist), 'Choose two different tools for headquarters, including at least one breaker.')
       // Slot order cannot be used to manipulate the shuffle.
-      heist.gear = equipment.filter(id => gear.includes(id))
+      heist.gear = equipmentFor(heist).filter(id => gear.includes(id))
     } else check(p.gear === undefined, 'Choose tools before headquarters.')
     heistSeed = prev.heistSeed
   } else {

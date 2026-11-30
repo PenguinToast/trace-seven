@@ -25,9 +25,9 @@ Completing both prep objectives gets you both reports. For an early look, breach
 
 | Plan | What to watch |
 |---|---|
-| Clinic network | Public Health Portal in Server 1 pays Jinteki each turn. Trash assets to cut its income and empty remotes. Flood the Market adds one advancement counter for each occupied remote protected by ice. |
-| Retaliation | Sting! and Fujii Asset Retrieval deal net damage when scored or stolen. Server 1 holds the deck’s only copy of Phật Gioan Baotixita. Trash him early to stop up to 3 additional net damage on the first agenda scored or stolen each turn. |
-| Accelerated trials | Most agendas need just three advancements. Check what’s installed with La Costa Grid in Server 1. The Grid can add one counter at turn start and Seamless Launch can add two more. |
+| Clinic network | Jinteki has 18 assets, including three copies of Magistrate Revontulet. While rezzed, the Magistrate adds 3 credits to each steal. Trash it before raiding Archives, or cut off income at Public Health Portal in Server 1. Emptying remotes also slows scoring. Flood the Market adds one advancement counter for each occupied remote protected by ice. |
+| Retaliation | Keep enough cards in your grip to survive Sting! and Fujii Asset Retrieval. Both deal net damage even when Jinteki scores them. Server 1 holds the only copy of Phật Gioan Baotixita. Trash him early to stop up to 3 extra net damage on the first agenda scored or stolen each turn. |
+| Accelerated trials | Jinteki pays for quick scores with operations. La Costa Grid is the only card in the deck with a trash cost. Check new installs in Server 1 promptly. Most agendas need just three counters, and the Grid and Seamless Launch can supply all three on Jinteki’s next turn. |
 
 ## Equip your rig
 
@@ -38,18 +38,18 @@ You start the finale with **5 credits plus 2 for each successful prep job**. Cho
 | Cleaver | Break barrier subroutines. |
 | Unity | Break code gate subroutines. The more breakers you install, the easier it is to raise Unity’s strength. |
 | Carmen | Break sentry subroutines. |
-| Azimat | Spend 2 recurring credits each turn on trash costs. |
+| Cacophony | Gain a counter the first time each turn you steal or trash a Corp card. At the end of your action phase, you may spend two counters to make Jinteki trash three cards of its choice from HQ or the top of R&D, in any combination. |
 | K2CP Turbine | Give each of your non-AI breakers +2 strength. |
 | DreamNet | Draw a card on your first successful run each turn. |
 
-For example, against a Clinic network full of barriers, you might choose Cleaver to reach the remotes and Azimat to trash their contents. Check the starting ice on HQ and R&D before committing. A second breaker might open a central you want to raid early.
+Suppose the reports show a Clinic network heavy on barriers. Equip Cleaver and Cacophony, trash an asset on each of two turns, then spend the counters. Breach Archives next turn to check for agendas. Against Retaliation, DreamNet can refill your grip before you access a card. Against Accelerated trials, a second breaker or K2CP Turbine can help you reach Server 1 before Jinteki scores.
 
 The breakers you equip are your only permanent ones. The other breakers and Mutual Favor stay behind after prep. You get a third VRcation to draw cards and five temporary answers to other ice.
 
 - **Boomerang** comes in three copies. Choose a piece of ice when you install it. Trash it to break up to two subroutines on that ice. If the run succeeds, you can shuffle a copy back into your stack.
 - **Mayfly** comes in two copies. It’s an AI breaker that can handle different ice types. Once it breaks a subroutine, it’s trashed at the end of the run.
 
-Check the ice text. Only a fracter such as Cleaver can break Semak-samun’s printed subroutine. Mayfly also needs 2 memory units. If you equip Azimat alongside a breaker, only 1 of your 4 units remains free until you add memory or trash a program.
+Check the ice text. Only a fracter such as Cleaver can break Semak-samun’s printed subroutine. Mayfly needs 2 memory units, so leave room for it when installing programs.
 
 ## Signature kits and loot
 
@@ -98,6 +98,6 @@ You can leave in the middle of any job or decision. Select **Continue heist** to
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 
-Heists already in progress when the equipment choices arrived keep their original decks and rules through the finale, including support refits if available. Existing unlocks and records carry over. Collections from before signature kits transfer to the corresponding kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
+Heists already in progress keep their original decks, equipment choices and rules through the finale. If your heist offered Azimat or support refits, those options remain available. Existing unlocks and records carry over. Collections from before signature kits transfer to the corresponding kits. For example, Jailbreak records transfer to Docklands Pass, and earlier Docklands Pass records transfer to WAKE Implant.
 
 See the [self-play results and reproduction commands](bench/heist-results.md) for the tuning experiments and their limits.

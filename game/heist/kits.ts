@@ -1,4 +1,4 @@
-import type { Heist } from './model.ts'
+import { usesEquipment, type Heist } from './model.ts'
 
 export const runnerKit = {
   name: 'Smuggler’s kit',
@@ -9,18 +9,21 @@ export const runnerKit = {
   },
   breakers: ['cleaver', 'unity', 'carmen'],
   fallbacks: { boomerang: 3, mayfly: 2 },
-  tools: ['dreamnet', 'azimat', 'k2cp_turbine'],
+  tools: ['dreamnet', 'cacophony', 'k2cp_turbine'],
   defaultGear: ['cleaver', 'unity'],
 }
-export const equipment = [...runnerKit.breakers, ...runnerKit.tools]
+const equipment = [...runnerKit.breakers, ...runnerKit.tools]
 
-export function validGear(gear: unknown): gear is string[] {
+const previousEquipment = [...runnerKit.breakers, 'dreamnet', 'azimat', 'k2cp_turbine']
+export const equipmentFor = (h: Heist) => h.edition === 3 ? previousEquipment : equipment
+
+export function validGear(gear: unknown, h: Heist): gear is string[] {
   return Array.isArray(gear) && gear.length === 2 && gear[0] !== gear[1] &&
-    gear.every(id => equipment.includes(id)) && gear.some(id => runnerKit.breakers.includes(id))
+    gear.every(id => equipmentFor(h).includes(id)) && gear.some(id => runnerKit.breakers.includes(id))
 }
 
 export function gearFor(h: Pick<Heist, 'edition' | 'gear'> & Partial<Pick<Heist, 'job'>>) {
-  return h.edition === 3 && h.job === 'hq' ? h.gear ?? runnerKit.defaultGear : []
+  return usesEquipment(h) && h.job === 'hq' ? h.gear ?? runnerKit.defaultGear : []
 }
 
 // The starting signature supplies its two support cards for all three jobs.

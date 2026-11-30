@@ -5,15 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'jinteki-heist-dossier-and-equipment'
+const notesId = 'jinteki-heist-cacophony'
 const notes: ReleaseNotes = {
-  title: 'Uncover Jinteki’s plan and equip your rig',
+  title: 'Turn Jinteki’s assets into a raid on Archives',
   changes: [
-    'Jinteki can flood the board with assets, threaten a flatline or race to score. Breach HQ during prep to learn its plan. Breach R&D to find out which type of ice dominates its deck.',
-    'Choose two cards to start installed at headquarters. At least one must be a permanent breaker. Three Boomerangs and two Mayflies help you get through other ice.',
-    'Your starting signature supplies the support cards for the whole heist. Keep a new loot card at the debrief to unlock its kit for next time.',
-    'The lock beside your prep objective shows how many turns you have left and highlights your final turn.',
-    'Keep your signature unlocks and records. Heists already in progress finish under their original rules.',
+    'Cacophony replaces Azimat in new heists. Against the Clinic network, trash assets on two turns to make Jinteki send three cards to Archives. Run there to check for agendas.',
+    'Retaliation packs more copies of Sting! and Fujii Asset Retrieval. DreamNet draws a card on your first successful run each turn, just before you risk damage on access.',
+    'In Accelerated trials, Jinteki funds fast scores with operations. La Costa Grid is the only card with a trash cost. Bring a second breaker or K2CP Turbine to challenge Server 1 early.',
+    'Heists already in progress keep their original decks and equipment choices. Your signature unlocks and records carry over.',
   ],
 }
 

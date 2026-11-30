@@ -8,7 +8,9 @@ import {
   ambushBuffer, bypassCount, centralBonus, centralRisk, exposedAgenda, facingBangun,
   responseRisk, runBonus, runClicks, runFunding, suitable, valuable,
 } from './targets.ts'
-import { counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
+
+const incomeAssets = new Set(['nico_campaign', 'regolith_mining_license', 'public_health_portal', 'bladderwort'])
 
 function extraAccesses(x: Context, via: string) {
   if (via === 'conduit') return counters(x.v.rig.find((f) => f.id === 'conduit'), 'virus')
@@ -31,6 +33,9 @@ function targetValue(x: Context, s: Server, via: string) {
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
   const first = !Object.values(m.runs ?? {}).some(Boolean)
   const extra = extraAccesses(x, via)
+  const asset = hard && v.heist?.job === 'hq' && remote(s) && s.root.length === 1 &&
+    incomeAssets.has(s.root[0].id ?? '') ? s.root[0] : undefined
+  const trashCost = asset ? Math.max(0, spec(asset).trash! - bank(v, 'azimat')) : undefined
   let reward: number,
     reason: string,
     risk = 0
@@ -78,16 +83,25 @@ function targetValue(x: Context, s: Server, via: string) {
     } else if (
       s.root.some((f) => ['nico_campaign', 'regolith_mining_license', 'clearinghouse'].includes(f.id ?? ''))
     ) {
-      reward = r.credits >= 3 && hard ? 4.8 : 1.5
+      reward = hard && (r.credits >= 3 || trashCost === 0) ? 4.8 : 1.5
     } else {
       const value = Math.max(0, ...s.root.map((f) => valuable(f.id || '')))
       if (!value && !mission) return
       reward = value * (x.runnerStyle().trash ? 0.95 : 0.75)
-      if (r.credits < 3 && !has(v.rig, 'gourmand')) reward -= 2
+      if (r.credits < 3 && trashCost !== 0 && !has(v.rig, 'gourmand')) reward -= 2
     }
     reason = unknown.length
       ? 'Check this remote before the Corp can score. A facedown card could also be an ambush.'
       : 'Breach the remote to take its agenda or cut off the Corp’s income.'
+    if (asset) {
+      // A rich Corp or a nearly empty campaign makes denial less urgent.
+      if (c.credits >= 8) reward -= 3
+      if (asset.counters?.credit && asset.counters.credit <= 3) reward -= 2
+      if (!m.success && has(v.rig, 'cacophony')) {
+        reward += 2
+        reason = 'Trash this income asset to charge Cacophony.'
+      }
+    }
   }
   if (mission && mission.score >= reward) {
     reward = mission.score + (extra ? 0.45 : 0)
@@ -121,7 +135,7 @@ function targetValue(x: Context, s: Server, via: string) {
   reward += runBonus(x, s, via)
   if (!repeat) reward += centralBonus(x, s, via)
   if (hard && has(s.root, 'phat_gioan_baotixita')) reward += 8
-  return { reward, reason, risk, grip, event, repeat, extra, unknown: unknown.length }
+  return { reward, reason, risk, grip, event, repeat, extra, trashCost, unknown: unknown.length }
 }
 
 type Target = NonNullable<ReturnType<typeof targetValue>>
@@ -247,7 +261,11 @@ export function run(x: Context, s: Server, via = ''): Plan {
   if (!easy && damage && remote(s) && unknown && grip - damage < 2) risk += 6
   // Preserve the bank for contesting a scoring window. Another central
   // access is rarely worth rebuilding several clicks' worth of credits.
-  const tax = spent * (hard ? 0.58 : 0.36)
+  // A basic run on a lone income asset needs enough money left to trash
+  // it. Run events can still pay off without buying the trash.
+  const trash = Math.max(0, (target.trashCost ?? 0) - route.runCredits)
+  if (trash && !via && trash > r.credits - spent) return skip
+  const tax = (spent + trash) * (hard ? 0.58 : 0.36)
   // Even an empty Archives can pay for the next attack. Compare net
   // income to a basic credit click when no ice threatens the payout.
   if (hard && income && !cost && s.id === 'archives' && !s.ice.length && r.credits < 7 && reward < 5.8 + tax) {

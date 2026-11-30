@@ -6,10 +6,10 @@ export type Job = Prep | 'hq'
 export type Security = 1 | 2 | 3
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 3
+export const heistEdition = 4
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | typeof heistEdition
+  edition?: 2 | 3 | typeof heistEdition
   dossier?: Partial<Profile>
   gear?: string[]
   focus?: string
@@ -27,6 +27,8 @@ export type Heist = {
   bonusCard?: string
   bonus?: boolean
 }
+
+export const usesEquipment = (h: Pick<Heist, 'edition'>) => (h.edition ?? 1) >= 3
 
 const oldContacts: Record<string, string> = {
   jailbreak: 'Courier',
