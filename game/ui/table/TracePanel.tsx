@@ -1,3 +1,4 @@
+import { Select } from '../Select.tsx'
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Action, Side, TraceBid } from '../../types.ts'
 import { cards } from '../../catalog.ts'
@@ -79,9 +80,9 @@ export function TracePanel({ bid, actions, board, sub, log }: {
       {adjust ? <>
         {spends.length > 1 && <div className="traceStep">
           <button aria-label="Spend one less" disabled={!index} onClick={() => select(spends[index - 1].mode)}>−</button>
-          <select aria-label="Credits to spend" value={amount} onChange={e => select(+e.target.value)}>
+          <Select aria-label="Credits to spend" value={amount} onChange={e => select(+e.target.value)}>
             {spends.map(a => <option key={a.key} value={a.mode}>{a.mode}₡</option>)}
-          </select>
+          </Select>
           <button aria-label="Spend one more" disabled={amount === max} onClick={() => select(spends[index + 1].mode)}>+</button>
         </div>}
         <div className="tracePair">

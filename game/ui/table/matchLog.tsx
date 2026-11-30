@@ -1,3 +1,4 @@
+import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from 'react'
 import { cards } from '../../catalog.ts'
 import { rpc } from '../client.ts'
@@ -291,14 +292,14 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Log
             onChange={(e) => search(e.target.value)}
           />
           {canFilter && (
-            <select aria-label="Filter by turn" value={turn} onChange={(e) => select(e.target.value)}>
+            <Select aria-label="Filter by turn" value={turn} onChange={(e) => select(e.target.value)}>
               <option value="">All turns</option>
               {turns.map((n) => (
                 <option key={n} value={n}>
                   {n ? 'Turn ' + n : snap.brief.puzzle ? 'Puzzle' : 'Setup'}
                 </option>
               ))}
-            </select>
+            </Select>
           )}
           <button
             aria-pressed={only}

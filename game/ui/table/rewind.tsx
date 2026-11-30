@@ -1,3 +1,4 @@
+import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Brief, HistoryPoint, Rewind } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
@@ -160,7 +161,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
       {points.length > 1 && (
         <div className="historyNav">
           {turns.length > 1 ? (
-            <select
+            <Select
               value=""
               aria-label="Jump to the first decision of a turn"
               onChange={(e) => jump(+e.target.value)}
@@ -173,7 +174,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
                   {turnName(points[i].turn)}
                 </option>
               ))}
-            </select>
+            </Select>
           ) : mine !== 0 && <button onClick={() => jump(0)}>First decision</button>}
           {mine >= 0 && <button onClick={() => jump(mine)}>My last decision</button>}
         </div>

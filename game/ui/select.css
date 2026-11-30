@@ -1,0 +1,132 @@
+/* All single-choice menus keep their native focus, selection and label.
+   Individual screens own the field width and compact spacing. */
+select:where(:not([multiple], [size])) {
+  font-family: cond, sans-serif;
+  color: #eff9fc;
+  background-color: #122936;
+  border-color: #385663;
+  border-radius: 2px;
+  text-overflow: ellipsis;
+}
+select:enabled { cursor: pointer; }
+select:disabled { opacity: .55; }
+select > button.selectValue { display: none; }
+@media (hover: hover) {
+  select:enabled:hover { border-color: var(--c); color: white; }
+}
+
+/* Keep the OS picker in forced colors and where custom pickers aren't
+   supported. The closed control still gets the game's chevron. */
+@media (forced-colors: none) {
+  @supports not ((appearance: base-select) and selector(select::picker(select))) {
+    select:where(:not([multiple], [size])) {
+      appearance: none;
+      padding-inline-end: 1.55rem !important;
+      background-image:
+        linear-gradient(45deg, transparent 47%, var(--c) 48% 66%, transparent 67%),
+        linear-gradient(-45deg, transparent 47%, var(--c) 48% 66%, transparent 67%) !important;
+      background-repeat: no-repeat !important;
+      background-size: 6px 7px !important;
+      background-position: right 14px center, right 9px center !important;
+    }
+  }
+
+  @supports (appearance: base-select) and selector(select::picker(select)) {
+    select:where(:not([multiple], [size])),
+    select:where(:not([multiple], [size]))::picker(select) {
+      appearance: base-select;
+    }
+    select:where(:not([multiple], [size])) {
+      align-items: center;
+      gap: 6px;
+    }
+    select > button.selectValue {
+      all: unset;
+      display: block;
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      pointer-events: none;
+    }
+    select::picker-icon {
+      content: '';
+      flex: none;
+      width: 8px;
+      height: 8px;
+      margin-inline: auto 4px;
+      margin-block: 0 3px;
+      border: solid var(--c);
+      border-width: 0 2px 2px 0;
+      transform: rotate(45deg);
+    }
+    select:open { border-color: var(--c); }
+    select:open::picker-icon { transform: translateY(3px) rotate(225deg); }
+
+    select::picker(select) {
+      box-sizing: border-box;
+      min-inline-size: min(calc(100dvw - 16px), max(anchor-size(width), 6rem));
+      max-inline-size: min(calc(100dvw - 16px), max(anchor-size(width), 25rem));
+      max-block-size: min(46dvh, 22rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin-block: 5px;
+      padding: 4px;
+      background: #0c1d29;
+      border: 1px solid #466473;
+      border-block-start: 2px solid var(--c);
+      border-radius: 3px;
+      box-shadow: 0 12px 30px #0009, 0 2px 6px #0007;
+      color: #eff9fc;
+      font: 1.05rem/1.2 cond, sans-serif;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+    select option {
+      position: relative;
+      display: flex;
+      align-items: center;
+      min-block-size: 38px;
+      padding: 8px 34px 8px 11px;
+      border-inline-start: 2px solid transparent;
+      border-radius: 1px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      color: #d6e6ed;
+      background: transparent;
+      cursor: pointer;
+    }
+    select option:checked {
+      color: var(--c);
+      border-inline-start-color: currentColor;
+      background: color-mix(in srgb, var(--c) 12%, #0c1d29);
+    }
+    select option::checkmark {
+      content: '';
+      position: absolute;
+      inset-inline-end: 13px;
+      width: 6px;
+      height: 11px;
+      border: solid currentColor;
+      border-width: 0 2px 2px 0;
+      transform: translateY(-1px) rotate(45deg);
+    }
+    select option:disabled { cursor: default; color: #8ca2ad; }
+    @media (hover: hover) {
+      select option:enabled:hover { background-color: #21404f; }
+    }
+    select option:focus-visible {
+      outline: 2px solid #ffdf84 !important;
+      outline-offset: -2px;
+    }
+    @media (pointer: coarse) {
+      select option { min-block-size: 44px; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      :root:not(.still) select::picker-icon { transition: transform .14s ease-out; }
+      :root:not(.still) select::picker(select) { animation: menuIn .12s ease-out; }
+    }
+  }
+}
+@keyframes menuIn { from { opacity: 0; } }

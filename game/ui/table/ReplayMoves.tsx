@@ -1,3 +1,4 @@
+import { Select } from '../Select.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { boardEvents, eventCaption, newEvents } from '../../logEvents.ts'
@@ -73,13 +74,13 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
         <button onClick={() => jump(0)}>Start</button>
         <button onClick={() => jump(moves.length - 1)}>End</button>
         {groups.length > 1 ? (
-          <select aria-label="Show moves by turn" value={points ? '' : group} onChange={e => {
+          <Select aria-label="Show moves by turn" value={points ? '' : group} onChange={e => {
             pick(e.target.value)
             showPoints(false)
           }}>
             {points && <option value="" disabled>All turns</option>}
             {groups.map(g => <option key={g}>{g}</option>)}
-          </select>
+          </Select>
         ) : <span>{group}</span>}
         {moves.some(m => m.score) && (
           <button aria-pressed={points} title="Show agenda points gained across all turns"

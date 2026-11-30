@@ -1,5 +1,6 @@
 /* Keep this cascade order across desktop, touch and compact layouts. */
 @import './base.css';
+@import './select.css';
 @import './screens.css';
 @import './campaign/scene.css';
 @import './table/board.css';

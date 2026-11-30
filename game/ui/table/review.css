@@ -105,7 +105,6 @@
   font-family: cond;
   padding-inline: 4px;
 }
-.scrub option { color: white; background: #132632; }
 .replayMoves h2 { padding-right: 36px; }
 .moveFilter { gap: 6px; container-type: inline-size; }
 .moveFilter > :is(select, span) { flex: 1; }

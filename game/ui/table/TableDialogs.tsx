@@ -1,3 +1,4 @@
+import { Select } from '../Select.tsx'
 import { ReportButton } from '../BugReport.tsx'
 import { QueuedOrder } from './Reaction.tsx'
 import { CardChooser } from '../cards/CardChooser.tsx'
@@ -78,12 +79,12 @@ function TimingDialog({ match, controls }: Props) {
             const mode = v.stops?.[id] ?? 'smart'
             return <label key={id} className="timingOption" data-mode={mode}>
               <span>{stops[id]}</span>
-              <select aria-label={stops[id]} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
+              <Select aria-label={stops[id]} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
                 <option value="smart">Smart</option>
                 <option value="able">If able</option>
                 <option value="always">Always</option>
                 <option value="pass">Pass</option>
-              </select>
+              </Select>
             </label>
           })}
         </fieldset>

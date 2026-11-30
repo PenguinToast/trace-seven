@@ -193,10 +193,6 @@ select {
   width: 100%;
   padding: 11px;
 }
-select:enabled { cursor: pointer; }
-@media (hover: hover) {
-  select:enabled:hover { border-color: var(--c); color: white; }
-}
 input[type='checkbox'] {
   width: 20px;
   height: 20px;
