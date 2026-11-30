@@ -1,4 +1,5 @@
 import { jobTurns } from '../../heist/rules.ts'
+import { serverName, theftTarget } from '../../heist/contacts.ts'
 import { relayGuards, type IceClass } from '../../heist/plans.ts'
 import type { Action, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -28,6 +29,19 @@ function equipped(x: Context, type: IceClass) {
 function openingBreaker(x: Context) {
   const { v } = x
   const h = v.heist!
+  if (h.contract && h.pushing && !h.project) {
+    const target = theftTarget(h.contract)
+    const type = h.job === 'relay' ? relayLanes(x)?.hq ?? 'barrier' :
+      target === 'hq' ? 'barrier' : target === 'rd' ? 'code gate' : 'sentry'
+    if (!equipped(x, type)) return type
+    return
+  }
+  if (h.project) {
+    const project = h.project === 'remote1' ? h.ice : undefined
+    if (project && !equipped(x, project) && h.targets.includes('remote1') &&
+        (h.pushing || x.m.success || v.runner.hand.some(c => classes[c.id!] === project))) return project
+    return
+  }
   if (v.turn !== 1 || h.pushing) return
   if (h.job === 'evidence') return
   if (h.job === 'relay') {
@@ -48,6 +62,10 @@ const routes = {
 }
 
 function routeReason(x: Context, type: keyof typeof routes) {
+  if (x.v.heist!.contract && x.v.heist!.pushing && !x.v.heist!.project)
+    return 'Install a breaker for the ' + type + ' guarding ' + serverName(theftTarget(x.v.heist!.contract)) + '.'
+  if (x.v.heist!.project)
+    return 'Install a breaker for the ' + type + ' guarding an Audit target.'
   return x.v.heist!.job === 'relay'
     ? 'Get a breaker for the ' + type + ' on ' + (relayLanes(x)?.hq === type ? 'HQ' : 'R&D') +
       '. Both breaches must happen this turn.'
@@ -70,6 +88,21 @@ export function prepRun(x: Context, s: Server, via: string) {
     return plan(16, 'Leave time to breach the other central this turn.')
   }
   if (h.job === 'evidence') {
+    if (h.project) {
+      if (s.id === 'archives') return plan(25, 'The Corp discarded the project. Recover it from Archives.')
+      if (s.id === 'remote1') {
+        const ready = via === 's_dobrado' || !!h.ice && equipped(x, h.ice)
+        const urgent = s.root.some(f => counters(f))
+        const probe = !h.ice && (has(v.runner.hand, 'tread_lightly') || has(v.runner.hand, 's_dobrado'))
+        return plan(h.pushing || ready || urgent || probe ? 25 : h.ice ? 14 : 19,
+          'Steal the project before it scores. Breach both centrals to get it out.')
+      }
+      const need = s.id === 'hq' ? 'barrier' : 'code gate'
+      const ready = !s.ice.length || via === 's_dobrado' || equipped(x, need)
+      if (s.id === 'rd' && !h.ice)
+        return plan(ready ? 24 : 20, 'Breach R&D to identify the ice class protecting the audit project.')
+      return plan(ready || h.project === 'stolen' ? 23 : 16, 'Breach ' + s.label + ' to secure the Audit exit.')
+    }
     if (h.pushing) return plan(22, 'Breach ' + s.label + ' to finish the pair of central breaches.')
     if (s.id === 'hq' || s.id === 'rd') {
       const first = !h.scouted?.includes(s.id)
@@ -91,14 +124,14 @@ export function prepRun(x: Context, s: Server, via: string) {
       return plan(20, 'Server 1 starts with an agenda. Steal it as evidence before the Corp can score it.')
     return plan(16, 'Steal or trash a card here to gather evidence.')
   }
-  if (h.pushing) return plan(20, 'Breach Server 1 before lockdown to claim the bonus.')
+  if (h.pushing) return plan(20, 'Breach ' + s.label + ' before lockdown to claim the bonus.')
   return plan(17, 'Breach ' + s.label + ' to complete the next step of the job.')
 }
 
 export function prepAction(x: Context, a: Action, id: string) {
   const { v } = x, h = v.heist!, r = v.runner, prepTurns = jobTurns(h.job)
   if (h.systems && h.job === 'lab' && h.progress === 1 && !h.targets.length && v.turn < prepTurns && !r.tags) {
-    const fund = 'R&D can count again next turn. Save credits for that breach and Server 1.'
+    const fund = 'R&D can count again next turn. Save credits for that breach and ' + serverName(theftTarget(h.contract)) + '.'
     const draw = 'You’ve breached R&D this turn. Draw before you try again next turn.'
     if (a.kind === 'play' && (id === 'creative_commission' || id === 'sure_gamble')) return plan(18, fund)
     if (a.kind === 'credit' && r.credits < 7 && r.hand.length >= 2) return plan(13, fund)
@@ -126,16 +159,34 @@ export function prepAction(x: Context, a: Action, id: string) {
   if (a.kind === 'draw' && h.plan === 'blackout' && r.tags && v.turn < prepTurns &&
       r.deck && r.hand.length < 4 && clicksToClear(r.tags, r.credits) > r.clicks)
     return plan(11, 'If you end the turn tagged, keep four cards to survive End of the Line.')
-  if (a.kind === 'draw' && h.pushing && h.job !== 'evidence' && spec(v.corp.identity)?.faction === 'jinteki' &&
+  if (a.kind === 'draw' && h.pushing && h.job !== 'evidence' && theftTarget(h.contract) === 'remote1' &&
+      spec(v.corp.identity)?.faction === 'jinteki' &&
       r.deck && r.hand.length < 3 && (v.turn < prepTurns || r.clicks > 1))
     return plan(24, 'Keep enough cards to absorb net damage on the way into Server 1.')
 }
 
 function cacheAdvice(x: Context) {
   const { v } = x, r = v.runner
-  const remote = x.server('remote1')
   const h = v.heist!
+  const remote = x.server(h.project === 'archives' ? 'archives' : theftTarget(h.contract))
   const time = (jobTurns(h.job) - v.turn) * 4 + r.clicks
+  if (h.project || (h.contract && theftTarget(h.contract) !== 'remote1')) {
+    if (!remote || h.project === 'unknown' || r.tags || r.hand.length < 2 || time < 1)
+      return { push: false, reason: 'Take the safe exit. Your route to the bonus is uncertain.' }
+    const type = h.job === 'relay' ? relayLanes(x)?.hq :
+      remote.id === 'hq' ? 'barrier' : remote.id === 'rd' ? 'code gate' :
+      remote.id === 'archives' ? 'sentry' : h.ice
+    const inHand = type && !equipped(x, type) ? r.hand.find(c => classes[c.id!] === type) : undefined
+    const costToInstall = inHand ? spec(inHand)?.cost ?? 0 : 0
+    const clock = time - 1 - Number(!!inHand)
+    const risk = remote.ice.some(f => !f.id) && (!type || (!equipped(x, type) && !inHand))
+    const after = inHand ? { ...x, breakers: [...x.breakers, inHand] } : x
+    const cost = remote.ice.reduce((n, f) => n + (f.id ? price(after, f, remote) : 4), 0)
+    if ((risk && !has(r.hand, 's_dobrado')) || clock < 0 || cost + costToInstall > r.credits + clock)
+      return { push: false, reason: 'Take the safe exit. You may struggle to get through ' + remote.label + '.' }
+    return { push: true, reason: 'Consider the bonus. ' + (inHand ? 'Install your breaker, then run ' :
+      'Your rig can reach ') + remote.label + ' before lockdown.' }
+  }
   if (h.job === 'evidence') {
     const remaining = (['hq', 'rd'] as const).filter(id => !h.scouted?.includes(id))
     const s = x.server(remaining[0])
@@ -186,13 +237,20 @@ function cacheAdvice(x: Context) {
 }
 
 export function prepChoice(x: Context, a: Action, id: string) {
+  if (a.mode === 'sell' || a.mode === 'publish') {
+    const h = x.v.heist!
+    const rush = h.plan === 'rush' || h.plan === 'paywall' || h.plan === 'fortress'
+    return (a.mode === 'sell') === rush ? plan(10, rush
+      ? 'Sell for credits to pressure a fast-scoring Corp immediately.'
+      : 'Publish to fund repeated runs at Headquarters.') : skip
+  }
   if (a.mode === 'extract' || a.mode === 'push') {
     const { push, reason } = cacheAdvice(x)
     return (a.mode === 'push') === push ? plan(8, reason) : skip
   }
   const h = x.v.heist!
   if (!h.pushing && a.access === 'trash') {
-    if (h.job === 'evidence')
+    if (h.job === 'evidence' && !h.project)
       return plan(a.accessSource === 'gourmand' ? 22 : 20, 'Trashing this card counts toward the evidence objective.')
     if (h.job === 'relay' && a.creditCost)
       return plan(-1, 'Save your credits to reach both centrals in one turn.')

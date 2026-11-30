@@ -138,7 +138,10 @@ export class Match implements Game {
     this.runner = this.player(runner)
     if (puzzle) this.objective = new Objective(puzzle)
     if (spec && 'mission' in spec) this.mission = new Mission(spec.mission)
-    if (spec && 'heist' in spec) this.heist = new HeistRules(spec.heist, spec.setup.heistIntel)
+    if (spec && 'heist' in spec) {
+      this.heist = new HeistRules(spec.heist, spec.setup.heistIntel)
+      if (spec.heist.job === 'hq' && spec.heist.payload === 'publish') this.corp.badPub = 1
+    }
     this.program = this.match(spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n))))
     this.next()
     this.transcript.endStep()
@@ -605,6 +608,7 @@ export class Match implements Game {
       (zone === 'discard' && (side === 'runner' || p.rezzed || p.faceup))
     if (zone === 'hand' || zone === 'deck' || !p.faceup) p.uid = this.uid()
     p.zone = zone
+    this.heist?.moved(p)
     p.rezzed = false
     p.host = undefined
     // CR 1.13.13 preserves hosted counters between score areas.
@@ -949,6 +953,7 @@ export class Match implements Game {
     if (score && p.installed < this.serial) this.flags.scoredOlder = 1
     p.marks.advanced = counters
     this.flags[event] = (this.flags[event] ?? 0) + 1
+    this.heist?.agenda(this, p, score)
     if (!score) this.heist?.collected()
     if (!score) this.flags.stolenPoints = (this.flags.stolenPoints || 0) + (p.card.points || 0)
     if (score) this.flags.scoredPoints = (this.flags.scoredPoints || 0) + (p.card.points ?? 0)
@@ -959,6 +964,7 @@ export class Match implements Game {
       (score ? 'Corp scores ' : 'Runner steals ') + title(p) + ' · ' + points + (points === 1 ? ' point' : ' points'),
     )
     this.check({ side, id: p.id, from: source, previous })
+    if (score) this.heist?.checkAudit(this)
     if (!score && this.heist?.effects) yield* this.heist.effects.collected(this, true)
     yield* this.triggers({ event, target: p, extra: def(p)[event] })
     this.mission?.resolve(this)
@@ -1174,6 +1180,7 @@ export class Match implements Game {
       yield* this.draw(side, 5)
     }
     if (this.heist && this.heist.job !== 'hq') {
+      this.heist.beginRaid(this)
       this.active = 'runner'
       this.turn = 1
       this.serial = 1

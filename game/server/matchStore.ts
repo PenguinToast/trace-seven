@@ -109,8 +109,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const f = game.frame()
     summarize(m, game)
     if (m.heist && m.winner && f.runner.heist) {
-      const { bonus, scouted } = f.runner.heist
+      const { bonus, scouted, payload } = f.runner.heist
       m.heist = { ...m.heist, bonus,
+        ...(payload && { payload }),
         ...(scouted?.length && report(m.heist, m.heistSeed!, scouted)),
         intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }
     }
