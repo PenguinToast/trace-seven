@@ -3,6 +3,8 @@ import { cards } from '../../catalog.ts'
 import { identityName } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
+import { cardLocations } from './choiceLabels.ts'
+import type { BoardControls } from './useTableControls.ts'
 import { spec } from './presentation.ts'
 import './reaction.css'
 
@@ -82,5 +84,43 @@ export function ReactionPath({ view, named }: { view: View; named?: string }) {
       <summary>{pending.length} pending</summary>
       {[...counts].map(([id, n]) => <div key={id}>{ref(id)}{n > 1 && ' ×' + n}</div>)}
     </details>}
+  </div>
+}
+
+// Name installed copies consistently before and during a scheduled order.
+export function triggerPlaces(v: View) {
+  const places = new Map<string, string>()
+  for (const s of v.servers) s.root.forEach((f, i) => {
+    const many = s.root.some(t => t !== f && t.id === f.id)
+    places.set(f.uid, s.label + (many ? ' · root ' + (i + 1) : ''))
+  })
+  v.rig.forEach((f, i) => {
+    if (v.rig.some(t => t !== f && t.id === f.id)) places.set(f.uid, 'Rig ' + (i + 1))
+  })
+  return places
+}
+
+// Keep the active decision separate from the plan for the cards after it.
+export function QueuedOrder({ board }: { board: BoardControls }) {
+  const { v, disabled, pressed } = board
+  const queued = v.reaction?.queued
+  if (!queued?.length) return null
+  const places = triggerPlaces(v)
+  const locations = cardLocations(v)
+  const list = queued.map(({ id, uid }) =>
+    <b key={uid} data-preview={cards[id].art} {...board.preview.link(undefined, uid)}>
+      {identityName(locations.get(uid)?.face.title ?? cards[id].title)}
+      {places.has(uid) && ' · ' + places.get(uid)}
+    </b>)
+  return <div className="reactionPath orderRemaining">
+    {list.length === 1 ? <span>Next · {list[0]}</span> :
+      <details key={queued[0].uid}>
+        <summary>Next · {list[0]} +{list.length - 1}</summary>
+        {list.slice(1).map((ref, i) => <div key={ref.key}>{i + 2}. {ref}</div>)}
+      </details>}
+    <button className="bare" disabled={disabled} onClick={() => pressed('cancel-order')}
+      title="Stop following this order after the current ability">
+      Stop order{board.selection?.keys.length ? ' & reset picks' : ''}
+    </button>
   </div>
 }

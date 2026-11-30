@@ -1,3 +1,4 @@
+import { TurnOrder } from './turnOrder.ts'
 import { discardEvents } from '../registry.ts'
 import type { Side, View } from '../types.ts'
 import { choiceValue, sourcePiece, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
@@ -183,21 +184,36 @@ function smartOrder(g: Match, list: Pending[]) {
   if (independent) return hints.findIndex((_, i) => i !== choice)
 }
 
-// A nested window suspends the current ability. Keep only the path to
-// the current decision, never the full history or a promised future order.
+// A nested window suspends the current ability and any plan for its siblings.
 export type Resolving = {
   source?: string
   pending?: Pending[]
+  turnOrder?: TurnOrder
   owner: Side
   event: string
   parent?: Resolving
 }
 
+export function suspendedOrder(g: Match, side: Side) {
+  for (let step = g.resolving; step; step = step.parent)
+    if (step.owner === side && step.turnOrder?.queued.length) return step
+}
+
 export function reactionView(g: Match, viewer: Viewer, d: Decision): View['reaction'] {
   const current = g.resolving
   const ordering = !!d.options[0]?.trigger
-  if (d.phase !== 'choice' || (!current && !ordering)) return
+  if (d.phase === 'finished' || (!current && !ordering)) return
   const view: NonNullable<View['reaction']> = {}
+  const plan = viewer === d.side ? suspendedOrder(g, d.side) : undefined
+  if (plan?.pending) {
+    const active = g.activeCards(d.side)
+    if (plan.pending.every(p => sourceValid(p, active))) {
+      const ids = new Map(plan.pending.map(({card}) => [card.uid, card.id]))
+      view.queued = plan.turnOrder!.queued.map(uid => ({uid, id: ids.get(uid)!}))
+    }
+  }
+  if (d.phase !== 'choice') return view.queued ? view : undefined
+  if (viewer === d.side && d.turnOrder) view.order = d.turnOrder.menu(d.options)
   if (ordering && (viewer === d.side || viewer === 'omni' || d.options.every(o => publicCard(o[sourcePiece]))))
     view.ordering = true
   if (current?.source) view.source = g.resources.publicSource ?? current.source
@@ -207,6 +223,7 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
   // bypass during the chosen ability can invalidate the rest.
   if (!ordering && (viewer === d.side || viewer === 'omni')) {
     for (let step = current; step; step = step.parent) {
+      if (view.queued && step === plan) continue
       if (step.owner !== d.side || !step.pending?.length || windowClosed(g, step.event)) continue
       const active = g.activeCards(step.owner)
       const left = step.pending.filter(p => sourceValid(p, active)).map(p => p.card.id)
@@ -216,7 +233,7 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
       }
     }
   }
-  return view.ordering || view.source || view.parent || view.pending ? view : undefined
+  return view.ordering || view.source || view.parent || view.pending || view.queued ? view : undefined
 }
 
 // Only decorate a menu that actually opens. Semantic IDs for an automatic
@@ -232,7 +249,7 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
       option.label += ' · ' + title(target)
     const hint = orderHint(g, p)
     if (hint === 'runnerDraw') draws++
-    if (d.incomeWindow && typeof hint === 'object') {
+    if (!grouped && option.trigger === 'turnStart' && typeof hint === 'object') {
       if (hint.income > 0) option.triggerIncome = hint.income
       option.triggerText = 'Gain ' + hint.income + '₡.'
     }
@@ -284,7 +301,7 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
   for (const side of [g.active, other(g.active)]) {
     let list = queue.filter((e) => e.card.owner === side)
     let ordered = false
-    let incomeWindow: symbol | undefined
+    let turnOrder: TurnOrder | undefined
     while (list.length) {
       if (windowClosed(g, event)) return
       if (changed) {
@@ -292,17 +309,23 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
         list = list.filter((e) => sourceValid(e, active))
         if (!list.length) break
       }
+      const scheduled = turnOrder?.next(list)
       let index = 0
       if (list.length > 1) {
         const menu = () => reactionMenu(side, list)
-        const automatic = g.effectOrder(side, () => smartOrder(g, list), menu)
+        const automatic = scheduled ?? g.effectOrder(side, () => smartOrder(g, list), menu)
         if (automatic === undefined) {
           ordered = true
-          if (event === 'turnStart' && !batch) incomeWindow ??= Symbol()
-          index = yield explainOrder(g, { ...menu(), incomeWindow }, list, !!batch)
+          const decision = explainOrder(g, menu(), list, !!batch)
+          if (event === 'turnStart' && !batch && !window.extra) {
+            turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, decision.options)
+            decision.turnOrder = turnOrder
+          }
+          index = yield decision
         } else index = automatic
       }
       const { card, target, effect } = list.splice(index, 1)[0]
+      turnOrder?.take(card.uid)
       changed = true
       if (event === 'encounter' && effect === window.extra && g.run) {
         // Interrupt the actual instruction. An earlier bypass may have
@@ -316,7 +339,7 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
         // Capture visibility now. Later movement must not reveal an
         // unrevealed R&D access or link a hidden card to an installed copy.
         source: publicCard(card) ? card.id : undefined,
-        owner: side, event, pending: ordered ? list : undefined, parent,
+        owner: side, event, turnOrder, pending: ordered ? list : undefined, parent,
       }
       try {
         yield* g.controlled(card.owner, () => effect(g, card, target), card)

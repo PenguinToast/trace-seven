@@ -35,7 +35,8 @@ import { Cascades } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
 import { breachCards, accessDecision, payGrip } from './access.ts'
 import { bag, offRun, central, centralIds, other, remove, sides, type Occurrence } from './state.ts'
-import { observes, reactionView, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
+import type { TurnOrders } from './turnOrder.ts'
+import { observes, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
@@ -53,7 +54,7 @@ import { TimingRoute, wireOrder, type ReplayInput } from './replay.ts'
 
 const noop = function* () {}
 const control = (key: string) =>
-  key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
+  key === 'cancel-order' || key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
 const basicSource: Partial<Record<string, string>> = {
   credit: 'Gain credit', 'remove-tag': 'Remove tag', advance: 'Advance',
   'trash-resource': 'Trash resource', run: 'Run',
@@ -97,6 +98,7 @@ export class Match implements Game {
   private objective?: Objective
   private accessedRoot?: string
   resolving?: Resolving
+  turnOrders?: TurnOrders
   private delayed: Piece[] = []
   private reversible = false
   private agendaWin?: View['agendaWin']
@@ -1465,7 +1467,7 @@ export class Match implements Game {
   private wireIndex(side: Side, key: string) {
     const i = Number(key.slice(key.indexOf('.') + 1))
     if (side !== this.current.side || !this.current.options[i] || key !== this.generation + '.' + i)
-      throw Error('Invalid or stale input')
+      throw new InvalidPick('Invalid or stale input')
     return i
   }
   /** Persist this alongside the resulting frame. Simulations can use apply
@@ -1475,10 +1477,12 @@ export class Match implements Game {
     this.route = new TimingRoute()
     try {
       const { trashInstalled, breakPlan, discards } = plan
-      const menu = plan.pickKeys && this.menu()
-      const picks = plan.pickKeys?.map(k => menu![this.wireIndex(side, k)])
+      const keys = plan.pickKeys ?? plan.orderKeys
+      const menu = keys && this.menu()
+      const picks = keys?.map(k => menu![this.wireIndex(side, k)])
       this.apply(side, key, plan)
-      if (input.choice !== undefined && picks) return { choice: input.choice, picks, route: this.route.points }
+      if (input.choice !== undefined && picks)
+        return { choice: input.choice, ...(plan.orderKeys ? { order: picks } : { picks }), route: this.route.points }
       if (input.choice !== undefined && discards !== undefined)
         return { choice: input.choice, discards: discards.slice(), route: this.route.points }
       if (input.choice !== undefined && breakPlan !== undefined)
@@ -1511,9 +1515,14 @@ export class Match implements Game {
     }
     this.route = new TimingRoute(input.route)
     try {
-      const menu = 'picks' in input && input.picks ? this.menu() : undefined
+      const keys = (ids?: string[]) => {
+        if (!ids) return
+        const menu = this.menu()
+        return ids.map(id => this.generation + '.' + menu.indexOf(id))
+      }
       this.apply(side, key, {
-        pickKeys: 'picks' in input ? input.picks?.map(id => this.generation + '.' + menu!.indexOf(id)) : undefined,
+        pickKeys: 'picks' in input ? keys(input.picks) : undefined,
+        orderKeys: 'order' in input ? keys(input.order) : undefined,
         trashInstalled: input.trashInstalled ?? input.trashIce,
         breakPlan: input.breakPlan, discards: input.discards,
       })
@@ -1522,7 +1531,12 @@ export class Match implements Game {
       this.route = undefined
     }
   }
-  apply(side: Side, key: string, { trashInstalled, breakPlan, discards, pickKeys }: MovePlan = {}) {
+  apply(side: Side, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys }: MovePlan = {}) {
+    if (orderKeys !== undefined && (orderKeys[0] !== key || control(key) || !this.current.turnOrder ||
+        pickKeys !== undefined || discards !== undefined || breakPlan !== undefined || trashInstalled !== undefined))
+      throw new InvalidPick('Invalid ability order')
+    if (key === 'cancel-order' && (side !== this.actingSeat || !suspendedOrder(this, side)))
+      throw new InvalidPick('No order in progress')
     if (pickKeys !== undefined && (pickKeys[0] !== key || control(key) ||
         discards !== undefined || breakPlan !== undefined || trashInstalled !== undefined))
       throw new InvalidPick('Invalid card selection')
@@ -1545,6 +1559,9 @@ export class Match implements Game {
     } else if (key === 'windows') {
       this.manualWindows[side] = !this.manualWindows[side]
       this.reversible = false
+    } else if (key === 'cancel-order') {
+      suspendedOrder(this, side)!.turnOrder!.cancel()
+      this.reversible = false
     } else if (key === 'funding') {
       this.manualFunding[side] = !this.manualFunding[side]
       this.reversible = false
@@ -1562,10 +1579,12 @@ export class Match implements Game {
       const i = this.order?.[wire] ?? wire
       const option = d.options[i]
       const barrier = this.disclosure
-      const picks = pickKeys && planPicks(d, pickKeys.map(k => {
+      const selected = (k: string) => {
         const pos = this.wireIndex(side, k)
         return d.options[this.order?.[pos] ?? pos]
-      }))
+      }
+      const picks = pickKeys && planPicks(d, pickKeys.map(selected))
+      if (orderKeys) d.turnOrder!.schedule(d.options, orderKeys.map(selected))
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)

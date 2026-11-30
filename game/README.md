@@ -230,6 +230,8 @@ When an effect offers cards outside the board, a chooser opens with the eligible
 
 When abilities trigger together, Smart handles known independent effects and abilities that can do nothing. For example, Project Ingatan gets its counters before Precision Design offers to return a card to HQ. You still choose the card or decline. If an ability could supply a missing target, change a cost or affect what you learn, the game can ask which to resolve first. **Timing → Stop at all windows** gives you every ordering choice. Rewind to before the triggering play to try a different order.
 
+When several abilities start a turn, use **Edit order** to drag them into sequence, or pick them one by one. **Repeat last order** uses the sequence you actually played in this match. **Review order** flags new, missing or changed abilities. Choices and payments stay live. During your next prompt, **Stop order** leaves the current ability open and clears any unsubmitted picks.
+
 In a busy turn-start menu, **Collect** resolves the listed fixed payouts next. **Pick one** lets you choose an individual copy instead. Check effects like Bladderwort before collecting. You can tap an effect in the list or the corresponding card on the board. During a nested choice, expand **Pending** to see what remains. The [trigger walkthroughs](REACTION_AUDIT.md) include a turn with 16 abilities.
 
 **Choose what resolves next** names the triggering moment and gives an effect or printed card excerpt for each option. Select the row or a card marked **Resolve** to start that ability. Use the info button to inspect the card. During a nested choice, **Pending** reminds you of remaining abilities you’ve already seen. They’re rechecked as the board changes.

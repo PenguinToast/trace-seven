@@ -1,0 +1,75 @@
+.turnOrder { display: grid; gap: 4px; font: 1rem/1.2 cond; }
+.turnOrder > div, .orderActions { display: flex; align-items: center; gap: 4px; }
+.table .turnOrder > div > button { flex: auto; justify-content: center; gap: 4px; padding-inline: 4px; }
+.turnOrder > span, .orderEditor > div > strong { color: var(--c); }
+.orderPreview { color: var(--dim); flex-wrap: wrap; }
+.orderPreview svg, .turnOrder > div svg { width: .96em; height: .96em; vertical-align: middle; }
+.orderPreview svg { color: var(--c); margin-right: 3px; }
+.orderRemaining { grid-template-columns: minmax(0,1fr) auto; align-items: baseline; font-family: cond; }
+.orderRemaining .bare { color: var(--c); padding: 5px; max-width: 90px; white-space: normal; }
+.orderRemaining details { max-height: 25dvh; overflow: auto; }
+dialog:has(> div > .orderEditor) { padding: 16px; border-top: 2px solid var(--c); }
+.orderEditor {
+  display: grid;
+  max-height: calc(89dvh - 36px);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 8px;
+  font: 1rem/1.2 cond;
+  color: var(--dim);
+}
+.orderEditor h2 { margin: 0; color: var(--c); }
+.orderEditor ol {
+  margin: 0;
+  padding: 3px;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+}
+.orderEditor li {
+  display: grid;
+  position: relative;
+  --width: 40px;
+  grid-template-columns: var(--width) minmax(0, 1fr) repeat(2, var(--width));
+  border: 1px solid var(--line);
+  background: #112534;
+  margin-bottom: 4px;
+}
+.orderEditor li:last-child { margin-bottom: 0; }
+.orderEditor li[data-drag] { border-color: var(--c); }
+.orderEditor li[data-drop]::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0 auto 0;
+  border-top: 2px solid var(--c);
+  box-shadow: 0 0 6px var(--c);
+}
+.orderEditor li[data-drop=after]::before { inset: auto 0 -4px; }
+.triggerNumber {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #193344;
+  color: var(--c);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.triggerNumber svg { width: 18px; height: 14px; }
+.orderEditor ol:has([data-drag]) { cursor: grabbing; user-select: none; }
+.orderEditor ol:has([data-drag]) button { pointer-events: none; }
+.table .orderEditor li button { padding: 6px; min-height: 44px; font-size: 1rem; }
+.table .orderEditor li button[aria-disabled] { justify-content: center; }
+.orderEditor li button[aria-disabled=true] { opacity: .35; }
+.orderEditor em { font-style: normal; font-weight: 400; color: var(--dim); }
+.orderEditor mark { background: #ffe698; color: #152435; padding: 0 3px; }
+.orderEditor .reactionOption > strong svg { width: .88em; height: .88em; vertical-align: middle; }
+.orderActions { justify-content: space-between; }
+.orderActions .primary { flex-shrink: 0; }
+@media (pointer:coarse) {
+  .orderEditor li { --width: 44px; }
+}
+@media (max-width: 600px), (max-height: 500px) {
+  dialog:has(> div > .orderEditor) { padding: 9px; max-height: 95dvh; }
+  .orderEditor { max-height: calc(95dvh - 21px); gap: 5px; }
+}

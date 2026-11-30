@@ -32,7 +32,7 @@ export const assetCards: Record<string, Definition> = {
   // Other mandatory payouts cannot bring the pool back under the damage threshold.
   bladderwort: {
     orderText: { turnStart: g => 'Gain 1₡. ' + (g.corp.credits < 4
-      ? 'Do 1 net damage now. Gaining ' + (4 - g.corp.credits) + '₡ first stops the damage.'
+      ? '1 net damage if resolved now. Gaining ' + (4 - g.corp.credits) + '₡ first stops the damage.'
       : 'No damage above 4₡.') },
     ...atStart(orderAs(g => g.corp.credits >= 4 ? { income: 1 } : undefined, function* (g, p) {
       yield* gain(1)(g, p)

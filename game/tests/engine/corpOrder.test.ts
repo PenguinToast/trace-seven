@@ -123,3 +123,68 @@ test('Three independent CSR draws keep their separate choices without three orde
   assert.equal(count, 3)
   assert.equal(g.corp.hand.length, length + 2)
 })
+
+function openingAssets(...ids: string[]) {
+  const g = fixture(true)
+  const assets = ids.map(id => live(g, id))
+  step(g, 'keep')
+  step(g, 'keep')
+  const view = () => g.project('corp')
+  while (!view().reaction?.order) step(g, 'continue')
+  const keys = (...indices: number[]) => indices.map(i => view().actions.find(a => a.card === assets[i].uid)!.key)
+  return { g, assets, view, keys }
+}
+
+test('A saved order uses copy identities, stops for fresh choices and can be canceled after restore', () => {
+  const setup = () => openingAssets('nico_campaign', 'nico_campaign', 'csr_campaign', 'public_health_portal')
+  const {g, assets, view, keys} = setup(), {g: copy} = setup()
+  const orderKeys = keys(1, 2, 3, 0)
+  const before = g.frame()
+  for (const order of [keys(1, 2, 3), keys(1, 2, 3, 1)])
+    assert.throws(() => g.record('corp', order[0], { orderKeys: order }), InvalidPick)
+  assert.deepEqual(g.frame(), before)
+  const move = g.record('corp', orderKeys[0], { orderKeys })
+  copy.restoreMenu(copy.menu().reverse())
+  copy.resume('corp', move)
+  assert.deepEqual(copy.frame(), g.frame())
+  assert.equal(assets[0].counters.credit, 9)
+  assert.equal(assets[1].counters.credit, 6)
+  assert.deepEqual(view().reaction?.queued?.map(c => c.uid), [assets[3].uid, assets[0].uid])
+  assert.equal(g.project('runner').reaction?.queued, undefined)
+  assert.throws(() => g.record('runner', 'cancel-order'), InvalidPick)
+  const question = view().prompt
+  copy.resume('corp', g.record('corp', 'cancel-order'))
+  assert.deepEqual(copy.frame(), g.frame())
+  assert.equal(view().prompt, question)
+  assert.equal(view().reaction?.queued, undefined)
+  const decline = view().actions.find(a => a.answer === false)!
+  assert.throws(() => g.record('corp', decline.key, {orderKeys: [decline.key]}), InvalidPick)
+  g.apply('corp', decline.key)
+  assert.ok(view().reaction?.ordering)
+  g.apply('corp', keys(0)[0])
+  // Play to the next turn. Remember the actual finish, including the
+  // automatic Portal, instead of the plan the player canceled.
+  for (let n = 0; !view().reaction?.order; n++) {
+    assert.ok(n < 50)
+    const v = g.project(g.actingSeat)
+    const a = v.actions.find(a => a.kind === 'credit' || a.kind === 'continue') ?? v.actions[0]
+    g.apply(v.side, a.key)
+  }
+  assert.deepEqual(view().reaction?.order, {
+    previous: true, cards: [1, 2, 0, 3].map(i => assets[i].uid), changed: [], added: [], missing: 0,
+  })
+  assert.equal(g.project('runner').reaction?.order, undefined)
+})
+
+test('Trashing a later source with Svyatogor reopens ordering before any remaining ability resolves', () => {
+  const {g, assets, view, keys} = openingAssets('svyatogor_excavator', 'public_health_portal', 'csr_campaign', 'nico_campaign')
+  const credits = g.corp.credits
+  const orderKeys = keys(0, 1, 2, 3)
+  g.apply('corp', orderKeys[0], {orderKeys})
+  assert.equal(view().reaction?.queued?.length, 3)
+  g.apply('corp', keys(3)[0])
+  assert.equal(assets[3].zone, 'discard')
+  assert.equal(g.corp.credits, credits + 3)
+  assert.equal(view().reaction?.queued, undefined)
+  assert.deepEqual(view().reaction?.order?.cards, [assets[1].uid, assets[2].uid])
+})

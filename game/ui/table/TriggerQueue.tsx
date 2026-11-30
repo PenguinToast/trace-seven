@@ -4,17 +4,18 @@ import type { BoardControls } from './useTableControls.ts'
 import { Glyph } from '../icons.tsx'
 import { richText, text, title } from '../shared.tsx'
 import { identityName } from '../cards/names.ts'
-import { orderDescription } from './Reaction.tsx'
+import { TurnOrder } from './TurnOrder.tsx'
+import { orderDescription, triggerPlaces } from './Reaction.tsx'
 import { faceArt } from './presentation.ts'
 
-type Entry = { a: Action; face: Face; name: string; detail: string; place: string }
+export type TriggerEntry = { a: Action; face: Face; name: string; detail: string; place: string }
 
 // Eligibility, amounts and consequences come from the current menu.
 // Share a description only when the effects actually read alike.
-function groups(items: Entry[]) {
-  const groups = new Map<string, Entry[]>()
+function groups(items: TriggerEntry[]) {
+  const groups = new Map<string, TriggerEntry[]>()
   for (const e of items) {
-    const key = JSON.stringify([e.a.id, e.name, e.detail])
+    const key = JSON.stringify([e.a.id, e.name, e.a.triggerIncome ? '' : e.detail])
     const group = groups.get(key)
     if (group) group.push(e)
     else groups.set(key, [e])
@@ -30,33 +31,28 @@ export function TriggerQueue({ board, actions, face, label }: {
 }) {
   const { v, pressed, select, control, preview } = board
   const [show, setShow] = useState(false)
-  const sites = new Map<string, string>()
-  for (const s of v.servers) for (const f of s.root) {
-    if (s.root.filter(t => t.id === f.id).length === 1) sites.set(f.uid, s.label)
-  }
+  const sites = triggerPlaces(v)
   const entries = actions.map(a => {
     const f = face(a)
     const name = title(f)
     const full = label(a)
-    // For a lone copy in the root, the server name is enough.
-    // Else keep the ordinary menu's copy and location labels.
     const place = sites.get(f.uid) ?? (full === name ? '' :
       full.startsWith(name + ' · ') ? full.slice(name.length + 3) : full)
-    const detail = a.triggerIncome ? '' : orderDescription(a, f)
+    const amount = a.triggerIncome
+    const held = amount && f.counters?.credit
+    const detail = amount ? '+' + amount + '₡' + (held ? ' · ' + (held - amount) + '₡ left' : '') : orderDescription(a, f)
     return { a, face: f, name: identityName(name), detail, place }
   })
-  function renderGroup(group: Entry[]) {
-    const { name, detail, a } = group[0]
+  function renderGroup(group: TriggerEntry[]) {
+    const { name, a } = group[0]
+    const detail = a.triggerIncome ? '' : group[0].detail
     const many = group.length > 1
     return <div className="triggerGroup" key={JSON.stringify([a.id, name, detail])}>
       {many && <div className="triggerCaption">
         <b>{name}</b>{detail && <span>{richText(detail)}</span>}
       </div>}
       <div className={many ? 'triggerCopies' : ''}>
-        {group.map(({ a, face, place }) => {
-          const amount = a.triggerIncome
-          const held = amount && face.counters?.credit
-          const effect = amount ? '+' + amount + '₡' + (held ? ' · ' + (held - amount) + '₡ left' : '') : detail
+        {group.map(({ a, face, place, detail: effect }) => {
           const source = [name, place].filter(Boolean).join(' · ')
           return <div key={a.card} className="candidate" {...preview.link(undefined, a.card)}>
             <button {...control(a)} data-kind={a.kind} data-preview={faceArt(face)}
@@ -64,7 +60,7 @@ export function TriggerQueue({ board, actions, face, label }: {
               onClick={() => pressed(a.key)}>
               <span className="reactionOption">
                 <strong>{many ? place || name : name}{!many && place && <em> · {place}</em>}</strong>
-                {effect && (!many || amount) && <span>{richText(effect)}</span>}
+                {effect && (!many || a.triggerIncome) && <span>{richText(effect)}</span>}
               </span>
             </button>
             <button aria-label={'Inspect ' + source} title={'Inspect ' + source} onClick={() => select(face)}>
@@ -80,6 +76,7 @@ export function TriggerQueue({ board, actions, face, label }: {
   const income = groups(payouts)
   const total = payouts.reduce((sum, e) => sum + e.a.triggerIncome!, 0)
   return <div className="triggerQueue">
+    {v.reaction?.order && <TurnOrder key={board.decisionId} entries={entries} order={v.reaction.order} board={board} />}
     {combine && <section aria-label="Credit payouts" className="triggerPayouts">
       <div>
         <button data-collect onClick={() => pressed(payouts[0].a.key, false, { pickKeys: payouts.map(e => e.a.key) })}>

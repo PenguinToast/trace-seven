@@ -12,7 +12,11 @@ A short highlight follows the current source into the decision panel and card pi
 
 In a larger menu, copies with the same explanation share a heading. Different outcomes get separate entries. **Collect** totals eligible credit payouts and shows the card names. **Pick one** opens the individual payouts with locations, amounts and any balance left on the card. Collecting pays these sources before the other effects, which can change their outcomes. Each award still resolves separately. The action records the chosen copies and stops at any unrelated prompt.
 
-Smart timing reevaluates the remaining abilities after each resolution. Known independent choices go straight to their targets. An unknown combination can still prompt. This preserves control where order could change what a player learns, pays or can do. **Stop at all windows** keeps manual ordering. See the [card authoring notes](engine/cards/README.md) for the guarantees behind each shortcut.
+At turn start, **Edit order** lets you drag numbered rows or use the arrows and keyboard. After you have played an order, **Repeat last order** resolves that sequence with one tap. **Review order** replaces Repeat when the pending cards or their displayed effects have changed. New entries go at the end. Always check conditional effects such as Bladderwort. Its description reflects the current credit pool and earlier payouts can change it.
+
+The engine remembers the actual sequence from the first ordering prompt, including manual picks, collected payouts and automatic resolutions. Each seat has separate histories for the Corp and Runner turns of this match. The save records semantic action identities. Replaying the active branch restores both the suggestion and an unfinished queue. Repeating never supplies a target, payment or yes/no answer. **Stop order** at a prompt keeps that question open, discards unsubmitted picks and returns the remaining abilities to the usual timing policy. Removing or deactivating a queued source also drops the plan.
+
+Without a plan, Smart timing reevaluates the remaining abilities after each resolution. Known independent choices go straight to their targets. An unknown combination can still prompt. This preserves control where order could change what a player learns, pays or can do. **Stop at all windows** keeps manual ordering. See the [card authoring notes](engine/cards/README.md) for the guarantees behind each shortcut.
 
 ## Positions played
 
@@ -20,6 +24,8 @@ Smart timing reevaluates the remaining abilities after each resolution. Known in
 | --- | --- |
 | Longevity Serum and Precision Design | Empty Archives can become a valid source. Trash Seamless Launch and Hedge Fund from HQ, shuffle one into R&D and recover the other. The Runner sees the resolving ability without seeing the private picks. |
 | Nico Campaign and Bladderwort | At 3 credits, resolving Bladderwort first deals damage. At 4 credits, both payouts can resolve without an order menu. |
+| Three successive Corp turns | Put CSR and Bladderwort before the payouts. Repeat with a different draw choice. Review a replacement asset and Nico’s last payout. Stop the queue, take Nico first and check that Bladderwort deals no damage. |
+| Hoshiko, Rezeki and The Class Act | Order Hoshiko first. Stop from the nested card picker, put Cleaver on the bottom, then gain Rezeki’s credit. |
 | Sixteen remotes | Resolve Bladderwort at 3 credits. Take a single Nico payout from Server 6. Collect 15 credits from seven other payouts. Choose the Clearinghouse with 3 advancements, inspect pending cards, then trash it. Resolve Nico’s final installment and accept two of three optional CSR draws. Finish with 25 credits, three cards in HQ and one in the grip. |
 | The Nihilist and Fermenter | The first virus counter isn't enough. Resolve Fermenter first, spend both counters, then let the Corp decide whether to stop the draw. |
 | Joy Ride, Zenit Chip and The Class Act | The order sets the size of the first draw. Put Unity on the bottom, keep Cleaver and finish both draws. Neither the offer nor the hidden copies leak to the Corp. |
@@ -38,6 +44,7 @@ From this directory, build the game and use the Chromium setup in [the card audi
 
 ```sh
 npm run build
+node --experimental-strip-types tests/audit/orderSequences.mjs
 node --experimental-strip-types tests/audit/reactionSequences.mjs
 node --experimental-strip-types tests/audit/preventionSequences.mjs
 node --experimental-strip-types tests/audit/lessonSequences.mjs
