@@ -16,6 +16,7 @@ import { Glyph, Icon } from './icons.tsx'
 import { CardLink, Kit, HeistCard, goals, title } from './heistCards.tsx'
 import { contactIds, network, serverName, type Contact } from '../heist/contacts.ts'
 import { responseFor, finaleBudget } from '../heist/response.ts'
+import { missingBreaker, nextLesson } from '../heist/lesson.ts'
 import { ContactStatus, Invite, NewFavors, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
@@ -242,14 +243,10 @@ function HeistRecord({ m, games }: { m: Brief; games: Brief[] }) {
       ? <p>Runner {score.runner} · Corp {score.corp} · Turn {score.turn}</p>
       : <p>{jobNames[h.job]}{score && ' · Turn ' + score.turn}</p>}
     {prior && h.job === 'hq' && score && <p>Last finale in this matchup · You {prior.score!.runner} / Corp {prior.score!.corp} · Turn {prior.score!.turn}</p>}
-    {m.winner !== 'runner' && plan && <div className="raidNewContact">
-      <b>Against {plan.title}</b>
-      <span>{missed ? 'Breach ' + missed + ' during a raid to scout before choosing equipment.' : plan.summary}</span>
-    </div>}
     {plan && heistReveal && <details>
       <summary>{plan.title} · {heistReveal.ice} ice</summary>
-      {(m.winner === 'runner' || missed) && <p>{plan.summary}</p>}
-      {m.winner === 'runner' && missed && <p>You missed the {missed} intel. Breach {missed} during a raid to see it before choosing equipment.</p>}
+      <p>{plan.summary}</p>
+      {missed && <p>You missed the {missed} intel. Breach {missed} during a raid to see it before choosing equipment.</p>}
       <small>Your starting equipment</small>
       <div className="heistLinks">{h.gear?.map(id => <CardLink key={id} id={id} />)}</div>
     </details>}
@@ -312,6 +309,7 @@ function Refit({ h, choose }: { h: Heist; choose: (id: string) => void }) {
 function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose: (id: string) => void }) {
   const gear = h.gear!
   const rig = rigFor(h)
+  const gap = missingBreaker(h)
   const guards = { HQ: h.scouts?.hq, 'R&D': h.scouts?.rd, Archives: archiveGuard(h)?.ice }
   function coverage(id: string) {
     const type = ['barrier', 'code gate', 'sentry'][runnerFor(h).breakers.indexOf(id)]
@@ -326,7 +324,9 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
       <h2>Install two for free</h2>
       <strong aria-live="polite"><Glyph name="memory" /> {4 - used} MU free</strong>
     </div>
-    <p>Bring at least one breaker. Leave the rest behind.</p>
+    <p aria-live="polite">{gap
+      ? 'No permanent breaker for ' + gap.against + '. Pick ' + title(gap.id) + ' to swap it in.'
+      : 'Bring at least one breaker. Leave the rest behind.'}</p>
     {probeHost(h) && <p>Ghost Probe · Patched onto {title(probeHost(h)!)} while installed.</p>}
     {rig.includes('coalescence') && <CardLink id="coalescence" note="Already installed · 2 counters" />}
     <div className="heistGear" role="group" aria-label="Equipment">
@@ -416,6 +416,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const isTool = (id: string) => !runnerFor(h).breakers.includes(id)
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
   const banked = done ? bank(c, match, picked) : c
+  const lesson = done ? nextLesson(match) : undefined
   const action = done ? picked ? 'Keep ' + title(picked) : 'Plan another heist' :
     finale && !fitting ? 'Choose equipment' : (resume ? 'Resume ' : 'Enter ') + (raid(h) ? missionName(raid(h)!) : jobNames[h.job])
 
@@ -450,8 +451,10 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     {options.map(id => {
       const kit = unlockFor(id)
       const old = done && previous?.loot.find(old => currentSignature(previous, old) === id)
+      const partner = done && signatures.find(other => other !== id && contacts[other] === contacts[id])
+      const progress = partner && (c.unlocked.includes(partner) ? 'Recruit the ' + contacts[id] : 'Then collect ' + title(partner) + ' for the ' + contacts[id])
       const note = old && old !== id ? 'Replaces ' + title(old) :
-        done ? contacts[id] : (id === previous?.bonusCard ? 'Bonus · ' : '') + (c.unlocked.includes(kit) ? 'Owned' : 'New')
+        done ? progress || contacts[id] : (id === previous?.bonusCard ? 'Bonus · ' : '') + (c.unlocked.includes(kit) ? 'Owned' : 'New')
       return <HeistCard key={id} id={id} selected={id === picked} select={() => chooseLoot(id)}
         note={note} unlock={kit} />
     })}
@@ -476,9 +479,10 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       intel={<Intel h={h} />} opening={<Opening h={h} />} /> : <div className="heistGrid">
       {done ? <>
         <section>
+          {lesson && <div className="raidNewContact"><b>{lesson.title}</b><span>{lesson.text}</span></div>}
           {picked ? <>
             <h2>Keep one signature</h2>
-            <p>Unlock its kit for future heists.</p>
+            <p>Start a future heist with this card and its support kit.</p>
             {choices}
           </> : <NextLead c={banked} />}
           {!h.edition && <p>Your records carry over to the {title(currentSignature(h, h.signature))} kit.</p>}
