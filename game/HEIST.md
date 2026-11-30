@@ -36,7 +36,7 @@ The signature book records each card’s highest clear. Earn a **Perfect heist**
 
 ## Saving and replay
 
-You can leave in the middle of any job or decision. Select **Continue heist** to resume. You have one active heist at a time. Rewind is disabled, but ordinary Undo remains available on eligible moves. Prep replays show the Runner’s perspective to keep Jinteki’s defenses hidden. The finale offers all perspectives.
+You can leave in the middle of any job or decision. Select **Continue heist** to return directly to an active board or to a pending reward or debrief. Use Back from the board to review the briefing. You have one active heist at a time. Rewind is disabled, but ordinary Undo remains available on eligible moves. Prep replays show the Runner’s perspective to keep Jinteki’s defenses hidden. The finale offers all perspectives.
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 

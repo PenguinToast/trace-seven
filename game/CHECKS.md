@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Home menu · November 29, 2026
+
+All 1,382 tests passed. TypeScript, the 473-clip voice check and the production build passed. The rules fingerprint is unchanged.
+
+Headless Chromium opened every home destination as a guest, including the multiplayer sign-in prompt. A returning guest with a skirmish and a heist in progress could resume either board. After concession, Continue heist opened the debrief. Tab traversed the menu with visible focus and Enter opened Match history. All destinations fit on the initial guest screen at nine viewport sizes from 320 × 568 to 1440 × 900, including 568 × 320 and 844 × 390. On a simulated 740 × 760 folding display, no home button crossed the 20-pixel hinge in either orientation.
+
 ## Jinteki heist · November 29, 2026
 
 Rules fingerprint `2-b5567acd181f6a3c`. All 1,382 tests passed with isolated PostgreSQL schemas. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions. All nine heist rules and collection tests also passed under Bun.

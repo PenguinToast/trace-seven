@@ -5,10 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'jinteki-heist'
+const notesId = 'jinteki-heist-and-home-menu'
 const notes: ReleaseNotes = {
   title: 'Plan a heist against Jinteki',
   changes: [
+    'The home screen groups four ways to play below the campaign, with Deck workshop and Match history along the bottom.',
     'Choose Heist on the home screen. Scout the ice on two short jobs, pick cards for your rig and take on Jinteki headquarters.',
     'Keep one new card for future opening hands, even if you lose the finale. On your next heist, choose the order of the jobs and decide whether to risk your loot for a third card option.',
     'Wins unlock higher security. Secure both bonuses and win at Security III to record a Perfect heist with your signature card.',
