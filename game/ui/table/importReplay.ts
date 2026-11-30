@@ -49,7 +49,7 @@ const face: Rule = shape({
   uid: token, id: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
   hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
-  hostedState: opt(oneOf('installed', 'held')),
+  hostedState: opt(oneOf('installed', 'held')), scoreEffect: opt(bool),
   subs: opt(list(shape({ label: text, broken: bool, fired: bool, subEffect: opt(subEffect) }))),
   selected: opt(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)

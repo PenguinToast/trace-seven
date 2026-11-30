@@ -20,6 +20,7 @@ const dividends = (n: number, benefit: string, fn: Effect): Definition => ({
 
 export const agendaCards: Record<string, Definition> = {
   aggressive_trendsetting: {
+    scoreEffect: 'corp',
     oncePerTrash: true,
     when: {
       trash: (g, p, t) => g.active === 'runner' && firstInstalledCorpTrash(g, p, t),
@@ -109,7 +110,12 @@ export const agendaCards: Record<string, Definition> = {
       true,
     ),
   },
-  greenmail: { score: gain(2), on: { forfeit: gain(4) }, when: { forfeit: (g, p, t) => p === t } },
+  greenmail: {
+    scoreEffect: 'corp',
+    score: gain(2),
+    on: { forfeit: gain(4) },
+    when: { forfeit: (g, p, t) => p === t },
+  },
   off_the_books: dividends(1, 'find a card in R&D and install it for free or add it to HQ', function* (g, p) {
     const t = yield* g.pick('corp', 'Reveal a card from R&D', g.corp.deck, true, p, {
       verb: 'Reveal', hint: 'Then you can install it for free or add it to HQ.', declineLabel: 'Shuffle only',

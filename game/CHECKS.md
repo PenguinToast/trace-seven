@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Score areas and tutorial reveals · November 29, 2026
+
+Rules fingerprint `2-6b76646b93cbb5e9`. All 1,368 tests passed with temporary PostgreSQL. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.
+
+Score-area tests cover passive effects, stolen cards, duplicate titles, the last counter, deferred effects and transfers between seats. Chromium checks from both seats at 1440 × 900, 1280 × 720, 768 × 1024, 390 × 844 and 568 × 320 covered full, clipped and hidden trays. The Corp used a stolen Next Big Thing from the tray or popup, drew four and saw the spent card move down. Returning keyboard focus after closing the popup left the tray clear. Older replays without effect metadata use agenda counters as a fallback.
+
+The [lesson walkthrough](tests/audit/lessonSequences.mjs) passed for all nine scripts with motion enabled and with `STILL=1` on desktop and both phone orientations. The first run was clickable during the reveal. Intermediate frames showed the HQ border, icon and action cue from both perspectives. The Corp sees HQ after keeping their hand. Archives appears after the Runner ends the turn, clear of the agenda flight. The two opening endings and changes of reading focus on Cleaver were checked down to 320 × 568. Touch and small displays were emulated.
+
 ## Tutorial and UI motion · November 29, 2026
 
 Rules fingerprint `2-4d2e7613e4b2963e`. All 1,364 tests passed with temporary PostgreSQL. TypeScript, the 473-clip voice check and the production build passed. The build covered 859 of 864 rulings with five documented exceptions.

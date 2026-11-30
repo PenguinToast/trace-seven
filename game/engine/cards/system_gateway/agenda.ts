@@ -43,6 +43,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   send_a_message: both(rezzing),
   superconducting_hub: {
+    scoreEffect: 'corp',
     score: function* (g, p) {
       if (yield* g.yes('corp', 'Draw 2 cards?', p, 'draw')) yield* g.draw('corp', 2)
     },

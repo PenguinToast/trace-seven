@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import { duration } from '../animationSpeed.ts'
+import { revealServer } from './lessonMotion.ts'
 import { glide, type Glide } from './glide.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -23,7 +24,7 @@ function layout(site: HTMLElement, corp: boolean): Server {
     const root = el.matches('.roots .cardWrap')
     const title = el.matches('.sitename > *')
     const size = el.matches('.cardWrap, .node span') ? el.offsetHeight : 1
-    if (!size) continue
+    if (!size || !el.offsetWidth) continue
     // The stack exposes a narrow strip, but the art still has its full
     // width. Track its leading edge when it gains or loses a neighbor.
     const dx = root ? 0 : el.offsetWidth / 2
@@ -71,6 +72,7 @@ type Mat = {
 function form(el: HTMLElement, site: Server, start: Server | undefined, scroll: number, corp: boolean) {
   // A real remote grows from the install target. Without a placeholder
   // (e.g. on the Runner's mat), open the frame from the edge of the row.
+  if (el.dataset.central && el.closest('[data-lesson]')) return revealServer(el, corp)
   const frame = el.querySelector<HTMLElement>('.siteFrame')
   if (!frame) return appear(el)
   site.pieces.get(frame)!.glide = start
@@ -101,7 +103,6 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
     // When the lesson splits into columns, move the whole fan instead.
     if (prior) part.glide = glide(el, prior.glide, prior.width === part.width ? 0 : prior.x - part.x, prior.y - part.y, time, 1, 1,
       reveal ? 'cubic-bezier(.32,0,.28,1)' : undefined)
-    else if (reveal && el === row) appear(el, time)
   }
   for (const [, site] of gone)
     if (site !== placeholder) depart(row, site, corp, scroll)
@@ -169,7 +170,11 @@ export function useServerMotion({ siteRow, menu, timeline, v }: BoardControls) {
           })
         }
       }
-      if (!old) return
+      if (!old) {
+        if (row.closest('[data-lesson]'))
+          for (const el of next.sites.keys()) if (el.dataset.central) revealServer(el, corp)
+        return
+      }
       if (old.key !== key) {
         for (const part of old.rows.values()) part.glide?.move.cancel()
         for (const slot of old.sites.values()) {

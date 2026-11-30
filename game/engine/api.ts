@@ -240,6 +240,9 @@ export type Definition = {
   install?: Effect
   rez?: Effect
   stolenActive?: boolean
+  // Public score-area relevance between windows. By default an agenda
+  // with active text remains relevant while it has agenda counters.
+  scoreEffect?: Side | ((g: Game, p: Piece, side: Side) => boolean)
   faceup?: boolean
   requirement?: Value
   stealFee?: Value

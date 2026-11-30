@@ -43,6 +43,8 @@ export type Face = {
   facedown?: boolean
   // Only the owner sees this flag, only during the turn of installation.
   installedThisTurn?: boolean
+  // An ongoing effect in this score area, even outside a paid window.
+  scoreEffect?: boolean
   counters?: Record<string, number>
   hosted?: Face[]
   hostedState?: 'installed' | 'held'

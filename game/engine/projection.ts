@@ -88,6 +88,19 @@ export function boardView(g: Board, viewer: Viewer) {
     return f
   }
   const pile = (cards: Piece[]) => cards.map((p) => face(p))
+  const scoredFace = (p: Piece, side: Side) => {
+    const f = face(p)
+    const { stolenActive, scoreEffect } = def(p)
+    const charged = p.counters.agenda > 0
+    const relevant = (side === 'corp' || !!stolenActive) && (
+      typeof scoreEffect === 'function' ? scoreEffect(g, p, side) :
+      scoreEffect ? scoreEffect === side : charged
+    )
+    // Counters survive a transfer. Distinguish inactive counters from
+    // older replay frames which relied on the counter alone.
+    if (relevant || charged) f.scoreEffect = relevant
+    return f
+  }
   const player = (s: Side): Player => {
     const p = g[s]
     return {
@@ -101,7 +114,7 @@ export function boardView(g: Board, viewer: Viewer) {
       deck: p.deck.length,
       ...(viewer === 'omni' ? { deckOrder: p.deck.map((q) => q.id) } : {}),
       discard: pile(p.discard),
-      scored: pile(p.scored),
+      scored: p.scored.map(t => scoredFace(t, s)),
       other: pile(p.other.filter(q => !q.host)),
       clicks: p.clicks,
       credits: p.credits,

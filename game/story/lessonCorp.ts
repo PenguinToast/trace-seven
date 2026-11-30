@@ -48,9 +48,10 @@ export const corpIntro: Lesson = {
       'Now you’re the Corp. Get Offworld Office out of your hand (HQ) and score its 2 points yourself. Choose Keep hand. Each Corp turn you draw 1 card for free and get 3 clicks.',
       'keep',
     )),
-    ...watch('The Runner is looking over their hand. You’ll play first.', runner('keep')),
+    ...watch('HQ is your hand. The number on HQ counts the cards you’re holding.',
+      reveal(['hq'], runner('keep'))),
     reveal(['clicks', 'credits'], fund),
-    reveal(['hq', 'remote1', 'ice'], read({ card: 'palisade', part: 'rez' }, corp(
+    reveal(['remote1', 'ice'], read({ card: 'palisade', part: 'rez' }, corp(
       'Build a place to score',
       'You score agendas in remote servers. Select Palisade, then New remote. One click creates Server 1 and installs Palisade in front of it. This defense is called ice.',
       'play', 'palisade', 'new',

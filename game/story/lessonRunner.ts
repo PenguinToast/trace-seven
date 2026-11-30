@@ -96,13 +96,13 @@ export const runnerIntro: Lesson = {
       '“When you score” means only the Corp can earn the 7 credits. Steal Offworld Office. You get its 2 points and deny the Corp that bonus.',
       access('offworld_office', 'steal'),
     ))),
-    reveal(['archives'], runner(
+    runner(
       'Where did the other agenda go?',
       'To keep at most 5 cards in HQ, the Corp discarded 1 facedown. Discards go to Archives. You can steal agendas there, too. End your turn and watch what the Corp protects.',
       'end-turn',
-    )),
-    ...watch('That discard is still in Archives. Watch what the Corp does next.',
-      corp('play', 'palisade', 'archives')),
+    ),
+    ...watch('Archives holds 1 card, the one the Corp discarded facedown. Watch what the Corp does next.',
+      reveal(['archives'], corp('play', 'palisade', 'archives'))),
     ...watch('The Corp just moved a second piece of ice from its hand to guard Archives.',
       corp('credit'), corp('credit'), corp('end-turn')),
     runner(
