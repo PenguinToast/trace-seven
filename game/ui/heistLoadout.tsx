@@ -3,10 +3,11 @@ import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
 import { kitFor, loanPreset, personalFor, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, startWith, validSideboard } from '../heist/kits.ts'
-import { jobNames, runnerIds, type Collection, type Heist, type RunnerKey, type Security } from '../heist/model.ts'
+import { jobNames, raid, runnerIds, type Collection, type Heist, type RunnerKey, type Security } from '../heist/model.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
 import { factions } from './deckPicker.tsx'
 import { levels } from './heistSymbols.ts'
+import { missionName } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
 import { Details, Modal, identityName } from './shared.tsx'
 import './heistLoadout.css'
@@ -150,6 +151,7 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
   const runner = runnerFor(h)
   const rig = rigFor(h)
   const loan = loanPreset(h)
+  const site = raid(h)
   const matches = (ids: string[]) => list[0] === ids[0] && list.length === ids.length &&
     active.every(id => copies(list, id) === copies(ids, id))
   const groups = [
@@ -177,13 +179,13 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
       <h2>Sideboard <span aria-live="polite">{list.length}/6</span></h2>
       <div className="boardPool">
         <div className="boardBrief">
-          <strong>{jobNames[h.job]}</strong> · {goal}
-          {h.job === 'evidence' && <div>Bring a way past both central guards.</div>}
+          <strong>{site ? missionName(site) : jobNames[h.job]}</strong> · {goal}
+          {h.job === 'evidence' && !site?.audit && <div>Bring a way past both central guards.</div>}
           {(plan || h.dossier?.ice) && <div>Finale · {[plan?.counterplay, h.dossier?.ice && 'Main ice · ' + h.dossier.ice].filter(Boolean).join(' · ')}</div>}
           {archives && <div>{watch?.triggered && watch.target === 'hq' ? 'HQ gets the Server 1 guard' : 'HQ starts open'} · Archives {archives.ice ? '· ' + cards[archives.ice].title : 'guarded'}</div>}
           {!!rig.length && <div>Installed · {rig.map(id => cards[id].title).join(' · ')}</div>}
         </div>
-        <p>Edit six slots. Your choices carry over to the next job.</p>
+        {h.job !== 'hq' && <p>Your six cards carry over to the next job.</p>}
         <small>Presets</small>
         <div className="boardPresets" role="group" aria-label="Presets">
           {Object.entries(presets(h)).map(([key, ids]) => <button key={key}

@@ -125,6 +125,8 @@ dialog.wide[open]:has(> div > .boardEditor) {
   .boardGroup { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
+  .boardPool:has(.boardLoan) > p { margin: 4px 0; font: .88rem bar; }
+  .boardPool:has(.boardLoan) > small { display: none; }
   .heistSide { gap: 5px; padding-right: 6px; }
   .heistSide .loadoutArt { width: 36px; }
   .heistSide strong, .boardEntry strong { font-size: .97rem; }
