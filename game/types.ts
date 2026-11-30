@@ -20,6 +20,7 @@ export type MissionSetup = {
   runner?: SeatSetup
   rig?: string[]
   rigPower?: Record<string, number>
+  heistIntel?: import('./heist/plans.ts').IntelSetup
   servers?: { id: string; ice?: string[]; root?: string[] }[]
 }
 // Potential outcomes a player can anticipate. Conditions, replacement

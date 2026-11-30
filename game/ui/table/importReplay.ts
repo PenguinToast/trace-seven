@@ -165,6 +165,8 @@ const view = shape({
     job: oneOf('lab', 'warehouse', 'hq'), progress: count, targets: list(token),
     pushing: bool, bonus: bool, intel: list(card),
     plan: opt(oneOf(...Object.keys(corpPlans))),
+    ice: opt(oneOf('barrier', 'code gate', 'sentry')),
+    scouts: opt(dictionary(oneOf('hq', 'rd'), v => v === null || card(v))),
     scouted: opt(list(oneOf('hq', 'rd'), 2)),
   })),
   resources: opt(list(shape({

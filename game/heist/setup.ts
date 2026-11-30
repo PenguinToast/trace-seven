@@ -74,6 +74,10 @@ export function heistDeal(h: Heist, seed: string) {
     ],
   } : {
     runner: prep, rig,
+    ...(h.edition === 5 && { heistIntel: {
+      profile: fromDraw(draw, h.corp ?? 'jinteki'), guards: defenses(h, draw),
+      known: Object.keys(h.scouts ?? {}) as Central[],
+    } }),
     corp: { credits: 9 },
     servers: [
       { id: 'hq', ice: [guards.barrier] },

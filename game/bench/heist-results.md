@@ -431,3 +431,18 @@ NO_LOOT=1 node --experimental-strip-types heist/bench.ts hq vault-final 120
 ```
 
 Each pilot sees its seat's projected view. The benchmark chooses ordinary rewards by seeded draw and starts a new pilot memory at every site. The Runner does not use intel to infer which other ice is in a package. A different signature can change the available rewards. Paired games share seeds and are correlated. These results measure the automated policies and the current card pool. Minutes per job, the value of scouting to humans and long-term enjoyment need human playtesting.
+
+### Does better opening play improve the prep jobs?
+
+We paired the previous and revised Hard Runner on both site orders using the same 2,400 new seeds, covering all eight signatures and 12 matchups with the Kit preset. The pilot funds the opening with Sure Gamble, fetches the breaker for the objective, saves money on slow installs and tries to leave enough cards to absorb damage. Its decisions use the Runner’s own view. All percentages in the table include *every* first-site start. The cache columns always accept the risk when offered.
+
+| First site | Safe exit before | Safe exit after | Cache before | Cache after |
+|---|---:|---:|---:|---:|
+| Warehouse | 95.1% | 98.2% | 61.7% | 72.8% |
+| Lab | 87.9% | 96.2% | 55.9% | 70.6% |
+
+The gains in first-site cache success were 11.1 ± 2.0 and 14.8 ± 1.8 percentage points respectively (approximate paired 95% intervals). With a safe exit at the first site, the second-site cache rates rose from 57.0% to 72.1% at Warehouse and 52.3% to 66.5% at Lab. In 480 first-attempt runs with Docklands Pass, both pilots completed every Warehouse. Lab completion rose from 97.3% to 99.8%.
+
+The previous hint always recommended extracting. The new hint considers time, credits, tags, grip, visible threats and whether an installed breaker covers the reported ice class. On the opening Lab it recommended pushing on 913 of 2,295 offers. Of those, 93.1% secured the cache and two flatlined. With earned R&D intel available on the second Warehouse, it recommended 666 of 2,357 offers and secured 96.4%. With Warehouse first it suggested just nine pushes because the R&D report was usually missing. The hint is cautious and does not weigh the prize against a player's collection or a perfect clear.
+
+The local comparison used seeds `heist-practice/0` through `heist-practice/2399`, the benchmark planner’s signature and Runner draws, Corp from planner byte 5, and site-specific ordinary picks. Second-site comparisons include seeds where both pilots reached that site. These are prep results. They don’t measure finale wins or how often a player follows a hint.

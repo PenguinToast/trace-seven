@@ -137,7 +137,7 @@ export class Match implements Game {
     if (puzzle) this.objective = new Objective(puzzle)
     const spec = typeof scenario === 'string' ? { mission: scenario } : scenario
     if (spec && 'mission' in spec) this.mission = new Mission(spec.mission)
-    if (spec && 'heist' in spec) this.heist = new HeistRules(spec.heist)
+    if (spec && 'heist' in spec) this.heist = new HeistRules(spec.heist, spec.setup.heistIntel)
     this.program = this.match(spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n))))
     this.next()
     this.transcript.endStep()
