@@ -254,7 +254,7 @@ To create an account, enter your email and open the verification message within 
 
 You can also choose **Continue with Google**. A new player chooses a display name and can set a password later in **Player profile**. To link Google to an existing account for the first time, enter the current Trace Seven password. If you used a private gateway, sign in there and set a password first. Google accounts using a third-party mailbox outside Google Workspace also need a fresh email verification on first use.
 
-After the move to `traceseven.net`, sign in with the same email and password or the same Google account to open your existing player profile, synced decks and game history. The new address requires a fresh sign-in. Unfinished drafts and pending edits stay in the browser under the address where you made them.
+Both public addresses share player profiles, synced decks, tables and game history. Sign in separately on each address with your usual email and password or Google account. You can paste an invite or spectator link from either address into the Multiplayer lobby on the one you use. Guest sessions, unfinished drafts and pending edits stay in the browser under the address where you made them.
 
 Save your recovery key somewhere private. Recovery unlinks Google. Use **Sign out all devices** in Player profile to end every Trace Seven session. To set your first password, sign in again if more than five minutes have passed. Password changes and recovery replace the key and sign out other devices. Saved decks and campaign choices sync to the same server. Non-conflicting edits merge. Review conflicting changes in **Player profile**. Wait for **Synced** before closing the tab. Audio and accessibility settings stay on the device.
 
@@ -350,7 +350,7 @@ Card text, illustrations, frames and proper names remain the property of their r
 
 ## Public Kubernetes deployment
 
-The production game runs at `https://traceseven.net`. The branded aliases `trace7.net`, `www.trace7.net` and `www.traceseven.net` and the former `netrunner.penguintoast.net` address redirect there, preserving the path and query string. The home infrastructure Terraform project defines the DigitalOcean Kubernetes cluster, network, storage, release controller and workloads. The public connector reaches the game through its in-cluster proxy.
+The production game is served directly at [traceseven.net](https://traceseven.net/) and [netrunner.penguintoast.net](https://netrunner.penguintoast.net/). Both connect to the same game and PostgreSQL database in DigitalOcean. The branded aliases `trace7.net`, `www.trace7.net` and `www.traceseven.net` redirect to the primary address, `traceseven.net`, preserving the path and query string. The home infrastructure Terraform project defines the cluster, network, storage, release controller and workloads. The public connector reaches the game through its in-cluster proxy.
 
 The [production workflow](../.github/workflows/production.yml) runs when game inputs change on `main`. You can also dispatch it on `main` to rebuild. On the home mini PC, the repository-specific `netrunner-build-k3s` runner builds and tests the image and publishes it to GHCR. The protected deployment job runs on `netrunner-k3s`. It [mirrors the complete image](deploy/mirror_release.py) into the private DigitalOcean registry and checks the destination manifest against the tested digest before requesting a Kubernetes rollout. Its log reports the time spent preparing Skopeo, copying the image, and verifying the digest. DOKS has its own read-only registry credential.
 
@@ -397,7 +397,7 @@ Each build job gets a fresh checkout and Docker daemon. Its named Buildx builder
 
 The build runs the rules suites on Node and Bun and generates the browser bundle on Node. Runtime-only files such as the privacy notice go directly into the release image. The integration target adds server tests to that same release and exercises them against a disposable database. A public-mode startup check uses the initialized schema and a separate runtime login. Successful builds publish `ghcr.io/penguintoast/netrunner:sha-<full-commit>`.
 
-Build the production image from the **repository root** with `docker buildx build --load -f game/deploy/Dockerfile --target runtime -t netrunner:local .`. The image starts Bun 1.4.4 with its native WebSocket implementation in `/srv/netrunner/game` as UID 1000. It listens on loopback port 4310 and expects a same-pod reverse proxy for HTTPS and WebSocket traffic. In production, `PUBLIC_ORIGIN=https://traceseven.net` sets the canonical origin and `PUBLIC_REGISTRATION=1` opens signup.
+Build the production image from the **repository root** with `docker buildx build --load -f game/deploy/Dockerfile --target runtime -t netrunner:local .`. The image starts Bun 1.4.4 with its native WebSocket implementation in `/srv/netrunner/game` as UID 1000. It listens on loopback port 4310 and expects a same-pod reverse proxy for HTTPS and WebSocket traffic. Production sets `PUBLIC_ORIGIN=https://traceseven.net`, `PUBLIC_ORIGIN_ALIASES=https://netrunner.penguintoast.net` and `PUBLIC_REGISTRATION=1`.
 
 The same digest also gets a GHCR `main-<workflow-run-number>-<commit>` tag. Retrying an older run keeps its original number.
 

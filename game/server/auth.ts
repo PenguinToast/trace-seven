@@ -4,7 +4,7 @@ import { WebSocket } from 'ws'
 import { digest, hashNewPassword, secret, verifyPassword, verifyRecoveryCode } from './accounts/credentials.ts'
 import { AccountError as Invalid, readBody, tokenOK, username } from './accounts/input.ts'
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
-import { googleOAuth } from './accounts/google.ts'
+import { googleProviders } from './accounts/google.ts'
 import { serializeProfile } from './accounts/profile.ts'
 import { accountSchema, emailSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
@@ -26,7 +26,7 @@ if (emailSignupOrigin) {
   if (url.protocol !== 'https:' || url.origin !== emailSignupOrigin)
     throw Error('CLOUDFLARE_ACCESS_ORIGIN must be a canonical HTTPS origin without a trailing slash.')
 }
-const methods = { ...(emailVerification && { emailVerification: true }), ...(googleOAuth && { googleLogin: true }) }
+const methods = { ...(emailVerification && { emailVerification: true }), ...(googleProviders && { googleLogin: true }) }
 const signedOut = { user: null, ...(publicOrigin && { registration }), ...methods }
 const cookie = publicOrigin ? '__Host-netrunner' : 'netrunner'
 const guestCookie = '__Host-trace7-guest'
@@ -34,8 +34,8 @@ const guestSeconds = 365 * 86400
 const acceptsProfile = (url: string) => url === '/api/profile' || url === '/api/register' || url === '/api/email'
 // A session issued through Access also requires the same verified identity on
 // HTTP and WebSocket requests. Existing local and tailnet tokens retain their format.
-const sessionId = (value: string, email?: string) =>
-  digest((publicOrigin ? publicOrigin + '\0' : '') + (email ? email + '\0' : '') + value)
+const sessionId = (value: string, origin: string, email?: string) =>
+  digest((publicOrigin ? origin + '\0' : '') + (email ? email + '\0' : '') + value)
 function readCookie(req: IncomingMessage, name: string) {
   const parts = req.headers.cookie
     ?.split(';')
@@ -45,17 +45,17 @@ function readCookie(req: IncomingMessage, name: string) {
   const value = parts[0].slice(name.length + 1)
   if (/^[\w-]{43}$/.test(value)) return value
 }
-function credential(req: IncomingMessage, email?: string) {
+function credential(req: IncomingMessage, origin: string, email?: string) {
   const value = readCookie(req, cookie)
-  return value && sessionId(value, email)
+  return value && sessionId(value, origin, email)
 }
 function setCookie(res: ServerResponse, name: string, value: string, seconds: number) {
   const existing = res.getHeader('Set-Cookie') ?? []
   res.setHeader('Set-Cookie', [...(Array.isArray(existing) ? existing : [String(existing)]),
     name + '=' + value + '; Path=/; SameSite=Strict; HttpOnly; Max-Age=' + seconds + (publicOrigin ? '; Secure' : '')])
 }
-function publicGuestOwner(token: string) {
-  return digest('guest\0' + publicOrigin + '\0' + token)
+function publicGuestOwner(token: string, origin: string) {
+  return digest('guest\0' + origin + '\0' + token)
 }
 
 async function gatewayIdentity(req: IncomingMessage) {
@@ -231,7 +231,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       return reject('changed', 'Your gateway sign-in could not be verified.')
     }
     return ordered(async () => {
-      const session = credential(req, identity?.email)
+      const session = credential(req, origin, identity?.email)
       const signed = await active(session, false)
       if ((signed?.username ?? null) !== (p.user ?? null) || (p.accountId !== undefined && (!signed || p.accountId !== storageId(signed.owner))))
         return reject('changed', 'Session changed. Reconnect to continue.')
@@ -240,7 +240,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         player = { owner: signed.owner, user: signed.username, session }
       } else {
         const token = publicOrigin ? readCookie(req, guestCookie) : undefined
-        const owner = publicOrigin ? token && publicGuestOwner(token) : tokenOK(p.token) ? digest(p.token) : undefined
+        const owner = publicOrigin ? token && publicGuestOwner(token, origin) : tokenOK(p.token) ? digest(p.token) : undefined
         if (!owner) {
           if (publicOrigin) return reject('changed', 'Reload the game to start a guest session.')
           ws.close(1008, 'Invalid guest')
@@ -275,12 +275,14 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = req.url!.split('?')[0]
     const host = accountOrigin(req)
+    if (!host) throw new Invalid(403, 'Use the same origin to access your account.')
+    const googleOAuth = googleProviders?.get(host)
     const site = req.headers['sec-fetch-site']
-    if (host && googleOAuth && req.method === 'GET' && url === '/api/account/google/callback') {
+    if (googleOAuth && req.method === 'GET' && url === '/api/account/google/callback') {
       await limit('oauth:' + clientAddress(req), 40)
       return googleOAuth.callback(req, res)
     }
-    if (!host || (req.headers.origin && req.headers.origin !== host) ||
+    if ((req.headers.origin && req.headers.origin !== host) ||
         (site && site !== 'none' && site !== 'same-origin'))
       throw new Invalid(403, 'Use the same origin to access your account.')
     if (googleOAuth && req.method === 'GET' && url === '/api/account/google/start') {
@@ -294,18 +296,18 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         throw new Invalid(401, 'Your gateway sign-in expired. Sign in again.')
     }
     const google = !gateway && googleOAuth ? await googleOAuth.identity(req) : undefined
-    const session = credential(req, gateway)
+    const session = credential(req, host, gateway)
     const identity = gateway ?? google?.email
     const googleAccount = async () => {
       const bySubject = (await db.query<Account>('SELECT * FROM accounts WHERE google_subject=$1', [google!.subject])).rows[0]
       return bySubject ?? (await db.query<Account>('SELECT * FROM accounts WHERE email=$1', [google!.email])).rows[0]
     }
-    async function signedOutState(clearGoogle = false) {
+    const signedOutState = async (clearGoogle = false) => {
       if (publicOrigin) {
         const current = readCookie(req, guestCookie)
         // Registration retires the guest seat across all replicas. A copied
         // cookie from before signup can only start a new anonymous profile.
-        const claimed = current && (await db.query('SELECT 1 FROM accounts WHERE owner=$1', [publicGuestOwner(current)])).rowCount
+        const claimed = current && (await db.query('SELECT 1 FROM accounts WHERE owner=$1', [publicGuestOwner(current, host)])).rowCount
         setCookie(res, guestCookie, current && !claimed ? current : secret(), guestSeconds)
       }
       if (clearGoogle || !identity) return publicOrigin && emailSignupOrigin ? { ...signedOut, emailSignupOrigin } : signedOut
@@ -502,7 +504,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     if (register) {
       if (publicOrigin) {
         const token = readCookie(req, guestCookie)
-        if (token) guestOwner = publicGuestOwner(token)
+        if (token) guestOwner = publicGuestOwner(token, host)
       } else if (!emailSignIn || p.token !== undefined) {
         if (!tokenOK(p.token)) throw new Invalid(400, 'Missing guest seat.')
         guestOwner = digest(p.token)
@@ -582,7 +584,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
             (SELECT token FROM sessions WHERE owner=$1 ORDER BY expires DESC, token OFFSET $2)`, [account.owner, sessionLimit - 1])
         }
         checkAccess()
-        await db.query("INSERT INTO sessions VALUES($1,$2,now()+$3*interval '1 second')", [sessionId(token, gateway), account.owner, sessionSecs])
+        await db.query("INSERT INTO sessions VALUES($1,$2,now()+$3*interval '1 second')", [sessionId(token, host, gateway), account.owner, sessionSecs])
         await notify('sessions', owner)
         const identifier = (account.email ?? account.username).toLowerCase()
         await clearAttempts(attempt, ...(register || change || reset ? ['login:' + identifier, 'recovery:' + identifier, 'settings:' + account.username.toLowerCase()] : []))

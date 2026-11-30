@@ -20,15 +20,18 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   await once(inbox, 'listening')
   t.after(() => inbox.close())
   const config = googleTestConfig(publicOrigin)
+  const alias = 'https://netrunner.example.org'
   const { db, url, signed } = await localServer(t, {
-    PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1', RESEND_API_KEY: 'dummy-mail-key', EMAIL_FROM: 'Trace Seven <test@example.org>',
+    PUBLIC_ORIGIN: publicOrigin, PUBLIC_ORIGIN_ALIASES: alias, PUBLIC_REGISTRATION: '1',
+    RESEND_API_KEY: 'dummy-mail-key', EMAIL_FROM: 'Trace Seven <test@example.org>',
     TEST_MAIL_CAPTURE: 'http://127.0.0.1:' + (inbox.address() as AddressInfo).port,
     GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret,
   }, undefined, './tests/server/fixtures/captureMail.ts')
   const call = proxy(url)
-  function lastToken(kind: string, email: string) {
+  const aliasCall = proxy(url, undefined, alias)
+  function lastToken(kind: string, email: string, origin = publicOrigin) {
     assert.deepEqual(messages.at(-1)!.to, [email])
-    const link = messages.at(-1)!.text.split('\n').find(line => line.startsWith(publicOrigin + '/#' + kind + '='))!
+    const link = messages.at(-1)!.text.split('\n').find(line => line.startsWith(origin + '/#' + kind + '='))!
     const token = new URLSearchParams(new URL(link).hash.slice(1)).get(kind)!
     assert.match(token, /^[\w-]{43}$/)
     return token
@@ -36,13 +39,13 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   const email = 'player@gmail.com'
   const password = 'North station lights'
   assert.equal((await call('register', { email, username: 'hijacked', password })).status, 400)
-  assert.equal((await call('request-verification', { email: 'Player@Gmail.com', username: 'planted', password })).status, 200)
-  const firstToken = lastToken('verify', email)
+  assert.equal((await aliasCall('request-verification', { email: 'Player@Gmail.com', username: 'planted', password })).status, 200)
+  const firstToken = lastToken('verify', email, alias)
   const stored = (await db.query('SELECT token FROM email_verifications')).rows
   assert.deepEqual(stored, [{ token: digest(firstToken) }])
   assert.equal((await db.query('SELECT * FROM accounts')).rowCount, 0)
   await db.query("UPDATE email_verifications SET expires=now()-interval '1 second'")
-  assert.equal((await call('register', { emailToken: firstToken, username: 'player', password })).status, 400)
+  assert.equal((await aliasCall('register', { emailToken: firstToken, username: 'player', password })).status, 400)
   assert.equal((await call('request-verification', { email })).status, 200)
   const token = lastToken('verify', email)
   assert.deepEqual((await call('verification-details', { emailToken: token, purpose: 'verify' })).value, { email })
@@ -53,9 +56,16 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   const [before] = (await db.query('SELECT owner, password FROM accounts')).rows
   assert.equal((await call('login', { username: 'Player', password })).status, 401)
   assert.equal((await call('login', { email: 'Player@gmail.com', password })).value.accountId, signup.value.accountId)
-  assert.equal((await call('request-verification', { email })).status, 200)
+  const aliasSession = await aliasCall('login', { email, password })
+  assert.equal(aliasSession.value.accountId, signup.value.accountId)
+  assert.doesNotMatch(aliasSession.setCookie, /;\s*Domain=/i)
+  assert.equal((await aliasCall('account', undefined, aliasSession.cookie)).value.user, 'Player')
+  assert.equal((await aliasCall('account', undefined, signup.cookie)).value.user, null)
+  assert.equal((await call('account', undefined, aliasSession.cookie)).value.user, null)
+  assert.equal((await aliasCall('request-verification', { email })).status, 200)
   assert.equal(messages.length, 3)
   assert.match(messages.at(-1)!.text, /already belongs to a Trace Seven account/)
+  assert.ok(messages.at(-1)!.text.includes(alias + '/'))
   assert.doesNotMatch(messages.at(-1)!.text, /#verify=/)
   const google = await googleTestProof(publicOrigin, 'player-identity', email)
   assert.equal((await call('account', undefined, google)).value.needsGoogleLink, 'password')
@@ -65,6 +75,9 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   const signIn = await call('email', { password }, google)
   assert.equal(signIn.status, 200)
   assert.equal(signIn.value.accountId, signup.value.accountId)
+  const aliasGoogle = await googleTestProof(alias, 'player-identity', email)
+  assert.equal((await call('email', {}, aliasGoogle)).status, 401)
+  assert.equal((await aliasCall('email', {}, aliasGoogle)).value.accountId, signup.value.accountId)
   assert.equal((await call('email', {}, google)).status, 401)
   assert.equal((await call('email', {}, await googleTestProof(publicOrigin, 'different-identity', email))).status, 409)
   // A pinned subject can sign in even after its Google mailbox changes.
