@@ -10,6 +10,7 @@ for (const name of [
   'heist/rules.ts',
   'heist/timing.ts',
   'heist/model.ts',
+  'heist/physical.ts',
   'heist/contacts.ts',
   'heist/response.ts',
   'heist/reinforcement.ts',

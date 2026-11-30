@@ -111,6 +111,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (m.heist && m.winner && f.runner.heist) {
       const { bonus, scouted, payload } = f.runner.heist
       m.heist = { ...m.heist, bonus,
+        ...((f.runner.heist.systemTarget?.status === 'scored' || (f.runner.heist.boardCards && f.runner.heist.project === 'scored')) && { systemScored: true }),
         ...(payload && { payload }),
         ...(scouted?.length && report(m.heist, m.heistSeed!, scouted)),
         intel: [...new Set([...m.heist.intel, ...f.runner.heist.intel])] }

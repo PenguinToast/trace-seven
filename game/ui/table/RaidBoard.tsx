@@ -1,5 +1,5 @@
 import type { View } from '../../types.ts'
-import { jobNames, raid, automaticTheft, type Heist, type Site } from '../../heist/model.ts'
+import { jobNames, raid, type Heist, type Site } from '../../heist/model.ts'
 import { safeExitCredits, type HeistView } from '../../heist/rules.ts'
 import { deadline, raceRaid, raidCorpGoal } from '../../heist/timing.ts'
 import { corpPlans, corps } from '../../heist/plans.ts'
@@ -11,6 +11,7 @@ import { PrepTimer } from './PrepTimer.tsx'
 import { bonusGoal, liveGoal, thinGrip, timeLeft } from './raidGoals.ts'
 import { theftWarning } from '../../heist/reinforcement.ts'
 import { responseFor } from '../../heist/response.ts'
+import { prizeId, prizeLane } from '../../heist/physical.ts'
 import { serverName } from '../../heist/contacts.ts'
 import { missionName, bonusText, payloadText, Response } from '../heistContracts.tsx'
 import { CardLink, HeistCard, title } from '../heistCards.tsx'
@@ -69,15 +70,15 @@ export function RaidResult({ site, heist, reason }: { site: Site; heist: Heist; 
   const { result, loot, system } = site
   const { name, boon, threat } = systems[system]
   return <>
-    <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'off' ? 'Safe exit' : 'Job lost'}</h1>
+    <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'off' ? 'Job complete' : result === 'scored' ? 'Job complete · Corp scored the system' : 'Job lost'}</h1>
     <div className="raidReceipt" data-result={result}>
-      {result === 'lost' && raceRaid(heist) && reason === 'Lockdown' && <span>The push expired. Get your breaker and credits ready before finishing the objective.</span>}
+      {result === 'lost' && raceRaid(heist) && reason === 'Lockdown' && <span>Lockdown. Breach HQ and R&D in one turn before turn 2 ends.</span>}
       {result === 'lost' && raceRaid(heist) && reason === 'Agenda points' && <span>The Corp reached {raidCorpGoal} points. Check advanced remotes to buy time.</span>}
       <div className="raidEffect">
         <Glyph name={systemIcons[system]} />
         <span>{result === 'stolen' ? (site.audit ? payloadText(payload) : boon) : result === 'off'
           ? <><b>+{safeExitCredits}₡ at Headquarters.</b> {name} is offline.</>
-          : <><b>The Corp keeps {name}.</b> {threat}</>}</span>
+          : <><b>{result === 'scored' && '+' + safeExitCredits + ' finale credits. '}The Corp keeps {name}.</b> {threat}</>}</span>
       </div>
       {result !== 'lost' && <HeistCard preview id={loot} unlock={loot} note="Starts in hand · Inspect kit" />}
       {(intel?.plan || intel?.ice) && <div className="raidSignals">Intel kept <ScoutClues report={intel} /></div>}
@@ -96,6 +97,11 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
   const { pushing, progress, ice, plan, systems: active } = view.heist!
   const site = raid(h)
   const goal = liveGoal(view, jeitinho)
+  const target = view.heist!.systemTarget
+  const prize = target && site && systems[site.system].name
+  const status = target && (target.status === 'stolen' ? 'Taken · finish the job'
+    : target.status === 'scored' ? 'Corp scored' : target.status === 'removed' ? 'Upgrade gone' : target.status === 'unknown' ? 'Location unknown'
+    : (target.lane === 'remote1' ? 'Steal' : 'Trash') + ' · ' + serverName(target.status === 'archives' ? 'archives' : target.lane))
   const grip = thinGrip(view)
   const watch = site && responseFor(h, view.heist!.scouted)
   const warning = watch && (watch.triggered ? 'Guard diverted to ' + serverName(watch.target)
@@ -117,6 +123,10 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
           </span>)}{goal}</strong>
       <Glyph name="info" />
     </span>
+    {target && !view.winner && <span className="raidTargetLine" aria-live="polite"
+      data-claimed={target.status === 'stolen' || undefined} data-scored={target.status === 'scored' || undefined}>
+      {prize} · {status}{target.status === 'installed' && progress === 1 ? ' before finishing' : ''}
+    </span>}
     {(grip || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
       <span className="raidSignals" aria-live="polite">
         {grip && <span className="raidClue gripWarning" title={grip.tip}>{grip.label} · Draw</span>}
@@ -144,7 +154,6 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
   const site = raid(h), system = site && systems[site.system]
   const { pushing, progress } = view.heist!
   const due = deadline(view.heist!)
-  const training = automaticTheft(h)
   const guard = site && theftWarning(h, site, view.heist!.scouts)
   const grip = thinGrip(view)
   return <>
@@ -156,13 +165,13 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
     <h2 className="heistGoal"><LessonText>{view.winner ? view.reason ?? 'Job over'
       : pushing ? bonusGoal(view) : objective}</LessonText></h2>
     {site && system && !view.winner && <>
-      {raceRaid(h) && <p>The Corp wins this raid at {view.corp.goal} points.{!pushing && ' Push for the bonus and you have until the end of your next turn.'}</p>}
+      {raceRaid(h) && <p>The Corp wins this raid at {view.corp.goal} points. Finishing your objective ends the raid.</p>}
       {due !== undefined && <p>Lockdown at the end of Runner turn {due}. {timeLeft(view, due)}.</p>}
       {!pushing && progress === 1 && <p><b>{liveGoal(view, jeitinho)}.</b></p>}
       {site.audit ? <p>Project · {projectLocation(view.heist!)}. {view.heist!.project === 'scored'
-        ? 'Finish the central breaches for the safe exit.'
+        ? 'Finish the central breaches for loot and credits.'
         : (view.heist!.projectAdvancement ?? 0) >= 2
-          ? 'The Corp may score next turn. Take the project now or focus on the safe exit.'
+          ? 'The Corp may score next turn. Steal it now or finish the central breaches for cash.'
           : 'Only the original copy from Server 1 counts.'}</p>
         : site.job === 'evidence' && !progress && <p>Server 1 starts with an agenda.</p>}
       {guard && <p>On theft · {guard}</p>}
@@ -170,12 +179,16 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
       {!pushing && tip && <p>{tip}</p>}
       <div className="raidPrize">
         <CardLink id={site.loot} note="Loot" />
-        {site.audit ? <p>Breach both centrals for the card and {safeExitCredits}₡ at Headquarters. Also steal the project to choose a payout. {payloadText(undefined)}. Publishing recruits the Journalist.</p> : <p>{training ? 'Finish this raid to take the card and steal ' + system.name + '.'
-          : pushing ? 'You committed to stealing ' + system.name + '.'
-          : 'Leave with the card and ' + safeExitCredits + ' finale credits to disable ' + system.name + '. ' +
-            bonusText(site) + ' Earn the card and system instead.'}</p>}
-        {!site.audit && <p><b>Stolen</b> · {system.boon}</p>}
-        <p><b data-owner="corp">Miss</b> · Lose this raid’s rewards. The Corp keeps {system.name}. {system.threat}</p>
+        {site.audit ? <p>Steal the project before completing both central breaches to sell or publish it. {payloadText(undefined)}. Publishing recruits the Journalist.</p> : <>
+          <CardLink id={prizeId(site)} note={serverName(prizeLane(site))} />
+          <p>{view.heist!.systemTarget?.status === 'stolen' ? 'System taken. Finish the job to keep it.'
+            : view.heist!.systemTarget?.status === 'scored' ? 'Corp scored the system. Finish the job for loot and credits.'
+            : view.heist!.systemTarget?.status === 'removed' ? 'The upgrade left play. Finish the job for loot and credits.'
+            : view.heist!.systemTarget?.status === 'archives' ? 'Recover the agenda from Archives before finishing.'
+            : view.heist!.systemTarget?.status === 'unknown' ? 'The system moved to a hidden zone.'
+            : bonusText(site)} {system.boon}</p>
+        </>}
+        <p>Finish without the system for {safeExitCredits} finale credits. If the Corp scores it or you lose this raid, its upgrade starts in the finale. {system.threat}</p>
       </div>
       <p>Flatlining or conceding ends the whole heist.</p>
     </>}

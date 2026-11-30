@@ -85,10 +85,10 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
   const opponentOffline = opponentOnline === false
   const warning = connectionWarning(conn.online, opponentOffline)
-  const backPage = fromHistory ? 'archive' : b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : b.heist ? 'heist' : isStory ? 'camp' : 'home'
+  const backPage = fromHistory ? 'archive' : b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : b.heist ? 'safehouse' : isStory ? 'camp' : 'home'
   const toLessons = !fromHistory && !fromBriefing && b.runId === 'lessons'
   const destination = toLessons ? 'Lessons' :
-    { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', heist: 'Heist' }[backPage]
+    { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', safehouse: 'Safehouse' }[backPage]
   const title = (chapter && b.chapter ? two(b.chapter) + '　/　' : '') + (chapter?.title ?? matchTitle(b))
 
   function back() {

@@ -8,7 +8,9 @@ import { bonusProgram, rigFor } from './kits.ts'
 import { raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
 import { finaleBudget, responseFor } from './response.ts'
-import { commonIce, reinforced } from './reinforcement.ts'
+import { boardRaid, corpLanes, prizeId, prizeLane, systemId } from './physical.ts'
+import { control } from './systems.ts'
+import { commonIce, raidGuard, reinforced } from './reinforcement.ts'
 
 // Original defense packages for saved games from editions one and two.
 const packages = [
@@ -110,7 +112,14 @@ export function heistDeal(h: Heist, seed: string) {
       remote,
     ],
   }
-  if ((h.edition ?? 1) >= 9 && h.attempt === 1 && h.job === 'warehouse') {
+  const guard = raidGuard(h, raid(h))
+  if (guard) {
+    remote.ice = [guard.id ?? commonIce.jinteki[guard.type]]
+    // Reserve three of the nine starting credits for the guard. Keep
+    // the introductory Warehouse's existing budget for both centrals.
+    const intro = h.attempt === 1 && h.job === 'warehouse'
+    setup.corp = { credits: intro ? 9 : 6, readyIce: 'remote1' }
+  } else if ((h.edition ?? 1) >= 9 && h.attempt === 1 && h.job === 'warehouse') {
     // Even after both central guards rez, the first push asks the
     // Runner to read and pay for a real third encounter.
     remote.ice = [commonIce[h.corp ?? 'jinteki']['code gate']]
@@ -132,7 +141,7 @@ export function heistDeal(h: Heist, seed: string) {
     // opening budget here so skipping that guard still buys a central window.
     if (urgentAudit(h, raid(h))) setup.corp = { credits: 5, readyIce: 'remote1' }
   }
-  if (h.job === 'relay' && h.corp === 'nbn') remote.ice.unshift('n_pot')
+  if (!guard && h.job === 'relay' && h.corp === 'nbn') remote.ice.unshift('n_pot')
   const boss = bossFor(h)
   if (boss && h.job === 'hq') {
     corp.identity = boss.identity
@@ -155,6 +164,23 @@ export function heistDeal(h: Heist, seed: string) {
         setup.corp.readyIceIndex = central.ice!.length
       } else if (boss?.ready === target) setup.corp.readyIceIndex = 0
       central.ice!.push(remote.ice.pop()!)
+    }
+  }
+  if (boardRaid(h)) {
+    // Scenario pieces never enter the shuffled list. Each has a physical
+    // copy on the board, like the commander's starting scored agenda.
+    const active = control(h)
+    setup.systemCards = [
+      ...active.runner.map(id => ({ id: systemId(id, 'hardware'), lane: 'rig' })),
+      ...active.corp.map((id, i) => ({ id: systemId(id, 'upgrade'), lane: corpLanes[i] })),
+    ]
+    const site = raid(h)
+    if (site && !site.audit) {
+      const lane = prizeLane(site)
+      // A remote can contain only one agenda or asset. A contract's
+      // upgrade shares the existing central without displacing anything.
+      if (lane === 'remote1') remote.root = []
+      setup.systemCards.push({ id: prizeId(site), lane })
     }
   }
   return { corp, runner: heistDeck(h), setup }

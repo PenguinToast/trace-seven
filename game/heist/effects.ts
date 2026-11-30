@@ -1,4 +1,5 @@
 import type { Flow, Game, Piece } from '../engine/api.ts'
+import { systemId } from './physical.ts'
 import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
 import { raidCorpGoal, raceRaid } from './timing.ts'
@@ -18,11 +19,33 @@ function payout(g: Game, key: System) {
 }
 
 export class Effects {
-  private readonly active: Control
+  private readonly acquired: Control
+  private pieces?: Map<string, Piece>
+  private corpActive?: (p: Piece) => boolean
+  bind(pieces: Map<string, Piece>, corpActive: (p: Piece) => boolean) {
+    this.pieces = pieces
+    this.corpActive = corpActive
+  }
+  // The scenario starts these cards in play. Their text follows the
+  // physical piece, so a trash, bounce, derez or reinstall works normally.
+  private get active(): Control {
+    const pieces = this.pieces
+    if (!pieces) return this.acquired
+    return {
+      runner: this.acquired.runner.filter(id => {
+        const p = pieces.get(systemId(id, 'hardware'))
+        return p?.zone === 'installed' && p.faceup
+      }),
+      corp: this.acquired.corp.filter(id => {
+        const p = pieces.get(systemId(id, 'upgrade'))
+        return p && this.corpActive!(p)
+      }),
+    }
+  }
   private readonly host?: string
   private readonly shorterRace: boolean
   constructor(h: Heist, host?: string) {
-    this.active = control(h)
+    this.acquired = control(h)
     this.shorterRace = raceRaid(h)
     if (this.active.runner.includes('probe')) this.host = host
   }
@@ -61,7 +84,7 @@ export class Effects {
   }
   iceRezzed(g: Match) {
     if (!g.run || g.run.flags.offRun || g.run.phase === 'run-end' || g.flags['system:probe']) return
-    if (this.host) g.run.flags.probe = 1
+    if (this.host && this.active.runner.includes('probe')) g.run.flags.probe = 1
     if (this.active.corp.includes('probe')) {
       g.flags['system:probe'] = 1
       g.gain('corp', probeRefund, systems.probe.name)
@@ -107,7 +130,7 @@ export class Effects {
     const breach = this.active.runner.includes('express') && !used.includes('express') &&
       Object.keys(g.flags).find(key => key.startsWith('breach:') && g.flags[key])
     const view: SystemView = { ...this.active, used, ...(breach && { expressServer: breach.slice('breach:'.length) }) }
-    if (this.host) {
+    if (this.host && this.active.runner.includes('probe')) {
       const installed = this.patched(g)
       view.probe = { id: this.host, installed, live: installed && this.probing(g) }
     }

@@ -47,9 +47,9 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
     <section className="homeModes" aria-label="More ways to play">
       {modes.map(mode => {
         const pending = mode === 'heist' ? heist : undefined
-        const title = pending ? 'Continue heist' : destinations[mode]
+        const title = destinations[mode]
         return <button key={mode} className="homeMode" data-pending={!!pending || undefined}
-          onClick={() => pending && !pending.winner ? watch(pending.id) : go(mode)}
+          onClick={() => go(mode === 'heist' ? 'safehouse' : mode)}
           aria-label={title} aria-describedby={'mode-' + mode}>
           <Icon name={mode} />
           <span>{title}<span id={'mode-' + mode}>{descriptions[mode]}</span></span>

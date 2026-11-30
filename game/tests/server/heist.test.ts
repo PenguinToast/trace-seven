@@ -68,30 +68,32 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.deepEqual(lab.heist!.scouts, warehouse.heist!.scouts)
     assert.deepEqual(lab.heist!.loot, [request.reward])
     assert.ok((await store.head(lab)).frame.runner.runner.hand.some(c => c.id === request.reward))
-    // Scout on turns five and six, then let a committed push expire.
-    // Rebuilding from stored actions must preserve its relative deadline.
+    // Recover mid-raid after the first R&D breach. The agenda, earned
+    // intel and progress must survive without an exit prompt or a new clock.
     let restored = false
     for (let i = 0; i < 300 && !lab.winner; i++) {
       const { frame } = await store.head(lab)
       const v = frame[frame.runner.decision]
-      const action = v.actions.find(a => a.mode === 'push')
-        ?? v.actions.find(a => a.kind === 'run' && v.turn >= 5 && a.server === 'rd' && v.heist!.targets.includes('rd'))
+      assert.ok(!v.actions.some(a => a.mode === 'push' || a.mode === 'extract'))
+      const action = v.actions.find(a => a.kind === 'run' && v.turn >= 5 && a.server === 'rd' && v.heist!.targets.includes('rd'))
         ?? v.actions.find(a => ['credit', 'end-turn', 'continue'].includes(a.kind))
         ?? v.actions.find(a => a.kind !== 'rez')!
       await store.move(lab, v.side, action.key)
-      if (action.mode === 'push') {
-        assert.equal(v.turn, 6)
+      if (!restored && (await store.head(lab)).frame.runner.heist!.progress === 1) {
         store = matchStore(db)
         lab = await store.get('matches', second)
-        assert.equal((await store.head(lab)).frame.runner.heist!.pushDeadline, 7)
+        const restoredView = (await store.head(lab)).frame.runner
+        assert.equal(restoredView.heist!.progress, 1)
+        assert.equal(restoredView.heist!.systemTarget?.status, 'installed')
+        assert.equal(restoredView.heist!.pushDeadline, undefined)
         restored = true
       }
     }
     assert.equal(restored, true)
-    assert.equal(lab.reason, 'Lockdown')
+    assert.equal(lab.reason, 'Job complete')
     for (const gear of [undefined, ['unity'], ['unity', 'unity'], ['unity', 'swift'], ['unity', 'azimat'], ['cacophony', 'dreamnet']])
-      await assert.rejects(start({ previous: second, gear }), /two different/)
-    const { value: third } = await start({ previous: second, gear: ['cacophony', 'unity'] })
+      await assert.rejects(start({ previous: second, reward: offers(lab.heist!)[0], gear }), /two different/)
+    const { value: third } = await start({ previous: second, reward: offers(lab.heist!)[0], gear: ['cacophony', 'unity'] })
     const finale = await store.get('matches', third)
     assert.equal(finale.heist!.runner, 'shaper')
     assert.equal(finale.heist!.corp, faction)

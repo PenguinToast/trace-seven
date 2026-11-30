@@ -166,6 +166,9 @@ const view = shape({
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
   mission: opt(shape({ id: token, progress: list(integer), targets: list(token) })),
   heist: opt(shape({
+    boardCards: opt(v => v === true),
+    systemTarget: opt(shape({ id: card, lane: oneOf('remote1', 'hq', 'rd', 'archives'),
+      status: oneOf('installed', 'stolen', 'scored', 'archives', 'removed', 'unknown') })),
     edition: opt(count), pushDeadline: opt(count), projectAdvancement: opt(count),
     systems: opt(shape({
       runner: list(oneOf(...systemIds), 2), corp: list(oneOf(...systemIds), 3),

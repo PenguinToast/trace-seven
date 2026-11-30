@@ -15,6 +15,7 @@ export { matchTitle } from '../matchSearch.ts'
 
 export const destinations = {
   heist: 'Heist',
+  safehouse: 'Heist · Safehouse',
   practice: 'Skirmish',
   puzzles: 'Puzzles',
   lobby: 'Multiplayer',
@@ -23,7 +24,7 @@ export const destinations = {
 }
 type Menu = keyof typeof destinations | 'home' | 'camp'
 export type ArchivePosition = { query: string; status: number; page: number; top: number }
-type Route = { page: Menu; room?: string; archive?: ArchivePosition } | {
+type Route = { page: Menu; room?: string; archive?: ArchivePosition; signature?: string } | {
   page: 'file'; file: ReplayFile; archive: ArchivePosition
 } | {
   page: 'table'; match: string; fromBriefing: boolean
@@ -82,6 +83,9 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
 
   function go(page: Menu) {
     navigate({ page, archive: page === 'archive' ? route.archive : undefined })
+  }
+  function planWith(signature: string) {
+    navigate({ page: 'heist', signature })
   }
   function room(id: string, page: 'lobby' | 'deck' = 'lobby') {
     open(undefined)
@@ -191,7 +195,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, popup, open, games, go, room, watch, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
+  return { route, popup, open, games, go, planWith, room, watch, historyMatch, historyFile, spectate, solo, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

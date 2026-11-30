@@ -5,12 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'game-dropdowns'
+const notesId = 'heist-safehouse'
 const notes: ReleaseNotes = {
-  title: 'Dropdowns across the game',
+  title: 'Heist · Return to the Safehouse',
   changes: [
-    'Heist, the deck workshop and the table now share a menu style. A checkmark marks your current choice.',
-    'Open the menu to read long card names in full. Keyboard navigation and touch selection still work.',
+    'Visit the Safehouse to see your signature kits, contacts and security levels. Resume your current job or plan with a kit you own.',
+    'Steal a system agenda or trash a contract upgrade before the main objective ends the raid. Completing the job without it earns extra finale credits.',
+    'Follow each system by its illustration. Stolen hardware starts in your rig. Run and trash Corp upgrades in the finale to stop their effects.',
   ],
 }
 

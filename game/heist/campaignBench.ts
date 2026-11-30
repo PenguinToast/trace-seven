@@ -57,21 +57,21 @@ function prepare(h: Heist) {
   return prep
 }
 
-type Strategy = { prioritize?: boolean; adapt?: boolean; risk?: 'push' | 'extract'; blind?: boolean; personal?: boolean; medium?: boolean }
+type Strategy = { prioritize?: boolean; adapt?: boolean; risk?: 'target' | 'job'; blind?: boolean; personal?: boolean; medium?: boolean }
 const strategies: Record<string, Strategy> = {
   blind: { blind: true },
   fixed: {},
   personal: { personal: true },
-  fixedPush: { risk: 'push' },
+  fixedTarget: { risk: 'target' },
   refit: { adapt: true },
   plan: { prioritize: true, adapt: true },
-  push: { prioritize: true, adapt: true, risk: 'push' },
-  safe: { prioritize: true, adapt: true, risk: 'extract' },
+  targetFirst: { prioritize: true, adapt: true, risk: 'target' },
+  jobFirst: { prioritize: true, adapt: true, risk: 'job' },
   medium: { prioritize: true, adapt: true, medium: true },
 }
 
 function run(prefix: string, count: number, start: number) {
-  console.log('i,runner,corp,signature,plan,ice,level,strategy,first,second,skipped,stolen,loot,reports,offers,pushes,' +
+  console.log('i,runner,corp,signature,plan,ice,level,strategy,first,second,skipped,stolen,loot,reports,branchable,targetFirst,' +
     'win,flat,exhausted,perfect,turns,hqTurns')
   for (let i = start; i < count + start; i++) {
     const { h: map, seed } = plan(prefix, i)
@@ -82,7 +82,7 @@ function run(prefix: string, count: number, start: number) {
         const key = JSON.stringify([h, pilot])
         const normal = cache.get(key) ?? play(h, seed, undefined, pilot)
         cache.set(key, normal)
-        if (!risk || !normal.offered || normal.pushed === (risk === 'push')) return normal
+        if (!risk || !normal.forkable || normal.targetFirst === (risk === 'target')) return normal
         const alternate = cache.get(key + '!') ?? play(h, seed, risk, pilot)
         cache.set(key + '!', alternate)
         return alternate
@@ -91,12 +91,12 @@ function run(prefix: string, count: number, start: number) {
         const [a, b] = route(map, !!s.prioritize)
         const c = map.sites!.find(site => site !== a && site !== b)!
         let h: Heist = { ...map, security, first: a.job, job: a.job }
-        let turns = 0, offers = 0, pushes = 0
+        let turns = 0, branchable = 0, targetFirst = 0
         while (h.job !== 'hq') {
           const end = game(prepare(h), s.risk, 2)
           turns += end.turns
-          offers += Number(end.offered)
-          pushes += Number(end.pushed)
+          branchable += Number(end.forkable)
+          targetFirst += Number(end.targetFirst)
           if (end.reason === 'Flatline') break
           h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, b.job)
         }
@@ -108,7 +108,7 @@ function run(prefix: string, count: number, start: number) {
         const hqTurns = end?.turns ?? 0
         console.log([i, h.runner, h.corp, h.signature, enemy.plan, enemy.ice, security, name,
           a.job, b.job, c.system, h.caches, h.loot.length, Number(!!h.dossier?.plan) + 2 * Number(!!h.dossier?.ice),
-          offers, pushes, win, flat, Number(end?.reason === 'R&D exhausted'),
+          branchable, targetFirst, win, flat, Number(end?.reason === 'R&D exhausted'),
           Number(win && security >= 3 && h.caches === 2), turns + hqTurns, hqTurns].join(','))
       }
     }
@@ -155,8 +155,8 @@ function careers(prefix: string, count: number, start: number) {
           }
           const site = raid(h)!
           const need = !c.unlocked.includes(site.loot) && !souvenirs(c, h).length
-          const risk = policy === 'collector' && need ? 'extract'
-            : chase && security >= 3 && h.caches === h.stage - 1 ? 'push' : undefined
+          const risk = policy === 'collector' && need ? 'job'
+            : chase && security >= 3 && h.caches === h.stage - 1 ? 'target' : undefined
           end = trial(prepare(h), risk)
           if (end.reason === 'Flatline') break
           turns += end.turns

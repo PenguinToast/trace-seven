@@ -189,7 +189,8 @@ test('Urgent Audit fronts the project race without granting a private scout repo
     assert.equal(v.heist?.projectAdvancement, undefined)
   }
   const next = nextHeist(urgent)
-  assert.equal(deal(next).project('runner').corp.credits, 9)
+  // The next ordinary raid pays for its own faceup guard.
+  assert.equal(deal(next).project('runner').corp.credits, 6)
   const finale = nextHeist(next)
   assert.equal(heistLevel(finale), 2)
   assert.equal(heistLevel({ ...finale, edition: 7 }), 2)

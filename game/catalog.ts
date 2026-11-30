@@ -1,6 +1,7 @@
 import cardData from './data/cards.json' with { type: 'json' }
 import deckData from './data/decks.json' with { type: 'json' }
 import restrictionData from './data/banLists.json' with { type: 'json' }
+import { heistCards } from './heist/physical.ts'
 import type { Side } from './types.ts'
 
 export type Card = {
@@ -75,6 +76,10 @@ for (const card of cardData) {
     formats: card.formats.filter((format) => !bans[format]?.has(card.id)),
   }
 }
+
+// Lookup includes scenario pieces. Enumeration is deliberately restricted
+// to printed NSG cards (deckbuilding, name-a-card effects and art staging).
+for (const card of heistCards) Object.defineProperty(cards, card.id, { value: card })
 
 export function cardLegality(card: Card, format: string): 'legal' | 'banned' | 'outside' {
   if (bans[format]?.has(card.id)) return 'banned'

@@ -21,6 +21,7 @@ export type MissionSetup = {
   rig?: string[]
   rigPower?: Record<string, number>
   heistIntel?: import('./heist/plans.ts').IntelSetup
+  systemCards?: { id: string; lane: string }[]
   servers?: { id: string; ice?: string[]; root?: string[] }[]
 }
 // Potential outcomes a player can anticipate. Conditions, replacement

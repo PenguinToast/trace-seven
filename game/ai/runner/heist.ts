@@ -125,11 +125,10 @@ export function prepRun(x: Context, s: Server, via: string) {
       const first = !h.scouted?.includes(s.id)
       const need = s.id === 'hq' ? 'barrier' : 'code gate'
       const ready = !s.ice.length || via === 's_dobrado' || x.breakers.some(f => classes[f.id!] === need)
-      // One piece is in hand. Scout before the second pickup triggers the
-      // exit decision, leaving time to try another route if this run fails.
+      // Scout before the second pickup completes the job.
       if (first)
         return plan(ready || (v.turn === 1 && h.progress) ? 22 : 13,
-          'Look for evidence on ' + s.label + '. This breach also counts toward the bonus.')
+          'Look for evidence on ' + s.label + (h.boardCards ? '. This breach also earns intel.' : '. This breach also counts toward the bonus.'))
       if (s.id === 'rd' && m.reached?.rd && !via) return
       return plan(10, 'Find another card to steal or trash.')
     }

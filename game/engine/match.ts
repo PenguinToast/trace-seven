@@ -172,22 +172,23 @@ export class Match implements Game {
     }
     for (const p of d) p.uid = this.uid()
   }
-  private player(deck: Deck, scoredAgenda?: string): PlayerState {
-    const piece = (id: string, zone = 'deck'): Piece => {
-      if (!supported.has(id)) throw Error('Unsupported card: ' + id)
-      return {
-        id,
-        card: cards[id],
-        uid: this.uid(),
-        owner: deck.side,
-        zone,
-        rezzed: false,
-        faceup: false,
-        counters: bag(),
-        marks: bag(),
-        installed: -1,
-      }
+  private makePiece(id: string, owner: Side, zone = 'deck'): Piece {
+    if (!supported.has(id)) throw Error('Unsupported card: ' + id)
+    return {
+      id,
+      card: cards[id],
+      uid: this.uid(),
+      owner,
+      zone,
+      rezzed: false,
+      faceup: false,
+      counters: bag(),
+      marks: bag(),
+      installed: -1,
     }
+  }
+  private player(deck: Deck, scoredAgenda?: string): PlayerState {
+    const piece = (id: string, zone = 'deck') => this.makePiece(id, deck.side, zone)
     return {
       identity: piece(deck.identity, 'identity'),
       deck: Object.keys(deck.cards)
@@ -263,10 +264,13 @@ export class Match implements Game {
     this.appendServerCards(cards, false)
     return cards
   }
+  activeCorpInstall(p: Piece) {
+    return p.zone === 'installed' && (p.rezzed || !!def(p).faceup) && !this.blankRoot(p)
+  }
   private appendServerCards(cards: Piece[], activeOnly: boolean) {
     const append = (zone: Piece[]) => {
       for (const p of zone)
-        if (!activeOnly || ((p.rezzed || def(p).faceup) && !this.blankRoot(p))) cards.push(p)
+        if (!activeOnly || this.activeCorpInstall(p)) cards.push(p)
     }
     for (const server of this.servers) {
       append(server.ice)
@@ -709,7 +713,7 @@ export class Match implements Game {
         if (p.owner === 'corp') {
           this.flags.runnerTrash = (this.flags.runnerTrash || 0) + 1
           m.runnerTrash = this.flags.runnerTrash
-          this.heist?.collected()
+          this.heist?.collected(p)
         }
       }
       if (faceup && direct.has(p)) p.faceup = true
@@ -1178,6 +1182,9 @@ export class Match implements Game {
       this.shuffle(side)
       if (setup) this.installs.lastRemote = Math.max(this.installs.lastRemote, prepare(this, side, setup))
       yield* this.draw(side, 5)
+    }
+    if (this.heist && setup?.systemCards) {
+      this.heist.placeSystems(this, setup.systemCards, (id, side) => this.makePiece(id, side, 'installed'))
     }
     if (this.heist && this.heist.job !== 'hq') {
       this.heist.beginRaid(this)

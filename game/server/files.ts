@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { cards } from '../catalog.ts'
+import { systemArt } from './systemArt.ts'
 import { script } from '../story/recordedLines.ts'
 import { fullArt } from '../ui/cards/cardArt.ts'
 import type { FindBundle } from './bundles.ts'
@@ -28,7 +29,7 @@ const mime: Record<string, string> = {
 // Other files in public/ may be drafts, old voice recordings or audition pages.
 const assets = new Map<string, string>()
 export function isAssetPath(path: string) {
-  return assets.has(path)
+  return assets.has(path) || systemArt.has(path)
 }
 
 function add(url: string, file: string) {
@@ -90,6 +91,19 @@ export function securityHeaders(res: ServerResponse, https: boolean) {
 export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string, findBundle?: FindBundle) {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return void res.writeHead(405, { Allow: 'GET, HEAD' }).end()
+  const svg = systemArt.get(url)
+  if (svg) {
+    // Scenario faces embed a single approved illustration. No external
+    // images, scripts or other document resources are allowed.
+    const etag = 'W/"' + createHash('sha256').update(svg).digest('hex') + '"'
+    res.setHeader('Content-Security-Policy', locked + '; img-src data:')
+    res.setHeader('Cache-Control', 'no-cache')
+    res.setHeader('ETag', etag)
+    if (req.headers['if-none-match'] === etag) return void res.writeHead(304).end()
+    res.writeHead(200, { 'Content-Type': mime['.svg'], 'Content-Length': Buffer.byteLength(svg) })
+    res.end(req.method === 'HEAD' ? undefined : svg)
+    return
+  }
   const path = assets.get(url)
   if (!path) return void res.writeHead(404).end()
 
