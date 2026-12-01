@@ -6,6 +6,12 @@ In 360 matched heists per tier, searching up to four opening actions through the
 
 The full suite passed 1,521 tests including four search checks, TypeScript, the campaign clip audit and build. Normal matches produced the same outcome and reason on all 720 controls taken before the engine change. In 44 synthetic finales, all 8,049 acting-seat decisions and both final projections matched the previous engine. The rules fingerprint changes because the engine now accepts an analysis starting position. No existing saves were used.
 
+## Shared Runner memory fix · December 1, 2026
+
+The search probe exposed a proposed rig that required more memory than the Runner had. The planner now skips those hypothetical installs. Both previously stubborn Padma deals cleared on the original streams. The 63 frozen finales still had 43 wins, including two gains and two regressions. In the 24-future replay #188 improved from zero wins to 18 and #236 from zero to 12.
+
+On a second fresh set, stock clears changed from 302 to 304 at I and from 169 to 168 at IV, each out of 360. Adding offline search to the corrected planner gave 319 and 169 respectively. All 1,522 tests, type checking, the voice audit and production build passed. Both sparring sets retained the same aggregate results on 576 matches per set. See [the full comparison](bench/heist-search.md#second-fresh-set).
+
 ## Revisiting the 18% of Security I losses · November 30, 2026
 
 The previous 360 planning heists included 66 losses. I played 12 of those starts from the first decision of the losing job through Headquarters, retaining the original gear and any prior prep results. I won 11 on the first try. The last one took a retry with a better Boomerang mark and bioroid clicks. In three separate one-choice replays the original pilot cleared the entire heist after spending one last click clearing a tag or drawing instead of pressing on. The [hand notes and replay method](bench/heist-loss-replays.md) cover the individual hands, including two additional successful attempts on Jinteki deals where both pilots had consistently failed.

@@ -59,6 +59,10 @@ function preparationSteps(x: Context, needProgram: boolean) {
     if (a.kind === 'ability' && f.id === 'pennyshaver') steps.push({ a, income: 1 + counters(f, 'credit') })
     if (a.kind === 'ability' && f.id === 'telework_contract') steps.push({ a, income: 3 })
     if (a.kind !== 'play' || lethalCore(v.runner, f.id, true)) continue
+    // This plan keeps the entire rig. It cannot assume both a new program
+    // and every existing program if installing it forces a memory trash.
+    if (cards[f.id].type === 'program' &&
+        (v.runner.memory ?? 0) + (cards[f.id].memory ?? 0) > (v.runner.maxMemory ?? 4)) continue
     if (f.id === 'sure_gamble' || f.id === 'strike_fund')
       steps.push({ a, use: f, income: f.id === 'sure_gamble' ? 4 : 3 })
     if ((classes[f.id] && !has(v.rig, f.id)) || (needProgram && spec(f).type === 'program') ||
