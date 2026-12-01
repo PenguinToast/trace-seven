@@ -63,6 +63,10 @@ const basicSource: Partial<Record<string, string>> = {
 }
 const Halt = Symbol('result')
 export { InvalidInstall }
+// Offline analysis starts at an action window, without a puzzle objective.
+// Restore public effects before the engine constructs the first menu.
+export type AnalysisPosition = { position: Puzzle; restore: (game: Match) => void }
+
 export class Match implements Game {
   // Suspension and replay state stays private to the match. Rules modules
   // share the live board through Match. Cards receive the narrower Game API.
@@ -127,7 +131,7 @@ export class Match implements Game {
   reason?: string
   constructor(seed: string, corp: Deck, runner: Deck,
     scenario?: MissionId | { mission: MissionId; setup?: MissionSetup } | { heist: Heist; setup: MissionSetup },
-    puzzle?: Puzzle, spectators = false) {
+    puzzle?: Puzzle | AnalysisPosition, spectators = false) {
     this.seed = seed
     this.spectators = spectators
     this.transcript = new Transcript(spectators)
@@ -136,13 +140,14 @@ export class Match implements Game {
     const spec = typeof scenario === 'string' ? { mission: scenario } : scenario
     this.corp = this.player(corp, spec?.setup?.corp?.scoredAgenda)
     this.runner = this.player(runner)
-    if (puzzle) this.objective = new Objective(puzzle)
+    if (puzzle && !('position' in puzzle)) this.objective = new Objective(puzzle)
     if (spec && 'mission' in spec) this.mission = new Mission(spec.mission)
     if (spec && 'heist' in spec) {
       this.heist = new HeistRules(spec.heist, spec.setup.heistIntel)
       if (spec.heist.job === 'hq' && spec.heist.payload === 'publish') this.corp.badPub = 1
     }
-    this.program = this.match(spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n))))
+    const setup = spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n)))
+    this.program = this.match(setup, puzzle && 'position' in puzzle ? puzzle : undefined)
     this.next()
     this.transcript.endStep()
   }
@@ -1247,15 +1252,19 @@ export class Match implements Game {
     yield* this.emit('turnStart')
     if (side === 'corp') yield* this.draw(side, 1)
   }
-  private *match(setup?: MissionSetup): Flow {
-    if (this.objective) {
-      this.installs.lastRemote = placePuzzle(this, this.objective.position)
+  private *match(setup?: MissionSetup, analysis?: AnalysisPosition): Flow {
+    const position = analysis?.position ?? this.objective?.position
+    if (position) {
+      this.installs.lastRemote = placePuzzle(this, position)
+      analysis?.restore(this)
       this.check()
     } else yield* this.opening(setup)
+    let atAction = !!position
     for (;;) {
       const side = this.active,
         pl = this[side]
-      if (!this.objective) yield* this.beginTurn(side, pl)
+      if (!atAction) yield* this.beginTurn(side, pl)
+      atAction = false
       if (this.heist && side === 'runner') yield* this.heist.offerExit(this)
       yield* this.actionPhase(side, pl)
       yield* this.endTurn(side, pl)

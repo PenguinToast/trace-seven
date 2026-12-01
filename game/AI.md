@@ -2,6 +2,10 @@
 
 Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to the player in that seat. A bot cannot inspect the opponent’s deck, hidden cards, seed or either deck’s shuffled order. In-progress solo rewinds restore the earlier observations.
 
+## Offline engine search
+
+The [search experiments](bench/heist-search.md) compare the live Runner with a pilot that tests several opening actions in sampled Headquarters positions. The planner sees the Runner projection and seat memory. It builds isolated matches, plays through the Corp reply and changes a move only if most samples agree. Live hints, Skirmish and campaign opponents do not call it. Use `heist/searchBench.ts` to rerun the paired comparison or separately audit one-action rescues with hindsight.
+
 ## Heist opening decisions
 
 The Runner evaluates the three replaceable cards against the signature, the pin, and the job. In the Warehouse the Corp identity announces HQ’s initial ice class. A run that earns credits can buy the next breaker. On Relay, a previous R&D report identifies both central guards. Before that report the pilot values a spare decoder and immediate funding. Only the Runner’s projection enters these decisions.
