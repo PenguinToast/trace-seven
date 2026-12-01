@@ -76,8 +76,8 @@ export function Kit({ id, h }: { id: string; h?: Heist }) {
   </>
 }
 
-export function HeistCard({ id, note, select, selected, unlock, preview, pending }: {
-  id: string; note?: string; select?: () => void; selected?: boolean
+export function HeistCard({ id, note, tip = tips[id], select, selected, unlock, preview, pending }: {
+  id: string; note?: string; tip?: string; select?: () => void; selected?: boolean
   unlock?: string; preview?: boolean; pending?: boolean
 }) {
   const [inspect, show] = useState(false)
@@ -86,13 +86,13 @@ export function HeistCard({ id, note, select, selected, unlock, preview, pending
   return <div className="heistCard" data-selected={selected || undefined} data-pending={pending || undefined}>
     <button className="heistPick" data-preview={select ? undefined : c.art} onClick={select ?? read}
       aria-label={select ? c.title : 'Inspect ' + c.title}
-      aria-description={[note, tips[id]].filter(Boolean).join('. ')}
+      aria-description={[note, tip].filter(Boolean).join('. ')}
       aria-pressed={select && selected} aria-haspopup={select ? undefined : 'dialog'}>
       <span className="heistArt" style={{ backgroundImage: 'url(' + c.art + ')' }} />
       <span className="heistCaption">
         {note && <small>{note}</small>}
         <strong>{title(id)}</strong>
-        {!preview && <span>{tips[id]}</span>}
+        {!preview && tip && <span>{tip}</span>}
       </span>
       {selected && <span className="heistChosen"><Glyph name="check" /></span>}
     </button>

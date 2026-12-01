@@ -40,7 +40,7 @@ export function Crew({ h, c, runner, signature, level }: {
             {levels[i]} · {t}{playable < i + 1 && ' (locked)'}
           </option>)}
       </Select>
-    </label> : <div className="raidOpponent"><span><small>Security</small>First breach</span></div>}
+    </label> : <div className="raidOpponent raidFixedLevel"><span><small>Security</small>First breach</span></div>}
     <div className="raidOpponent">
       <Glyph name="corp" /><span><small>Corp</small>Drawn on entry</span>
     </div>
@@ -72,9 +72,9 @@ export function Network({ h, summary }: { h: Heist; summary?: boolean }) {
       if (audit && owned) return <div className="raidWatch" key={system}><Glyph name="check" />{payloadText(h.payload)}</div>
       const id = systemId(system, owned ? 'hardware' : 'upgrade')
       const index = active.filter(s => s.result !== 'stolen').findIndex(s => s.system === system)
-      return <div className="raidEffect" key={system} data-side={owned ? 'runner' : 'corp'}>
-        <CardLink id={id} note={owned ? 'Hardware · Installed' : 'Upgrade · ' + serverName(corpLanes[index])} />
-        <span>{owned ? systems[system].boon : systems[system].threat}</span>
+      return <div className="raidSystem" key={system} data-side={owned ? 'runner' : 'corp'}>
+        <HeistCard id={id} note={owned ? 'Installed · Hardware' : serverName(corpLanes[index]) + ' · Upgrade'}
+          tip={owned ? systems[system].boon : systems[system].threat} />
       </div>
     })}
   </div>
@@ -119,7 +119,8 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   const perfect = h.security >= 3 && previous?.result === 'stolen' && !collection.perfect.includes(h.signature)
   const labTip = h.attempt === 1 && job === 'lab' && h.runner === 'criminal' && sideboardFor(h).includes('tread_lightly')
   const { name, boon } = systems[system]
-  const bonus = bonusText(site)
+  const lane = prizeLane(site)
+  const remote = lane === 'remote1'
   const guard = theftWarning(h, site)
   const wall = raidGuard(h, site)
   const [fracter, , killer] = runnerFor(h).breakers
@@ -130,16 +131,16 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
     killer === 'orca' ? 'Orca costs 10₡. Scout first if you can risk a hit. Watch for net damage against Jinteki.' :
     'Install ' + title(killer) + ' (' + cards[killer].cost + '₡) for sentries, or risk a run without it.'
   const fresh = (s: Site) => !collection.unlocked.includes(s.loot)
-  return <div className="raidLayout">
+  return <div className="raidLayout" data-intro={first || undefined}>
     <section className="raidMenu">
       {invite}
       <Response h={h} />
       {first ? <div className="raidIntro">
-        <small>First raid · Your route</small>
+        <small>Your route</small>
         <ol>
           <li><b>Run Archives</b>{sentryTip}</li>
-          <li><b>Optional · Server 1</b>{paid && 'One facedown ice. '}Steal {name} for hardware, or skip it for {safeExitCredits} finale credits.</li>
-          <li><b>Finish at HQ</b>{(h.edition ?? 0) >= 15 ? 'HQ starts behind a barrier or code gate. Check the class before your mulligan. ' : random ? 'Pin ' + title(fracter) + ' for barriers, or look for Mutual Favor. ' : paid ? 'After a successful run, Mutual Favor can find and install ' + title(fracter) + ' for barriers. ' : title(fracter) + ' breaks barriers. '}Breach HQ to learn the Corp’s plan.</li>
+          <li><b>Optional · Server 1</b>Steal {name}{paid && ' behind one facedown ice'}.</li>
+          <li><b>Finish at HQ</b>{(h.edition ?? 0) >= 15 ? 'Check for a barrier or code gate before your mulligan. ' : random ? 'Pin ' + title(fracter) + ' for barriers, or look for Mutual Favor. ' : paid ? 'After a successful run, Mutual Favor can find and install ' + title(fracter) + ' for barriers. ' : title(fracter) + ' breaks barriers. '}Breach HQ to learn the Corp’s plan.</li>
         </ol>
       </div> : <>
         {previous && <div className="raidPrior">
@@ -181,9 +182,9 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
       <div className="raidTarget" style={{backgroundImage: 'url(/cel-' + art[job] + '.webp)'}}>
         <small><Glyph name={limit(job) === undefined ? 'corp' : 'lock'} /> {schedule(job)}{!first && ' · ' + missionName(site)}</small>
         <h2>{missionGoal(site)}</h2>
-        {first && <span className="raidIntroRig">{pinOnly(h) ? 'Draw a breaker or find one with Mutual Favor. Server 1 has one facedown ice.' : random ? 'Pin a breaker or draw for it. Server 1 has one facedown ice.' : paid ? 'Breakers start in hand. Server 1 has one facedown ice.' : 'Server 1 starts behind a rezzed code gate.'}</span>}
-        {labTip && <span>Try Tread Lightly in hand. Run events cut Sang Kancil’s boost to 1₡.</span>}
-        {job === 'evidence' && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements. The Corp may score next turn.' : site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
+        {first && <span className="raidIntroRig">{pinOnly(h) ? 'Draw a breaker or find one with Mutual Favor. One facedown ice guards Server 1.' : random ? 'Pin a breaker or draw for it. Server 1 has one facedown ice.' : paid ? 'Breakers start in hand. Server 1 has one facedown ice.' : 'Server 1 starts behind a rezzed code gate.'}</span>}
+        {labTip && <span>Play Tread Lightly. Sang Kancil boosts for 1₡ on that run.</span>}
+        {job === 'evidence' && site.audit && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements. The Corp may score next turn.' : 'The project starts in Server 1. If overwritten, look in Archives.'}</span>}
       </div>
       <div className="raidSteps">
         {job === 'relay' && <Relay h={h} borrow={borrow} />}
@@ -191,27 +192,29 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
           <span className="raidWatch">Your contact puts the bonus breaker in hand. Pay to install it.</span>}
         {site.contract === 'dockworker' && <span className="raidWatch">HQ and Archives start with the same guard. One breaker covers both.</span>}
         {patch && <span className="raidWatch">Ghost Probe · Install {title(patch)} to activate the patch.</span>}
-        <HeistCard id={site.loot} unlock={site.loot} note={fresh(site) ? 'Loot · New signature' : 'Loot · In your collection'} />
-        {!first && <div className="raidFork">
-          <div><small>Finish the job</small><strong>Keep {title(site.loot)}</strong>
-            <span>Without the system, also start the finale with +{safeExitCredits} credits.</span></div>
-          <div><small>Optional</small><strong>{bonus}</strong>
-            {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={'Rezzed ' + wall.type} /> : 'Guard · Rezzed ' + wall.type}</span>}
-          </div>
-        </div>}
-        <div className="raidEffect" data-side="runner">
-          {site.audit ? <Glyph name="archives" /> : <CardLink id={prizeId(site)} note={serverName(prizeLane(site)) + ' · ' + (prizeLane(site) === 'remote1' ? 'Agenda' : 'Upgrade')} />}
-          <span><strong>{site.audit ? 'Sell or publish' : 'Hardware · Next jobs'}</strong>
-            <span>{site.audit ? payloadText(undefined) : boon}</span></span>
+        <div className="raidRewards">
+          <HeistCard id={site.loot} unlock={site.loot} note={fresh(site) ? 'Loot · New signature' : 'Loot · Collected'} />
+          {site.audit ? <div className="raidEffect" data-side="runner">
+            <Glyph name="archives" />
+            <span><strong>Optional · Audit project</strong>
+              <span>{bonusText(site)} {payloadText(undefined)}.</span></span>
+          </div> : <div className="raidSystem" data-side="runner">
+            <HeistCard id={prizeId(site)} note={'Optional · ' + serverName(lane) + (remote ? ' · Agenda' : ' · Upgrade')}
+              tip={(remote ? 'Steal' : 'Trash') + ' for hardware. ' + boon} />
+          </div>}
         </div>
+        {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={'Rezzed ' + wall.type} /> : 'Guard · Rezzed ' + wall.type}</span>}
+        <p className="raidPayout">Finish without {site.audit ? 'the project' : name} for <b>+{safeExitCredits}₡ at Headquarters</b>.</p>
         {guard && <span className="guardCost">On theft · {guard}</span>}
         {other && <div className="skippedSystem">
           <small>Skipped · Corp gets {systems[other.system].name}</small>
           <span>{systems[other.system].threat}</span>
         </div>}
-        <p className="raidCarry">{random ? 'Loot joins your deck next job.' : 'Loot starts in hand next job.'} Keep one new signature at debrief, even on a loss.</p>
-        {opening}
+        <p className="raidCarry">{random ? 'Loot joins your deck.' : 'Loot starts in hand next job.'}
+          {fresh(site) && ' Keep one new kit, even on a loss.'}</p>
+        {!first && opening}
       </div>
     </section>
+    {first && <div className="raidStarter">{opening}</div>}
   </div>
 }

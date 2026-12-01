@@ -165,7 +165,7 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
   const matches = (ids: string[]) => list[0] === ids[0] && list.length === ids.length &&
     active.every(id => copies(list, id) === copies(ids, id))
   const groups = [
-    ...(spares.length ? [{ label: 'Spare breaker · 1 of 6 slots · Pay to install', ids: spares }] : []),
+    ...(spares.length ? [{ label: '1 spare breaker · Pay to install', ids: spares }] : []),
     ...[h.signature, ...h.loot].map(id => ({
       label: (id === h.signature ? 'Signature' : 'Loot') + ' · ' + cards[id].title,
       ids: kitFor(h, id).support,
@@ -327,7 +327,11 @@ export function Sideboard({ h, goal, additions, reset, save }: { h: Heist; goal:
           </optgroup>}
         </Select>
       </label>
-      <button aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="edit" /> Edit sideboard{additions.length > 0 && <span className="boardAdded">+{additions.length}</span>}</button>
+      <button aria-haspopup="dialog" onClick={() => show(true)}
+        aria-label={'Edit sideboard' + (additions.length ? ' · ' + additions.length + ' new choices' : '')}>
+        <Glyph name="edit" /> <span>Edit<span className="boardEditWord"> sideboard</span></span>
+        {additions.length > 0 && <span className="boardAdded">+{additions.length}</span>}
+      </button>
     </div>
     {open && <Editor h={h} goal={goal} additions={additions} save={save} close={() => show(false)} />}
   </>

@@ -210,7 +210,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
     {usesEquipment(h) && <div className="heistSignals">
       <span><small>Corp plan</small><strong>{plan?.title ?? status('hq')}</strong>
         {plan?.counterplay}</span>
-      <span><small>Main ice · 11/15</small><strong>{ice ?? status('rd')}</strong>
+      <span><small>Main ice 11/15</small><strong>{ice ?? status('rd')}</strong>
         Finale · {moved || 'Server 1'}</span>
     </div>}
     {h.edition && (h.security > 1 || reinforced(h, 'hq') || reinforced(h, 'rd')) && <div className="heistLinks heistGuards" aria-label="Starting ice">
@@ -228,7 +228,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
       <h3>{[security && rules[h.rule].title, plan && 'Counterplay', !!ids.length && 'Known ice'].filter(Boolean).join(' · ')}</h3>
       {security && <SecurityRule h={h} />}
       {plan && <p>{plan.summary}</p>}
-      <div className="heistLinks">{ids.map(id => {
+      <div className={'heistLinks' + (fitting ? ' heistIceList' : '')}>{ids.map(id => {
         const card = cards[id]
         // Printed values only. The Corp can still advance or modify the ice.
         const n = card.text.match(/\[subroutine\]/g)?.length ?? 0
@@ -257,13 +257,14 @@ function Opening({ h }: { h: Heist }) {
   const { rig, hand, credits } = hq
     ? { rig: rigFor(h), hand: openingGrip(h), credits: headquartersCredits(h) } : prepKit(h)
   return <section className="heistOpening">
-    <small>Opening hand · {credits}₡</small>
+    <div className="openingLabel">
+      <small>Opening hand · {credits}₡</small>
+      {pinnedOpening(h) && <span>+ 3 drawn · Redraw once</span>}
+    </div>
     <div className="heistLinks">{hand.map((id, i) =>
       <CardLink key={i} id={id} note={pinnedOpening(h) ? i === 0 ? 'Signature' : 'Pin' : undefined} />)}
-      {pinnedOpening(h) && <span>+ 3 drawn</span>}
     </div>
-    {pinnedOpening(h) ? <p>Keep the signature and pin. Redraw the other three once.</p>
-      : hq && <p>A mulligan reshuffles your hand.</p>}
+    {!pinnedOpening(h) && hq && <p>A mulligan reshuffles your hand.</p>}
     {!!rig.length && <><small>Installed</small>
       <div className="heistLinks">{rig.map(id => <CardLink key={id} id={id} />)}</div></>}
     {hasJeitinho(h) && <p>Run HQ, R&D and Archives successfully in one turn to score your installed Jeitinho at turn end. Score three copies on three different turns to win.</p>}
@@ -440,6 +441,8 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
   const gear = h.gear!
   const rig = rigFor(h)
   const gap = missingBreaker(h)
+  const options = equipmentFor(h)
+  const singleTool = options.filter(id => !breakerSlot(h, id)).length === 1
   const guards = { HQ: knownDefense(h, 'hq'), 'R&D': knownDefense(h, 'rd'), Archives: archiveGuard(h)?.ice }
   function coverage(id: string) {
     const slot = breakerSlot(h, id)
@@ -464,14 +467,14 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
     {probeHost(h) && <p>Ghost Probe · Patched onto {title(probeHost(h)!)} while installed.</p>}
     {rig.includes('coalescence') && <CardLink id="coalescence" note="Already installed · 2 counters" />}
     <div className="heistGear" role="group" aria-label="Equipment">
-      {equipmentFor(h).map(id => {
+      {options.map(id => {
         const base = breakerSlot(h, id)
         if (base && base !== id) return null
         const alt = base && alternateFor(h, base)
         const pick = (card: string) => <HeistCard key={card} id={card}
           selected={gear.includes(card)} pending={pending === card} select={() => choose(card)} />
-        if (!base) return pick(id)
-        const label = coverage(id)
+        if (!base && !singleTool) return pick(id)
+        const label = base ? coverage(id) : 'Tool'
         return <div className="heistLane" key={id} role="group" aria-label={label}>
           <small>{label}</small>
           {pick(id)}{alt && pick(alt)}
@@ -607,7 +610,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const choosing = !!picked && !fitting && (done || !h.sites)
   const heading = done ? debrief(match) : fitting ? 'Choose equipment' :
     choosing ? 'Choose one loot card' : h.sites && !resume && !trainingRaid(h) ?
-      (h.stage === 1 ? 'Choose your first raid' : 'Choose your last raid') : jobNames[h.job]
+      (h.stage === 1 ? 'Choose first raid' : 'Choose last raid') : jobNames[h.job]
   const choices = choosing && <div className="heistChoices" role="group" aria-label={done ? 'Signature unlock' : 'Loot'}>
     {options.map(id => {
       const kit = unlockFor(id)
