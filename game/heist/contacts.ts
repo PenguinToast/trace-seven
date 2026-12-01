@@ -1,11 +1,11 @@
 import type { Collection, Heist, RunnerKey, Security, Site } from './model.ts'
 
 export const network = {
-  courier: { name: 'Courier', job: 'warehouse', target: 'rd', card: 'virtuoso' },
-  technician: { name: 'Technician', job: 'lab', target: 'hq', card: 'window_of_opportunity' },
-  dockworker: { name: 'Dockworker', job: 'relay', target: 'archives', card: 'pennyshaver' },
-  fence: { name: 'Fence', job: 'lab', target: 'archives', card: 'eye_for_an_eye' },
-  journalist: { name: 'Journalist', job: 'evidence', target: 'remote1', card: 'solidarity_badge' },
+  courier: { name: 'Courier', job: 'warehouse', target: 'rd', card: 'virtuoso', stock: 'always_have_a_backup_plan' },
+  technician: { name: 'Technician', job: 'lab', target: 'hq', card: 'window_of_opportunity', stock: 'rejig' },
+  dockworker: { name: 'Dockworker', job: 'relay', target: 'archives', card: 'pennyshaver', stock: 'maintenance_access' },
+  fence: { name: 'Fence', job: 'lab', target: 'archives', card: 'eye_for_an_eye', stock: 'spec_work' },
+  journalist: { name: 'Journalist', job: 'evidence', target: 'remote1', card: 'solidarity_badge', stock: 'take_a_dive' },
 } as const
 export type Contact = keyof typeof network
 export const contactIds = Object.keys(network) as Contact[]

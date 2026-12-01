@@ -6,6 +6,7 @@ import type { Side, View } from '../../types.ts'
 import type { Match } from '../../engine.ts'
 import { context } from '../../ai/context.ts'
 import { openIce } from '../../ai/encounters.ts'
+import { playValue } from '../../ai/runner/cards.ts'
 
 // Restrict the policy to legal click actions and the deciding seat's projection.
 function think(m: Match, side: Side, memory: Memory = {}, level: Difficulty = 'hard') {
@@ -93,6 +94,21 @@ test('Expert Runner installs a temporary breaker and retries a failed run before
   put(m, 'mayfly')
   m.runner.clicks = 1
   assert.equal(think(m, 'runner', memory).server, 'remote1')
+})
+
+test('Spec Work keeps the last breaker of each class and can sell a spare', () => {
+  const m = fixture()
+  const spec = add(m, 'spec_work')
+  put(m, 'num')
+  put(m, 'cleaver')
+  const value = () => {
+    const v = m.project('runner')
+    const action = m['basics']('runner').find(a => a.card === spec.uid)!
+    return playValue(context(v, 'hard', {}), { ...action, key: 'sell' }, 'spec_work').score
+  }
+  assert.ok(value() < 0)
+  put(m, 'boi_tata')
+  assert.ok(value() > 0)
 })
 
 test('A remote plan cannot spend more memory than the rig has while counting every installed program', () => {

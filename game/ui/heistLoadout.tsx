@@ -3,10 +3,11 @@ import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
-import { kitFor, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard } from '../heist/kits.ts'
+import { breakerSlot, kitFor, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard } from '../heist/kits.ts'
 import { jobNames, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { prepKit } from '../heist/rules.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
+import { breakerTips } from './heistCards.tsx'
 import { factions } from './deckPicker.tsx'
 import { levels } from './heistSymbols.ts'
 import { missionName } from './heistContracts.tsx'
@@ -122,6 +123,11 @@ const hints: Record<string, string> = {
   flux_capacitor: 'Break host ice to recharge',
   dr_nuka_vrolyck: 'Draw 3 for a click and counter',
   daeg_first_net_cat: 'Recharge on agendas',
+  always_have_a_backup_plan: 'Miss a run, then retry past the last ice',
+  rejig: 'Return installed gear to discount its replacement',
+  maintenance_access: 'Spend 2 clicks to reach HQ via Archives',
+  spec_work: 'Trash an installed program for credits and cards',
+  take_a_dive: 'Let a subroutine fire on a central to give bad publicity',
   solidarity_badge: 'Trash a Corp card to bank a draw or clear a tag',
   window_of_opportunity: 'Install and run. Derez one guard',
   pennyshaver: 'Cash out credits from successful runs',
@@ -131,7 +137,12 @@ const hints: Record<string, string> = {
 const presetName: Record<string, string> = { signature: 'Kit', faction: 'Faction', protection: 'Protect', denial: 'Deny', pressure: 'Pressure' }
 const copies = (list: string[], id: string) => list.filter(item => item === id).length
 
-function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list: string[]) => void; close: () => void }) {
+function breakerLabel(h: Heist, id: string) {
+  const base = breakerSlot(h, id)!
+  return ['Barriers', 'Code gates', 'Sentries'][runnerFor(h).breakers.indexOf(base)]
+}
+
+function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; additions: string[]; save: (list: string[]) => void; close: () => void }) {
   const [list, setList] = useState(() => sideboardFor(h))
   const [inspected, inspect] = useState<string>()
   const [incoming, swap] = useState<string>()
@@ -160,6 +171,7 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
     })),
     { label: identityName(cards[runner.identity].title), ids: personalFor(h) },
     ...(h.lender ? [{ label: 'Loan · ' + network[h.lender].name, ids: [network[h.lender].card] }] : []),
+    ...(h.suppliers?.length ? [{ label: 'City contacts · Any route · 1 copy each', ids: h.suppliers.map(id => network[id].stock) }] : []),
     { label: 'Tactics', ids: pool },
   ]
   function update(next: string[]) {
@@ -174,7 +186,7 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
   }
   return <Modal label="Edit sideboard" close={close} wide>
     <div className="boardEditor">
-      <h2>Sideboard <span aria-live="polite">{list.length}/6</span></h2>
+      <h2>Sideboard <span aria-live="polite">{list.length}/6</span> <small>· {pool.length} choices</small></h2>
       <div className="boardPool">
         <div className="boardBrief">
           <strong>{site ? missionName(site) : jobNames[h.job]}</strong> · {goal}
@@ -224,12 +236,12 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
               role="group" aria-label={card.title + ' · ' + count + ' of ' + sideboardLimit(id)}>
               <button aria-label={'Inspect ' + card.title} data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(id)}>
                 <Art id={id} />
-                <span><strong>{card.title}</strong>
+                <span><strong>{card.title}{additions.includes(id) && <em className="boardAdded"> · New</em>}</strong>
                   {card.subtypes.includes('console') && (h.signature === 'swift' || h.loot.includes('swift')) ? 'Uses Swift’s console slot'
                     : card.subtypes.includes('console') && list.some(k => k !== id && cards[k].subtypes.includes('console'))
                       ? 'Only one console at a time'
                       : spares.includes(id) ? (rig.includes(id) ? 'Already installed' : guaranteed.includes(id) ? 'Already in hand' :
-                        ['Barriers', 'Code gates', 'Sentries'][spares.indexOf(id)] + ' · Install ' + card.cost + '₡') : hints[id]}</span>
+                        [breakerLabel(h, id) + ' · ' + card.cost + '₡', breakerTips[id]].filter(Boolean).join(' · ')) : hints[id]}</span>
               </button>
               <button aria-label={(incoming ? 'Replace ' : 'Remove ') + card.title} disabled={!count || incoming === id}
                 onClick={() => remove(id)}><Glyph name="minus" /></button>
@@ -266,7 +278,7 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
   </Modal>
 }
 
-export function Sideboard({ h, goal, reset, save }: { h: Heist; goal: string; reset: boolean; save: (list: string[]) => void }) {
+export function Sideboard({ h, goal, additions, reset, save }: { h: Heist; goal: string; additions: string[]; reset: boolean; save: (list: string[]) => void }) {
   const [open, show] = useState(false)
   const list = sideboardFor(h)
   const pick = list[0]
@@ -287,12 +299,12 @@ export function Sideboard({ h, goal, reset, save }: { h: Heist; goal: string; re
           }}>
           {[...new Set(list)].map(id => <option key={id} value={id}>{cards[id].title}</option>)}
           {!!available.length && <optgroup label={'Replace ' + cards[outgoing].title + ' · pay to install'}>
-            {available.map(id => <option key={id} value={id}>{cards[id].title} · {['Barriers', 'Code gates', 'Sentries'][spares.indexOf(id)]} · {cards[id].cost}₡</option>)}
+            {available.map(id => <option key={id} value={id}>{cards[id].title} · {breakerLabel(h, id)} · {cards[id].cost}₡</option>)}
           </optgroup>}
         </Select>
       </label>
-      <button aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="edit" /> Edit sideboard</button>
+      <button aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="edit" /> Edit sideboard{additions.length > 0 && <span className="boardAdded">+{additions.length}</span>}</button>
     </div>
-    {open && <Editor h={h} goal={goal} save={save} close={() => show(false)} />}
+    {open && <Editor h={h} goal={goal} additions={additions} save={save} close={() => show(false)} />}
   </>
 }

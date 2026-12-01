@@ -5,7 +5,7 @@ import type { Flow, Game, Piece } from '../engine/api.ts'
 import { centralIds } from '../engine/state.ts'
 import type { Match } from '../engine/match.ts'
 import { corpPlans, type CorpPlan, type IceClass, type IntelSetup } from './plans.ts'
-import { gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
+import { breakerSlot, breakersFor, gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
 import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
 import { systems } from './systems.ts'
@@ -100,10 +100,10 @@ export function probeHost(h: Heist) {
   if (!h.sites?.some(s => s.system === 'probe' && s.result === 'stolen' && !s.audit)) return
   if (h.job !== 'hq' && (h.edition ?? 0) >= 13) {
     const pin = sideboardFor(h)[0]
-    return pinnedOpening(h) && runnerFor(h).breakers.includes(pin) ? pin : raidBreaker(h)
+    return pinnedOpening(h) && breakerSlot(h, pin) ? pin : raidBreaker(h)
   }
   const equipped = h.job === 'hq' ? gearFor(h) : prepKit(h).rig
-  return runnerFor(h).breakers.find(id => equipped.includes(id))
+  return breakersFor(h).find(id => equipped.includes(id))
 }
 
 export type HeistView = {

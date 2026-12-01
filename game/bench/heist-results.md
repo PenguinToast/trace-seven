@@ -2,6 +2,30 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Breaker choices and permanent contacts (edition 15)
+
+Two matched trials change a single card in the same slot. The second-raid trial starts after one real raid. The finale trial plays both raids before comparing a free install or a pinned paid spare. Each test uses the ordinary deck builder and the shared pilots. A benchmark-only shuffle gives the substitute the starter’s sort key and aligns the pinned copy. Both hands, both stacks and the rig have to agree after normalizing that card. No match code uses this shuffle. Different decisions can change subsequent draws.
+
+| Starter → alternative | Paid in raid two | Free at Headquarters | Paid at Headquarters |
+|---|---|---|---|
+| Makler → Curupira | 74 → 76 / 79 | 42 → 40 / 69 | 38 → 40 / 69 |
+| Sang Kancil → Cat’s Cradle | 72 → 77 / 79 | 42 → 45 / 69 | 38 → 37 / 69 |
+| Boi-tatá → Num | 66 → 66 / 79 | 32 → 33 / 71 | 34 → 37 / 71 |
+| Orca → Echelon | 65 → 68 / 80 | 43 → 38 / 72 | 41 → 38 / 72 |
+
+Each cell counts starter wins, alternate wins and paired deals that reached that job. Compare within a cell. The free and paid arms use different second tools. An earlier flatline drops that deal. Zahya’s two comparisons reuse her same deals. All three Runners and all four Corps rotate evenly before those exclusions, alternating Security I and IV every 12 deals. Each choice is tried regardless of the ice revealed. This measures the available tradeoffs. It does not establish that a particular scouting policy wins more.
+
+The difference is clearest in cost and timing. In paid finales the pilot installed Echelon 31 times and Orca 15 times. Free Orca can keep Coalescence charged and pays once even against multiple subroutines. Against a lone strength-4 Ballista, Num can break for 2 and an undiscounted Boi-tatá needs 5. When the Runner trashes a card to activate Boi-tatá, its two-at-a-time breaks are more attractive.
+
+Run from the game directory. These prefixes are independent of the exploratory nine-card comparison.
+
+```sh
+node --experimental-strip-types heist/breakerBench.ts raid breaker-doors 240
+node --experimental-strip-types heist/breakerBench.ts finale breaker-street 216
+```
+
+For city stock, a separate probe cycled five contacts through 240 finales, replacing the pin in Pressure. The pilot never played Rejig or Take a Dive in its 48 and 47 finales respectively, so wins from those arms cannot tell us their human value. Spec Work often cashed in a sole breaker. On 141 new finales with Spec Work pinned, protecting the only breaker of each class cut plays from 60 to 30 and yielded 75 wins against 70 previously (seven gains, two losses). That result describes a particular loadout. It is not an estimate of the overall win rate.
+
 ## Mid-heist refits and the city (edition 12)
 
 [Sideboard, loans and district progression](heist-refit.md) isolates deck changes from the second free tool, compares two second-raid objectives and measures the time to recruit a city network. The older 5.46-point finale estimate below changed the sideboard and equipment together.

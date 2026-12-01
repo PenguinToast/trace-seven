@@ -12,7 +12,18 @@ export const goals: Record<Job, string> = {
   lab: 'Breach R&D on two different turns.',
   hq: 'Steal 7 agenda points. Any server counts.',
 }
+export const breakerTips: Record<string, string> = {
+  makler: 'First full break each turn pays 1₡',
+  curupira: '3 full breaks bank a barrier bypass',
+  sang_kancil: 'Run events buy +2 strength for 1₡',
+  cats_cradle: 'Corp pays +1₡ to rez each code gate',
+  boi_tata: 'Trash your own install for cheaper breaks',
+  num: 'Strength 8 · 2₡ per subroutine',
+  orca: '2₡ breaks all · recharge a card',
+  echelon: '+1 strength per installed breaker',
+}
 const tips: Record<string, string> = {
+  ...breakerTips,
   docklands_pass: 'See an extra card on your first HQ breach each turn.',
   swift: 'Recover a click on your first run event each turn.',
   conduit: 'Dig deeper into R&D with repeat runs.',
@@ -21,9 +32,9 @@ const tips: Record<string, string> = {
   chisel: 'Wear down a piece of ice until you trash it.',
   tsakhia_bankhar_gantulga: 'Take net damage in place of subroutines.',
   jeitinho: 'Run all three centrals in a turn. Score three copies to win.',
-  cleaver: 'Break barriers', makler: 'Break barriers', pressure_spike: 'Break barriers',
-  unity: 'Break code gates', sang_kancil: 'Break code gates', buzzsaw: 'Break code gates',
-  carmen: 'Break sentries', boi_tata: 'Break sentries', orca: 'Break sentries',
+  cleaver: 'Break barriers', pressure_spike: 'Break barriers',
+  unity: 'Break code gates', buzzsaw: 'Break code gates',
+  carmen: 'Break sentries',
   dreamnet: 'Draw on your first successful run',
   cacophony: 'Trash or steal to fill Archives',
   azimat: '2 recurring credits to trash cards',

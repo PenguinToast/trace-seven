@@ -12,9 +12,9 @@ export function sparLists(v: View, side: 'runner' | 'corp') {
     Object.values(sparringPool(family)).filter(d => d.side === side && d.identity === identity).map(d => d.cards))
 }
 
-// Equipment legality depends on public identity and edition only. Generate
-// a neutral template once so this code never needs a real campaign state.
-const equipmentTemplate = planHeist('docklands_pass', 1, 2)
+// Only Headquarters starts with free equipment. Use the public finale pool
+// without asking for the player’s private loadout or reports.
+const equipmentTemplate = { ...planHeist('docklands_pass', 1, 2), job: 'hq' as const, stage: 3 as const }
 
 export function visibleGear(v: View) {
   const runner = runnerIds.find(r => runnerFor({ runner: r, edition: heistEdition }).identity === v.runner.identity.id)

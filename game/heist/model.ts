@@ -2,7 +2,7 @@ import { corps, type CorpKey, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
 import type { Brief } from '../protocol.ts'
 
-import { earnFavors, invite, isContact, network, type Contact, type Favors, type Crews } from './contacts.ts'
+import { contactIds, earnFavors, invite, isContact, network, type Contact, type Favors, type Crews } from './contacts.ts'
 
 export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence'] as const
 export type Prep = typeof prepJobs[number]
@@ -21,6 +21,7 @@ export type Heist = {
   response?: 1 | 2
   payload?: 'sell' | 'publish'
   lender?: Contact
+  suppliers?: Contact[]
   sites?: Site[]
   runner?: RunnerKey
   corp?: CorpKey
@@ -219,6 +220,13 @@ export function upgradeCollection(c: Collection): Collection {
 export function recruited(c: Collection, id: Contact) {
   return id === 'journalist' ? c.favors?.journalist !== undefined
     : c.unlocked.filter(card => contacts[card] === network[id].name).length === 2
+}
+
+// Snapshot only the recruited contacts. Route changes and later collection
+// edits cannot introduce new cards partway through an attempt.
+export function supplyFor(c: Collection): Pick<Heist, 'suppliers'> {
+  const suppliers = contactIds.filter(id => recruited(c, id))
+  return suppliers.length ? { suppliers } : {}
 }
 
 export function maxSecurity(c: Collection): Security {

@@ -1,6 +1,6 @@
 import { cards } from '../catalog.ts'
 import type { Brief } from '../protocol.ts'
-import { runnerFor, sideboardFor } from './kits.ts'
+import { breakerSlot, runnerFor, sideboardFor } from './kits.ts'
 import { planFor, type IceClass } from './plans.ts'
 import { control } from './systems.ts'
 import { finaleTurns, timedFinale } from './timing.ts'
@@ -12,7 +12,7 @@ const plural = { barrier: 'barriers', 'code gate': 'code gates', sentry: 'sentri
 export function missingBreaker(h: Heist, ice = h.dossier?.ice) {
   if (h.job !== 'hq' || !ice || h.gear?.length !== 2) return
   const id = runnerFor(h).breakers[classes.indexOf(ice)]
-  if (!h.gear.includes(id) && !sideboardFor(h).includes(id)) return { id, against: plural[ice] }
+  if (![...h.gear, ...sideboardFor(h)].some(card => breakerSlot(h, card) === id)) return { id, against: plural[ice] }
 }
 
 // Use only the reports, loadout, outcome and public systems recorded on the

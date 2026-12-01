@@ -117,7 +117,7 @@ A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands.
 | Voltage | All your icebreakers get +2 strength | All ice gets +1 strength |
 | Ghost Probe | Once a turn, gain 5 credits and draw 1 card after a failed run in which the Corp rezzed ice, with the patched breaker installed. | Gains 2 credits on the first ice it rezzes during a run each turn. |
 
-Ghost Probe first appears at the Warehouse on heist six. Once stolen it marks a breaker for the next raid. Pin a native breaker to choose it. Otherwise the patch defaults to the Warehouse killer, Lab decoder or Relay/Evidence fracter. The briefing names the marked program. Install it to activate the patch. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing. You can run to make the Corp spend money, jack out when legal, and use the payout to attack another server.
+Ghost Probe first appears at the Warehouse on heist six. Once stolen it marks a breaker for the next raid. Pin any available breaker to choose it. Otherwise the patch defaults to the Warehouse killer, Lab decoder or Relay/Evidence fracter. The briefing names the marked program. Install it to activate the patch. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing. You can run to make the Corp spend money, jack out when legal, and use the payout to attack another server.
 
 ## Scout the Corp
 
@@ -169,9 +169,11 @@ Before any job, use **Sideboard · Pin** to change which support card is guarant
 2. Tap one of the selected cards at the bottom to start with it in hand. Look for the check mark.
 3. Select **Apply** to use the six cards. Select **Inspect 30 cards** to see the complete deck once all choices are ready.
 
-You can mix any of the available tactics, your Runner’s personal cards and support cards from your signature or loot. Most cards allow three copies. Coalescence, DreamNet and VRcation allow two, leaving room for another copy at headquarters. Your sideboard and opening pick carry over when you enter a job. You can change them again before the next job.
+**Your options grow, and the six slots stay fixed.** Finish the first raid to see your Runner’s alternate breakers, even if that raid went badly. Each piece of loot you bring back adds two more support choices for the rest of the attempt. The number beside **Edit sideboard** counts the new choices for this job. Look for **New** on the cards. Opening the editor leaves the current six alone.
 
-**Pack one spare breaker.** From your first raid you can spend one of your six slots on a native breaker. The quick swap in **Sideboard · Pin** names the outgoing card. It replaces that card and pins the new breaker. In **Edit sideboard** you can instead choose which card leaves and keep your old opening pick. The spare costs its printed credits, a click and memory to install. It travels to the finale, where you can still replace it. Changing your free installs can leave a redundant spare, so check the installed line.
+You can mix any of the available tactics, your Runner’s personal cards, permanent contact cards and support cards from your signature or loot. Most cards allow three copies. Coalescence, DreamNet and VRcation allow two, leaving room for another copy at headquarters. Your sideboard and opening pick carry over when you enter a job. You can change them again before the next job.
+
+**Pack one spare breaker.** From your first raid you can spend one of your six slots on a native breaker. The quick swap in **Sideboard · Pin** names the outgoing card. It replaces that card and pins the new breaker. In **Edit sideboard** you can instead choose which card leaves and keep your old opening pick. You pay the spare’s normal install cost, including any discounts, and it uses memory. It travels to the finale, where you can still replace it. Changing your free installs can leave a redundant spare, so check the installed line.
 
 For example, at the Warehouse, pin a fracter to cover HQ immediately, or save Mutual Favor until Server 1 reveals what you need for its hardware. At Headquarters you can equip Makler and Cacophony, then pay to install a spare Sang Kancil for R&D. Taking this line costs a support card and delays your first run.
 
@@ -185,11 +187,16 @@ You start the finale with **7 credits plus 3 for each raid you won without takin
 
 | Runner | Barriers | Code gates | Sentries |
 |---|---|---|---|
-| Zahya | Makler | Sang Kancil | Carmen |
-| Esâ | Cleaver | Buzzsaw | Boi-tatá |
-| Padma | Pressure Spike | Unity | Orca |
+| Zahya | Makler or Curupira | Sang Kancil or Cat’s Cradle | Carmen |
+| Esâ | Cleaver | Buzzsaw | Boi-tatá or Num |
+| Padma | Pressure Spike | Unity | Orca or Echelon |
 
-Your second choice can be another breaker or one of three tools. Each Runner has 12 possible equipment pairs.
+Choose a second ice class or one of the three tools. Selecting another breaker in the same column swaps just that breaker, even when both slots are full. The class header names any scouted central it covers. Known ice shows its base strength and printed subroutine count. Cards that advance or gain subroutines can get harder to break.
+
+- **Zahya · barriers.** Makler pays 1 credit on the first full break each turn. After three full breaks, Curupira can bypass a barrier. Save the bypass for an expensive inner wall.
+- **Zahya · code gates.** Sang Kancil gets +2 strength for 1 credit on a run event. Cat’s Cradle makes the Corp pay 1 more to rez each code gate, even when you just want to make it spend money.
+- **Esâ · sentries.** Num pays 2 credits to clear Ballista’s single subroutine at strength 4. Boi-tatá needs 5 without a discount. Against a string of multi-subroutine sentries, try trashing one of your own installed cards first to discount Boi-tatá’s boosts and two-at-a-time breaks.
+- **Padma · sentries.** Echelon costs 3 to install and grows with your rig. Orca costs 10, breaks any number of sentry subroutines for 2, and can recharge a card on its first full break each turn. Picking Orca for a free install saves the entire 10 credits.
 
 | Tool | What it gives you |
 |---|---|
@@ -230,6 +237,16 @@ Jeitinho’s default kit puts S-Dobrado in hand during prep and Deep Dive at Hea
 The deck always has 30 cards, including any starting equipment. There are two copies of your starting signature. Two copies of your first pickup replace Side Hustle. The second pickup replaces Verbal Plasticity. Whenever you have Jeitinho, a third copy replaces one Daily Casts so you can win with it even as loot.
 
 ## What you keep
+
+Recruiting a contact adds a permanent card to **City contacts** in the sideboard editor. Every Runner can take one copy on any future route. Each copy costs a slot. The invite and lender remain available for the district’s contract and its separate loan. A lost heist can still recruit someone when you bank a signature at debrief. Abandoning skips that step.
+
+| Contact | Permanent card | When to bring it |
+|---|---|---|
+| Courier | Always Have a Backup Plan | Probe a defended server. If the run fails, try again and bypass the last ice you encountered. |
+| Technician | Rejig | Return an installed program or hardware to discount its replacement. An expensive free install makes a useful trade. |
+| Dockworker | Maintenance Access | Spend two clicks to approach HQ through Archives when HQ’s own ice is too expensive. |
+| Fence | Spec Work | Cash in a spare program for credits and two cards. Trashing it also turns on Boi-tatá’s discount for the turn. |
+| Journalist | Take a Dive | Let a manageable subroutine fire on a successful HQ or R&D run to give the Corp bad publicity. |
 
 At the debrief, choose one new signature from the loot you took. Each keep shows which contact it recruits or the companion kit still needed. After a loss, look for one adjustment suggested by that heist’s intel, equipment and outcome. Its support kit becomes available for future heists. Open **Safehouse** to see the eight kits, their contacts and the loan cards you can work toward. Unlocks leave card availability in other modes unchanged. After Headquarters ends, open the Corp plan under **Heist record** to review its tactics, your equipment and any intel you missed.
 

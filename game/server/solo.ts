@@ -1,6 +1,6 @@
 import { equipmentFor, runnerFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
 import { chooseLender, isContact } from '../heist/contacts.ts'
-import { ended, planHeist, validCollection, recruited, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
+import { ended, planHeist, validCollection, recruited, supplyFor, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
 import { drawCorp } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
@@ -41,6 +41,7 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: u
 // chooses the package and carries earned loot from one board to the next.
 async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unknown) {
   check(isRecord(p))
+  check(p.suppliers === undefined, 'Sideboard contacts come from your collection.')
   const latest = await store.latestHeist(player.owner)
   let heist: Heist, heistSeed: string
   if (p.previous !== undefined) {
@@ -63,7 +64,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     heist = nextHeist(prev.heist, p.reward, focus, p.job as Prep | undefined)
     if (usesEquipment(heist) && heist.job === 'hq') {
       const gear = p.gear
-      check(validGear(gear, heist), 'Choose two different tools for headquarters, including at least one breaker.')
+      check(validGear(gear, heist), 'Choose two different slots. Pick a breaker and either a tool or another ice class.')
       // Slot order cannot be used to manipulate the shuffle.
       heist.gear = equipmentFor(heist).filter(id => gear.includes(id))
     }
@@ -80,7 +81,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       ? attempt >= latest.heist!.attempt
       : ended(latest) && attempt > latest.heist!.attempt), 'Finish your current heist first.')
     const { contact, collection, lender } = p
-    if (contact !== undefined || lender !== undefined) {
+    if (contact !== undefined || lender !== undefined || collection !== undefined) {
       // Guest unlocks live with the local profile. Validate the contact
       // and the loan independently, even when the route is open.
       check(validCollection(collection) && attempt > 1 && attempt === collection.attempts + 1,
@@ -88,7 +89,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       check(contact === undefined || (isContact(contact) && recruited(collection, contact)), 'Invite an unlocked contact.')
       check(lender === undefined || (isContact(lender) && recruited(collection, lender) &&
         chooseLender(collection, contact, lender) === lender), 'Open an outpost to borrow on another route.')
-      heist = planHeist(signature, security, attempt, job as Prep, contact)
+      heist = { ...planHeist(signature, security, attempt, job as Prep, contact), ...supplyFor(collection) }
       const selected = chooseLender(collection, contact, lender)
       if (selected) heist.lender = selected
     } else {

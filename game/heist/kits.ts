@@ -3,7 +3,7 @@ import { usesRoster, usesEquipment, type Heist, type RunnerKey } from './model.t
 import { network } from './contacts.ts'
 
 export { runnerIds } from './model.ts'
-export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
+export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender' | 'suppliers'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
 
 const runnerKit = {
   title: 'Zahya', summary: 'Get paid for breaching centrals.', personal: [] as string[],
@@ -55,12 +55,36 @@ const tacticsByRunner = {
 export const runnerFor = (h: Pick<Heist, 'edition' | 'runner'>) =>
   usesRoster(h) ? runners[h.runner ?? 'criminal'] : runnerKit
 
+// Each alternate shares the starter's equipment slot. The first raid still
+// introduces just the three starters. Later jobs use the same pool for paid
+// spares and free installs, so a card never changes class between screens.
+const alternates: Record<string, string> = {
+  makler: 'curupira', sang_kancil: 'cats_cradle', boi_tata: 'num', orca: 'echelon',
+}
+export function alternateFor(h: Loadout, starter: string): string | undefined {
+  if ((h.edition ?? 0) < 15 || (h.job !== 'hq' && (h.stage ?? 1) < 2)) return
+  return alternates[starter]
+}
+
+export function breakerSlot(h: Loadout, id: string) {
+  return runnerFor(h).breakers.find(base => base === id || alternateFor(h, base) === id)
+}
+
+export function breakersFor(h: Loadout) {
+  return runnerFor(h).breakers.flatMap(base => {
+    const alt = alternateFor(h, base)
+    return alt ? [base, alt] : [base]
+  })
+}
+
 const previousEquipment = [...runnerKit.breakers, 'dreamnet', 'azimat', 'k2cp_turbine']
-export const equipmentFor = (h: Heist) => h.edition === 3 ? previousEquipment : [...runnerFor(h).breakers, ...runnerKit.tools]
+export const equipmentFor = (h: Heist) => h.edition === 3 ? previousEquipment : [...breakersFor(h), ...runnerKit.tools]
 
 export function validGear(gear: unknown, h: Heist): gear is string[] {
-  return Array.isArray(gear) && gear.length === 2 && gear[0] !== gear[1] &&
-    gear.every(id => equipmentFor(h).includes(id)) && gear.some(id => runnerFor(h).breakers.includes(id))
+  if (!Array.isArray(gear) || gear.length !== 2) return false
+  const allowed = equipmentFor(h)
+  // Both tools share the same (undefined) slot, as do two copies of a breaker.
+  return gear.every(id => allowed.includes(id)) && breakerSlot(h, gear[0]) !== breakerSlot(h, gear[1])
 }
 
 export function gearFor(h: Pick<Heist, 'edition' | 'runner' | 'gear'> & Partial<Pick<Heist, 'job'>>) {
@@ -134,22 +158,24 @@ export function personalFor(h: Loadout) {
 export const spareBreakers = (h: Loadout) =>
   (h.edition ?? 0) >= 14 ||
     ((h.edition ?? 0) >= 12 && (h.stage ?? 1) > 1 && !(h.edition === 12 && h.attempt === 1 && h.stage === 2))
-    ? runnerFor(h).breakers : []
+    ? breakersFor(h) : []
 
 export function poolFor(h: Loadout) {
   return [...new Set([...[h.signature, ...h.loot].flatMap(id => kitFor(h, id).support),
-    ...(h.lender ? [network[h.lender].card] : []), ...personalFor(h), ...tactics, ...spareBreakers(h)])]
+    ...(h.lender ? [network[h.lender].card] : []), ...(h.suppliers ?? []).map(id => network[id].stock),
+    ...personalFor(h), ...tactics, ...spareBreakers(h)])]
 }
 
 // Leave room for the copies supplied at headquarters.
-const nativeBreakers = new Set(Object.values(runners).flatMap(kit => kit.breakers))
-export const sideboardLimit = (id: string) => nativeBreakers.has(id) ? 1 :
+const sideboardBreakers = new Set([...Object.values(runners).flatMap(kit => kit.breakers), ...Object.values(alternates)])
+const contactStock = new Set<string>(Object.values(network).map(n => n.stock))
+export const sideboardLimit = (id: string) => sideboardBreakers.has(id) || contactStock.has(id) ? 1 :
   ['dreamnet', 'coalescence', 'vrcation'].includes(id) ? 2 : 3
 
 export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
   if (!usesRoster(h) || !Array.isArray(ids) || ids.length !== 6) return false
   const pool = poolFor(h)
-  if (ids.filter(id => nativeBreakers.has(id)).length > 1) return false
+  if (ids.filter(id => sideboardBreakers.has(id)).length > 1) return false
   return ids.every(id => pool.includes(id) && ids.filter(other => other === id).length <= sideboardLimit(id))
 }
 
@@ -265,14 +291,11 @@ export function kitCards(h: Loadout): Record<string, number> {
   // Exchange the borrowed prep rig and tutors for two installed tools,
   // temporary answers to other ice and an extra draw or income card.
   if (gear.length) {
-    for (const id of kit.breakers) {
-      if (gear.includes(id)) cards[id] = 1
-      else delete cards[id]
-    }
+    for (const id of kit.breakers) delete cards[id]
     delete cards.mutual_favor
     const extra = bonusProgram(h) ?? 'vrcation'
     cards[extra] = (cards[extra] ?? 0) + 1
-    for (const id of gear) if (!kit.breakers.includes(id)) cards[id] = (cards[id] ?? 0) + 1
+    for (const id of gear) cards[id] = (cards[id] ?? 0) + 1
     Object.assign(cards, kit.fallbacks)
   }
   // Apply the sideboard after selecting the installed rig so a paid spare survives.
