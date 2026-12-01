@@ -23,7 +23,7 @@ import { missingBreaker, nextLesson } from '../heist/lesson.ts'
 import { ContactStatus, Invite, NewFavors, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
-import { Details, identityName, Modal, two } from './shared.tsx'
+import { identityName, Modal, two } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
 import { RaidTrack, RaidBriefing, RaidResult } from './table/RaidBoard.tsx'
 import { PrepTimer } from './table/PrepTimer.tsx'
@@ -79,8 +79,7 @@ function CollectionBook({ collection, signature, choose, migrated, close }: {
       {maxSecurity(collection) === 4 && <> · {unlocked.filter(id => clears[id] === 4).length}/{signatures.length} cleared IV</>}
     </small>
     <h2>Collection</h2>
-    <p>Keep one new loot card per heist to unlock its kit. Inspect any signature for its strategy and support cards.</p>
-    <MatchupRecords records={collection.records} />
+    <p>Keep one new loot card at debrief to unlock its kit. {choose ? 'Choose an unlocked signature to plan with it. Use the info button to inspect its kit.' : 'Inspect a signature to see its kit.'}</p>
     {migrated && <p>Your unlocks and records carry over to these kits.</p>}
     <p>Invite one contact before your first raid. Earn the bonus to borrow their card. Do it with a second Runner to open an outpost and borrow on any route.</p>
     {contactIds.map(contact => {
@@ -105,7 +104,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const { nav, profile, conn } = frame
   const c = profile.heist
   const [book, showBook] = useState(false)
-  const [inspect, showCard] = useState<string>()
+  const [records, showRecords] = useState(false)
   const [abandon, askAbandon] = useState(false)
   const active = match?.heist
   const live = !!active && !match?.winner
@@ -121,12 +120,12 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const last = nav.games.find(m => m.heist?.attempt === c.attempts && !m.heistAbandoned && ended(m))
   return <main className="safehouse">
     <header className="hideout">
-      <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : 'Ready to plan'}</small>
-      <h1>Safehouse</h1>
-      <p>{active ? runnerFor(active).title + ' · ' + title(active.signature) +
-        (active.corp ? ' vs ' + corps[active.corp].name : '') : 'Raid two sites, then face the Corp in a race to 7 points.'}</p>
-      <HeistPath stage={stage} done={completed} />
-      <span className="mobileUnlocks">{unlocked}/{signatures.length} signatures · Security {levels[tier - 1]} · {crew.length}/{contactIds.length} contacts</span>
+      <div>
+        <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : 'Ready to plan'}</small>
+        <h1>Safehouse</h1>
+        <p>{active ? runnerFor(active).title + ' · ' + title(active.signature) +
+          (active.corp ? ' vs ' + corps[active.corp].name : '') : 'Raid two sites, then face the Corp in a race to 7 points.'}</p>
+      </div>
       <div className="homeHeistActions">
         <button className="primary" onClick={() => live ? nav.watch(match!.id) : nav.go('heist')}>
           {caption}<Icon name="arrow" />
@@ -136,56 +135,26 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
       </div>
     </header>
     <City c={c} plan={active ? undefined : nav.planWith} />
-    <div className="hideoutBody">
-      <section className="hideoutShelf">
-        <div className="hideoutTitle"><div><small>Permanent unlocks</small><h2>Signatures · {unlocked}/{signatures.length}</h2></div>
-          <button onClick={() => showBook(true)} aria-haspopup="dialog">Collection <Glyph name="arrow" /></button>
-        </div>
-        <div className="safeShelf" aria-label="Signature collection">
-          {signatures.map(id => {
-            const owned = c.unlocked.includes(id), clear = c.clears[id]
-            return <button key={id} className="safeCover" data-locked={!owned || undefined} aria-haspopup="dialog"
-              aria-label={'Inspect ' + title(id) + (owned ? clear ? ' · Cleared ' + levels[clear - 1] : ' · Unlocked' : ' · Locked')}
-              onClick={() => showCard(id)}>
-              <span style={{backgroundImage: 'url(' + cards[id].art + ')'}}>
-                {!owned ? <Glyph name="lock" /> : clear ? <b>{levels[clear - 1]}</b> : <Glyph name="check" />}
-              </span>
-              {title(id)}
-            </button>
-          })}
-        </div>
-        <p>Keep one new loot card after a heist, even on a loss. Its signature kit is yours to start with next time.</p>
-        <div className="safeLedger">
-          <div><small>Security</small><strong>{levels[tier - 1]} / IV</strong>
-            <span>{tier !== 4 ? 'Win a finale on ' + levels[tier - 1] + ' to unlock ' + levels[tier] + '.' : 'All levels available.'}</span></div>
-          <div><small>Contacts</small><strong>{crew.length} / {contactIds.length}</strong>
-            <span>{crew.length ? crew.map(id => network[id].name).join(' · ') : 'Collect a contact’s pair of signatures to recruit them.'}</span></div>
-        </div>
-        <MatchupRecords records={c.records} />
-      </section>
-      <aside>
-        {active ? <div className="nextLead">
-          <small>{completed ? 'Debrief' : 'This heist only'}</small>
-          <h2>{completed ? debrief(match!) : 'Security ' + levels[active.security - 1]}</h2>
-          {next && live && raid(next) && <p>{missionGoal(raid(next)!)}</p>}
-          {next?.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
-          {!completed && next && next.job !== 'hq' && <p>{next.dossier?.plan ? corpPlans[next.dossier.plan].title : 'Breach HQ to scout the plan.'} {next.dossier?.ice ? 'Main ice · ' + next.dossier.ice : 'Breach R&D to identify the main ice.'}</p>}
-        </div> : <NextLead c={c} />}
-        {last && <p className="safeRecap">Last heist · {debrief(last)}{last.score && last.heist?.job === 'hq' ? ' · ' + last.score.runner + '–' + last.score.corp : ''}</p>}
-      </aside>
-    </div>
-    {inspect && <Modal wide label={title(inspect)} close={() => showCard(undefined)}>
-      <Details card={cards[inspect]}>
-        <section className="futureKit">
-          <small>Signature kit · {contacts[inspect]}</small>
-          <Kit id={inspect} />
-          {!c.unlocked.includes(inspect)
-            ? <p>Take this card as raid loot, then keep it at the debrief to unlock its kit.</p>
-            : !active && <button className="primary" onClick={() => nav.planWith(inspect)}>Plan with {title(inspect)} <Glyph name="arrow" /></button>}
-        </section>
-      </Details>
+    <footer className="safeTools">
+      <span className="safeProgress">{crew.length}/{contactIds.length} contacts · Security {levels[tier - 1]}</span>
+      <button onClick={() => showBook(true)} aria-haspopup="dialog">Collection · {unlocked}/{signatures.length} <Glyph name="arrow" /></button>
+      <button onClick={() => showRecords(true)} aria-haspopup="dialog">Records <Glyph name="arrow" /></button>
+    </footer>
+    {records && <Modal label="Heist records" close={() => showRecords(false)}>
+      <small>Security {levels[tier - 1]} · {crew.length}/{contactIds.length} contacts</small>
+      <h2>Heist records</h2>
+      <p>{tier !== 4 ? 'Win a finale on ' + levels[tier - 1] + ' to unlock Security ' + levels[tier] + '.' : 'All security levels available.'}</p>
+      {last && <p>Last heist · {debrief(last)}{last.score && last.heist?.job === 'hq' ? ' · ' + last.score.runner + '–' + last.score.corp : ''}</p>}
+      <MatchupRecords records={c.records} />
+      {active ? <section className="nextLead">
+        <h3>{completed ? debrief(match!) : 'Heist ' + two(attempted) + ' · Security ' + levels[active.security - 1]}</h3>
+        <HeistPath stage={stage} done={completed} />
+        {next && live && raid(next) && <p>{missionGoal(raid(next)!)}</p>}
+        {next?.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
+        {!completed && next && next.job !== 'hq' && <p>{next.dossier?.plan ? corpPlans[next.dossier.plan].title : 'Breach HQ to scout the plan.'} {next.dossier?.ice ? 'Main ice · ' + next.dossier.ice : 'Breach R&D to identify the main ice.'}</p>}
+      </section> : <NextLead c={c} />}
     </Modal>}
-    {book && <CollectionBook collection={c} signature={featuredSignature(c)}
+    {book && <CollectionBook collection={c} signature={featuredSignature(c)} choose={active ? undefined : nav.planWith}
       migrated={!!profile.data.heist && !profile.data.heist.edition} close={() => showBook(false)} />}
     {abandon && match && !completed && <AbandonHeist match={match} close={() => askAbandon(false)}
       complete={() => { askAbandon(false); nav.go('heist') }} />}
@@ -228,13 +197,13 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
   return <section className="heistIntel">
     <small>Finale intel</small>
     {h.job === 'hq' && <Response h={h} />}
-    {boss && <details className="raidBoss">
-      <summary>{identityName(cards[boss.identity].title)} · 1 pt · {rezzed} ice rezzed</summary>
+    {boss && <section className="raidBoss">
+      <h3>{identityName(cards[boss.identity].title)} · 1 pt · {rezzed} ice rezzed</h3>
       <div>
       <CardLink id={boss.identity} note="Commander" />
       <CardLink id="superconducting_hub" note="Scored · 1 pt" />
       <span>{boss.summary}</span></div>
-    </details>}
+    </section>}
     {usesEquipment(h) && <div className="heistSignals">
       <span><small>Corp plan</small><strong>{plan?.title ?? status('hq')}</strong>
         {plan?.counterplay}</span>
@@ -252,12 +221,12 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
         : <span>Archives · Guarded</span>)}
     </div>}
     {!usesEquipment(h) && h.security === 1 && <p>No starting ice. The same ice can appear at every site.</p>}
-    {(!!ids.length || plan || security) && <details open={!usesEquipment(h) || undefined}>
-      <summary>{[security && rules[h.rule].title, plan && 'Counterplay', !!ids.length && 'Known ice'].filter(Boolean).join(' · ')}</summary>
+    {(!!ids.length || plan || security) && <section>
+      <h3>{[security && rules[h.rule].title, plan && 'Counterplay', !!ids.length && 'Known ice'].filter(Boolean).join(' · ')}</h3>
       {security && <SecurityRule h={h} />}
       {plan && <p>{plan.summary}</p>}
       <div className="heistLinks">{ids.map(id => <CardLink key={id} id={id} note={cards[id].subtypes[0]} />)}</div>
-    </details>}
+    </section>}
   </section>
 }
 
@@ -274,16 +243,16 @@ function SecurityRule({ h }: { h: Heist }) {
 
 function Opening({ h }: { h: Heist }) {
   const hq = h.job === 'hq'
-  const { rig, hand } = hq ? { rig: rigFor(h), hand: openingGrip(h) } : prepKit(h)
-  return <details>
-    <summary>Opening hand &amp; rig</summary>
-    <small>In your first hand</small>
-    <div className="heistLinks">{hand.map(id => <CardLink key={id} id={id} />)}</div>
+  const { rig, hand, credits } = hq
+    ? { rig: rigFor(h), hand: openingGrip(h), credits: headquartersCredits(h) } : prepKit(h)
+  return <section className="heistOpening">
+    <small>Opening hand · {credits}₡</small>
+    <div className="heistLinks">{hand.map((id, i) => <CardLink key={i} id={id} />)}</div>
     {hq && <p>A mulligan reshuffles your hand.</p>}
     {!!rig.length && <><small>Installed</small>
       <div className="heistLinks">{rig.map(id => <CardLink key={id} id={id} />)}</div></>}
     {hasJeitinho(h) && <p>Run HQ, R&D and Archives successfully in one turn to score your installed Jeitinho at turn end. Score three copies on three different turns to win.</p>}
-  </details>
+  </section>
 }
 
 function PrepInfo({ h }: { h: Heist }) {
@@ -293,20 +262,22 @@ function PrepInfo({ h }: { h: Heist }) {
     <small>Pick one on success{h.edition && ' · +' + prepCreditBonus + ' finale credits'}</small>
     <div className="heistPrizes">{loot.map(id => <HeistCard key={id} id={id} preview
       note={id === h.bonusCard ? 'Bonus' : undefined} unlock={currentSignature(h, id)} />)}</div>
-    <details>
-      <summary>Risks &amp; rewards</summary>
+    <section>
+      <h3>Risks &amp; rewards</h3>
       {h.job === 'warehouse' && <p>Both breaches can count on the same turn.</p>}
       {h.bonusCard && <p>Finish early and you can risk this job’s rewards. Breach Server 1 before lockdown to add the bonus card to your choices.</p>}
       <p>Miss the deadline and you move on without this job’s rewards. Flatlining or conceding ends the heist. You can still keep one new signature from earlier loot.</p>
       {usesEquipment(h) && <p>At Headquarters, choose two cards to start installed. Win the finale to unlock higher security.</p>}
       <p>You can leave and resume. Rewind is off.</p>
-    </details>
+    </section>
   </>
 }
 
 function firstTip(h: Heist) {
   const warehouse = h.job === 'warehouse'
   const id = runnerFor(h).breakers[warehouse ? 2 : 1]
+  if (warehouse && id === 'orca' && (h.edition ?? 0) >= 13)
+    return 'Orca costs 10₡. Protect your grip against Jinteki, or test Archives before committing to an install.'
   const action = prepKit(h).rig.includes(id) ? 'Use ' : 'Install '
   return action + title(id) + ' to break ' + (warehouse ? 'sentries.' : 'code gates.')
 }
@@ -379,13 +350,13 @@ function HeistRecord({ m, games }: { m: Brief; games: Brief[] }) {
       ? <p>Runner {score.runner} · Corp {score.corp} · Turn {score.turn}</p>
       : <p>{jobNames[h.job]}{score && ' · Turn ' + score.turn}</p>}
     {prior && h.job === 'hq' && score && <p>Last finale in this matchup · You {prior.score!.runner} / Corp {prior.score!.corp} · Turn {prior.score!.turn}</p>}
-    {plan && heistReveal && <details>
-      <summary>{plan.title} · {heistReveal.ice} ice</summary>
+    {plan && heistReveal && <section>
+      <h3>{plan.title} · {heistReveal.ice} ice</h3>
       <p>{plan.summary}</p>
       {missed && <p>You missed the {missed} intel. Breach {missed} during a raid to see it before choosing equipment.</p>}
       <small>Your starting equipment</small>
       <div className="heistLinks">{h.gear?.map(id => <CardLink key={id} id={id} />)}</div>
-    </details>}
+    </section>}
   </>
 }
 
@@ -426,24 +397,24 @@ function Signature({ h, change }: { h: Heist; change?: () => void }) {
     {!!h.loot.length && <div className="heistLinks">
       {h.loot.map(id => <CardLink key={id} id={id} note="Loot" />)}
     </div>}
-    {!!h.edition && <details>
-      <summary>{usesRoster(h) ? 'Signature preset' : 'Strategy & support cards'}</summary>
+    {!!h.edition && <section>
+      <h3>{usesRoster(h) ? 'Signature preset' : 'Strategy & support cards'}</h3>
       <Kit h={h} id={h.focus ?? h.signature} />
       <CardLink id={runnerFor(h).identity} note="Runner" />
-    </details>}
+    </section>}
   </>
 }
 
 function Refit({ h, choose }: { h: Heist; choose: (id: string) => void }) {
   const active = h.focus ?? h.signature
-  return <details>
-    <summary>Refit · {title(active)}</summary>
+  return <section>
+    <h3>Refit · {title(active)}</h3>
     <div className="heistLinks" role="group" aria-label="Support kit">
       {[h.signature, ...h.loot].map(id => <button key={id} onClick={() => choose(id)}
         aria-pressed={active === id}>{title(id)}</button>)}
     </div>
     <Kit h={h} id={active} />
-  </details>
+  </section>
 }
 
 function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose: (id: string) => void }) {
@@ -674,19 +645,19 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           {choices}
           {editable && <small>{title(picked!)} adds two options to your sideboard</small>}
           {canRefit && <Refit h={h} choose={refit} />}
-          <details>
-            <summary>Deck changes</summary>
+          <section>
+            <h3>Deck changes</h3>
             <p>Two copies replace {previous?.loot.length ? 'Verbal Plasticity' : 'Side Hustle'}.
               {picked === 'jeitinho' && ' A third Jeitinho replaces one Daily Casts.'}
               {usesEquipment(h) && h.edition !== 5 && ' Your signature and its support cards stay in the deck.'}</p>
-          </details>
+          </section>
         </section>
         <aside>
           <small>Next · {jobNames[h.job]}</small>
           <h3>{goals[h.job]}</h3>
           {h.job !== 'hq' && <p>{prepTurns} Runner turns before lockdown.</p>}
           <Intel h={h} />
-          {!finale && <details><summary>Job briefing</summary><Mission h={h} /></details>}
+          {!finale && <Mission h={h} />}
         </aside>
       </> : <>
         <section>

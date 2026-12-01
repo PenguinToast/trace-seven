@@ -2,7 +2,7 @@ import { theftTarget } from './contacts.ts'
 import type { Central, Heist, Site } from './model.ts'
 import type { CorpKey } from './plans.ts'
 
-// Shared with the Corp deck so the announced guard is always a real card.
+// Every guard is drawn from the same ice as the Corp deck.
 export const commonIce = {
   jinteki: { barrier: 'palisade', 'code gate': 'n_pot', sentry: 'karuna' },
   nbn: { barrier: 'gold_farmer', 'code gate': 'n_pot', sentry: 'vasilisa' },
@@ -10,10 +10,13 @@ export const commonIce = {
   hb: { barrier: 'ablative_barrier', 'code gate': 'scatter_field', sentry: 'drafter' },
 } satisfies Record<CorpKey, Record<'barrier' | 'code gate' | 'sentry', string>>
 
-// A public guard lets the Runner plan an agenda run without revealing the
-// specialist ice hidden in the finale. Contracts use their own targets.
+export function guardedPrize(site?: Site) {
+  return !!site && site.job !== 'evidence' && theftTarget(site.contract) === 'remote1'
+}
+
+// Only the previous edition published a fixed, already-rezzed guard.
 export function raidGuard(h: Heist, site?: Site) {
-  if ((h.edition ?? 0) < 12 || !site || site.job === 'evidence' || theftTarget(site.contract) !== 'remote1') return
+  if (h.edition !== 12 || !site || !guardedPrize(site)) return
   const type = site.job === 'lab' ? 'barrier' : 'code gate'
   return { type, id: h.corp && commonIce[h.corp][type] } as const
 }

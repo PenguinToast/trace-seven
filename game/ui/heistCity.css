@@ -1,6 +1,8 @@
 .city {
   display: grid;
-  grid-template-columns: 1.85fr 1fr;
+  grid-template-columns: minmax(0, 1.85fr) minmax(305px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
   border-block: 1px solid var(--line);
   background: #0c1c2c;
 }
@@ -8,13 +10,12 @@
   position: relative;
   isolation: isolate;
   min-width: 0;
-  aspect-ratio: 3 / 2;
-  align-self: center;
+  min-height: 0;
   background: #081929;
 }
 .cityMap::before, .cityLit {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(#061628aa,transparent 19%,transparent 85%,#07152375), url(/heist-art/safehouse.webp) center / 100% 100%;
+  background: linear-gradient(#061628aa,transparent 19%,transparent 85%,#07152375), url(/heist-art/safehouse.webp) center / cover;
 }
 .cityMap::before { filter: saturate(.48) brightness(.70); }
 .cityBeacon { fill: none; stroke: #ffe3a5; stroke-width: 1.6; stroke-dasharray: 4 8; opacity: .9; }
@@ -55,9 +56,12 @@ button.cityPin:is([data-state="Contact"],[data-state="Loan"]) { --signal: var(--
 button.cityPin:is([data-state="Outpost"], [data-state="Full crew"]) { --signal: #ffda80; border-color: #ffc457; box-shadow: 0 0 14px #e9a63075; }
 button.cityPin[aria-pressed="true"] { color: white; background: #143649; outline: 2px solid #fff; outline-offset: 3px; z-index: 1; }
 button.cityPin:is(:hover,:focus-visible) { background: #20485a; outline: 3px solid var(--mint); outline-offset: 2px; }
-.cityStory {
-  min-width: 0; padding: clamp(14px,2.3vw,26px); border-left: 1px solid var(--line); align-self: center;
+.cityInspector {
+  display: grid; align-items: center; min-width: 0; border-left: 1px solid var(--line);
+  padding: clamp(14px, 1.7vw, 24px);
 }
+.cityStory { min-width: 0; }
+.cityVisit { display: none; }
 .cityStory > small { color: #ffda87; }
 .cityStory h2 span { font: 1.2rem cond; color: var(--dim); }
 .cityStory p { color: #e0ebf2; margin: 12px 0; line-height: 1.36; }
@@ -69,9 +73,30 @@ button.cityPin:is(:hover,:focus-visible) { background: #20485a; outline: 3px sol
 .cityCrew > strong { display: block; font: 1.03rem cond; margin-bottom: 4px; }
 .cityPlan { width: 100%; margin-top: 10px; color: var(--mint); }
 .cityStory > button.bare { min-height: 44px; color: var(--mint); }
-@media (max-width: 800px) {
-  .city { grid-template-columns: 1fr; }
-  .cityStory { border-top: 1px solid var(--line); border-left: none; }
+@media (max-height: 780px), (max-width: 960px) {
+  .cityStory .cityQuote { display: none; }
+  .cityStory p { margin-block: 8px; }
+  .cityStory > button.bare { min-height: 36px; }
+}
+@media (max-width: 830px), (max-height: 660px) {
+  .city { grid-template-columns: minmax(0, 1fr); }
+  .cityInspector { display: none; }
+  button.cityPin[aria-pressed="true"] { outline: 0; }
+}
+@media (max-width: 830px) and (min-height: 690px) {
+  .city { grid-template-rows: minmax(0, 1fr) auto; }
+  button.cityVisit {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    min-height: 74px; padding: 12px var(--pad); text-align: left; white-space: normal;
+    background: #0e2333; border-width: 1px 0 0; text-transform: none; letter-spacing: normal;
+  }
+  .cityVisit strong { display: block; font: 1.25rem cond; color: #ffda87; }
+  .cityVisit span span { color: #d2e0eb; font: .98rem/1.3 bar; }
+}
+@media (max-height: 460px) {
+  .citySky { font-size: .84rem; padding: 3px 12px; }
+  .citySky small { font-size: .62rem; }
+  button.cityPin { min-height: 40px; padding-block: 4px; }
 }
 @media (max-width: 530px) {
   button.cityPin { grid-template-columns: 1fr; padding: 4px 6px; gap: 0; min-height: 44px; }

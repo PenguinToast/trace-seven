@@ -72,9 +72,6 @@
 .heistSites button { flex: 1; }
 .heistClock { display: inline-flex; gap: 7px; align-items: center; }
 .heistClock svg { font-size: 1.15rem; }
-.heistGrid details:not(dialog *), .heistObjective details { border-top: 1px solid var(--line); }
-.heistGrid summary:not(dialog *), .heistObjective summary { padding: 12px 0; cursor: pointer; font: 1.04rem cond; color: var(--dim); }
-:is(.heistGrid, .heistObjective) summary:is(:hover, :focus-visible) { color: var(--mint); }
 .heistActions {
   position: sticky;
   bottom: var(--safe-bottom);
@@ -90,7 +87,7 @@
 .heistActions > :is(span, .deck-inspect) { justify-self: start; padding-left: var(--inset); }
 @media (min-width: 821px) { .heistActions button.deck-inspect { margin-left: var(--inset); padding-left: 0; } }
 .heistActions > span { color: var(--dim); }
-.heistGrid :is(button, select, summary) { scroll-margin-bottom: calc(120px + var(--safe-bottom)); }
+.heistGrid :is(button, select) { scroll-margin-bottom: calc(120px + var(--safe-bottom)); }
 .heistReplace { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 6px 12px; }
 .heistReplace > span { flex: 1; color: #ffda8e; }
 .heistLinks { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
@@ -236,3 +233,5 @@
   .mobileGearIntel { display: block; color: #ffdc87; font-family: cond; }
 }
 .raidEffect .guardCost { color: #ffcd89; }
+.heistOpening { padding-top: 10px; border-top: 1px solid var(--line); }
+.heistOpening .heistLinks { margin-block: 6px; }

@@ -1,10 +1,11 @@
 import { Select } from './Select.tsx'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { Modal } from './shared.tsx'
 import { cards } from '../catalog.ts'
 import { runnerFor, sideboardFor } from '../heist/kits.ts'
 import { challenge, maxSecurity, raid, signatures, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { corps, planFor, relayGuards } from '../heist/plans.ts'
-import { auditCredits, prepKit, safeExitCredits } from '../heist/rules.ts'
+import { auditCredits, prepKit, raidBreaker, safeExitCredits } from '../heist/rules.ts'
 import { deadline, raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
@@ -78,9 +79,9 @@ export function Network({ h, summary }: { h: Heist; summary?: boolean }) {
 
 function Relay({ h, borrow }: { h: Heist; borrow?: (id: string) => void }) {
   const guards = h.dossier?.ice && relayGuards(h.dossier.ice)
-  const loan = prepKit(h).rig[0]
+  const loan = prepKit(h).rig[0] ?? raidBreaker(h)
   return <section className="relayLoan">
-    {borrow && <label>Borrow a breaker
+    {borrow && <label>{(h.edition ?? 0) >= 13 ? 'Breaker in hand · pay to install' : 'Borrow a breaker'}
       <Select value={loan} onChange={e => borrow(e.target.value)}>
         {runnerFor(h).breakers.map((id, i) => <option key={id} value={id}>
           {title(id)} · {['Barrier', 'Code gate', 'Sentry'][i]}
@@ -98,8 +99,10 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   h: Heist; collection: Collection; choose?: (p: Prep) => void; borrow?: (id: string) => void
   intel: ReactNode; opening: ReactNode; invite?: ReactNode
 }) {
+  const [reading, read] = useState(false)
   const site = raid(h)!
   const first = trainingRaid(h)
+  const paid = (h.edition ?? 0) >= 13
   const limit = (job: Prep) => deadline({ edition: h.edition, job })
   const schedule = (job: Prep) => limit(job) === undefined
     ? 'Corp wins at ' + raidCorpGoal + ' points' : limit(job) + ' Runner turns'
@@ -109,11 +112,14 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   const { system, job } = site
   const perfect = h.security >= 3 && previous?.result === 'stolen' && !collection.perfect.includes(h.signature)
   const labTip = h.attempt === 1 && job === 'lab' && h.runner === 'criminal' && sideboardFor(h).includes('tread_lightly')
-  const { name, threat, boon } = systems[system]
+  const { name, boon } = systems[system]
   const bonus = bonusText(site)
   const guard = theftWarning(h, site)
   const wall = raidGuard(h, site)
   const [fracter, , killer] = runnerFor(h).breakers
+  const sentryTip = !paid ? title(killer) + ' starts installed for sentries.' :
+    killer === 'orca' ? 'Orca costs 10₡. Scout first if you can risk a hit. Watch for net damage against Jinteki.' :
+    'Install ' + title(killer) + ' (' + cards[killer].cost + '₡) for sentries, or risk a run without it.'
   const fresh = (s: Site) => !collection.unlocked.includes(s.loot)
   return <div className="raidLayout">
     <section className="raidMenu">
@@ -122,9 +128,9 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
       {first ? <div className="raidIntro">
         <small>First raid · Your route</small>
         <ol>
-          <li><b>Run Archives</b>{title(killer)} starts installed for sentries.</li>
-          <li><b>Optional · Server 1</b>Steal {name} for hardware in later jobs, or skip it for {safeExitCredits} finale credits.</li>
-          <li><b>Finish at HQ</b>{title(fracter)} breaks barriers. Breach HQ to reveal the Corp’s plan and end the raid.</li>
+          <li><b>Run Archives</b>{sentryTip}</li>
+          <li><b>Optional · Server 1</b>{paid && 'One facedown ice. '}Steal {name} for hardware, or skip it for {safeExitCredits} finale credits.</li>
+          <li><b>Finish at HQ</b>{paid ? 'After a successful run, Mutual Favor can find and install ' + title(fracter) + ' for barriers. ' : title(fracter) + ' breaks barriers. '}Breach HQ to learn the Corp’s plan.</li>
         </ol>
       </div> : <>
         {previous && <div className="raidPrior">
@@ -156,10 +162,9 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
             </span>
           </button>)}
         </div>
-        {previous && <details className="raidIntel">
-          <summary>Full finale intel</summary>
-          {intel}
-        </details>}
+        {previous && <button className="bare raidIntel" onClick={() => read(true)} aria-haspopup="dialog">
+          View finale intel <Glyph name="arrow" /></button>}
+        {previous && reading && <Modal label="Finale intel" close={() => read(false)}>{intel}</Modal>}
         {!previous && <small>Scout HQ for the plan · R&amp;D for ice</small>}
       </>}
     </section>
@@ -167,14 +172,14 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
       <div className="raidTarget" style={{backgroundImage: 'url(/cel-' + art[job] + '.webp)'}}>
         <small><Glyph name={limit(job) === undefined ? 'corp' : 'lock'} /> {schedule(job)}{!first && ' · ' + missionName(site)}</small>
         <h2>{missionGoal(site)}</h2>
-        {first && <span className="raidIntroRig">Server 1 starts behind a rezzed code gate.</span>}
+        {first && <span className="raidIntroRig">{paid ? 'Breakers start in hand. Server 1 has one facedown ice.' : 'Server 1 starts behind a rezzed code gate.'}</span>}
         {labTip && <span>Try Tread Lightly in hand. Run events cut Sang Kancil’s boost to 1₡.</span>}
-        {job === 'evidence' && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements and a faceup guard. The Corp may score next turn.' : site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
+        {job === 'evidence' && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements. The Corp may score next turn.' : site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
       </div>
       <div className="raidSteps">
         {job === 'relay' && <Relay h={h} borrow={borrow} />}
         {site.contract && ['courier', 'technician'].includes(site.contract) &&
-          <span className="raidWatch">Your contact puts the bonus breaker in hand. With a full hand it replaces Sure Gamble.</span>}
+          <span className="raidWatch">Your contact puts the bonus breaker in hand. Pay to install it.</span>}
         {site.contract === 'dockworker' && <span className="raidWatch">HQ and Archives start with the same guard. One breaker covers both.</span>}
         <HeistCard id={site.loot} unlock={site.loot} note={fresh(site) ? 'Loot · New signature' : 'Loot · In your collection'} />
         {!first && <div className="raidFork">
@@ -194,11 +199,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
           <small>Skipped · Corp gets {systems[other.system].name}</small>
           <span>{systems[other.system].threat}</span>
         </div>}
-        <details><summary>What carries over?</summary>
-          <p>{title(site.loot)} starts in hand in each remaining job. Keep one new signature at the end of the heist, even on a loss.</p>
-          <p>{site.audit ? 'Sell the project for ' + auditCredits + ' finale credits or publish for 1 bad publicity. Publishing recruits the Journalist.' : 'Finish with the system and its hardware starts installed in later jobs. It replaces the extra finale credits.'}</p>
-          <p>If you lose this raid or the Corp scores the {site.audit ? 'project' : 'system'}, its upgrade starts in the finale. Trash it to switch it off. {threat} Flatlining or conceding ends the heist.</p>
-        </details>
+        <p className="raidCarry">Loot starts in hand next job. Keep one new signature at debrief, even on a loss.</p>
         {opening}
       </div>
     </section>

@@ -10,7 +10,7 @@ import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts
 import { finaleBudget, responseFor } from './response.ts'
 import { boardRaid, corpLanes, prizeId, prizeLane, systemId } from './physical.ts'
 import { control } from './systems.ts'
-import { commonIce, raidGuard, reinforced } from './reinforcement.ts'
+import { commonIce, guardedPrize, raidGuard, reinforced } from './reinforcement.ts'
 
 // Original defense packages for saved games from editions one and two.
 const packages = [
@@ -112,14 +112,21 @@ export function heistDeal(h: Heist, seed: string) {
       remote,
     ],
   }
-  const guard = raidGuard(h, raid(h))
-  if (guard) {
+  const site = raid(h)
+  const guard = raidGuard(h, site)
+  const hidden = (h.edition ?? 0) >= 13 && guardedPrize(site)
+  if (hidden) {
+    // Deal independently from the public route and the finale's specialist.
+    // The Corp must pay the printed rez cost at the normal window.
+    const pool = Object.values(commonIce[h.corp ?? 'jinteki'])
+    remote.ice = [pool[draw[12 + h.stage] % pool.length]]
+  } else if (guard) {
     remote.ice = [guard.id ?? commonIce.jinteki[guard.type]]
     // Reserve three of the nine starting credits for the guard. Keep
     // the introductory Warehouse's existing budget for both centrals.
     const intro = h.attempt === 1 && h.job === 'warehouse'
     setup.corp = { credits: intro ? 9 : 6, readyIce: 'remote1' }
-  } else if ((h.edition ?? 1) >= 9 && h.attempt === 1 && h.job === 'warehouse') {
+  } else if ((h.edition ?? 1) >= 9 && (h.edition ?? 1) < 13 && h.attempt === 1 && h.job === 'warehouse') {
     // Even after both central guards rez, the first push asks the
     // Runner to read and pay for a real third encounter.
     remote.ice = [commonIce[h.corp ?? 'jinteki']['code gate']]
@@ -137,11 +144,10 @@ export function heistDeal(h: Heist, seed: string) {
       id: 'remote2', root: remote.root, ice: [h.corp === 'hb' ? guards.barrier : guards.sentry],
     })
     remote.root = [evidenceAgenda[setup.heistIntel.profile.plan]]
-    // An imminent project has a visible guard. Spend some of the Corp's
-    // opening budget here so skipping that guard still buys a central window.
-    if (urgentAudit(h, raid(h))) setup.corp = { credits: 5, readyIce: 'remote1' }
+    // Earlier urgent projects prepaid a visible guard.
+    if ((h.edition ?? 0) < 13 && urgentAudit(h, raid(h))) setup.corp = { credits: 5, readyIce: 'remote1' }
   }
-  if (!guard && h.job === 'relay' && h.corp === 'nbn') remote.ice.unshift('n_pot')
+  if (!guard && !hidden && h.job === 'relay' && h.corp === 'nbn') remote.ice.unshift('n_pot')
   const boss = bossFor(h)
   if (boss && h.job === 'hq') {
     corp.identity = boss.identity

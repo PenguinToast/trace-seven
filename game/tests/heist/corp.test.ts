@@ -157,7 +157,7 @@ test('Each central reveals only its own briefing. Both reports describe the same
   assert.equal(roots.size, 9)
 })
 
-test('A public system agenda starts behind real ice without revealing the finale draw', () => {
+test('A public agenda gets one private, variable guard from the Corp deck without revealing the finale draw', () => {
   for (const corp of Object.keys(corps) as CorpKey[]) for (const job of ['warehouse', 'lab', 'relay'] as const) {
     let attempt = 2
     while (!dealSites(attempt, 'swift').some(s => s.job === job)) attempt++
@@ -171,19 +171,20 @@ test('A public system agenda starts behind real ice without revealing the finale
       const prize = v.servers.find(s => s.id === 'remote1')!
       assert.equal(prize.ice.length, 1)
       const [guard] = prize.ice
-      assert.equal(guard.rezzed, true)
-      guards.add(guard.id!)
-      assert.ok(cards[guard.id!].subtypes.includes(job === 'lab' ? 'barrier' : 'code gate'))
-      assert.match(cards[guard.id!].text, /End the run/)
+      assert.equal(guard.id, undefined)
+      assert.ok(!guard.rezzed)
+      const id = g.project('corp').servers.find(s => s.id === 'remote1')!.ice[0].id!
+      assert.ok(deal.corp.cards[id] > 0)
+      guards.add(id)
       assert.equal(prize.root[0].id, v.heist?.systemTarget?.id)
       assert.equal(cards[prize.root[0].id!].type, 'agenda')
-      assert.equal(v.corp.credits, 6)
+      assert.equal(v.corp.credits, 9)
       assert.equal(v.heist?.plan, undefined)
       assert.equal(v.heist?.ice, undefined)
       const other = heistDeal(nextHeist(nextHeist(h)), seed)
       assert.deepEqual(deal.corp.cards, other.corp.cards)
     }
-    assert.equal(guards.size, 1)
+    assert.equal(guards.size, 3)
   }
   const contract = planHeist('swift', 1, 3, 'warehouse', 'courier')
   const next = heistDeal(contract, 'courier')
@@ -203,23 +204,26 @@ test('The Warehouse adds a code gate on the bonus server in later NBN and Weylan
   }
 })
 
-test('Relay and Evidence borrow different breakers and use only cards from the scouted deck', () => {
+test('Relay and Evidence offer paid breakers in hand and use only cards from the scouted deck', () => {
   for (const faction of Object.keys(corps) as CorpKey[]) for (let i = 0; i < 50; i++) {
     const seed = 'sites/' + i
     const h = { ...planHeist('swift', 2, 4, 'relay'), runner: runnerIds[i % runnerIds.length], corp: faction }
     const relay = heistDeal(h, seed)
     const evidence = heistDeal(nextHeist(h, undefined, undefined, 'evidence'), seed)
     const [fracter, , killer] = runnerFor(h).breakers
-    assert.deepEqual(relay.setup.rig, [fracter])
+    assert.deepEqual(relay.setup.rig, [])
+    assert.ok(relay.setup.runner!.hand!.includes(fracter))
     const custom = { ...h, gear: [killer] }
-    assert.deepEqual(heistDeal(custom, seed).setup.rig, [killer])
+    assert.deepEqual(heistDeal(custom, seed).setup.rig, [])
+    assert.ok(heistDeal(custom, seed).setup.runner!.hand!.includes(killer))
     assert.equal(nextHeist(custom).gear, undefined)
     const lanes = relayGuards(report(h, seed, ['rd']).dossier!.ice!)
     for (const id of ['hq', 'rd', 'archives'] as const) {
       const ice = relay.setup.servers!.find(s => s.id === id)!.ice![0]
       assert.ok(cards[ice].subtypes.includes(lanes[id]))
     }
-    assert.deepEqual(evidence.setup.rig, [killer])
+    assert.deepEqual(evidence.setup.rig, [])
+    assert.ok(evidence.setup.runner!.hand!.includes(fracter))
     assert.deepEqual(relay.corp, evidence.corp)
     const [first, second] = evidence.setup.servers!.filter(s => s.id.startsWith('remote'))
     assert.equal(first.root!.length, 0)
@@ -260,4 +264,36 @@ test('An earlier heist retains the scouted Corp deck and original equipment thro
   assert.deepEqual(last.setup.rig, finale.gear)
   assert.ok(validGear(finale.gear, finale))
   assert.ok(!validGear(['unity', 'cacophony'], finale))
+})
+
+test('Fresh Warehouse requires a paid install and a paid rez before its secret guard is public', () => {
+  for (const runner of runnerIds) {
+    const h = { ...planHeist('docklands_pass', 1, 1), runner, corp: 'jinteki' as const }
+    const seed = 'rainy-platform'
+    const d = heistDeal(h, seed)
+    const g = new Match(seed + '/warehouse', d.corp, d.runner, { heist: h, setup: d.setup })
+    const view = () => g.project('runner')
+    const prize = () => view().servers.find(s => s.id === 'remote1')!
+    const killer = runnerFor(h).breakers[2]
+    assert.deepEqual(view().rig, [])
+    assert.ok(view().runner.hand.some(c => c.id === killer))
+    assert.equal(prize().ice[0].id, undefined)
+    assert.equal(prize().root[0].id, view().heist!.systemTarget!.id)
+    g.apply('runner', view().actions.find(a => a.id === 'sure_gamble')!.key)
+    const before = view().runner
+    g.apply('runner', view().actions.find(a => a.id === killer && a.kind === 'play')!.key)
+    assert.equal(view().runner.credits, before.credits - cards[killer].cost!)
+    assert.equal(view().runner.clicks, before.clicks - 1)
+    assert.ok(view().rig.some(f => f.id === killer))
+    g.apply('runner', view().actions.find(a => a.kind === 'run' && a.server === 'remote1')!.key)
+    const window = g.project('corp')
+    const rez = window.actions.find(a => a.kind === 'rez')!
+    assert.ok(rez)
+    assert.equal(prize().ice[0].id, undefined)
+    g.apply('corp', rez.key)
+    const revealed = prize().ice[0]
+    assert.ok(revealed.rezzed && revealed.id)
+    assert.equal(view().corp.credits, window.corp.credits - cards[revealed.id].cost!)
+    assert.ok(view().heist!.intel.includes(revealed.id))
+  }
 })

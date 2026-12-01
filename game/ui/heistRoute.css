@@ -46,7 +46,7 @@ button.raidNextRunner {
 }
 .raidBoss > div { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .raidBoss { margin: 8px 0 12px; font-size: .94rem; }
-.heistSheet summary:is(.raidBoss > *) { color: #ffdc87; }
+.heistSheet .raidBoss > h3 { color: #ffdc87; }
 .heistRecords td[data-level="4"] { color: #ffa499; }
 .raidLayout {
   display: grid;
@@ -122,7 +122,7 @@ button.raidNextRunner {
 .raidSteps .heistCaption { min-height: 74px; padding: 9px 12px; }
 .raidSteps .heistCaption small { font-size: .69rem; letter-spacing: .03em; }
 .raidSteps .heistCaption > span { line-height: 1.18; }
-.raidMenu :is(button, summary), .raidSteps :is(button, summary, select) {
+.raidMenu button, .raidSteps :is(button, select) {
   scroll-margin-block-end: calc(120px + var(--safe-bottom));
 }
 .raidEffect { display: flex; gap: 12px; text-align: left; align-items: center; }
@@ -151,10 +151,6 @@ button.raidNextRunner {
 }
 
 .raidSteps .raidEffect, .raidPrior { animation: raidSignal .28s ease-out; }
-.raidLayout summary { cursor: pointer; color: #bdd4dd; padding: 9px 0; font: 1rem cond; }
-.raidLayout details { border-top: 1px solid var(--line); margin-top: 14px; }
-.raidLayout details + details { margin-top: 0; }
-.raidLayout summary:hover, .raidIntel summary { color: #ffdc87; }
 .raidIntroRig { display: none; }
 .raidIntro { margin-top: 24px; }
 .raidIntro ol { margin-top: 24px; list-style: none; padding-left: 0; counter-reset: raid; }
@@ -197,7 +193,6 @@ button.raidNextRunner {
   button.raidNextRunner { min-height: 32px; padding: 0; font-size: .93rem; }
   .raidIntro li { padding-bottom: 12px; }
   .raidPrior { margin: 0 0 8px; padding-bottom: 8px; }
-  .raidLayout details.raidIntel { margin-top: 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .raidSteps .raidEffect, .raidPrior, .raidTarget { animation: none; }
@@ -261,3 +256,5 @@ button.raidNextRunner {
   .raidSteps .heistCaption { min-height: 60px; }
   .raidSteps .heistCard { margin-bottom: 10px; }
 }
+.raidMenu button.raidIntel { margin-top: 8px; color: var(--mint); }
+.raidSteps .raidCarry { color: var(--dim); margin: 8px 0; font-size: .94rem; }

@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { Modal } from './shared.tsx'
 import { contactIds, network, outpost, serverName, type Contact } from '../heist/contacts.ts'
 import { contacts, dealSites, featuredSignature, jobNames, recruited, runnerIds, signatures,
   heistEdition, type Collection, type Prep } from '../heist/model.ts'
@@ -77,34 +78,9 @@ export function City({ c, plan }: { c: Collection; plan?: Plan }) {
     light.push('radial-gradient(ellipse ' + size + '% ' + size * 1.4 + '% at ' +
       district.x / 9 + '% ' + district.y / 6 + '%, black 24%, transparent 100%)')
   }
-  return <section className="city" aria-label="City network">
-    <div className="cityMap" role="group" aria-label="New Angeles districts">
-      <div className="cityLit" aria-hidden="true" style={{ maskImage: light.join(', ') }} />
-      <div className="citySky"><small>New Angeles</small><span>{count} / {contactIds.length} outposts{count === contactIds.length && ' · ' + linked + '/15 crew'}</span></div>
-      <svg className="cityLines" aria-hidden="true" viewBox="0 0 900 600" preserveAspectRatio="none">
-        {contactIds.map(id => {
-          const place = districts[id], info = districtInfo(c, id)
-          return <g key={id} data-state={info.status}>
-            <path className="cityShadow" d={place.path} />
-            <path className="cityWire" d={place.path} />
-            {info.live && <circle className="cityLight" cx={place.x} cy={place.y} r={54} />}
-            {info.full && <g className="cityBeacon" transform={'translate(' + place.x + ' ' + place.y + ')'}>
-              <circle r="63" /><circle r="72" />
-            </g>}
-          </g>
-        })}
-      </svg>
-      <span className="cityHub"><Glyph name="heist" /> Safehouse</span>
-      {contactIds.map(id => {
-        const d = districts[id], info = districtInfo(c, id)
-        return <button key={id} className="cityPin" style={{ left: d.x / 9 + '%', top: d.y / 6 + '%' }}
-          aria-label={d.district + ' · ' + network[id].name + ' · ' + info.status}
-          aria-pressed={pick === id} data-state={info.status} onClick={() => select(id)}>
-          <span><Glyph name={d.glyph} /></span>
-          <b>{d.district}</b><small>{info.status}</small>
-        </button>
-      })}
-    </div>
+  const [visiting, visit] = useState(false)
+  const inspector = useRef<HTMLDivElement>(null)
+  const story = (
     <div className="cityStory" aria-live="polite">
       <small>{place.district} · {status}</small>
       <h2>{place.person} <span>· {spec.name}</span></h2>
@@ -131,5 +107,44 @@ export function City({ c, plan }: { c: Collection; plan?: Plan }) {
       {plan && !joined && site && <button className="cityPlan" onClick={() => plan(signature, undefined, next)}>
         {c.attempts === 0 && site.job !== 'warehouse' ? 'Start at Warehouse' : 'Plan via ' + (site.audit ? 'Audit trail' : jobNames[site.job])} <Glyph name="arrow" /></button>}
     </div>
+  )
+  return <section className="city" aria-label="City network">
+    <div className="cityMap" role="group" aria-label="New Angeles districts">
+      <div className="cityLit" aria-hidden="true" style={{ maskImage: light.join(', ') }} />
+      <div className="citySky"><small>New Angeles</small><span>{count} / {contactIds.length} outposts{count === contactIds.length && ' · ' + linked + '/15 crew'}</span></div>
+      <svg className="cityLines" aria-hidden="true" viewBox="0 0 900 600" preserveAspectRatio="none">
+        {contactIds.map(id => {
+          const place = districts[id], info = districtInfo(c, id)
+          return <g key={id} data-state={info.status}>
+            <path className="cityShadow" d={place.path} />
+            <path className="cityWire" d={place.path} />
+            {info.live && <circle className="cityLight" cx={place.x} cy={place.y} r={54} />}
+            {info.full && <g className="cityBeacon" transform={'translate(' + place.x + ' ' + place.y + ')'}>
+              <circle r="63" /><circle r="72" />
+            </g>}
+          </g>
+        })}
+      </svg>
+      <span className="cityHub"><Glyph name="heist" /> Safehouse</span>
+      {contactIds.map(id => {
+        const d = districts[id], info = districtInfo(c, id)
+        return <button key={id} className="cityPin" style={{ left: d.x / 9 + '%', top: d.y / 6 + '%' }}
+          aria-label={d.district + ' · ' + network[id].name + ' · ' + info.status}
+          aria-pressed={pick === id} data-state={info.status}
+          onClick={() => {
+            select(id)
+            // Compact maps use a contact sheet instead of a permanent sidebar.
+            if (!inspector.current?.getClientRects().length) visit(true)
+          }}>
+          <span><Glyph name={d.glyph} /></span>
+          <b>{d.district}</b><small>{info.status}</small>
+        </button>
+      })}
+    </div>
+    <div ref={inspector} className="cityInspector">{story}</div>
+    <button className="cityVisit" aria-haspopup="dialog" onClick={() => visit(true)}>
+      <span><strong>{place.person} · {spec.name}</strong><span>{goal}</span></span><Glyph name="arrow" />
+    </button>
+    {visiting && <Modal label={place.district} close={() => visit(false)}>{story}</Modal>}
   </section>
 }

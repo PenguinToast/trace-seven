@@ -70,6 +70,29 @@ const strategies: Record<string, Strategy> = {
   medium: { prioritize: true, adapt: true, medium: true },
 }
 
+// Pair the training Warehouse with a later public route on the same seed.
+// Always take the first two jobs in map order, then equip using real reports.
+function openings(prefix: string, count: number, start: number) {
+  console.log('seed,start,runner,corp,job,win1,bonus1,flat1,turn1,firstTarget,win2,bonus2,turn2,hq,win')
+  type End = ReturnType<typeof play>
+  const won = (end?: End) => Number(end?.winner === 'runner')
+  const bonus = (end?: End) => Number(end?.winner === 'runner' && !!end.heist.bonus)
+  const next = (end: End, job?: Heist['first']) =>
+    nextHeist(end.heist, won(end) ? raid(end.heist)!.loot : undefined, undefined, job)
+  for (let i = start; i < start + count; i++) {
+    const { h, seed } = plan(prefix, i, 1)
+    const intro = { ...planHeist('docklands_pass', 1, 1), runner: h.runner, corp: h.corp }
+    for (const [route, map] of [['intro', intro], ['later', h]] as const) {
+      const [a, b] = map.sites!
+      const first = play(fit({ ...map, first: a.job, job: a.job }), seed)
+      const second = first.reason !== 'Flatline' ? play(fit(next(first, b.job)), seed) : undefined
+      const finale = second && second.reason !== 'Flatline' ? play(equip(next(second), true, false), seed) : undefined
+      console.log([i, route, h.runner, h.corp, a.job, won(first), bonus(first), Number(first.reason === 'Flatline'),
+        first.turns, first.firstRun, won(second), bonus(second), second?.turns, Number(!!finale), won(finale)].join(','))
+    }
+  }
+}
+
 function run(prefix: string, count: number, start: number) {
   console.log('i,runner,corp,signature,plan,ice,level,strategy,first,second,skipped,stolen,loot,reports,branchable,targetFirst,' +
     'win,flat,exhausted,perfect,turns,hqTurns')
@@ -185,11 +208,12 @@ function careers(prefix: string, count: number, start: number) {
 }
 
 if (process.argv[1]?.endsWith('/campaignBench.ts')) {
-  const career = process.argv[2] === '--careers'
-  const [prefix, n, offset] = process.argv.slice(career ? 3 : 2)
+  const mode = process.argv[2]
+  const [prefix, n, offset] = process.argv.slice(mode === '--careers' || mode === '--openings' ? 3 : 2)
   const count = Number(n), start = Number(offset ?? 0)
   if (!prefix || !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(start) || start < 0)
-    throw Error('Usage: node heist/campaignBench.ts [--careers] prefix count [offset]')
-  if (career) careers(prefix, count, start)
+    throw Error('Usage: node heist/campaignBench.ts [--careers|--openings] prefix count [offset]')
+  if (mode === '--openings') openings(prefix, count, start)
+  else if (mode === '--careers') careers(prefix, count, start)
   else run(prefix, count, start)
 }

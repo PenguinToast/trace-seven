@@ -289,7 +289,10 @@ test('Relay keeps the scouting report but resets a partial pair of breaches betw
   choose(g, 'push')
   assert.deepEqual(status(g).targets, ['remote1'])
   endTurn(g)
-  assert.equal(g.turn, 2)
+  assert.equal(g.winner, undefined)
+  endTurn(g)
+  endTurn(g)
+  assert.equal(g.turn, 3)
   assert.equal(g.reason, 'Lockdown')
 })
 
@@ -647,7 +650,7 @@ test('A paid spare uses exactly one of six slots across raids and the finale, in
   }
 })
 
-test('Pinning the contract breaker keeps Sure Gamble and never deals the same guaranteed program twice', () => {
+test('Pinning the contract breaker frees a slot for Mutual Favor and never deals the guaranteed program twice', () => {
   const m = planHeist('swift', 2, 4, 'lab', 'courier')
   const first = m.sites!.find(s => s.job !== 'warehouse')!
   const next = nextHeist({ ...m, first: first.job, job: first.job }, first.loot, undefined, 'warehouse')
@@ -655,6 +658,6 @@ test('Pinning the contract breaker keeps Sure Gamble and never deals the same gu
   const sideboard = pinSpare(next, gate)
   const hand = heistDeal({ ...next, sideboard }, 'two-same').setup.runner!.hand!
   assert.equal(hand.filter(id => id === gate).length, 1)
-  assert.ok(hand.includes('sure_gamble'))
+  assert.ok(hand.includes('mutual_favor'))
   assert.equal(hand.length, 5)
 })

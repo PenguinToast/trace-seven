@@ -66,7 +66,8 @@ test('Only publishing the first Audit trail recruits the Journalist. A sale stil
 
 test('The Warehouse teaches the patch on heist six and the Dockworker duplicates only the starting HQ guard', async () => {
   const { heistDeal } = await import('../../heist/setup.ts')
-  const { prepKit } = await import('../../heist/rules.ts')
+  const { prepKit, raidBreaker } = await import('../../heist/rules.ts')
+  const { runnerFor } = await import('../../heist/kits.ts')
   assert.equal(raid(planHeist('swift', 1, 6, 'warehouse'))!.system, 'probe')
   for (const runner of ['criminal', 'anarch', 'shaper'] as const) {
     const relay = { ...planHeist('swift', 1, 6, 'relay', 'dockworker'), runner }
@@ -81,7 +82,9 @@ test('The Warehouse teaches the patch on heist six and the Dockworker duplicates
       const h = nextHeist({ ...map, first: other.job, job: other.job }, other.loot, undefined, target)
       const hand = prepKit(h).hand
       assert.equal(hand.length, 5)
-      assert.ok(hand.includes('mutual_favor') && hand.includes(other.loot))
+      assert.ok(hand.includes(raidBreaker(h)) && hand.includes(other.loot))
+      assert.ok(hand.includes(runnerFor(h).breakers[id === 'courier' ? 1 : 0]))
+      assert.equal(prepKit(h).credits, 11)
       assert.ok(!hand.includes('sure_gamble'))
     }
   }
