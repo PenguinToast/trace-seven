@@ -4,7 +4,7 @@ import type { Context } from './context.ts'
 import { corpPolicy } from './corp/actions.ts'
 import { prepareAsset } from './corp/rezAssets.ts'
 import { prepareUpgrade } from './corp/rezUpgrades.ts'
-import { runnerRedraw } from './decks.ts'
+import { heistRedraw, runnerRedraw } from './decks.ts'
 import { runner } from './runner/actions.ts'
 import { prepareRemote, taoSwap } from './runner/plans.ts'
 import { has, isAgenda, plan, type Plan, spec } from './shared.ts'
@@ -36,6 +36,10 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
     case 'keep':
     case 'mulligan': {
       const hand = v[v.side].hand
+      if (v.side === 'runner' && (v.heist?.edition ?? 0) >= 14) {
+        const { redraw, reason } = heistRedraw(v)
+        return plan((a.kind === 'mulligan') === redraw ? 8 : 0, reason)
+      }
       if (v.heist?.centralRuns && has(hand, 'jeitinho'))
         return plan(a.kind === 'keep' ? 8 : 0, 'Keep Jeitinho for an early run on all three centrals.')
       if (

@@ -4,7 +4,7 @@ import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
-import { equipmentFor, kitFor, pinSpare, poolFor, presets, runnerFor, runnerIds, validGear, validSideboard } from '../../heist/kits.ts'
+import { equipmentFor, kitFor, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
 import { firstHeist, nextHeist, offers, planHeist, signatures, type Heist } from '../../heist/model.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { finaleTurns, prepTurns, raidCorpGoal } from '../../heist/timing.ts'
@@ -23,7 +23,8 @@ test('Only disabled systems pay cash. A stolen system still earns the card, and 
     const offline = [one, two].filter(r => r === 'off').length
     assert.equal(setup.runner!.credits, 7 + 3 * offline)
     assert.equal(h.loot.length, offline + h.caches)
-    for (const card of h.loot) assert.ok(setup.runner!.hand!.includes(card))
+    assert.deepEqual(setup.runner!.hand, [h.signature, sideboardFor(h)[0]])
+    for (const card of h.loot) assert.ok(heistDeck(h).cards[card] >= 2)
   }
 })
 
@@ -621,7 +622,8 @@ test('A paid spare uses exactly one of six slots across raids and the finale, in
     const [wall, gate, killer] = runnerFor(h).breakers
     const baseline = presets(h).denial
     const board = [gate, ...baseline.slice(1)]
-    assert.equal(validSideboard(board, h), false)
+    assert.equal(validSideboard(board, h), true)
+    assert.equal(validSideboard(board, { ...h, edition: 13 }), false)
     const two = { ...nextHeist(h, offers(h)[0]), sideboard: baseline }
     assert.deepEqual(pinSpare(two, gate), board)
     assert.ok(validSideboard(board, two))
@@ -650,14 +652,61 @@ test('A paid spare uses exactly one of six slots across raids and the finale, in
   }
 })
 
-test('Pinning the contract breaker frees a slot for Mutual Favor and never deals the guaranteed program twice', () => {
+test('A contract and previous loot cannot add a third guaranteed card to a pinned opener', () => {
   const m = planHeist('swift', 2, 4, 'lab', 'courier')
   const first = m.sites!.find(s => s.job !== 'warehouse')!
   const next = nextHeist({ ...m, first: first.job, job: first.job }, first.loot, undefined, 'warehouse')
   const gate = runnerFor(next).breakers[1]
   const sideboard = pinSpare(next, gate)
   const hand = heistDeal({ ...next, sideboard }, 'two-same').setup.runner!.hand!
-  assert.equal(hand.filter(id => id === gate).length, 1)
-  assert.ok(hand.includes('mutual_favor'))
-  assert.equal(hand.length, 5)
+  assert.deepEqual(hand, [next.signature, gate])
+})
+
+test('A heist mulligan keeps the same two physical cards, redraws three once and consumes no actions', () => {
+  for (const runner of runnerIds) {
+    const first = { ...planHeist('docklands_pass', 1, 1), runner }
+    first.sideboard = pinSpare(first, runnerFor(first).breakers[0])
+    const second = nextHeist(first, offers(first)[0], undefined, 'lab')
+    const finale = nextHeist(second, offers(second)[0])
+    for (const h of [first, second, finale]) {
+      const seen = new Set<string>()
+      for (let i = 0; i < 8; i++) {
+        const seed = 'grip/' + i
+        const d = heistDeal(h, seed)
+        const make = () => new Match(seed + '/' + h.job, d.corp, d.runner, { heist: h, setup: d.setup })
+        const g = make()
+        const choose = (m: Match, side: 'corp' | 'runner', kind: string) =>
+          m.apply(side, m.project(side).actions.find(a => a.kind === kind)!.key)
+        const hq = h.job === 'hq'
+        if (hq) choose(g, 'corp', 'keep')
+        const v = g.project('runner')
+        assert.equal(v.phase, 'mulligan')
+        assert.equal(v.runner.hand.length, 5)
+        const anchors = v.runner.hand.slice(0, 2)
+        assert.deepEqual(anchors.map(c => c.id), [h.signature, sideboardFor(h)[0]])
+        seen.add(v.runner.hand.slice(2).map(c => c.id).join('/'))
+        const supply = () => [...g.runner.deck, ...g.runner.hand, ...g.rig].filter(c => !c.id.startsWith('heist_'))
+          .map(c => c.id).sort()
+        const before = supply()
+        assert.equal(before.length, 30)
+        const rig = v.rig.map(c => c.uid)
+        choose(g, 'runner', 'mulligan')
+        const after = g.project('runner')
+        assert.deepEqual(after.runner.hand.slice(0, 2), anchors)
+        assert.equal(after.runner.hand.length, 5)
+        assert.equal(after.runner.credits, v.runner.credits)
+        assert.equal(after.turn, 1)
+        assert.equal(after.active, hq ? 'corp' : 'runner')
+        if (!hq) assert.equal(after.runner.clicks, 4)
+        assert.ok(!after.actions.some(a => a.kind === 'mulligan'))
+        assert.deepEqual(after.rig.map(c => c.uid), rig)
+        assert.deepEqual(supply(), before)
+        const kept = make()
+        if (hq) choose(kept, 'corp', 'keep')
+        choose(kept, 'runner', 'keep')
+        assert.deepEqual(kept.project('runner').runner.hand.map(c => c.id), v.runner.hand.map(c => c.id))
+      }
+      assert.ok(seen.size > 1)
+    }
+  }
 })

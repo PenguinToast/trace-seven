@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bank, emptyCollection, heistEdition, maxSecurity, nextHeist, offers } from '../../heist/model.ts'
 import { corps } from '../../heist/plans.ts'
+import { sideboardFor } from '../../heist/kits.ts'
+import { heistDeck } from '../../heist/rules.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { limits } from '../../server/limits.ts'
 import { matchStore, type MatchStore } from '../../server/matchStore.ts'
@@ -67,7 +69,17 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.deepEqual(Object.keys(lab.heist!.dossier!), ['plan'])
     assert.deepEqual(lab.heist!.scouts, warehouse.heist!.scouts)
     assert.deepEqual(lab.heist!.loot, [request.reward])
-    assert.ok((await store.head(lab)).frame.runner.runner.hand.some(c => c.id === request.reward))
+    assert.ok(heistDeck(lab.heist!).cards[request.reward] >= 2)
+    const offered = (await store.head(lab)).frame.runner
+    assert.deepEqual(offered.runner.hand.slice(0, 2).map(c => c.id), [lab.heist!.signature, sideboardFor(lab.heist!)[0]])
+    await store.move(lab, 'runner', offered.actions.find(a => a.kind === 'mulligan')!.key)
+    const redrawn = (await store.head(lab)).frame.runner
+    store = matchStore(db)
+    lab = await store.get('matches', second)
+    const restoredGrip = (await store.head(lab)).frame.runner
+    assert.deepEqual(restoredGrip.runner.hand, redrawn.runner.hand)
+    assert.equal(restoredGrip.phase, 'action')
+    assert.ok(!restoredGrip.actions.some(a => a.kind === 'mulligan'))
     // Recover mid-raid after the first R&D breach. The agenda, earned
     // intel and progress must survive without an exit prompt or a new clock.
     let restored = false
@@ -157,6 +169,7 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   const reward = offers(first.heist!)[0]
   const match = await owner.send('solo', { heist: { previous: first.id, job: 'lab', reward } })
   const game = session(match)
+  await game.move(owner, 'keep')
   await game.move(owner, 'credit')
   const old = await store.get('matches', match)
   const steps = async () => (await db.query('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [match])).rows
@@ -206,6 +219,7 @@ test('Abandon retires only the current heist and allows a fresh deal at the same
   const lab = await owner.send('solo', { heist: raid })
   const game = session(lab)
   const stale = game.stamp(await game.watch(owner))
+  await game.move(owner, 'keep')
   await game.move(owner, 'credit')
   await assert.rejects(owner.send('abandonHeist', stale), /board changed/)
   const live = game.stamp(await game.watch(owner))

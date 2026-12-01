@@ -168,8 +168,7 @@ test('Urgent Audit fronts the project race without granting a private scout repo
     assert.equal(v.heist?.ice, undefined)
     assert.deepEqual(v.heist?.scouted, [])
     // A hint may act on the advancement counters, never on the hidden ice.
-    const gamble = v.actions.find(a => a.id === 'sure_gamble')!
-    g.apply('runner', gamble.key)
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'keep')!.key)
     const hint = recommend(g.project('runner'))!
     assert.doesNotMatch(hint.reason, /mestnichestvo|decoder/i)
     assert.equal(g.project('runner').servers.find(s => s.id === 'remote1')!.ice[0].id, undefined)

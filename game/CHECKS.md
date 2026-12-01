@@ -1,5 +1,41 @@
 # Trace Seven · Beta test results
 
+## Two guaranteed cards and a mulligan · November 30, 2026
+
+Edition 14 deals the signature, the pin and three random cards on every job. The old script supplied breakers and income to keep short raids moving. It also removed the decision to keep a solvent hand or dig for an answer. Now one paid breaker can take a sideboard slot and the pin from job one. Relay uses this same slot. The other three go back into the deck on a redraw, so a card can return. Loot, contact breakers and Boomerang draw normally.
+
+**Played by hand.** I chose each Runner action against the Corp pilot on the same introductory Warehouse deal, `signal-dawn` (Jinteki, Docklands Pass, Tailgate).
+
+- **Zahya** redrew two Sure Gambles and Daily Casts looking for a breaker. Daily Casts returned alongside another Tailgate and DZMZ Optimizer. Two VRcations later, she took HQ on turn five and missed Switchboard. Replaying with Makler pinned instead, she kept her cash, installed Makler before taking four net damage from Karunā and finished on turn two with Switchboard. This changed the deck and used knowledge of the first play.
+- **Esâ** kept Cleaver and two Sure Gambles. Finding Boi-tatá let her pay to break Karunā twice and finish on turn three with Switchboard. At the Lab she pinned Buzzsaw and redrew a hand containing her new Swift. Swift went back in the deck, while Switchboard stayed installed. Paying N-Pot directly let her finish in two turns.
+- **Padma** redrew Tread Lightly, Sure Gamble and Daily Casts for Mutual Favor, Clean Getaway and Verbal Plasticity. She fetched Orca, then had to spend clicks on credits to cover its 10-credit install and Karunā. She took HQ on turn four and missed Switchboard. In a separate NBN Relay (`layover`), accepting tags instead of assembling a rig won Express and both central breaches on turn one.
+
+**First-raid experiment.** Run `node --experimental-strip-types heist/gripBench.ts grip-validation 300`. Each of 300 introductory and 300 later starts plays two pin choices and three mulligan policies (pilot, always keep, always redraw), for 3,600 raids. Security I, 25 starts per Runner/Corp pair per route. The Warehouse comparison replaces one Tailgate in the sideboard with a pinned fracter, so it measures both the deck swap and the guarantee. Prizes count only on a win. The table shows 100 introductory starts per Runner using the pilot’s mulligan policy.
+
+| Runner | Redraws with Tailgate | Wins / with prize | Breaker pin | Wins / with prize |
+|---|---:|---:|---|---:|
+| Zahya | 24 | 90 / 57 | Makler | 91 / 63 |
+| Esâ | 30 | 89 / 58 | Cleaver | 92 / 70 |
+| Padma | 30 | 84 / 60 | Pressure Spike | 92 / 79 |
+
+With Tailgate the pilot redrew 84/300 hands. Hands with a fracter or Mutual Favor rose from 110 to 143. Always keeping won 265 raids (171 prizes), the pilot won 263 (175 prizes), and always redrawing won 257 (166 prizes). No clear win advantage for selective redraws here. Pinning a fracter brought basic draw clicks from 2.18 to 1.39 per raid, with 275 wins and 212 prizes. The bigger decision was what to pin. The pilot keeps strong income and draw hands even when they lack a breaker.
+
+**Complete heists.** Run `node --experimental-strip-types heist/campaignBench.ts --openings grip-validation 300` on this revision and on `896bf8e`. Same seats and seeds, same introductory route (Warehouse, Lab, Headquarters) and later sites in deal order. A changed deck or mulligan changes subsequent draws. The comparisons include other opening and pilot adjustments and describe scripted play, not human win probabilities.
+
+| Measure | Scripted opening | Signature, pin and draw |
+|---|---:|---:|
+| First Warehouse wins | 269/300 | 263/300 |
+| First Warehouse wins with prize | 172/300 | 175/300 |
+| Mean first Warehouse turns | 3.6 | 3.2 |
+| Introductory heists won | 182/300 | 170/300 |
+| Later heists won | 174/300 | 153/300 |
+| Relay first, raid wins | 53/70 | 48/70 |
+| Relay first, wins with prize | 23/70 | 13/70 |
+
+Relay remains the tightest start. In a separate tuning sample (`grip-probe`), dropping the former Relay breaker without changing the pin policy won 21/40 first Relays. Using the regular pin and revised keep policy brought that to 29/40. No extra guaranteed card or turn was added.
+
+**Checks.** Tests cover all three Runners, random draws, retaining exact card copies, deck conservation, one free decision, server resume and the finale. Chromium covered the briefing, changing the pin, keep, redraw and reloading before and after the choice. Checked 1280 × 720, 390 × 844, 320 × 568 and 844 × 390. TypeScript, 473 campaign clips, 1,502 Node tests and the production build passed. The local server reported edition 14, rules fingerprint `2-96f0811d05715cd0` and the matching browser build.
+
 ## Paid raid openings and a single-screen Safehouse · November 30, 2026
 
 New attempts use Heist edition 13. The first two raids start without installed breakers. The ordinary prize is still a visible 4/1 agenda behind one facedown ice. The normal approach window determines whether the Corp spends the credits to rez. Regression tests cover each Runner paying a click and the printed cost, the Corp's paid rez and the Runner projection on both sides of that window. Cross-faction deals exercise all three possible guards for the Warehouse, Lab and Relay and check that the original Corp deck is unchanged. Urgent Audit still opens with two advancements. The edition 12 deal is retained for ongoing games and replays.

@@ -17,7 +17,7 @@ export type MissionView = { id: MissionId; progress: number[]; targets: string[]
 type SeatSetup = { hand?: string[]; discard?: string[]; credits?: number }
 export type MissionSetup = {
   corp?: SeatSetup & { scoredAgenda?: string; readyIce?: string; readyIceIndex?: number }
-  runner?: SeatSetup
+  runner?: SeatSetup & { keepPreset?: boolean }
   rig?: string[]
   rigPower?: Record<string, number>
   heistIntel?: import('./heist/plans.ts').IntelSetup

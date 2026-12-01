@@ -143,7 +143,7 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
   const runner = runnerFor(h)
   const rig = h.job === 'hq' ? rigFor(h) : prepKit(h).rig
   // Ignore the current pin when checking what the route guarantees anyway.
-  const guaranteed = h.job === 'hq' ? [] : prepKit({ ...h, sideboard: presets(h).denial }).hand
+  const guaranteed = h.job === 'hq' || (h.edition ?? 0) >= 14 ? [] : prepKit({ ...h, sideboard: presets(h).denial }).hand
   const spares = spareBreakers(h)
   const carried = list.find(id => spares.includes(id))
   const loan = loanPreset(h)
@@ -279,7 +279,7 @@ export function Sideboard({ h, goal, reset, save }: { h: Heist; goal: string; re
     <div className="boardEntry">
       <Art id={pick} />
       <label>
-        <small>{reset ? 'Deck reset · In hand' : 'Sideboard · In hand'}</small>
+        <small>{reset ? 'Deck reset · Pin' : 'Sideboard · Pin'}</small>
         <Select aria-label="Starting card" value={pick} title={cards[pick].title}
           onChange={e => {
             const id = e.target.value

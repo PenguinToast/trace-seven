@@ -6,7 +6,7 @@ import { corpDeal, corpIce, fromDraw, pairedGuard, profile } from './corp.ts'
 import { archiveGuard, bossFor, relayGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
 import { raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
-import { headquartersCredits, heistDeck, openingGrip, prepKit } from './rules.ts'
+import { headquartersCredits, heistDeck, openingGrip, pinnedOpening, prepKit } from './rules.ts'
 import { finaleBudget, responseFor } from './response.ts'
 import { boardRaid, corpLanes, prizeId, prizeLane, systemId } from './physical.ts'
 import { control } from './systems.ts'
@@ -112,6 +112,7 @@ export function heistDeal(h: Heist, seed: string) {
       remote,
     ],
   }
+  if (pinnedOpening(h)) setup.runner!.keepPreset = true
   const site = raid(h)
   const guard = raidGuard(h, site)
   const hidden = (h.edition ?? 0) >= 13 && guardedPrize(site)

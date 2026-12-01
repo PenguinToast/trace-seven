@@ -33,9 +33,11 @@ export const headquartersCredits = (h: Heist) => h.sites
   ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off' || s.result === 'scored').length + (h.payload === 'sell' ? auditCredits : 0)
   : 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
 
-export const opensWithBoomerang = (h: Heist) => (h.edition ?? 0) >= 9 && h.job === 'hq' && h.security === 1
+export const pinnedOpening = (h: Pick<Heist, 'edition'>) => (h.edition ?? 0) >= 14
+export const opensWithBoomerang = (h: Heist) => !pinnedOpening(h) && (h.edition ?? 0) >= 9 && h.job === 'hq' && h.security === 1
 
 export function openingGrip(h: Heist) {
+  if (pinnedOpening(h)) return [h.signature, sideboardFor(h)[0]]
   const focus = h.focus ?? h.signature
   const pickup = h.edition === 2 && focus !== h.signature ? focus : h.loot.at(-1)
   const grip = h.sites ? [h.signature, ...h.loot] : pickup ? [h.signature, pickup] : [h.signature]
@@ -55,6 +57,7 @@ export function raidBreaker(h: Heist) {
 }
 
 export function prepKit(h: Heist) {
+  if (pinnedOpening(h)) return { credits: 7, hand: openingGrip(h), rig: [] as string[] }
   if ((h.edition ?? 0) >= 13) {
     const [wall, gate] = runnerFor(h).breakers
     const contact = raid(h)?.contract
@@ -92,7 +95,10 @@ export function prepKit(h: Heist) {
 
 export function probeHost(h: Heist) {
   if (!h.sites?.some(s => s.system === 'probe' && s.result === 'stolen' && !s.audit)) return
-  if (h.job !== 'hq' && (h.edition ?? 0) >= 13) return raidBreaker(h)
+  if (h.job !== 'hq' && (h.edition ?? 0) >= 13) {
+    const pin = sideboardFor(h)[0]
+    return pinnedOpening(h) && runnerFor(h).breakers.includes(pin) ? pin : raidBreaker(h)
+  }
   const equipped = h.job === 'hq' ? gearFor(h) : prepKit(h).rig
   return runnerFor(h).breakers.find(id => equipped.includes(id))
 }
