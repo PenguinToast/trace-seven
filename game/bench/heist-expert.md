@@ -2,7 +2,7 @@
 
 The question is how many of the regular pilot’s losses a stronger player could avoid. Play from either seat’s observations, compare against a fixed opponent on the same deals, and distinguish a better prediction from a better decision. Every result below is bot play. Estimating an expert human clear rate still needs human games.
 
-The [current results and retirement decisions](heist-proposals.md) compare the default search against the earlier multi-click planner. Use `stock`, `runner`, `corp` and `both` for present-day play. Historical outcomes below refer to the original variants at `14d029e`. In particular, the old `plans` and `corp` columns included multi-click commitments.
+The [current results and retirement decisions](heist-proposals.md) compare the default search against the earlier multi-click planner. Use `stock`, `runner`, `corp` and `both` for present-day play. Historical outcomes below refer to the original variants at `:/^Build seat-safe turn planning`. In particular, the old `plans` and `corp` columns included multi-click commitments.
 
 ## What runs
 
