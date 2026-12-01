@@ -23,6 +23,7 @@ const aliases: Record<string, string> = {
   'Poétrï Luxury Brands': 'Poétrï',
   'Pravdivost Consulting': 'Pravdivost',
   'René “Loup” Arcemont': 'Loup',
+  'Ryō “Phoenix” Ōno': 'Phoenix',
   'Sebastião Souza Pessoa': 'Sebastião',
   'Thunderbolt Armaments': 'Thunderbolt',
   'Virtual Intelligence, P.I.': 'Vic',
@@ -65,6 +66,7 @@ export function IdentityMasthead({ side, identity, match, active, ready, hasActi
   const printed = title(identity)
   const display = identityName(printed)
   const cue = identityReminder(identity)
+  const ownerReminder = hasActionRow ? cue?.owner : undefined
   const stats = cardStats(identity, { hosted: true })
   const label = [role, name === role ? undefined : name, presence, printed].filter(Boolean).join(' · ')
   const note = ready ? 'Review identity abilities' : 'Inspect identity'
@@ -100,10 +102,10 @@ export function IdentityMasthead({ side, identity, match, active, ready, hasActi
           </small>
           <CardTokens stats={stats} />
           <h3><FittedLabel wide={display} short={aliases[display]} /></h3>
-          {cue && <span className="identityReminder">
-            {hasActionRow && cue.owner ? cue.owner : <FittedLabel wide={cue.wide} short={cue.short} />}
-          </span>}
         </div>
+        {cue && <span className="identityReminder">
+          <FittedLabel wide={ownerReminder ?? cue.wide} short={ownerReminder ? cue.ownerShort : cue.short} />
+        </span>}
       </button>
       <button className="seatToggle bare" aria-expanded={expanded}
         title={details} aria-label={details + ' · ' + display} onClick={toggle}>

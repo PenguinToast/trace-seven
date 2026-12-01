@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## One-line identity reminders · December 1, 2026
+
+Checked all 57 public identity faces from both seats across 13 viewport sizes in Chromium, including 320 × 568, 568 × 320 and 1440 × 900. All reminders fit on one line with the game fonts loaded. Both sides saw all 57 longer variants at 1366 × 768 and 1440 × 900. Checked inspection, activation, reduced motion, player details, hidden campuses, and changing viewport sizes and identity faces without losing the correct label. On the smallest phone, Ryō uses “Phoenix” when the full title would overlap the player details control. At 568 × 320 the replay rail now fits without scrolling.
+
+The new heading keeps the existing score track width. Its extra vertical padding trades one visible scored card for legibility in some full rails. For example, a game with six one-point agendas on each side at 1440 × 900 shows four cards across the rail, down from five. The other cards remain available from the score track. In the same fixture, the 1366 × 768 layout still shows three. The compact rail is 6 px taller.
+
+All 1,544 tests passed, along with TypeScript, the 473-clip audit and the production build. Verified the HTML, JavaScript, stylesheet and manifest served on port 4310 against the built files and the browser fingerprint on a fresh connection.
+
 ## Compact identity headers · December 1, 2026
 
 Checked all 50 identities and 57 public faces in Chromium at eight viewport sizes after font loading. The short name and reminder fit every seat. At 390 × 844, 52 of the 57 wide reminders fit the 143 px line. Compared the old and new layouts in ten viewports with live, replay, campaign, tutorial, spectator and long-name cases. At 390 × 844, the Corp score segments went from 42 to 129 px wide and the Runner’s from 42 to 76 px. No measured track narrowed. Live player panels fit without scrolling. At 568 × 320 the replay rail still scrolls by 5 px, down from 16.

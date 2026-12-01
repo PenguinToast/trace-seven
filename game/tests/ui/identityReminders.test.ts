@@ -8,16 +8,20 @@ test('Each identity face has its own playable reminder, including alternatives f
   for (const card of Object.values(cards).filter(c => c.type === 'identity')) {
     const { id, side } = card
     const game = side === 'corp' ? fixture(id) : fixture(undefined, id)
-    const seen = new Set<string>()
+    const seen = { short: new Set<string>(), wide: new Set<string>() }
     for (const [index, face] of [card, ...card.faces].entries()) {
       game[side].identity.marks.face = index
       const seat = game.project(side)[side]
       const cue = identityReminder(seat.identity)
       assert.ok(cue?.short && cue.wide, face.title)
-      assert.ok(!seen.has(cue.wide), 'A flip must change the reminder for ' + face.title)
-      seen.add(cue.wide)
+      for (const size of ['short', 'wide'] as const) {
+        assert.ok(!seen[size].has(cue[size]), 'A flip must change the ' + size + ' reminder for ' + face.title)
+        seen[size].add(cue[size])
+      }
       if (seat.identityAbility) {
         assert.ok(cue.owner && cue.owner !== seat.identityAbility.caption, face.title)
+        assert.ok(cue.ownerShort && cue.ownerShort !== seat.identityAbility.caption, face.title)
+        assert.ok(!cue.passiveRow, 'An action and a passive status share one slot on ' + face.title)
       }
     }
     assert.equal(identityReminder({ id, face: card.faces.length + 1 }), undefined)
@@ -35,7 +39,7 @@ test('A secret Méliès campus cannot change the public reminder until the first
     assert.equal(read(), before)
     game.active = 'runner'
     play(game.makeRun('hq'))
-    assert.ok(read()?.wide.includes(name), name)
+    assert.ok(read()?.wide.includes(name) && read()?.short.includes(name), name)
     play(game.emit('turnEnd'))
     assert.equal(read(), before)
   }
