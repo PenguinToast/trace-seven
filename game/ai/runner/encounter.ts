@@ -1,6 +1,6 @@
 import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { arissanaCost, breakCost, classes, encounterInstallCost, price, remaining, simulchipCost, supports } from '../encounters.ts'
+import { arissanaCost, breakCost, classes, encounterInstallCost, livePotSubs, price, remaining, simulchipCost, supports } from '../encounters.ts'
 import { ambushBuffer, centralRisk, facingBangun, runFunding, runShield, successDraw } from './targets.ts'
 import { counters, has, plan, type Plan, skip, strength } from '../shared.ts'
 
@@ -26,6 +26,17 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
       return plan(15, 'Jack out to collect Ghost Probe and fund a second attack.')
   }
   const blocker = x.face(v.run.ice)
+  if (blocker?.id === 'n_pot' && v.phase === 'encounter-ice') {
+    const live = livePotSubs(v, blocker)
+    if (!live) return a.kind === 'continue'
+      ? plan(30, 'The remaining N-Pot subroutines cannot end the run at this threat level.') : skip
+    if (a.kind === 'runner-ability' && id === 'n_pot' && price(x, blocker) === 3 * live)
+      return plan(16, 'Use N-Pot’s own break ability for the active subroutines.')
+    if (f && supports(id, blocker) && a.breakCount && a.dynamic !== 'auto-pump-and-break' &&
+        live < (remaining(blocker)?.length ?? 0))
+      return plan(15, 'Break the active subroutines. Save credits on the inactive ones.')
+    if (a.dynamic === 'auto-pump-and-break' && (a.creditCost ?? 0) > price(x, blocker)) return skip
+  }
   if (!blocker || !f) return skip
   if (hard && blocker.id === 'envelopment' && supports(id, blocker) && classes[id]) {
     // Leave the final self-trash subroutine intact.

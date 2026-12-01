@@ -11,12 +11,13 @@ import { clicksToClear } from './targets.ts'
 // probe HQ unless holding a decoder. An R&D breach reveals both classes.
 function relayLanes(x: Context) {
   if (x.v.heist!.ice) return relayGuards(x.v.heist!.ice)
-  for (const site of ['hq', 'rd'] as const) {
+  for (const site of ['hq', 'rd', 'archives'] as const) {
+    if (site === 'archives' && x.v.heist!.contract !== 'dockworker') continue
     const guard = spec(x.server(site)?.ice[0])
     if (!guard) continue
     for (const type of ['barrier', 'code gate', 'sentry'] as const) {
       const lanes = relayGuards(type)
-      if (guard.subtypes.includes(lanes[site])) return lanes
+      if (guard.subtypes.includes(lanes[site === 'archives' ? 'hq' : site])) return lanes
     }
   }
 }
@@ -59,6 +60,8 @@ function openingBreaker(x: Context) {
     const lanes = relayLanes(x)
     if (!lanes) return
     const needed = (['hq', 'rd'] as const).filter(id => h.targets.includes(id)).map(id => lanes[id])
+    if (h.contract === 'dockworker' && h.systemTarget?.status === 'stolen' && x.m.success)
+      return needed.find(type => !equipped(x, type))
     if (needed.some(type => equipped(x, type))) return
     return needed.find(type => v.runner.hand.some(f => classes[f.id!] === type)) ?? needed[0]
   }
@@ -84,6 +87,33 @@ function routeReason(x: Context, type: keyof typeof routes) {
     ? 'Get a breaker for the ' + type + ' on ' + (relayLanes(x)?.hq === type ? 'HQ' : 'R&D') +
       '. Both breaches must happen this turn.'
     : routes[type]
+}
+
+// A board prize has to be taken before the last required breach. Treat it
+// as a route of its own, leaving the job targets and completion rules intact.
+export function prizeRun(x: Context, s: Server, via: string) {
+  const { v, m } = x, h = v.heist!, t = h.systemTarget
+  if (!t || !x.hard || ['pinhole_threading', 'chastushka', 'clean_getaway'].includes(via)) return
+  const dropped = t.status === 'archives'
+  if (dropped ? s.id !== 'archives' : t.status !== 'installed' || s.id !== t.lane) return
+  if (h.job === 'relay' && (h.progress || v.turn === 2 && v.runner.clicks <= 2)) return
+  if (m.reached?.[s.id] || v.runner.tags && v.runner.hand.length < 3) return
+  const contract = !!h.contract
+  // The Dockworker's Archives and HQ start with the same guard. An
+  // Archives probe can pay for both breakers via Mutual Favor, but a
+  // second detour late on turn two costs one of the two required runs.
+  if (h.contract === 'dockworker') {
+    const lanes = relayLanes(x)
+    if (v.turn > 1 || v.runner.credits < 7 || lanes && !equipped(x, lanes.hq)) return
+    return plan(30, 'Probe Archives first. Its guard also protects HQ. Keep next turn for the two central breaches.')
+  }
+  if (h.contract === 'technician' && !equipped(x, 'barrier') && s.ice.some(f => !f.id)) return
+  if (h.contract === 'courier' && !equipped(x, 'code gate') && s.ice.some(f => !f.id)) return
+  const when = h.job === 'lab' && h.progress && !h.targets.length
+  const urgency = counters(s.root.find(f => f.id === t.id)) >= 2
+  return plan(when || urgency || dropped ? 26 : 21, contract
+    ? 'Trash the contract here before the final job breach to earn its hardware.'
+    : 'Steal the system before the last job breach to keep its hardware.')
 }
 
 export function prepRun(x: Context, s: Server, via: string) {
@@ -146,8 +176,32 @@ export function prepRun(x: Context, s: Server, via: string) {
 
 export function prepAction(x: Context, a: Action, id: string) {
   const { v } = x, h = v.heist!, r = v.runner, prepTurns = deadline(h) ?? Infinity
+  if (h.systemTarget?.status === 'installed' && !r.tags && v.turn <= 3) {
+    const contract = h.contract
+    const type = contract === 'courier' ? 'code gate' : contract === 'technician' ? 'barrier' : undefined
+    if (type && !equipped(x, type) && (contract === 'courier' || h.progress)) {
+      const tool = r.hand.find(c => classes[c.id!] === type)
+      if (tool && a.kind === 'play' && tool.id === id)
+        return plan(26, 'Install the breaker for the contract before the last required breach.')
+      if (tool && a.kind === 'credit' && r.credits < (spec(tool)?.cost ?? 0) && v.corp.points < 2)
+        return plan(21, 'Fund the breaker for the contract while the Corp is short of scoring out.')
+    }
+    if (h.progress && contract === 'technician' && equipped(x, 'barrier') &&
+        v.corp.points < 2 && a.kind === 'credit' && r.credits < 5)
+      return plan(21, 'Reserve credits for the ice and the contract’s trash cost.')
+  }
+  // Lab has a free window after its first R&D breach. If the other
+  // lane needs a breaker already in grip, install it before the next turn.
+  if (h.job === 'lab' && h.progress && !h.targets.length && h.systemTarget?.status === 'installed' && a.kind === 'play') {
+    const lane = h.systemTarget.lane
+    const type = lane === 'archives' ? 'sentry' : 'barrier'
+    if (!equipped(x, type) && classes[id] === type)
+      return plan(24, 'Install the breaker for ' + serverName(lane) + ' while R&D cannot count again this turn.')
+  }
   if (h.systems && h.job === 'lab' && h.progress === 1 && !h.targets.length && v.turn < prepTurns && !r.tags) {
-    const fund = 'R&D can count again next turn. Save credits for that breach and ' + serverName(theftTarget(h.contract)) + '.'
+    const fund = h.systemTarget?.status === 'installed'
+      ? 'R&D can count again next turn. Save credits for that breach and ' + serverName(theftTarget(h.contract)) + '.'
+      : 'R&D can count again next turn. Save credits for the second breach.'
     const draw = 'You’ve breached R&D this turn. Draw before you try again next turn.'
     if (a.kind === 'play' && (id === 'creative_commission' || id === 'sure_gamble')) return plan(18, fund)
     if (a.kind === 'credit' && r.credits < 7 && r.hand.length >= 2) return plan(13, fund)
@@ -267,6 +321,8 @@ export function prepChoice(x: Context, a: Action, id: string) {
     return (a.mode === 'push') === push ? plan(8, reason) : skip
   }
   const h = x.v.heist!
+  if (a.access === 'trash' && h.systemTarget?.status === 'installed' && h.systemTarget.id === x.v.focus?.id)
+    return plan(a.accessSource === 'gourmand' ? 22 : 20, 'Trash the contract to earn its hardware when you finish this raid.')
   if (!h.pushing && a.access === 'trash') {
     if (h.job === 'evidence' && !h.project)
       return plan(a.accessSource === 'gourmand' ? 22 : 20, 'Trashing this card counts toward the evidence objective.')

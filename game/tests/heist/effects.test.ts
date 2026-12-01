@@ -4,7 +4,7 @@ import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { nextHeist, offers, planHeist, type Heist, type Site } from '../../heist/model.ts'
 import { probeHost } from '../../heist/rules.ts'
-import { probeCredits, probeRefund, type System } from '../../heist/systems.ts'
+import { centralCredits, probeCredits, probeRefund, type System } from '../../heist/systems.ts'
 import type { Decision } from '../../engine/api.ts'
 import { add, exercise, install, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
@@ -138,16 +138,21 @@ test('Switchboard stacks with Docklands Pass and recharges independently of Inde
   const g = finale({ switchboard: 'stolen', index: 'stolen' })
   endTurn(g)
   install(g, 'docklands_pass')
+  const before = g.runner.credits
   assert.equal(accesses(g, 'hq'), 3)
+  assert.equal(g.runner.credits, before + centralCredits)
   assert.deepEqual(used(g), ['switchboard'])
   assert.equal(accesses(g, 'rd'), 2)
   assert.equal(accesses(g, 'hq'), 1)
   assert.equal(accesses(g, 'rd'), 1)
+  assert.equal(g.runner.credits, before + 2 * centralCredits)
   endTurn(g)
   endTurn(g)
   assert.deepEqual(used(g), [])
+  const nextTurn = g.runner.credits
   assert.equal(accesses(g, 'rd'), 2)
   assert.equal(accesses(g, 'hq'), 3)
+  assert.equal(g.runner.credits, nextTurn + 2 * centralCredits)
 })
 
 test('Express pays before the second distinct breach resolves so the credits can trash the accessed card', () => {
@@ -186,17 +191,25 @@ test('A lost and a skipped central system charge independently for missing breac
   payment(0)
 })
 
-test('Only the first remote run gets Perimeter credits and unused credits expire', () => {
+test('Only the first protected remote run gets Perimeter credits and unused credits expire', () => {
   const g = finale({ perimeter: 'stolen', salvage: 'stolen' })
   const first = install(g, 'regolith_mining_license', 'new')
   const second = install(g, 'regolith_mining_license', 'new')
+  const open = install(g, 'regolith_mining_license', 'new')
+  install(g, 'palisade', first.server)
+  install(g, 'palisade', second.server)
+  install(g, 'palisade', second.server)
+  install(g, 'palisade', second.server)
   endTurn(g)
   g.runner.credits = 0
   exercise(g.makeRun('hq'), pass)
+  exercise(g.makeRun(open.server!), pass)
   assert.deepEqual(used(g), [])
+  assert.equal(open.zone, 'installed')
   const trash = (server: string) => exercise(g.makeRun(server), d =>
     d.phase === 'access' ? pick(d, /^Trash/) : pass(d))
   trash(first.server!)
+  assert.ok(g.project('runner').resources?.some(r => r.source === 'Perimeter' && r.amount === 1))
   assert.equal(first.zone, 'discard')
   assert.equal(g.runner.credits, 0)
   trash(second.server!)
@@ -204,6 +217,7 @@ test('Only the first remote run gets Perimeter credits and unused credits expire
   endTurn(g)
   endTurn(g)
   trash(second.server!)
+  assert.ok(g.project('runner').resources?.some(r => r.source === 'Perimeter' && r.amount === 2))
   assert.equal(second.zone, 'discard')
 })
 

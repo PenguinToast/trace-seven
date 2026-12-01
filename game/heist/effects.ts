@@ -3,7 +3,7 @@ import { systemId } from './physical.ts'
 import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
 import { raidCorpGoal, raceRaid } from './timing.ts'
-import { backupCards, control, expressCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount, systems, type Control, type System } from './systems.ts'
+import { backupCards, centralCredits, control, expressCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount, systems, type Control, type System } from './systems.ts'
 
 export type SystemView = Control & {
   used: System[]
@@ -71,9 +71,11 @@ export class Effects {
     return true
   }
   remote(g: Match) {
-    if (!g.run || !this.trigger(g, 'perimeter', `${perimeterCredits} credits for this run`)) return
-    g.run.credits += perimeterCredits
-    g.resources.record('runner', 'runCredits', perimeterCredits, systems.perimeter.name)
+    if (!g.run) return
+    const credits = perimeterCredits(g.run.position)
+    if (!credits || !this.trigger(g, 'perimeter', credits + (credits === 1 ? ' credit' : ' credits') + ' for this run')) return
+    g.run.credits += credits
+    g.resources.record('runner', 'runCredits', credits, systems.perimeter.name)
   }
   private patched(g: Match) {
     return g.rig.some(p => p.id === this.host && p.faceup)
@@ -88,7 +90,7 @@ export class Effects {
     if (this.active.corp.includes('probe')) {
       g.flags['system:probe'] = 1
       g.gain('corp', probeRefund, systems.probe.name)
-      g.log(`Ghost Probe · Corp gains ${probeRefund} credit`)
+      g.log(`Ghost Probe · Corp gains ${probeRefund} credits`)
     }
   }
   *runEnd(g: Match): Flow {
@@ -98,9 +100,13 @@ export class Effects {
     yield* g.draw('runner', 1)
   }
   breach(g: Game, server: string) {
-    if ((server === 'hq' || server === 'rd') &&
-        this.trigger(g, server === 'hq' ? 'switchboard' : 'index', '1 extra access'))
-      g.run!.extra++
+    if (server === 'hq' || server === 'rd') {
+      const key = server === 'hq' ? 'switchboard' : 'index'
+      if (this.trigger(g, key, `Runner gains ${centralCredits} credits and accesses 1 extra card`)) {
+        g.gain('runner', centralCredits, systems[key].name)
+        g.run!.extra++
+      }
+    }
     if (this.active.runner.includes('express') && Object.keys(g.flags).some(key =>
       key.startsWith('breach:') && key !== 'breach:' + server && g.flags[key]) &&
       this.trigger(g, 'express', `Runner gains ${expressCredits} credits`))

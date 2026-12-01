@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards, cardLegality } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { choose, type Memory } from '../../ai.ts'
 import { nextHeist, planHeist, raid, type Heist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { headquartersCredits } from '../../heist/rules.ts'
@@ -32,6 +33,24 @@ function breach(g: Match, lane: string) {
     g.apply(v.side, action.key)
   }
 }
+
+test('A reachable board prize is part of the Runner’s route even when the job ends on a different server', () => {
+  const g = deal({ ...start(), corp: 'nbn' })
+  const m: Memory = {}
+  const openings: string[] = []
+  for (let i = 0; !g.winner; i++) {
+    assert.ok(i < 180)
+    const seat = g.actingSeat, v = g.project(seat)
+    const key = choose(v, 2, seat === 'runner' ? m : {})
+    const a = v.actions.find(action => action.key === key)!
+    if (seat === 'runner' && a.kind === 'run') openings.push(a.server!)
+    g.apply(seat, key)
+  }
+  assert.equal(g.winner, 'runner')
+  assert.equal(view(g).bonus, true)
+  assert.ok(openings.includes('remote1'))
+  assert.ok(openings.indexOf('remote1') < openings.lastIndexOf('hq'))
+})
 
 test('Taking the actual agenda earns hardware. An overwritten copy can be recovered from Archives', () => {
   const h = start()

@@ -1,4 +1,5 @@
-import { backupCards, expressCredits, perimeterCredits, probeCredits, type System } from '../../heist/systems.ts'
+import { backupCards, centralCredits, expressCredits, perimeterCredits, probeCredits, type System } from '../../heist/systems.ts'
+import { systemId } from '../../heist/physical.ts'
 import type { Server, View } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, remote } from '../shared.ts'
@@ -6,6 +7,25 @@ import { has, remote } from '../shared.ts'
 export const dangerousAssets = new Set([
   'drago_ivanov', 'magistrate_revontulet', 'clearinghouse', 'hostile_architecture', 'phat_gioan_baotixita',
 ])
+
+// Price the threat that is actually active, using only its public text
+// and the board. With match point in reach, reserve cash for that run.
+export function upgradeValue(v: View, source: string) {
+  const key = v.heist?.systems?.corp.find(k => systemId(k, 'upgrade') === source)
+  if (!key) return
+  const race = v.runner.points >= v.runner.goal - 2
+  const remote = v.servers.find(s => s.id === 'remote1')
+  switch (key) {
+    case 'backup': return v.runner.hand.length < 3 || v.heist?.plan === 'damage' ? 8 : 4
+    case 'voltage': return 8
+    case 'perimeter': return 8
+    case 'express': return remote?.root.length ? 8 : 4
+    case 'salvage': return v.servers.filter(s => s.id.startsWith('remote') && s.root.length).length >= 2 ? 8 : 4
+    case 'index':
+    case 'switchboard':
+    case 'probe': return race || v.corp.credits >= 9 ? 2 : 5
+  }
+}
 
 export function systemReady(v: View, key: System) {
   const h = v.heist
@@ -31,26 +51,28 @@ export function systemRun(x: Context, s: Server, via: string, extra: number, cli
     bonus += 2
     reason = `Test this ice. If the Corp rezzes it and the run fails, Ghost Probe pays ${probeCredits} credits and draws a card.`
   }
-  if (remote(s) && systemReady(v, 'perimeter'))
-    reason = `Perimeter gives you ${perimeterCredits} credits to use during your first remote run this turn.`
+  if (remote(s) && s.ice.length && systemReady(v, 'perimeter'))
+    reason = `Perimeter gives you ${perimeterCredits(s.ice.length)} run credit${s.ice.length === 1 ? '' : 's'} here.`
   if (replaces.has(via)) return { bonus, income, reason }
   const fromHQ = 1 + extra + Number(has(v.rig, 'docklands_pass'))
-  if (s.id === 'hq' && systemReady(v, 'switchboard') && c.hand.length > fromHQ) {
-    bonus += 4
-    reason = 'Switchboard adds an access to your first HQ breach this turn.'
+  if (s.id === 'hq' && systemReady(v, 'switchboard')) {
+    income += centralCredits
+    bonus += (c.hand.length > fromHQ ? 2 : 0) + (r.credits < 7 ? 2 : 0)
+    reason = `Switchboard pays ${centralCredits} credits and adds an access on your first HQ breach this turn.`
   }
-  if (s.id === 'rd' && systemReady(v, 'index') && c.deck > 1 + extra) {
-    bonus += 4
-    reason = 'Index adds an access to your first R&D breach this turn.'
+  if (s.id === 'rd' && systemReady(v, 'index')) {
+    income += centralCredits
+    bonus += (c.deck > 1 + extra ? 2 : 0) + (r.credits < 7 ? 2 : 0)
+    reason = `Index pays ${centralCredits} credits and adds an access on your first R&D breach this turn.`
   }
   // Express can pay a steal or trash fee, but only after passing the ice.
   if (systemReady(v, 'express')) {
     const first = v.heist?.systems?.expressServer
     if (first && first !== s.id) {
-      income = expressCredits
+      income += expressCredits
       // Finishing the pair can fund the next attack even on a small payout.
       bonus += r.credits < 8 ? 6 : 2
-      reason = `Breach ${s.label} now to collect ${income} credits from Express.`
+      reason = `Breach ${s.label} now to collect ${expressCredits} credits from Express.`
     } else if (!first && clicks > 0) {
       bonus += 3.5
       reason = (reason ? reason + ' ' : '') +
