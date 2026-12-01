@@ -1,4 +1,5 @@
 import { TurnOrder } from './turnOrder.ts'
+import { rigCopies } from '../decisionLabels.ts'
 import { discardEvents } from '../registry.ts'
 import type { Side, View } from '../types.ts'
 import { choiceValue, sourcePiece, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
@@ -240,11 +241,21 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
 // resolution use the same menu without building explanations.
 function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean): Decision {
   let draws = 0
+  let copies: Map<string, number> | undefined
   for (const [i, option] of d.options.entries()) {
     const p = list[i]
     const { card, target } = p
-    if (card.zone === 'installed' && list.some(o => o.card !== card && o.card.id === card.id))
-      option.label += ' · ' + (card.owner === 'corp' ? g.hiddenName(card) : 'Rig ' + (g.rig.indexOf(card) + 1))
+    if (card.zone === 'installed' && list.some(o => o.card !== card && o.card.id === card.id)) {
+      if (card.owner === 'corp') option.label += ' · ' + g.hiddenName(card)
+      else if (card.host) {
+        const host = isVisible(d.side, card.host) ? title(card.host) : g.hiddenName(card.host)
+        option.label += ' · on ' + host + ' · ' + (g.hosted(card.host).indexOf(card) + 1)
+      } else {
+        copies ??= rigCopies(g.rig.filter(p => !p.host))
+        const copy = copies.get(card.uid)
+        option.label += copy ? ' · #' + copy : ' · Rig'
+      }
+    }
     if (grouped && target && list.some(o => o !== p && o.card === card) && isVisible(d.side, target))
       option.label += ' · ' + title(target)
     const hint = orderHint(g, p)

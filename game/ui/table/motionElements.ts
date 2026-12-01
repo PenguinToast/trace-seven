@@ -8,9 +8,10 @@ export const midX = (r: DOMRect) => r.left + r.width / 2
 export const midY = (r: DOMRect) => r.top + r.height / 2
 
 // Flights move the entire card. Other feedback, including access
-// and counter trails, targets the exposed part of a stacked root.
+// and counter trails, targets the exposed part of a stacked card.
 export function flightTile(el: Element) {
-  return el.closest('.rootStack') ? el.querySelector('.cardart, .cardback') ?? el : el
+  return el.closest('.rootStack, [data-rig-stack="strip"], .site[data-copy-strip]')
+    ? el.querySelector('.cardart, .cardback') ?? el : el
 }
 
 // A new decision can shrink the mat or scroll a guided target into view.

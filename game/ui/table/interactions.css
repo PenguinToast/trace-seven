@@ -33,10 +33,10 @@ label.timingOption:has(select) {
   scale: 1.07;
 }
 .cardWrap > .face:active:not(:disabled) { scale: none; }
-/* Grow away from the sticky title. It must still catch clicks when the
-   server scrolls over a focused card. Keep the growth inside the ice gap. */
-.table.corp .roots .cardWrap { transform-origin: bottom; }
-.table.runner .roots .cardWrap { transform-origin: top; }
+/* Layout motion tracks the leading, title-side corner even as the
+   visible width of a card changes. Hover also grows away from the title. */
+.table.corp .roots .cardWrap { transform-origin: left bottom; }
+.table.runner .roots .cardWrap { transform-origin: left top; }
 .roots .cardWrap:is(:hover, :focus-within, :has(> [data-guide])) {
   scale: 1.06;
 }

@@ -28,11 +28,12 @@ type Props = {
   install: ReturnType<typeof installIntent>
   pile: boolean
   running: boolean
+  compact?: boolean
 }
 
 // The section handles primary clicks and drops. Its name button provides
 // the same action to keyboard users. Only optional trash is a second target.
-export function ServerTabs({ controls, name, dest, install, pile, running }: Props) {
+export function ServerTabs({ controls, name, dest, install, pile, running, compact }: Props) {
   const { chooseInstall, zone, v } = controls
   if (dest && install) {
     return <div className="siteEdge installActions" title={install.hint}>
@@ -49,7 +50,7 @@ export function ServerTabs({ controls, name, dest, install, pile, running }: Pro
             e.stopPropagation()
             if (e.detail <= 1) chooseInstall(dest)
           }}
-        >{install.secondary}</button>
+        >{compact ? 'Trash installed…' : install.secondary}</button>
       )}
     </div>
   }

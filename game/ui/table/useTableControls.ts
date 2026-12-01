@@ -50,6 +50,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
   const [drag, setDrag] = useState('')
   const [quick, setQuick] = useStored('quickPlay', true)
+  const [stackCopies, setStackCopies] = useStored('stackCopies', true)
   const [replace, setReplace] = useState<Action>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<number | undefined>(undefined)
@@ -171,7 +172,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     cancel()
     inspect(undefined)
   }
-  const motion = useTableMotion(snap, review)
+  const motion = useTableMotion(snap, review, stackCopies)
   const siteRow = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -341,14 +342,14 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
 
   return {
     board: {
-      v, actions, menu, chosen, zone, quick, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
+      v, actions, menu, chosen, zone, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted },
-    options: { advice, setAdvice, requestHint, more, setMore, setQuick },
+    options: { advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies },
     picker: { picks, picking, decisionId, eligible, showPicks },
     popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back,
   }

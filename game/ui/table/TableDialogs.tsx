@@ -104,12 +104,18 @@ function SettingsDialog({ match, controls }: Props) {
   const { snap, command } = match
   const { brief: b } = snap
   const { v, open, quick, pressed } = controls.board
-  const { setAdvice, setQuick } = controls.options
+  const { setAdvice, setQuick, setStackCopies } = controls.options
+  const stacking = (
+    <label>
+      <input type="checkbox" checked={controls.board.stackCopies} onChange={e => setStackCopies(e.target.checked)} />
+      Stack matching rig cards and undefended faceup remotes
+    </label>
+  )
   const { tutorial, setTutorial, coaching, scripted } = controls.lesson
   const navigation = controls.popup === 'menu' && match.navigation
   const close = () => open('')
   const log = () => open('log')
-  if (snap.spectator) return <Modal label="Game menu" close={close}>{match.navigation?.render(close, log)}</Modal>
+  if (snap.spectator) return <Modal label="Game menu" close={close}>{match.navigation?.render(close, log)}{stacking}</Modal>
   return (
     <Modal label={navigation ? 'Game menu' : 'Match'} close={close}>
       {navigation ? navigation.render(close, log) : (
@@ -133,6 +139,7 @@ function SettingsDialog({ match, controls }: Props) {
         />
         One-click plays, abilities, rez, advance, score and full breaks
       </label>
+      {stacking}
       {!v.stops && (
         <p>This saved match uses the previous rules. New matches include individual timing controls.</p>
       )}

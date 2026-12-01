@@ -1,6 +1,23 @@
 import { stops } from './engine/timing.ts'
 import { cards } from './catalog.ts'
-import type { Action, View } from './types.ts'
+import type { Action, Face, View } from './types.ts'
+
+// Use the same copy number on the rig, in trigger orders and in pickers.
+// Physical slots change when identical cards move together. Count even
+// exhausted copies, regardless of the subset a particular menu offers.
+export function rigCopies(rig: readonly Pick<Face, 'uid' | 'id' | 'facedown'>[]) {
+  const byTitle = new Map<string, string[]>()
+  for (const f of rig) {
+    if (!f.id || f.facedown) continue
+    const ids = byTitle.get(f.id)
+    if (ids) ids.push(f.uid)
+    else byTitle.set(f.id, [f.uid])
+  }
+  const copies = new Map<string, number>()
+  for (const ids of byTitle.values())
+    if (ids.length > 1) ids.forEach((uid, i) => copies.set(uid, i + 1))
+  return copies
+}
 
 export const passHelp = 'Use any available abilities or pass without spending a click. The other player can still respond. Play moves on once both players pass in a row.'
 
