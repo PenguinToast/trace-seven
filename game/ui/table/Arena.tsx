@@ -2,7 +2,7 @@ import { useMemo, type CSSProperties } from 'react'
 import { bonusTargets } from './raidGoals.ts'
 import { Glyph } from '../icons.tsx'
 import { Icon, richText, text } from '../shared.tsx'
-import { board, iceDropHosts, playDrop } from './board.ts'
+import { board, iceDropHosts, installFollowup, playDrop } from './board.ts'
 import { useCardDrag } from './useCardDrag.ts'
 import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
 import { TurnRibbon } from './TurnRibbon.tsx'
@@ -87,7 +87,6 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
               data-site={s.id}
               data-copy-group={size > 1 ? (index === 0 ? 'first' : index + 1 === size ? 'last' : 'middle') : undefined}
               data-copy-strip={index + 1 < size || undefined}
-              style={size > 1 && index + 1 === size ? { '--neighbors': index } as CSSProperties : undefined}
               data-drop={drag && drag === dest?.card ? dest.key : undefined}
               data-central={central ? s.id : undefined}
               data-server-install={dest?.serverInstall?.zone}
@@ -103,7 +102,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
               {...preview.link(dest && s.id)}
               onClick={(e) => {
                 e.stopPropagation()
-                if (e.detail > 1) return
+                if (e.detail > 1 && !installFollowup(e.detail, dest, controls.chosen)) return
                 if (dest && !e.shiftKey) playAt(dest, s.id)
                 else inspectSite()
               }}

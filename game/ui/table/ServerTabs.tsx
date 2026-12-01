@@ -1,18 +1,20 @@
 import type { Action } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { runDestination } from './board.ts'
+import { installFollowup, runDestination } from './board.ts'
 import type { installIntent } from './installIntent.ts'
 import { priceLabel } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './serverTabs.css'
 
-function destinationLabel(a: Action) {
+function destinationLabel(a: Action, compact?: boolean) {
   const run = runDestination(a)
   const verb = run ? 'Run'
     : a.replaces?.length ? 'Replace'
     : a.kind === 'play' || a.installCost != null ? 'Install'
     : 'Select'
-  const price = priceLabel(a)
+  // A free install fits on one line even in the narrowest ice lane.
+  const freeInstall = compact && verb === 'Install' && (a.installCost ?? a.creditCost) === 0
+  const price = freeInstall ? '' : priceLabel(a)
   const clicks = run && a.clickCost
   return <span>
     {run && <><Glyph name="up" /> </>}{verb}
@@ -36,8 +38,9 @@ type Props = {
 export function ServerTabs({ controls, name, dest, install, pile, running, compact }: Props) {
   const { chooseInstall, zone, v } = controls
   if (dest && install) {
+    const shortInstall = compact && !dest.serverInstall && dest.installCost === 0
     return <div className="siteEdge installActions" title={install.hint}>
-      <span className="siteVerb" aria-hidden="true">{install.label}</span>
+      <span className="siteVerb" aria-hidden="true">{shortInstall ? 'Install' : install.label}</span>
       {install.secondary && (
         <button
           className="manageInstall"
@@ -48,7 +51,7 @@ export function ServerTabs({ controls, name, dest, install, pile, running, compa
           aria-haspopup="dialog"
           onClick={e => {
             e.stopPropagation()
-            if (e.detail <= 1) chooseInstall(dest)
+            if (e.detail <= 1 || installFollowup(e.detail, dest, controls.chosen)) chooseInstall(dest)
           }}
         >{compact ? 'Trash installed…' : install.secondary}</button>
       )}
@@ -57,7 +60,7 @@ export function ServerTabs({ controls, name, dest, install, pile, running, compa
   if (!dest && !pile && !running) return null
   // A decision on the attacked server takes precedence over its status.
   return <div className="siteEdge" aria-hidden="true">
-    {dest ? <span className="siteVerb">{destinationLabel(dest)}</span>
+    {dest ? <span className="siteVerb">{destinationLabel(dest, compact)}</span>
       : pile ? <span className="siteVerb discardCue">
           {zone?.discard === 'corp' ? 'Choosing' : (
             <span>{v.phase === 'choice' ? 'Choose' : 'Plays'} <Glyph name="launch" /></span>

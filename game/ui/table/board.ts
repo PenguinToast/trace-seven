@@ -69,6 +69,12 @@ const cardMoves = new Set([
 
 export const runDestination = (a: Action) => a.kind === 'run' || a.pickPurpose === 'run' || !!a.runTargets?.length
 
+// On a small board the destination can scroll under the finger that
+// just selected a card. Accept that second tap only while placing it.
+export function installFollowup(detail: number, target: Action | undefined, chosen: Face | undefined) {
+  return detail === 2 && !!chosen && target?.kind === 'play' && !!target.server && target.card === chosen.uid
+}
+
 function serverTargets(v: View, actions: Action[], chosen?: Face, guided = false) {
   // Check the *whole* legal menu for ambiguity, even during a guided match.
   const targets = new Map<string, Action>()

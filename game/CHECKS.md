@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Tighter stacks and individual ice slots · November 30, 2026
+
+In Chromium at 1440 × 900, three Telework Contracts took 202 pixels across the rig (previously 228). Three grouped Regolith Mining License cards took 184 pixels across the roots (previously 211). At 390 × 844 the three Contracts took 151 pixels (previously 161). At the tested phone sizes every exposed copy kept at least 45 pixels of width. Cards with two counters had at least 51 pixels. Number and token taps targeted the corresponding copy. The 720 sampled counters stayed visible with a neighboring copy raised.
+
+Checked both seats from 320 × 568 to 1440 × 900 in disposable Chromium, including 144 interaction cases and 66 with reduced motion. Phone tests emulated touch. Covered drag, hover, keyboard focus, activation, runs, direct ice placement, root upgrades, optional trash and splitting a remote from its neighbors. A rapid tap from Palisade in hand to the destination counter on a 320-pixel phone now installs on the intended server. Double tapping a Regolith or Telework still pays out once. During join and split animations, none of 1,845 sampled card locations were hidden by their server frame.
+
+TypeScript, 473 voice clip checks, the production build and all 1,500 Node tests passed. The rules fingerprint is unchanged.
+
 ## Lifting duplicate cards · November 30, 2026
 
 In disposable Chromium, checked both seats at six sizes from 320 × 568 through 1440 × 900. Hover and keyboard focus brought each copy to the front without moving the next hit target. Walked rapid pointer crossings, installed cards into grouped remotes, checked runs and traced the motion when adding and retiring a copy. Reduced motion settled immediately. Phone layouts used emulated touch.
