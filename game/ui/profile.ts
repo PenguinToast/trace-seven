@@ -113,7 +113,8 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const heist = merge(base.data.heist, data.heist ?? base.data.heist, remote.data.heist, c =>
     c ? ['Heist ' + c.attempts, c.unlocked.map(id => cards[id].title).join(', '),
       ...contactIds.filter(id => c.favors?.[id] !== undefined)
-        .map(id => network[id].name + (c.favors![id] ? ' ' + c.favors![id] : ' loan'))].join(' · ') : 'No heists')
+        .map(id => network[id].name + (c.favors![id] ? ' ' + c.favors![id] : ' loan') +
+          (c.crews?.[id]?.length ? ' (' + c.crews[id]!.join(', ') + ')' : ''))].join(' · ') : 'No heists')
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }) } }
 }
 

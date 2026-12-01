@@ -41,7 +41,7 @@ add('/rules', '../library/rules/offline.html')
 for (const file of [
   'index.html', 'game.js', 'game.css', 'manifest.json', 'rulings.json', 'rain.svg',
   'favicon.svg', 'favicon.ico', 'apple-touch-icon.png',
-  'back-orbit.webp', 'back-koi.webp',
+  'back-orbit.webp', 'back-koi.webp', 'heist-art/safehouse.webp',
   'credit.ttf', 'barlow-Barlow-Medium.ttf', 'barlowcondensed-BarlowCondensed-SemiBold.ttf',
   'barlowcondensed-BarlowCondensed-BoldItalic.ttf', 'barlow-OFL.txt', 'barlowcondensed-OFL.txt',
   ...['ambulance', 'beads', 'beto', 'blink', 'bus', 'celia', 'clinic', 'cover',

@@ -3,8 +3,9 @@ import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
-import { kitFor, loanPreset, personalFor, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, startWith, validSideboard } from '../heist/kits.ts'
+import { kitFor, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard } from '../heist/kits.ts'
 import { jobNames, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
+import { prepKit } from '../heist/rules.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
 import { factions } from './deckPicker.tsx'
 import { levels } from './heistSymbols.ts'
@@ -140,12 +141,16 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
   const pool = poolFor(h)
   const active = pool.filter(id => list.includes(id))
   const runner = runnerFor(h)
-  const rig = rigFor(h)
+  const rig = h.job === 'hq' ? rigFor(h) : prepKit(h).rig
+  const spares = spareBreakers(h)
+  const carried = list.find(id => spares.includes(id))
   const loan = loanPreset(h)
+  const loanId = h.lender && network[h.lender].card
   const site = raid(h)
   const matches = (ids: string[]) => list[0] === ids[0] && list.length === ids.length &&
     active.every(id => copies(list, id) === copies(ids, id))
   const groups = [
+    ...(spares.length ? [{ label: 'Spare breaker · 1 of 6 slots · Pay to install', ids: spares }] : []),
     ...[h.signature, ...h.loot].map(id => ({
       label: (id === h.signature ? 'Signature' : 'Loot') + ' · ' + cards[id].title,
       ids: kitFor(h, id).support,
@@ -183,11 +188,19 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
             aria-pressed={matches(ids)}
             onClick={() => update(ids)}>{key === 'faction' && (h.edition ?? 0) >= 6 ? runner.title : presetName[key]}</button>)}
         </div>
-        {loan && h.lender && <div className="boardLoan">
+        {loan && h.lender && loanId && <div className="boardLoan">
           <div>
-            <strong>{network[h.lender].name} · Start with {cards[loan.cards[0]].title}</strong>
+            <strong>{network[h.lender].name} · {cards[loanId].title}</strong>
+            <button disabled={copies(list, loanId) >= sideboardLimit(loanId)}
+              aria-pressed={incoming === loanId}
+              onClick={() => list.length < 6 ? update([...list, loanId]) : swap(incoming === loanId ? undefined : loanId)}>
+              {list.length < 6 ? 'Add one' : 'Swap one'}
+            </button>
+          </div>
+          <div>
+            <span>Preset · Start with {cards[loan.cards[0]].title}</span>
             <button aria-pressed={matches(loan.cards)} onClick={() => update(loan.cards)}>
-              {matches(loan.cards) ? 'Loaded' : 'Use preset'}
+              {matches(loan.cards) ? 'Loaded' : 'Replace all six'}
             </button>
           </div>
           <span>{loan.plan}</span>
@@ -212,13 +225,16 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
                 <span><strong>{card.title}</strong>
                   {card.subtypes.includes('console') && (h.signature === 'swift' || h.loot.includes('swift')) ? 'Uses Swift’s console slot'
                     : card.subtypes.includes('console') && list.some(k => k !== id && cards[k].subtypes.includes('console'))
-                      ? 'Only one console at a time' : hints[id]}</span>
+                      ? 'Only one console at a time'
+                      : spares.includes(id) ? (rig.includes(id) ? 'Already installed' :
+                        ['Barriers', 'Code gates', 'Sentries'][spares.indexOf(id)] + ' · Install ' + card.cost + '₡') : hints[id]}</span>
               </button>
               <button aria-label={(incoming ? 'Replace ' : 'Remove ') + card.title} disabled={!count || incoming === id}
                 onClick={() => remove(id)}><Glyph name="minus" /></button>
               <span aria-label={count + ' copies'}>{count}</span>
-              <button aria-label={'Add ' + card.title} disabled={count >= sideboardLimit(id)} aria-pressed={incoming === id}
-                onClick={() => list.length < 6 ? update([...list, id]) : swap(incoming === id ? undefined : id)}>
+              <button aria-label={'Add ' + card.title} disabled={count >= sideboardLimit(id) || (spares.includes(id) && rig.includes(id))} aria-pressed={incoming === id}
+                onClick={() => spares.includes(id) && carried ? update(list.map(card => card === carried ? id : card))
+                  : list.length < 6 ? update([...list, id]) : swap(incoming === id ? undefined : id)}>
                 <Glyph name="plus" /></button>
             </div>
           })}</div>
@@ -252,14 +268,25 @@ export function Sideboard({ h, goal, reset, save }: { h: Heist; goal: string; re
   const [open, show] = useState(false)
   const list = sideboardFor(h)
   const pick = list[0]
+  const spares = spareBreakers(h)
+  const kit = h.job !== 'hq' ? prepKit({ ...h, sideboard: presets(h).denial }) : undefined
+  const installed = kit?.rig ?? rigFor(h)
+  const outgoing = list.find(id => spares.includes(id)) ?? pick
+  const available = spares.filter(id => !list.includes(id) && !installed.includes(id) && !kit?.hand.includes(id))
   return <>
     <div className="boardEntry">
       <Art id={pick} />
       <label>
         <small>{reset ? 'Deck reset · In hand' : 'Sideboard · In hand'}</small>
         <Select aria-label="Starting card" value={pick} title={cards[pick].title}
-          onChange={e => save(startWith(list, e.target.value))}>
+          onChange={e => {
+            const id = e.target.value
+            save(available.includes(id) ? pinSpare(h, id) : startWith(list, id))
+          }}>
           {[...new Set(list)].map(id => <option key={id} value={id}>{cards[id].title}</option>)}
+          {!!available.length && <optgroup label={'Replace ' + cards[outgoing].title + ' · pay to install'}>
+            {available.map(id => <option key={id} value={id}>{cards[id].title} · {['Barriers', 'Code gates', 'Sentries'][spares.indexOf(id)]} · {cards[id].cost}₡</option>)}
+          </optgroup>}
         </Select>
       </label>
       <button aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="edit" /> Edit sideboard</button>

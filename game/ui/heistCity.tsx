@@ -1,0 +1,135 @@
+import { useState } from 'react'
+import { contactIds, network, outpost, serverName, type Contact } from '../heist/contacts.ts'
+import { contacts, dealSites, featuredSignature, jobNames, recruited, runnerIds, signatures,
+  heistEdition, type Collection, type Prep } from '../heist/model.ts'
+import { runnerFor } from '../heist/kits.ts'
+import { CardLink, title } from './heistCards.tsx'
+import { Glyph } from './icons.tsx'
+import './heistCity.css'
+
+// Coordinates use the artwork's 900 × 600 viewBox. The contact, route and
+// outpost are one place, from the first lead through permanent support.
+const districts = {
+  courier: { x: 149, y: 144, path: 'M450 270 L351 225 L265 225 L149 144',
+    district: 'Central Station', person: 'Nico', facility: 'Dispatch office', glyph: 'runner',
+    voice: 'The night train takes parcels. It doesn’t ask who sent them.' },
+  technician: { x: 752, y: 148, path: 'M450 270 L551 224 L640 224 L752 148',
+    district: 'Glass Gardens', person: 'Inez', facility: 'Workshop', glyph: 'rd',
+    voice: 'Bring me the prototype. I can keep a bench warm for your crew.' },
+  dockworker: { x: 133, y: 400, path: 'M450 270 L351 324 L268 324 L133 400',
+    district: 'South Quay', person: 'Léo', facility: 'Freight locker', glyph: 'archives',
+    voice: 'There’s room on the manifest for one more crate.' },
+  fence: { x: 758, y: 408, path: 'M450 270 L551 324 L638 324 L758 408',
+    district: 'Night Market', person: 'Sol', facility: 'Exchange', glyph: 'credits',
+    voice: 'Someone in this market always wants what the Corp buried.' },
+  journalist: { x: 446, y: 478, path: 'M450 270 L450 365 L446 478',
+    district: 'Radio Hill', person: 'Vera', facility: 'Pirate radio', glyph: 'sound',
+    voice: 'Give me something I can put on the air. The city will hear it.' },
+} as const
+
+function districtInfo(c: Collection, id: Contact) {
+  const pair = signatures.filter(card => contacts[card] === network[id].name)
+  const missing = pair.filter(card => !c.unlocked.includes(card))
+  const loan = c.favors?.[id] !== undefined
+  const live = outpost(c, id)
+  const joined = recruited(c, id)
+  const full = c.crews?.[id]?.length === runnerIds.length
+  const status = full ? 'Full crew' : live ? 'Outpost' : loan ? 'Loan' : joined ? 'Contact' : missing.length === 1 ? 'Lead' : 'Unknown'
+  return { pair, missing, live, loan, joined, full, status }
+}
+
+type Plan = (signature: string, invite?: Contact, job?: Prep, sponsor?: Contact) => void
+export function City({ c, plan }: { c: Collection; plan?: Plan }) {
+  const signature = featuredSignature(c)
+  const sites = dealSites(c.attempts + 1, signature)
+  const offer = (id: Contact) => sites.find(site => id === 'journalist' ? site.audit : districtInfo(c, id).missing.includes(site.loot))
+  const ready = (id: Contact) => recruited(c, id) && !outpost(c, id)
+  const [pick, select] = useState<Contact>(() =>
+    contactIds.find(ready) ?? contactIds.find(id => offer(id)?.job === sites[0].job && !recruited(c, id)) ??
+    contactIds.find(id => offer(id) && !recruited(c, id)) ??
+    contactIds.find(id => outpost(c, id) && (c.crews?.[id]?.length ?? 0) < runnerIds.length) ?? contactIds[0])
+  const spec = network[pick], place = districts[pick]
+  const { pair, missing, joined, loan, live, full, status } = districtInfo(c, pick)
+  const crew = c.crews?.[pick] ?? []
+  const site = offer(pick)
+  const next = c.attempts === 0 ? 'warehouse' : site?.job
+  // The open route is public and stable. Show when the next lead is due,
+  // even when the current deal cannot unlock this district.
+  const later = !joined && !site && Array.from({ length: 12 }, (_, i) => c.attempts + 2 + i)
+    .find(attempt => dealSites(attempt, signature).some(s => pick === 'journalist' ? s.audit : missing.includes(s.loot)))
+  const job = pick === 'journalist' ? 'Audit trail' : jobNames[spec.job]
+  const hit = pick === 'journalist' ? 'Steal the project, then finish both breaches.' :
+    'Trash the upgrade in ' + serverName(spec.target) + ' and finish the job.'
+  const goal = live ? 'Borrow ' + title(spec.card) + ' on any route. Only one lender supplies each heist.' :
+    loan ? 'Earn the bonus with ' + (crew.length ? 'a different Runner' : 'two Runners') + ' to open the ' + place.facility.toLowerCase() + '.' :
+    joined ? hit : pick === 'journalist' ? 'Publish a stolen project on the Audit trail to meet Vera.' :
+      missing.length === 1 ? 'Keep ' + title(missing[0]) + ' at debrief to meet ' + place.person + '.' :
+      'Keep both signatures to meet ' + place.person + '. You can keep one per heist.'
+  const count = contactIds.filter(id => outpost(c, id)).length
+  const linked = Object.values(c.crews ?? {}).reduce((n, crew) => n + crew.length, 0)
+  // Light up the painted streets themselves. Each local mask expands as
+  // the district goes from a cold lead to a contact to a staffed outpost.
+  const light = ['radial-gradient(ellipse 24% 32% at 50% 46%, black 25%, transparent 100%)']
+  for (const id of contactIds) {
+    const district = districts[id], info = districtInfo(c, id)
+    if (!info.joined) continue
+    const size = info.full ? 42 : info.live ? 33 : info.loan ? 24 : 19
+    light.push('radial-gradient(ellipse ' + size + '% ' + size * 1.4 + '% at ' +
+      district.x / 9 + '% ' + district.y / 6 + '%, black 24%, transparent 100%)')
+  }
+  return <section className="city" aria-label="City network">
+    <div className="cityMap" role="group" aria-label="New Angeles districts">
+      <div className="cityLit" aria-hidden="true" style={{ maskImage: light.join(', ') }} />
+      <div className="citySky"><small>New Angeles</small><span>{count} / {contactIds.length} outposts{count === contactIds.length && ' · ' + linked + '/15 crew'}</span></div>
+      <svg className="cityLines" aria-hidden="true" viewBox="0 0 900 600" preserveAspectRatio="none">
+        {contactIds.map(id => {
+          const place = districts[id], info = districtInfo(c, id)
+          return <g key={id} data-state={info.status}>
+            <path className="cityShadow" d={place.path} />
+            <path className="cityWire" d={place.path} />
+            {info.live && <circle className="cityLight" cx={place.x} cy={place.y} r={54} />}
+            {info.full && <g className="cityBeacon" transform={'translate(' + place.x + ' ' + place.y + ')'}>
+              <circle r="63" /><circle r="72" />
+            </g>}
+          </g>
+        })}
+      </svg>
+      <span className="cityHub"><Glyph name="heist" /> Safehouse</span>
+      {contactIds.map(id => {
+        const d = districts[id], info = districtInfo(c, id)
+        return <button key={id} className="cityPin" style={{ left: d.x / 9 + '%', top: d.y / 6 + '%' }}
+          aria-label={d.district + ' · ' + network[id].name + ' · ' + info.status}
+          aria-pressed={pick === id} data-state={info.status} onClick={() => select(id)}>
+          <span><Glyph name={d.glyph} /></span>
+          <b>{d.district}</b><small>{info.status}</small>
+        </button>
+      })}
+    </div>
+    <div className="cityStory" aria-live="polite">
+      <small>{place.district} · {status}</small>
+      <h2>{place.person} <span>· {spec.name}</span></h2>
+      <p className="cityQuote">“{place.voice}”</p>
+      {!joined && pair.length > 0 && <div className="cityPair">{pair.map(id =>
+        <span key={id} data-have={c.unlocked.includes(id)}><Glyph name={c.unlocked.includes(id) ? 'check' : 'lock'} /> {title(id)}</span>)}</div>}
+      {joined && <div className="cityCrew">
+        <strong>{place.facility} · {live ? full ? 'Full crew' : 'Open' : crew.length + '/2 Runners'}</strong>
+        <div>{runnerIds.map(r => <span key={r} data-have={crew.includes(r)}>
+          <Glyph name={crew.includes(r) ? 'check' : 'runner'} />{runnerFor({ edition: heistEdition, runner: r }).title}</span>)}</div>
+      </div>}
+      <p>{goal}</p>
+      {live && !full && <p className="cityOffer">Earn the bonus with {runnerFor({ edition: heistEdition,
+        runner: runnerIds.find(r => !crew.includes(r)) }).title} to light the district beacon.</p>}
+      {joined && <CardLink id={spec.card} note={loan ? 'Loan available' : 'Bonus unlocks'} />}
+      {!joined && <p className="cityOffer">{site ?
+        (site.audit && pick === 'journalist' ? 'Audit trail' : title(site.loot) + ' · ' + jobNames[site.job]) +
+          (c.attempts === 0 && site.job !== 'warehouse' ? ' after Warehouse' : ' on the next route') :
+        later ? 'Next lead on the open route · Heist ' + later : 'No lead on the next route.'}</p>}
+      {plan && joined && <button className="cityPlan" onClick={() => plan(signature, pick, spec.job)}>
+        Invite {place.person} · {job} <Glyph name="arrow" /></button>}
+      {plan && joined && live && <button className="bare" onClick={() => plan(signature, undefined, undefined, pick)}>
+        Borrow on open route <Glyph name="arrow" /></button>}
+      {plan && !joined && site && <button className="cityPlan" onClick={() => plan(signature, undefined, next)}>
+        {c.attempts === 0 && site.job !== 'warehouse' ? 'Start at Warehouse' : 'Plan via ' + (site.audit ? 'Audit trail' : jobNames[site.job])} <Glyph name="arrow" /></button>}
+    </div>
+  </section>
+}

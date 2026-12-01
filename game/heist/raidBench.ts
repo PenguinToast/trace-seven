@@ -18,7 +18,7 @@ export function plan(prefix: string, i: number, level: Security = 3) {
 }
 
 export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot = 2,
-  auditOpening?: 'rd' | 'remote1') {
+  auditOpening?: 'rd' | 'remote1', recruitJournalist = false) {
   if (h.job === 'hq' && h.gear) {
     const gear = h.gear
     if (!validGear(gear, h)) throw Error('Illegal gear ' + gear)
@@ -39,6 +39,10 @@ export function play(h: Heist, seed: string, opening?: 'target' | 'job', pilot =
     if (!firstRun && auditOpening && side === 'runner' && v.heist?.project &&
         v.heist.targets.includes(auditOpening)) v.heist.targets = [auditOpening]
     let key = choose(v, side === 'runner' ? pilot : heistLevel(h), memories[side])
+    // A career pursuing the Journalist can commit to publishing a stolen
+    // project. This changes only the actual cash/publicity choice, never
+    // the steal or the preceding raids.
+    if (recruitJournalist && side === 'runner') key = v.actions.find(a => a.mode === 'publish')?.key ?? key
     // Change only the first ordinary run, leaving the initial economy,
     // encounters, later runs and all Corp decisions to the shared pilots.
     // Nothing here inspects a facedown root, hidden ice or the Corp hand.

@@ -122,12 +122,18 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     const available = { ...c, unlocked: [...c.unlocked, 'wake_implant_v2a_jrj'] }
     const loan = ['pennyshaver', ...sideboard.slice(1)]
     await assert.rejects(start({ ...invitation, collection: available, sideboard: loan }), /six cards/)
-    const { value: retry } = await start({ ...invitation, collection: { ...available, favors: { dockworker: 0 } },
-      sideboard: loan })
+    const rider = { ...available, unlocked: [...available.unlocked, 'jeitinho'],
+      favors: { dockworker: 0, courier: 0 }, crews: { courier: ['criminal'] } }
+    await assert.rejects(start({ ...invitation, collection: rider, lender: 'courier' }), /outpost/)
+    const linked = { ...rider, crews: { courier: ['criminal', 'anarch'] } }
+    await assert.rejects(start({ ...invitation, collection: linked, lender: 'courier', sideboard: loan }), /six cards/)
+    const { value: retry } = await start({ ...invitation, collection: linked, lender: 'courier',
+      sideboard: ['virtuoso', ...loan.slice(1)] })
 
     const opening = (await store.get('matches', retry)).heist!
     assert.notEqual(opening.corp, faction)
-    assert.equal(opening.lender, 'dockworker')
+    assert.equal(opening.lender, 'courier')
+    assert.equal(opening.sideboard?.[0], 'virtuoso')
     assert.equal(opening.sites!.find(s => s.job === 'relay')?.contract, 'dockworker')
     assert.equal(opening.sites!.length, 3)
     assert.ok(opening.sites!.every(site => !site.result))

@@ -1,5 +1,5 @@
 import { Select } from './Select.tsx'
-import { network, contactIds, serverName, theftTarget, type Contact } from '../heist/contacts.ts'
+import { network, contactIds, lenders, outpost, serverName, theftTarget, type Contact } from '../heist/contacts.ts'
 import { jobNames, recruited, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
 import { responseFor } from '../heist/response.ts'
@@ -37,9 +37,13 @@ function contractGoal(id: Contact) {
     : jobNames[spec.job] + ' · Trash the upgrade in ' + serverName(spec.target) + '.'
 }
 
-export function Invite({ c, contact, set }: { c: Collection; contact?: Contact; set: (id?: Contact) => void }) {
+export function Invite({ c, contact, lender, set, setLender }: {
+  c: Collection; contact?: Contact; lender?: Contact; set: (id?: Contact) => void; setLender: (id?: Contact) => void
+}) {
   const available = contactIds.filter(id => recruited(c, id))
   if (!available.length || !c.attempts) return null
+  const choices = lenders(c, contact)
+  const hasOutpost = choices.some(id => outpost(c, id))
   const earned = contact && c.favors?.[contact] !== undefined
   return <div className="raidInvite">
     <label>Contact
@@ -48,7 +52,13 @@ export function Invite({ c, contact, set }: { c: Collection; contact?: Contact; 
         {available.map(id => <option key={id} value={id}>{network[id].name} · {id === 'journalist' ? 'Audit trail' : jobNames[network[id].job]}</option>)}
       </Select>
     </label>
-    {contact && <span>{earned ? 'Loan' : 'Bonus unlocks'} · <b>{title(network[contact].card)}</b></span>}
+    {hasOutpost && <label>Lender
+      <Select value={lender ?? ''} onChange={e => setLender(choices.find(id => id === e.target.value))}>
+        {!earned && <option value="">No loan</option>}
+        {choices.map(id => <option key={id} value={id}>{network[id].name} · {title(network[id].card)}</option>)}
+      </Select>
+    </label>}
+    {contact && (!earned || !hasOutpost) && <span>{earned ? 'Loan' : 'Bonus unlocks'} · <b>{title(network[contact].card)}</b></span>}
   </div>
 }
 
@@ -61,6 +71,8 @@ export function ContactStatus({ c, id }: { c: Collection; id: Contact }) {
       : grade === 0 ? 'Loan unlocked · Win with the bonus to earn a clear.'
       : 'Loan unlocked · Cleared ' + levels[grade - 1]}</span>
     <span>{contractGoal(id)}</span>
+    {grade !== undefined && <span>{outpost(c, id) ? 'Outpost open · Borrow on any route.' :
+      'Outpost · ' + (c.crews?.[id]?.length ?? 0) + '/2 different Runners earned the bonus.'}</span>}
     <CardLink id={spec.card} note={grade !== undefined ? 'Loan' : 'Locked loan'} />
   </div>
 }
@@ -71,11 +83,15 @@ export function NewFavors({ c, next }: { c: Collection; next: Collection }) {
     const grade = next.favors?.[id]
     const unlock = c.favors?.[id] === undefined && grade !== undefined
     const upgraded = grade && grade > (c.favors?.[id] ?? 0)
-    if (!newly && !unlock && !upgraded) return null
+    const opened = !outpost(c, id) && outpost(next, id)
+    const joined = (next.crews?.[id]?.length ?? 0) > (c.crews?.[id]?.length ?? 0)
+    const beacon = joined && next.crews?.[id]?.length === 3
+    if (!newly && !unlock && !upgraded && !joined) return null
     const { name, card } = network[id]
     return <div className="raidNewContact" role="status" key={id}>
-      <b>{name} · {newly ? 'Recruited' : unlock ? 'Loan unlocked' : 'Cleared ' + levels[grade! - 1]}</b>
-      {unlock ? <span>Invite next heist to add {title(card)} to your sideboard choices.</span>
+      <b>{name} · {beacon ? 'District beacon lit' : opened ? 'Outpost opened' : newly ? 'Recruited' : unlock ? 'Loan unlocked' : upgraded ? 'Cleared ' + levels[grade! - 1] : 'Crew expanded'}</b>
+      {opened ? <span>Borrow {title(card)} on any route. Choose a lender when planning.</span> :
+        unlock ? <span>Invite next heist to borrow {title(card)}. Earn the bonus with another Runner to open an outpost.</span>
         : newly ? <span>Invite next heist for {contractGoal(id)}</span> : null}
     </div>
   })

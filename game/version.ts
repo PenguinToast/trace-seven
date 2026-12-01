@@ -8,6 +8,7 @@ for (const name of [
   'registry.ts',
   'story/setup.ts',
   'heist/rules.ts',
+  'heist/kits.ts',
   'heist/timing.ts',
   'heist/model.ts',
   'heist/physical.ts',

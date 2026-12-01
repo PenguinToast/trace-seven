@@ -57,7 +57,7 @@ export function prepKit(h: Heist) {
     // ordinary deck. Paying to install it still competes with leaving safely.
     const contact = raid(h)?.contract
     const extra = contact === 'courier' ? decoder : contact === 'technician' ? fracter : undefined
-    if (extra && !rig.includes(extra)) {
+    if (extra && !rig.includes(extra) && !hand.includes(extra)) {
       // On the second job the prior pickup already occupies the fifth slot.
       // Trade the guaranteed Gamble for the breaker, keeping Mutual Favor.
       if (hand.length === 5) hand[hand.indexOf('sure_gamble')] = extra

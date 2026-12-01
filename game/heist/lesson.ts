@@ -12,7 +12,7 @@ const plural = { barrier: 'barriers', 'code gate': 'code gates', sentry: 'sentri
 export function missingBreaker(h: Heist, ice = h.dossier?.ice) {
   if (h.job !== 'hq' || !ice || h.gear?.length !== 2) return
   const id = runnerFor(h).breakers[classes.indexOf(ice)]
-  if (!h.gear.includes(id)) return { id, against: plural[ice] }
+  if (!h.gear.includes(id) && !sideboardFor(h).includes(id)) return { id, against: plural[ice] }
 }
 
 // Use only the reports, loadout, outcome and public systems recorded on the

@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Heist refits and city outposts · November 30, 2026
+
+[Playtest results](bench/heist-refit.md) cover hand-directed openings, 1,152 paired heist maps, 768 loan comparisons and 48 careers. The second raid now supports a paid spare in one of six slots. Five districts have persistent, Runner-specific progress and a cross-route loan at two distinct Runners.
+
+Checked the new artwork and district targets on desktop and at 320 pixels wide in disposable Chromium. A saved guest picked the Courier's outpost, took the Dockworker's Relay contract, swapped one card, loaded a full loan preset and entered with Virtuoso. A fresh guest played Warehouse and Lab, packed Sang Kancil for Headquarters, reloaded and paid to install it. TypeScript, 473 voice clips, production build and 1,496 Node tests passed.
+
 ## Heist system balance · November 30, 2026
 
 Edition 12, rules fingerprint `2-73b34d8a172969ae`. [System playtests](bench/heist-systems.md) records the three hand-played situations, the prototype comparisons and the final per-card table. Reproduced all 6,528 final comparison games byte for byte and matched the outcomes of 384 complete routes and 384 fresh attempts using the checked-in benchmark. The sample covers all 12 Runner/Corp combinations at I and III. Fresh attempts use I.
