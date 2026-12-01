@@ -1,0 +1,161 @@
+/* Bleed the picture into the panel gutter. The score track and counters
+   below it keep their full width, even across different player names. */
+.table .players .pilot:has(> .seatHead) {
+  --seat-edge: 10px;
+  padding-inline: var(--seat-edge);
+  padding-top: 0;
+}
+.seatRibbon {
+  position: relative;
+  min-width: 0;
+  margin-inline: calc(-1 * var(--seat-edge));
+  container: masthead / inline-size;
+}
+.seatRibbon .ident.bare {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 46px;
+  padding: 0 6px 0 53px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: linear-gradient(100deg, #102838, #091928);
+  text-align: left;
+  outline-offset: -3px;
+}
+.pilot.active .seatRibbon .ident {
+  border-bottom-color: color-mix(in srgb, var(--c) 45%, var(--line));
+  background: linear-gradient(105deg, color-mix(in srgb, var(--c) 12%, #0c2233), #0b1b29);
+}
+.seatRibbon .ident.bare:hover {
+  border-bottom-color: var(--c);
+  background-color: #183248;
+}
+.seatRibbon .ident:is(:hover,:focus-visible,[data-ready]) h3 {
+  color: var(--c);
+}
+.ident[data-ready] h3 { text-decoration: underline; text-underline-offset: 2px; }
+
+.seatRibbon .avatar {
+  --turn-ring: inset 0 0 0 1px var(--c);
+  display: block;
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 80px;
+  pointer-events: none;
+  z-index: -1;
+  background: url(/cel-iara.webp) 70% 23% / 145% auto no-repeat;
+  mask-image: linear-gradient(to right, #000 38%, transparent);
+}
+.seatRibbon .avatar.corp { background-image: url(/cel-celia.webp); }
+.seatRibbon .avatar[data-voice] { background-image: var(--face); }
+.seatRibbon .avatar[data-portrait] { background-size: cover; background-position: center 28%; }
+.seatCopy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 12px 17px 15px;
+  align-items: center;
+  text-shadow: 0 1px 3px #020811;
+}
+.seatRibbon .seatByline {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 12px/12px cond;
+  color: #b4cdd9;
+  letter-spacing: .015em;
+  text-transform: none;
+}
+.seatRole { display: none; }
+@container masthead (min-width: 224px) {
+  .seatRole { display: inline; text-transform: uppercase; color: var(--c); }
+}
+.seatRibbon .seatPresence {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--mint);
+  vertical-align: .06em;
+}
+.seatPresence[data-status='Offline'] { background: transparent; border: 1px solid var(--ember); }
+.players .pilot .seatRibbon h3,
+.seatRibbon .identityReminder {
+  grid-column: 1 / -1;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.players .pilot .seatRibbon h3 { grid-row: 2; font: 17px/17px cond; }
+.seatRibbon .identityReminder { grid-row: 3; color: var(--c); font: 14px/15px cond; }
+.seatFit { display: block; position: relative; }
+.seatFit > span:first-child { display: inline-block; width: max-content; }
+.seatFit:not([data-short]) > span:last-child { display: none; }
+.seatFit[data-short] > span:first-child { position: absolute; visibility: hidden; }
+.seatRibbon .expandedSeatName, .focusPlayer {
+  display: block;
+  overflow-wrap: anywhere;
+  font: 15px/1.15 cond;
+  color: var(--dim);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.seatRibbon .expandedSeatName { display: none; padding: 4px var(--seat-edge); }
+.seatRibbon .ident .tokens {
+  --unit: 15px;
+  grid-area: 1 / 2;
+  margin: 0 0 0 3px;
+  align-self: start;
+  flex-wrap: nowrap;
+}
+
+/* Narrow seats spend the entire band on the two text lines and byline.
+   The portrait is still visible at the far edge, behind the pile control. */
+@container masthead (max-width: 204px) {
+  .seatRibbon .ident.bare { padding: 0 18px 0 6px; }
+  .seatRibbon .avatar {
+    inset: 0 0 0 auto;
+    background-position: 24% 23%;
+    mask-image: linear-gradient(to right, transparent, #000 75%);
+  }
+}
+
+@media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
+       (max-height: 650px), (vertical-viewport-segments: 2) {
+  .table .players .pilot:has(> .seatHead) { --seat-edge: 5px; }
+  .seatRibbon .ident.bare { padding: 0 35px 0 6px; }
+  .seatRibbon .avatar {
+    inset: 0 0 0 auto;
+    background-position: 38% 23%;
+    mask-image: linear-gradient(to right, transparent, #000 78%);
+  }
+  .seatRibbon .expandedSeatName { display: block; }
+  .seatRibbon .seatToggle.bare {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 35px;
+    height: 46px;
+    padding: 0;
+    border: none;
+    color: #f3fbff;
+    outline-offset: -3px;
+  }
+  .seatRibbon .seatToggle svg {
+    width: 22px;
+    height: 22px;
+    padding: 2px;
+    border-radius: 50%;
+    background: #072030dc;
+    border: 1px solid #9fbbc766;
+  }
+  .players .pilot .seatRibbon h3 { font-size: 16px; }
+}

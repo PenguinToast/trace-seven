@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Compact identity headers · December 1, 2026
+
+Checked all 50 identities and 57 public faces in Chromium at eight viewport sizes after font loading. The short name and reminder fit every seat. At 390 × 844, 52 of the 57 wide reminders fit the 143 px line. Compared the old and new layouts in ten viewports with live, replay, campaign, tutorial, spectator and long-name cases. At 390 × 844, the Corp score segments went from 42 to 129 px wide and the Runner’s from 42 to 76 px. No measured track narrowed. Live player panels fit without scrolling. At 568 × 320 the replay rail still scrolls by 5 px, down from 16.
+
+Checked activation, inspection, responsive labels, counters, keyboard access, recent-change animations and reduced motion. Ran Earth Station through a paid flip, a successful HQ run and its automatic return at eight viewport sizes. The activation became a passive explanation without shifting the score. Projection tests cover Earth Station’s current action and the secrecy of Méliès U’s campus. The coverage test requires reminders for newly added public identity faces.
+
+All 1,544 tests passed on the final run, along with TypeScript, the 473-clip audit and the production build. An earlier run saw a single EPIPE on the public guest cookie test. It passed in isolation and on the full rerun. Verified the server on port 4310 against the HTML, script, stylesheet and manifest on disk, plus the browser fingerprint on a new connection.
+
 ## Identity abilities on the board · December 1, 2026
 
 All 1,542 tests, TypeScript, the 473-clip audit and the production build passed. The tests cover legal activation and once-per-turn status, source attribution, hidden cards returning to hand, and replay import and resume. The server on port 4310 returned the built HTML, JavaScript, stylesheet and manifest byte for byte. A fresh guest connection reported the same browser fingerprint.

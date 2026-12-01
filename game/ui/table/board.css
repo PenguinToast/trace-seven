@@ -41,24 +41,9 @@
 .pilot.active {
   background: radial-gradient(circle at 0 0, color-mix(in srgb, var(--c) 20%, #081722), #091722ed 72%);
 }
-.pilot.active .avatar {
-  --turn-ring: 0 0 0 2px #102532, 0 0 0 3px var(--c);
-  box-shadow: var(--turn-ring);
-}
-.ident.bare {
-  padding: 0;
-  width: 100%;
-  text-align: left;
-  justify-content: start;
-}
-.ident[data-ready] h3 {
-  color: var(--c);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
 /* The ability owns its slot through payment, remote turns and priority
    windows, so a disappearing button never puts the score under the pointer. */
-.pilot .identityAbility {
+.pilot :is(.identityAbility, .identityAbilityStatus) {
   width: 100%;
   min-height: 36px;
   margin-block: 5px 1px;
@@ -68,6 +53,13 @@
   font: 17px/1.05 cond;
   text-align: left;
   border-radius: 4px;
+}
+.pilot .identityAbilityStatus {
+  display: flex;
+  align-items: center;
+  color: var(--dim);
+}
+.pilot .identityAbility {
   color: #061724;
   border-color: var(--c);
   background: var(--c);
@@ -89,59 +81,6 @@
   white-space: nowrap;
 }
 .identityAbility svg { width: 14px; height: 14px; flex: none; }
-/* Identity counters share the pilot line, leaving the name full-width
-   and the other readouts in place when the first counter arrives. */
-.ident > div {
-  flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: minmax(16px, auto) auto;
-  align-items: center;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.ident h3 {
-  grid-column: 1 / -1;
-  margin: 3px 0;
-}
-.ident small {
-  display: block;
-  letter-spacing: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ident small bdi { text-transform: none; }
-.table .players[data-adaptive] .seatHead small {
-  font: clamp(12px, 1vw, 16px) / 1.1 cond;
-  letter-spacing: 0;
-}
-.seatPresence {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin: 0 5px;
-  border-radius: 50%;
-  background: var(--mint);
-  vertical-align: 0.08em;
-}
-.seatPresence[data-status='Offline'] { background: transparent; border: 1px solid var(--ember); }
-.avatar {
-  display: block;
-  flex: none;
-  width: clamp(40px, 4vw, 60px);
-  aspect-ratio: 1;
-  transform: rotate(-2deg);
-  border: 1px solid var(--c);
-  border-radius: 50%;
-  background: url(/cel-iara.webp) center/cover;
-}
-.avatar.corp {
-  background-image: url(/cel-celia.webp);
-}
-.avatar[data-voice] {
-  background-image: var(--face);
-}
 .track.bare {
   width: 100%;
   padding: 0;

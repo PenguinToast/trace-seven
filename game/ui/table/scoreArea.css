@@ -119,9 +119,6 @@
     font-size: clamp(18px, 2.2vh, 1.34rem);
     line-height: 1.08;
   }
-  .players .avatar {
-    width: clamp(36px, 4.8vh, 60px);
-  }
   .players .pilot .track,
   .players .pilot .zones button {
     min-height: clamp(30px, 3.9vh, 42px);

@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'identity-abilities-relay'
+const notesId = 'compact-identity-headers'
 const notes: ReleaseNotes = {
-  title: 'Identity abilities on the board',
+  title: 'Identity reminders on the board',
   changes: [
-    'Use an identity ability beside its portrait. The button shows the cost and marks once-per-turn abilities as used. Tap the portrait to inspect the card.',
-    'Follow the light from an identity to the effect it caused. When an identity asks for a choice, its artwork and name appear above the options.',
+    'Each identity shows a short reminder that changes when it flips. Tap the identity to see the full rules.',
+    'Player names sit above the identity, leaving more room to see who is close to winning. Expand a player on a phone to read the full name.',
   ],
 }
 

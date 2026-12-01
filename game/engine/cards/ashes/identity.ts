@@ -102,12 +102,11 @@ export const identityCards: Record<string, Definition> = {
         return server === 'hq' ? 1 : 0
       },
       ...identityAbility(
-        { caption: 'Flip identity', clickCost: 1 },
+        { caption: 'Flip identity', clickCost: 1, face: 0 },
         'Flip Earth Station',
         function* (g, p) {
           flip(g, p)
         },
-        (g, p) => !p.marks.face,
       ),
       ...trigger(
         'success',

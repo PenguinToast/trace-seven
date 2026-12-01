@@ -1,0 +1,119 @@
+import { useLayoutEffect, useRef } from 'react'
+import type { Face, Side } from '../../types.ts'
+import { cardStats } from '../cards/cardStats.ts'
+import { CardTokens } from '../cards/CardTokens.tsx'
+import { identityName, title } from '../cards/names.ts'
+import { faceArt } from './presentation.ts'
+import { identityReminder } from './identityReminders.ts'
+import { playerSeat, type SeatMatch } from './playerSeat.ts'
+import './identityMasthead.css'
+
+// These are familiar names for cramped seats only. The picker, log and
+// inspector keep the printed name, including the current side of a flipped ID.
+const aliases: Record<string, string> = {
+  'Arissana Rocha Nahu': 'Arissana',
+  'Captain Padma Isbister': 'Captain Padma',
+  'Epiphany Analytica': 'Epiphany',
+  'Hiram “0mission” Svensson': '0mission',
+  'Restoring Humanity': 'Restoring',
+  'Magdalene Keino-Chemutai': 'Magdalene',
+  'Nebula Talent Management': 'Nebula Talent',
+  'Nyusha "Sable" Sintashta': 'Sable',
+  'Ob Superheavy Logistics': 'Ob Logistics',
+  'Poétrï Luxury Brands': 'Poétrï',
+  'Pravdivost Consulting': 'Pravdivost',
+  'René “Loup” Arcemont': 'Loup',
+  'Sebastião Souza Pessoa': 'Sebastião',
+  'Thunderbolt Armaments': 'Thunderbolt',
+  'Virtual Intelligence, P.I.': 'Vic',
+}
+
+// Keep the long form whenever the actual type fits. Observing its intrinsic
+// width also handles the webfont finishing after the board has mounted.
+function FittedLabel({ wide, short }: { wide: string; short?: string }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const line = ref.current
+    const full = line?.firstElementChild
+    if (!line || !full || !short || short === wide) return
+    const fit = () => line.toggleAttribute('data-short', full.getBoundingClientRect().width > line.clientWidth)
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(line)
+    observer.observe(full)
+    return () => observer.disconnect()
+  }, [wide, short])
+  if (!short || short === wide) return <>{wide}</>
+  return <span className="seatFit" ref={ref}><span>{wide}</span><span>{short}</span></span>
+}
+
+type Props = {
+  side: Side
+  identity: Face
+  match: SeatMatch
+  active: boolean
+  ready: boolean
+  hasActionRow: boolean
+  expanded: boolean
+  toggle: () => void
+  select: (identity: Face) => void
+}
+
+export function IdentityMasthead({ side, identity, match, active, ready, hasActionRow, expanded, toggle, select }: Props) {
+  const { name, role, self, presence } = playerSeat(match, side)
+  const { chapter } = match
+  const printed = title(identity)
+  const display = identityName(printed)
+  const cue = identityReminder(identity)
+  const stats = cardStats(identity, { hosted: true })
+  const label = [role, name === role ? undefined : name, presence, printed].filter(Boolean).join(' · ')
+  const note = ready ? 'Review identity abilities' : 'Inspect identity'
+  const details = (expanded ? 'Hide' : 'Show') + ' player details and piles'
+  const usePortrait = chapter && (self || chapter.opponentPortrait)
+  const art = faceArt(identity)
+  return (
+    <div className="seatRibbon">
+      <button
+        className="bare ident"
+        aria-current={active || undefined}
+        data-ready={ready || undefined}
+        data-action-note={note}
+        data-preview={art}
+        data-uid={identity.uid}
+        onClick={() => select(identity)}
+        aria-label={label + ' · ' + note}
+        aria-description={[cue?.wide, ...stats.map(s => s.description)].filter(Boolean).join('. ') || undefined}
+        title={label}
+      >
+        <span className={'avatar ' + side}
+          data-voice={self ? undefined : chapter?.opponentPortrait}
+          data-portrait={usePortrait || undefined}
+          style={!usePortrait && art ? { backgroundImage: 'url(' + art + ')' } : undefined}
+          aria-hidden="true"
+        />
+        <div className="seatCopy">
+          <small className="seatByline">
+            {name !== role && name.length <= 16 && <span className="seatRole">{role} · </span>}
+            {presence && <i className="seatPresence" data-status={presence} />}
+            {presence === 'Offline' && <span>Offline · </span>}
+            <bdi>{name}</bdi>
+          </small>
+          <CardTokens stats={stats} />
+          <h3><FittedLabel wide={display} short={aliases[display]} /></h3>
+          {cue && <span className="identityReminder">
+            {hasActionRow && cue.owner ? cue.owner : <FittedLabel wide={cue.wide} short={cue.short} />}
+          </span>}
+        </div>
+      </button>
+      <button className="seatToggle bare" aria-expanded={expanded}
+        title={details} aria-label={details + ' · ' + display} onClick={toggle}>
+        <svg aria-hidden="true" viewBox="0 0 16 16" width="16">
+          <path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" strokeWidth="1.7" />
+        </svg>
+      </button>
+      {expanded && <span className="expandedSeatName">
+        {name !== role && role + ' · '}<bdi>{name}</bdi>{presence && ' · ' + presence}
+      </span>}
+    </div>
+  )
+}

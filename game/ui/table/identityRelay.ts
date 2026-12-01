@@ -35,7 +35,6 @@ export function showIdentityRelay(cues: IdentityCue[]) {
     for (const cue of cues) {
       const seat = mat.querySelector('.pilot.' + cue.side)
       if (!seat || mat.querySelector('[data-identity-signature="' + CSS.escape(cue.id) + '"]')) continue
-      // The tightest layout keeps the name but drops the portrait.
       const origin = anchor(seat, '.ident .avatar') ?? anchor(seat, '.ident h3')
       if (!origin) continue
       const layer = document.createElement('div')
@@ -47,14 +46,15 @@ export function showIdentityRelay(cues: IdentityCue[]) {
       const moves: Animation[] = []
       const from = origin.box, x = midX(from), y = midY(from)
       const ring = document.createElement('i')
-      const portrait = origin.el.classList.contains('avatar')
-      ring.className = portrait ? 'relayRing' : 'relayRing nameRing'
-      Object.assign(ring.style, { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px' })
+      // Outline the strip, but keep the travel path anchored to its artwork.
+      const strip = anchor(seat, '.ident')?.box ?? from
+      ring.className = 'relayRing'
+      Object.assign(ring.style, { left: strip.left + 'px', top: strip.top + 'px', width: strip.width + 'px', height: strip.height + 'px' })
       layer.append(ring)
       let last = ring.animate([
-        { opacity: 0, scale: '.95' },
-        { opacity: 1, scale: '1.04', offset: .18 },
-        { opacity: 0, scale: portrait ? '1.5' : '1.12' },
+        { opacity: 0 },
+        { opacity: 1, offset: .18 },
+        { opacity: 0 },
       ], { duration: duration(360) })
       moves.push(last)
 
@@ -82,22 +82,21 @@ export function showIdentityRelay(cues: IdentityCue[]) {
           effect.textContent = target.label
           badge.append(name, effect)
           layer.append(badge)
-          // On a compact board, use the player byline above the identity
-          // name. Placing a caption below the seats can cover server titles.
-          const byline = anchor(seat, '.ident small')?.box
-          const compact = !!anchor(seat, '.seatToggle')
-          if (compact && byline) {
-            badge.classList.add('inByline')
-            badge.style.width = byline.width + 'px'
-            badge.style.left = byline.left + 'px'
-            badge.style.top = byline.top + 'px'
+          // On compact boards temporarily replace the reminder. The player
+          // name, identity title, counters and the playmat all stay readable.
+          const inline = anchor(seat, '.seatToggle') && anchor(seat, '.identityReminder')?.box
+          if (inline) {
+            badge.classList.add('inReminder')
+            badge.style.width = inline.width + 'px'
+            badge.style.left = inline.left + 'px'
+            badge.style.top = inline.top + 'px'
           } else {
             badge.style.left = Math.max(4, Math.min(innerWidth - badge.offsetWidth - 4, tx - badge.offsetWidth / 2)) + 'px'
             badge.style.top = Math.max(4, Math.min(innerHeight - badge.offsetHeight - 4, dest.box.top - badge.offsetHeight - 4)) + 'px'
           }
           last = badge.animate([
-            { opacity: 0, translate: '0 4px' }, { opacity: 1, translate: '0', offset: .14 },
-            { opacity: 1, offset: .73 }, { opacity: 0, translate: '0 -4px' },
+            { opacity: 0, translate: inline ? '0' : '0 4px' }, { opacity: 1, translate: '0', offset: .14 },
+            { opacity: 1, offset: .73 }, { opacity: 0, translate: inline ? '0' : '0 -4px' },
           ], { duration: duration(480), delay: duration(180), fill: 'backwards' })
           moves.push(last)
         }
