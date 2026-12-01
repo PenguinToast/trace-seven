@@ -311,6 +311,8 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: {
 
 export function runFunding(v: View, s: Server, id: string) {
   let total = id === 'overclock' ? 5 : id === 'trick_shot' || id === 'aircheck' ? 4 : 0
+  if (id === 'trick_shot' && v.focus?.id === id && v.phase !== 'action')
+    total = counters(v.focus, 'credit')
   if (id === 'debbie_downtown_moreira') total += bank(v, id)
   if (remote(s) && s.ice.length && systemReady(v, 'perimeter')) total += perimeterCredits(s.ice.length)
   total += v.corp.badPub ?? 0

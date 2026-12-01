@@ -103,6 +103,19 @@ export function playValue(x: Context, a: Action, id: string): Plan {
       !has(rig, id) && !m.usedTools?.includes(r.identity.uid) && hand <= r.handSize)
     return plan(1.5, 'Keep Self-modifying Code in hand. Install it with Arissana during a run to save a click.')
   if (classes[id]) return plan(breakerValue(x, id), 'Cover an ice type your rig is missing.')
+  if (hard && id === 'boomerang' && a.replaces?.length) {
+    // Boomerang is unique. Replacing one sacrifices its old mark. Only
+    // trade it when that route is already open or the marked ice is gone.
+    const old = rig.find(f => f.id === id)
+    const mark = old && m.marks?.[old.uid]
+    const bare = { ...x, v: { ...v, rig: rig.filter(f => f !== old) } }
+    const blocked = v.servers.some(s => s.ice.some(t => t.uid === mark && t.rezzed &&
+      !Number.isFinite(price(bare, t, s)) && (!s.id.startsWith('remote') || s.root.length > 0)))
+    if (blocked) return skip
+    const needed = v.servers.some(s => s.ice.some(t => t.uid !== mark && t.rezzed && t.id !== 'semak_samun' &&
+      !Number.isFinite(price(bare, t, s)) && (!s.id.startsWith('remote') || s.root.length > 0)))
+    return needed ? plan(7.5, 'Replace Boomerang to cover ice blocking a live route.') : skip
+  }
   if (a.replaces?.length) return skip
   if (v.heist && id === 'wake_implant_v2a_jrj' && hand < 2) return skip
   if (v.heist && id === 'lie_low') {
@@ -185,8 +198,13 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     case 'swift':
       return plan(7.8, 'Your first run event each turn refunds a click.')
     case 'docklands_pass':
-    case 'conduit':
-      return plan(easy ? 3.9 : hard ? 7.9 : 6.3, 'Build repeatable access to several cards in one breach.')
+    case 'conduit': {
+      // Invest before the first open breach so it already benefits.
+      const site = id === 'docklands_pass' ? 'hq' : 'rd'
+      const open = hard && v.heist?.job === 'hq' && v.heist.systems && r.clicks > 1 &&
+        !m.reached?.[site] && !x.server(site)?.ice.length && (site === 'rd' || v.corp.hand.length > 1)
+      return plan(open ? 11 : easy ? 3.9 : hard ? 7.9 : 6.3, 'Build repeatable access to several cards in one breach.')
+    }
     case 'red_team':
       return plan(
         hard ? 7.5 : 5.3,

@@ -74,7 +74,7 @@
     "identity": "epiphany_analytica_nations_undivided",
     "format": "standard",
     "plan": "Spread your assets across remotes. The first Corp card stolen or trashed by the Runner each turn gives Epiphany a counter. Spend it to install straight from R&D.",
-    "opening": "Look for Federal Fundraising, income and cheap central ice. Arrange the top of R&D before your mandatory draw so Epiphany can find what you want.",
+    "opening": "Protect R&D and fund The Holo Man with Nico Campaign or Daily Quest. Use Federal Fundraising before the mandatory draw to set up an Epiphany install.",
     "watch": "Start with The Holo Man rezzed and 5 credits. Install Kingmaking in his server from R&D. Spend a click and 4 credits on his ability for three counters. Advance once, score and add a 1-point agenda from HQ.",
     "counter": "Check new remotes, but keep money for Magistrate Revontulet’s 3-credit steal cost. Trashing a second asset on the same turn won’t give Epiphany another counter.",
     "cards": {
@@ -84,23 +84,24 @@
       "tomorrows_headline": 1,
       "embedded_reporting": 1,
       "stoke_the_embers": 2,
-      "federal_fundraising": 3,
-      "magistrate_revontulet": 3,
+      "federal_fundraising": 2,
+      "magistrate_revontulet": 1,
       "public_access_plaza": 2,
       "spin_doctor": 3,
-      "nico_campaign": 2,
-      "daily_quest": 1,
-      "the_holo_man": 3,
+      "nico_campaign": 3,
+      "daily_quest": 2,
+      "the_holo_man": 2,
       "ping": 3,
       "funhouse": 3,
       "flyswatter": 1,
       "klevetnik": 2,
       "palisade": 2,
       "hedge_fund": 3,
-      "seamless_launch": 2,
       "ip_enforcement": 1,
       "petty_cash": 1,
-      "oppo_research": 1
+      "oppo_research": 1,
+      "predictive_planogram": 2,
+      "tithe": 2
     }
   },
   "adv-weyland": {
@@ -178,7 +179,7 @@
     "identity": "mercury_chrome_libertador",
     "format": "standard",
     "plan": "Bypass ice with S-Dobrado. Once a turn, Mercury can see an extra card in HQ or R&D if you reach it without breaking a single subroutine.",
-    "opening": "Look for a run event and Sure Gamble. Raid a thinly defended central, then use Mutual Favor to install a breaker for a tougher server.",
+    "opening": "Look for Sure Gamble and a run event. Jailbreak rewards an early central breach. Choose Swift for extra clicks on run events or Pennyshaver for income. You can keep only one console.",
     "watch": "Install Swift and Capybara. Make S-Dobrado your first run event this turn. Once either player reaches 4 points, spend the click Swift gives you to bypass a second piece of ice. Remove Capybara to derez a piece you bypass.",
     "counter": "Distribute your ice across HQ and R&D. S-Dobrado skips the first encounter on a central. At 4 points on either side, an extra click buys a second bypass.",
     "cards": {
@@ -186,7 +187,7 @@
       "bravado": 3,
       "carpe_diem": 2,
       "s_dobrado": 3,
-      "fransofia_ward": 2,
+      "fransofia_ward": 1,
       "lie_low": 1,
       "mutual_favor": 3,
       "transfer_of_wealth": 1,
@@ -203,7 +204,8 @@
       "malandragem": 2,
       "daily_casts": 3,
       "the_class_act": 2,
-      "stowaway": 2
+      "pennyshaver": 1,
+      "jailbreak": 2
     }
   },
   "adv-shaper": {

@@ -32,7 +32,7 @@
     "identity": "zahya_sadeghi_versatile_smuggler",
     "format": "standard",
     "plan": "Make one big raid on HQ each turn. Docklands Pass and Jailbreak let you see more cards, and Zahya pays you for each access.",
-    "opening": "Keep a hand with money and a run event. Hit an open central server, then use Mutual Favor to install the breaker you need.",
+    "opening": "Keep a hand with money and a run event. Hit an open central, then use Mutual Favor to install a missing breaker. If both centrals are expensive, Telework Contract can fund the next raid.",
     "watch": "Zahya only pays once each turn. Save her payout for the run with the most accesses. If the Corp piles ice on HQ, check the remote for agendas.",
     "counter": "Protect HQ early. Even one visit with Docklands Pass and Jailbreak can show Zahya three cards and pay her 3 credits.",
     "cards": {
@@ -49,8 +49,9 @@
       "principia": 3,
       "sang_kancil": 2,
       "red_team": 2,
-      "side_hustle": 3,
-      "verbal_plasticity": 2
+      "side_hustle": 2,
+      "verbal_plasticity": 2,
+      "telework_contract": 1
     }
   },
   "spar-shaper": {

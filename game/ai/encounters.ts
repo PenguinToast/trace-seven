@@ -199,6 +199,10 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   }
   return pump + Math.ceil(n / batch) * cost
 }
+function marked(x: Context, ice: Face) {
+  return x.v.rig.some(f => f.id === 'boomerang' && x.m.marks?.[f.uid] === ice.uid)
+}
+
 export function price(x: Context, ice: Face, s?: Server, via = '') {
   if (!ice.id) return Infinity
   const pot = ice.id === 'n_pot'
@@ -210,7 +214,7 @@ export function price(x: Context, ice: Face, s?: Server, via = '') {
   )
   if (ice.id !== 'semak_samun' && (
     free + 2 * Math.floor(endurance / 2) >= n ||
-    (free + 2 >= n && x.v.rig.some((f) => x.m.marks?.[f.uid] === ice.uid))
+    (free + 2 >= n && marked(x, ice))
   ))
     return 0
   let cheapest = pot ? 3 * n : Infinity
@@ -296,7 +300,14 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     install = Math.min(install, simulchipCost(x, ice, s))
   if (Number.isFinite(install) && install <= budget) return { cost: install, clicks: 0, risk: 1, damage: 0 }
   if (!ice.id) return
-  const effects = iceEffects(ice, s)
+  // During the encounter the tool breaks the two highest-danger subs.
+  // Price what is left, including Tocsin's two-credit loss. Quoting zero
+  // for an entire three-sub ice would hide that loss and any live stop.
+  const partial = x.hard && ice.id !== 'semak_samun' && marked(x, ice)
+  const effects = partial
+    ? [...iceEffects(ice, s)].sort((a, b) => subDanger(b) - subDanger(a)).slice(2)
+    : iceEffects(ice, s)
+  const loss = partial && ice.id === 'tocsin' && effects.some(fx => fx?.credit) ? Math.min(2, budget) : 0
   const clickCost = icePreview[ice.id]?.clicks
   if (clickCost) {
     const dangerous = effects.filter(fx => subDanger(fx) >= 9).length
@@ -307,7 +318,7 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   const damage = effects.reduce((n, fx) => n + (fx?.damagePerTag ? v.runner.tags ?? 0 : fx?.damage ?? 0), 0)
   const tag = effects.some(fx => fx?.tag)
   return {
-    cost: 0,
+    cost: loss,
     clicks: 0,
     risk: 0.5 * effects.length + 1.1 * damage + (tag && !x.runnerStyle().tags ? 1.8 : 0),
     damage,

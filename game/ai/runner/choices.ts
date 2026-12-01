@@ -81,6 +81,11 @@ function accessChoice(x: Context, a: Action, source: string) {
     const { trash } = x.runnerStyle()
     const urgent = v.heist?.job === 'hq' && v.heist.systems && dangerousAssets.has(source)
     const upgrade = upgradeValue(v, source)
+    // Cash spent trashing an incidental HQ or R&D card can strand the
+    // very next steal or a Sure Gamble, especially late in a race.
+    if (x.hard && v.heist?.job === 'hq' && fee && !urgent &&
+        !x.roots.some(f => f.uid === v.focus?.uid) && r.credits - fee < 7)
+      return plan(-1, 'Keep cash for the next steal or Sure Gamble.')
     const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
     return plan(
       benefit - fee * (trash ? 0.75 : 1.05) + (backup ? backupCards : 0),
@@ -194,6 +199,15 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     if (!s || !f) return
     const cost = f.id ? price(x, f, s) : 3
     const score = Number.isFinite(cost) ? Math.min(cost, 6) : 9
+    if (x.hard && v.focus?.id === 'boomerang') {
+      if (f.id === 'semak_samun') return skip
+      // A second copy is much more useful opening a different route
+      // than duplicating coverage. Prefer ice we can actually reach.
+      const others = s.ice.filter(t => t !== f && t.rezzed && !Number.isFinite(price(x, t, s))).length
+      const active = remote(s) && s.root.some(t => counters(t) > 0)
+      return plan(score + (active ? 3 : remote(s) ? -1 : 1) - others * 3,
+        'Mark the ice blocking a central or an advanced remote you can reach.')
+    }
     if (v.heist && v.focus?.id === 'pichacao')
       return plan((remote(s) ? 0 : 5) - score, 'Put Pichação on ice you can pass cheaply and often.')
     return plan(

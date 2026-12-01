@@ -2,7 +2,7 @@ import { cards } from '../catalog.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
 import { corpChoice } from './corp/choices.ts'
-import { classes } from './encounters.ts'
+import { classes, iceEffects, price } from './encounters.ts'
 import { missionChoice } from './runner/mission.ts'
 import { runnerChoice } from './runner/choices.ts'
 import { breakerValue } from './runner/cards.ts'
@@ -37,9 +37,32 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   const { v, m } = x
   const source = v.focus?.id
   const id = f?.id ?? a.id ?? ''
+  if (x.hard && v.side === 'runner' && source === 'trick_shot' && v.run?.server === 'rd') {
+    // The R&D run still exists while Trick Shot offers another run.
+    // Compare real remote targets, including the option to skip all of them.
+    const next = { ...x, v: { ...v, run: undefined } }
+    if (a.answer !== undefined) {
+      const useful = v.servers.some(s => s.id.startsWith('remote') && run(next, s, source).score > 0)
+      return plan(a.answer === useful ? 10 : 0, useful
+        ? 'Spend the remaining Trick Shot credits on a worthwhile remote.'
+        : 'Skip the second run. No remote is worth the risk.')
+    }
+    const server = x.server(runServer(a))
+    if (server) return run(next, server, source)
+  }
   if (v.side === 'runner' && !v.run) {
     const target = a.pickPurpose === 'targetServer' && typeof a.mode === 'string' ? a.mode : runServer(a)
     const s = x.server(target)
+    if (x.hard && s && source === 'tsakhia_bankhar_gantulga') {
+      const outer = s.ice.at(-1)
+      if (!outer) return skip
+      // A blind assignment can turn even harmless subroutines into lethal
+      // damage. Only opt in when the grip can take the hit. Evaluate the
+      // resulting route, including ice we normally cannot pass.
+      const hits = outer.rezzed ? iceEffects(outer, s).length : 3
+      if (v.runner.hand.length < hits || (outer.rezzed && price(x, outer, s) <= 1)) return skip
+      return run({ ...x, m: { ...m, bankhar: s.id } }, s)
+    }
     if (s) return run(x, s, source ?? m.runCard)
   }
   if (a.pickPurpose === 'replace' && a.mode === 'decline')

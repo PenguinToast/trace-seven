@@ -1,5 +1,26 @@
 # Trace Seven · Beta test results
 
+## Revisiting the 18% of Security I losses · November 30, 2026
+
+The previous 360 planning heists included 66 losses. I played 12 of those starts from the first decision of the losing job through Headquarters, retaining the original gear and any prior prep results. I won 11 on the first try. The last one took a retry with a better Boomerang mark and bioroid clicks. In three separate one-choice replays the original pilot cleared the entire heist after spending one last click clearing a tag or drawing instead of pressing on. The [hand notes and replay method](bench/heist-loss-replays.md) cover the individual hands, including two additional successful attempts on Jinteki deals where both pilots had consistently failed.
+
+**Play versus chance.** For all 63 lost finales, keep the original prep, map, equipment and unperturbed opening. With the original Corp, the revised Runner cleared 42 of the 63 on the original stream. Changing only later random choices let the original Runner win 44.2% of the sampled futures. The revised Runner won 70.1% against that same Corp and 65.5% against the revised Corp. Changing decisions and changing luck both help on many of the same deals. The result gives no defensible fraction of losses that were unavoidable.
+
+**Complete heists.** The 360 development deals (`night-stairs`) went from 294 to 306 clears. Forty-seven previous losses became wins and 35 previous wins became losses. All three original prep deaths were recovered, with no new prep deaths in these 360 deals. That is a check on the changes we selected with those examples. The independent comparison below starts each attempt from the beginning.
+
+| Security and loadout | Original pilots | Revised Runner only | Both revised | Wins gained / lost vs original |
+| --- | ---: | ---: | ---: | ---: |
+| I, planning | 584/720 (81.1%) | 584/720 (81.1%) | 599/720 (83.2%) | 79 / 64 |
+| I, fixed | 475/720 (66.0%) | 512/720 (71.1%) | 527/720 (73.2%) | 133 / 81 |
+| IV, planning | 263/720 (36.5%) | 312/720 (43.3%) | 307/720 (42.6%) | 125 / 81 |
+| IV, fixed | 195/720 (27.1%) | 210/720 (29.2%) | 203/720 (28.2%) | 83 / 75 |
+
+The full comparison uses `dawn-commute`, 60 matched heists for each of 12 Runner/Corp pairs at each tier. The two strategies share the route, pilots and prep. Planning uses the reports for final equipment, fixed ignores them. Approximate 95% paired intervals on the planning change are +2.1 ±3.3 points at I and +6.1 ±3.9 at IV. At I the planning edge over fixed fell from 15.1 to 10.0 points. At IV it rose from 9.4 to 14.4 points. At I, Zahya cleared 209/240, Padma 210/240 and Esâ 180/240. At IV the figures were 108, 94 and 105. The full heist estimates do not establish near-perfect expert play. Esâ on I remains the clearest gap between the three pilots. No starting funds, ice, score goals, clocks or heist rules changed.
+
+To reproduce from `game/`, run `node --experimental-strip-types heist/campaignBench.ts --ladder dawn-commute 720` and select levels 1 and 4 with strategies `plan` and `fixed`. Use the same command on `4d23aac`, then on the mixed pilot directory described in the hand notes. Compare on the tuple of level, strategy and seed index. The [sparring pass](SPARRING.md#paired-pilot-and-deck-check) separates the Runner, Corp and deck changes and checks all three difficulties. Code paths are shared with Skirmish for regular match decisions, with extra policy only for raid objectives and active heist systems.
+
+**Verification.** TypeScript, the 473 campaign voice clips, all 1,517 tests and the production build passed. The first parallel suite hit an EPIPE in the public guest server test. Both subsequent full runs with three workers passed, including the final lists. The local WebSocket hello matched edition 15, the built browser hash and the same rules fingerprint (`2-c473f9978311859e`). Replayed both old policy timeouts using the archived comparison flag, and checked the small-sample reproduction commands for heists and sparring.
+
 ## Mulligan diagnosis and the Security ladder · November 30, 2026
 
 **What went wrong.** On the original 300 introductory deals the pilot redrew 84 times. Eight losses became wins, ten wins became losses and 66 outcomes stayed the same. The other 216 hands were kept either way. With random draws from a shuffled deck, always keeping and always redrawing have the same expected opening distribution. Any edge has to come from identifying the hands worth replacing. A single lucky replacement does not establish that a particular keep was a mistake.

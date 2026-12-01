@@ -77,7 +77,7 @@ function centralPriority(x: Context, s: Server, site: Placement, redTeam: boolea
         coverage >= 7 &&
         c.credits >= cost
       const risk = ((multiHQ ? 2 : 1) * agendas.length) / Math.max(1, c.hand.length - 1)
-      const payoff = multiHQ || has(v.rig, 'red_team')
+      const payoff = multiHQ || x.strategy.hqIncome
       if (!canRush && (risk >= 0.25 || (payoff && agendas.length)))
         score = Math.max(score, 8.1 + Math.min(1, risk))
       else if (payoff && !s.ice.length) score = Math.max(score, 5.4)

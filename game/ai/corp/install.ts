@@ -89,7 +89,8 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
     )
   }
   if (has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)) return skip
-  if (s.ice.length && !x.m.corpStyle?.horizontal && !trap(f) && id !== 'spin_doctor') return skip
+  if (s.ice.length && !x.m.corpStyle?.horizontal && !trap(f) &&
+      (id !== 'spin_doctor' || (hard && c.hand.some(isAgenda) && !x.roots.some(isAgenda)))) return skip
   if (s.ice.length && x.m.corpStyle?.horizontal && x.strategy.reserveRoom &&
       c.hand.some(isAgenda) && !x.roots.some(isAgenda)) return skip
   if (s.ice.length && x.m.corpStyle?.horizontal)

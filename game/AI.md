@@ -10,6 +10,14 @@ A successful run lets Mutual Favor install its target immediately. The Warehouse
 
 Use `heist/gripBench.ts --paired` to compare the same opening under both decisions. Use `heist/campaignBench.ts --ladder` to compare routes and pilots across difficulty. The [playtest notes](CHECKS.md) document the seed sets, controls and limits.
 
+## Lessons from the lost finales
+
+The Runner remembers a root card’s identity only when a breach actually reveals it. Its current installed handle supplies the connection to a later visit. Leaving a hidden zone for a new install changes that handle. A retained R&D card blocks a plain repeat breach, while removing the accessed cards can expose a fresh top. Boomerang can be retargeted by installing a new copy when the old mark no longer opens a necessary route. When evaluating three subroutines, the pilot prices the effects left over after the two breaks. Bankhar estimates replacement damage on the first encounter at the marked server.
+
+The Runner reserves credits for Bellona on a Paywall finale, accounts for a tagged last click in prep, and can use Switchboard plus WAKE on empty HQ. In a longer regular match it accepts paying to disrupt a live campaign when the Corp is short of money, while still checking that it can pay the trash cost. The [loss replays](bench/heist-loss-replays.md) explain where these decisions mattered.
+
+The Corp reserves its scoring remote when Spin Doctor can go elsewhere and an agenda is waiting. With a spare click it can take the last basic credit needed for Hedge Fund or Government Subsidy. A charged Drone or WAKE increases the urgency of defending R&D. An empty HQ can itself provide the next WAKE counter or Switchboard payout. In a near-empty R&D, Epiphany prefers a score from HQ over another speculative search. Apprentice can pair an upgrade with one final basic advance here, avoiding a loop of discarding and recycling Oracle Thinktank.
+
 ## What changes with the deck
 
 [Adaptive](ADAPTIVE.md) adds half steps between the three fixed levels and two easier approaches to Corp play. A separate observer reviews the human seat’s decisions. The opponent receives a tier and plays from its own seat as usual.

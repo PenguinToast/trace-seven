@@ -20,7 +20,94 @@ Use **All decks** to play across sets, for instance to defend against a mid-run 
 | NBN | Prime Time · Epiphany Analytica | Arrange R&D with Federal Fundraising. Install Kingmaking from R&D with your identity, then give it three counters with The Holo Man. Score it and add a 1-pointer from HQ. |
 | Weyland | Controlled Demolition · Bangun | Install an agenda faceup. A Runner who accesses it takes meat damage and a tag. If you score instead, use Malapert Data Vault to find the missing piece of a tag-and-damage combo. |
 
-### Balancing advanced sparring
+## Paired pilot and deck check
+
+The target is a competitive game in each of the twelve matchups in each set, measured first with both seats on Architect. The mean gap is the average absolute difference between a pairing’s Corp win rate and 50%. All three difficulties play identical lists. These numbers describe self-play. They do not measure human balance.
+
+The [ordered comparison](bench/sparring-balance-04.csv) starts at `4d23aac`, then updates only the Runner, then the Corp, then the decks. Cards, rules and starting resources stayed fixed during the pilot comparisons. Each deal uses the same seed across all arms. Deck changes alter which cards occupy the shuffled positions. The "gains" and "losses" columns compare the Corp outcome to the preceding measured arm, excluding unresolved games in either arm.
+
+| Architect, 360 deals per matchup | Faction Corp wins | Faction mean gap | Advanced Corp wins | Advanced mean gap |
+| --- | ---: | ---: | ---: | ---: |
+| Previous pilots and lists | 52.8% | 3.54 pts | 54.4% | 5.76 pts |
+| Revised Runner only | 52.6% | 3.80 pts | 53.5% | 5.83 pts |
+| Both revised pilots, previous lists | 52.5% | 4.17 pts | 55.2% | 5.19 pts |
+| Both revised pilots, revised lists | 51.5% | 2.73 pts | 52.8% | 3.68 pts |
+
+Holding the revised Runner and original lists fixed, the Corp changes moved win rates by −0.14 ±0.61 points in Faction and +1.67 ±1.02 points in Advanced (approximate paired 95% intervals). Overdefending R&D against every possible extra access hurt the Corp in the development games. The retained policy reacts to actual charges, funds a transaction when just one credit short, and keeps a scoring lane open when an agenda is waiting. We also found that fully penalizing the price of trashing a known income asset made the Runner too willing to let campaigns pay out. The Runner still checks affordability, then values the future income denied.
+
+### What changed in the lists
+
+- **Overtime (Faction HB)** trades one Nanomanagement and one Manegarm Skunkworks for Spin Doctor and Tithe. Precision Design can still recover Nanomanagement and repeat a score from hand.
+- **High Rise (Faction Weyland)** trades two Manegarm Skunkworks for two Tithes. Advancing Pharos still creates the signature scoring server. An early visit is more viable when every route does not also demand two clicks or five credits.
+- **Duty Free (Faction Zahya)** trades one Side Hustle for Telework Contract. It gives a predictable way to fund the next HQ raid when runs are already expensive. More copies made HB, Jinteki and NBN too weak in development. Docklands Pass and Jailbreak stay at three each.
+- **Blind Spot (Advanced Mercury)** trades two Stowaways and one Fransofia Ward for two Jailbreaks and one Pennyshaver. The two Swifts and all three S-Dobrados stay. Swift pays in clicks, Pennyshaver pays in credits, and only one console can stay installed.
+- **Prime Time (Advanced NBN)** trades one Holo Man, two Magistrate Revontulets, both Seamless Launches and one Federal Fundraising for Daily Quest, Nico Campaign, two Tithes and two Predictive Planograms. Epiphany’s Kingmaking combo survives. Its pieces take longer to assemble, and opponents have time to contest the asset economy.
+
+The other nine decks are unchanged. A first pass changing only Epiphany still won roughly two-thirds against Mercury. On the paired 360 deals, both revised pilots on the old lists gave Epiphany 64.7% against Mercury. The two list changes brought it to 55.8%. Mercury against Mirrormorph went the other way, from 50.0% Corp to 44.4%. In Faction, HB against Zahya moved from 56.9% to 51.7%. Weyland against Tāo moved from 45.8% to 54.7%.
+
+| Final Architect Corp wins | Anarch | Criminal | Shaper |
+| --- | ---: | ---: | ---: |
+| Faction HB | 50.3% | 51.7% | 46.7% |
+| Faction Jinteki | 46.4% | 53.1% | 51.4% |
+| Faction NBN | 52.8% | 49.7% | 53.9% |
+| Faction Weyland | 52.8% | 55.0% | 54.7% |
+| Advanced Mirrormorph | 51.1% | 44.4% | 50.0% |
+| Advanced AU Co. | 50.6% | 50.0% | 57.2% |
+| Advanced Epiphany | 56.1% | 55.8% | 55.0% |
+| Advanced Bangun | 59.2% | 52.2% | 51.4% |
+
+The original development prefix was `outposts-scan`. These 360 comparison deals per pairing use `outposts-release`. We revisited Zahya’s list after inspecting this comparison. In 400 additional deals per Corp on `boardwalk-criminal`, a single Telework Contract reduced the four-matchup mean gap from 4.4 to 3.3 points. The Weyland matchup remained 58.0% Corp. One rate near 50% at 360 deals carries about ±5.2 points of 95% sampling uncertainty.
+
+### Lower difficulty checks
+
+Both seats used the indicated pilot. Each set includes 72 deals per matchup. The original Apprentice Epiphany versus Esâ hit the decision limit on two deals. Those two are excluded from the original rate. Every revised deal finished.
+
+| Both seats | Set | Original → final mean gap | Final Corp wins | Flatlines before → after |
+| --- | --- | ---: | ---: | ---: |
+| Apprentice | Faction | 14.12 → 14.70 pts | 511/864 (59.1%) | 76 → 62 |
+| Operator | Faction | 9.26 → 10.42 pts | 372/864 (43.1%) | 67 → 65 |
+| Apprentice | Advanced | 11.50 → 12.15 pts | 527/864 (61.0%) | 170 → 162 |
+| Operator | Advanced | 9.49 → 9.14 pts | 477/864 (55.2%) | 142 → 128 |
+
+Lower tiers remain uneven. Faction Jinteki against Anarch is the clearest example, with 59/72 Corp wins on Apprentice and 15/72 on Operator. The Apprentice Runner misses remote scoring windows. Operator contests thinner remotes much earlier. I tried giving the Apprentice Runner more urgency against advanced cards and improving HQ and bioroid defense on the Corp side. Some Faction rows improved, but the changes pushed Advanced Epiphany against Mercury down to 25% on Apprentice in one trial. Those experiments are excluded. Keep the same decklists across difficulties so learning a faction carries over. One rate near 50% in this small check has about ±11.5 points of sampling uncertainty.
+
+### Independent Architect check
+
+After freezing all five revised lists, we ran 300 additional deals per matchup for each of the original and final pairs of pilots and decks. These 7,200 matched deals use the separate prefix `final-transit` and the same constructed pairings. See the `audit_` columns of the CSV for the counts. At 300 games, each rate near 50% has about ±5.7 points of sampling uncertainty.
+
+| Set | Original → final mean gap | Original → final Corp win rate | Largest remaining departure from 50% |
+| --- | ---: | ---: | --- |
+| Faction | 4.19 → 2.58 pts | 52.4% → 49.7% | NBN vs René (42.3%) |
+| Advanced | 4.56 → 4.19 pts | 52.2% → 51.5% | Epiphany vs Esâ (60.7%) |
+
+The independent change in the mean gap is −1.61 points for Faction and −0.36 points for Advanced. Approximate 95% paired bootstrap intervals are [−3.28, +0.17] and [−2.06, +1.36] respectively (2,000 resamples of the matched seeds within each matchup, Python seed 902). Both include zero. The direction agrees with the larger development comparison, but the size of the improvement, especially in Advanced, is uncertain. The next human checks should include Epiphany against Esâ and Faction NBN against René.
+
+### Reproducing this pass
+
+From `game/`, use an isolated copy of the old pilot and original lists. Mixed modes name the Corp first (`bn` is original Corp, revised Runner). For each set, score 360 independent indices per pairing. For the two lower levels use `LEVEL='easy medium'`, 72 deals and prefix `outposts-steps` with modes `bb nn`. Set `RECORD_BASELINE_STALLS=1` alongside `OUTCOMES=1` on the archived comparison. The original Apprentice Epiphany runs at indices 6 and 54 against Esâ exceed 4,000 decisions. Their `S` results are excluded from the win denominator. Current or mixed policies still fail on any stall.
+
+```sh
+old=$(mktemp -d)
+git -C .. archive 4d23aac:game ai engine heist data story puzzles '*.ts' package.json | tar -xf - -C "$old"
+node --input-type=module - "$old" <<'JS'
+import fs from 'node:fs'
+const old = process.argv[2]
+const names = ['sparringCorp', 'sparringRunner', 'advancedSparring']
+const decks = Object.assign({}, ...names.map(n => JSON.parse(fs.readFileSync(old + '/data/' + n + '.json'))))
+fs.writeFileSync(old + '/lists.json', JSON.stringify(decks))
+JS
+export SPARRING=1 OUTCOMES=1 LEVEL=hard
+for set in faction advanced; do
+  export SPARRING_SET=$set
+  BASELINE="$old/ai.ts" LISTS="$old/lists.json" MODES="bb bn nn" \
+    node --experimental-strip-types policyEval.ts 360 outposts-release
+  MODES=nn node --experimental-strip-types policyEval.ts 360 outposts-release
+done
+```
+
+## Historical advanced sparring study
+
+### Earlier balance targets
 
 The goal is a close game in each of the 12 faction pairings. An even split across the whole set can hide several one-sided matchups. We judge balance primarily by how far each pairing’s **Architect** win rate is from 50%. **Apprentice** and **Operator** play the same lists and get their own checks. Human tournament balance remains unmeasured.
 
@@ -31,7 +118,7 @@ We first compared the pilots on unchanged lists. For instance, on 240 developmen
 
 Other changes had trade-offs. Giving Bangun more damage operations helped against some Runners while increasing its edge over Esa. A version of Mercury with Masterwork lost too much ground against Bangun. The other five advanced lists and all beginner lists are unchanged.
 
-### Current results
+### Results for the prior advanced lists
 
 The [paired counts](bench/advanced-balance-03.csv) compare the AI and lists from `5966ae1`, the revised AI on those lists, and the revised AI on the final lists. Each row uses identical shuffle seeds across all three stages. Changing a deck changes which cards occupy the shuffled positions. Later random outcomes may also diverge. Both seats change policy together in the middle stage, so these results measure matchup balance. See [AI evaluation](AI.md) for comparisons against fixed opponents.
 

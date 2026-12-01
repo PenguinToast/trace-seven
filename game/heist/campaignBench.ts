@@ -49,7 +49,7 @@ export function equip(h: Heist, adaptive: boolean, blind: boolean): Heist {
   return { ...h, sideboard, gear: [breaker, tool] }
 }
 
-function prepare(h: Heist) {
+export function prepare(h: Heist) {
   const prep = fit(h)
   if (h.job === 'warehouse' && h.attempt > 1) prep.sideboard = presets(h).pressure
   if (h.job === 'evidence' && h.signature === 'docklands_pass')

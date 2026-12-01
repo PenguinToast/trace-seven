@@ -449,6 +449,7 @@ test('Pinhole Threading only teaches the Runner about the card actually accessed
   assert.ok(!m.checked?.includes(ignored.uid))
   assert.ok(!m.agendas?.includes(ignored.uid))
   assert.ok(m.agendas?.includes(agenda.uid))
+  assert.deepEqual(m.knownRoots, { [agenda.uid]: 'offworld_office' })
   assert.equal(action(g, decide).server, agenda.server)
 })
 
@@ -646,4 +647,92 @@ test('Challenging a server is not a run. Overclock remembers the server it actua
   play(g.play(add(g, 'overclock')), decide)
   assert.deepEqual(memory.runs, { remote1: 1 })
   assert.ok(g.runner.scored.includes(agenda))
+})
+
+test('A checked Clearinghouse remains a threat. Fund it and revisit before it fires', () => {
+  const g = fixture('weyland_consortium_built_to_last')
+  withSystems(g)
+  const danger = put(g, 'clearinghouse', 'new')
+  danger.counters.advancement = 3
+  add(g, 'unity')
+  add(g, 'carmen')
+  g.runner.credits = 2
+  const memory: Memory = {}
+  const decide = policy(g, 'spar-shaper', memory)
+  play(g.makeRun(danger.server!), decide)
+  assert.equal(memory.knownRoots?.[danger.uid], 'clearinghouse')
+  const root = g.project('runner').servers.find(s => s.id === danger.server)!.root[0]
+  assert.equal(root.id, undefined)
+  const fund = action(g, decide)
+  assert.equal(fund.kind, 'credit')
+  play(fund.exec!(), decide)
+  const revisit = action(g, decide)
+  assert.equal(revisit.server, danger.server)
+  play(revisit.exec!(), decide)
+  assert.equal(danger.zone, 'discard')
+  // Once the card leaves its server, a replacement in that slot is unknown.
+  g.turn++
+  action(g, decide)
+  assert.equal(memory.knownRoots?.[danger.uid], undefined)
+})
+
+test('Only a removed top card warrants repeating a plain R&D breach', () => {
+  for (const steal of [false, true]) {
+    const g = fixture()
+    const top = add(g, steal ? 'offworld_office' : 'hedge_fund', 'deck')
+    for (let n = 0; n < 4; n++) add(g, 'unity')
+    const memory: Memory = {}
+    const decide = policy(g, 'spar-shaper', memory)
+    play(g.makeRun('rd'), decide)
+    assert.equal(g.runner.scored.includes(top), steal)
+    assert.equal(memory.freshRD, steal)
+    assert.equal(action(g, decide).server === 'rd', steal)
+  }
+})
+
+test('Boomerang breaks the two stops on Tocsin and the Runner can still steal', () => {
+  const g = fixture()
+  const prize = put(g, 'offworld_office', 'new')
+  prize.faceup = true
+  const ice = rez(g, 'tocsin', prize.server)
+  const memory: Memory = {}
+  const decide = policy(g, 'spar-criminal', memory)
+  const tool = put(g, 'boomerang', undefined, decide)
+  assert.equal(memory.marks?.[tool.uid], ice.uid)
+  g.runner.credits = 5
+  const strike = action(g, decide)
+  assert.equal(strike.server, prize.server)
+  play(strike.exec!(), decide)
+  assert.equal(g.runner.credits, 3)
+  assert.ok(g.runner.scored.includes(prize))
+})
+
+test('An optional Trick Shot run skips the empty ice lane after taking its prize', () => {
+  const g = fixture('nbn_reality_plus')
+  withSystems(g)
+  const ice = rez(g, 'doomscroll', 'new')
+  const event = add(g, 'trick_shot')
+  add(g, 'unity')
+  g.runner.tags = 1
+  const decide = policy(g, 'spar-shaper')
+  play(g.play(event), decide)
+  assert.equal(g.winner, undefined)
+  assert.equal(g.runner.tags, 1)
+  assert.equal(g.runner.hand.length, 1)
+  assert.equal(ice.zone, 'installed')
+})
+
+test('Contest a live income asset when its trash is affordable, and skip the wasted breach when broke', () => {
+  const g = fixture()
+  const campaign = rez(g, 'nico_campaign', 'new')
+  g.corp.credits = 2
+  for (let i = 0; i < 4; i++) add(g, 'unity')
+  const decide = policy(g, 'spar-criminal')
+  g.runner.credits = 1
+  assert.notEqual(action(g, decide).server, campaign.server)
+  g.runner.credits = 6
+  const strike = action(g, decide)
+  assert.equal(strike.server, campaign.server)
+  play(strike.exec!(), decide)
+  assert.ok(g.corp.discard.includes(campaign))
 })
