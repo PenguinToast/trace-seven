@@ -103,8 +103,10 @@ export function boardView(g: Board, viewer: Viewer) {
   }
   const player = (s: Side): Player => {
     const p = g[s]
+    const identityAbility = viewer === s ? def(p.identity).identityAbility?.(g, p.identity) : undefined
     return {
       identity: face(p.identity),
+      ...(identityAbility && { identityAbility }),
       hand:
         viewer === s || viewer === 'omni'
           ? pile(p.hand)

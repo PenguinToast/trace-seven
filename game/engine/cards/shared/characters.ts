@@ -32,27 +32,35 @@ export const trigger = (
   when: { [event]: when },
 })
 
-export const clicks =
-  (
-    label: string,
-    n: number,
-    fx: Effect,
-    test: (g: Game, p: Piece) => boolean = () => true,
-  ): Definition['abilities'] =>
-  (g, p, s, phase) =>
-    p.owner === s && (!n || (phase === 'action' && g[s].clicks >= n)) && test(g, p)
-      ? [
-          {
-            kind: 'ability',
-            label,
-            exec: function* () {
-              g[s].clicks -= n
-              stamp(g, p)
-              yield* fx(g, p)
-            },
-          },
-        ]
-      : []
+// The same terms govern the UI, affordability and payment. Only a genuine
+// once-per-turn activation can be spent. An unavailable target is different.
+export function identityAbility(
+  terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean },
+  label: string,
+  fx: Effect,
+  test: (g: Game, p: Piece) => boolean = () => true,
+): Definition {
+  const { oncePerTurn, ...profile } = terms
+  const { clickCost, creditCost } = profile
+  const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
+  return {
+    identityAbility: (g, p) => ({ ...profile, ...(used(g, p) && { used: true }) }),
+    abilities: (g, p, s, phase) => {
+      if (p.owner !== s || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||
+        (creditCost && g.money(s) < creditCost) || !test(g, p)) return []
+      return [{
+        kind: 'ability',
+        label,
+        exec: function* () {
+          g[s].clicks -= clickCost
+          stamp(g, p)
+          if (creditCost) yield* g.fund(s, creditCost)
+          yield* fx(g, p)
+        },
+      }]
+    },
+  }
+}
 
 export const install = (test: (g: Game, c: Piece) => boolean, discount = 0): Effect =>
   function* (g, p) {

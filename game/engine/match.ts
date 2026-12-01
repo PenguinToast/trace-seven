@@ -610,6 +610,10 @@ export class Match implements Game {
     if (removed) zone = 'other'
     if (zone === 'discard' && p.marks.resolving)
       this.transcript.movement({ kind: 'resolve', side, id: p.id, uid: p.uid, destination: 'discard' })
+    // Archives can be facedown. The source and change of pile are public,
+    // but a recovery must never connect a discard handle to the new hand.
+    if (origin === 'discard' && zone === 'hand' && this.resources.identitySource)
+      this.transcript.movement({ kind: 'recover', side, source: this.resources.identitySource })
     this.detach(p)
     p.faceup =
       zone === 'scored' ||

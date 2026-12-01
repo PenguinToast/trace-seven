@@ -65,7 +65,7 @@ export class Transcript {
   }
 
   // Ordinary event/operation cleanup needs no second line in the log.
-  movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: string) {
+  movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' | 'recover' }>, text?: string) {
     if (text) this.append(text, undefined, event)
     else for (const history of this.histories) history.silent(event)
   }
@@ -78,7 +78,7 @@ export class Transcript {
       history.push(text, history.viewer === side ? { ...event, uids: Object.freeze(uids) } : event)
   }
 
-  install(text: string, card: Piece, origin: { zone: string; handUid?: string }, swap = false) {
+  install(text: string, card: Piece, origin: { zone: string; handUid?: string; source?: string }, swap = false) {
     const { uid, owner: side } = card
     // A swap can leave both pile sizes unchanged. Don't associate the
     // new slot with a private choice or a particular card in Archives.
@@ -86,6 +86,7 @@ export class Transcript {
     for (const history of this.histories) {
       const { viewer } = history
       const event: InstallEvent = { kind: 'install', side, uid }
+      if (origin.source) event.source = origin.source
       if (isVisible(viewer, card)) event.id = card.id
       if (publicZone || viewer === side || viewer === 'omni') event.zone = origin.zone
       if (viewer === side && origin.handUid) event.handUid = origin.handUid

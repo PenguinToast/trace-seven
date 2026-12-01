@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Identity abilities on the board · December 1, 2026
+
+All 1,542 tests, TypeScript, the 473-clip audit and the production build passed. The tests cover legal activation and once-per-turn status, source attribution, hidden cards returning to hand, and replay import and resume. The server on port 4310 returned the built HTML, JavaScript, stylesheet and manifest byte for byte. A fresh guest connection reported the same browser fingerprint.
+
+In Chromium, played through Built to Last advancing the same card twice, Vic paying to draw, and Precision Design scoring and retrieving a card. Checked both seats across desktop, tablet, portrait and landscape phones, including 320 × 568 and reduced motion. Only the first advance paid out. The opponent could see a card return to HQ without seeing its name. Phone captions stayed inside the player panel. Checked the separate inspect and activate targets, Quick play off, read-only views, and identity choices made by the opposing player. The two larger identity layouts are design previews only.
+
 ## Heist layout review · December 1, 2026
 
 The first Warehouse now fits at 1280 × 720 and 390 × 844, including the opening hand and the footer. A 320 × 568 phone scrolls vertically. The target card keeps its server and type on one line, even on the two-column layout at 641 px. Fresh and veteran Chromium guests reached Headquarters. Checked inspecting Switchboard, changing a sideboard pin, swapping equipment, banking a signature, reloading, and planning with all five contacts. TypeScript, 473 campaign clips, the production build and all 1,533 tests passed.

@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { cardLocations, choiceLabels, fundingName, pickCompletion, pickedCards, pickVerb, rigCopies } from '../../ui/table/choiceLabels.ts'
+import { cardLocations, choiceLabels, fundingName, identityChoice, pickCompletion, pickedCards, pickVerb, rigCopies } from '../../ui/table/choiceLabels.ts'
 import { cardChoices } from '../../ui/table/board.ts'
-import { add, exercise, fixture, install, live, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, identity, install, live, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('Rig copy labels match payment and pick targets despite gaps and reordered offers', () => {
   const g = fixture()
@@ -127,4 +127,22 @@ test('Stopping Madani after one pick keeps the stored program inactive until a p
   assert.equal(unity.zone, 'installed')
   assert.equal(cleaver.zone, 'hand')
   assert.equal(g.runner.credits, before - 3)
+})
+
+test('A private R&D target stays separate from the identity causing its choice', () => {
+  const g = fixture(true)
+  const nuvem = identity(g, 'nuvem_sa_law_of_the_land')
+  const op = add(g, 'hedge_fund')
+  start(g)
+  const top = add(g, 'whitespace', 'deck')
+  step(g, 'play', op)
+  const v = g.project('corp')
+  assert.equal(v.focus?.uid, top.uid)
+  assert.equal(identityChoice(v)?.uid, nuvem.uid)
+  assert.equal(identityChoice(g.project('runner')), undefined)
+  assert.equal(identityChoice(g.project('spectator')), undefined)
+  // A suspended identity cannot take over the active ability's prompt
+  // or a menu offering several triggers to order.
+  assert.equal(identityChoice({ ...v, reaction: { parent: nuvem.id, source: op.id } }), undefined)
+  assert.equal(identityChoice({ ...v, reaction: { source: nuvem.id, ordering: true } }), undefined)
 })

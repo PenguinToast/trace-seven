@@ -8,6 +8,19 @@ export { rigCopies }
 
 type Spot = { face: Face; zone: string; onBoard: boolean; copy?: number }
 
+// The active reaction can be an identity even when the focused card is
+// its target (for example, Nuvem looking at the top of R&D). An ordering
+// menu can instead have a suspended parent. It has no single active source.
+export function identityChoice(v: View) {
+  if (v.phase !== 'choice' || !v.prompt || v.reaction?.ordering || v.funding || v.traceBid || v.psiBid || v.incomingDamage) return
+  const id = v.reaction?.source ?? v.focus?.id
+  if (!id) return
+  const card = cards[id]
+  if (card?.type !== 'identity') return
+  const source = v[card.side].identity
+  if (source.id === id) return source
+}
+
 // A nested play can leave more than one operation resolving. Only use the
 // pile as context when it identifies a single, already visible card.
 export function resolvingCard(v: View) {

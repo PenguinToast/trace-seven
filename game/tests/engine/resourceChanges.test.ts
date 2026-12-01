@@ -49,7 +49,7 @@ test('Paying Funhouse from three accounts identifies the ice, the bank and GameN
     { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: 'Funhouse' },
   ])
   assert.deepEqual(changes.filter(e => e.side === 'corp'), [
-    { side: 'corp', kind: 'credits', amount: 1, source: id.card.title },
+    { side: 'corp', kind: 'credits', amount: 1, source: id.card.title, identity: id.id },
   ])
   assert.equal(g.runner.tags, 1)
 })
@@ -109,9 +109,9 @@ test('A tag prevention payment keeps its source and only surviving tags count', 
   exercise(g.operation(op, 0), pass)
   exercise(g.tag(1), pass)
   assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title },
+    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title, identity: id.id },
     { side: 'runner', kind: 'tags', amount: 1, source: op.card.title },
-    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title },
+    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title, identity: id.id },
   ])
 })
 

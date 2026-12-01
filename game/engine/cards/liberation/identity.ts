@@ -4,7 +4,7 @@ import {
   C,
   R,
   central,
-  clicks,
+  identityAbility,
   first,
   increase,
   install,
@@ -51,9 +51,9 @@ export const identityCards: Record<string, Definition> = {
       return runnerTiming.installWindow(ctx)
     },
 
-    abilities: clicks(
+    ...identityAbility(
+      { caption: 'Install a program', clickCost: 0, oncePerTurn: true },
       'Install a program during the run · Only trojans stay',
-      0,
       function* (g, p) {
         const q = (yield* g.pick(
           R,
@@ -70,7 +70,7 @@ export const identityCards: Record<string, Definition> = {
           ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
         }
       },
-      (g, p) => duringRun(g) && once(g, p) && g.runner.hand.some((t) => type(t, 'program') && g.canInstall(t)),
+      (g) => duringRun(g) && g.runner.hand.some((t) => type(t, 'program') && g.canInstall(t)),
     ),
     when: { runEnd: (g, p) => !!p.marks.trashProgram },
     on: {
@@ -127,9 +127,9 @@ export const identityCards: Record<string, Definition> = {
       trash: (g, _p, t) => t?.marks.runnerTrash === 1 && !g.flags.steal,
     },
     on: { steal: epiphany, trash: epiphany },
-    abilities: clicks(
+    ...identityAbility(
+      { caption: 'Top 3 · spend 1 power', clickCost: 1 },
       'Spend power · install from top 3 of R&D',
-      1,
       function* (g, p) {
         increase(p, 'power', -1)
         yield* topInstall(true)(g, p)

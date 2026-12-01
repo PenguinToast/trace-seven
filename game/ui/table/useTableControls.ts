@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
 import { pickDraft } from '../cards/pickDraft.ts'
+import { identityChoice } from './choiceLabels.ts'
 import { board, canKeepAll, cardChoices, discardPrompt, isCardPick } from './board.ts'
 import { useActionPreview } from './actionPreview.ts'
 import { useBreakSelection } from './Subroutines.tsx'
@@ -291,7 +292,15 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (title) followPlay(title)
   }, [newestCentral])
 
-  const decision = describeBoard(v, menu, chosen)
+  const signature = !instruction && (onMove || review) ? identityChoice(v) : undefined
+  const decision = { ...describeBoard(v, menu, chosen), signature }
+  // One arrival per resolving identity. Moving between the picker, board
+  // and card details (or choosing a second target) keeps the header still.
+  useLayoutEffect(() => {
+    if (!signature || (review && !review.playback?.forward)) return
+    const surface = picking ? '.pickSheet' : '.desk'
+    document.querySelector('.table ' + surface + ' [data-identity-signature]')?.setAttribute('data-reveal', '')
+  }, [b.id, signature?.uid])
   const { attention, choosingSite } = decision
   const requestHint = () => {
     cancel()

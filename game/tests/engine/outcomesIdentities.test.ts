@@ -164,3 +164,33 @@ test('Vic and Synapse Global both remove tags, triggering the free install only 
     }
   }
 })
+
+test('identity activations distinguish spending a turn limit from an unaffordable or repeatable ability', () => {
+  const g = fixture('synapse_global_faster_than_thought', 'virtual_intelligence_p_i_you_can_call_me_vic')
+  const vic = g.runner.identity
+  g.runner.credits = 0
+  assert.equal(options(g, vic).length, 0)
+  assert.equal(g.project('runner').runner.identityAbility?.used, undefined)
+  assert.equal(g.project('corp').runner.identityAbility, undefined)
+  g.runner.credits = 1
+  const [activate] = options(g, vic)
+  const terms = g.project('runner').runner.identityAbility
+  assert.equal(terms?.clickCost, 1)
+  assert.equal(terms?.creditCost, 1)
+  play(activate.exec!())
+  assert.equal(g.runner.credits, 0)
+  assert.equal(g.runner.clicks, 3)
+  assert.equal(g.runner.hand.length, 1)
+  assert.equal(g.project('runner').runner.identityAbility?.used, true)
+  g.runner.credits = 1
+  assert.equal(options(g, vic).length, 0)
+  g.serial++
+  assert.equal(g.project('runner').runner.identityAbility?.used, undefined)
+  assert.equal(options(g, vic).length, 1)
+
+  g.active = 'corp'
+  g.runner.tags = 2
+  use(g, g.corp.identity)
+  assert.equal(g.project('corp').corp.identityAbility?.used, undefined)
+  assert.equal(options(g, g.corp.identity).length, 1)
+})

@@ -3,13 +3,12 @@ import {
   C,
   R,
   canAdvance,
-  clicks,
+  identityAbility,
   first,
   flip,
   increase,
   install,
   look,
-  once,
   own,
   topInstall,
   trigger,
@@ -51,9 +50,9 @@ export const identityCards: Record<string, Definition> = {
         yield* g.damage(1, 'meat', p)
       },
     },
-    abilities: clicks(
+    ...identityAbility(
+      { caption: 'Install · suffer 1 meat', clickCost: 1, oncePerTurn: true },
       'Install · save 2 credits, suffer 1 meat damage',
-      1,
       function* (g, p) {
         const c = (yield* g.pick(
           R,
@@ -67,7 +66,7 @@ export const identityCards: Record<string, Definition> = {
         yield* g.install(c, undefined, 2)
         delete c.marks.topan
       },
-      (g, p) => once(g, p) && g.runner.hand.some((t) => g.canInstall(t, 2)),
+      (g) => g.runner.hand.some((t) => g.canInstall(t, 2)),
     ),
   },
   barry_baz_wong_tri_maf_veteran: trigger(
@@ -115,9 +114,9 @@ export const identityCards: Record<string, Definition> = {
   leo_construction_labor_solutions: {
     smartStop: corpTiming.endRunWindow,
 
-    abilities: clicks(
+    ...identityAbility(
+      { caption: 'Trash bioroid · end run', clickCost: 0, oncePerTurn: true },
       'Trash a bioroid · end the run',
-      0,
       function* (g, p) {
         const t = yield* g.pick(C, 'Choose a bioroid to trash', bioroids(g), false, p, { purpose: 'trash' })
         if (t) {
@@ -125,7 +124,7 @@ export const identityCards: Record<string, Definition> = {
           g.endRun()
         }
       },
-      (g, p) => !!g.run && once(g, p) && !!bioroids(g).length,
+      (g) => !!g.run && !!bioroids(g).length,
     ),
   },
   poetri_luxury_brands_all_the_rage: {
@@ -215,9 +214,9 @@ export const identityCards: Record<string, Definition> = {
       }),
       (g) => g.flags.removedTags === 1,
     ),
-    abilities: clicks(
+    ...identityAbility(
+      { caption: 'Remove 1 tag · +2₡', clickCost: 1 },
       'Remove a tag · gain 2 credits',
-      1,
       function* (g, p) {
         yield* g.removeTags(1, p)
         g.gain(C, 2)

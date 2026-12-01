@@ -1,5 +1,5 @@
 import { orderAs, type Definition, type Effect } from '../../api.ts'
-import { C, R, central, clicks, first, look, once, type } from '../shared/characters.ts'
+import { C, R, central, first, identityAbility, look, type } from '../shared/characters.ts'
 
 const inspectTop: Effect = orderAs('soloChoice', function* (g, p) {
   look(g, p, g.corp.deck.slice(0, 1))
@@ -7,15 +7,13 @@ const inspectTop: Effect = orderAs('soloChoice', function* (g, p) {
 
 export const identityCards: Record<string, Definition> = {
   virtual_intelligence_p_i_you_can_call_me_vic: {
-    abilities: clicks(
+    ...identityAbility(
+      { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1, oncePerTurn: true },
       'Pay 1 · draw 1 and remove 1 tag',
-      1,
       function* (g, p) {
-        yield* g.fund(R, 1)
         yield* g.draw(R, 1)
         yield* g.removeTags(1, p)
       },
-      (g, p) => once(g, p) && g.money(R) >= 1,
     ),
   },
   hiram_0mission_svensson_shadow_of_the_past: {

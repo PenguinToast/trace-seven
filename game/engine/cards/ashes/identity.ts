@@ -4,7 +4,7 @@ import {
   C,
   R,
   central,
-  clicks,
+  identityAbility,
   flip,
   once,
   own,
@@ -61,9 +61,9 @@ export const identityCards: Record<string, Definition> = {
   ),
   hyoubu_institute_absolute_clarity: {
     mod: { revealCredit: () => 1 },
-    abilities: clicks(
+    ...identityAbility(
+      { caption: 'Reveal a card', clickCost: 1 },
       'Reveal a card in the grip or stack',
-      1,
       function* (g, p) {
         const choices = [
           ...(g.runner.hand.length ? [{ value: 'grip', label: 'Grip' }] : []),
@@ -101,9 +101,9 @@ export const identityCards: Record<string, Definition> = {
         if (p.marks.face) return central.includes(server) ? 0 : 6
         return server === 'hq' ? 1 : 0
       },
-      abilities: clicks(
+      ...identityAbility(
+        { caption: 'Flip identity', clickCost: 1 },
         'Flip Earth Station',
-        1,
         function* (g, p) {
           flip(g, p)
         },

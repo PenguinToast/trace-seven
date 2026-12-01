@@ -4,7 +4,7 @@ import { gzipSync } from 'node:zlib'
 import { maxReplayBytes, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
-import { add, exercise, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, agenda, exercise, fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function recording(perspective: Tape['perspective']): Tape {
   const g = fixture()
@@ -19,6 +19,27 @@ function recording(perspective: Tape['perspective']): Tape {
   }
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
+
+test('A replay preserves an identity return from Archives without linking the facedown card to its new HQ handle', async () => {
+  const g = fixture()
+  const id = identity(g, 'haas_bioroid_precision_design')
+  identity(g, 'virtual_intelligence_p_i_you_can_call_me_vic')
+  const office = agenda(g, 'project_ingatan')
+  const archive = add(g, 'hedge_fund', 'discard')
+  start(g)
+  step(g, 'score', office)
+  const pending = g.project('runner')
+  step(g, 'select', archive)
+  const tape = recording('runner')
+  tape.views = [pending, g.project('runner')]
+  tape.decisions = ['Score', 'Return']
+  const result = (await importReplay(json(tape))).tape
+  const move = result.views[1].events!.find(e => e.kind === 'recover')!
+  assert.equal(move.source, id.id)
+  assert.equal('uid' in move || 'id' in move, false)
+  assert.ok(result.views[1].runner.identityAbility)
+  assert.deepEqual(result.views[1].corp.identityAbility, undefined)
+})
 
 test('JSON and gzip downloads preserve the recorded perspective, damage, and both card backs across rules changes', async () => {
   for (const p of ['corp', 'runner', 'omni'] as const) {

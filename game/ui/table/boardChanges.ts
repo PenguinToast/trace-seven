@@ -7,6 +7,7 @@ import { boardEvents, eventCaption } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
 import type { Advancement, BoardEvent, Face, RunOutcome, Server, Side, SubroutineBreak, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
+import { identityName } from '../cards/names.ts'
 import { extraPile, type extraPiles } from './piles.ts'
 
 type Pile = 'hand' | 'score' | 'discard' | keyof typeof extraPiles
@@ -199,7 +200,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
 // Some effects both add and remove cards before either player can act. Use
 // resolved events for these, even when the pile sizes end up unchanged.
 function resolvedChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>) {
-  const draws = { corp: 0, runner: 0 }
+  const toHand = { corp: 0, runner: 0 }
   const plays = new Map<string, BoardChange>()
   for (const event of groupBreaks(boardEvents(previous, current))) {
     const pulse = (target: Target, label?: string) =>
@@ -229,8 +230,17 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         pulse('hand', event.amount + ' ' + event.type + ' damage' + source + (formula ? ' · ' + formula : ''))
         break
       }
+      case 'recover': {
+        toHand[event.side]++
+        const zone = event.side === 'corp' ? 'Archives → HQ' : 'Heap → Grip'
+        const source = cards[event.source]?.title
+        changes.push({ side: event.side, target: 'hand',
+          label: source ? source + ' · ' + zone : zone,
+          compactLabel: source ? identityName(source) + ' · ' + zone : zone })
+        break
+      }
       case 'draw':
-        draws[event.side] += event.count
+        toHand[event.side] += event.count
         changes.push({
           side: event.side, target: 'hand', drawn: drawnCards(event, current),
           label: 'Draws ' + event.count + (event.count === 1 ? ' card' : ' cards') + (event.source ? ' · ' + cards[event.source].title : ''),
@@ -305,7 +315,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         break
     }
   }
-  return draws
+  return toHand
 }
 
 export function boardChanges(previous: View, current: View): BoardChange[] {
@@ -313,7 +323,7 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       (current.logCount ?? Infinity) < (previous.logCount ?? 0)) return []
   const changes: BoardChange[] = []
   const now = locations(current)
-  const draws = resolvedChanges(previous, current, changes, now)
+  const toHand = resolvedChanges(previous, current, changes, now)
   cardChanges(previous, current, changes, now)
   const nextTurn = previous.turn !== current.turn || previous.active !== current.active
   for (const side of sides) {
@@ -332,7 +342,7 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     // Report the net changes without guessing the card or its origin.
     const hand = after.hand.length - before.hand.length
     const deck = after.deck - before.deck
-    if (hand) pulse('hand', hand > draws[side] ? (side === 'corp' ? 'HQ ' : 'Grip ') + signed(hand) : undefined)
+    if (hand) pulse('hand', hand > toHand[side] ? (side === 'corp' ? 'HQ ' : 'Grip ') + signed(hand) : undefined)
     if (deck) pulse('deck', deck > 0 ? (side === 'corp' ? 'R&D ' : 'Stack ') + signed(deck) : undefined)
     if (before.handSize !== after.handSize) pulse('hand', 'Hand limit ' + after.handSize)
     let points = after.points - before.points
