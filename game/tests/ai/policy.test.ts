@@ -95,6 +95,27 @@ test('Expert Runner installs a temporary breaker and retries a failed run before
   assert.equal(think(m, 'runner', memory).server, 'remote1')
 })
 
+test('A remote plan cannot spend more memory than the rig has while counting every installed program', () => {
+  const m = fixture('jinteki_restoring_humanity', 'captain_padma_isbister_intrepid_explorer')
+  put(m, 'ballista', 'new')
+  put(m, 'la_costa_grid', 'remote1')
+  put(m, 'orca')
+  put(m, 'k2cp_turbine')
+  put(m, 'coalescence').counters.power = 1
+  m.runner.credits = 9
+  m.corp.credits = 6
+  for (const id of ['swift', 'overclock', 'sure_gamble', 'sure_gamble']) add(m, id)
+  const mayfly = add(m, 'mayfly')
+  assert.equal(m.memory(), m.maxMemory())
+  assert.equal(think(m, 'runner').server, 'remote1')
+
+  // Adding the program now preserves the engine that funds the breach.
+  put(m, 'dzmz_optimizer')
+  put(m, 'dzmz_optimizer')
+  assert.equal(m.maxMemory() - m.memory(), 2)
+  assert.equal(think(m, 'runner').card, mayfly.uid)
+})
+
 test('Do not spend the remote reserve on R&D when Tread Lightly raises the quoted rez cost', () => {
   const m = fixture()
   put(m, 'palisade', 'new')

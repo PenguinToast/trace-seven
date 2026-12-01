@@ -56,7 +56,7 @@ On #188 the first shortlisted opening that won was an immediate Server 1 run. Ac
 
 ## Reproduction
 
-Use this experiment’s revision for the original policies. Run from `game/`. The paired driver’s default settings are the conservative row. The jobs share the starting seed and route. The diagnostic is a separate command and never enters the decision loop for either arm.
+Use revision `180a1a8` for the original policies. Run from `game/`. The paired driver’s default settings are the conservative row. The jobs share the starting seed and route. The diagnostic is a separate command and never enters the decision loop for either arm.
 
 ```sh
 work=$(mktemp -d)
@@ -71,3 +71,31 @@ node --experimental-strip-types heist/searchBench.ts --cases < "$work/cases.json
 For parallel runs split the seed range with `--start` and `--count`, concatenate the outputs and summarize once. The summary rejects duplicate seed/tier pairs. The one-turn and reply horizons end at the first decision of the next Corp or Runner turn, including mandatory start-of-turn effects before that decision. Capped branches contribute no score. Raw results and hypothetical deals stay out of saves and source control.
 
 The next useful experiment is to compare whole plans with a target, a resource budget and an exit condition. In particular, keep enough cash to contest the scoring remote while building an R&D engine. Training a position evaluator on independent outcomes and testing it on new deals would let search recognize longer-term consequences without replaying every branch to game end.
+
+## What the simulator taught the live pilot
+
+The initial remote planner appended Mayfly to an already full rig. On #188 it priced the run using the benefits of every installed program, then actually trashed K2CP Turbine and Coalescence for the two memory units. The shared planner now drops a proposed setup step whenever the hypothetical rig would exceed its actual memory limit. Ordinary install decisions can still replace a program. The regression position takes the direct run when memory is full and selects Mayfly after adding two memory.
+
+On the original 63 frozen finales the regular pilot still won 43. It picked up #188 and #236 and lost #194 and #200. In the [alternate-future benchmark](heist-loss-replays.md), 24 futures per case, regular wins went from 990/1,512 to 1,020/1,512 (+2.0 ±2.9 percentage points across the 63 deals). On #188 the revised stock pilot went from 0/24 to 18/24. On #236 it went from 0/24 to 12/24. These use the historical benchmark’s offsets from the start of Runner play. The 17/24 above was a different experiment with a single forced action and the probe’s own offset stream.
+
+### Second fresh set
+
+On `roof-gardens`, 30 deals per Runner/Corp pairing at each tier, we compared stock play at `180a1a8`, stock play with the memory fix and the same search settings on top of the fix. Each stock pilot plays both preps normally. Both revised arms share the same prep and equipment. One prep death per tier counts in the total.
+
+| Tier | Old stock | Memory fix | Fix and search | Search gained / lost vs fix | Search change, paired 95% interval |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| I | 302/360 | 304/360 (84.4%) | 319/360 (88.6%) | 22 / 7 | +4.2 [1.3, 7.1] points |
+| IV | 169/360 | 168/360 (46.7%) | 169/360 (46.9%) | 30 / 29 | +0.3 [−3.9, 4.5] points |
+
+The small overall change from correcting the memory model is inconclusive (+0.6 ±1.3 points at I, −0.3 ±1.2 at IV). The fix removes a concrete impossible assumption. Search has different effects on the two fresh sets, especially at IV. Search stays offline. No deck, difficulty, starting resource, card cost or AI delay changed.
+
+Reproduce the revised pair with `node --experimental-strip-types heist/searchBench.ts --prefix roof-gardens --count 360` and summarize its output. For the old stock column use the same command at `180a1a8` and compare the `base` fields. Reuse the frozen finale JSONL with `heist/replayBench.ts --replay 24` on both revisions. We had inspected `glass-elevator` and the historical losses before choosing the memory fix. The second fresh set was reserved for checking it.
+
+On the two sparring suites at Architect, 48 games per matchup with the same decks and Corp, the Faction Runner stayed at 279/576 with no flips. Advanced stayed at 319/576, with two wins gained and two lost. To repeat, set `BASELINE` to the old checkout’s `game/ai.ts` and run the command for each set.
+
+```sh
+for set in faction advanced; do
+  SPARRING=hard SPARRING_SET="$set" LEVEL=hard MODES="bb bn" OUTCOMES=1 \
+    BASELINE="$old/game/ai.ts" node --experimental-strip-types policyEval.ts 48 mu-route
+done
+```
