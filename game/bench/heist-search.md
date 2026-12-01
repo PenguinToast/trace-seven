@@ -1,5 +1,8 @@
 # Can the Runner benefit from engine search?
 
+This is the historical single-action search experiment. The current [expert benchmark](heist-expert.md) shares the simulator across both seats. Only the hindsight probe remains in `searchBench.ts`.
+
+
 The in-game Runner proposes a good move quickly and sometimes misses a much better sequence. We compared that policy with an offline Runner that tries alternatives in disposable engine matches. This is a measurement of two bots against the same Corp. Neither bot establishes what an expert can win.
 
 ## What the player is allowed to know
@@ -56,21 +59,16 @@ On #188 the first shortlisted opening that won was an immediate Server 1 run. Ac
 
 ## Reproduction
 
-Use revision `180a1a8` for the original policies. Run from `game/`. The paired driver’s default settings are the conservative row. The jobs share the starting seed and route. The diagnostic is a separate command and never enters the decision loop for either arm.
+From `game/`, use the probe to audit a loss under the current regular pilot. A probe intentionally sees a real outcome after trying a move. No search policy sees those results.
 
 ```sh
 work=$(mktemp -d)
-node --experimental-strip-types heist/searchBench.ts --prefix glass-elevator --count 360 > "$work/pairs"
-node --experimental-strip-types heist/searchBench.ts --summarize < "$work/pairs"
 node --experimental-strip-types heist/searchBench.ts --prefix glass-elevator --count 360 --probe --futures 12 > "$work/diagnostics"
-node --experimental-strip-types heist/searchBench.ts --prefix twin-crossing --count 96 --horizon game --late --worlds 5 --width 3 --support .2 --threshold 1 > "$work/late"
-# Use the frozen cases.jsonl from the replay notes.
-node --experimental-strip-types heist/searchBench.ts --cases < "$work/cases.jsonl" > "$work/frozen"
+# Frozen cases from the replay notes.
+node --experimental-strip-types heist/searchBench.ts --cases --probe --futures 12 < "$work/cases.jsonl" > "$work/frozen"
 ```
 
-For parallel runs split the seed range with `--start` and `--count`, concatenate the outputs and summarize once. The summary rejects duplicate seed/tier pairs. The one-turn and reply horizons end at the first decision of the next Corp or Runner turn, including mandatory start-of-turn effects before that decision. Capped branches contribute no score. Raw results and hypothetical deals stay out of saves and source control.
-
-The [expert experiment](heist-expert.md) follows up with whole plans, learned position values, updated agenda estimates, Corp replies and between-job choices. Its legacy arm reproduces this conservative search on the new deals.
+Revision `180a1a8` contains the original single-action comparison and its timing and horizon flags. Use the [expert benchmark](heist-expert.md) for present-day comparisons. For parallel runs split the seed range with `--start` and `--count`. Raw results and hypothetical deals stay out of saves and source control.
 
 ## What the simulator taught the live pilot
 
@@ -89,7 +87,7 @@ On `roof-gardens`, 30 deals per Runner/Corp pairing at each tier, we compared st
 
 The small overall change from correcting the memory model is inconclusive (+0.6 ±1.3 points at I, −0.3 ±1.2 at IV). The fix removes a concrete impossible assumption. Search has different effects on the two fresh sets, especially at IV. Search stays offline. No deck, difficulty, starting resource, card cost or AI delay changed.
 
-Reproduce the revised pair with `node --experimental-strip-types heist/searchBench.ts --prefix roof-gardens --count 360` and summarize its output. For the old stock column use the same command at `180a1a8` and compare the `base` fields. Reuse the frozen finale JSONL with `heist/replayBench.ts --replay 24` on both revisions. We had inspected `glass-elevator` and the historical losses before choosing the memory fix. The second fresh set was reserved for checking it.
+At revision `59333dc`, reproduce the revised pair with `node --experimental-strip-types heist/searchBench.ts --prefix roof-gardens --count 360` and summarize its output. For the old stock column use the same command at `180a1a8` and compare the `base` fields. Reuse the frozen finale JSONL with `heist/replayBench.ts --replay 24` on both revisions. We had inspected `glass-elevator` and the historical losses before choosing the memory fix. The second fresh set was reserved for checking it.
 
 On the two sparring suites at Architect, 48 games per matchup with the same decks and Corp, the Faction Runner stayed at 279/576 with no flips. Advanced stayed at 319/576, with two wins gained and two lost. To repeat, set `BASELINE` to the old checkout’s `game/ai.ts` and run the command for each set.
 

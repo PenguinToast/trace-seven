@@ -4,11 +4,9 @@ Architect combines short tactical searches, estimates based on card text and dec
 
 ## Offline engine search
 
-The [expert pilot and paired results](bench/heist-expert.md) extend the original experiment to both seats. The pilot tries multi-click plans, estimates the next turn from a trained model and can compare legal routes and kits before committing to a job. Use `heist/expertBench.ts` for Heist, faction and advanced sparring comparisons. Models train offline from synthetic play. No live bot, hint, saved match or adaptive rating depends on the expert code.
+Use the [expert benchmark](bench/heist-expert.md) to compare the regular Architect pilots with a searching Runner, Corp, or both. Each searching seat compares up to five legal first actions across six plausible hidden deals. The ordinary pilots play through the opponent’s reply and a small model scores the next turn. If no alternative can still reach the support threshold, search stops early. All arms share the ordinary Heist route, loadout and prep jobs. The same pilot can play faction and advanced sparring. It runs offline only. Hints, live matches and difficulty settings are unchanged.
 
-The [candidate plan experiments](bench/heist-proposals.md) train a Runner shortlist ranker from paired continuations, compare card-aware values and deeper rollouts, and separate which lines search can see from which lines it actually plays. Use the prior `plans` arm as the reference for these comparisons.
-
-The [search experiments](bench/heist-search.md) compare the live Runner with a pilot that tests several opening actions in sampled Headquarters positions. The planner sees the Runner projection and seat memory. It builds isolated matches, plays through the Corp reply and changes a move only if most samples agree. Live hints, Skirmish and campaign opponents do not call it. Use `heist/searchBench.ts` to rerun the paired comparison or separately audit one-action rescues with hindsight.
+For individual losses, [the action probe](bench/heist-search.md) replays a known deal and varies one move and later randomness. Its hindsight wins are diagnostic. The [experiment log](bench/heist-proposals.md) records which larger searches and learned variants were retired and why.
 
 The remote preparation planner prices a prospective rig with all existing programs still installed. It skips hypothetical programs that would exceed available memory. The normal installation policy can still decide to replace a program. This applies to Skirmish, hints and heists.
 

@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Shared offline search · December 1, 2026
+
+The current single-action search keeps six sampled worlds and the trained next-turn estimates. Across 720 paired repeat attempts per tier against a fixed regular Corp, the Runner won 630 versus 604 on I and 372 versus 315 on IV. On 360 deals per tier against a fixed regular Runner, searching Corp wins were 84 versus 55 on I and 249 versus 208 on IV. See [the paired comparisons and tradeoffs](bench/heist-proposals.md#first-actions-versus-multi-click-plans). Multi-click commitment, candidate ranking, longer rollouts and between-job search were retired. Live opponents and Heist difficulty settings are unchanged.
+
+The early exit cut 17.2% of branches across 46 games and matched every action and the acting seat’s memory. All 1,528 tests, TypeScript, the campaign clip audit and the production build passed.
+
 ## Engine simulation for the Runner · December 1, 2026
 
 In 360 matched heists per tier, searching up to four opening actions through the Corp reply improved planning clears from 290 to 299 at I and from 150 to 166 at IV. The base-tier interval includes zero. [Search notes](bench/heist-search.md) cover the comparison, frozen losses, alternate-future probes, latency, coverage and known reconstruction limits. This is an offline tool. The production Runner still uses the shared policy.

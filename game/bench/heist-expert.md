@@ -2,22 +2,22 @@
 
 The question is how many of the regular pilot’s losses a stronger player could avoid. Play from either seat’s observations, compare against a fixed opponent on the same deals, and distinguish a better prediction from a better decision. Every result below is bot play. Estimating an expert human clear rate still needs human games.
 
-**Bottom line.** Against the same regular Corp, searching Runner clears increased from 85.4% to 88.8% on I and 45.4% to 53.8% on IV. Switching only the Corp lowered regular Runner clears to 76.2% and 30.0%. Keep search offline for balance work.
-
-The [follow-up on candidate plans](heist-proposals.md) tests learned proposals, deeper search, and the previous Esâ loss on a larger sample of plausible worlds.
+The [current results and retirement decisions](heist-proposals.md) compare the default search against the earlier multi-click planner. Use `stock`, `runner`, `corp` and `both` for present-day play. Historical outcomes below refer to the original variants at `59333dc`. In particular, the old `plans` and `corp` columns included multi-click commitments.
 
 ## What runs
 
-The pilot lives entirely in the offline benchmark. Skirmish opponents, hints, in-game Heist difficulty, decklists, starting credits, and turn rules stay the same. Each controller is created for one seat in one match. Its call signature accepts that seat’s view and memory. The Runner also gets the earned plan, ice specialty and scouted central guards. The harness owns the real match and deal seed.
+The pilot lives entirely in the offline benchmark. Skirmish opponents, hints, in-game Heist difficulty, decklists, starting credits, and turn rules stay the same. Each controller is created for one seat in one match. Its call signature accepts that seat’s view and memory. The Runner also gets its earned ice specialty report and scouted central guards. The harness owns the real match and deal seed.
 
-At the first action window of each turn, the regular pilot proposes a move. The challenger compares up to five options on six independently sampled positions. Within one position every candidate sees identical initial cards and randomness. The engine resolves prompts through the other seat’s reply, ending at the next own action window. Terminal wins score 1 and losses 0. The alternative must improve predicted win probability by more than 4.5 points on average and beat the baseline in at least 60% of valid samples. At least 75% must resolve for all candidates. Incomplete comparisons and unsupported positions use the regular action.
+At the first action window of each turn, the regular pilot proposes a move. The challenger compares up to five options on six independently sampled positions. Within one position every candidate sees identical initial cards and randomness. The engine resolves prompts through the other seat’s reply, ending at the next own action window. Terminal wins score 1 and losses 0. The alternative must improve predicted win probability by more than 4.5 points on average and beat the baseline in at least 60% of valid samples. At least 75% of samples must resolve for every candidate before a switch is allowed. If no alternative can still reach the support threshold, the regular action is already certain and the rest of that turn’s simulations are skipped. With `--explain`, all samples run so the report can show full estimates. Unsupported positions use the regular action.
 
-- The Runner can fund a run, install a matching breaker or mark blocking ice, keep trash money and choose the intended server on the run event prompt. A direct run needs no extra script. The Corp can prepare a score, defend a remote or a weak central, or build credits. Plans end on turn changes and can yield to a score, tag removal, a changed target or an unavailable step. Encounter, damage and optional access prompts still use the shared policies.
+- The first slot contains the ordinary pilot’s move. Runner alternatives include a high-priority run and a setup action, followed by other highly ranked choices. Corp alternatives use legal, highly ranked actions. After the first move, ordinary pilots resolve every later decision in that turn, including targets, encounters and triggers. Search runs again next turn.
 - When drawing hypothetical cards, both seats shuffle the unseen portion of their own deck. An opponent hypothesis must be consistent with publicly visible cards and total inventory. Runner deck hypotheses for the Corp come from the public identity, starting rig, possible signatures, loot and preset sideboards. Custom lists and complex hosting can cause fallback. The real opponent’s list, hand, seed, private reports and draw order never enter search.
 - The Runner tracks new installs and changes in advancement, defense, score and HQ size across turns. A public card handle ties an observation to a physical card. Its characters never enter the model. The sampler conditions ice on earned reports and constrains scouted guards only while their original handles remain present. It samples plausible agenda locations in HQ and remotes. It cannot recover every private secret or infer a human’s bluff frequency. Corp search has its own position value and modeled opposing deck. The agenda predictors are Runner-only.
 - Reconstructed boards restore the current score, including the negative point for Nightmare Archive, as well as common hosted programs, physical system cards and flags. Scoring and action parity checks reject unsupported samples. Remaining approximations include opponent memory, previous start-of-turn effects, private campus choice and the frequency of arbitrary custom sideboards.
 
-## Between jobs
+## Between jobs (historical experiment)
+
+The current benchmark prepares one ordinary route and loadout per deal, shared by every arm. The historical route and kit planners were removed after their comparisons below.
 
 The first route samples unknown opponents independently of the real deal. Only the intro flag and public Audit and response timetable survive from the attempt counter. Legal route options include each available first site. After the first job, the planner can change its destination and pin with the faction and reports it actually obtained. The last decision compares the normal adaptive kit with pressure, denial, protection, faction cards and a second breaker. Duplicates are removed. It never selects a faction. The real raids use normal match pilots and the actual debrief. Flatlines count as losses.
 
@@ -36,7 +36,7 @@ Synthetic self-play using the regular hard pilots produced 10,750 games on 3,600
 
 The split contained 8,606 training games, 998 validation games and 1,146 test games. Brier is the mean squared error of predicted probability. Lower is better. A frame is a start-of-turn observation, and multiple frames of the same deal are correlated. The win heads estimate how the training policies finish these positions. A probability shift in search is a forecast. The following comparisons measure actual completed games.
 
-## Comparison design
+## Historical comparison design
 
 Baseline is the existing hard pilot, with the established route and adaptive equipment. A deal is one entire heist, including a prep loss. Fixed-route arms share both preps. Metagame arms may diverge immediately. Corp-only and Runner-only comparisons isolate the seat that changed. When both change a near-zero difference can mask gains on both sides. Sparring includes every Runner/Corp pairing in each deck family. Totals use the same original deals across arms. Paired 95% intervals use the standard error of the difference in each deal’s binary outcome. These are descriptive comparisons with no correction for trying multiple variants.
 
@@ -46,7 +46,7 @@ Baseline is the existing hard pilot, with the established route and adaptive equ
 - `meta` changes only between-job decisions. `combined` uses those decisions plus the searching Runner against the ordinary Corp.
 - `reads` replaces the remote estimate inside the regular Runner’s decision policy without doing any rollouts. The main search arms leave the regular policy’s baseline ordering untouched.
 
-## Fresh heist outcomes
+## Historical heist outcomes
 
 The main evaluation used `interchange-eval`, 240 deals at each tier, 20 per Runner/Corp pairing. Arms start from the same map and seed. A route or kit change can change the subsequent deal. These are repeat-attempt maps with a randomly selected signature. Introductory Warehouse and the permanent unlock path are outside this benchmark. All entries count Runner clears. A negative change for the Corp-only arm indicates stronger Corp play. The earlier search uses its original decision thresholds and the shared position reconstruction, including the Nightmare Archive correction.
 
@@ -117,9 +117,9 @@ The searching Corp gained more wins than the searching Runner in these small set
 
 A separate experiment holds the established route and both prep results fixed. Each legal kit plays the same starting seed to the end against the regular Corp. This yielded 15,412 completed finales on 2,960 eligible deals (`tool-shed`). Deal groups were split into 2,360 training, 290 validation and 310 test examples. Per-kit ridge regression predicts the win difference versus the usual adaptive equipment from public faction, reports, Runner, signature, systems and resources. Fit on paired differences, choose regularization and a minimum override margin on validation, then test without retuning. The selected penalty was 40 with a two-point margin.
 
-On the internal test split, the adaptive policy won 127/155 at I and 54/155 at IV. The fitted kit picker won 127 and 50 respectively. If we choose a kit after seeing every actual outcome, those counts become 151 and 113. That hindsight comparison includes luck in each opening hand, shuffle and subsequent play. It measures neither legal prediction quality nor human skill. The kit fit is an offline experiment and its weights can be regenerated separately.
+On the internal test split, the adaptive policy won 127/155 at I and 54/155 at IV. The fitted kit picker won 127 and 50 respectively. If we choose a kit after seeing every actual outcome, those counts become 151 and 113. That hindsight comparison includes luck in each opening hand, shuffle and subsequent play. It measures neither legal prediction quality nor human skill. The historical revision contains the kit training script.
 
-An additional 600 independent `gear-verdict` heists per tier tested the frozen selector. Both arms used identical preps including five early deaths per tier. In I the learned selector won 495/600 versus 508/600 for the usual adaptive gear (−2.2 points, paired interval [−4.6, +0.3]). In IV it won 275/600 versus 277/600 (−0.3, [−3.3, +2.7]). The apparent +4.1-point validation gain failed to transfer. Use the adaptive kit as the default. The optional kit weights stay outside source control.
+An additional 600 independent `gear-verdict` heists per tier tested the frozen selector. Both arms used identical preps including five early deaths per tier. In I the learned selector won 495/600 versus 508/600 for the usual adaptive gear (−2.2 points, paired interval [−4.6, +0.3]). In IV it won 275/600 versus 277/600 (−0.3, [−3.3, +2.7]). The apparent +4.1-point validation gain failed to transfer. Use the adaptive kit as the default. The selector and its training path have been retired.
 
 ## Historical losses and chance
 
@@ -145,40 +145,29 @@ On independent `signal-transfer` deals, swapping the learned read into the regul
 
 ## Reproduction
 
-Run from the game directory. The checked-in weights suffice for every evaluation. Prefixes and counts below describe the measurements. Smaller counts are useful for smoke checks. For parallel execution split a count into disjoint contiguous ranges with `--start` and give each output file to the report script. Save raw results outside the checkout. Add `--explain` to a small run to record each shortlisted action, intent, estimated value and number of samples where it beat the regular action. Choice zero always follows the normal pilot. This trace contains no sampled hands or deck orders.
+Run from the game directory. The checked-in weights suffice for every evaluation. These commands reproduce the retained policies. Smaller counts are useful for smoke checks. Save raw results outside the checkout.
 
 ```sh
 work=$(mktemp -d)
+node --experimental-strip-types heist/expertBench.ts --prefix interchange-eval --count 240 \
+  --arms stock,runner,corp,both > "$work/paired"
+python3 bench/expert_report.py "$work/paired"
+node --experimental-strip-types heist/expertBench.ts --prefix switchyard-spar --count 96 \
+  --modes faction,advanced --arms stock,runner,corp,both > "$work/sparring"
+python3 bench/expert_report.py "$work/sparring"
+# Optional training. Runtime inference uses the checked-in weights.
 node --experimental-strip-types heist/expertData.ts signal-yard 3600 > "$work/games"
 python3 bench/train_expert.py "$work/games" "$work/refit.json"
-node --experimental-strip-types heist/expertBench.ts --prefix interchange-eval --count 240 \
-  --arms stock,legacy,heuristic,value,belief,plans,corp,both,meta,combined > "$work/paired"
-python3 bench/expert_report.py "$work/paired"
-python3 bench/expert_report.py --reference legacy "$work/paired"
-node --experimental-strip-types heist/expertBench.ts --prefix switchyard-spar --count 96 \
-  --modes faction,advanced --arms stock,plans,corp,both > "$work/sparring"
-python3 bench/expert_report.py "$work/sparring"
-node --experimental-strip-types heist/expertBench.ts --prefix signal-transfer --count 600 \
-  --modes I,IV,faction,advanced --arms stock,reads > "$work/remote"
-python3 bench/expert_report.py "$work/remote"
 ```
 
-For the original [63 previously lost finales](heist-loss-replays.md), use the frozen case file from the historical collection revision. Recollecting with the current pilot would change which deals enter the sample.
+`stock` runs both regular pilots. `runner` enables Runner search, `corp` enables Corp search, and `both` enables both. All reports count Runner wins and keep prep losses in the denominator. To compare against the searching Runner instead, use `--reference runner`. Use `--explain` for per-turn options, estimates and selected actions. Split expensive evaluations using disjoint `--start` ranges and pass the shards to the report once.
+
+For the [63 previously lost finales](heist-loss-replays.md), use the frozen case file from the historical collection revision. Recollecting with the current pilot would change the sample.
 
 ```sh
-node --experimental-strip-types heist/expertBench.ts --cases --arms stock,legacy,plans < "$work/cases.jsonl" > "$work/frozen"
+node --experimental-strip-types heist/expertBench.ts --cases --arms stock,runner < "$work/cases.jsonl" > "$work/frozen"
 python3 bench/expert_report.py "$work/frozen"
 grep -E '"seed":"night-stairs/(9|36)"' "$work/cases.jsonl" > "$work/examples"
 node --experimental-strip-types heist/replayBench.ts --replay 24 < "$work/examples"
 node --experimental-strip-types heist/replayBench.ts --expert 24 < "$work/examples"
-```
-
-To repeat the learned kit experiment, use the separate kit training groups and fresh evaluation groups. The selector only changes final equipment and sideboard. `kitplans` also enables the planning Runner.
-
-```sh
-node --experimental-strip-types heist/kitData.ts tool-shed 1500 > "$work/kits"
-python3 bench/train_kit.py "$work/kits" "$work/kit-model.json"
-node --experimental-strip-types heist/expertBench.ts --prefix gear-verdict --count 600 \
-  --arms stock,kit --kit-model "$work/kit-model.json" > "$work/kit-pairs"
-python3 bench/expert_report.py "$work/kit-pairs"
 ```

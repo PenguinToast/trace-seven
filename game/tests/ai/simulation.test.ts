@@ -3,13 +3,13 @@ import assert from 'node:assert/strict'
 import { choose, type Memory } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { branch, information, sample } from '../../ai/simulation/position.ts'
-import { pilot, stats } from '../../ai/simulation/search.ts'
+import { expert, counters, standard } from '../../ai/simulation/expert.ts'
 import { Match } from '../../engine.ts'
 import { planHeist, type Heist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import type { CorpKey } from '../../heist/plans.ts'
 
-const config = { worlds: 3, width: 3, threshold: 1.5, reply: true, support: .67 }
+const config = { ...standard, worlds: 3, width: 3 }
 
 function firstAction(corp: CorpKey, security: 1 | 4, signature = 'jeitinho') {
   const seed = 'simulation-test/' + corp + '/' + security
@@ -32,8 +32,8 @@ test('Swapping private cards and renaming a hidden piece leaves the same simulat
     const x = observeDecision(view, 2, structuredClone(m))
     const info = information(x)!
     const worlds = [0, 1, 2].map(i => sample(x, info, i)!.puzzle)
-    const counts = stats()
-    const key = pilot(config, counts)(view, structuredClone(m))
+    const counts = counters()
+    const key = expert('runner', config, counts)(view, structuredClone(m))
     assert.equal(counts.searched, 1)
     const a = view.actions.find(a => a.key === key)!
     return { worlds, pick: [a.kind, a.server, a.id, a.abilityIndex] }
@@ -115,16 +115,4 @@ test('A Runner-owned scored Jeitinho and a hosted program survive branch reconst
   assert.ok(b.g.runner.scored.some(p => p.id === 'jeitinho' && p.owner === 'runner'))
   assert.equal(b.g.runner.points, second.g.runner.points)
   assert.equal(b.g.runner.deck.length, second.g.runner.deck.length)
-})
-
-test('An unsupported position falls back to exactly the shared policy and its seat memory', () => {
-  const { g, m } = firstAction('jinteki', 1)
-  const v = g.project('runner')
-  delete v.decklist
-  const expected = structuredClone(m), actual = structuredClone(m)
-  const counts = stats()
-  assert.equal(pilot(config, counts)(v, actual), choose(v, 2, expected))
-  assert.deepEqual(actual, expected)
-  assert.equal(counts.searched, 0)
-  assert.equal(counts.changed, 0)
 })

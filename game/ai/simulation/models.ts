@@ -1,8 +1,8 @@
 import weights from '../../data/expert.json' with { type: 'json' }
 import type { View, Server } from '../../types.ts'
-import { features, readiness, behavior, location, type History } from './features.ts'
+import { features, behavior, location, type History } from './features.ts'
 
-export type Net = { hidden: number[][]; out: number[]; bias: number }
+type Net = { hidden: number[][]; out: number[]; bias: number }
 function estimate(net: Net, x: number[]) {
   if (weights.version !== 1 || net.hidden[0].length !== x.length + 1) throw Error('Incompatible search features')
   let logit = net.bias
@@ -15,7 +15,6 @@ function estimate(net: Net, x: number[]) {
   return 1 / (1 + Math.exp(-logit))
 }
 
-export const winProbability = (v: View, runnerModel?: Net) =>
-  runnerModel && v.side === 'runner' ? estimate(runnerModel, [...features(v), ...readiness(v)]) : estimate(weights[v.side], features(v))
+export const winProbability = (v: View) => estimate(weights[v.side], features(v))
 export const remoteProbability = (v: View, s: Server, prev?: History) => estimate(weights.remote, location(v, s, prev))
 export const hqProbability = (v: View, prev?: History) => estimate(weights.hq, behavior(v, prev))
