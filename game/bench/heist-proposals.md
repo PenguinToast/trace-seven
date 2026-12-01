@@ -4,7 +4,7 @@ The [expert benchmark](heist-expert.md) runs real engine branches from each seat
 
 ## What was retired
 
-The expanded menu, learned ranker, diversity filter, deeper rollouts, extra card features, full-game confirmation and opening deductions were all tested against the original five-option planner. The original source, training commands and detailed tables are preserved at `db42a0b`. On `copper-bridge` the old planner won 214/240 heists on I and 128/240 on IV.
+The expanded menu, learned ranker, diversity filter, deeper rollouts, extra card features, full-game confirmation and opening deductions were all tested against the original five-option planner. The original source, training commands and detailed tables are preserved at `a9c779b`. On `copper-bridge` the old planner won 214/240 heists on I and 128/240 on IV.
 
 | Challenger | Runner wins on I | Runner wins on IV |
 | --- | ---: | ---: |
@@ -19,7 +19,7 @@ The expanded menu, learned ranker, diversity filter, deeper rollouts, extra card
 
 The learned ranking scored 51.8% when ordering winning versus losing alternatives. Of 135 lost openings on `short-wire`, the regular search menu contained 85 potential rescues but selected 12. Ranking raised the count of potential rescues to 87 and selected nine. Opening deductions gained 7.6 points at IV on 144 `relay-proof` deals and 1.9 points on 480 independent `skylight-recheck` deals (paired 95% interval −1.9 to +5.6). In faction sparring the ranker’s +8.3 points on 96 games became −5.8 on 240 fresh games. Full-game confirmation used extra terminal rollouts to gain a single win across both tiers.
 
-The route and kit planners also failed to beat the shared adaptive prep policy. Whole-route search with the same searching Runner tied 213 and 129 wins on `interchange-eval`. The kit selector lost 13 wins on I and two on IV in 600 `gear-verdict` deals per tier. The [earlier experiments](heist-expert.md) include the paired comparisons and limits. The original implementation is at `59333dc`.
+The route and kit planners also failed to beat the shared adaptive prep policy. Whole-route search with the same searching Runner tied 213 and 129 wins on `interchange-eval`. The kit selector lost 13 wins on I and two on IV in 600 `gear-verdict` deals per tier. The [earlier experiments](heist-expert.md) include the paired comparisons and limits. The original implementation is at `14d029e`.
 
 ## Testing simpler search and repeated futures
 
@@ -54,13 +54,15 @@ Runner comparisons cover `interchange-eval`, `lodestar-holdout` and `copper-brid
 
 On I, first-action Runner search won four more heists than multi-click on `lodestar-holdout` and tied on `copper-bridge`. On IV it lost ten and seven respectively. The earlier `interchange-eval` had seven fewer wins on I and one more on IV. A modest cost to top-tier Runner strength is plausible. For the Corp, the ten-win IV gain in 120 `punch-clock` deals became a two-win loss on the other 240 deals. These comparisons do not establish equivalence. We chose the smaller shared policy because it retains clear gains over ordinary play while eliminating the whole follow-up plan system.
 
+**Sparring transfer.** On 96 `switchyard-spar` deals per family, the single-action Runner won 62 faction games versus 49 with multi-click search (+13.5 points), and 47 advanced games versus 52 (−5.2). On 96 independent `cable-spar` deals per family it won 61 versus 55 in faction (+6.2, interval −6.0 to +18.5) and 52 versus 51 in advanced (+1.0, −10.0 to +12.1). The initial faction gain shrank, and neither replication interval excludes zero. The Corp comparison on `switchyard-spar` produced 63 versus 61 faction wins and 54 versus 53 advanced wins. Each comparison changes one seat.
+
 **Exact early stop.** With `v` valid worlds, `k` wins for an alternative and `r` worlds left, its greatest possible support is `(k + r) / (v + r)`. A rejected world cannot increase that bound. Stop only if every alternative falls strictly below the threshold. In `--explain` mode all worlds run for comparable estimates. A forced stock choice can be counted as searched when full evaluation would have found insufficient valid worlds, so coverage counts can vary slightly. This cannot authorize an override.
 
 On `surgery-speed`, 12 deals per mode (I, IV, faction and advanced), two prep losses left 46 games. In 1,165 first-action windows, matching the original full-budget single-action implementation required 26,882 branches instead of 32,483 (17.2% fewer). All 10,743 action keys and active-seat memories matched at every step. These are counts of simulations. Runtime depends on the deals and machine load.
 
 ## Repeating the benchmarks
 
-From `game/`, generate current single-action results and score paired outcomes. For the historical multi-click baseline run the original `plans` arm at `db42a0b` with the same seed ranges. Use `--worlds 3` for the lower-cost sample. To compare outputs from two settings, give the alternative rows a distinct arm name before passing both files to the report. Duplicate deal/arm rows are rejected.
+From `game/`, generate current single-action results and score paired outcomes. For the historical multi-click baseline run the original `plans` arm at `a9c779b` with the same seed ranges. Use `--worlds 3` for the lower-cost sample. To compare outputs from two settings, give the alternative rows a distinct arm name before passing both files to the report. Duplicate deal/arm rows are rejected.
 
 ```sh
 work=$(mktemp -d)
