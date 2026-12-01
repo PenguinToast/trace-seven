@@ -14,8 +14,8 @@
 }
 .table .rootStack .cardWrap { z-index: 4; }
 /* Don't leave half of a price or counter visible behind the lifted card. */
-.sites[data-lift=focus] .rootStack .cardWrap:has(:focus-visible) + .cardWrap :is(.cardChip, .tokens),
-.sites[data-lift=hover] .rootStack .cardWrap:hover + .cardWrap :is(.cardChip, .tokens) { opacity: 0; }
+.arena[data-lift=focus] .rootStack .cardWrap:has(:focus-visible) + .cardWrap :is(.cardChip, .tokens),
+.arena[data-lift=hover] .rootStack .cardWrap:hover + .cardWrap :is(.cardChip, .tokens) { opacity: 0; }
 .rootStack .cardWrap:is(:hover, :focus-within, .picked) .face::after {
   content: '';
   position: absolute;

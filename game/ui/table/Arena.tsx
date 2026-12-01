@@ -18,7 +18,7 @@ import './installActions.css'
 import './rootStack.css'
 import { copyKey, groupByFirst, remoteGroups } from './duplicateGroups.ts'
 import { rigCopies } from './choiceLabels.ts'
-import './rigStack.css'
+import './duplicateStack.css'
 import './remoteStack.css'
 
 function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
@@ -46,17 +46,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
   return (
     <div className="serverrow" ref={siteRow}>
       {side === 'corp' && drag && <PlayTarget controls={controls} />}
-      <div
-        className="sites"
-        style={layout}
-        // A parked cursor or touch-generated :hover must yield to Tab and taps.
-        onPointerMove={e => {
-          if (e.pointerType === 'mouse' && e.currentTarget.dataset.lift !== 'hover')
-            e.currentTarget.dataset.lift = 'hover'
-        }}
-        onPointerDown={e => { if (e.pointerType !== 'mouse') delete e.currentTarget.dataset.lift }}
-        onFocus={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
-      >
+      <div className="sites" style={layout}>
         {sites.map(({ item: s, index, size }) => {
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)
@@ -97,6 +87,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
               data-site={s.id}
               data-copy-group={size > 1 ? (index === 0 ? 'first' : index + 1 === size ? 'last' : 'middle') : undefined}
               data-copy-strip={index + 1 < size || undefined}
+              style={size > 1 && index + 1 === size ? { '--neighbors': index } as CSSProperties : undefined}
               data-drop={drag && drag === dest?.card ? dest.key : undefined}
               data-central={central ? s.id : undefined}
               data-server-install={dest?.serverInstall?.zone}
@@ -234,7 +225,22 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
     </div>
   )
   return (
-    <main className="arena" inert={covered} {...dragControls}>
+    <main
+      className="arena"
+      inert={covered}
+      {...dragControls}
+      // One input owner for all stacks. Tab takes over from a parked
+      // pointer, and a touch tap never leaves a card stuck in front.
+      onPointerMoveCapture={e => {
+        if (e.pointerType === 'mouse' && e.currentTarget.dataset.lift !== 'hover')
+          e.currentTarget.dataset.lift = 'hover'
+      }}
+      onPointerDownCapture={e => {
+        if (e.pointerType === 'mouse') e.currentTarget.dataset.lift = 'hover'
+        else delete e.currentTarget.dataset.lift
+      }}
+      onFocusCapture={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
+    >
       {side === 'runner' ? corp : rig}
       <TurnRibbon controls={controls} stage={stage} handOnly={!!intro && !intro.includes('hq')} />
       {side === 'runner' ? rig : corp}

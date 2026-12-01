@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Lifting duplicate cards · November 30, 2026
+
+In disposable Chromium, checked both seats at six sizes from 320 × 568 through 1440 × 900. Hover and keyboard focus brought each copy to the front without moving the next hit target. Walked rapid pointer crossings, installed cards into grouped remotes, checked runs and traced the motion when adding and retiring a copy. Reduced motion settled immediately. Phone layouts used emulated touch.
+
+Played Telework Contract and Regolith Mining License from the middle of three copies. The visible strip and front card used the same action font and height. The full label fit on the raised card and in the hold preview. Each activation took three credits from the selected copy only. In landscape, a tap closing the preview near the next card could swallow its activation as a double tap. Moving the close control down let a quick follow-up tap play the card, while a true double tap still sent one action.
+
+TypeScript, 473 campaign clip checks, the production build and 1,500 Node tests passed. The rules fingerprint remains `2-a9c9cb2be0952c68`.
+
 ## Duplicate stacks · November 30, 2026
 
 Rules fingerprint `2-a9c9cb2be0952c68`. TypeScript, 473 voice clips, the production build and 1,500 Node tests passed. The build checked 645 cards and 864 rulings (859 tested, five recorded exceptions). Projection tests cover grouping across intervening servers, both perspectives, individually addressable counters, and splitting when new ice or a second root arrives. Hidden cards, hosts, different faces and objective targets remain separate. Copy numbers align with payment choices and trigger order even when a subset is offered.

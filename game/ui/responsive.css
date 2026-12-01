@@ -84,7 +84,8 @@
     width: 14px;
   }
   .rig > div {
-    padding: 8px;
+    padding-inline: 8px;
+    padding-bottom: 8px;
   }
   .task {
     padding: 10px 13px;
