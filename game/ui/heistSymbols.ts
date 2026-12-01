@@ -1,5 +1,5 @@
 import type { IconName } from './icons.tsx'
-import { probeCredits, probeRefund, type System } from '../heist/systems.ts'
+import { centralCredits, probeCredits, probeRefund, type System } from '../heist/systems.ts'
 
 export const systemIcons: Record<System, IconName> = {
   probe: 'search', switchboard: 'hq', index: 'rd', salvage: 'trash', express: 'branch',
@@ -7,8 +7,8 @@ export const systemIcons: Record<System, IconName> = {
 }
 export const shortPower: Record<System, string> = {
   probe: 'Failed probe → +' + probeCredits + '₡ & draw',
-  switchboard: 'HQ +1 access', index: 'R&D +1 access', salvage: 'Trash costs −2₡',
-  express: '2 servers → +2₡', voltage: '+2 breaker strength', perimeter: '2₡ for a remote run', backup: 'Steal or trash → draw 2',
+  switchboard: `HQ +1 access, +${centralCredits}₡`, index: `R&D +1 access, +${centralCredits}₡`, salvage: 'Trash costs −2₡',
+  express: '2 servers → +2₡', voltage: '+2 breaker strength', perimeter: 'Remote +1₡ per ice (max 2)', backup: 'Steal or trash → draw 2',
 }
 export const shortThreat: Record<System, string> = {
   probe: 'Rez ice → Corp +' + probeRefund + '₡',

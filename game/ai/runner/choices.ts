@@ -2,7 +2,7 @@ import { cards } from '../../catalog.ts'
 import type { Action, Face } from '../../types.ts'
 import { backupCards, expressCredits, salvageDiscount } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
-import { backupDraw, dangerousAssets, systemReady } from './systems.ts'
+import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, price, subDanger, supports } from '../encounters.ts'
 import { setupReason, installValue } from './cards.ts'
@@ -80,10 +80,12 @@ function accessChoice(x: Context, a: Action, source: string) {
     const backup = systemReady(v, 'backup') && r.deck > 0 && r.hand.length < r.handSize
     const { trash } = x.runnerStyle()
     const urgent = v.heist?.job === 'hq' && v.heist.systems && dangerousAssets.has(source)
-    const benefit = (urgent ? 10 : valuable(source)) + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
+    const upgrade = upgradeValue(v, source)
+    const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
     return plan(
       benefit - fee * (trash ? 0.75 : 1.05) + (backup ? backupCards : 0),
-      backup ? 'Deny this card and draw with Backup.' : 'Deny the Corp a useful card and make progress with trash abilities.',
+      upgrade ? 'Trash this upgrade to switch off its effect for the rest of the finale.' :
+        backup ? 'Deny this card and draw with Backup.' : 'Deny the Corp a useful card and make progress with trash abilities.',
     )
   }
 }

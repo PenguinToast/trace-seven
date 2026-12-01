@@ -1,4 +1,4 @@
-import { prepRun } from './heist.ts'
+import { prepRun, prizeRun } from './heist.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -11,6 +11,7 @@ export function missionRun(x: Context, s: Server, via = ''): Plan | undefined {
   const { v, m, easy, hard } = x
   const mission = v.mission
   if (v.heist?.targets.includes(s.id)) return prepRun(x, s, via)
+  if (v.heist?.systemTarget) return prizeRun(x, s, via)
   if (!mission) return
   const { id, progress, targets } = mission
   if (via === 'pinhole_threading' && id === 'envelopes') {

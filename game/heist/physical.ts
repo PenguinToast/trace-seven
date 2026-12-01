@@ -29,7 +29,8 @@ for (const id of systemIds) {
       set: 'heist', faction: 'neutral', formats: [],
       cost: form === 'agenda' ? null : form === 'hardware' ? 2 : 1,
       strength: null, link: 0, memory: null,
-      trash: type === 'upgrade' ? 3 : null,
+      trash: form === 'contract' ? 3 : form === 'upgrade' ?
+        (id === 'salvage' || id === 'express' ? 2 : 3) : null,
       advancement: type === 'agenda' ? 4 : null, points: type === 'agenda' ? 1 : null,
       unique: true, copies: 1, minSize: 0, limit: null, influence: 0,
     })

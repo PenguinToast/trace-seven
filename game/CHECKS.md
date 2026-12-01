@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Heist system balance · November 30, 2026
+
+Edition 12, rules fingerprint `2-73b34d8a172969ae`. [System playtests](bench/heist-systems.md) records the three hand-played situations, the prototype comparisons and the final per-card table. Reproduced all 6,528 final comparison games byte for byte and matched the outcomes of 384 complete routes and 384 fresh attempts using the checked-in benchmark. The sample covers all 12 Runner/Corp combinations at I and III. Fresh attempts use I.
+
+TypeScript, 473 voice clips, the production build and all 1,493 Node tests passed. Tests cover threat-aware N-Pot passage, a live Warehouse prize run, central rewards stacking with Express, and Perimeter on open, single-ice and multi-ice remotes. Chromium checked the bounds and art on all 32 scenario faces. The local server returned the new rules and manifest fingerprint and served the revised card text.
+
 ## Heist card frames · November 30, 2026
 
 Compared the previous frame, a dark full-bleed draft and a light foil draft at table size and next to Offworld Office, AMAZE Amusements and Docklands Pass. Kept the light frame because the full-bleed crop obscured the subject in several illustrations. Verified every rendered face in Chromium, including the text bounds, cost and trash badge clearances and the longest Ghost Probe rewards. Checked the live Warehouse agenda, the score area, the hardware in Test lab and the Corp upgrade in Headquarters. Tapping the inspect control at 320 × 568 opened the correct card without obscuring the title. TypeScript, the production build, 473 campaign clips and all 1,491 Node tests passed. Only artwork and UI placement changed. The rules fingerprint remains `2-dad2388a3947cc54`.

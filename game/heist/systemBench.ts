@@ -1,0 +1,100 @@
+/** Matched system finales and whole heists using the two players' projected views.
+ * See bench/heist-systems.md for controls, sample sizes and interpretation.
+ */
+import { choose, type Memory } from '../ai.ts'
+import { Match } from '../engine.ts'
+import { equipmentFor } from './kits.ts'
+import { heistLevel, nextHeist, planHeist, raid, type Heist, type Site, type Security } from './model.ts'
+import { fit, plan, play } from './raidBench.ts'
+import { heistDeal, report } from './setup.ts'
+import { systemIds, type System } from './systems.ts'
+import { systemId } from './physical.ts'
+
+type Arm = 'cash' | 'hardware' | 'upgrade'
+
+function finale(h: Heist, seed: string, arm: Arm, id: System) {
+  // Preserve the map's jobs and loot. Normalize away contracts and audits
+  // so the first site always tests an ordinary stolen / scored / off system.
+  const sites: Site[] = h.sites!.map(({ job, loot }, i) => ({
+    job, loot, system: systemIds[(systemIds.indexOf(id) + i) % systemIds.length],
+  }))
+  const first = nextHeist({
+    ...h, sites, job: sites[0].job, first: sites[0].job,
+    bonus: arm === 'hardware', systemScored: arm === 'upgrade',
+  }, sites[0].loot)
+  const end = nextHeist(first, sites[1].loot)
+  const ready = fit({ ...end, ...report(end, seed, ['hq', 'rd']) })
+  const gear = ready.gear!
+  ready.gear = equipmentFor(ready).filter(k => gear.includes(k))
+  const { corp, runner, setup } = heistDeal(ready, seed)
+  const upgrade = systemId(id, 'upgrade')
+  const hardware = systemId(id, 'hardware')
+  // Remove the skipped upgrade in every arm. Only physical cards actually
+  // on the board can be active. This keeps the same server and no combos.
+  setup.systemCards = setup.systemCards!.filter(c => c.id === upgrade || c.id === hardware)
+  const g = new Match(seed + '/hq', corp, runner, { heist: ready, setup })
+  const memories: Record<'runner' | 'corp', Memory> = { runner: {}, corp: {} }
+  const procs = new Set<number>()
+  let offered = false, trashed = false, moves = 0
+  while (!g.winner) {
+    if (++moves > 4000) throw Error('Stalled: ' + seed)
+    const side = g.actingSeat, v = g.project(side)
+    const key = choose(v, side === 'runner' ? 2 : heistLevel(ready), memories[side])
+    if (side === 'runner' && v.focus?.id === upgrade && v.actions.some(a => a.access === 'trash')) {
+      offered = true
+      if (v.actions.find(a => a.key === key)?.access === 'trash') trashed = true
+    }
+    g.apply(side, key)
+    if (g.flags['system:' + id]) procs.add(g.turn)
+  }
+  console.log([seed, ready.security, ready.runner, ready.corp, ready.dossier!.plan, ready.dossier!.ice,
+    arm, arm === 'cash' ? '-' : id, Number(g.winner === 'runner'), Number(g.reason === 'Flatline'), g.turn,
+    g.runner.points, g.corp.points, procs.size, Number(offered), Number(trashed)].join(','))
+}
+
+type Played = ReturnType<typeof play>
+const result = (g?: Played) => !g ? 'none' : g.winner !== 'runner' ? 'lost'
+  : g.heist.bonus ? 'stolen' : g.heist.systemScored ? 'scored' : 'off'
+
+function route(h: Heist, seed: string, i: number, fresh: boolean, medium: boolean) {
+  // Alternate route cohorts in blocks of 12 to cover every Runner/Corp
+  // pair. For the ordinary cohort half the maps start with an invitation.
+  const contacts = ['courier', 'technician', 'fence', 'dockworker'] as const
+  const invite = !fresh && Math.floor(i / 12) % 4 >= 2 ? contacts[Math.floor(i / 48) % 4] : undefined
+  if (fresh) h = { ...planHeist('docklands_pass', 1, 1, 'warehouse'), runner: h.runner, corp: h.corp }
+  else if (invite) {
+    h = { ...planHeist(h.signature, h.security, h.attempt, undefined, invite), runner: h.runner, corp: h.corp }
+    h.job = h.first = h.sites!.find(s => s.contract === invite)!.job
+  }
+  const run = (deal: Heist) => play(fit(deal), seed, undefined, medium ? 1 : 2)
+  const advance = (g: Played) => nextHeist(g.heist, g.winner === 'runner' ? raid(g.heist)!.loot : undefined,
+    undefined, fresh && g.heist.stage === 1 ? (Math.floor(i / 12) % 2 ? 'evidence' : 'lab') : undefined)
+  const a = raid(h)!, one = run(h)
+  const second = one.reason === 'Flatline' ? undefined : advance(one)
+  const b = second && raid(second)
+  const two = second && run(second)
+  const last = two && two.reason !== 'Flatline' ? run(advance(two)) : undefined
+  console.log([seed, h.security, h.runner, h.corp, a.job, a.system, result(one), one.firstRun, b?.job, b?.system,
+    result(two), two?.firstRun, !two ? 1 : !last ? 2 : last.reason === 'Flatline' ? 3 : 0,
+    Number(last?.winner === 'runner'), one.turns, two?.turns, last?.turns, a.contract].join(','))
+}
+
+const [mode, prefix, n, offset] = process.argv.slice(2)
+const count = Number(n), start = Number(offset ?? 0)
+if (!['finales', 'routes', 'fresh', 'medium'].includes(mode) || !prefix || prefix.includes(',') ||
+    !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(start) || start < 0)
+  throw Error('Usage: node heist/systemBench.ts finales|routes|fresh|medium prefix count [start]')
+console.log(mode === 'finales'
+  ? 'seed,security,runner,corp,plan,ice,arm,id,win,flat,turns,rp,cp,triggerTurns,offered,trashed'
+  : 'seed,level,runner,corp,job1,sys1,result1,open1,job2,sys2,result2,open2,flat,win,turn1,turn2,turn3,contact')
+for (let i = start; i < start + count; i++) {
+  const level: Security = Math.floor(i / 12) % 2 === 0 ? 1 : 3
+  const { h, seed } = plan(prefix, i, level)
+  if (mode === 'finales') {
+    finale(h, seed, 'cash', 'switchboard')
+    for (const id of systemIds) {
+      finale(h, seed, 'hardware', id)
+      finale(h, seed, 'upgrade', id)
+    }
+  } else route(h, seed, i, mode !== 'routes', mode === 'medium')
+}

@@ -1,19 +1,20 @@
+export const centralCredits = 2
 export const expressCredits = 2
-export const perimeterCredits = 2
+export const perimeterCredits = (ice: number) => Math.min(2, ice)
 export const backupCards = 2
 export const salvageDiscount = 2
 export const probeCredits = 5
-export const probeRefund = 1
+export const probeRefund = 2
 
 export const systems = {
   switchboard: {
     name: 'Switchboard',
-    boon: 'Access 1 extra card on your first HQ breach each turn.',
+    boon: `On your first HQ breach each turn, gain ${centralCredits} credits and access 1 extra card.`,
     threat: 'End a turn without breaching HQ and the Corp gains 1 credit.',
   },
   index: {
     name: 'Index',
-    boon: 'Access 1 extra card on your first R&D breach each turn.',
+    boon: `On your first R&D breach each turn, gain ${centralCredits} credits and access 1 extra card.`,
     threat: 'End a turn without breaching R&D and the Corp gains 1 credit.',
   },
   voltage: {
@@ -33,7 +34,7 @@ export const systems = {
   },
   perimeter: {
     name: 'Perimeter',
-    boon: `Get ${perimeterCredits} credits to use during your first run on a remote each turn.`,
+    boon: 'On your first run each turn on a protected remote, get 1 credit per ice (max 2) for that run.',
     threat: 'Ice protecting remotes gets +2 strength.',
   },
   backup: {
@@ -44,7 +45,7 @@ export const systems = {
   probe: {
     name: 'Ghost Probe',
     boon: `With your patched breaker installed, gain ${probeCredits} credits and draw 1 card after an unsuccessful run where the Corp rezzed ice. Once per turn.`,
-    threat: `The Corp gains ${probeRefund} credit the first time each turn it rezzes ice during a run.`,
+    threat: `The Corp gains ${probeRefund} credits the first time each turn it rezzes ice during a run.`,
   },
 } as const
 export type System = keyof typeof systems

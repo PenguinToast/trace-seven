@@ -3,7 +3,7 @@ import { goal } from '../../story/setup.ts'
 import type { Server } from '../../types.ts'
 import { expressCredits, salvageDiscount } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
-import { dangerousAssets, systemReady, systemRun } from './systems.ts'
+import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
 import { classes, openIce, price } from '../encounters.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge } from './core.ts'
@@ -65,8 +65,8 @@ function targetValue(x: Context, s: Server, via: string) {
   const { v, m, hard, easy } = x
   const { runner: r, corp: c } = v
   const mission = (v.mission || v.heist) && missionRun(x, s, via)
-  // Prep has a short deadline. Checking a remote before the cache opens
-  // spends time and risks an ambush without counting toward either reward.
+  // In prep, consider the live job and prize lanes, plus economy runs.
+  // A random remote usually advances neither objective.
   if (v.heist && v.heist.job !== 'hq' && !mission &&
       (remote(s) || (via !== 'clean_getaway' && via !== 'bravado'))) return
   const event = cards[via]?.subtypes.includes('run')
@@ -88,7 +88,10 @@ function targetValue(x: Context, s: Server, via: string) {
     !has(v.rig, 'gourmand') && !isAgenda(lone) && !m.agendas?.includes(lone.uid)
       ? spec(lone)?.trash ?? (m.checked?.includes(lone.uid) ? 4 : 0)
       : 0
-  const fee = asset && !(v.heist?.systems && has(v.rig, 'gourmand')) ? spec(asset).trash! : evidenceCost
+  const prize = v.heist?.systemTarget
+  const contract = prize?.status === 'installed' && prize.lane === s.id &&
+    s.root.find(f => f.id === prize.id && spec(f).type === 'upgrade')
+  const fee = contract && !has(v.rig, 'gourmand') ? spec(contract).trash! : asset && !(v.heist?.systems && has(v.rig, 'gourmand')) ? spec(asset).trash! : evidenceCost
   const trashCost = fee ? Math.max(0, fee - bank(v, 'azimat') - (systemReady(v, 'salvage') ? salvageDiscount : 0)) : 0
   let reward: number,
     reason: string,
@@ -163,6 +166,13 @@ function targetValue(x: Context, s: Server, via: string) {
         reward += 2
         reason = 'Trash this income asset to charge Cacophony.'
       }
+    }
+  }
+  if (v.heist?.job === 'hq' && hard && !repeat && !remote(s)) {
+    const threat = Math.max(0, ...s.root.map(f => upgradeValue(v, f.id ?? '') ?? 0))
+    if (threat >= 7) {
+      reward += 3
+      reason = 'Access this central and trash its upgrade to switch off the Corp’s advantage.'
     }
   }
   if (mission && mission.score >= reward) {

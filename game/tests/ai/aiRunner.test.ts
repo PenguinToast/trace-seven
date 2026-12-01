@@ -6,7 +6,7 @@ import type { Match } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { library } from '../../lists.ts'
 import { firstHeist, planHeist } from '../../heist/model.ts'
-import { expressCredits, perimeterCredits, type System } from '../../heist/systems.ts'
+import { centralCredits, expressCredits, perimeterCredits, type System } from '../../heist/systems.ts'
 import { HeistRules } from '../../heist/rules.ts'
 
 // Drive real options from the rules engine, including choices that do
@@ -52,7 +52,7 @@ test('Stolen access picks the first breach, then Express changes the target even
     const second = action(g, policy(g, 'spar-criminal'))
     assert.equal(second.server, central === 'hq' ? 'rd' : 'hq')
     play(second.exec!(), decide)
-    assert.equal(g.runner.credits, expressCredits)
+    assert.equal(g.runner.credits, centralCredits + expressCredits)
   }
 })
 
@@ -96,7 +96,7 @@ test('Perimeter funds the ice before Express can cover the remaining Bellona ste
   prize.faceup = true
   rez(g, 'ablative_barrier', prize.server)
   // One credit for the barrier, five for Bellona.
-  g.runner.credits = Math.max(0, 6 - expressCredits - perimeterCredits)
+  g.runner.credits = Math.max(0, 6 - expressCredits - perimeterCredits(1))
   play(g.makeRun('archives'))
   const decide = policy(g, 'spar-criminal')
   assert.notEqual(action(g, decide).server, prize.server)
@@ -159,6 +159,21 @@ test('A full grip can survive an Overwriter hit and still flatline at discard', 
   assert.equal(action(g, policy(g, 'spar-criminal')).server, trap.server)
   g.runner.core = 4
   assert.notEqual(action(g, policy(g, 'spar-criminal')).server, trap.server)
+})
+
+test('N-Pot charges only for the subroutines that currently end the run, with no decoder installed', () => {
+  for (const [level, price] of [[0, 3], [2, 6], [4, 9]]) {
+    const g = fixture('nbn_reality_plus')
+    rez(g, 'n_pot', 'new')
+    const server = g.servers.at(-1)!
+    const agenda = put(g, 'offworld_office', server.id)
+    for (let i = 0; i < level / 2; i++)
+      play(g.agenda(put(g, 'offworld_office', 'new'), 'corp'))
+    g.runner.credits = 12
+    play(g.makeRun(server.id), policy(g, 'spar-criminal'))
+    assert.ok(g.runner.scored.includes(agenda))
+    assert.equal(g.runner.credits, 12 - price)
+  }
 })
 
 test('The Lab opening saves the cost of a fracter when the rig already covers R&D', () => {

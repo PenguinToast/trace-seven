@@ -75,6 +75,13 @@ export function canEndRun(id: string) {
   return icePreview[id]?.subs.some(fx => fx.end) ?? false
 }
 
+// N-Pot always offers three printed subroutines, but the second and
+// third cannot end the run below their threat thresholds.
+export function livePotSubs(v: View, ice: Face) {
+  const count = 1 + Number(threat(v) >= 2) + Number(threat(v) >= 4)
+  return ice.subs ? ice.subs.filter((sub, i) => (i < count || i >= 3) && !sub.broken && !sub.fired).length : count
+}
+
 function breaksNeeded(ice: Face, s?: Server) {
   const list = iceEffects(ice, s)
   return ice.id === 'envelopment' ? list.filter(fx => !fx?.selfTrash).length : list.length
@@ -194,7 +201,8 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
 }
 export function price(x: Context, ice: Face, s?: Server, via = '') {
   if (!ice.id) return Infinity
-  const n = breaksNeeded(ice, s)
+  const pot = ice.id === 'n_pot'
+  const n = pot ? livePotSubs(x.v, ice) : breaksNeeded(ice, s)
   const free = (ice.hosted ?? []).reduce((q, f) => q + (f.id === 'botulus' ? counters(f, 'virus') : 0), 0)
   const endurance = counters(
     x.v.rig.find((t) => t.id === 'endurance'),
@@ -205,7 +213,7 @@ export function price(x: Context, ice: Face, s?: Server, via = '') {
     (free + 2 >= n && x.v.rig.some((f) => x.m.marks?.[f.uid] === ice.uid))
   ))
     return 0
-  let cheapest = Infinity
+  let cheapest = pot ? 3 * n : Infinity
   for (const b of x.breakers) cheapest = Math.min(cheapest, activationCost(x, b, ice, n, s, via))
   return cheapest
 }

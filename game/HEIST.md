@@ -82,7 +82,7 @@ On most contact jobs, the target is a **rezzed upgrade** in a central server. Pa
 - **Finish without it.** Keep the loot and start Headquarters with 3 extra credits. An unclaimed system stays offline. If the Corp scored the agenda first, its upgrade is active in the finale even though you earned the cash.
 - **Lose or skip a raid.** No loot or cash from that site. The Corp gets its upgrade at Headquarters. Reports from a lost raid still count. A flatline or concession ends the heist and earlier pickups still count at the debrief.
 
-At Headquarters, the Corp’s upgrades start rezzed in HQ, R&D and then Archives, in map order. Run the server and pay **3 credits** on access to trash the upgrade. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
+At Headquarters, the Corp’s upgrades start rezzed in HQ, R&D and then Archives, in map order. Run the server and pay the printed trash cost on access. **Express** and **Salvage** cost 2 credits to trash. The other six cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
 
 At Security I and II a theft on raid one adds a barrier to an unguarded HQ for the finale. A theft on raid two adds a code gate to an unguarded R&D. A scouted guard stays put. Higher security has its own response. Audit projects never add this ice.
 
@@ -90,18 +90,20 @@ Watch your grip before detouring. If Retaliation has been scouted and your hand 
 
 ## Systems
 
+Switchboard and Index pay when you breach. You can spend their credits to trash an upgrade on access, but you still need to pay for the ice on the way in. Perimeter pays when you start the run. An open remote leaves it ready for a protected one. Unspent Perimeter credits expire when the run ends.
+
 A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands. Agendas have a gold honeycomb border. Corp upgrades have coral edges and a hexagonal cost badge. Hardware has teal vents and a round cost badge. **Contract** marks an upgrade you can take during a raid. The hardware reward appears below a divider. All four faces carry a Heist stamp. Both stolen powers can work together. The live tracker shows which powers you used this turn and how many credits an enemy system would pay if your turn ended now.
 
 | System | Yours if stolen | Corp upgrade if skipped, lost or scored |
 |---|---|---|
-| Switchboard | One extra access on your first HQ breach each turn | Gains 1 credit each Runner turn without an HQ breach |
-| Index | One extra access on your first R&D breach each turn | Gains 1 credit each Runner turn without an R&D breach |
+| Switchboard | Gain 2 credits and access one extra card on your first HQ breach each turn | Gains 1 credit each Runner turn without an HQ breach |
+| Index | Gain 2 credits and access one extra card on your first R&D breach each turn | Gains 1 credit each Runner turn without an R&D breach |
 | Salvage | Pay 2 fewer credits to trash accessed cards | Gains 1 credit per remote with cards in its root at the end of each Runner turn |
 | Express | Gain 2 credits once per turn when you breach two different servers | Agendas in Server 1 require one fewer advancement |
 | Backup | Draw two cards on the first steal or trash of a Corp card each turn | Deals 1 net damage on your first agenda steal each turn unless the steal wins the game |
-| Perimeter | Two credits to spend on your first remote run each turn | Ice on remotes gets +2 strength |
+| Perimeter | On your first run on a protected remote each turn, get 1 run credit per ice, up to 2 | Ice on remotes gets +2 strength |
 | Voltage | All your icebreakers get +2 strength | All ice gets +1 strength |
-| Ghost Probe | Once a turn, gain 5 credits and draw 1 card after a failed run in which the Corp rezzed ice, with the patched breaker installed. | Gains 1 credit on the first ice it rezzes during a run each turn. |
+| Ghost Probe | Once a turn, gain 5 credits and draw 1 card after a failed run in which the Corp rezzed ice, with the patched breaker installed. | Gains 2 credits on the first ice it rezzes during a run each turn. |
 
 Ghost Probe first appears at the Warehouse on heist six. Once stolen it attaches to a starting breaker for each remaining job. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing. You can run to make the Corp spend money, jack out when legal, and use the payout to attack another server.
 

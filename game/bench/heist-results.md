@@ -2,6 +2,10 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Physical systems (edition 12)
+
+[System balance playtests](heist-systems.md) compares all eight hardware rewards and upgrades against cash, tracks the cost of taking contracts on real routes, and records three hand-played situations. The [system benchmark](../heist/systemBench.ts) reproduces the final deals.
+
 ## Clinic and the shared Corp pilot (edition 11)
 
 [Clinic and first attempts](heist-clinic.md) covers six fresh two-heist careers, the counterplay to an asset becoming a scoring server, three rejected deck variants and the paired Skirmish results.
