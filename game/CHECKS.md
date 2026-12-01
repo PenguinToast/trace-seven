@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Engine simulation for the Runner · December 1, 2026
+
+In 360 matched heists per tier, searching up to four opening actions through the Corp reply improved planning clears from 290 to 299 at I and from 150 to 166 at IV. The base-tier interval includes zero. [Search notes](bench/heist-search.md) cover the comparison, frozen losses, alternate-future probes, latency, coverage and known reconstruction limits. This is an offline tool. The production Runner still uses the shared policy.
+
+The full suite passed 1,521 tests including four search checks, TypeScript, the campaign clip audit and build. Normal matches produced the same outcome and reason on all 720 controls taken before the engine change. In 44 synthetic finales, all 8,049 acting-seat decisions and both final projections matched the previous engine. The rules fingerprint changes because the engine now accepts an analysis starting position. No existing saves were used.
+
 ## Revisiting the 18% of Security I losses · November 30, 2026
 
 The previous 360 planning heists included 66 losses. I played 12 of those starts from the first decision of the losing job through Headquarters, retaining the original gear and any prior prep results. I won 11 on the first try. The last one took a retry with a better Boomerang mark and bioroid clicks. In three separate one-choice replays the original pilot cleared the entire heist after spending one last click clearing a tag or drawing instead of pressing on. The [hand notes and replay method](bench/heist-loss-replays.md) cover the individual hands, including two additional successful attempts on Jinteki deals where both pilots had consistently failed.
