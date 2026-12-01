@@ -91,7 +91,10 @@
 .heistReplace { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; padding: 6px 12px; }
 .heistReplace > span { flex: 1; color: #ffda8e; }
 .heistLinks { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
-.heistLink { font: 1rem cond; gap: 6px; padding: 4px 10px; min-height: 36px; }
+.heistLink {
+  font: 1rem cond; gap: 2px 6px; padding: 4px 10px; min-height: 36px;
+  max-width: 100%; flex-wrap: wrap; justify-content: start; text-align: left;
+}
 .heistLinks > span, .heistLink > span { color: var(--dim); font: .91rem cond; }
 .heistLinks > span { padding-right: 10px; }
 .heistObjective { margin-bottom: 16px; }
@@ -125,7 +128,8 @@
   padding: 12px;
   color: var(--dim);
   font: .95rem/1.28 bar;
-  overflow-wrap: anywhere;
+  min-width: 0;
+  text-wrap: pretty;
 }
 .heistCaption small { color: #ffda8e; }
 .heistCaption strong { color: #fff; font: 1.22rem/1.05 cond; }
@@ -164,8 +168,8 @@
 .heistPrizes .heistCaption small { background: #ffda8e; color: #071824; padding: 3px 6px; position: absolute; top: 0; left: 0; }
 .heistGear .heistArt { aspect-ratio: 2.5; }
 .heistGear:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.heistGear:has(> :nth-child(4):last-child) > .heistCard { align-self: end; }
-.heistLane { display: flex; flex-direction: column; gap: 6px; }
+.heistLane { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.heistGear:has(> :nth-child(4):last-child) .heistLane > .heistCard { flex: 1; }
 .heistLane > small { color: #ffda8e; line-height: 1.2; letter-spacing: .02em; }
 .heistGear .heistLane .heistArt { aspect-ratio: 5; min-height: 38px; }
 .heistGear > .heistCard .heistArt { aspect-ratio: 3.5; min-height: 38px; }
@@ -175,13 +179,16 @@
 .contactCards h3 { grid-column: 1 / -1; }
 .heistIntel { margin: 16px 0; }
 .heistIntel:first-child { margin: 0; }
-.heistSignals { display: grid; grid-template-columns: 1fr 1fr; margin-top: 8px; background: #1c3341; }
+.heistSignals { display: grid; grid-template-columns: 1.18fr 1fr; margin-top: 8px; background: #1c3341; }
 .heistSignals > span { border-left: 2px solid #ffda8e; padding: 8px 10px; font-size: .9rem; }
-.heistSignals strong { display: block; font-size: 1.24rem; }
+.heistSignals strong { display: block; font-size: clamp(1.06rem, 2vw, 1.24rem); }
 .heistSignals strong::first-letter { text-transform: uppercase; }
-.heistSignals small { color: var(--dim); letter-spacing: 0; }
+.heistSignals small { color: var(--dim); letter-spacing: 0; font-size: .69rem; }
 .heistGuards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .heistGuards > * { display: grid; justify-content: start; text-align: left; gap: 2px; padding: 6px 10px; }
+.heistIceList { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 154px), 1fr)); }
+.heistIceList .heistLink { display: grid; justify-items: start; padding: 6px 8px; }
+.heistIceList .heistLink > span { font-size: .84rem; }
 @media (max-width: 820px) {
   .heistGrid, .contactCards { display: flex; flex-direction: column; }
   .heistGrid > aside { border-left: 0; }
@@ -216,7 +223,7 @@
   .heistGear .heistArt { aspect-ratio: 2; }
   .heistGear .heistCaption { padding: 8px 6px; }
   .heistGear .heistCaption strong { font-size: 1rem; }
-  .heistGear:has(> :nth-child(4):last-child) > .heistCard { grid-column: 1 / -1; }
+  .heistGear > .heistCard { grid-column: 1 / -1; }
   .heistLane {
     grid-column: 1 / -1;
     display: grid;
@@ -224,9 +231,9 @@
   }
   .heistLane > small { grid-column: 1 / -1; }
   .heistLane .heistCard:only-of-type { grid-column: 1 / -1; }
-  .heistLane .heistCard:only-of-type .heistPick { flex-direction: row; }
-  .heistLane .heistCard:only-of-type .heistArt { width: 26%; aspect-ratio: auto; }
-  .heistLane .heistCard:only-of-type .heistCaption { padding-right: 38px; }
+  .heistGear > .heistCard .heistPick, .heistLane .heistCard:only-of-type .heistPick { flex-direction: row; }
+  .heistGear > .heistCard .heistArt, .heistLane .heistCard:only-of-type .heistArt { width: 26%; aspect-ratio: auto; }
+  .heistGear > .heistCard .heistCaption, .heistLane .heistCard:only-of-type .heistCaption { padding-right: 38px; }
   .heistSignals > span { padding-inline: 7px; font-size: .82rem; }
   .heistSignals strong { font-size: 1.07rem; }
   .heistIntel + .heistTitle { flex-wrap: wrap; gap: 0; }
@@ -251,4 +258,6 @@
 }
 .raidEffect .guardCost { color: #ffcd89; }
 .heistOpening { padding-top: 10px; border-top: 1px solid var(--line); }
+.openingLabel { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
+.openingLabel span { font: .93rem cond; color: var(--dim); }
 .heistOpening .heistLinks { margin-block: 6px; }

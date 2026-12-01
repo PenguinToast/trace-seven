@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Heist layout review · December 1, 2026
+
+The first Warehouse now fits at 1280 × 720 and 390 × 844, including the opening hand and the footer. A 320 × 568 phone scrolls vertically. The target card keeps its server and type on one line, even on the two-column layout at 641 px. Fresh and veteran Chromium guests reached Headquarters. Checked inspecting Switchboard, changing a sideboard pin, swapping equipment, banking a signature, reloading, and planning with all five contacts. TypeScript, 473 campaign clips, the production build and all 1,533 tests passed.
+
+For future heist UI changes, check the actual layouts after the fonts load. A page that fits horizontally can still split a short label or put a control behind the footer.
+
+- Compare the starter Warehouse at 1280 × 720, 390 × 844 and 320 × 568. Keep the stage tracker on one row. Look at the labels inside buttons, including **Server 1 · Agenda** and **Archives · Upgrade** on a contact job.
+- Resize through 640/641, 820/821 and 959/960 px. Look for clipping where the briefing, equipment and header switch layouts. At each width inspect the card, dismiss it, and check the same target stays selected.
+- Check the first finale with four equipment choices, then the larger veteran pool, a long Corp plan, and a long pinned card name. Confirm the last card and the enter button are reachable without covering each other. Include the sideboard editor and debrief.
+
 ## Staged heist loadouts · December 1, 2026
 
 All 1,533 tests passed, plus TypeScript, the 473-clip audit and production build. Tests exercise guided pin swaps, progression after a loss, abandonment, the unlock schedule across all three Runners, early contact loans and server validation. [Matched fresh careers](bench/heist-results.md#smaller-first-heists-edition-15) cover 432 heists at Security I.

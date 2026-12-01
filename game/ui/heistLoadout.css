@@ -119,6 +119,10 @@ dialog.wide[open]:has(> div > .boardEditor) {
   .heistActions:has(.boardEntry) .deck-inspect svg { display: none; }
   .heistActions .heistProblem { grid-row: 1; }
 }
+@media (min-width: 675px) and (max-width: 959px) {
+  .heistActions .boardEntry .loadoutArt { display: none; }
+  .heistActions .boardEntry { padding-left: 10px; }
+}
 @media (max-height: 500px) {
   .boardPool > p, .boardPool > small { display: none; }
   .boardSave { padding-top: 4px; }
@@ -139,7 +143,10 @@ dialog.wide[open]:has(> div > .boardEditor) {
 }
 @media (max-width: 360px) {
   .heistSide .loadoutArt { width: 25px; }
-  .boardEntry .loadoutArt { display: none; }
+  .boardEntry .loadoutArt, .boardEntry > button .boardEditWord { display: none; }
+  .boardEntry > button { gap: 5px; }
+  .boardPool > p { margin: 6px 0; font-size: .91rem; }
+  .boardPool section { margin-block: 8px; }
   .boardPresets button { font-size: .88rem; }
   .boardRow { grid-template-columns: minmax(0, 1fr) 36px 18px 36px; }
 }
