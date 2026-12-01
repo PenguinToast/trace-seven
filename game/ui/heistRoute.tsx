@@ -2,7 +2,7 @@ import { Select } from './Select.tsx'
 import { useState, type ReactNode } from 'react'
 import { Modal } from './shared.tsx'
 import { cards } from '../catalog.ts'
-import { runnerFor, sideboardFor } from '../heist/kits.ts'
+import { pinOnly, runnerFor, sideboardFor } from '../heist/kits.ts'
 import { challenge, maxSecurity, raid, signatures, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { corps, planFor, relayGuards } from '../heist/plans.ts'
 import { auditCredits, pinnedOpening, prepKit, probeHost, raidBreaker, safeExitCredits } from '../heist/rules.ts'
@@ -24,20 +24,23 @@ export function Crew({ h, c, runner, signature, level }: {
 }) {
   const playable = maxSecurity(c)
   const next = c.unlocked.length === signatures.length && challenge(c, h)
+  const kit = <>
+    <span className="loadoutArt" style={{backgroundImage: 'url(' + cards[h.signature].art + ')'}} />
+    <span><small>Signature</small><strong>{title(h.signature)}</strong></span>
+  </>
   return <div className="raidCrew">
     <RunnerPicker h={h} runner={runner} collection={c} />
-    <button className="heistSide" aria-label="Choose signature" aria-haspopup="dialog" onClick={signature}>
-      <span className="loadoutArt" style={{backgroundImage: 'url(' + cards[h.signature].art + ')'}} />
-      <span><small>Signature</small><strong>{title(h.signature)}</strong></span><Glyph name="swap" />
-    </button>
-    <label className="raidLevel"><small>Security</small>
+    {c.unlocked.length > 1 ? <button className="heistSide" aria-label="Choose signature" aria-haspopup="dialog" onClick={signature}>
+      {kit}<Glyph name="swap" />
+    </button> : <div className="heistSide">{kit}</div>}
+    {playable > 1 ? <label className="raidLevel"><small>Security</small>
       <Select value={h.security} onChange={e => level(Number(e.target.value) as Security)}>
         {['First breach', 'Extra ice', 'Corp response', 'Commanders'].map((t, i) =>
           <option key={i} value={i + 1} disabled={playable < i + 1}>
             {levels[i]} · {t}{playable < i + 1 && ' (locked)'}
           </option>)}
       </Select>
-    </label>
+    </label> : <div className="raidOpponent"><span><small>Security</small>First breach</span></div>}
     <div className="raidOpponent">
       <Glyph name="corp" /><span><small>Corp</small>Drawn on entry</span>
     </div>
@@ -178,7 +181,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
       <div className="raidTarget" style={{backgroundImage: 'url(/cel-' + art[job] + '.webp)'}}>
         <small><Glyph name={limit(job) === undefined ? 'corp' : 'lock'} /> {schedule(job)}{!first && ' · ' + missionName(site)}</small>
         <h2>{missionGoal(site)}</h2>
-        {first && <span className="raidIntroRig">{random ? 'Pin a breaker or draw for it. Server 1 has one facedown ice.' : paid ? 'Breakers start in hand. Server 1 has one facedown ice.' : 'Server 1 starts behind a rezzed code gate.'}</span>}
+        {first && <span className="raidIntroRig">{pinOnly(h) ? 'Draw a breaker or find one with Mutual Favor. Server 1 has one facedown ice.' : random ? 'Pin a breaker or draw for it. Server 1 has one facedown ice.' : paid ? 'Breakers start in hand. Server 1 has one facedown ice.' : 'Server 1 starts behind a rezzed code gate.'}</span>}
         {labTip && <span>Try Tread Lightly in hand. Run events cut Sang Kancil’s boost to 1₡.</span>}
         {job === 'evidence' && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements. The Corp may score next turn.' : site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
       </div>

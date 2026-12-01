@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Staged heist loadouts · December 1, 2026
+
+All 1,533 tests passed, plus TypeScript, the 473-clip audit and production build. Tests exercise guided pin swaps, progression after a loss, abandonment, the unlock schedule across all three Runners, early contact loans and server validation. [Matched fresh careers](bench/heist-results.md#smaller-first-heists-edition-15) cover 432 heists at Security I.
+
+Two isolated Chromium guests played from the Warehouse through Headquarters, one winning and the other flatlining. Both kept Swift at debrief, reloaded the Safehouse and entered the next raid with Deny. Equipping a pinned Makler showed the duplicate warning, which cleared when the guest changed the pin. The first Warehouse had three openers, the first finale had four equipment cards, and the next editor had eight candidates and two presets. A veteran guest still selected a city contact card, an alternate paid breaker and alternate free equipment. Checked desktop and 320- and 390-pixel widths, including the Safehouse at 1280 × 720. These checks used temporary databases and separate guest profiles.
+
 ## Breaker selection and city sideboards · December 1, 2026
 
 All 1,531 tests, TypeScript, the 473-clip audit and the production build passed. The [matched breaker trials](bench/heist-results.md#breaker-choices-and-permanent-contacts-edition-15) cover 317 second-raid swaps and 562 finale swaps. Starter and alternative began with matching hands, stacks and equipment after accounting for the selected card. The shared pilot now avoids trashing its only program for an ice class when Spec Work offers no disposable program.

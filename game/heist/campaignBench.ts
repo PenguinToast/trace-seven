@@ -1,7 +1,7 @@
 /** Matched complete attempts. The same seed and public map drive every arm. */
 import { fit, plan, play } from './raidBench.ts'
-import { presets, runnerFor, startWith } from './kits.ts'
-import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid, runnerIds,
+import { equipmentFor, openerFor, pinOnly, poolFor, presets, runnerFor, startWith, validSideboard } from './kits.ts'
+import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid, runnerIds, supplyFor,
   signatures, souvenirs, validCollection, type Collection, type Heist, type Site } from './model.ts'
 import { drawCorp, profile } from './corp.ts'
 import { corps, pairedCentrals } from './plans.ts'
@@ -46,6 +46,14 @@ export function equip(h: Heist, adaptive: boolean, blind: boolean): Heist {
       }
     }
   }
+  if (!equipmentFor(h).includes(tool)) tool = 'dreamnet'
+  if (!validSideboard(sideboard, h)) {
+    // Early careers have only their kit and earned pickups. Prefer a
+    // run event for the first breach when the first raid brought back Swift.
+    const pool = poolFor(h)
+    const pin = ['bravado', 'jailbreak', 'tread_lightly'].find(id => pool.includes(id))
+    sideboard = pin ? openerFor(h, pin) : boards.signature
+  }
   return { ...h, sideboard, gear: [breaker, tool] }
 }
 
@@ -54,6 +62,13 @@ export function prepare(h: Heist) {
   if (h.job === 'warehouse' && h.attempt > 1) prep.sideboard = presets(h).pressure
   if (h.job === 'evidence' && h.signature === 'docklands_pass')
     prep.sideboard = startWith(presets(h).signature, 'tread_lightly')
+  if (pinOnly(h) && h.stage === 2 && poolFor(h).includes('bravado'))
+    prep.sideboard = openerFor(h, 'bravado')
+  if (prep.sideboard && !validSideboard(prep.sideboard, h)) {
+    // Relay's chosen spare stays useful before the Pressure preset unlocks.
+    const chosen = prep.sideboard[0]
+    prep.sideboard = poolFor(h).includes(chosen) ? openerFor(h, chosen) : presets(h).signature
+  }
   return prep
 }
 
@@ -81,11 +96,11 @@ function openings(prefix: string, count: number, start: number) {
     nextHeist(end.heist, won(end) ? raid(end.heist)!.loot : undefined, undefined, job)
   for (let i = start; i < start + count; i++) {
     const { h, seed } = plan(prefix, i, 1)
-    const intro = { ...planHeist('docklands_pass', 1, 1), runner: h.runner, corp: h.corp }
+    const intro = { ...planHeist('docklands_pass', 1, 1), ...supplyFor(emptyCollection), runner: h.runner, corp: h.corp }
     for (const [route, map] of [['intro', intro], ['later', h]] as const) {
       const [a, b] = map.sites!
-      const first = play(fit({ ...map, first: a.job, job: a.job }), seed)
-      const second = first.reason !== 'Flatline' ? play(fit(next(first, b.job)), seed) : undefined
+      const first = play(prepare({ ...map, first: a.job, job: a.job }), seed)
+      const second = first.reason !== 'Flatline' ? play(prepare(next(first, b.job)), seed) : undefined
       const finale = second && second.reason !== 'Flatline' ? play(equip(next(second), true, false), seed) : undefined
       console.log([i, route, h.runner, h.corp, a.job, won(first), bonus(first), Number(first.reason === 'Flatline'),
         first.turns, first.firstRun, won(second), bonus(second), second?.turns, Number(!!finale), won(finale)].join(','))
@@ -176,7 +191,7 @@ function careers(prefix: string, count: number, start: number) {
         const signature = featuredSignature(c)
         const chase = policy === 'perfect' && full && !c.perfect.includes(signature)
         const security = chase && before.ivSig === kits && before.ivPair === pairs ? 3 : maxSecurity(c)
-        const map = planHeist(signature, security, attempt)
+        const map = { ...planHeist(signature, security, attempt), ...supplyFor(c) }
         if (last) map.runner = last.runner
         const suggestion = full && challenge(c, map)
         if (suggestion) map.runner = suggestion.runner

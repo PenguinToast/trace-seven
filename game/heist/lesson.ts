@@ -1,6 +1,6 @@
 import { cards } from '../catalog.ts'
 import type { Brief } from '../protocol.ts'
-import { breakerSlot, runnerFor, sideboardFor } from './kits.ts'
+import { availablePresets, breakerSlot, runnerFor, sideboardFor, poolFor } from './kits.ts'
 import { planFor, type IceClass } from './plans.ts'
 import { control } from './systems.ts'
 import { finaleTurns, timedFinale } from './timing.ts'
@@ -52,7 +52,11 @@ export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | '
     const protectedGrip = sideboardFor(h).includes('airbladex_jsrf_ed')
     return { title: 'Surviving Retaliation', text: protectedGrip
       ? 'AirbladeX can prevent damage during runs. Leave cards in your grip for damage when the Corp scores, too.'
-      : 'Try the Protect preset. AirbladeX can prevent damage on a run. Keep cards in your grip for damage when the Corp scores.' }
+      : availablePresets(h).some(([key]) => key === 'protection')
+        ? 'Try the Protect preset. AirbladeX can prevent damage on a run. Keep cards in your grip for damage when the Corp scores.'
+        : poolFor(h).includes('airbladex_jsrf_ed')
+        ? 'Pack AirbladeX to prevent damage on a run. Keep cards in your grip for damage when the Corp scores.'
+        : 'Draw before your last run. Leave cards in your grip for damage when the Corp scores.' }
   }
   const threat = control(h).corp
   if (reveal.plan === 'assets' && threat.includes('salvage'))

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
-import { breakerSlot, kitFor, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard } from '../heist/kits.ts'
+import { availablePresets, breakerSlot, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard } from '../heist/kits.ts'
 import { jobNames, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { prepKit } from '../heist/rules.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
@@ -150,6 +150,8 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
   const archives = archiveGuard(h)
   const watch = responseFor(h)
   const pool = poolFor(h)
+  const recipes = availablePresets(h)
+  const next = nextUnlock(h.kitCount ?? Infinity)
   const active = pool.filter(id => list.includes(id))
   const runner = runnerFor(h)
   const rig = h.job === 'hq' ? rigFor(h) : prepKit(h).rig
@@ -196,12 +198,12 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
           {!!rig.length && <div>Installed · {rig.map(id => cards[id].title).join(' · ')}</div>}
         </div>
         {h.job !== 'hq' && <p>Your six cards carry over to the next job.</p>}
-        <small>Presets</small>
-        <div className="boardPresets" role="group" aria-label="Presets">
-          {Object.entries(presets(h)).map(([key, ids]) => <button key={key}
+        {next && <p className="boardNext">At {next.count} signatures · {next.reward}</p>}
+        {recipes.length > 1 && <div className="boardPresets" role="group" aria-label="Presets">
+          {recipes.map(([key, ids]) => <button key={key}
             aria-pressed={matches(ids)}
             onClick={() => update(ids)}>{key === 'faction' && (h.edition ?? 0) >= 6 ? runner.title : presetName[key]}</button>)}
-        </div>
+        </div>}
         {loan && h.lender && loanId && <div className="boardLoan">
           <div>
             <strong>{network[h.lender].name} · {cards[loanId].title}</strong>
@@ -221,7 +223,7 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
           {cards[network[h.lender].card].subtypes.includes('console') &&
             (h.signature === 'swift' || h.loot.includes('swift')) && <span>Uses Swift’s console slot.</span>}
         </div>}
-        {groups.map(group => <section key={group.label}>
+        {groups.filter(group => group.ids.some(id => groups.find(g => g.ids.includes(id)) === group)).map(group => <section key={group.label}>
           <div className="boardKit">
             <small>{group.label}</small>
             {'lootKit' in group && group.lootKit && <button
@@ -285,6 +287,28 @@ export function Sideboard({ h, goal, additions, reset, save }: { h: Heist; goal:
   const spares = spareBreakers(h)
   const kit = h.job !== 'hq' ? prepKit({ ...h, sideboard: presets(h).denial }) : undefined
   const installed = kit?.rig ?? rigFor(h)
+  if (pinOnly(h)) {
+    const starter = [...new Set(presets(h).signature)]
+    return <div className="boardEntry guidedPin">
+      <Art id={pick} />
+      <label>
+        <small aria-live="polite">{installed.includes(pick) ? 'Already installed · Change opener' :
+          <>Opening card{additions.length > 0 && ' · +' + additions.length + ' new'}</>}</small>
+        <Select aria-label="Starting card" value={pick} title={cards[pick].title}
+          onChange={e => save(openerFor(h, e.target.value))}>
+          {starter.map(id => <option key={id} value={id}>{cards[id].title} · {hints[id]}</option>)}
+          {h.loot.map(id => <optgroup key={id} label={'From ' + cards[id].title}>
+            {kitFor(h, id).support.map(s => <option key={s} value={s}>{cards[s].title} · {hints[s]}</option>)}
+          </optgroup>)}
+          {!!spares.length && <optgroup label="Spare breaker · Pay to install">
+            {spares.map(id => <option key={id} value={id} disabled={installed.includes(id)}>{cards[id].title} · {installed.includes(id) ? 'Already installed' : breakerLabel(h, id) + ' · ' + cards[id].cost + '₡'}</option>)}
+          </optgroup>}
+        </Select>
+      </label>
+      <button aria-label={'Inspect ' + cards[pick].title} aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="info" /></button>
+      {open && <Modal wide label={cards[pick].title} close={() => show(false)}><Details card={cards[pick]} /></Modal>}
+    </div>
+  }
   const outgoing = list.find(id => spares.includes(id)) ?? pick
   const available = spares.filter(id => !list.includes(id) && !installed.includes(id) && !kit?.hand.includes(id))
   return <>

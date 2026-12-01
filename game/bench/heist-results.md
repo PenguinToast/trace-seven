@@ -2,6 +2,23 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Smaller first heists (edition 15)
+
+The first Warehouse offered 18 distinct sideboard cards to Zahya and 19 to Esâ or Padma. Now each Runner chooses one opener from three. Winning both raids gives up to eight candidates at raid two and ten at Headquarters, with only one slot to decide. Headquarters has six legal pairs of free installs on the first attempt. In the previous pool Zahya had 23 and the others had 17. The [sideboard milestones](../HEIST.md#growing-your-sideboard) introduce presets, tools, alternate breakers and personal tactics one step at a time.
+
+Ran 108 two-heist careers per version at Security I, with 36 careers on each Runner. Both versions started empty. Both kept the first available new signature at debrief. In the smaller pool, 107 careers started the second heist with eight choices and two presets. The other career opened the editor with six choices and just the Kit preset. After two heists, 106 careers had three signatures and two had two.
+
+| Runner | First heist, full → staged | Second heist, full → staged |
+|---|---|---|
+| Zahya | 32 → 34 / 36 | 32 → 34 / 36 |
+| Esâ | 26 → 28 / 36 | 23 → 21 / 36 |
+| Padma | 33 → 32 / 36 | 29 → 30 / 36 |
+| All | 91 → 94 / 108 | 84 → 85 / 108 |
+
+All 14 first-heist losses with the smaller pool still earned a permanent signature. On heist two, 22 of 23 losses earned one. Fewer early choices did not produce a large drop in pilot clears here. The samples are small, and the same pilot played both versions. These results say little about how difficult a first heist feels to a human.
+
+For replication, use seeds `small-start/{i}/{attempt}` for i from 0 to 107, rotate `runnerIds[i % 3]`, draw the Corp with `drawCorp(seed, previousCorp)`, and start each arm from `emptyCollection`. Plan with `featuredSignature` and `supplyFor`, removing only `kitCount` in the unrestricted arm. Use the first two sites on the starter map and `route(h, true)` on heist two. Play `prepare(h)` on each raid, then `equip(h, true, false)` at Headquarters. Flatline ends the heist. Bank `souvenirs(c, end.heist)[0]` in each arm before planning the next attempt. The shared seeds pair careers. Changed decks and decisions can change draws and the next signature.
+
 ## Breaker choices and permanent contacts (edition 15)
 
 Two matched trials change a single card in the same slot. The second-raid trial starts after one real raid. The finale trial plays both raids before comparing a free install or a pinned paid spare. Each test uses the ordinary deck builder and the shared pilots. A benchmark-only shuffle gives the substitute the starter’s sort key and aligns the pinned copy. Both hands, both stacks and the rig have to agree after normalizing that card. No match code uses this shuffle. Different decisions can change subsequent draws.

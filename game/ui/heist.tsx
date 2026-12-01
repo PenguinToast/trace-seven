@@ -5,7 +5,7 @@ import {
   bank, recruited, supplyFor, contacts, currentSignature, ended, featuredSignature, planHeist, raid, trainingRaid, urgentAudit, heistEdition, isPerfect, jobNames, maxSecurity, nextHeist, offers,
   usesRoster, rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
-import { alternateFor, breakerSlot, equipmentFor, poolFor, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
+import { alternateFor, breakerSlot, equipmentFor, nextUnlock, pinOnly, poolFor, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { bossFor, archiveGuard, corpPlans, corps, planFor } from '../heist/plans.ts'
 import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, pinnedOpening, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
 import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
@@ -112,6 +112,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const tier = maxSecurity(c)
   const unlocked = c.unlocked.length
   const crew = contactIds.filter(id => recruited(c, id))
+  const upcoming = nextUnlock(unlocked)
   const next = active && !live && !completed ? nextHeist(active, match?.winner === 'runner' ? raid(active)?.loot : undefined) : active
   const stage = next?.stage ?? 1
   const attempted = active?.attempt ?? c.attempts + 1
@@ -124,7 +125,9 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
         <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : 'Ready to plan'}</small>
         <h1>Safehouse</h1>
         <p>{active ? runnerFor(active).title + ' · ' + title(active.signature) +
-          (active.corp ? ' vs ' + corps[active.corp].name : '') : 'Raid two sites, then face the Corp in a race to 7 points.'}</p>
+          (active.corp ? ' vs ' + corps[active.corp].name : '') : !c.attempts ? 'Pick your opening card. Raid two sites, then race the Corp to 7 points.'
+          : upcoming ? 'At ' + upcoming.count + ' signatures · ' + upcoming.reward
+          : 'Raid two sites, then face the Corp in a race to 7 points.'}</p>
       </div>
       <div className="homeHeistActions">
         <button className="primary" onClick={() => live ? nav.watch(match!.id) : nav.go('heist')}>
@@ -455,7 +458,8 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
     </div>
     {(h.edition ?? 0) >= 9 && <p className="mobileGearIntel">{planFor(h)?.title ?? 'Plan unknown'} · {h.dossier?.ice ? 'Main ice · ' + h.dossier.ice : 'Ice unknown'}</p>}
     <p aria-live="polite">{gap
-      ? 'No permanent breaker for ' + gap.against + '. Equip ' + title(gap.id) + ' or pack it in your sideboard.'
+      ? 'No permanent breaker for ' + gap.against + '. Equip ' + title(gap.id) + (pinOnly(h) ? ' or pin it.' : ' or pack it in your sideboard.')
+      : pinOnly(h) ? 'Pick two breakers, or one breaker and DreamNet.'
       : 'Pick a breaker, then a different class or a tool. Your spare costs credits to install.'}</p>
     {probeHost(h) && <p>Ghost Probe · Patched onto {title(probeHost(h)!)} while installed.</p>}
     {rig.includes('coalescence') && <CardLink id="coalescence" note="Already installed · 2 counters" />}
@@ -534,6 +538,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const [book, showBook] = useState(false)
   const [abandoning, askAbandon] = useState(false)
   const [gear, equip] = useState<string[]>([])
+  const [selectingKit, pickKit] = useState(false)
   const [pending, replace] = useState<string>()
   const [preparing, prepare] = useState(false)
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [preparing])
@@ -564,6 +569,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
   const banked = done ? bank(c, match, picked) : c
   const lesson = done ? nextLesson(match) : undefined
+  const unlock = nextUnlock(c.unlocked.length)
+  const unlockedNow = unlock && banked.unlocked.length >= unlock.count
   const action = done ? picked ? 'Keep ' + title(picked) : 'Return to Safehouse' :
     finale && !fitting ? 'Choose equipment' :
     !resume && urgentAudit(h, raid(h)) ? 'Enter urgent Audit' :
@@ -594,7 +601,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     else if (finale && !fitting) prepare(true)
     else if (match) nav.solo({ heist: { previous: match.id, job: h.sites && h.job !== 'hq' ? h.job : undefined,
       reward: picked, focus: h.focus, gear: h.gear, sideboard: h.sideboard } })
-    else nav.solo({ heist: { edition: heistEdition, ...((contact || lender || h.suppliers?.length) && { contact, lender, collection: c }), runner, sideboard: h.sideboard, signature: h.signature, security: h.security, gear: h.gear, job: h.first, attempt: h.attempt } })
+    else nav.solo({ heist: { edition: heistEdition, ...(c.attempts > 0 && { contact, lender, collection: c }), runner, sideboard: h.sideboard, signature: h.signature, security: h.security, gear: h.gear, job: h.first, attempt: h.attempt } })
   }
 
   const choosing = !!picked && !fitting && (done || !h.sites)
@@ -632,7 +639,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       </div>
     </header>
 
-    {!previous && <Crew h={h} c={c} runner={setRunner} signature={() => showBook(true)} level={level} />}
+    {!previous && <Crew h={h} c={c} runner={setRunner} signature={() => pickKit(true)} level={level} />}
     {liveRaid ? <Briefing h={h} collection={c} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
       invite={!previous && <Invite c={c} contact={contact} lender={lender} setLender={setSponsor}
         set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
@@ -649,6 +656,12 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
         </section>
         <aside>
           <HeistRecord m={match} games={nav.games} />
+          {h.attempt === 1 && <div className="raidNewContact">
+            <b>Sideboard editor unlocked</b><span>Next heist, edit all six slots. Your pin still starts in hand.</span>
+          </div>}
+          {unlockedNow && <div className="raidNewContact">
+            <b>{unlock.count} signatures · New gear</b><span>{unlock.reward}</span>
+          </div>}
           <NewFavors c={c} next={banked} />
           <MatchupRecords records={banked.records} />
           {maxSecurity(banked) > maxSecurity(c) && <p><b>Security {levels[maxSecurity(banked) - 1]} unlocked.</b></p>}
@@ -719,6 +732,12 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       </>}
     </footer>
     {abandoning && match && !done && <AbandonHeist match={match} close={() => askAbandon(false)} />}
+    {selectingKit && <Modal label="Choose signature" close={() => pickKit(false)}>
+      <h2>Choose signature</h2>
+      <div className="heistRoster">{c.unlocked.map(id =>
+        <HeistCard key={id} id={id} unlock={id} selected={h.signature === id}
+          select={() => { select(id); pickKit(false) }} />)}</div>
+    </Modal>}
     {book && <CollectionBook collection={c} signature={currentSignature(h, h.signature)}
       migrated={!!profile.data.heist && !profile.data.heist.edition}
       choose={previous ? undefined : select} close={() => showBook(false)} />}

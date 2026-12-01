@@ -1,6 +1,6 @@
 import { equipmentFor, runnerFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
 import { chooseLender, isContact } from '../heist/contacts.ts'
-import { ended, planHeist, validCollection, recruited, supplyFor, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
+import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobNames, nextHeist, offers, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
 import { drawCorp } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
@@ -41,7 +41,7 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: u
 // chooses the package and carries earned loot from one board to the next.
 async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unknown) {
   check(isRecord(p))
-  check(p.suppliers === undefined, 'Sideboard contacts come from your collection.')
+  check(p.suppliers === undefined && p.kitCount === undefined, 'Sideboard contacts and kits come from your collection.')
   const latest = await store.latestHeist(player.owner)
   let heist: Heist, heistSeed: string
   if (p.previous !== undefined) {
@@ -93,8 +93,10 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       const selected = chooseLender(collection, contact, lender)
       if (selected) heist.lender = selected
     } else {
-      heist = planHeist(signature, security, attempt, job as Prep)
+      heist = { ...planHeist(signature, security, attempt, job as Prep), ...supplyFor(emptyCollection) }
     }
+    check((validCollection(collection) ? collection : emptyCollection).unlocked.includes(signature),
+      'Choose a signature from your collection.')
     check(job === heist.job && (attempt !== 1 || job === 'warehouse'), 'Choose a site on the current route.')
     if (p.runner !== undefined) {
       const runner = runnerIds.find(id => id === p.runner)
