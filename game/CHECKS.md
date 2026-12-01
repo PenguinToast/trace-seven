@@ -1,5 +1,27 @@
 # Trace Seven · Beta test results
 
+## Paid raid openings and a single-screen Safehouse · November 30, 2026
+
+New attempts use Heist edition 13. The first two raids start without installed breakers. The ordinary prize is still a visible 4/1 agenda behind one facedown ice. The normal approach window determines whether the Corp spends the credits to rez. Regression tests cover each Runner paying a click and the printed cost, the Corp's paid rez and the Runner projection on both sides of that window. Cross-faction deals exercise all three possible guards for the Warehouse, Lab and Relay and check that the original Corp deck is unchanged. Urgent Audit still opens with two advancements. The edition 12 deal is retained for ongoing games and replays.
+
+**Matched play.** Run `node --experimental-strip-types heist/campaignBench.ts --openings roof-trial 240` from the game directory. Each seed plays an introductory route (Warehouse, Lab, Headquarters) and a later route (first two sites in deal order), at Security I. The sample balances 3 Runners × 4 Corps with 20 seeds each. Each seat uses projected information. The finale equips using earned reports. Bonus counts require a job win. Whole-heist wins count every start, including early flatlines. The old benchmark used commit `2957578` with the same harness and seeds.
+
+| Measure | Previous opening | Paid opening |
+|---|---:|---:|
+| First Warehouse wins | 240/240 | 217/240 |
+| First Warehouse wins with prize | 240/240 | 147/240 |
+| Mean first Warehouse turns | 1.5 | 3.4 |
+| Introductory heists won | 145/240 | 146/240 |
+| Later heists won | 140/240 | 134/240 |
+| Relay first, raid wins | 60/63 | 50/63 |
+| Relay first, wins with prize | 9/63 | 22/63 |
+
+The first paid prototype kept two turns for Relay and won only 44/63 first Relays. Three turns plus more cash when Sure Gamble is crowded out brought that to 54/63. Once the pilot also used the new third turn to time detours, it secured more prizes and finished fewer Relays. A separate Warehouse pilot adjustment delays Orca against non-Jinteki Corps when the Archives guard is unknown. Across 80 Shaper Warehouse starts this raised raid wins from 62 to 71 and prizes from 20 to 59. Whole-heist wins moved from 50 to 46. The pilot still overvalues some detours. These comparisons measure a scripted pilot and repeated deals. They do not estimate first-time human win rates.
+
+**By hand.** In `rainy-platform`, Zahya paid for Carmen and broke Karunā. The optional run exposed N-Pot. Jinteki scored Switchboard while Zahya saved for Makler. HQ still yielded Swift on turn three. In `canal-road`, Padma spent ten credits on Orca against Weyland, took until turn four to get through Maskirovka and missed Switchboard. Replaying that deal, a blind Archives run let Flywheel pay the Corp. Mutual Favor then installed Pressure Spike and a turn-one run stole Switchboard. HQ ended the job on turn two. The second line illustrates a possible trade on a known deal.
+
+**Layout and entry.** Chromium covered fresh, in-progress and fully recruited guest profiles at 16 sizes from 320 × 568 to 1440 × 900, including phone landscape and breakpoint edges. All 48 combinations fit without document scrolling, clipped controls or overlapping pins. Checked each district, opening and dismissing dialogs, planning with an unlocked signature, borrowing on an open route, entry to Warehouse, resume and abandon. Inspected the initial Runner projection in the actual guest session. The browser saw the public prize, no guard title and no installed breaker. TypeScript, 473 campaign clip checks, 1,501 Node tests and production build passed. Rules fingerprint `2-9ccd93c2fce8c2fb`.
+
 ## Tighter stacks and individual ice slots · November 30, 2026
 
 In Chromium at 1440 × 900, three Telework Contracts took 202 pixels across the rig (previously 228). Three grouped Regolith Mining License cards took 184 pixels across the roots (previously 211). At 390 × 844 the three Contracts took 151 pixels (previously 161). At the tested phone sizes every exposed copy kept at least 45 pixels of width. Cards with two counters had at least 51 pixels. Number and token taps targeted the corresponding copy. The 720 sampled counters stayed visible with a neighboring copy raised.

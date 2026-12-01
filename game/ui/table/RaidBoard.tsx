@@ -72,7 +72,7 @@ export function RaidResult({ site, heist, reason }: { site: Site; heist: Heist; 
   return <>
     <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'off' ? 'Job complete' : result === 'scored' ? 'Job complete · Corp scored the system' : 'Job lost'}</h1>
     <div className="raidReceipt" data-result={result}>
-      {result === 'lost' && raceRaid(heist) && reason === 'Lockdown' && <span>Lockdown. Breach HQ and R&D in one turn before turn 2 ends.</span>}
+      {result === 'lost' && heist.job === 'relay' && reason === 'Lockdown' && <span>Lockdown. Breach HQ and R&D in one turn before turn {deadline(heist)} ends.</span>}
       {result === 'lost' && raceRaid(heist) && reason === 'Agenda points' && <span>The Corp reached {raidCorpGoal} points. Check advanced remotes to buy time.</span>}
       <div className="raidEffect">
         <Glyph name={systemIcons[system]} />

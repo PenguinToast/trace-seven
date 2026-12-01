@@ -158,22 +158,21 @@ test('Urgent Audit fronts the project race without granting a private scout repo
     const g = deal(h)
     const v = g.project('runner')
     const s = v.servers.find(s => s.id === 'remote1')!
-    assert.equal(v.corp.credits, 5)
-    assert.equal(s.ice[0].rezzed, true)
-    assert.equal(s.ice[0].id, 'mestnichestvo')
+    assert.equal(v.corp.credits, 9)
+    assert.ok(!s.ice[0].rezzed)
+    assert.equal(s.ice[0].id, undefined)
     assert.equal(s.root[0].id, undefined)
     assert.equal(s.root[0].counters?.advancement, 2)
     assert.equal(v.heist?.projectAdvancement, 2)
     assert.equal(v.heist?.plan, undefined)
     assert.equal(v.heist?.ice, undefined)
     assert.deepEqual(v.heist?.scouted, [])
-    // Hints can act on the public guard even with no dossier. Asking does
-    // not create a scouting reward or change the cards on the board.
+    // A hint may act on the advancement counters, never on the hidden ice.
     const gamble = v.actions.find(a => a.id === 'sure_gamble')!
     g.apply('runner', gamble.key)
     const hint = recommend(g.project('runner'))!
-    assert.equal(hint.action.id, 'mutual_favor')
-    assert.match(hint.reason, /decoder/)
+    assert.doesNotMatch(hint.reason, /mestnichestvo|decoder/i)
+    assert.equal(g.project('runner').servers.find(s => s.id === 'remote1')!.ice[0].id, undefined)
     assert.equal(view(g).ice, undefined)
     const project = g.servers.find(s => s.id === 'remote1')!.root[0]
     exercise(g.trash(project))
@@ -189,8 +188,8 @@ test('Urgent Audit fronts the project race without granting a private scout repo
     assert.equal(v.heist?.projectAdvancement, undefined)
   }
   const next = nextHeist(urgent)
-  // The next ordinary raid pays for its own faceup guard.
-  assert.equal(deal(next).project('runner').corp.credits, 6)
+  // The next ordinary raid leaves all nine credits for rez decisions.
+  assert.equal(deal(next).project('runner').corp.credits, 9)
   const finale = nextHeist(next)
   assert.equal(heistLevel(finale), 2)
   assert.equal(heistLevel({ ...finale, edition: 7 }), 2)

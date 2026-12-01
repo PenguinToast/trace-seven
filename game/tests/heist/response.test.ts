@@ -102,13 +102,13 @@ test('Taking a power guards the correct central in visit order without doubling 
   }
 })
 
-test('The first Warehouse code gate is visible. Leaving safely and publishing an Audit add no guard', () => {
+test('The first Warehouse guard stays secret. Leaving safely and publishing an Audit add no guard', () => {
   const first = planHeist('docklands_pass', 1, 1)
   const start = heistDeal(first, 'gate')
   const m = new Match('gate/warehouse', start.corp, start.runner, { heist: first, setup: start.setup })
   const gate = m.project('runner').servers.find(s => s.id === 'remote1')!.ice[0]
-  assert.equal(gate.id, 'n_pot')
-  assert.equal(gate.rezzed, true)
+  assert.equal(gate.id, undefined)
+  assert.ok(!gate.rezzed)
   assert.equal(start.setup.corp?.credits, 9)
   const audit = planHeist('swift', 1, 5, 'evidence')
   const site = audit.sites!.find(s => s.job === 'evidence')!

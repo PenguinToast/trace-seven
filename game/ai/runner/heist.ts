@@ -65,6 +65,10 @@ function openingBreaker(x: Context) {
     if (needed.some(type => equipped(x, type))) return
     return needed.find(type => v.runner.hand.some(f => classes[f.id!] === type)) ?? needed[0]
   }
+  // Orca can consume almost the whole opening budget. Against a Corp
+  // without Jinteki's net damage, testing Archives can fund the HQ line.
+  if (h.job === 'warehouse' && !h.progress && has(v.runner.hand, 'orca') &&
+      !spec(x.server('archives')?.ice[0]) && spec(v.corp.identity)?.faction !== 'jinteki') return
   const type = h.job === 'lab' ? 'code gate' : h.progress ? 'barrier' : 'sentry'
   if (!equipped(x, type)) return type
 }
@@ -96,7 +100,7 @@ export function prizeRun(x: Context, s: Server, via: string) {
   if (!t || !x.hard || ['pinhole_threading', 'chastushka', 'clean_getaway'].includes(via)) return
   const dropped = t.status === 'archives'
   if (dropped ? s.id !== 'archives' : t.status !== 'installed' || s.id !== t.lane) return
-  if (h.job === 'relay' && (h.progress || v.turn === 2 && v.runner.clicks <= 2)) return
+  if (h.job === 'relay' && (h.progress || v.turn === deadline(h) && v.runner.clicks <= 2)) return
   if (m.reached?.[s.id] || v.runner.tags && v.runner.hand.length < 3) return
   const contract = !!h.contract
   // The Dockworker's Archives and HQ start with the same guard. An

@@ -132,7 +132,7 @@ export function personalFor(h: Loadout) {
 // A single paid breaker can ride in the six after the first raid.
 // It may match a free install if the Runner changes gear between jobs.
 export const spareBreakers = (h: Loadout) =>
-  (h.edition ?? 0) >= 12 && (h.stage ?? 1) > 1 && !(h.attempt === 1 && h.stage === 2)
+  (h.edition ?? 0) >= 12 && (h.stage ?? 1) > 1 && !(h.edition === 12 && h.attempt === 1 && h.stage === 2)
     ? runnerFor(h).breakers : []
 
 export function poolFor(h: Loadout) {
@@ -189,14 +189,14 @@ export function loanPreset(h: Loadout) {
       }
     case 'dockworker': {
       if (h.job === 'relay') {
-        // Two turns rarely leave a spare click to cash out the console.
+        // A timed Relay rarely leaves a spare click to cash out the console.
         // Prefer a run event from the starter or first pickup when available.
         const pool = poolFor(h)
         const event = ['s_dobrado', 'into_the_depths', 'bravado', 'tread_lightly', 'jailbreak']
           .find(id => pool.includes(id)) ?? 'overclock'
         return {
           cards: [event, loan, 'overclock', 'creative_commission', 'gourmand', 'vrcation'],
-          plan: 'Only two turns. Lead with a run event and save a click for Archives. Reapply at Headquarters to start with Pennyshaver.',
+          plan: 'Lead with a run event and save a click for Archives. Reapply at Headquarters to start with Pennyshaver.',
         }
       }
       return {

@@ -13,7 +13,7 @@ export const raceRaid = (h: Clock) => agendaRace(h) && h.job !== 'hq'
 
 export function deadline(h: Clock): number | undefined {
   if (h.job === 'hq') return timedFinale(h) ? finaleTurns : undefined
-  if (h.job === 'relay') return 2
+  if (h.job === 'relay') return (h.edition ?? 0) >= 13 ? 3 : 2
   if (raceRaid(h)) return h.pushDeadline
   return h.job === 'evidence' ? 3 : prepTurns
 }

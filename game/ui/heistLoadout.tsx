@@ -65,8 +65,8 @@ export function RunnerPicker({ h, runner, collection }: {
 export function MatchupRecords({ records }: { records: Collection['records'] }) {
   if (!records || !Object.keys(records).length) return null
   const rivals = Object.keys(corps) as CorpKey[]
-  return <details>
-    <summary>Matchups cleared · {Object.keys(records).length}/{rivals.length * runnerIds.length}</summary>
+  return <section>
+    <h3>Matchups cleared · {Object.keys(records).length}/{rivals.length * runnerIds.length}</h3>
     <table className="heistRecords" aria-label="Highest security cleared by matchup">
       <thead><tr><th>Runner</th>{rivals.map(c =>
         <th key={c} scope="col">{c === 'hb' ? 'HB' : corps[c].name}</th>
@@ -79,7 +79,7 @@ export function MatchupRecords({ records }: { records: Collection['records'] }) 
         })}
       </tr>)}</tbody>
     </table>
-  </details>
+  </section>
 }
 
 const hints: Record<string, string> = {
@@ -142,6 +142,8 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
   const active = pool.filter(id => list.includes(id))
   const runner = runnerFor(h)
   const rig = h.job === 'hq' ? rigFor(h) : prepKit(h).rig
+  // Ignore the current pin when checking what the route guarantees anyway.
+  const guaranteed = h.job === 'hq' ? [] : prepKit({ ...h, sideboard: presets(h).denial }).hand
   const spares = spareBreakers(h)
   const carried = list.find(id => spares.includes(id))
   const loan = loanPreset(h)
@@ -226,13 +228,13 @@ function Editor({ h, goal, save, close }: { h: Heist; goal: string; save: (list:
                   {card.subtypes.includes('console') && (h.signature === 'swift' || h.loot.includes('swift')) ? 'Uses Swift’s console slot'
                     : card.subtypes.includes('console') && list.some(k => k !== id && cards[k].subtypes.includes('console'))
                       ? 'Only one console at a time'
-                      : spares.includes(id) ? (rig.includes(id) ? 'Already installed' :
+                      : spares.includes(id) ? (rig.includes(id) ? 'Already installed' : guaranteed.includes(id) ? 'Already in hand' :
                         ['Barriers', 'Code gates', 'Sentries'][spares.indexOf(id)] + ' · Install ' + card.cost + '₡') : hints[id]}</span>
               </button>
               <button aria-label={(incoming ? 'Replace ' : 'Remove ') + card.title} disabled={!count || incoming === id}
                 onClick={() => remove(id)}><Glyph name="minus" /></button>
               <span aria-label={count + ' copies'}>{count}</span>
-              <button aria-label={'Add ' + card.title} disabled={count >= sideboardLimit(id) || (spares.includes(id) && rig.includes(id))} aria-pressed={incoming === id}
+              <button aria-label={'Add ' + card.title} disabled={count >= sideboardLimit(id) || (spares.includes(id) && (rig.includes(id) || guaranteed.includes(id)))} aria-pressed={incoming === id}
                 onClick={() => spares.includes(id) && carried ? update(list.map(card => card === carried ? id : card))
                   : list.length < 6 ? update([...list, id]) : swap(incoming === id ? undefined : id)}>
                 <Glyph name="plus" /></button>

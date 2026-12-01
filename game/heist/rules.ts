@@ -46,7 +46,25 @@ export function openingGrip(h: Heist) {
   return grip
 }
 
+// Before Headquarters the Runner pays for each breaker on the table.
+// The fixed five slots keep the pinned opener and the signature/loot.
+export function raidBreaker(h: Heist) {
+  const [wall, gate, killer] = runnerFor(h).breakers
+  if (h.job === 'relay') return h.gear?.[0] ?? wall
+  return h.job === 'warehouse' ? killer : h.job === 'lab' ? gate : wall
+}
+
 export function prepKit(h: Heist) {
+  if ((h.edition ?? 0) >= 13) {
+    const [wall, gate] = runnerFor(h).breakers
+    const contact = raid(h)?.contract
+    const gift = contact === 'courier' ? gate : contact === 'technician' ? wall : undefined
+    const hand = openingGrip(h)
+    for (const id of [raidBreaker(h), gift, 'mutual_favor', 'sure_gamble']) {
+      if (id && !hand.includes(id) && hand.length < 5) hand.push(id)
+    }
+    return { credits: hand.includes('sure_gamble') ? 7 : 11, hand, rig: [] as string[] }
+  }
   const first = h.attempt === 1
   if (usesRoster(h)) {
     const [fracter, decoder, killer] = runnerFor(h).breakers
@@ -74,6 +92,7 @@ export function prepKit(h: Heist) {
 
 export function probeHost(h: Heist) {
   if (!h.sites?.some(s => s.system === 'probe' && s.result === 'stolen' && !s.audit)) return
+  if (h.job !== 'hq' && (h.edition ?? 0) >= 13) return raidBreaker(h)
   const equipped = h.job === 'hq' ? gearFor(h) : prepKit(h).rig
   return runnerFor(h).breakers.find(id => equipped.includes(id))
 }
