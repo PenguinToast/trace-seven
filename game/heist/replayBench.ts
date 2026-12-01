@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
+import { expert, standard, counters } from '../ai/simulation/expert.ts'
 import { equip, prepare, route } from './campaignBench.ts'
 import { equipmentFor } from './kits.ts'
 import { heistLevel, nextHeist, raid, type Heist } from './model.ts'
@@ -34,10 +35,11 @@ function collect(prefix: string, count: number, start: number) {
   }
 }
 
-function replay({ seed, h }: Case, sample: number) {
+function replay({ seed, h }: Case, sample: number, search = false) {
   const { corp, runner, setup } = heistDeal(h, seed)
   const g = new Match(seed + '/hq', corp, runner, { heist: h, setup })
   const memories: Record<'runner' | 'corp', Memory> = { runner: {}, corp: {} }
+  const runnerPilot = search && expert('runner', standard, counters(), { scouts: h.scouts, dossier: h.dossier, security: h.security })
   let shifted = false, k = 0
   for (let steps = 0; !g.winner; steps++) {
     if (steps >= 4000) throw Error('Replay stalled on ' + seed)
@@ -53,7 +55,9 @@ function replay({ seed, h }: Case, sample: number) {
       }
       shifted = true
     }
-    g.apply(side, choose(view, side === 'runner' ? 2 : heistLevel(h), memories[side]))
+    const key = side === 'runner' && runnerPilot ? runnerPilot(view, memories.runner) :
+      choose(view, side === 'runner' ? 2 : heistLevel(h), memories[side])
+    g.apply(side, key)
   }
   return { win: g.winner === 'runner', turns: g.turn, reason: g.reason }
 }
@@ -62,15 +66,15 @@ const [mode, param, size, offset] = process.argv.slice(2)
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0
 if (mode === '--collect' && param && positive(Number(size)) && positive(Number(offset ?? 0) + 1)) {
   collect(param, Number(size), Number(offset ?? 0))
-} else if (mode === '--replay' && positive(Number(param))) {
+} else if ((mode === '--replay' || mode === '--expert') && positive(Number(param))) {
   for (const line of readFileSync(0, 'utf8').split('\n')) {
     if (!line.trim()) continue
     const c: Case = JSON.parse(line)
     if (c.h.job !== 'hq' || c.h.security !== 1 || typeof c.seed !== 'string') throw Error('Expected a Security I finale')
-    const original = replay(c, 0)
-    const trials = Array.from({ length: Number(param) }, (_, i) => Number(replay(c, i + 1).win))
+    const original = replay(c, 0, mode === '--expert')
+    const trials = Array.from({ length: Number(param) }, (_, i) => Number(replay(c, i + 1, mode === '--expert').win))
     console.log(JSON.stringify({ seed: c.seed, original, baselineTurns: c.turns, trials: trials.join('') }))
   }
 } else {
-  throw Error('Usage: replayBench.ts --collect prefix count [offset] | --replay samples < cases.jsonl')
+  throw Error('Usage: replayBench.ts --collect prefix count [offset] | --replay samples < cases.jsonl | --expert samples < cases.jsonl')
 }
