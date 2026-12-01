@@ -65,6 +65,8 @@ Keep canonical card IDs stable across renames, errata and format rotation. Remov
 
 The match-level version combines recovery schema 2 and a rules fingerprint. It can change after a compatible move or rewind. Earlier snapshots remain intact. When changing required fields in the recorded views, adapt old records on read and test playback against a prior recording.
 
+Identity feedback is optional. Source IDs on resource receipts and install events identify a public ability. A silent `recover` event names the source and destination seat without including a card name or a hand handle. The player's `identityAbility` descriptor supplies costs and once-per-turn status for the owner’s live controls. Older recordings lacking these fields still play with their existing receipts. The viewer does not infer a missing source from the prose, and recovery checks continue to compare balances, cards and legal moves.
+
 ## When to revisit storage
 
 The complete requested perspective must fit within 32 MiB of uncompressed RPC data. If long matches hit this limit, serve independently readable pages of full positions with a bound on decoded bytes. Compression alone won't change the limit.

@@ -9,6 +9,7 @@ import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText, text, title } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
+import { IdentitySignature } from '../table/IdentitySignature.tsx'
 import { InstallPreference } from '../table/InstallPreference.tsx'
 import { installIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
@@ -19,9 +20,11 @@ import { travelPick } from './pickMotion.ts'
 import { PickProgress, PickSteps } from './PickProgress.tsx'
 
 export function CardChooser({
-  feedback, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
+  feedback, signature, agenda, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
 }: {
   feedback?: ReactNode
+  signature?: Face
+  agenda?: ReactNode
   choices: NonNullable<ReturnType<typeof cardChoices>>
   view: View
   close: () => void
@@ -65,7 +68,12 @@ export function CardChooser({
     <Modal close={close} wide={large} label={ordering ? 'Arrange R&D' : view.prompt}>
       <div className="pickSheet" ref={sheet} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
-          {source?.id && (
+          {signature && (
+            <IdentitySignature key={signature.uid} face={signature} inspect={() => inspect(signature)}>
+              {agenda}
+            </IdentitySignature>
+          )}
+          {source?.id && source.uid !== signature?.uid && (
             <button key={source.uid} data-reacting={!!view.reaction?.source || undefined} className="bare pickSource" aria-label={'Inspect ' + title(source)} aria-description={pile?.title}
               data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
               {title(source)} <Glyph name="info" />
@@ -74,7 +82,7 @@ export function CardChooser({
               </span>}
             </button>
           )}
-          <ReactionPath view={view} named={source?.id} />
+          <ReactionPath view={view} named={signature?.id ?? source?.id} />
           {steps && <PickSteps steps={steps} />}
           <h2>{ordering ? 'Arrange the top of R&D' : richText(view.prompt || 'Choose a card')}</h2>
           {ice && <div className="pickIce">

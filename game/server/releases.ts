@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'compact-copies-and-ice-slots'
+const notesId = 'identity-abilities-relay'
 const notes: ReleaseNotes = {
-  title: 'Tighter stacks, separate servers',
+  title: 'Identity abilities on the board',
   changes: [
-    'Matching cards overlap more. Each copy keeps its counters visible, even when another card lifts. Tap a counter to act on its card.',
-    'Each stacked remote has its own No ice slot, aligned with its server number. Installing ice there protects that server alone.',
+    'Use an identity ability beside its portrait. The button shows the cost and marks once-per-turn abilities as used. Tap the portrait to inspect the card.',
+    'Follow the light from an identity to the effect it caused. When an identity asks for a choice, its artwork and name appear above the options.',
   ],
 }
 

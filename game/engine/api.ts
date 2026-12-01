@@ -290,6 +290,7 @@ export type Definition = {
   accessAbilities?: (g: Game, p: Piece, target: Piece) => Option[]
   discardAbilities?: (g: Game, p: Piece) => Option[]
   handAbilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
+  identityAbility?: (g: Game, p: Piece) => NonNullable<View['corp']['identityAbility']>
   abilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
 }
 export interface Game {

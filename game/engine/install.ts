@@ -5,7 +5,9 @@ import { def, printed, sub, title } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { bag } from './state.ts'
 
-const installOrigin = (p: Piece) => ({ zone: p.zone, handUid: p.zone === 'hand' ? p.uid : undefined })
+const installOrigin = (g: Match, p: Piece) => ({
+  zone: p.zone, handUid: p.zone === 'hand' ? p.uid : undefined, source: g.resources.identitySource,
+})
 
 export function* installAndRez(g: Match, p: Piece, totalDiscount: number): Flow {
   const free = totalDiscount === Infinity
@@ -74,7 +76,7 @@ function* installCorp(
   if (split) discount = yield* splitDiscount(g, p, site, discount)
   yield* g.fund('corp', installFee(g, p, discount, site.id), 'install', p)
   if (hqVisible(g, p)) g.log('Corp installs ' + title(p) + ' from HQ')
-  const origin = installOrigin(p)
+  const origin = installOrigin(g, p)
   g.detach(p)
   p.server = site.id
   p.marks.notHQ = +(p.zone !== 'hand')
@@ -146,7 +148,7 @@ function* splitDiscount(g: Match, p: Piece, site: Site, total: number): Flow<num
 
 function* installRunner(g: Match, p: Piece, discount: number): Flow {
   const d = def(p)
-  const origin = installOrigin(p)
+  const origin = installOrigin(g, p)
   // CR 8.5.16a. Cost-paid reactions can do damage during a run.
   // The incoming card is out of the grip, but not yet active.
   if (p.zone === 'hosted') p.host = undefined
@@ -224,7 +226,7 @@ function* makeRoomForProgram(g: Match, p: Piece, discount: number): Flow {
 // optional trash, but the incoming card still meets install triggers.
 export function* swapCorpCard(g: Match, old: Piece, next: Piece): Flow {
   const site = g.servers.find((s) => s.id === old.server)
-  const origin = installOrigin(next)
+  const origin = installOrigin(g, next)
   if (!site || (origin.zone !== 'hand' && origin.zone !== 'discard')) return
   const row = old.card.type === 'ice' ? site.ice : site.root
   const index = row.indexOf(old)

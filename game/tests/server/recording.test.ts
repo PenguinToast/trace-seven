@@ -7,7 +7,7 @@ import type { Frame } from '../../types.ts'
 import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/model.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
-import { deal, decode, encode } from '../../server/recording.ts'
+import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
 import { localServer, session, testDB, type Peer } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
@@ -22,6 +22,42 @@ async function starterTable(corp: Peer, runner: Peer) {
   const { match } = await corp.send('inspect', { room })
   return match
 }
+
+test('saved identity actions resume with a fresh shortcut in both positional and semantic menus', async () => {
+  const seat = (s: 'corp' | 'runner') => ({ owner: s, name: s, ready: true, deck: { ...decks['starter-' + s] } })
+  const corp = seat('corp'), runner = seat('runner')
+  corp.deck.identity = 'hyoubu_institute_absolute_clarity'
+  const m: Match = {
+    id: 'replay-identity', title: 'Table', at: 0, revision: 2, branch: 0, head: 2, seats: { corp, runner },
+    shares: [], votes: [], version: 'previous', memory: {}, seed: 'identity',
+  }
+  for (const positional of [true, false]) {
+    const g = deal(m)
+    const steps: Step[] = []
+    function record(side: 'corp' | 'runner', key: string) {
+      const frame = g.frame()
+      delete frame.corp.corp.identityAbility
+      steps.push({
+        rev: steps.length, parent: steps.length - 1, side, key,
+        frame: positional ? deflateSync(JSON.stringify(frame)) : encode(frame, g.menu()),
+      })
+    }
+    record('corp', '')
+    for (const side of ['corp', 'runner'] as const) {
+      const { key } = g.project(side).actions.find(a => a.kind === 'keep')!
+      const input = g.record(side, key)
+      record(side, positional ? key : JSON.stringify({ key, input }))
+    }
+    const load = async () => new Map(steps.map(step => [step.rev, step]))
+    const resumed = await restoreGame(m, steps, load)
+    const view = resumed.project('corp')
+    assert.equal(view.corp.identityAbility?.clickCost, 1)
+    const reveal = view.actions.find(a => a.kind === 'ability' && a.card === view.corp.identity.uid)
+    assert.ok(reveal)
+    resumed.apply('corp', reveal.key)
+    assert.equal(resumed.corp.clicks, view.corp.clicks - 1)
+  }
+})
 
 test('central access reveals a title without a trackable handle or its draw position', () => {
   for (const server of ['hq', 'rd']) {

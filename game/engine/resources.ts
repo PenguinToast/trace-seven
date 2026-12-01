@@ -20,6 +20,11 @@ function causeLabel(source: Cause, viewer: Viewer) {
     : label(source, viewer)
 }
 
+function publicIdentity(cause?: Cause) {
+  const source = Array.isArray(cause) ? (cause.length === 1 ? cause[0] : undefined) : cause
+  if (typeof source === 'object' && !source.audience && source.card.zone === 'identity') return source.card.id
+}
+
 // One input can pay a cost, yield to nested reactions, then resume the
 // original ability. The source follows the suspended program. Only the
 // changes since the last input are retained, independently of the log.
@@ -70,6 +75,10 @@ export class Resources {
   get publicSource() {
     const name = this.current
     if (typeof name === 'object' && !name.audience) return name.card.id
+  }
+
+  get identitySource() {
+    return publicIdentity(this.current)
   }
 
   cause(p: Piece): Name {
@@ -142,12 +151,16 @@ export class Resources {
 
   project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return
-    return this.entries.map(({ side, kind, amount, source, bank, reason, bankUid }) => ({
-      side, kind, amount,
-      source: causeLabel(source, viewer),
-      ...(bank ? { bank: label(bank, viewer) } : {}),
-      ...(reason && { reason }),
-      ...(bankUid && { bankUid }),
-    }))
+    return this.entries.map(({ side, kind, amount, source, bank, reason, bankUid }) => {
+      const identity = publicIdentity(source)
+      return {
+        side, kind, amount,
+        source: causeLabel(source, viewer),
+        ...(identity && { identity }),
+        ...(bank ? { bank: label(bank, viewer) } : {}),
+        ...(reason && { reason }),
+        ...(bankUid && { bankUid }),
+      }
+    })
   }
 }

@@ -15,6 +15,8 @@ import { HostButton, hostedStatus } from './HostedCards.tsx'
 import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
 import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
 import { TriggerQueue } from './TriggerQueue.tsx'
+import { IdentitySignature } from './IdentitySignature.tsx'
+import { identityName } from '../cards/names.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
@@ -106,7 +108,10 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   const access = v.phase === 'access' && !chosen && !!focus?.id && focus.uid === v.focus?.uid
   const reveal = useAccessScan(snap, controls.board.timeline, access)
   const cascadeFocus = cascade && focus?.uid === cascade.ice.uid && !access
-  const repeatTitle = focus && (access || (!v.prompt && focus.uid === encountered?.uid))
+  const signature = !chosen ? controls.decision.signature : undefined
+  const identityFocus = signature && focus?.uid === signature.uid
+  const repeatTitle = (signature && v.prompt === identityName(title(signature))) ||
+    (focus && (access || (!v.prompt && focus.uid === encountered?.uid)))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
     !basicTurn && (!review?.playback || v.winner || v.prompt || encountered)
@@ -115,7 +120,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
   const cardChoice = v.phase === 'choice' && !trace && (v.reaction?.source || (v.run && !v.effectChoices))
-  const compactSource = focus && (v.pickGroup || incoming || cardChoice) &&
+  const compactSource = !signature && focus && (v.pickGroup || incoming || cardChoice) &&
     !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
   const effects = !guide && !chosen ? v.effectChoices : undefined
   const ordering = list.some(a => !!a.trigger)
@@ -231,6 +236,8 @@ export function DecisionPanel({ match, controls, changes }: Props) {
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
+          ) : signature ? (
+            <IdentitySignature key={signature.uid} face={signature} inspect={() => open('signature')} />
           ) : compactSource ? (
             <button key={focus.uid} className="bare pickContext" data-reacting={!!v.reaction?.source || undefined} data-preview={faceArt(focus)} onClick={() => open('detail')}>
               {title(focus)} <Glyph name="info" />
@@ -285,6 +292,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
             </button>
           )}
         </div>}
+        {signature && effects && <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
         {result && !chosen && <PsiResult key={result.at} event={result}
@@ -292,10 +300,10 @@ export function DecisionPanel({ match, controls, changes }: Props) {
         {incoming && <IncomingDamage threat={incoming} grip={v.runner.hand.length}
           source={incoming.source && prose(cards[incoming.source].title, true)} />}
         {!opponentMove && !chosen && !instruction && !incoming && !psi && !trace &&
-          <ReactionPath view={v} named={focus?.id} />}
+          <ReactionPath view={v} named={signature?.id ?? focus?.id} />}
         {onMove && !chosen && !review && !instruction && <QueuedOrder board={controls.board} />}
         {psi && <PsiPanel bid={psi} sealed={v.decision === 'runner'} />}
-        {focus && !compactSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
+        {focus && !identityFocus && !compactSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />

@@ -48,7 +48,7 @@ export function visibleBox(el: Element | null | undefined, box = el?.getBounding
   const inside = (r: DOMRect) => midX(box) >= r.left && midX(box) < r.right &&
     midY(box) >= r.top && midY(box) < r.bottom
   if (!box.width || !inside(new DOMRect(0, 0, innerWidth, innerHeight))) return
-  for (const selector of ['.rig, .serverrow, .task, .panel, .pilot', '.arena, .desk']) {
+  for (const selector of ['.rig, .serverrow, .task, .panel, .pilot', '.arena, .desk, .players']) {
     const parent = el.closest(selector)
     if (parent && !inside(parent.getBoundingClientRect())) return
   }

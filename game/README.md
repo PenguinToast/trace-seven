@@ -115,6 +115,10 @@ Anyone who receives the full-info link can see secrets, including a player using
 
 ### Controls and timing
 
+**Identities.** Tap either portrait or name to inspect the identity. If your identity has an activated ability, the button under its name shows the effect and any click or credit cost. With Quick play on, tap once to use the available ability. With Quick play off, review it first. Once-per-turn abilities show **Used this turn** after activation. A dim button can also mean you need a legal target, more resources or a different timing window.
+
+When an identity causes a payout, draw, tag change or card recovery, a pulse links its portrait to the result. For example, your first advance on a fresh card with **Built to Last** costs 1 credit and earns 2. Advancing it again only shows the cost. On phones, the temporary effect label uses the player line above the identity. **Recent changes** keeps the amounts and sources after the motion ends. When an identity asks you to choose, tap its illustrated heading for the full card. You can act while the light is travelling.
+
 When an effect asks for a group of cards, tap the cards to select them. Tap a selected card or its name again to remove it. When ordering the top of R&D, tap two cards to swap them, drag a numbered handle to move one, or use the arrows. Check the highlighted confirmation for the count and any credit return. **View board** keeps your selection, including any changes to the top of R&D. Each confirmation applies to one instruction. Payments and reactions between instructions remain separate. See the [multi-step card walkthroughs](CHOICE_AUDIT.md).
 
 Drag a run event from your grip or an installed card like **Conduit** onto a highlighted server. The ribbon previews the run privately. Once you play, both players can see which card started the run, the current server and a reminder of the effect. Hover over the name or tap it for the full card. You can still click to play or use **Inspect** and select a highlighted server.

@@ -56,6 +56,39 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+/* The ability owns its slot through payment, remote turns and priority
+   windows, so a disappearing button never puts the score under the pointer. */
+.pilot .identityAbility {
+  width: 100%;
+  min-height: 36px;
+  margin-block: 5px 1px;
+  padding: 4px 8px;
+  justify-content: space-between;
+  gap: 4px;
+  font: 17px/1.05 cond;
+  text-align: left;
+  border-radius: 4px;
+  color: #061724;
+  border-color: var(--c);
+  background: var(--c);
+}
+.pilot .identityAbility:hover:not(:disabled) {
+  color: #061724;
+  background: color-mix(in srgb, var(--c) 76%, white);
+}
+.pilot .identityAbility:disabled {
+  opacity: 1;
+  color: #adc0cc;
+  background: #09182470;
+  border-color: var(--line);
+}
+.identityAbility .identityCost {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+.identityAbility svg { width: 14px; height: 14px; flex: none; }
 /* Identity counters share the pilot line, leaving the name full-width
    and the other readouts in place when the first counter arrives. */
 .ident > div {

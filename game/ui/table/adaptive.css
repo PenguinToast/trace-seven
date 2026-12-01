@@ -140,8 +140,14 @@
     padding: 2px 7px;
   }
   .pilot > :is(.seatHead, .row, .zones) { grid-column: 1 / -1; }
-  .seatHead { grid-row: 1; display: flex; align-items: stretch; margin-right: -4px; }
-  .seatHead .ident { flex: auto; min-width: 0; min-height: 36px; gap: 6px; }
+  .seatHead { grid-row: 1; display: flex; flex-wrap: wrap; align-items: stretch; margin-right: -4px; }
+  .pilot .identityAbility {
+    flex-basis: calc(100% - 4px);
+    margin: 2px 4px 2px 0;
+    padding: 3px 6px;
+    font-size: 15px;
+  }
+  .seatHead .ident { flex: 1 1 0; min-width: 0; min-height: 36px; gap: 6px; }
   .table .players .seatHead .avatar { width: 28px; }
   .table .players .seatHead small { color: var(--c); font: 12px/1.1 cond; letter-spacing: .04em; }
   .players .pilot .seatHead h3 { font-size: 16px; line-height: 1.08; margin: 1px 0; }
@@ -293,8 +299,13 @@
 /* At very short heights, give the decision the whole scrollport.
    Secondary tools follow it instead of covering the confirmation. */
 @media (max-height: 365px) and (orientation: landscape) {
+  /* A paid identity adds a persistent row. Let its receipt fit on a
+     short phone before switching to a scrollport for the full piles. */
+  .tablePage .table .players:has(.identityAbility) {
+    max-height: min(190px, calc(var(--mat-height) * .60));
+  }
   /* Keep the pile counts legible below recent changes on short phones. */
-  .tablePage .table .players[data-expanded] {
+  .tablePage .table .players[data-expanded]:not(:has(.identityAbility)) {
     max-height: clamp(calc(var(--mat-height) * .48), 170px, calc(var(--mat-height) * .55));
   }
   .tablePage .desk .task { flex: none; order: -1; }

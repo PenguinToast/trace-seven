@@ -1,14 +1,28 @@
-import type { Action, Face, View } from '../../types.ts'
+import type { Action, Face, Player, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { decisionLabel } from '../../decisionLabels.ts'
-import { title } from '../cards/names.ts'
+import { identityName, title } from '../cards/names.ts'
 import { isCardPick } from './board.ts'
 import { choiceLabels, pickCompletion, pickVerb } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
 import { fullBreakLabel, resourceTrashLabel } from './presentation.ts'
 
+// Keep the recorded ability label intact. The rail caption already names
+// the effect of a credit-priced ability, so its payment appears only once.
+export function identityMove(ability: NonNullable<Player['identityAbility']>, action?: Action) {
+  const { caption, clickCost, creditCost } = ability
+  const effect = creditCost ? caption : action?.label ?? caption
+  return [effect, clickCost && clickCost + (clickCost === 1 ? ' click' : ' clicks'), creditCost && creditCost + '₡']
+    .filter(Boolean).join(' · ')
+}
+
 export function commandLabels(v: View, list: Action[], chosen?: Face, editInstall = false) {
   const notes = choiceLabels(v, list)
+  const owner = v[v.side]
+  // Multiple modes must retain their own prices and distinct labels.
+  const singleIdentity = owner.identityAbility && v.actions.filter(a =>
+    a.card === owner.identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'),
+  ).length === 1 ? owner.identityAbility : undefined
   function shortLabel(a: Action) {
     if (a.pickPurpose === 'jackOut' && a.answer != null) return a.answer ? 'Jack out' : 'Continue run'
     if (a.accessSource && a.pickVerb) return a.pickVerb
@@ -35,6 +49,11 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       return a.label.replace(' ' + title(chosen), '')
   }
   return (a: Action) => {
+    if (singleIdentity && a.kind === 'ability' && a.card === owner.identity.uid) {
+      const effect = identityMove(singleIdentity, a)
+      const label = chosen ? effect : identityName(title(owner.identity)) + ' · ' + effect
+      return { label, spoken: label }
+    }
     const short = shortLabel(a)
     const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&
       !a.label.includes(cards[a.id].title) ? cards[a.id].title : undefined

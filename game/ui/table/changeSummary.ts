@@ -2,6 +2,7 @@ import type { Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } fr
 import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
+import { identityName } from '../cards/names.ts'
 import { awardCaption, type Award } from './agendaFeedback.ts'
 import { breakCaption } from './breakFeedback.ts'
 import { boardChanges, type BoardChange } from './boardChanges.ts'
@@ -67,8 +68,10 @@ function resourceRows(previous: View | undefined, current: View) {
   const rows: ChangeRow[] = []
   for (const r of [...missing, ...receipts]) {
     let row = rows.at(-1)
-    if (!row || row.side !== r.side || row.label !== r.source || (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid')) {
+    if (!row || row.side !== r.side || row.label !== r.source || row.deltas[0]?.identity !== r.identity ||
+        (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid')) {
       row = { side: r.side, label: r.source, deltas: [] }
+      if (r.identity) row.compactLabel = identityName(r.source)
       rows.push(row)
     }
     const last = row.deltas.at(-1)

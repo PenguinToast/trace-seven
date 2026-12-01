@@ -195,7 +195,7 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
   const { popup, replace, setReplace, busy, covered } = controls
   const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
   const { picking, picks, decisionId, eligible, showPicks } = controls.picker
-  const { focus } = controls.decision
+  const { focus, signature } = controls.decision
   const reading = controls.lesson.instruction?.reading
   const example = lesson && (reading?.card === focus?.id ? reading : examples.find(e => e.card === focus?.id))
   const card = (f: Face) =>
@@ -226,10 +226,12 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
       )}
       {picking && picks && !covered && (
         <CardChooser key={v.pickSteps ? 'steps/' + b.id : decisionId} choices={picks} view={v}
+          signature={signature}
+          agenda={signature && <ChoiceAgenda snap={snap} changes={changes} />}
           feedback={<>
             <QueuedOrder board={controls.board} />
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
-            <ChoiceAgenda snap={snap} changes={changes} />
+            {!signature && <ChoiceAgenda snap={snap} changes={changes} />}
             <CurrentResources view={v} />
           </>}
           editInstall={editInstall} setEditInstall={setEditInstall}
@@ -300,6 +302,11 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
               Replace and install
             </button>
           </div>
+        </Modal>
+      )}
+      {popup === 'signature' && signature?.id && (
+        <Modal close={() => open('')} wide>
+          <Details card={cards[signature.id]} face={signature} />
         </Modal>
       )}
       {popup === 'detail' && focus && (

@@ -60,6 +60,7 @@ const face: Rule = shape({
 } satisfies Fields<Face>)
 const player = shape({
   identity: (v, budget) => face(v, budget) && object(v) && card(v.id),
+  identityAbility: opt(shape({ caption: text, clickCost: count, creditCost: opt(count), used: opt(bool) })),
   hand: faces, discard: faces, scored: faces, other: faces, deck: count, deckOrder: opt(list(card)),
   credits: integer, points: integer, goal: pips, clicks: pips, handSize: integer,
   memory: opt(integer), maxMemory: opt(integer), tags: opt(integer), badPub: opt(integer),
@@ -102,7 +103,8 @@ const events = {
   forfeit: event({ side, id: card, uid: opt(token) }),
   remove: event({ ...movement, from: opt(token) }),
   trash: event({ ...movement, from: opt(token), removed: opt(bool) }),
-  install: event({ ...movement, handUid: opt(token) }),
+  install: event({ ...movement, handUid: opt(token), source: opt(card) }),
+  recover: event({ side, source: card }),
   discard: event({ side, count }),
   draw: event({ side, count, source: opt(card), uids: opt(list(token)) }),
   damage: event({ ...damage, formula: opt(shape({ base: count, bonus: count, reason: text })), lethal: bool, lost: list(shape({ id: card, uid: opt(token) })) }),
@@ -188,7 +190,7 @@ const view = shape({
   } satisfies Fields<HeistView>)),
   resources: opt(list(shape({
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, bank: opt(text),
-    reason: opt(oneOf('paid', 'expired')), bankUid: opt(token),
+    reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
   }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
   cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer })),

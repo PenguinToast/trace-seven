@@ -1,0 +1,52 @@
+.identityRelay {
+  position: fixed;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+}
+.identityRelay > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: var(--c);
+  stroke-linecap: round;
+  stroke-dasharray: 40 170;
+}
+.identityRelay path { opacity: 0; }
+.identityRelay path[stroke-width="2"] { stroke: #ecfffa; }
+.identityRelay .relayRing {
+  position: absolute;
+  border: 1.5px solid var(--c);
+  border-radius: 50%;
+  box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c);
+  opacity: 0;
+}
+.identityRelay .nameRing { border-radius: 3px; }
+.identityRelay .relayBadge {
+  position: absolute;
+  display: flex;
+  gap: 6px;
+  max-width: min(178px, calc(50vw - 12px));
+  padding: 4px 7px;
+  font: 16px/1.15 cond;
+  color: #f1faff;
+  background: #0a202e;
+  border-left: 2px solid var(--c);
+  box-shadow: 0 2px 9px #02081185;
+  white-space: nowrap;
+}
+.identityRelay .relayBadge > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.identityRelay .relayBadge b { color: var(--c); font-weight: 400; }
+.identityRelay .relayBadge.inByline {
+  font: 14px/1 cond;
+  padding: 0 3px;
+  box-shadow: none;
+}
+.identityRelay .inByline > span { display: none; }
+.still .identityRelay { display: none; }

@@ -62,6 +62,8 @@ export type Face = {
 }
 export type Player = {
   identity: Face
+  // A stable owner-only control. Legal activations still come from actions.
+  identityAbility?: { caption: string; clickCost: number; creditCost?: number; used?: boolean }
   hand: Face[]
   discard: Face[]
   scored: Face[]
@@ -237,6 +239,9 @@ export type TrashEvent = {
 export type InstallEvent = {
   kind: 'install'
   side: Side
+  // The public ability responsible for this install, independent of
+  // whether the installed card is faceup.
+  source?: string
   // Installed slot. Older Runner events only identify the title.
   // A facedown Corp install has no id for the Runner.
   uid?: string
@@ -271,6 +276,7 @@ export type TraceBid = {
   consequence: string
 }
 export type PlayEvent =
+  | { kind: 'recover'; side: Side; source: string }
   | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
@@ -294,6 +300,9 @@ export type ResourceChange = {
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags'
   amount: number
   source: string
+  // Only published for a single, public identity. Do not infer a source
+  // from a translated label or a combined payment.
+  identity?: string
   bank?: string
   reason?: 'paid' | 'expired'
   bankUid?: string
