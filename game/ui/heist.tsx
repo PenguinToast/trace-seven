@@ -7,7 +7,7 @@ import {
 } from '../heist/model.ts'
 import { equipmentFor, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { bossFor, archiveGuard, corpPlans, corps, planFor } from '../heist/plans.ts'
-import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
+import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, pinnedOpening, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
 import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
 import type { View } from '../types.ts'
@@ -247,8 +247,12 @@ function Opening({ h }: { h: Heist }) {
     ? { rig: rigFor(h), hand: openingGrip(h), credits: headquartersCredits(h) } : prepKit(h)
   return <section className="heistOpening">
     <small>Opening hand · {credits}₡</small>
-    <div className="heistLinks">{hand.map((id, i) => <CardLink key={i} id={id} />)}</div>
-    {hq && <p>A mulligan reshuffles your hand.</p>}
+    <div className="heistLinks">{hand.map((id, i) =>
+      <CardLink key={i} id={id} note={pinnedOpening(h) ? i === 0 ? 'Signature' : 'Pin' : undefined} />)}
+      {pinnedOpening(h) && <span>+ 3 drawn</span>}
+    </div>
+    {pinnedOpening(h) ? <p>Keep the signature and pin. Redraw the other three once.</p>
+      : hq && <p>A mulligan reshuffles your hand.</p>}
     {!!rig.length && <><small>Installed</small>
       <div className="heistLinks">{rig.map(id => <CardLink key={id} id={id} />)}</div></>}
     {hasJeitinho(h) && <p>Run HQ, R&D and Archives successfully in one turn to score your installed Jeitinho at turn end. Score three copies on three different turns to win.</p>}
@@ -276,6 +280,9 @@ function PrepInfo({ h }: { h: Heist }) {
 function firstTip(h: Heist) {
   const warehouse = h.job === 'warehouse'
   const id = runnerFor(h).breakers[warehouse ? 2 : 1]
+  if (pinnedOpening(h)) return warehouse
+    ? 'Watch for sentries at Archives. A fracter or Mutual Favor can get you through HQ.'
+    : 'Look for a decoder or Mutual Favor to get through R&D.'
   if (warehouse && id === 'orca' && (h.edition ?? 0) >= 13)
     return 'Orca costs 10₡. Protect your grip against Jinteki, or test Archives before committing to an install.'
   const action = prepKit(h).rig.includes(id) ? 'Use ' : 'Install '
@@ -528,7 +535,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const usable = editable && validSideboard(sideboard, next)
   const h = {
     ...next, ...(finale && { gear }), ...(usable && { sideboard }),
-    ...(editable && next.job === 'relay' && loan && runnerFor(next).breakers.includes(loan) && { gear: [loan] }),
+    ...(!pinnedOpening(next) && editable && next.job === 'relay' && loan && runnerFor(next).breakers.includes(loan) && { gear: [loan] }),
   }
   const isTool = (id: string) => !runnerFor(h).breakers.includes(id)
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
@@ -602,7 +609,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     </header>
 
     {!previous && <Crew h={h} c={c} runner={setRunner} signature={() => showBook(true)} level={level} />}
-    {liveRaid ? <Briefing h={h} collection={c} choose={resume ? undefined : choose} borrow={resume ? undefined : borrow}
+    {liveRaid ? <Briefing h={h} collection={c} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
       invite={!previous && <Invite c={c} contact={contact} lender={lender} setLender={setSponsor}
         set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
       intel={<Intel h={h} />} opening={<Opening h={h} />} /> : <div className="heistGrid">

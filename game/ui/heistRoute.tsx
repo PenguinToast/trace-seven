@@ -5,7 +5,7 @@ import { cards } from '../catalog.ts'
 import { runnerFor, sideboardFor } from '../heist/kits.ts'
 import { challenge, maxSecurity, raid, signatures, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { corps, planFor, relayGuards } from '../heist/plans.ts'
-import { auditCredits, prepKit, raidBreaker, safeExitCredits } from '../heist/rules.ts'
+import { auditCredits, pinnedOpening, prepKit, probeHost, raidBreaker, safeExitCredits } from '../heist/rules.ts'
 import { deadline, raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
@@ -79,7 +79,7 @@ export function Network({ h, summary }: { h: Heist; summary?: boolean }) {
 
 function Relay({ h, borrow }: { h: Heist; borrow?: (id: string) => void }) {
   const guards = h.dossier?.ice && relayGuards(h.dossier.ice)
-  const loan = prepKit(h).rig[0] ?? raidBreaker(h)
+  const loan = borrow && (prepKit(h).rig[0] ?? raidBreaker(h))
   return <section className="relayLoan">
     {borrow && <label>{(h.edition ?? 0) >= 13 ? 'Breaker in hand · pay to install' : 'Borrow a breaker'}
       <Select value={loan} onChange={e => borrow(e.target.value)}>
@@ -88,6 +88,7 @@ function Relay({ h, borrow }: { h: Heist; borrow?: (id: string) => void }) {
         </option>)}
       </Select>
     </label>}
+    {pinnedOpening(h) && <span>Use your sideboard pin to bring a breaker.</span>}
     <span>{guards ? 'HQ · ' + guards.hq + '  /  R&D · ' + guards.rd :
       'HQ uses the main ice type. R&D takes the next in the cycle. Barrier → code gate → sentry → barrier.'}</span>
   </section>
@@ -103,6 +104,8 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   const site = raid(h)!
   const first = trainingRaid(h)
   const paid = (h.edition ?? 0) >= 13
+  const random = pinnedOpening(h)
+  const patch = random && probeHost(h)
   const limit = (job: Prep) => deadline({ edition: h.edition, job })
   const schedule = (job: Prep) => limit(job) === undefined
     ? 'Corp wins at ' + raidCorpGoal + ' points' : limit(job) + ' Runner turns'
@@ -117,7 +120,10 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   const guard = theftWarning(h, site)
   const wall = raidGuard(h, site)
   const [fracter, , killer] = runnerFor(h).breakers
-  const sentryTip = !paid ? title(killer) + ' starts installed for sentries.' :
+  const sentryTip = random ? (killer === 'orca'
+    ? 'Orca costs 10₡. You can scout first, but Jinteki’s sentries can deal net damage.'
+    : 'A killer like ' + title(killer) + ' can protect you from sentries. You may risk a run without one.')
+    : !paid ? title(killer) + ' starts installed for sentries.' :
     killer === 'orca' ? 'Orca costs 10₡. Scout first if you can risk a hit. Watch for net damage against Jinteki.' :
     'Install ' + title(killer) + ' (' + cards[killer].cost + '₡) for sentries, or risk a run without it.'
   const fresh = (s: Site) => !collection.unlocked.includes(s.loot)
@@ -130,7 +136,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         <ol>
           <li><b>Run Archives</b>{sentryTip}</li>
           <li><b>Optional · Server 1</b>{paid && 'One facedown ice. '}Steal {name} for hardware, or skip it for {safeExitCredits} finale credits.</li>
-          <li><b>Finish at HQ</b>{paid ? 'After a successful run, Mutual Favor can find and install ' + title(fracter) + ' for barriers. ' : title(fracter) + ' breaks barriers. '}Breach HQ to learn the Corp’s plan.</li>
+          <li><b>Finish at HQ</b>{random ? 'Pin ' + title(fracter) + ' for barriers, or look for Mutual Favor. ' : paid ? 'After a successful run, Mutual Favor can find and install ' + title(fracter) + ' for barriers. ' : title(fracter) + ' breaks barriers. '}Breach HQ to learn the Corp’s plan.</li>
         </ol>
       </div> : <>
         {previous && <div className="raidPrior">
@@ -172,15 +178,16 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
       <div className="raidTarget" style={{backgroundImage: 'url(/cel-' + art[job] + '.webp)'}}>
         <small><Glyph name={limit(job) === undefined ? 'corp' : 'lock'} /> {schedule(job)}{!first && ' · ' + missionName(site)}</small>
         <h2>{missionGoal(site)}</h2>
-        {first && <span className="raidIntroRig">{paid ? 'Breakers start in hand. Server 1 has one facedown ice.' : 'Server 1 starts behind a rezzed code gate.'}</span>}
+        {first && <span className="raidIntroRig">{random ? 'Pin a breaker or draw for it. Server 1 has one facedown ice.' : paid ? 'Breakers start in hand. Server 1 has one facedown ice.' : 'Server 1 starts behind a rezzed code gate.'}</span>}
         {labTip && <span>Try Tread Lightly in hand. Run events cut Sang Kancil’s boost to 1₡.</span>}
         {job === 'evidence' && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements. The Corp may score next turn.' : site.audit ? 'The project starts in Server 1. If overwritten, look in Archives.' : 'Server 1 starts with an agenda.'}</span>}
       </div>
       <div className="raidSteps">
         {job === 'relay' && <Relay h={h} borrow={borrow} />}
-        {site.contract && ['courier', 'technician'].includes(site.contract) &&
+        {!random && site.contract && ['courier', 'technician'].includes(site.contract) &&
           <span className="raidWatch">Your contact puts the bonus breaker in hand. Pay to install it.</span>}
         {site.contract === 'dockworker' && <span className="raidWatch">HQ and Archives start with the same guard. One breaker covers both.</span>}
+        {patch && <span className="raidWatch">Ghost Probe · Install {title(patch)} to activate the patch.</span>}
         <HeistCard id={site.loot} unlock={site.loot} note={fresh(site) ? 'Loot · New signature' : 'Loot · In your collection'} />
         {!first && <div className="raidFork">
           <div><small>Finish the job</small><strong>Keep {title(site.loot)}</strong>
@@ -199,7 +206,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
           <small>Skipped · Corp gets {systems[other.system].name}</small>
           <span>{systems[other.system].threat}</span>
         </div>}
-        <p className="raidCarry">Loot starts in hand next job. Keep one new signature at debrief, even on a loss.</p>
+        <p className="raidCarry">{random ? 'Loot joins your deck next job.' : 'Loot starts in hand next job.'} Keep one new signature at debrief, even on a loss.</p>
         {opening}
       </div>
     </section>

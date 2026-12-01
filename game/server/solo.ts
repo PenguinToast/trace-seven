@@ -104,7 +104,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     heistSeed = id()
     heist.corp = drawCorp(heistSeed, latest?.heist?.corp)
   }
-  if (heist.job === 'relay' && p.gear !== undefined) {
+  if ((heist.edition ?? 0) < 14 && heist.job === 'relay' && p.gear !== undefined) {
     const loan = p.gear
     check(Array.isArray(loan) && loan.length === 1 && runnerFor(heist).breakers.includes(loan[0]),
       'Borrow one of your own icebreakers at Relay.')

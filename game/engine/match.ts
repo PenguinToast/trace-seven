@@ -1186,28 +1186,35 @@ export class Match implements Game {
     if (this.heist && setup?.systemCards) {
       this.heist.placeSystems(this, setup.systemCards, (id, side) => this.makePiece(id, side, 'installed'))
     }
-    if (this.heist && this.heist.job !== 'hq') {
-      this.heist.beginRaid(this)
+    const raid = this.heist && this.heist.job !== 'hq'
+    const fixed = setup?.runner?.keepPreset ? setup.runner.hand?.length ?? 0 : 0
+    if (raid) {
+      this.heist!.beginRaid(this)
       this.active = 'runner'
       this.turn = 1
       this.serial = 1
-      return
     }
-    for (const side of sides) {
+    // Raids skip Corp opening decisions. The Runner may replace the random
+    // portion once. The retained cards stay in hand, including their handles.
+    const deciding: readonly Side[] = raid ? (fixed ? ['runner'] : []) : sides
+    for (const side of deciding) {
+      const held = side === 'runner' ? fixed : 0
+      const count = 5 - held
       const reset = yield {
         side,
         phase: 'mulligan',
-        prompt: 'Keep these five cards or redraw once?',
-        options: [action('keep', 'Keep hand'), action('mulligan', 'Mulligan')],
+        prompt: held ? 'Keep all five or redraw three? Your signature and pin stay.' : 'Keep these five cards or redraw once?',
+        options: [action('keep', 'Keep hand'), action('mulligan', held ? 'Redraw ' + count : 'Mulligan')],
       }
       if (reset) this.report({ kind: 'mulligan', side }, side + ' takes a mulligan')
       else this.log(side + ' keeps their hand')
       if (reset) {
-        for (const p of [...this[side].hand]) this.move(p, 'deck')
+        for (const p of this[side].hand.slice(held)) this.move(p, 'deck')
         this.shuffle(side)
-        yield* this.draw(side, 5)
+        yield* this.draw(side, count)
       }
     }
+    if (raid) return
     yield* this.emit('setup')
   }
   private *beginTurn(side: Side, pl: PlayerState): Flow {

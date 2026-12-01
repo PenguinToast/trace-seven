@@ -129,10 +129,11 @@ export function personalFor(h: Loadout) {
   return [...new Set([...special, ...cards])]
 }
 
-// A single paid breaker can ride in the six after the first raid.
+// A single paid breaker can ride in the six, including the first raid with random hands.
 // It may match a free install if the Runner changes gear between jobs.
 export const spareBreakers = (h: Loadout) =>
-  (h.edition ?? 0) >= 12 && (h.stage ?? 1) > 1 && !(h.edition === 12 && h.attempt === 1 && h.stage === 2)
+  (h.edition ?? 0) >= 14 ||
+    ((h.edition ?? 0) >= 12 && (h.stage ?? 1) > 1 && !(h.edition === 12 && h.attempt === 1 && h.stage === 2))
     ? runnerFor(h).breakers : []
 
 export function poolFor(h: Loadout) {

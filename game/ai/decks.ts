@@ -1,4 +1,4 @@
-import { canEndRun } from './encounters.ts'
+import { canEndRun, classes } from './encounters.ts'
 import { cashEvents, corpTraits, engineCards } from './traits.ts'
 import { cards } from '../catalog.ts'
 import type { View } from '../types.ts'
@@ -21,6 +21,32 @@ export function runnerStyle(v: View) {
       owns('conduit', 'stargate', 'finality', 'the_twinning', 'trick_shot') || id.startsWith('captain_padma_'),
   }
 }
+// The two anchored cards survive the redraw. Judge what the loose three
+// contribute to the current job, using only the public Corp and our hand.
+export function heistRedraw(v: View) {
+  const h = v.heist!
+  const ids = v.runner.hand.map(f => f.id ?? '')
+  const fixed = ids.slice(0, 2), loose = ids.slice(2)
+  const jinteki = cards[v.corp.identity.id!]?.faction === 'jinteki'
+  const want = h.job === 'warehouse' ? ['barrier', ...(jinteki ? ['sentry'] : [])] :
+    h.job === 'lab' ? ['code gate'] : h.job === 'relay' ? ['barrier', 'code gate', 'sentry'] : []
+  const route = loose.some(id => id === 'mutual_favor' ||
+    (want.includes(classes[id]) && !fixed.some(pin => classes[pin] === classes[id])))
+  const funded = loose.some(id => cashEvents.has(id) || id === 'daily_casts')
+  const draw = loose.some(id => ['vrcation', 'steelskin_scarring', 'diesel'].includes(id))
+  const covered = fixed.some(id => want.includes(classes[id]))
+  if (route) return { redraw: false, reason: 'Keep the extra breaker or tutor for this raid.' }
+  // With three chances to draw a tutor, a strong existing economy can be
+  // worth more than risking another slow grip, especially for expensive rigs.
+  if (funded && (loose.includes('sure_gamble') || loose.filter(id => cashEvents.has(id)).length >= 2))
+    return { redraw: false, reason: 'Keep the income. You can afford to draw and install a breaker.' }
+  if (want.length && !covered && !draw)
+    return { redraw: true, reason: 'Redraw for a breaker, Mutual Favor or more draw. Your signature and pin stay.' }
+  if (funded || draw || loose.some(id => engineCards.has(id) && !fixed.includes(id)))
+    return { redraw: false, reason: 'The other three cards offer early income, draw or setup.' }
+  return { redraw: true, reason: 'Look for income or draw in the other three cards. Your signature and pin stay.' }
+}
+
 export function runnerRedraw(v: View) {
   const hand = v.runner.hand.map((f) => f.id || '')
   if (hand.some((id) => engineCards.has(id) || cashEvents.has(id))) return false

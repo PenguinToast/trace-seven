@@ -7,12 +7,15 @@ import { nextHeist, planHeist, raid, type Heist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { headquartersCredits } from '../../heist/rules.ts'
 import { control } from '../../heist/systems.ts'
+import { pinSpare } from '../../heist/kits.ts'
 import { exercise, run } from '../rulings/corpRulingsHelpers.ts'
 
 const start = () => planHeist('docklands_pass', 1, 1, 'warehouse')
 function deal(h: Heist) {
   const d = heistDeal(h, 'systems-board')
-  return new Match('systems-board/' + h.job, d.corp, d.runner, { heist: h, setup: d.setup })
+  const g = new Match('systems-board/' + h.job, d.corp, d.runner, { heist: h, setup: d.setup })
+  if (h.job !== 'hq' && g.project('runner').phase === 'mulligan') g.apply('runner', g.project('runner').actions.find(a => a.kind === 'keep')!.key)
+  return g
 }
 const view = (g: Match) => g.project('runner').heist!
 const prize = (g: Match) => g.servers.find(s => s.id === 'remote1')!.root[0]
@@ -35,15 +38,16 @@ function breach(g: Match, lane: string) {
 }
 
 test('A reachable board prize is part of the Runner’s route even when the job ends on a different server', () => {
-  const g = deal({ ...start(), corp: 'nbn' })
+  const h = start()
+  const g = deal({ ...h, corp: 'nbn', sideboard: pinSpare(h, 'makler') })
   const m: Memory = {}
   const openings: string[] = []
   for (let i = 0; !g.winner; i++) {
     assert.ok(i < 180)
     const seat = g.actingSeat, v = g.project(seat)
     const key = choose(v, 2, seat === 'runner' ? m : {})
-    const a = v.actions.find(action => action.key === key)!
-    if (seat === 'runner' && a.kind === 'run') openings.push(a.server!)
+    // Run events open the same servers as basic runs. Observe the actual route.
+    if (v.run && v.run.server !== openings.at(-1)) openings.push(v.run.server)
     g.apply(seat, key)
   }
   assert.equal(g.winner, 'runner')

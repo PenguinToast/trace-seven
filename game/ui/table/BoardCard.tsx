@@ -35,6 +35,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     pressed, select, cancel, inspect, open,
   } = controls
   const our = v[v.side]
+  const kept = i !== undefined && i < 2 && v.phase === 'mulligan' && v.decision === 'runner' &&
+    v.side === 'runner' && (v.heist?.edition ?? 0) >= 14
   const art = faceArt(f)
   const zone = inZone ? controls.zone : undefined
   const fromPile = zone?.discard && menu.piles[zone.discard].has(f)
@@ -95,7 +97,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
-        aria-description={[...stats.map(s => s.description), intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
+        aria-description={[...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
@@ -150,6 +152,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           <Sleeve side={owner} back={controls.cardBacks?.[owner]} />
         )}
         {fromPile && <span className="pileTitle">{title(f)}</span>}
+        {kept && <span className="cardChip keptCard" aria-hidden="true">Stays</span>}
         {copyNumber && <span className="rigCopy" aria-hidden="true">#{copyNumber}</span>}
         {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{title(f)}</strong>}

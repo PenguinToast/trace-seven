@@ -103,6 +103,6 @@ export function priorityStep(v: View): PriorityStep | undefined {
 // The actual jack-out decision also uses “continue”, but has no window.
 export function decisionLabel(v: View, a: Action) {
   if (a.kind === 'continue') return priorityStep(v)?.label ?? a.label
-  if (a.kind === 'mulligan') return 'Redraw hand'
+  if (a.kind === 'mulligan' && a.label === 'Mulligan') return 'Redraw hand'
   return a.label
 }

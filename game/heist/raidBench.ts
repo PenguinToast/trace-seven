@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
 import { profile } from './corp.ts'
-import { equipmentFor, presets, runnerFor, validGear, validSideboard } from './kits.ts'
+import { equipmentFor, pinSpare, presets, runnerFor, validGear, validSideboard } from './kits.ts'
 import { heistLevel, nextHeist, planHeist, raid, runnerIds, signatures, validSecurity, type Heist, type Security } from './model.ts'
 import { corps, type CorpKey } from './plans.ts'
 import { heistDeal, report } from './setup.ts'
@@ -104,6 +104,8 @@ export function fit(h: Heist): Heist {
   if (h.job === 'relay') {
     // The first raid's loan is picked before the Corp is revealed.
     const loan = ice ? (ice === 'code gate' ? 2 : 0) : Number(h.stage > 1 && (h.corp === 'weyland' || h.corp === 'hb'))
+    if ((h.edition ?? 0) >= 14)
+      return { ...h, sideboard: pinSpare({ ...h, sideboard: deals.pressure }, kit.breakers[loan]) }
     return { ...h, sideboard: deals.pressure, gear: [kit.breakers[loan]] }
   }
   if (h.job !== 'hq') return { ...h, sideboard: deals.signature }

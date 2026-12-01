@@ -4,7 +4,7 @@ import { choose } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { drawCorp } from '../../heist/corp.ts'
-import { runnerFor, validGear } from '../../heist/kits.ts'
+import { pinSpare, runnerFor, sideboardFor, validGear } from '../../heist/kits.ts'
 import { dealSites, firstHeist, heistLevel, nextHeist, planHeist, runnerIds } from '../../heist/model.ts'
 import { archiveGuard, bossFor, corps, planFor, relayGuards, type CorpKey } from '../../heist/plans.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
@@ -204,16 +204,16 @@ test('The Warehouse adds a code gate on the bonus server in later NBN and Weylan
   }
 })
 
-test('Relay and Evidence offer paid breakers in hand and use only cards from the scouted deck', () => {
+test('Relay and Evidence only reserve signature and pin, and use cards from the scouted deck', () => {
   for (const faction of Object.keys(corps) as CorpKey[]) for (let i = 0; i < 50; i++) {
     const seed = 'sites/' + i
     const h = { ...planHeist('swift', 2, 4, 'relay'), runner: runnerIds[i % runnerIds.length], corp: faction }
     const relay = heistDeal(h, seed)
     const evidence = heistDeal(nextHeist(h, undefined, undefined, 'evidence'), seed)
-    const [fracter, , killer] = runnerFor(h).breakers
+    const [, , killer] = runnerFor(h).breakers
     assert.deepEqual(relay.setup.rig, [])
-    assert.ok(relay.setup.runner!.hand!.includes(fracter))
-    const custom = { ...h, gear: [killer] }
+    assert.deepEqual(relay.setup.runner!.hand, [h.signature, sideboardFor(h)[0]])
+    const custom = { ...h, sideboard: pinSpare(h, killer) }
     assert.deepEqual(heistDeal(custom, seed).setup.rig, [])
     assert.ok(heistDeal(custom, seed).setup.runner!.hand!.includes(killer))
     assert.equal(nextHeist(custom).gear, undefined)
@@ -223,7 +223,7 @@ test('Relay and Evidence offer paid breakers in hand and use only cards from the
       assert.ok(cards[ice].subtypes.includes(lanes[id]))
     }
     assert.deepEqual(evidence.setup.rig, [])
-    assert.ok(evidence.setup.runner!.hand!.includes(fracter))
+    assert.deepEqual(evidence.setup.runner!.hand, [h.signature, sideboardFor(h)[0]])
     assert.deepEqual(relay.corp, evidence.corp)
     const [first, second] = evidence.setup.servers!.filter(s => s.id.startsWith('remote'))
     assert.equal(first.root!.length, 0)
@@ -270,7 +270,10 @@ test('Fresh Warehouse requires a paid install and a paid rez before its secret g
   for (const runner of runnerIds) {
     const h = { ...planHeist('docklands_pass', 1, 1), runner, corp: 'jinteki' as const }
     const seed = 'rainy-platform'
+    h.sideboard = pinSpare(h, runnerFor(h).breakers[2])
     const d = heistDeal(h, seed)
+    // Isolate the paid install even with Orca, without scripting the draws.
+    d.setup.runner!.credits = 12
     const g = new Match(seed + '/warehouse', d.corp, d.runner, { heist: h, setup: d.setup })
     const view = () => g.project('runner')
     const prize = () => view().servers.find(s => s.id === 'remote1')!
@@ -279,7 +282,7 @@ test('Fresh Warehouse requires a paid install and a paid rez before its secret g
     assert.ok(view().runner.hand.some(c => c.id === killer))
     assert.equal(prize().ice[0].id, undefined)
     assert.equal(prize().root[0].id, view().heist!.systemTarget!.id)
-    g.apply('runner', view().actions.find(a => a.id === 'sure_gamble')!.key)
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'keep')!.key)
     const before = view().runner
     g.apply('runner', view().actions.find(a => a.id === killer && a.kind === 'play')!.key)
     assert.equal(view().runner.credits, before.credits - cards[killer].cost!)

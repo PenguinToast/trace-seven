@@ -89,8 +89,8 @@ test('Taking a power guards the correct central in visit order without doubling 
         assert.ok(deck.cards[card])
       }
       const m = new Match(seed + '/hq', deck, runner, { heist: h, setup })
-      assert.equal(setup.runner!.hand!.includes('boomerang'), security === 1)
-      if (security === 1) assert.ok(m.runner.hand.some(p => p.id === 'boomerang'))
+      assert.equal(setup.runner!.hand!.includes('boomerang'), false)
+      assert.equal(heistDeal({ ...h, edition: 13 }, seed).setup.runner!.hand!.includes('boomerang'), security === 1)
       assert.equal(m.runner.hand.length, 5)
       assert.equal(m.runner.hand.concat(m.runner.deck).filter(p => p.id === 'boomerang').length, 3)
       const old = { ...h, edition: 8 } as const
