@@ -86,7 +86,7 @@ class MirrorTests(unittest.TestCase):
             (b"StatusCode: 400, BLOB_UPLOAD_INVALID", "HTTP 400, BLOB_UPLOAD_INVALID"),
             (b'level=warning msg="HTTP 503 Service Unavailable"\ntime=t level=fatal msg="i/o timeout"',
              "TIMEOUT"),
-            (b"server returned arbitrary text 4294967295 and \xff::warning::bad", "unclassified Skopeo error"),
+            (b"server returned arbitrary text 4294967295 and \xff::warning::bad", "unclassified registry error"),
         ]:
             with self.subTest(expected=expected):
                 self.assertEqual(str(RegistryFailure("Copy failed", stderr)), f"Copy failed ({expected}).")
@@ -158,12 +158,13 @@ class MirrorTests(unittest.TestCase):
         sleep.assert_not_called()
 
     @patch("mirror_release.subprocess.run")
-    def test_copy_and_inspect_fail_closed_without_emitting_credentials_or_server_response(self, run):
+    def test_registry_failures_identify_phase_without_emitting_credentials_or_server_response(self, run):
         body = (b"HTTP/1.1 401: UNAUTHORIZED\nAuthorization: Bearer job-token\n"
                 b"Location: https://elsewhere.invalid/?secret=" + REGISTRY_AUTH.encode()
                 + b'\n::error::attacker supplied text')
         failed = subprocess.CompletedProcess([], 1, b"server-provided bytes", body)
-        for phase, results in [("copy the tested image", [OK, failed]),
+        for phase, results in [("pull the pinned Skopeo image from GHCR", [FAILED, failed]),
+                               ("copy the tested image", [OK, failed]),
                                ("read back the mirrored manifest", [OK, OK, failed])]:
             with self.subTest(phase=phase):
                 run.reset_mock()

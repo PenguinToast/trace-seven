@@ -14,7 +14,9 @@ from push_release import release_image
 
 
 SOURCE = "ghcr.io/penguintoast/netrunner"
-SKOPEO = "quay.io/skopeo/stable:v1.25.1@sha256:9ce297b1309340cb31cf4cd7529a638b912da0bbe30894e210dbf9aae9d8a5d5"
+# Official Skopeo v1.25.1, linux/amd64. The build job retains this manifest in GHCR.
+SKOPEO_DIGEST = "sha256:1294fc7b5b9c1a051eca968be0d13cf50140b57af421dce9217585bd00b66131"
+SKOPEO = f"{SOURCE}@{SKOPEO_DIGEST}"
 COPY_BUDGET_SECONDS = 300
 MAINTENANCE_RETRY_SECONDS = 30
 
@@ -64,18 +66,22 @@ exec skopeo "$@"
 """
 
 
-def registry_auth(actor, github_token, docker_config):
+def ghcr_auth(actor, github_token):
     if not actor or ":" in actor or not github_token:
-        raise ValueError("Missing GHCR pull credentials.")
+        raise ValueError("Missing GHCR credentials.")
+    encoded = base64.b64encode(f"{actor}:{github_token}".encode()).decode("ascii")
+    return {"ghcr.io": {"auth": encoded}}
+
+
+def registry_auth(actor, github_token, docker_config):
     auth = json.loads(docker_config)["auths"]["registry.digitalocean.com"]["auth"]
     user, separator, password = base64.b64decode(auth, validate=True).partition(b":")
     if not (user and separator and password):
         raise ValueError("Missing DigitalOcean registry credentials.")
-    source_auth = base64.b64encode(f"{actor}:{github_token}".encode()).decode("ascii")
     # Only forward the expected registry entry. Discard helper configuration and
     # credentials for any other host that might be in the supplied Docker config.
     destination = {"registry.digitalocean.com": {"auth": auth}}
-    both = {"ghcr.io": {"auth": source_auth}, **destination}
+    both = {**ghcr_auth(actor, github_token), **destination}
     return json.dumps({"auths": both}).encode(), json.dumps({"auths": destination}).encode()
 
 
@@ -108,15 +114,15 @@ class RegistryFailure(RuntimeError):
             and not PERMANENT_WRITE_ERROR.search(text)
         )
         details = ([f"HTTP {status}"] if status else []) + labels
-        super().__init__(f"{message} ({', '.join(details) or 'unclassified Skopeo error'}).")
+        super().__init__(f"{message} ({', '.join(details) or 'unclassified registry error'}).")
 
 
-def run_skopeo(args, auth, stdout, timeout=None):
+def run_skopeo(args, auth, stdout, timeout=None, *, image=SKOPEO):
     return subprocess.run([
         "docker", "run", "--pull=never", "--rm", "--interactive", "--read-only", "--cap-drop=ALL",
         "--security-opt=no-new-privileges", "--tmpfs", "/work:rw,nosuid,nodev,mode=0700",
         "--env", "HOME=/work", "--env", "TMPDIR=/work", "--entrypoint", "/bin/sh",
-        SKOPEO, "-c", AUTH_AND_RUN, "mirror", *args,
+        image, "-c", AUTH_AND_RUN, "mirror", *args,
     ], input=auth, stdout=stdout, stderr=subprocess.PIPE, timeout=timeout)
 
 
@@ -158,9 +164,9 @@ def mirror(repository, digest, actor, github_token, docker_config):
         if cached.returncode:
             print("Pulling pinned Skopeo image", flush=True)
             pulled = subprocess.run(["docker", "pull", SKOPEO],
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
             if pulled.returncode:
-                raise RuntimeError("Unable to pull the pinned Skopeo image.")
+                raise RegistryFailure("Unable to pull the pinned Skopeo image from GHCR", pulled.stderr)
     with timed_phase("Copy tested image to DigitalOcean"):
         copy_image(source, destination, copy_auth)
     with timed_phase("Read and verify destination manifest"):
