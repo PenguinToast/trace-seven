@@ -22,6 +22,9 @@ export type Heist = {
   payload?: 'sell' | 'publish'
   lender?: Contact
   suppliers?: Contact[]
+  // Snapshot the banked collection when the heist starts. Historical
+  // deals and standalone practice scenarios have the unrestricted pool.
+  kitCount?: number
   sites?: Site[]
   runner?: RunnerKey
   corp?: CorpKey
@@ -222,11 +225,11 @@ export function recruited(c: Collection, id: Contact) {
     : c.unlocked.filter(card => contacts[card] === network[id].name).length === 2
 }
 
-// Snapshot only the recruited contacts. Route changes and later collection
-// edits cannot introduce new cards partway through an attempt.
-export function supplyFor(c: Collection): Pick<Heist, 'suppliers'> {
+// Fix the banked kit count and recruited contacts for the whole attempt.
+// Only earned loot and the next raid can expand the choices mid-heist.
+export function supplyFor(c: Collection): Pick<Heist, 'suppliers' | 'kitCount'> {
   const suppliers = contactIds.filter(id => recruited(c, id))
-  return suppliers.length ? { suppliers } : {}
+  return { kitCount: c.unlocked.length, ...(suppliers.length && { suppliers }) }
 }
 
 export function maxSecurity(c: Collection): Security {

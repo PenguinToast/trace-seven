@@ -163,6 +163,8 @@
 .heistPrizes .heistCaption { padding: 8px 10px; }
 .heistPrizes .heistCaption small { background: #ffda8e; color: #071824; padding: 3px 6px; position: absolute; top: 0; left: 0; }
 .heistGear .heistArt { aspect-ratio: 2.5; }
+.heistGear:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.heistGear:has(> :nth-child(4):last-child) > .heistCard { align-self: end; }
 .heistLane { display: flex; flex-direction: column; gap: 6px; }
 .heistLane > small { color: #ffda8e; line-height: 1.2; letter-spacing: .02em; }
 .heistGear .heistLane .heistArt { aspect-ratio: 5; min-height: 38px; }
@@ -214,6 +216,7 @@
   .heistGear .heistArt { aspect-ratio: 2; }
   .heistGear .heistCaption { padding: 8px 6px; }
   .heistGear .heistCaption strong { font-size: 1rem; }
+  .heistGear:has(> :nth-child(4):last-child) > .heistCard { grid-column: 1 / -1; }
   .heistLane {
     grid-column: 1 / -1;
     display: grid;

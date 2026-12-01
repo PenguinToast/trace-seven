@@ -33,9 +33,12 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
       startSolo(store, limits(db), { owner, name: owner, ready: true }, { heist }))
     const plan = { edition: heistEdition, runner: 'shaper', signature: 'docklands_pass', security: 2, rule: 'subsidy', job: 'warehouse', attempt: 1 }
     await assert.rejects(start({ ...plan, edition: undefined }), /Reload Trace Seven/)
-    const sideboard = ['bravado', 'coalescence', 'coalescence', 'steelskin_scarring', 'gourmand', 'vrcation']
+    const sideboard = ['bravado', 'tailgate', 'tread_lightly', 'tread_lightly', 'vrcation', 'vrcation']
     await assert.rejects(start({ ...plan, sideboard }), /six cards/)
     await assert.rejects(start({ ...plan, corp: 'hb' }), /Corp is drawn/)
+    await assert.rejects(start({ ...plan, kitCount: 5 }), /come from your collection/)
+    await assert.rejects(start({ ...plan, signature: 'swift' }), /signature from your collection/)
+    await assert.rejects(start({ ...plan, sideboard: ['tailgate', 'tailgate', 'tailgate', 'tread_lightly', 'vrcation', 'vrcation'] }), /six cards/)
     const { value: id } = await start(plan)
     const warehouse = await store.get('matches', id)
     const faction = warehouse.heist!.corp!
@@ -103,9 +106,9 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     }
     assert.equal(restored, true)
     assert.equal(lab.reason, 'Job complete')
-    for (const gear of [undefined, ['unity'], ['unity', 'unity'], ['orca', 'echelon'], ['unity', 'num'], ['unity', 'swift'], ['unity', 'azimat'], ['cacophony', 'dreamnet']])
+    for (const gear of [undefined, ['unity'], ['unity', 'unity'], ['orca', 'echelon'], ['echelon', 'dreamnet'], ['unity', 'cacophony'], ['unity', 'num'], ['unity', 'swift'], ['unity', 'azimat'], ['cacophony', 'dreamnet']])
       await assert.rejects(start({ previous: second, reward: offers(lab.heist!)[0], gear }), /two different/)
-    const { value: third } = await start({ previous: second, reward: offers(lab.heist!)[0], gear: ['cacophony', 'echelon'] })
+    const { value: third } = await start({ previous: second, reward: offers(lab.heist!)[0], gear: ['dreamnet', 'unity'] })
     const finale = await store.get('matches', third)
     assert.equal(finale.heist!.runner, 'shaper')
     assert.equal(finale.heist!.corp, faction)
@@ -113,8 +116,8 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     const openingView = (await store.head(finale)).frame.runner
     assert.ok(openingView.runner.hand.some(c => c.id === sideboard[0]))
     assert.equal(openingView.rig.find(c => c.id === 'coalescence')?.counters?.power, 2)
-    assert.deepEqual(finale.heist!.gear, ['echelon', 'cacophony'])
-    assert.ok(openingView.rig.some(card => card.id === 'echelon'))
+    assert.deepEqual(finale.heist!.gear, ['unity', 'dreamnet'])
+    assert.ok(openingView.rig.some(card => card.id === 'unity'))
     assert.deepEqual(Object.keys(finale.heist!.dossier!).sort(), ['ice', 'plan'])
     assert.equal(openingView.heist!.pushDeadline, undefined)
     assert.equal(brief(finale, 'runner').heistReveal, undefined)
@@ -133,16 +136,18 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     const invitation = { ...plan, signature: request.reward, security: 1, attempt: 2, contact: 'dockworker', collection: c }
     await assert.rejects(start(invitation), /unlocked contact/)
     const available = { ...c, unlocked: [...c.unlocked, 'wake_implant_v2a_jrj'] }
-    const permanent = ['maintenance_access', ...sideboard.slice(1)]
+    const support = ['bravado', 'trick_shot', 'trick_shot', 'vrcation', 'vrcation']
+    const permanent = ['maintenance_access', ...support]
     const open = { ...invitation, contact: undefined, collection: available, sideboard: permanent }
     await assert.rejects(start({ ...open, collection: c }), /six cards/)
     await assert.rejects(start({ ...open, collection: undefined, suppliers: ['dockworker'] }), /come from your collection/)
     const { value: openId } = await start(open, 'open-route')
     const stocked = await store.get('matches', openId)
     assert.deepEqual(stocked.heist!.suppliers, ['dockworker'])
+    assert.equal(stocked.heist!.kitCount, 3)
     assert.equal(stocked.heist!.lender, undefined)
     assert.equal((await store.head(stocked)).frame.runner.runner.hand[1].id, 'maintenance_access')
-    const loan = ['pennyshaver', ...sideboard.slice(1)]
+    const loan = ['pennyshaver', ...support]
     await assert.rejects(start({ ...invitation, collection: available, sideboard: loan }), /six cards/)
     const rider = { ...available, unlocked: [...available.unlocked, 'jeitinho'],
       favors: { dockworker: 0, courier: 0 }, crews: { courier: ['criminal'] } }

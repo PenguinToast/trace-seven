@@ -4,7 +4,7 @@ import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
-import { alternateFor, equipmentFor, kitFor, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
+import { alternateFor, availablePresets, equipmentFor, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
 import { bank, emptyCollection, firstHeist, nextHeist, offers, planHeist, signatures, supplyFor, type Heist } from '../../heist/model.ts'
 import { heistDeck, probeHost } from '../../heist/rules.ts'
 import { missingBreaker } from '../../heist/lesson.ts'
@@ -94,6 +94,73 @@ test('Every equipment pair starts installed alongside an unchanged signature kit
   }
 })
 
+test('First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss', () => {
+  for (const runner of runnerIds) {
+    const first = { ...planHeist('docklands_pass', 1, 1), runner, ...supplyFor(emptyCollection) }
+    const native = runnerFor(first).breakers[0]
+    assert.ok(pinOnly(first))
+    assert.deepEqual(poolFor(first), ['tailgate', 'tread_lightly', 'vrcation'])
+    assert.ok(!validSideboard(openerFor(first, native), first))
+    const arbitrary = ['tailgate', 'tailgate', 'tailgate', 'tread_lightly', 'vrcation', 'vrcation']
+    assert.ok(!validSideboard(arbitrary, first))
+    const second = nextHeist(first, offers(first)[0])
+    const finale = nextHeist(second, offers(second)[0])
+    for (const [h, count] of [[first, 3], [second, 8], [finale, 10]] as const) {
+      assert.equal(poolFor(h).length, count)
+      for (const id of poolFor(h)) {
+        const list = openerFor(h, id)
+        assert.ok(validSideboard(list, h))
+        const { setup, runner: deck } = heistDeal({ ...h, sideboard: list }, 'guided-kit')
+        assert.deepEqual(setup.runner!.hand, ['docklands_pass', id])
+        assert.equal(Object.values(deck.cards).reduce((a, b) => a + b, 0), 30)
+        assert.ok(Math.max(...Object.values(deck.cards)) <= 3)
+      }
+    }
+    const moved = { ...second, sideboard: openerFor(second, 'bravado') }
+    assert.deepEqual(openerFor(moved, native), openerFor(second, native))
+    assert.ok(!validSideboard(['bravado', native, ...presets(second).signature.slice(2)], second))
+    assert.ok(!poolFor(second).includes('gourmand'))
+    assert.equal(equipmentFor(finale).length, 4)
+    const miss = bank(emptyCollection, { heist: first, winner: 'corp', reason: 'Flatline' })
+    const next = { ...planHeist('docklands_pass', 1, 2), ...supplyFor(miss), runner }
+    assert.ok(!pinOnly(next))
+    assert.ok(validSideboard(arbitrary, next))
+    assert.ok(!poolFor(next).includes('gourmand'))
+    assert.equal(bank(emptyCollection, { heist: first, winner: 'corp', reason: 'Concession', heistAbandoned: true }), emptyCollection)
+  }
+})
+
+test('Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics', () => {
+  const all = ['docklands_pass', 'jeitinho', 'swift', 'chisel', 'conduit']
+  for (const runner of runnerIds) {
+    let prior: string[] = []
+    for (let n = 1; n <= 5; n++) {
+      const c = { ...emptyCollection, attempts: n + 3, unlocked: all.slice(0, n) }
+      const first = { ...planHeist('docklands_pass', 1, n + 4), runner, ...supplyFor(c) }
+      const h = nextHeist(nextHeist(first))
+      const pool = poolFor(h)
+      assert.ok(prior.every(card => pool.includes(card)))
+      prior = pool
+      assert.equal(pool.includes('overclock'), n >= 2)
+      assert.equal(pool.includes('airbladex_jsrf_ed'), n >= 3)
+      assert.equal(pool.includes('azimat'), n >= 4)
+      assert.equal(pool.includes('creative_commission'), n >= 5)
+      assert.equal(equipmentFor(h).includes('cacophony'), n >= 2)
+      assert.equal(equipmentFor(h).includes('k2cp_turbine'), n >= 3)
+      assert.equal(runnerFor(h).breakers.some(b => !!alternateFor(h, b)), n >= 4)
+      assert.equal(runnerFor(first).breakers.some(b => !!alternateFor(first, b)), false)
+      assert.equal(availablePresets(h).length, [1, 2, 3, 3, 5][n - 1])
+      if (n === 2) {
+        const loan = { ...first, lender: 'courier' as const }
+        const cards = loanPreset(loan)!.cards
+        assert.equal(cards[0], 'virtuoso')
+        assert.ok(validSideboard(cards, loan))
+        assert.ok(!cards.includes('creative_commission'))
+      }
+    }
+  }
+})
+
 test('A new breaker fits its own ice class after raid one, with one paid spare and two free installs', () => {
   for (const runner of runnerIds) {
     const first = { ...planHeist('docklands_pass', 2, 6), runner }
@@ -150,8 +217,8 @@ test('Banking a contact after a loss adds one permanent sideboard choice on open
   const second = nextHeist(intro, undefined, undefined, courierJob.job)
   const end = nextHeist(second, offers(second)[0])
   const c = bank(beforeBank, { heist: end, winner: 'corp' }, 'jeitinho')
-  assert.deepEqual(supplyFor(emptyCollection), {})
-  assert.deepEqual(supplyFor(c), { suppliers: ['courier'] })
+  assert.deepEqual(supplyFor(emptyCollection), { kitCount: 1 })
+  assert.deepEqual(supplyFor(c), { kitCount: 2, suppliers: ['courier'] })
   const stock = network.courier.stock
   const next = { ...planHeist('docklands_pass', 1, 4), ...supplyFor(c) }
   const before = poolFor(intro)

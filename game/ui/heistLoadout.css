@@ -15,7 +15,7 @@
 }
 :is(.heistSide, .boardEntry) small { display: block; font-size: .69rem; letter-spacing: .04em; }
 :is(.heistSide, .boardEntry) strong { font: 1.12rem cond; white-space: normal; }
-:is(.heistSide, .boardEntry) > :last-child { color: var(--mint); margin-left: auto; }
+:is(button.heistSide, .boardEntry) > :last-child { color: var(--mint); margin-left: auto; }
 .heistRoster { display: grid; gap: 9px; margin-top: 20px; }
 .heistRoster .loadoutArt { width: 20%; }
 .heistRoster .heistCaption { padding: 10px 14px; }
@@ -56,7 +56,8 @@ dialog.wide[open]:has(> div > .boardEditor) {
 .boardPool { overflow: auto; padding: 4px 0; overscroll-behavior: contain; }
 .boardBrief { background: #1e3946; padding: 8px 10px; border-left: 2px solid #ffda8e; }
 .boardBrief > div { color: var(--dim); }
-.boardPresets { display: grid; grid-template-columns: repeat(5, auto); }
+.boardPresets { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.boardNext { color: #ffda8e; font-size: .9rem; }
 .boardPresets button { text-transform: capitalize; padding: 6px 3px; font: 1rem cond; }
 .boardLoan {
   margin-top: 8px;

@@ -1,6 +1,6 @@
 # Heist
 
-Choose **Heist** to raid two sites and race the Corp to 7 agenda points at Headquarters. On the first two jobs, find out how the Corp plans to win and which ice you’ll face most often. Use those clues to change your deck and equip your rig. At the end, keep one new signature kit and any earned contact loans, even if you lose. The Warehouse teaches the basics. The Corp plays hard at Headquarters from your first attempt.
+Choose **Heist** to raid two sites and race the Corp to 7 agenda points at Headquarters. On the first two jobs, find out how the Corp plans to win and which ice you’ll face most often. Use those clues to change your deck and equip your rig. At debrief, keep one new signature kit if you recovered one, plus any earned contact loans, even if you lose. The Warehouse teaches the basics. The Corp plays hard at Headquarters from your first attempt.
 
 ## Safehouse
 
@@ -22,7 +22,7 @@ To take a loss and keep an earned signature instead, use **Concede heist** durin
 
 ## Choose your Runner
 
-Choose your Runner, signature and first raid before you see the opponent. Zahya is selected for your first heist. Tap the portrait to inspect or switch Runners. All three Runners share the eight signature kits.
+Your first heist starts with Docklands Pass at the Warehouse. Zahya is selected by default. Tap the portrait to inspect or switch Runners. All three Runners share the eight signature kits.
 
 Entering the first raid draws Jinteki, NBN, Weyland or Haas-Bioroid. The Corp stays with you through Headquarters. The next heist draws from the other three, even after an abandonment. Reopening the same job keeps the original draw. Tap the objective during the first raid for a faction briefing. Breach HQ to identify the plan and R&D to find out which ice to prepare for. Use those reports to choose your next raid, sideboard and finale equipment.
 
@@ -34,17 +34,17 @@ Entering the first raid draws Jinteki, NBN, Weyland or Haas-Bioroid. The Corp st
 
 ## First attempt
 
-Start with **Docklands Pass**. In the Warehouse, Test lab and Evidence room, finish before the Corp scores **4 agenda points**. There is no fixed turn limit on setting up or scouting. An advanced remote can be worth contesting even if it’s off your route. Stealing that agenda buys you time.
+Pick one **Opening card** to go with **Docklands Pass**. Tailgate digs further into HQ, Tread Lightly makes the Corp pay extra to rez ice, and VRcation draws cards. You can change that one pick before each job. The rest of the sideboard is packed for you. In the Warehouse, Test lab and Evidence room, finish before the Corp scores **4 agenda points**. There is no fixed turn limit on setting up or scouting. An advanced remote can be worth contesting even if it’s off your route. Stealing that agenda buys you time.
 
 Only **Relay** starts with a clock. Its lock shows how much of your three Runner turns is left. Tap the objective to see what ends the job and where its optional card is.
 
 1. **Warehouse.** Breach Archives, then HQ. Jinteki and Weyland start HQ behind a barrier. NBN and Haas-Bioroid start it behind a code gate. You commit your pin before learning the Corp. On turn one, the objective shows HQ’s ice class. With Zahya, look for Makler against a barrier or Sang Kancil against a code gate. A successful Archives run lets Mutual Favor fetch and install a breaker in one click if you draw it. Finishing the HQ breach ends the raid, reveals the Corp’s plan and earns **Swift**. To get **Switchboard**, steal the visible agenda in Server 1 first. The Corp pays to rez the facedown ice there. Finish without Switchboard for 3 extra finale credits.
 2. **Choose one more site.** At the Test lab, earn **Conduit** by breaching R&D on two different turns. Or earn **Pichação** at the Evidence room by stealing or trashing two Corp cards. A stolen system agenda counts as one of those two cards. The system you skip becomes a rezzed Corp upgrade at Headquarters.
-3. **Headquarters.** Equip two tools and adjust your sideboard. Steal 7 agenda points before the Corp scores 7. There’s no deadline. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game. Win or lose, choose one new pickup to keep as a future starter.
+3. **Headquarters.** Choose two free installs from your three breakers and DreamNet, then check your opening card. Steal 7 agenda points before the Corp scores 7. There’s no deadline. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game. Win or lose, keep one new pickup as a future starter if you recovered one. Finishing this debrief opens the sideboard editor even if you came home empty-handed.
 
 Suppose HQ reveals a Clinic network. At Evidence, steal **Salvage** from Server 1 and look for another card to trash. In the finale the hardware makes the Corp’s many assets cheaper to trash. You left **Index** behind, so ending your turn without breaching R&D gives the Corp a credit until you trash that upgrade. Take the Lab instead and you can stack Index with Conduit, but the Corp will profit from occupied remotes until you deal with Salvage.
 
-For Zahya’s first lab, try changing **Sideboard · Pin** from Tailgate to Tread Lightly. You can instead pin Sang Kancil for a guaranteed decoder. Budget for its install before you run. A run event cuts its strength boost from 3 credits to 1. Against Jinteki’s N-Pot, check both players’ points. If neither has 2 yet, only the first subroutine can stop you. Spend 3 credits with N-Pot’s own ability or break just that subroutine with Sang Kancil. You can save the rest for a run on Server 1.
+For Zahya’s first lab, try changing **Opening card** from Tailgate to Tread Lightly. You can instead pin Sang Kancil for a guaranteed decoder. Budget for its install before you run. A run event cuts its strength boost from 3 credits to 1. Against Jinteki’s N-Pot, check both players’ points. If neither has 2 yet, only the first subroutine can stop you. Spend 3 credits with N-Pot’s own ability or break just that subroutine with Sang Kancil. You can save the rest for a run on Server 1.
 
 ## Plan a route
 
@@ -152,9 +152,25 @@ For an early look, breach R&D at the Warehouse before finishing the job. Each re
 | Weyland | Demolition | Trash Clearinghouse before the counters add up. Hostile Architecture can deal 2 meat damage when you trash an installed card. |
 | Weyland | Fortress | Reach Cayambe Grid early. It advances ice and makes you pay 2 credits for each advanced piece of ice when you approach the server. |
 
+## Growing your sideboard
+
+Your first heist asks you to pick one card. After the Warehouse, your three native breakers join the opening choices, even if the raid went badly. Each successful raid also adds the two support cards from its loot for the rest of this heist. If you bring back Swift, for instance, you can take Bravado for credits or Trick Shot for a run on R&D and a remote. Trying one of these cards only changes the opening slot. Pick a starter again to restore the original deck.
+
+From the second heist, you can edit all six slots. Your permanent choices grow with the number of **different signatures** in your Collection. Docklands Pass counts as the first. Keep one new signature at debrief to advance, even on a loss. Abandoning skips debrief. The Safehouse and the editor show your next unlock.
+
+| Signatures kept | What opens up |
+|---|---|
+| 1 | Your starting signature’s two supports, VRcation and DreamNet. Your three native breakers can be pinned after your first Warehouse. |
+| 2 | Overclock and Gourmand, the Deny preset for fighting expensive assets, and Cacophony at Headquarters. |
+| 3 | AirbladeX, Steelskin Scarring and Ashen Epilogue, the Protect preset and K2CP Turbine at Headquarters. |
+| 4 | Lie Low and Azimat. After the first raid of each heist, compare alternate breakers against scouted ice. |
+| 5 | Each Runner’s personal tactics and preset, plus Creative Commission and the Pressure preset. |
+
+The sixth through eighth signatures add their own starting kits. Contacts still bring their own cards. A signature or pickup can also introduce one of the later tactics early as part of its own kit.
+
 ## Edit your sideboard
 
-Before any job, use **Sideboard · Pin** to change which support card is guaranteed in your opening grip. Choose **Edit sideboard** to change the six flexible slots of your 30-card deck. The default **Kit** preset has two copies of each signature support card and two VRcations. Its first support card starts in your hand. The other presets give you a starting point.
+From your second heist, use **Sideboard · Pin** to change which support card is guaranteed in your opening grip. Choose **Edit sideboard** to change the six flexible slots of your 30-card deck. The default **Kit** preset has two copies of each signature support card and two VRcations. Its first support card starts in your hand. The other presets give you a starting point.
 
 | Preset | When to use it |
 |---|---|
@@ -169,13 +185,13 @@ Before any job, use **Sideboard · Pin** to change which support card is guarant
 2. Tap one of the selected cards at the bottom to start with it in hand. Look for the check mark.
 3. Select **Apply** to use the six cards. Select **Inspect 30 cards** to see the complete deck once all choices are ready.
 
-**Your options grow, and the six slots stay fixed.** Finish the first raid to see your Runner’s alternate breakers, even if that raid went badly. Each piece of loot you bring back adds two more support choices for the rest of the attempt. The number beside **Edit sideboard** counts the new choices for this job. Look for **New** on the cards. Opening the editor leaves the current six alone.
+**Your options grow, and the six slots stay fixed.** Once you have four signatures, finishing the first raid brings your Runner’s alternate breakers into the pool, even on a loss. Each piece of loot adds its support choices for the rest of the attempt. The number beside **Edit sideboard** counts the new choices for this job. Look for **New** on the cards. Opening the editor leaves the current six alone.
 
 You can mix any of the available tactics, your Runner’s personal cards, permanent contact cards and support cards from your signature or loot. Most cards allow three copies. Coalescence, DreamNet and VRcation allow two, leaving room for another copy at headquarters. Your sideboard and opening pick carry over when you enter a job. You can change them again before the next job.
 
-**Pack one spare breaker.** From your first raid you can spend one of your six slots on a native breaker. The quick swap in **Sideboard · Pin** names the outgoing card. It replaces that card and pins the new breaker. In **Edit sideboard** you can instead choose which card leaves and keep your old opening pick. You pay the spare’s normal install cost, including any discounts, and it uses memory. It travels to the finale, where you can still replace it. Changing your free installs can leave a redundant spare, so check the installed line.
+**Pack one spare breaker.** After your first Warehouse you can spend one of your six slots on a native breaker. In later heists this option is available immediately. The quick swap in **Sideboard · Pin** names the outgoing card. It replaces that card and pins the new breaker. In **Edit sideboard** you can instead choose which card leaves and keep your old opening pick. You pay the spare’s normal install cost, including any discounts, and it uses memory. It travels to the finale, where you can still replace it. Changing your free installs can leave a redundant spare. On the first heist, **Already installed** means you can switch your opening card and still start with that breaker in your rig.
 
-For example, at the Warehouse, pin a fracter to cover HQ immediately, or save Mutual Favor until Server 1 reveals what you need for its hardware. At Headquarters you can equip Makler and Cacophony, then pay to install a spare Sang Kancil for R&D. Taking this line costs a support card and delays your first run.
+For example, on a return trip to the Warehouse, pin a fracter to cover HQ immediately, or save Mutual Favor until Server 1 reveals what you need for its hardware. At Headquarters you can equip Makler and Cacophony, then pay to install a spare Sang Kancil for R&D. Taking this line costs a support card and delays your first run.
 
 For example, after learning NBN is running Blackout, add Lie Low and choose it for your opening hand. It can remove two tags or draw four cards. AirbladeX prevents net damage on runs. It won’t stop the meat damage from End of the Line.
 
@@ -183,7 +199,7 @@ Against Retaliation, try Protect with DreamNet. Esâ can preserve her smaller gr
 
 ## Equip your rig
 
-You start the finale with **7 credits plus 3 for each raid you won without taking its target**, plus 9 if you sold the Audit project. In addition to editing the six deck slots, choose two different cards to start installed for free. **Pick at least one permanent breaker** from your Runner’s row. If your two tools leave the scouted main ice class uncovered, you’ll see which breaker covers it. You can still start with the pair you chose.
+You start the finale with **7 credits plus 3 for each raid you won without taking its target**, plus 9 if you sold the Audit project. Choose two different cards to start installed for free. **Pick at least one permanent breaker** from your Runner’s row. If your two tools leave the scouted main ice class uncovered, you’ll see which breaker covers it. You can still start with the pair you chose.
 
 | Runner | Barriers | Code gates | Sentries |
 |---|---|---|---|
@@ -191,7 +207,7 @@ You start the finale with **7 credits plus 3 for each raid you won without takin
 | Esâ | Cleaver | Buzzsaw | Boi-tatá or Num |
 | Padma | Pressure Spike | Unity | Orca or Echelon |
 
-Choose a second ice class or one of the three tools. Selecting another breaker in the same column swaps just that breaker, even when both slots are full. The class header names any scouted central it covers. Known ice shows its base strength and printed subroutine count. Cards that advance or gain subroutines can get harder to break.
+Choose a second ice class or one of your unlocked tools. You start with DreamNet. Cacophony and K2CP Turbine open at two and three signatures. The second breaker in each column opens at four signatures. Selecting another breaker in the same column swaps just that breaker, even when both slots are full. The class header names any scouted central it covers. Known ice shows its base strength and printed subroutine count. Cards that advance or gain subroutines can get harder to break.
 
 - **Zahya · barriers.** Makler pays 1 credit on the first full break each turn. After three full breaks, Curupira can bypass a barrier. Save the bypass for an expensive inner wall.
 - **Zahya · code gates.** Sang Kancil gets +2 strength for 1 credit on a run event. Cat’s Cradle makes the Corp pay 1 more to rez each code gate, even when you just want to make it spend money.
@@ -219,7 +235,7 @@ Check the ice text. Only a fracter such as Cleaver can break Semak-samun’s pri
 
 Each pickup adds its copies to the deck for every remaining job. Only your signature and pinned card are guaranteed. If you want a specific support card from a pickup to show up immediately, put it in your sideboard and pin it. The mulligan leaves equipment and earned hardware installed.
 
-Each signature unlocks two support choices for the sideboard. A successful prep job earns you one loot card and adds its two support choices for the rest of the heist. From **Edit sideboard**, choose **Use kit** beside a pickup to load both supports, or mix them with your existing sideboard.
+Each signature unlocks two support choices for the sideboard. A successful prep job earns you one loot card and adds its two support choices for the rest of the heist. During your first heist, select one support from **Opening card**. In later heists, open **Edit sideboard** and choose **Use kit** beside a pickup to load both supports, or mix them with your existing sideboard.
 
 | Kit | First support | Second support | Game plan |
 |---|---|---|---|
@@ -266,7 +282,7 @@ Collect both signatures from the same supplier to recruit them. Publishing the A
 
 A contract changes the target, never your opening draw. Weigh the pin that helps you reach the contact’s upgrade against one that covers your main job.
 
-Earn the bonus to unlock the loan permanently, even if the next job goes badly. Invite that contact again and look for **Loan** in **Edit sideboard**. Choose **Swap one** to replace a single copy, or **Replace all six** for an editable build around the loan. You can swap any card or pin a different opener before choosing **Apply**. The preset can suggest a different opener for Headquarters. Reapply it there to switch, or keep your own choices. For example, the Journalist starts a short raid with Overclock and the longer finale with Solidarity Badge. Swapping in a loan costs one of your existing six slots. It can be your opening card. The loan works even if you skip the contact’s site this time. Safehouse also shows the highest Security where you earned each contact’s bonus and won the finale. No permanent clicks or credits are added.
+Earn the bonus to unlock the loan permanently, even if the next job goes badly. Invite that contact again and look for **Loan** in **Edit sideboard**. Choose **Swap one** to replace a single copy, or **Replace all six** for an editable build around the loan. If you are still unlocking tactics, the loan comes with your starting kit’s supports until its full preset is available. You can swap any card or pin a different opener before choosing **Apply**. The preset can suggest a different opener for Headquarters. Reapply it there to switch, or keep your own choices. For example, the Journalist starts a short raid with Overclock and the longer finale with Solidarity Badge. Swapping in a loan costs one of your existing six slots. It can be your opening card. The loan works even if you skip the contact’s site this time. Safehouse also shows the highest Security where you earned each contact’s bonus and won the finale. No permanent clicks or credits are added.
 
 ### Grow a district
 

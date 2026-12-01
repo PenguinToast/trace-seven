@@ -3,7 +3,7 @@ import { usesRoster, usesEquipment, type Heist, type RunnerKey } from './model.t
 import { network } from './contacts.ts'
 
 export { runnerIds } from './model.ts'
-export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender' | 'suppliers'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
+export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender' | 'suppliers' | 'kitCount'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
 
 const runnerKit = {
   title: 'Zahya', summary: 'Get paid for breaching centrals.', personal: [] as string[],
@@ -55,6 +55,18 @@ const tacticsByRunner = {
 export const runnerFor = (h: Pick<Heist, 'edition' | 'runner'>) =>
   usesRoster(h) ? runners[h.runner ?? 'criminal'] : runnerKit
 
+// Count distinct signatures kept at debrief. Losing a heist can still
+// advance the pool. A raid pickup only contributes its two support cards.
+export const unlocks = [
+  { count: 2, reward: 'Overclock, Gourmand and Cacophony', cards: ['overclock', 'gourmand'], tool: 'cacophony' },
+  { count: 3, reward: 'Protect preset and K2CP Turbine', cards: ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue'], tool: 'k2cp_turbine' },
+  { count: 4, reward: 'Alternate breakers, Lie Low and Azimat', cards: ['lie_low', 'azimat'] },
+  { count: 5, reward: 'Runner tactics and the Pressure preset', cards: ['creative_commission'] },
+]
+export const nextUnlock = (count: number) => unlocks.find(step => step.count > count)
+const owned = (h: Loadout) => h.kitCount ?? Infinity
+export const pinOnly = (h: Loadout) => h.kitCount !== undefined && h.attempt === 1
+
 // Each alternate shares the starter's equipment slot. The first raid still
 // introduces just the three starters. Later jobs use the same pool for paid
 // spares and free installs, so a card never changes class between screens.
@@ -62,7 +74,7 @@ const alternates: Record<string, string> = {
   makler: 'curupira', sang_kancil: 'cats_cradle', boi_tata: 'num', orca: 'echelon',
 }
 export function alternateFor(h: Loadout, starter: string): string | undefined {
-  if ((h.edition ?? 0) < 15 || (h.job !== 'hq' && (h.stage ?? 1) < 2)) return
+  if (owned(h) < 4 || (h.edition ?? 0) < 15 || (h.job !== 'hq' && (h.stage ?? 1) < 2)) return
   return alternates[starter]
 }
 
@@ -78,7 +90,11 @@ export function breakersFor(h: Loadout) {
 }
 
 const previousEquipment = [...runnerKit.breakers, 'dreamnet', 'azimat', 'k2cp_turbine']
-export const equipmentFor = (h: Heist) => h.edition === 3 ? previousEquipment : [...breakersFor(h), ...runnerKit.tools]
+export function equipmentFor(h: Heist) {
+  if (h.edition === 3) return previousEquipment
+  const tools = unlocks.filter(step => step.count <= owned(h) && step.tool).map(step => step.tool!)
+  return [...breakersFor(h), 'dreamnet', ...tools]
+}
 
 export function validGear(gear: unknown, h: Heist): gear is string[] {
   if (!Array.isArray(gear) || gear.length !== 2) return false
@@ -147,23 +163,27 @@ const tactics = ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue', 'a
   'overclock', 'creative_commission', 'lie_low', 'vrcation']
 
 export function personalFor(h: Loadout) {
+  if (owned(h) < 5) return []
   const cards = runnerFor(h).personal
   if ((h.edition ?? 0) < 6) return cards
   const special = tacticsByRunner[h.runner ?? 'criminal'].filter(id => !tactics.includes(id))
   return [...new Set([...special, ...cards])]
 }
 
-// A single paid breaker can ride in the six, including the first raid with random hands.
+// A single paid breaker can ride in the six after the introductory Warehouse.
 // It may match a free install if the Runner changes gear between jobs.
 export const spareBreakers = (h: Loadout) =>
+  pinOnly(h) && h.stage === 1 ? [] :
   (h.edition ?? 0) >= 14 ||
     ((h.edition ?? 0) >= 12 && (h.stage ?? 1) > 1 && !(h.edition === 12 && h.attempt === 1 && h.stage === 2))
     ? breakersFor(h) : []
 
 export function poolFor(h: Loadout) {
+  const stock = h.kitCount === undefined ? tactics :
+    ['vrcation', ...unlocks.filter(step => step.count <= owned(h)).flatMap(step => step.cards)]
   return [...new Set([...[h.signature, ...h.loot].flatMap(id => kitFor(h, id).support),
     ...(h.lender ? [network[h.lender].card] : []), ...(h.suppliers ?? []).map(id => network[id].stock),
-    ...personalFor(h), ...tactics, ...spareBreakers(h)])]
+    ...personalFor(h), ...stock, ...spareBreakers(h)])]
 }
 
 // Leave room for the copies supplied at headquarters.
@@ -175,6 +195,11 @@ export const sideboardLimit = (id: string) => sideboardBreakers.has(id) || conta
 export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
   if (!usesRoster(h) || !Array.isArray(ids) || ids.length !== 6) return false
   const pool = poolFor(h)
+  if (pinOnly(h)) {
+    if (!pool.includes(ids[0])) return false
+    const allowed = openerFor(h, ids[0])
+    return ids.every((id, i) => id === allowed[i])
+  }
   if (ids.filter(id => sideboardBreakers.has(id)).length > 1) return false
   return ids.every(id => pool.includes(id) && ids.filter(other => other === id).length <= sideboardLimit(id))
 }
@@ -184,6 +209,14 @@ const pairs = (ids: string[]) => ids.flatMap(id => [id, id])
 // Opt-in templates use the ordinary legal pool. Between jobs a saved board
 // stays intact until the player explicitly asks for the new opener.
 export function loanPreset(h: Loadout) {
+  const preset = loanRecipe(h)
+  if (!preset || !h.lender) return
+  if (validSideboard(preset.cards, h)) return preset
+  // Early contracts can predate a tactic in the full loan preset.
+  return { cards: openerFor(h, network[h.lender].card), plan: 'Pin the loan with your signature’s support cards.' }
+}
+
+function loanRecipe(h: Loadout) {
   if (!h.lender) return
   const loan = network[h.lender].card
   const zahya = h.runner === 'criminal' || !h.runner
@@ -263,12 +296,25 @@ export function startWith(list: string[], id: string) {
   return [id, ...list.slice(0, at), ...list.slice(at + 1)]
 }
 
+// During the first heist only the pin is editable. Rebuild from the same
+// kit on each selection so cycling pins cannot change the other five slots.
+export function openerFor(h: Loadout, id: string) {
+  const base = presets(h).signature
+  if (base.includes(id)) return startWith(base, id)
+  return [id, ...base.slice(1)]
+}
+
+export function availablePresets(h: Loadout) {
+  return Object.entries(presets(h)).filter(([, ids]) => validSideboard(ids, h))
+}
+
 // A quick swap replaces the current spare or the current pin, leaving
 // the other five untouched. The full editor can replace any other copy.
 export function pinSpare(h: Loadout, id: string) {
   const list = sideboardFor(h)
   const spares = spareBreakers(h)
   if (!spares.includes(id)) return list
+  if (pinOnly(h)) return openerFor(h, id)
   const at = Math.max(0, list.findIndex(card => spares.includes(card)))
   return [id, ...list.slice(0, at), ...list.slice(at + 1)]
 }
