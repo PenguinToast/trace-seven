@@ -95,6 +95,7 @@ export function City({ c, plan }: { c: Collection; plan?: Plan }) {
       <p>{goal}</p>
       {live && !full && <p className="cityOffer">Earn the bonus with {runnerFor({ edition: heistEdition,
         runner: runnerIds.find(r => !crew.includes(r)) }).title} to light the district beacon.</p>}
+      <CardLink id={spec.stock} note={joined ? 'Sideboard · Any route' : 'Recruit for sideboard'} />
       {joined && <CardLink id={spec.card} note={loan ? 'Loan available' : 'Bonus unlocks'} />}
       {!joined && <p className="cityOffer">{site ?
         (site.audit && pick === 'journalist' ? 'Audit trail' : title(site.loot) + ' · ' + jobNames[site.job]) +

@@ -4,9 +4,12 @@ import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
-import { equipmentFor, kitFor, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
-import { firstHeist, nextHeist, offers, planHeist, signatures, type Heist } from '../../heist/model.ts'
-import { heistDeck } from '../../heist/rules.ts'
+import { alternateFor, equipmentFor, kitFor, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
+import { bank, emptyCollection, firstHeist, nextHeist, offers, planHeist, signatures, supplyFor, type Heist } from '../../heist/model.ts'
+import { heistDeck, probeHost } from '../../heist/rules.ts'
+import { missingBreaker } from '../../heist/lesson.ts'
+import { network } from '../../heist/contacts.ts'
+import { visibleGear, runnerLists } from '../../ai/simulation/priors.ts'
 import { finaleTurns, prepTurns, raidCorpGoal } from '../../heist/timing.ts'
 import { heistDeal, scout } from '../../heist/setup.ts'
 import { add, exercise, install, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -89,6 +92,82 @@ test('Every equipment pair starts installed alongside an unchanged signature kit
       if (signature === 'jeitinho') assert.equal(spare.filter(c => c.id === signature).length, 3)
     }
   }
+})
+
+test('A new breaker fits its own ice class after raid one, with one paid spare and two free installs', () => {
+  for (const runner of runnerIds) {
+    const first = { ...planHeist('docklands_pass', 2, 6), runner }
+    const second = nextHeist(first)
+    const finale = nextHeist(second)
+    const kit = runnerFor(finale)
+    const choices = kit.breakers.filter(id => alternateFor(finale, id))
+    assert.ok(choices.length)
+    for (const base of choices) {
+      const alt = alternateFor(finale, base)!
+      const other = kit.breakers.find(id => id !== base)!
+      const kind = (['barrier', 'code gate', 'sentry'] as const)[kit.breakers.indexOf(base)]
+      assert.ok(!poolFor(first).includes(alt))
+      assert.ok(!validSideboard([alt, ...sideboardFor(first).slice(1)], first))
+      const sideboard = pinSpare(second, alt)
+      assert.equal(sideboard[0], alt)
+      assert.ok(validSideboard(sideboard, second))
+      assert.ok(!validSideboard([alt, base, ...sideboard.slice(2)], second))
+      const patched = { ...second, sideboard, sites: second.sites!.map((s, i) => i ? s :
+        { ...s, system: 'probe' as const, result: 'stolen' as const }) }
+      assert.equal(probeHost(patched), alt)
+      const raidDeal = heistDeal(patched, 'breaker-in-grip')
+      assert.deepEqual(raidDeal.setup.runner!.hand, [first.signature, alt])
+      assert.ok(!raidDeal.setup.rig?.includes(alt))
+      assert.equal(raidDeal.runner.cards[base], 2)
+      assert.equal(raidDeal.runner.cards[alt], 1)
+      const h = { ...finale, gear: [alt, 'dreamnet'], sites: patched.sites, dossier: { ice: kind } }
+      assert.ok(validGear(h.gear, h))
+      assert.ok(validGear([alt, other], h))
+      assert.ok(!validGear([base, alt], h))
+      assert.ok(!validGear([alt, alt], h))
+      assert.equal(missingBreaker(h), undefined)
+      assert.equal(missingBreaker({ ...h, gear: [other, 'dreamnet'] })?.id, base)
+      assert.equal(missingBreaker({ ...h, gear: [other, 'dreamnet'], sideboard }), undefined)
+      assert.equal(probeHost(h), alt)
+      const { runner: deck, corp, setup } = heistDeal(h, 'breaker-free')
+      assert.equal(Object.values(deck.cards).reduce((n, x) => n + x, 0), 30)
+      assert.equal(deck.cards[base], undefined)
+      assert.equal(deck.cards[alt], 1)
+      const g = new Match('breaker-free', corp, deck, { heist: h, setup })
+      assert.ok(g.rig.some(piece => piece.id === alt))
+      const v = g.project('corp')
+      const visible = visibleGear(v)
+      assert.deepEqual(visible, h.gear)
+      assert.ok(runnerLists(v, visible).some(list => list[alt] === 1))
+    }
+  }
+})
+
+test('Banking a contact after a loss adds one permanent sideboard choice on open routes, separate from loans', () => {
+  const beforeBank = { ...emptyCollection, attempts: 2 }
+  const intro = planHeist('docklands_pass', 1, 3)
+  const courierJob = intro.sites!.find(site => site.loot === 'jeitinho')!
+  const second = nextHeist(intro, undefined, undefined, courierJob.job)
+  const end = nextHeist(second, offers(second)[0])
+  const c = bank(beforeBank, { heist: end, winner: 'corp' }, 'jeitinho')
+  assert.deepEqual(supplyFor(emptyCollection), {})
+  assert.deepEqual(supplyFor(c), { suppliers: ['courier'] })
+  const stock = network.courier.stock
+  const next = { ...planHeist('docklands_pass', 1, 4), ...supplyFor(c) }
+  const before = poolFor(intro)
+  assert.ok(!before.includes(stock))
+  assert.ok(poolFor(next).includes(stock))
+  assert.ok(!poolFor(next).includes(network.courier.card))
+  const board = [stock, ...sideboardFor(next).slice(1)]
+  assert.ok(validSideboard(board, next))
+  assert.ok(!validSideboard([stock, ...board.slice(1)], intro))
+  assert.ok(!validSideboard([stock, stock, ...board.slice(2)], next))
+  const played = { ...next, sideboard: board }
+  const hq = nextHeist(nextHeist(played))
+  assert.deepEqual(hq.suppliers, next.suppliers)
+  assert.ok(validSideboard(board, hq))
+  assert.deepEqual(heistDeal(hq, 'courier-stock').setup.runner!.hand, [next.signature, stock])
+  assert.equal(Object.values(heistDeck(hq).cards).reduce((sum, n) => sum + n, 0), 30)
 })
 
 test('Loot preserves the starting kit, including room for three assassination agendas', () => {

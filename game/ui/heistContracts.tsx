@@ -73,6 +73,7 @@ export function ContactStatus({ c, id }: { c: Collection; id: Contact }) {
     <span>{contractGoal(id)}</span>
     {grade !== undefined && <span>{outpost(c, id) ? 'Outpost open · Borrow on any route.' :
       'Outpost · ' + (c.crews?.[id]?.length ?? 0) + '/2 different Runners earned the bonus.'}</span>}
+    <CardLink id={spec.stock} note={ready ? 'Sideboard · Any route' : 'Recruit for sideboard'} />
     <CardLink id={spec.card} note={grade !== undefined ? 'Loan' : 'Locked loan'} />
   </div>
 }
@@ -90,6 +91,7 @@ export function NewFavors({ c, next }: { c: Collection; next: Collection }) {
     const { name, card } = network[id]
     return <div className="raidNewContact" role="status" key={id}>
       <b>{name} · {beacon ? 'District beacon lit' : opened ? 'Outpost opened' : newly ? 'Recruited' : unlock ? 'Loan unlocked' : upgraded ? 'Cleared ' + levels[grade! - 1] : 'Crew expanded'}</b>
+      {newly && <CardLink id={network[id].stock} note="New sideboard card · Any route" />}
       {opened ? <span>Borrow {title(card)} on any route. Choose a lender when planning.</span> :
         unlock ? <span>Invite next heist to borrow {title(card)}. Earn the bonus with another Runner to open an outpost.</span>
         : newly ? <span>Invite next heist for {contractGoal(id)}</span> : null}

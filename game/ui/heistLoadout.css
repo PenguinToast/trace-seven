@@ -50,6 +50,8 @@ dialog.wide[open]:has(> div > .boardEditor) {
   max-height: calc(min(94dvh, var(--dialog-height)) - 2 * var(--padding) - 4px);
 }
 .boardEditor h2 { padding-right: 36px; }
+.boardEditor h2 small { font: .95rem bar; color: var(--dim); }
+.boardAdded { font: .86rem bar; color: var(--mint); white-space: nowrap; }
 .boardEditor h2 span, .boardBrief strong { color: #ffda8e; }
 .boardPool { overflow: auto; padding: 4px 0; overscroll-behavior: contain; }
 .boardBrief { background: #1e3946; padding: 8px 10px; border-left: 2px solid #ffda8e; }

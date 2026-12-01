@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Breaker selection and city sideboards · December 1, 2026
+
+All 1,531 tests, TypeScript, the 473-clip audit and the production build passed. The [matched breaker trials](bench/heist-results.md#breaker-choices-and-permanent-contacts-edition-15) cover 317 second-raid swaps and 562 finale swaps. Starter and alternative began with matching hands, stacks and equipment after accounting for the selected card. The shared pilot now avoids trashing its only program for an ice class when Spec Work offers no disposable program.
+
+An isolated Chromium guest with five recruited contacts took Maintenance Access on the open route, pinned Curupira as a paid spare in the next raid and swapped Makler for Curupira with both free slots occupied. Headquarters then opened with Cat’s Cradle and DreamNet installed, Curupira in hand. Checked the 1280 × 720 Safehouse without vertical scroll, plus equipment and sideboard controls at desktop and 320- and 390-pixel widths. No guest or account data from the live game was used.
+
 ## Shared offline search · December 1, 2026
 
 The current single-action search keeps six sampled worlds and the trained next-turn estimates. Across 720 paired repeat attempts per tier against a fixed regular Corp, the Runner won 630 versus 604 on I and 372 versus 315 on IV. On 360 deals per tier against a fixed regular Runner, searching Corp wins were 84 versus 55 on I and 249 versus 208 on IV. See [the paired comparisons and tradeoffs](bench/heist-proposals.md#first-actions-versus-multi-click-plans). Multi-click commitment, candidate ranking, longer rollouts and between-job search were retired. Live opponents and Heist difficulty settings are unchanged.

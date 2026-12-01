@@ -189,8 +189,13 @@ export function playValue(x: Context, a: Action, id: string): Plan {
       return plan(r.hand.length <= r.handSize ? 7 : 1.2, 'Draw into new options and buffer against damage.')
     case 'in_the_groove':
       return plan(r.hand.length >= 4 && r.credits >= 4 ? 6 : 2, setupReason)
-    case 'isolation':
     case 'spec_work':
+      // Only pay with a spare program. The ordinary trash prompt already
+      // protects unique coverage, but cannot decline the additional cost.
+      if (!rig.some(f => spec(f)?.type === 'program' && (!classes[f.id!] ||
+        rig.some(other => other !== f && classes[other.id!] === classes[f.id!])))) return skip
+      return plan(4.5, economy)
+    case 'isolation':
     case 'sell_out':
       return plan(4.5, economy)
     case 'dreamnet':
