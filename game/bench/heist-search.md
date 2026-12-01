@@ -68,7 +68,7 @@ node --experimental-strip-types heist/searchBench.ts --prefix glass-elevator --c
 node --experimental-strip-types heist/searchBench.ts --cases --probe --futures 12 < "$work/cases.jsonl" > "$work/frozen"
 ```
 
-Revision `180a1a8` contains the original single-action comparison and its timing and horizon flags. Use the [expert benchmark](heist-expert.md) for present-day comparisons. For parallel runs split the seed range with `--start` and `--count`. Raw results and hypothetical deals stay out of saves and source control.
+Revision `74eab70` contains the original single-action comparison and its timing and horizon flags. Use the [expert benchmark](heist-expert.md) for present-day comparisons. For parallel runs split the seed range with `--start` and `--count`. Raw results and hypothetical deals stay out of saves and source control.
 
 ## What the simulator taught the live pilot
 
@@ -78,7 +78,7 @@ On the original 63 frozen finales the regular pilot still won 43. It picked up #
 
 ### Second fresh set
 
-On `roof-gardens`, 30 deals per Runner/Corp pairing at each tier, we compared stock play at `180a1a8`, stock play with the memory fix and the same search settings on top of the fix. Each stock pilot plays both preps normally. Both revised arms share the same prep and equipment. One prep death per tier counts in the total.
+On `roof-gardens`, 30 deals per Runner/Corp pairing at each tier, we compared stock play at `74eab70`, stock play with the memory fix and the same search settings on top of the fix. Each stock pilot plays both preps normally. Both revised arms share the same prep and equipment. One prep death per tier counts in the total.
 
 | Tier | Old stock | Memory fix | Fix and search | Search gained / lost vs fix | Search change, paired 95% interval |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -87,7 +87,7 @@ On `roof-gardens`, 30 deals per Runner/Corp pairing at each tier, we compared st
 
 The small overall change from correcting the memory model is inconclusive (+0.6 ±1.3 points at I, −0.3 ±1.2 at IV). The fix removes a concrete impossible assumption. Search has different effects on the two fresh sets, especially at IV. Search stays offline. No deck, difficulty, starting resource, card cost or AI delay changed.
 
-At revision `59333dc`, reproduce the revised pair with `node --experimental-strip-types heist/searchBench.ts --prefix roof-gardens --count 360` and summarize its output. For the old stock column use the same command at `180a1a8` and compare the `base` fields. Reuse the frozen finale JSONL with `heist/replayBench.ts --replay 24` on both revisions. We had inspected `glass-elevator` and the historical losses before choosing the memory fix. The second fresh set was reserved for checking it.
+At revision `14d029e`, reproduce the revised pair with `node --experimental-strip-types heist/searchBench.ts --prefix roof-gardens --count 360` and summarize its output. For the old stock column use the same command at `74eab70` and compare the `base` fields. Reuse the frozen finale JSONL with `heist/replayBench.ts --replay 24` on both revisions. We had inspected `glass-elevator` and the historical losses before choosing the memory fix. The second fresh set was reserved for checking it.
 
 On the two sparring suites at Architect, 48 games per matchup with the same decks and Corp, the Faction Runner stayed at 279/576 with no flips. Advanced stayed at 319/576, with two wins gained and two lost. To repeat, set `BASELINE` to the old checkout’s `game/ai.ts` and run the command for each set.
 
