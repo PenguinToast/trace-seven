@@ -21,8 +21,7 @@ export interface Memory {
   success?: boolean
   checked?: string[]
   agendas?: string[]
-  // Live pilots remember accessed roots. The offline opening inference can
-  // also deduce a fixed starting root from earned intel. Hidden hand cards
+  // Only installed roots the Runner actually accessed. Hidden hand cards
   // and the contents of R&D never acquire persistent identities here.
   knownRoots?: Record<string, string>
   // True only while every R&D card accessed this turn left the deck.

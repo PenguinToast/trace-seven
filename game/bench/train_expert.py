@@ -15,11 +15,10 @@ from torch import nn
 parser = argparse.ArgumentParser()
 parser.add_argument('games')
 parser.add_argument('out')
-parser.add_argument('--ready-only', action='store_true', help='fit the standalone card-aware Runner estimate')
 args = parser.parse_args()
 torch.set_num_threads(1)
 torch.use_deterministic_algorithms(True)
-names = ['runner'] if args.ready_only else ['runner', 'corp', 'remote', 'hq']
+names = ['runner', 'corp', 'remote', 'hq']
 splits = [{k: [] for k in names} for _ in range(3)]
 counts = [Counter() for _ in splits]
 seen = set()

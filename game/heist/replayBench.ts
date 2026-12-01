@@ -2,13 +2,10 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { choose, type Memory } from '../ai.ts'
-import { Match } from '../engine.ts'
 import { expert, standard, counters } from '../ai/simulation/expert.ts'
-import { equip, prepare, route } from './campaignBench.ts'
-import { equipmentFor } from './kits.ts'
-import { heistLevel, nextHeist, raid, type Heist } from './model.ts'
+import { prepared, finale } from './expertData.ts'
+import { heistLevel, type Heist } from './model.ts'
 import { plan, play } from './raidBench.ts'
-import { heistDeal } from './setup.ts'
 
 type Case = { seed: string; h: Heist; turns: number }
 
@@ -18,17 +15,8 @@ type Case = { seed: string; h: Heist; turns: number }
 function collect(prefix: string, count: number, start: number) {
   for (let i = start; i < start + count; i++) {
     const { h: map, seed } = plan(prefix, i, 1)
-    const [a, b] = route(map, true)
-    let h: Heist = { ...map, first: a.job, job: a.job }
-    while (h.job !== 'hq') {
-      const end = play(prepare(h), seed)
-      if (end.reason === 'Flatline') break
-      h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, b.job)
-    }
-    if (h.job !== 'hq') continue
-    const ready = equip(h, true, false)
-    // play() canonicalizes gear order before generating the opening deal.
-    ready.gear = equipmentFor(ready).filter(id => ready.gear!.includes(id))
+    const ready = prepared(map, seed)
+    if (!ready) continue
     const end = play(ready, seed)
     if (end.winner !== 'runner')
       console.log(JSON.stringify({ seed, h: ready, turns: end.turns } satisfies Case))
@@ -36,8 +24,7 @@ function collect(prefix: string, count: number, start: number) {
 }
 
 function replay({ seed, h }: Case, sample: number, search = false) {
-  const { corp, runner, setup } = heistDeal(h, seed)
-  const g = new Match(seed + '/hq', corp, runner, { heist: h, setup })
+  const g = finale(h, seed)
   const memories: Record<'runner' | 'corp', Memory> = { runner: {}, corp: {} }
   const runnerPilot = search && expert('runner', standard, counters(), { scouts: h.scouts, dossier: h.dossier, security: h.security })
   let shifted = false, k = 0
