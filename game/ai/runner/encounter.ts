@@ -1,6 +1,6 @@
 import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { arissanaCost, breakCost, classes, encounterInstallCost, livePotSubs, price, remaining, simulchipCost, supports } from '../encounters.ts'
+import { arissanaCost, breakCost, classes, encounterInstallCost, livePotSubs, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { ambushBuffer, centralRisk, facingBangun, runFunding, runShield, successDraw } from './targets.ts'
 import { counters, has, plan, type Plan, skip, strength } from '../shared.ts'
 
@@ -120,7 +120,10 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
     if (cost <= budget) return plan(6 + 4 / (1 + cost), 'Install a program you can afford to use during this encounter.')
   }
   if (a.breakCount !== undefined) {
-    if (a.kind === 'runner-ability') return plan(5, protection)
+    if (a.kind === 'runner-ability') {
+      if (x.hard && !a.creditCost && !unbroken.some(t => subDanger(t.subEffect) >= 9)) return skip
+      return plan(5, protection)
+    }
     const costly = id === 'revolver' && a.abilityMode === 'trash'
     const free = a.creditCost === 0 || id === 'botulus'
     const count = Math.min(a.breakCount, unbroken.length, 5)

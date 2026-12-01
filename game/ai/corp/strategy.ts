@@ -17,7 +17,13 @@ export function corpStrategy(v: View, easy: boolean) {
     // agenda race warrants accepting a breach risk earlier in the game.
     aggressiveRace: finale,
     nbnScoring: finale && spec(v.corp.identity)?.faction === 'nbn',
+    // An HQ breach can charge WAKE or pay Switchboard without finding an
+    // agenda. Red Team is another reason to tax an otherwise empty HQ.
+    hqIncome: has(v.rig, 'red_team') ||
+      v.rig.some(f => f.id === 'wake_implant_v2a_jrj' && (f.counters?.power ?? 0) < 3) ||
+      (finale && !!h?.systems?.runner.includes('switchboard') && !h.systems.used.includes('switchboard')),
     multiHQ: has(v.rig, 'docklands_pass') || (finale && !!h?.systems?.runner.includes('switchboard')),
-    multiRD: has(v.rig, 'conduit') || (finale && !!h?.systems?.runner.includes('index')),
+    multiRD: has(v.rig, 'conduit') || (finale && !!h?.systems?.runner.includes('index')) ||
+      v.rig.some(f => (f.id === 'devadatta_drone' || f.id === 'wake_implant_v2a_jrj') && !!f.counters?.power),
   }
 }

@@ -205,6 +205,24 @@ export function prepRun(x: Context, s: Server, via: string) {
 
 export function prepAction(x: Context, a: Action, id: string) {
   const { v } = x, h = v.heist!, r = v.runner, prepTurns = deadline(h) ?? Infinity
+  // A prep flatline ends the whole heist. Before the first report, NBN
+  // could be running Blackout. A spare click spent on gear or starting a
+  // fresh Relay pair cannot finish the job or protect a three-card grip.
+  const danger = h.plan === 'blackout' || (!h.plan && spec(v.corp.identity)?.faction === 'nbn')
+  const drago = x.roots.some(f => f.id === 'drago_ivanov' && f.rezzed)
+  if (x.hard && danger && (r.tags || drago) && r.hand.length <= 4 && r.clicks === 1 && v.turn < prepTurns) {
+    const finish = h.progress && h.targets.length === 1 && x.server(h.targets[0])
+    const canFinish = finish && finish.ice.reduce((sum, ice) =>
+      sum + (ice.rezzed ? price(x, ice, finish) : Infinity), 0) <= r.credits
+    if (!canFinish) {
+      if (a.kind === 'remove-tag' && r.tags === 1 && !drago)
+        return plan(36, 'Clear the last tag before NBN can play End of the Line.')
+      if (a.kind === 'draw' && r.deck && r.hand.length === 3 && r.handSize >= 4)
+        return plan(35, 'Keep four cards to survive End of the Line before attempting the next breach.')
+      if (a.kind === 'play' && r.hand.length === 4 && !['lie_low', 'vrcation', 'steelskin_scarring'].includes(id))
+        return plan(-1, 'Keep the fourth card in your grip while you are tagged.')
+    }
+  }
   if (h.systemTarget?.status === 'installed' && !r.tags && v.turn <= 3) {
     const contract = h.contract
     const type = contract === 'courier' ? warehouseGuards(h.edition, v.corp.identity.id).rd :

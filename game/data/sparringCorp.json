@@ -5,7 +5,7 @@
     "side": "corp",
     "format": "standard",
     "plan": "Protect Manegarm Skunkworks with a bioroid. Once past the ice, the Runner still needs two clicks or 5 credits to reach your agenda.",
-    "opening": "Keep cheap ice and Hedge Fund or Nico Campaign. Protect HQ and R&D while you save up for the remote.",
+    "opening": "Keep cheap ice and Hedge Fund or Nico Campaign. Protect HQ and R&D while you save up for the scoring remote. Spin Doctor can shuffle discarded cards back into R&D.",
     "watch": "Start a turn with 7 credits. Play Nanomanagement, install Project Ingatan and advance it three times. Score it and use Precision Design to take Nanomanagement back.",
     "counter": "Trash HB’s income and raid HQ. At 7 credits HB can score from hand. When you run a remote, go early so you can spend clicks on bioroids.",
     "cards": {
@@ -23,9 +23,11 @@
       "whitespace": 3,
       "hansei_review": 2,
       "hedge_fund": 3,
-      "nanomanagement": 2,
+      "nanomanagement": 1,
       "predictive_planogram": 3,
-      "manegarm_skunkworks": 3
+      "manegarm_skunkworks": 2,
+      "spin_doctor": 1,
+      "tithe": 1
     }
   },
   "spar-jinteki": {
@@ -112,7 +114,8 @@
       "hedge_fund": 3,
       "measured_response": 1,
       "sprint": 3,
-      "manegarm_skunkworks": 3
+      "manegarm_skunkworks": 1,
+      "tithe": 2
     }
   }
 }

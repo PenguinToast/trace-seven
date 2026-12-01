@@ -4,7 +4,7 @@ import type { Server } from '../../types.ts'
 import { expressCredits, salvageDiscount } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
-import { classes, openIce, price } from '../encounters.ts'
+import { classes, iceEffects, openIce, price } from '../encounters.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge } from './core.ts'
 import {
@@ -74,7 +74,8 @@ function targetValue(x: Context, s: Server, via: string) {
   const shield = runShield(x)
   const atAccess = grip + shield + successDraw(x)
   const count = m.runs?.[s.id] ?? 0
-  const repeat = count > 0 && (easy || m.reached?.[s.id])
+  const freshTop = hard && s.id === 'rd' && m.freshRD
+  const repeat = count > 0 && (easy || m.reached?.[s.id]) && !freshTop
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
   const sequence = sweep(x, s, via)
   const first = !Object.values(m.runs ?? {}).some(Boolean)
@@ -91,13 +92,25 @@ function targetValue(x: Context, s: Server, via: string) {
   const prize = v.heist?.systemTarget
   const contract = prize?.status === 'installed' && prize.lane === s.id &&
     s.root.find(f => f.id === prize.id && spec(f).type === 'upgrade')
-  const fee = contract && !has(v.rig, 'gourmand') ? spec(contract).trash! : asset && !(v.heist?.systems && has(v.rig, 'gourmand')) ? spec(asset).trash! : evidenceCost
+  // A lone, identified remote is worth revisiting only if we can pay
+  // its trash cost. Express and Clean Getaway can still fund that access.
+  const knownTrash = hard && lone && !isAgenda(lone) && !has(v.rig, 'gourmand') &&
+    !has(v.rig, 'carnivore') && !has(v.rig, 'imp') ? spec(lone)?.trash : undefined
+  const fee = contract && !has(v.rig, 'gourmand') ? spec(contract).trash! : knownTrash ?? evidenceCost
   const trashCost = fee ? Math.max(0, fee - bank(v, 'azimat') - (systemReady(v, 'salvage') ? salvageDiscount : 0)) : 0
   let reward: number,
     reason: string,
     risk = 0
   if (s.id === 'rd' || s.id === 'hq') {
-    if (!mission && !sequence && (s.id === 'rd' ? !c.deck : !c.hand.length)) return
+    const matchPoint = r.points >= r.goal - 2 || c.points >= c.goal - 2
+    const stable = grip >= 2 && !(r.credits < 5 && has(r.hand, 'sure_gamble'))
+    // A finale's short decks and installed systems give early accesses
+    // unusually high value. Ordinary matches can spend longer on setup.
+    const pressure = hard && v.heist?.job === 'hq' && v.heist.systems && (matchPoint || stable)
+    const emptyHQ = s.id === 'hq' && !c.hand.length
+    const buildsWake = emptyHQ && pressure && !repeat &&
+      systemReady(v, 'switchboard') && v.rig.some(f => f.id === 'wake_implant_v2a_jrj' && counters(f, 'power') < 3)
+    if (!mission && !sequence && (s.id === 'rd' ? !c.deck : emptyHQ && !buildsWake)) return
     reward = (hard ? 3.65 : 4.3) + (s.id === 'rd' ? 0.25 : 0)
     if (s.id === 'hq' && has(v.rig, 'docklands_pass') && !repeat) reward += 1.8
     if (extra) reward += (hard ? 1.45 : 1.9) * Math.min(3, extra)
@@ -108,12 +121,23 @@ function targetValue(x: Context, s: Server, via: string) {
         return
       reward = s.id === 'rd' ? 4.2 : reward - count * (hard ? 2.7 : 2.3)
     }
+    if (pressure && !emptyHQ) {
+      // Central accesses are most valuable before the Corp layers ice.
+      // HQ randomizes every breach, while a second plain R&D access
+      // normally repeats the top card.
+      if (!repeat) reward += (matchPoint ? 3 : 1.5) + (s.ice.length === 0 ? 2 : 0)
+      else if (s.id === 'hq' && c.hand.length >= 2 && !s.ice.length)
+        reward = Math.max(reward, (matchPoint ? 7 : 5.1) - (count - 1) * 1.3)
+    }
+    if (buildsWake) reward = 2.5
     if (first && r.identity.id === 'zahya_sadeghi_versatile_smuggler') reward += 0.75
     reason =
       s.id === 'rd'
         ? 'Get to R&D before the Corp draws its next agenda.'
         : 'HQ can hold agendas the Corp cannot safely install.'
     if (extra) reason = 'Several accesses in one breach improve your chance of finding an agenda.'
+    if (buildsWake) reason = 'Collect Switchboard credits and charge WAKE for a deeper R&D breach.'
+    if (freshTop) reason = 'The top card left R&D. Breach again to see a fresh card.'
   } else if (s.id === 'archives') {
     if (repeat && !mission) return
     reward = ['maintenance_access', 'privileged_access', 'eru_ayase_pessoa'].includes(via)
@@ -125,7 +149,7 @@ function targetValue(x: Context, s: Server, via: string) {
           : 0.4
     reason = 'A single successful breach lets you check every card in Archives.'
   } else {
-    if (repeat && !mission) return
+    if (repeat && !mission && !(hard && lone && (isAgenda(lone) || hostile))) return
     if (s.root.some((f) => isAgenda(f) || m.agendas?.includes(f.uid))) reward = 20
     else if (unknown.length) {
       const placed = Math.max(...unknown.map((f) => counters(f)))
@@ -153,8 +177,10 @@ function targetValue(x: Context, s: Server, via: string) {
     reason = unknown.length
       ? 'Check this remote before the Corp can score. A facedown card could also be an ambush.'
       : 'Breach the remote to take its agenda or cut off the Corp’s income.'
+    if (hard && !v.heist && lone?.id && incomeAssets.has(lone.id) && c.credits < 8 &&
+        (!lone.counters?.credit || lone.counters.credit > 3)) reward += 2.2
     if (asset && hostile) {
-      reward = 13
+      reward = asset.id === 'clearinghouse' && counters(asset) >= r.hand.length ? 23 : 13
       reason = asset.id === 'magistrate_revontulet'
         ? 'Trash Magistrate Revontulet to save 3 credits on every steal.'
         : 'Trash this asset before the Corp can use it against you.'
@@ -242,9 +268,11 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   if (bypass === 2) clicks--
   for (let i = s.ice.length - 1 - bypass; i >= 0; i--) {
     const ice = s.ice[i]
+    const bankhar = hard && x.m.bankhar === s.id && i === s.ice.length - 1 - bypass
     if (!ice.rezzed) {
       const available = c.credits - (via === 'tread_lightly' ? 3 : 0)
       if (available > 0) {
+        if (bankhar && grip - damage < 3) return
         if (hard) {
           if (grip - damage < 3 && available >= 3 && c.hand.length && r.deck &&
               (spec(c.identity)?.faction === 'jinteki' || v.servers.some(t => has(t.ice, 'anemone'))))
@@ -263,7 +291,13 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       continue
     }
     let passage = price(x, ice, s, via)
-    if (ice.id === 'bran_1_0' && clicks >= 2 && passage > 5 && !easy) {
+    if (bankhar && passage > budget - cost) {
+      const hits = iceEffects(ice, s).length
+      if (grip - damage < hits) return
+      damage += hits
+      risk += hits * 1.25
+      passage = 0
+    } else if (ice.id === 'bran_1_0' && clicks >= 2 && passage > 5 && !easy) {
       clicks -= 2
       risk += 2.2
       passage = 0
@@ -308,6 +342,12 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   )
     risk += 13
   if (cost > budget || damage > grip) return
+  // Karunā can be passed by taking four net damage. Jinteki's next
+  // turn can start with Reaper Function or Bladderwort. Allow time to
+  // draw after paying that damage when this is only the Archives probe.
+  if (hard && v.heist?.job === 'warehouse' && s.id === 'archives' && !v.heist.progress &&
+      damage && spec(c.identity)?.faction === 'jinteki' && r.deck && grip - damage + clicks < 2)
+    return
   const spent = entry + Math.max(0, cost - funding)
   return { spent, cost, clicks, damage, reward, risk, runCredits: Math.max(0, funding - cost) }
 }
@@ -321,7 +361,13 @@ export function run(x: Context, s: Server, via = ''): Plan {
   const { runner: r, corp: c } = v
   const { grip, repeat, extra, unknown } = target
   const { spent, cost, clicks, damage } = route
-  const buffer = target.atAccess - damage
+  const successDamage = hard && !x.m.success
+    ? v.servers.reduce((sum, other) => sum + (other.id === s.id ? 0 :
+        other.root.filter(f => f.id === 'sacrifice_zone_expansion' && counters(f) > 0).length), 0)
+    : 0
+  // This meat damage can fire before any access. Net shields cannot pay it.
+  if (successDamage > grip - Math.max(0, damage - target.shield)) return skip
+  const buffer = target.atAccess - damage - successDamage
   let { reward, risk } = route
   let reason = target.reason
   // Account for income and draw on success. With clicks left there is
@@ -335,6 +381,11 @@ export function run(x: Context, s: Server, via = ''): Plan {
     if ((s.id === 'hq' || s.id === 'rd') &&
         magistrateCost(x) > r.credits - spent + income + route.runCredits)
       risk += 5
+    // Against Paywall an advanced remote might hold Bellona. Don't spend
+    // the last of the steal budget getting there if we have time to fund it.
+    if (v.heist.plan === 'paywall' && unknown && remote(s) && s.root.some(f => !f.id && counters(f) >= 2) &&
+        r.credits - spent + income + route.runCredits < 5 + magistrateCost(x) && clicks > 0)
+      risk += 10
   }
   // All pilots account for Bangun's printed damage. Operator also plans
   // how to pay for the faceup agenda and clear the resulting tag.
@@ -353,7 +404,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
     risk += 5
   if ((hard || bangun) && buffer < ambushBuffer(x, s)) return skip
   if (hard && !agenda) {
-    const danger = centralRisk(x, s, grip - damage, via)
+    const danger = centralRisk(x, s, grip - damage - successDamage, via)
     if (danger) risk += danger === 'steal' ? 13 : 2
   }
   if (!easy && damage && remote(s) && unknown && buffer < 2) risk += 6
@@ -363,7 +414,8 @@ export function run(x: Context, s: Server, via = ''): Plan {
   // it. Run events can still pay off without buying the trash.
   const trash = Math.max(0, (target.trashCost ?? 0) - route.runCredits)
   if (trash && !via && trash > r.credits - spent + income) return skip
-  const tax = (spent + trash) * (hard ? 0.58 : 0.36)
+  // A paid trash also denies the Corp a card and its future income.
+  const tax = (spent + (v.heist ? trash : trash * 0.15)) * (hard ? 0.58 : 0.36)
   // Even an empty Archives can pay for the next attack. Compare net
   // income to a basic credit click when no ice threatens the payout.
   if (hard && income && !cost && s.id === 'archives' && !s.ice.length && r.credits < 7 && reward < 5.8 + tax) {

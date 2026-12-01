@@ -97,6 +97,8 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
   }
   switch (a.kind) {
     case 'credit':
+      if (hard && v.heist?.job === 'hq' && v.heist.plan === 'paywall' && money < 5)
+        return plan(7.3, 'Keep five credits available for Bellona before spending on other cards.')
       if (hard && money >= 2 && money < 5 && has(r.hand, 'sure_gamble'))
         return plan(7.1, 'Reach five credits to unlock Sure Gamble.')
       return plan(money < 2 ? 5 : money < 5 ? 3.5 : money < moneyGoal(x) ? (hard ? 3.5 : 2.4) : 0.8, moneyReason)
@@ -124,6 +126,9 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
     }
     case 'remove-tag': {
       const style = x.runnerStyle()
+      if (hard && v.heist?.job === 'hq' && v.heist.plan === 'paywall' && !tagPunishment(v) &&
+          v.corp.points < v.corp.goal - 1 && !v.rig.some(f => spec(f)?.type === 'resource' && f.id !== 'cacophony'))
+        return plan(money >= 7 ? 4 : 1.2, 'With no exposed resources, save credits for stealing an agenda.')
       if (style.tags && r.clicks > 1 && hand >= 3 && !m.success)
         return plan(2, 'Use your tagged access before clearing the tag.')
       // Clearing the last tag shuts off most tag punishments.

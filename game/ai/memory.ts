@@ -21,9 +21,15 @@ export interface Memory {
   success?: boolean
   checked?: string[]
   agendas?: string[]
+  // Only installed roots the Runner actually accessed. Hidden hand cards
+  // and the contents of R&D never acquire persistent identities here.
+  knownRoots?: Record<string, string>
+  // True only while every R&D card accessed this turn left the deck.
+  freshRD?: boolean
   reached?: Record<string, boolean>
   runCard?: string
   marks?: Record<string, string>
+  bankhar?: string
   installedHQ?: boolean
   mirrorActions?: string[]
   wageActions?: Record<string, number>
@@ -55,17 +61,24 @@ function beginTurn(view: View, m: Memory) {
   m.usedTools = []
   m.runs = {}
   m.reached = {}
+  m.freshRD = undefined
   m.success = false
   m.runCard = undefined
+  m.bankhar = undefined
   const visible = new Set(view.servers.flatMap((s) => s.root.map((f) => f.uid)))
   m.checked = (m.checked ?? []).filter((uid) => visible.has(uid))
   if (m.agendas) m.agendas = m.agendas.filter((uid) => visible.has(uid))
+  if (m.knownRoots)
+    for (const uid of Object.keys(m.knownRoots)) if (!visible.has(uid)) delete m.knownRoots[uid]
   if (m.marks)
     for (const uid of Object.keys(m.marks)) if (!view.rig.some((f) => f.uid === uid)) delete m.marks[uid]
 }
 
 function observeRun(x: Context, m: Memory) {
   const view = x.v
+  // Bankhar replaces subs on the first ice encountered at the chosen
+  // server this turn, even if we ended up breaking all of them.
+  if (view.run?.phase === 'encounter-ice' && view.run.server === m.bankhar) m.bankhar = undefined
   if (view.run && ['success', 'access', 'breach'].includes(view.run.phase)) {
     m.success = true
     m.reached ??= {}
@@ -76,6 +89,7 @@ function observeRun(x: Context, m: Memory) {
   // Remember only the root card that appeared in this seat's access menu.
   const accessed = view.phase === 'access' && view.focus
   if (accessed && accessed.id && x.roots.some((f) => f.uid === accessed.uid)) {
+    ;(m.knownRoots ??= {})[accessed.uid] = accessed.id
     const seen = isAgenda(accessed) ? (m.agendas ??= []) : (m.checked ??= [])
     if (!seen.includes(accessed.uid)) seen.push(accessed.uid)
   }
@@ -95,6 +109,14 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
   if ((a.kind === 'ability' && a.id === 'arissana_rocha_nahu_street_artist') ||
       (a.answer && (view.focus?.id === 'mercury_chrome_libertador' || view.focus?.id === esa)))
     (m.usedTools ??= []).push(view.runner.identity.uid)
+  if (view.phase === 'access' && view.run?.server === 'rd' && a.access && view.focus &&
+      !x.roots.some(f => f.uid === view.focus!.uid)) {
+    // The first retained card stays on top even if a later access in
+    // this multiaccess breach trashes or steals a deeper card.
+    m.freshRD = m.freshRD !== false && (a.access === 'steal' || a.access === 'trash')
+  }
+  if (view.focus?.id === 'tsakhia_bankhar_gantulga' && a.pickPurpose === 'targetServer')
+    m.bankhar = typeof a.mode === 'string' && a.mode !== 'decline' ? a.mode : undefined
   if (a.card && view.focus && a.pickPurpose === 'markIce') {
     m.marks ??= {}
     m.marks[view.focus.uid] = a.card

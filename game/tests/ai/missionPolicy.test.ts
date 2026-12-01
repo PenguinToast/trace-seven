@@ -270,3 +270,62 @@ test('Relay mulligan uses an earned report to look for the second central’s br
   v.heist.ice = 'barrier'
   assert.equal(pick(v).kind, 'mulligan')
 })
+
+test('Against Paywall, a safe tag can wait until the Runner can steal Bellona', () => {
+  const g = fixture('nbn_reality_plus')
+  const prize = put(g, 'bellona', 'new')
+  g.runner.tags = 1
+  g.runner.credits = 4
+  for (let i = 0; i < 4; i++) add(g, 'unity')
+  const v = position(g, 'runner')
+  v.heist = { job: 'hq', plan: 'paywall', progress: 0, targets: [], pushing: false, bonus: false, intel: [] }
+  const m = { turn: v.turn, knownRoots: { [prize.uid]: 'bellona' } }
+  assert.equal(pick(v, m).kind, 'credit')
+  v.runner.credits = 5
+  assert.equal(pick(v, m).server, prize.server)
+  v.heist.plan = 'blackout'
+  v.runner.credits = 4
+  v.runner.clicks = 1
+  assert.equal(pick(v, m).kind, 'remove-tag')
+})
+
+test('Last click in an unscouted Relay protects four cards unless a breach finishes now', () => {
+  const g = fixture('nbn_reality_plus')
+  g.runner.tags = 1
+  g.runner.credits = 3
+  g.runner.clicks = 1
+  for (let i = 0; i < 3; i++) add(g, 'unity')
+  const v = position(g, 'runner')
+  v.heist = { job: 'relay', progress: 0, targets: ['hq', 'rd'], pushing: false, bonus: false, intel: [] }
+  assert.equal(pick(v).kind, 'remove-tag')
+  v.heist.progress = 1
+  v.heist.targets = ['rd']
+  assert.equal(pick(v).server, 'rd')
+})
+
+test('Bankhar declines blind ice with a thin grip and can open a known stop when healthy', () => {
+  const g = fixture('haas_bioroid_precision_design')
+  const prize = put(g, 'offworld_office', 'new')
+  prize.faceup = true
+  const ice = put(g, 'palisade', prize.server)
+  const bankhar = put(g, 'tsakhia_bankhar_gantulga')
+  add(g, 'unity')
+  add(g, 'unity')
+  const prompt = () => {
+    const v = position(g, 'runner')
+    v.phase = 'choice'
+    v.focus = { uid: bankhar.uid, id: bankhar.id }
+    v.actions = [prize.server!, 'decline'].map(mode =>
+      ({ label: '', key: mode, kind: 'choice', mode, pickPurpose: 'targetServer' }))
+    return v
+  }
+  const m: Memory = {}
+  assert.equal(pick(prompt(), m).mode, 'decline')
+  ice.rezzed = ice.faceup = true
+  assert.equal(pick(prompt(), m).mode, prize.server)
+  assert.equal(m.bankhar, prize.server)
+  assert.equal(pick(position(g, 'runner'), m).server, prize.server)
+  g.turn++
+  pick(position(g, 'runner'), m)
+  assert.equal(m.bankhar, undefined)
+})

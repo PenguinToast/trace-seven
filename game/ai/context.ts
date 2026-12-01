@@ -31,6 +31,14 @@ function indexFaces(v: View) {
 // Build lookups only when needed. Hypothetical plays can vary the rig,
 // hand and budget, but share reads of the original seat's observation.
 export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>) {
+  // A root keeps its opaque handle while it stays installed. Restore just
+  // its identity in this seat's working copy, retaining today's counters.
+  if (v.side === 'runner' && m.knownRoots && Object.keys(m.knownRoots).length) {
+    const known = m.knownRoots
+    v = { ...v, servers: v.servers.map(s => ({
+      ...s, root: s.root.map(f => !f.id && known[f.uid] ? { ...f, id: known[f.uid], facedown: true } : f),
+    })) }
+  }
   // Empty Archives can resolve between decisions. Jeitinho tracks all
   // successful centrals this turn, including runs that replaced the breach.
   const successes = v.heist?.centralRuns

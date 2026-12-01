@@ -54,6 +54,12 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
   const reserve = hard ? 14 : 9
   switch (a.kind) {
     case 'credit': {
+      // If one basic credit unlocks a transaction, fund it while a click
+      // remains to play it. Do not take that click from a live score.
+      if (hard && x.strategy.shared && !installed && v.corp.clicks >= 2 &&
+          ((money === 4 && has(v.corp.hand, 'hedge_fund')) ||
+           (money === 9 && has(v.corp.hand, 'government_subsidy'))))
+        return plan(8.2, 'Take one credit to play the income operation before the turn ends.')
       let score = 0.8
       if (money < fullBudget) score = 7.2
       else if (money < 3) score = 6.8
@@ -182,7 +188,8 @@ function rez(x: Context, position: ScoringPosition, f: Face): Plan {
     return rezTurnAsset(x, f) ?? rezAsset(x, position, f)
   }
   if (type !== 'ice' || v.phase !== 'approach-ice' || v.run?.ice !== f.uid) return skip
-  if (hard && v.run.server === 'hq' && !v.corp.hand.some(isAgenda) && v.corp.credits < 6 && !has(v.rig, 'red_team'))
+  if (hard && v.run.server === 'hq' && !v.corp.hand.some(isAgenda) && v.corp.credits < 6 &&
+      !x.strategy.hqIncome)
     return skip
   return plan(14, 'Rezzing the approached ice makes the Runner face its subroutines.')
 }
@@ -216,6 +223,9 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face): Pla
   if (own) {
     if (id === 'epiphany_analytica_nations_undivided') {
       const holo = x.roots.find(t => t.id === 'the_holo_man')
+      // With almost no R&D left, attempt a known score from HQ before
+      // spending the install click on a speculative search.
+      if (c.deck <= 2 && c.hand.some(isAgenda)) return plan(1, 'Leave the last draws for mandatory draw.')
       if (holo && c.clicks >= 3 && c.credits >= (holo.rezzed ? 5 : 7) &&
           !x.m.installedHQ && !installed)
         return plan(28.5, 'Install from R&D so The Holo Man can place three counters.')

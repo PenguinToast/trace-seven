@@ -1,7 +1,9 @@
 // BASELINE=bench/previous.ts node --experimental-strip-types policyEval.ts 60 release
 // Modes list Corp first, Runner second. b = baseline, n = current policy.
-// "wins" counts Corp wins. Subtract from "samples" for Runner wins.
+// "wins" counts Corp wins. Subtract wins and any stalls from samples for Runner wins.
 // OUTCOMES=1 includes each deal in order for paired comparisons.
+// RECORD_BASELINE_STALLS=1 records a historical bb timeout as S in OUTCOMES.
+// Current pilots and mixed comparisons always fail on a timeout.
 // Compare against a saved policy module through identical engine rules, decks
 // and shuffles. Each policy receives only the deciding seat's private view.
 import { resolve } from 'node:path'
@@ -46,6 +48,7 @@ for (const level of levels)
       const outcomes: string[] | undefined = process.env.OUTCOMES === '1' ? [] : undefined
       const steals = { hq: 0, rd: 0, archives: 0, remote: 0 }
       let wins = 0,
+        stalls = 0,
         flatlines = 0,
         loserAtFive = 0,
         turns = 0,
@@ -60,7 +63,13 @@ for (const level of levels)
         const mem: Record<Side, Memory> = { corp: {}, runner: {} }
         let decisions = 0
         while (!m.winner) {
-          if (++decisions > maxDecisions) throw Error('Possible stall ' + seed + ' ' + mode)
+          if (++decisions > maxDecisions) {
+            if (mode === 'bb' && reference !== choose && outcomes && process.env.RECORD_BASELINE_STALLS === '1') {
+              console.error('Baseline stall ' + seed + ' ' + level)
+              break
+            }
+            throw Error('Possible stall ' + seed + ' ' + mode)
+          }
           const seat = m.actingSeat
           const v = m.project(seat)
           const t = performance.now(),
@@ -94,6 +103,11 @@ for (const level of levels)
               undefended++
           }
         }
+        if (!m.winner) {
+          stalls++
+          outcomes!.push('S')
+          continue
+        }
         wins += +(m.winner === 'corp')
         if (m.reason === 'Flatline') flatlines++
         if (m[m.winner === 'corp' ? 'runner' : 'corp'].points >= 5) loserAtFive++
@@ -110,6 +124,7 @@ for (const level of levels)
           c,
           r,
           samples,
+          ...(stalls ? { stalls } : {}),
           outcomes: outcomes?.join(''),
           wins,
           flatlines,

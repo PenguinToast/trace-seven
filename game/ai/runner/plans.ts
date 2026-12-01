@@ -61,7 +61,8 @@ function preparationSteps(x: Context, needProgram: boolean) {
     if (a.kind !== 'play' || lethalCore(v.runner, f.id, true)) continue
     if (f.id === 'sure_gamble' || f.id === 'strike_fund')
       steps.push({ a, use: f, income: f.id === 'sure_gamble' ? 4 : 3 })
-    if ((classes[f.id] && !has(v.rig, f.id)) || (needProgram && spec(f).type === 'program'))
+    if ((classes[f.id] && !has(v.rig, f.id)) || (needProgram && spec(f).type === 'program') ||
+        (f.id === 'gourmand' && !has(v.rig, f.id) && x.roots.some(t => t.id === 'clearinghouse' || t.id === 'magistrate_revontulet')))
       steps.push({ a, use: f, install: f, income: -(a.creditCost ?? spec(f).cost ?? 0) })
   }
   return steps
@@ -75,7 +76,8 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
   if (v.runner.clicks < 2 || v.phase !== 'action') return best
   const targets = v.servers.filter(
     (s) =>
-      (remote(s) && s.root.some((c) => isAgenda(c) || (!c.id && !x.m.checked?.includes(c.uid)))) ||
+      (remote(s) && s.root.some((c) => isAgenda(c) || (!c.id && !x.m.checked?.includes(c.uid)) ||
+        (x.hard && (c.id === 'clearinghouse' || c.id === 'magistrate_revontulet')))) ||
       ((v.mission || v.heist) && missionRun(x, s)),
   )
   if (!targets.length) return best
@@ -115,9 +117,11 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
                     ? 'Draw before the run to survive damage from a possible ambush.'
                     : step.install && needProgram && has(s.root, 'sds_drone_deployment')
                       ? 'Install a program to pay the steal cost of SDS Drone Deployment.'
-                      : step.install
-                        ? 'Install a matching breaker before contesting the scoring remote.'
-                        : 'Fund an attack on this remote before the Corp gets another turn.',
+                      : step.install?.id === 'gourmand'
+                        ? 'Install Gourmand to trash the threat without spending credits.'
+                        : step.install
+                          ? 'Install a matching breaker before contesting the scoring remote.'
+                          : 'Fund an attack on this remote before the Corp gets another turn.',
             }
         }
       }

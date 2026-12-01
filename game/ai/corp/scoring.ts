@@ -46,10 +46,14 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
     if (m.usedTools?.includes(p.uid)) continue
     const t = accelerator(x, p, target)
     if (!t || (best && t.cost >= best.cost)) continue
-    // Apprentice can play one operation that places counters or finish
-    // with a rezzed upgrade. Deeper combinations belong to higher tiers.
-    if (x.easy && !(t.amount > 0 && (spec(p).type === 'operation' ||
-        (spec(p).type === 'upgrade' && p.rezzed && t.amount >= needed)))) continue
+    // With only the final draws left, Apprentice also tries a paid
+    // upgrade followed by one basic advance. Otherwise a full HQ can
+    // discard an agenda and recover Oracle Thinktank indefinitely.
+    if (x.easy) {
+      const type = spec(p).type
+      const finish = (p.rezzed && t.amount >= needed) || (c.deck <= 2 && t.amount + 1 >= needed)
+      if (!t.amount || (type !== 'operation' && !(type === 'upgrade' && finish))) continue
+    }
     // A click-granting operation still needs a click to start. Tools placing
     // counters don't earn a refund for the first basic advance.
     const steps = Math.max(0, needed - t.amount)

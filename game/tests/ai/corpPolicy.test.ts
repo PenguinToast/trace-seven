@@ -10,7 +10,7 @@ import { HeistRules } from '../../heist/rules.ts'
 
 // Offer legal actions exactly as the seat sees them, then drive any resulting
 // prompts through the same policy. No hidden engine state enters the chooser.
-function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}, tier: 'hard' | 'medium' = 'hard') {
+function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}, tier: 'hard' | 'medium' | 'easy' = 'hard') {
   m.active = 'corp'
   function decide(options: Option[], extra: Partial<View> = {}) {
     const v: View = {
@@ -625,4 +625,70 @@ test('Fully Operational can still fill a protected remote before setting aside a
   add(g, 'send_a_message')
   pilot(g, { ...remoteList, fully_operational: 3 })()
   assert.equal(asset.server, guard.server)
+})
+
+test('Take a basic credit to fund Hedge Fund when the second click can cash it in', () => {
+  const m = fixture()
+  const hedge = add(m, 'hedge_fund')
+  add(m, 'nico_campaign')
+  m.corp.credits = 4
+  m.corp.clicks = 2
+  const step = pilot(m, { hedge_fund: 3, nico_campaign: 3 })
+  assert.equal(step().kind, 'credit')
+  assert.equal(step().card, hedge.uid)
+  assert.equal(m.corp.credits, 9)
+})
+
+test('An otherwise empty HQ can charge WAKE. Protect it when the Runner can still add a counter', () => {
+  for (const power of [0, 3]) {
+    const m = fixture()
+    const ice = put(m, 'palisade', 'hq')
+    add(m, 'unity')
+    add(m, 'unity')
+    const wake = put(m, 'wake_implant_v2a_jrj')
+    wake.counters.power = power
+    m.corp.credits = 4
+    const memory: Memory = {}
+    play(m.makeRun('hq'), d => {
+      const prev = m['current']
+      m['current'] = d
+      const v = m.project(d.side)
+      m['current'] = prev
+      const choice = choose(v, 'hard', memory)
+      return v.actions.findIndex(a => a.key === choice)
+    })
+    assert.equal(ice.rezzed, power === 0)
+  }
+})
+
+test('A live scoring remote stays free for an agenda when Spin Doctor can use a spare lane', () => {
+  const m = fixture()
+  const wall = rez(m, 'palisade', 'new')
+  const asset = add(m, 'spin_doctor')
+  const agenda = add(m, 'send_a_message')
+  m.corp.credits = 3
+  m.corp.clicks = 1
+  const step = pilot(m, { spin_doctor: 3, send_a_message: 3 })
+  const move = step()
+  assert.equal(move.id, 'spin_doctor')
+  assert.equal(asset.zone, 'installed')
+  assert.notEqual(asset.server, wall.server)
+  assert.ok(m.corp.hand.includes(agenda))
+})
+
+test('Apprentice spends the last draws on a known Holo Man score instead of recycling a stolen agenda forever', () => {
+  const g = fixture('epiphany_analytica_nations_undivided')
+  g.corp.deck.length = 1
+  const holo = put(g, 'the_holo_man', 'new')
+  const asset = put(g, 'magistrate_revontulet', holo.server)
+  const agenda = add(g, 'tomorrows_headline')
+  g.corp.identity.counters.power = 1
+  g.corp.clicks = 3
+  g.corp.credits = 7
+  const step = pilot(g, { the_holo_man: 2, tomorrows_headline: 1 }, {}, 'easy')
+  assert.equal(step().server, holo.server)
+  assert.equal(asset.zone, 'discard')
+  for (let i = 0; i < 5 && !g.corp.scored.includes(agenda); i++) step()
+  assert.ok(g.corp.scored.includes(agenda))
+  assert.equal(g.corp.deck.length, 1)
 })
