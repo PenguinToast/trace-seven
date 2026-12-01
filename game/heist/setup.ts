@@ -3,7 +3,7 @@ import type { Deck } from '../catalog.ts'
 import { library } from '../lists.ts'
 import type { MissionSetup } from '../types.ts'
 import { corpDeal, corpIce, fromDraw, pairedGuard, profile } from './corp.ts'
-import { archiveGuard, bossFor, relayGuards, type CorpPlan } from './plans.ts'
+import { archiveGuard, bossFor, relayGuards, warehouseGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
 import { raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, pinnedOpening, prepKit } from './rules.ts'
@@ -87,7 +87,8 @@ export function heistDeal(h: Heist, seed: string) {
   const program = bonusProgram(h)
   const { rig, ...prep } = prepKit(h)
   const relay = (h.edition ?? 1) >= 6 && h.job === 'relay'
-  const lanes = relay ? relayGuards(fromDraw(draw, h.corp ?? 'jinteki').ice) : undefined
+  const lanes = relay ? relayGuards(fromDraw(draw, h.corp ?? 'jinteki').ice) :
+    h.job === 'warehouse' ? { ...warehouseGuards(h.edition, corp.identity), archives: 'sentry' as const } : undefined
   // The Dockworker knows the Archives route. HQ's breaker covers both.
   const archives = raid(h)?.contract === 'dockworker' ? lanes!.hq : lanes?.archives ?? 'sentry'
   const setup: MissionSetup = h.job === 'hq' ? {

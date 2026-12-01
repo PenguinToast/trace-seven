@@ -38,7 +38,7 @@ Start with **Docklands Pass**. In the Warehouse, Test lab and Evidence room, fin
 
 Only **Relay** starts with a clock. Its lock shows how much of your three Runner turns is left. Tap the objective to see what ends the job and where its optional card is.
 
-1. **Warehouse.** Breach Archives, then HQ. With Zahya, pin Makler if you want a reliable way through HQ’s barrier. You can also pin Carmen to protect your hand against sentries. A successful Archives run lets Mutual Favor fetch and install a breaker in one click if you draw it. Finishing the HQ breach ends the raid, reveals the Corp’s plan and earns **Swift**. To get **Switchboard**, steal the visible agenda in Server 1 first. The Corp pays to rez the facedown ice there. Finish without Switchboard for 3 extra finale credits.
+1. **Warehouse.** Breach Archives, then HQ. Jinteki and Weyland start HQ behind a barrier. NBN and Haas-Bioroid start it behind a code gate. You commit your pin before learning the Corp. On turn one, the objective shows HQ’s ice class. With Zahya, look for Makler against a barrier or Sang Kancil against a code gate. A successful Archives run lets Mutual Favor fetch and install a breaker in one click if you draw it. Finishing the HQ breach ends the raid, reveals the Corp’s plan and earns **Swift**. To get **Switchboard**, steal the visible agenda in Server 1 first. The Corp pays to rez the facedown ice there. Finish without Switchboard for 3 extra finale credits.
 2. **Choose one more site.** At the Test lab, earn **Conduit** by breaching R&D on two different turns. Or earn **Pichação** at the Evidence room by stealing or trashing two Corp cards. A stolen system agenda counts as one of those two cards. The system you skip becomes a rezzed Corp upgrade at Headquarters.
 3. **Headquarters.** Equip two tools and adjust your sideboard. Steal 7 agenda points before the Corp scores 7. There’s no deadline. Flatline, R&D exhaustion and Jeitinho’s alternate victory can also end the game. Win or lose, choose one new pickup to keep as a future starter.
 
@@ -65,7 +65,7 @@ Every job, including Headquarters, starts with your **signature**, your **sidebo
 
 **Keep hand** starts with all five. **Redraw 3** shuffles the three unmarked cards back, then deals three replacements. You might see the same cards again. The two cards marked **Stays** never leave your grip. This decision happens once per job and costs no clicks or credits. Changing your pin before entering changes what survives the redraw.
 
-Raids start with 7 credits, four clicks and no installed breakers. Earned system hardware can already be installed. At Headquarters your equipment and credit rewards still apply. The Corp has its regular opening decision at Headquarters only.
+The Warehouse starts with 5 credits, the Lab and Evidence room with 7, and Relay with 9. All four start with four clicks and no installed breakers. Earned system hardware can already be installed. At Headquarters your equipment and credit rewards still apply. The Corp has its regular opening decision at Headquarters only.
 
 Padma’s Orca costs 10 credits. Against Weyland, testing Archives first may leave enough to install Pressure Spike and still run Server 1 this turn. Against Jinteki, running without a killer risks losing your hand to net damage. Look at the Corp when deciding how much of your opening budget to spend.
 
@@ -96,7 +96,7 @@ On most contact jobs, the target is a **rezzed upgrade** in a central server. Pa
 
 At Headquarters, the Corp’s upgrades start rezzed in HQ, R&D and then Archives, in map order. Run the server and pay the printed trash cost on access. **Express** and **Salvage** cost 2 credits to trash. The other six cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
 
-At Security I and II a theft on raid one adds a barrier to an unguarded HQ for the finale. A theft on raid two adds a code gate to an unguarded R&D. A scouted guard stays put. Higher security has its own response. Audit projects never add this ice.
+At Security I stealing a system adds no ice to the finale. At Security II a theft on raid one adds a barrier to an unguarded HQ for the finale. A theft on raid two adds a code gate to an unguarded R&D. A scouted guard stays put. Higher security has its own response. Audit projects never add this ice.
 
 Watch your grip before detouring. If Retaliation has been scouted and your hand drops to two cards, the board warns about damage between turns. With one card or less, hidden ice is dangerous against any plan. AirbladeX covers damage on runs. Save a click to draw before ending the turn.
 
@@ -123,7 +123,7 @@ Ghost Probe first appears at the Warehouse on heist six. Once stolen it marks a 
 
 ### Two example routes after your first unlock
 
-**Attempt 2, starting with Swift.** The Evidence room offers WAKE Implant and Express. The Warehouse offers Chisel and Perimeter. The Lab offers Pichação and Voltage. Try Evidence first. Steal Express from Server 1 as the first piece of evidence, then check a central for a second card to steal or trash. Express pays 2 credits once a turn when you breach two different servers. Taking it first puts a barrier on HQ at Security I. At the Lab, WAKE Implant can now turn a successful HQ run into an extra R&D access. Pursue Voltage if you want +2 strength against expensive ice. The cost of skipping the Warehouse is stronger ice on the Corp’s remotes at Headquarters. Keep WAKE Implant at the debrief.
+**Attempt 2, starting with Swift.** The Evidence room offers WAKE Implant and Express. The Warehouse offers Chisel and Perimeter. The Lab offers Pichação and Voltage. Try Evidence first. Steal Express from Server 1 as the first piece of evidence, then check a central for a second card to steal or trash. Express pays 2 credits once a turn when you breach two different servers. At Security II taking it first can put a barrier on HQ. At the Lab, WAKE Implant can now turn a successful HQ run into an extra R&D access. Pursue Voltage if you want +2 strength against expensive ice. The cost of skipping the Warehouse is stronger ice on the Corp’s remotes at Headquarters. Keep WAKE Implant at the debrief.
 
 **Attempt 3, starting with WAKE Implant.** Evidence offers Jeitinho and Index. The Lab offers Conduit and Switchboard. Raiding both gives you a shot at more accesses on both centrals, but leaves Salvage with the Corp. Suppose you scout Clinic network at Evidence. Switch to the Warehouse for Bankhar and Salvage if the Corp’s many occupied remotes look dangerous. Finishing before the Corp scores Salvage denies that income. Steal Salvage and you also save 2 credits each time you trash an asset. If you leave Switchboard behind, your regular trips to HQ can charge WAKE while denying the Corp its bonus.
 
@@ -241,7 +241,7 @@ Collect both signatures from the same supplier to recruit them. Publishing the A
 
 | Contact | Contract bonus | Card unlocked |
 |---|---|---|
-| Courier | Warehouse. Trash the upgrade in R&D before finishing. Consider pinning a decoder. | Virtuoso, a console that rewards running your mark. |
+| Courier | Warehouse. Trash the upgrade in R&D before finishing. R&D starts behind a code gate when HQ has a barrier, and vice versa. | Virtuoso, a console that rewards running your mark. |
 | Technician | Test lab. Trash the upgrade in HQ before finishing. Consider pinning a fracter. | Window of Opportunity, which can derez ice for one run. |
 | Dockworker | Relay. Trash the upgrade in Archives before finishing. HQ and Archives start with identical guards. | Pennyshaver, a console that turns successful runs into savings. |
 | Fence | Test lab. Use the starting killer to reach Archives and trash the upgrade. | Eye for an Eye, an extra HQ access at the cost of a tag. |
@@ -267,14 +267,14 @@ Each different Runner who earns the bonus is recorded in the district. A third R
 
 ## Higher security
 
-Win the finale to unlock the next security level for every Runner and Corp. You can always choose a lower level. Prep difficulty stays the same across levels. The Corp uses the Hard pilot and starts Headquarters with 11 credits at every level. After a loss, look for the opponent’s counterplay tip, missed scouting and your last score in the same matchup and tier if the previous finale is still in history.
+Win the finale to unlock the next security level for every Runner and Corp. You can always choose a lower level. Prep difficulty stays the same across levels. The Corp uses the Hard pilot at Headquarters on every level. Its starting credits and ice change with Security. After a loss, look for the opponent’s counterplay tip, missed scouting and your last score in the same matchup and tier if the previous finale is still in history.
 
 | Security | Headquarters |
 |---|---|
-| I | Ice on Server 1. A system theft can guard HQ or R&D. |
-| II | Extra ice on one central. A theft can guard the other. |
-| III | Guards on Server 1, R&D and one other central. The Corp watches a central during prep. |
-| IV | Security III defenses, a new Corp commander, one rezzed guard and Superconducting Hub already scored for 1 point and +2 maximum hand size |
+| I | Corp starts with 3 credits. Only Server 1 starts behind ice, even if you stole both systems. |
+| II | Corp starts with 8 credits. Extra ice on one central. A theft can guard the other. |
+| III | Corp starts with 11 credits. Guards on Server 1, R&D and one other central. The Corp watches a central during prep. |
+| IV | The same 11 credits and defenses as III, a new Corp commander, one rezzed guard and Superconducting Hub already scored for 1 point and +2 maximum hand size |
 
 **Draw the guard away.** At III and IV one watched central is announced before the first raid. Breach it in both raids, even if you miss a deadline, and the guard on Server 1 moves to the outside of that central for the finale. Multiple breaches in a single raid count once. No ice is added. The old central guard, if any, stays inside. Server 1 starts unguarded but the Corp may reinstall ice on its first turn. Against Clinic you might want that opening. Against Fortress you might prefer keeping both centrals cheap.
 

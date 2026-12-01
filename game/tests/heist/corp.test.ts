@@ -300,3 +300,30 @@ test('Fresh Warehouse requires a paid install and a paid rez before its secret g
     assert.ok(view().heist!.intel.includes(revealed.id))
   }
 })
+
+test('Warehouse deals its advertised central classes without exposing the actual guard, even on a Courier contract', () => {
+  for (const corp of Object.keys(corps) as CorpKey[]) {
+    const gate = corp === 'nbn' || corp === 'hb'
+    for (const h of [
+      { ...planHeist('docklands_pass', 1, 1), corp },
+      { ...planHeist('swift', 3, 4, 'warehouse', 'courier'), corp },
+    ]) {
+      const d = heistDeal(h, 'masked-guard')
+      const g = new Match('masked-guard', d.corp, d.runner, { heist: h, setup: d.setup })
+      const view = g.project('runner')
+      assert.equal(view.phase, 'mulligan')
+      assert.equal(view.runner.credits, 5)
+      for (const [id, wanted] of [['hq', gate ? 'code gate' : 'barrier'], ['rd', gate ? 'barrier' : 'code gate'],
+        ['archives', 'sentry']] as const) {
+        const card = d.setup.servers!.find(s => s.id === id)!.ice![0]
+        assert.ok(cards[card].subtypes.includes(wanted))
+        assert.equal(view.servers.find(s => s.id === id)!.ice[0].id, undefined)
+      }
+      const previous = heistDeal({ ...h, edition: 14 }, 'masked-guard').setup
+      assert.equal(previous.runner!.credits, 7)
+      assert.ok(cards[previous.servers!.find(s => s.id === 'hq')!.ice![0]].subtypes.includes('barrier'))
+    }
+    const relay = { ...planHeist('swift', 1, 6, 'relay', 'dockworker'), corp }
+    assert.equal(heistDeal(relay, 'relay-budget').setup.runner!.credits, 9)
+  }
+})

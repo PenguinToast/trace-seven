@@ -2,6 +2,14 @@
 
 Architect combines short tactical searches, estimates based on card text and deck composition, and a small learned model for the Runner. A bot knows its own starting deck and gets the legal actions and observations available to the player in that seat. A bot cannot inspect the opponent’s deck, hidden cards, seed or either deck’s shuffled order. In-progress solo rewinds restore the earlier observations.
 
+## Heist opening decisions
+
+The Runner evaluates the three replaceable cards against the signature, the pin, and the job. In the Warehouse the Corp identity announces HQ’s initial ice class. A run that earns credits can buy the next breaker. On Relay, a previous R&D report identifies both central guards. Before that report the pilot values a spare decoder and immediate funding. Only the Runner’s projection enters these decisions.
+
+A successful run lets Mutual Favor install its target immediately. The Warehouse pilot saves the tutor for HQ when probing Archives is reasonably safe. Against Jinteki it can still seek a killer for net damage. A required breaker outranks an answer to ice on an optional server. After turn one the pilot continues to look for missing tools and fund their install. Relay steers away from a late detour when a required central is still blocked.
+
+Use `heist/gripBench.ts --paired` to compare the same opening under both decisions. Use `heist/campaignBench.ts --ladder` to compare routes and pilots across difficulty. The [playtest notes](CHECKS.md) document the seed sets, controls and limits.
+
 ## What changes with the deck
 
 [Adaptive](ADAPTIVE.md) adds half steps between the three fixed levels and two easier approaches to Corp play. A separate observer reviews the human seat’s decisions. The opponent receives a tier and plays from its own seat as usual.

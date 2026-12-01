@@ -1,6 +1,6 @@
 import { deadline, pushBy } from '../../heist/timing.ts'
 import { serverName, theftTarget } from '../../heist/contacts.ts'
-import { relayGuards, type IceClass } from '../../heist/plans.ts'
+import { relayGuards, warehouseGuards, type IceClass } from '../../heist/plans.ts'
 import type { Action, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price } from '../encounters.ts'
@@ -54,7 +54,27 @@ function openingBreaker(x: Context) {
         (guard.stops || h.pushing || x.m.success || v.runner.hand.some(c => classes[c.id!] === project))) return project
     return
   }
-  if (v.turn !== 1 || h.pushing) return
+  if (h.pushing) return
+  if ((h.edition ?? 0) >= 14 && h.job === 'warehouse') {
+    // Outside Jinteki, an unknown sentry on Archives is often passable.
+    // Save the tutor for HQ after success so it can install in one click.
+    if (!h.progress && !spec(x.server('archives')?.ice[0]) &&
+        spec(v.corp.identity)?.faction !== 'jinteki') return
+    if (h.progress) {
+      const need = warehouseGuards(h.edition, v.corp.identity.id).hq
+      return !equipped(x, need) && x.server('hq')?.ice.length ? need : undefined
+    }
+  }
+  if ((h.edition ?? 0) >= 14 && h.job === 'relay') {
+    const lanes = relayLanes(x)
+    for (const id of ['hq', 'rd'] as const) {
+      const s = x.server(id)
+      if (!s || !lanes || !h.targets.includes(id)) continue
+      if (s.ice.some(i => i.id && i.subs?.some(a => a.subEffect?.end) && !Number.isFinite(price(x, i, s))) &&
+          !equipped(x, lanes[id])) return lanes[id]
+    }
+  }
+  if (v.turn !== 1) return
   if (h.job === 'evidence') return
   if (h.job === 'relay') {
     const lanes = relayLanes(x)
@@ -87,6 +107,8 @@ function routeReason(x: Context, type: keyof typeof routes) {
     return 'Get a ' + breaker + ' for the ' + type + ' on Server 1.' +
       ((x.v.heist!.projectAdvancement ?? 0) >= 2 ? ' The Corp may score next turn.' : '')
   }
+  if (x.v.heist!.job === 'warehouse' && type === 'code gate')
+    return 'Bring a decoder for the code gate on HQ after Archives.'
   return x.v.heist!.job === 'relay'
     ? 'Get a breaker for the ' + type + ' on ' + (relayLanes(x)?.hq === type ? 'HQ' : 'R&D') +
       '. Both breaches must happen this turn.'
@@ -101,6 +123,8 @@ export function prizeRun(x: Context, s: Server, via: string) {
   const dropped = t.status === 'archives'
   if (dropped ? s.id !== 'archives' : t.status !== 'installed' || s.id !== t.lane) return
   if (h.job === 'relay' && (h.progress || v.turn === deadline(h) && v.runner.clicks <= 2)) return
+  if ((h.edition ?? 0) >= 14 && h.job === 'relay' && !h.contract &&
+      v.turn >= 2 && openingBreaker(x)) return
   if (m.reached?.[s.id] || v.runner.tags && v.runner.hand.length < 3) return
   const contract = !!h.contract
   // The Dockworker's Archives and HQ start with the same guard. An
@@ -112,7 +136,8 @@ export function prizeRun(x: Context, s: Server, via: string) {
     return plan(30, 'Probe Archives first. Its guard also protects HQ. Keep next turn for the two central breaches.')
   }
   if (h.contract === 'technician' && !equipped(x, 'barrier') && s.ice.some(f => !f.id)) return
-  if (h.contract === 'courier' && !equipped(x, 'code gate') && s.ice.some(f => !f.id)) return
+  if (h.contract === 'courier' && !equipped(x, warehouseGuards(h.edition, v.corp.identity.id).rd) &&
+      s.ice.some(f => !f.id)) return
   const when = h.job === 'lab' && h.progress && !h.targets.length
   const urgency = counters(s.root.find(f => f.id === t.id)) >= 2
   return plan(when || urgency || dropped ? 26 : 21, contract
@@ -182,7 +207,8 @@ export function prepAction(x: Context, a: Action, id: string) {
   const { v } = x, h = v.heist!, r = v.runner, prepTurns = deadline(h) ?? Infinity
   if (h.systemTarget?.status === 'installed' && !r.tags && v.turn <= 3) {
     const contract = h.contract
-    const type = contract === 'courier' ? 'code gate' : contract === 'technician' ? 'barrier' : undefined
+    const type = contract === 'courier' ? warehouseGuards(h.edition, v.corp.identity.id).rd :
+      contract === 'technician' ? 'barrier' : undefined
     if (type && !equipped(x, type) && (contract === 'courier' || h.progress)) {
       const tool = r.hand.find(c => classes[c.id!] === type)
       if (tool && a.kind === 'play' && tool.id === id)
@@ -213,6 +239,17 @@ export function prepAction(x: Context, a: Action, id: string) {
     if (a.kind === 'play' && r.hand.length < 4 && ['steelskin_scarring', 'vrcation', 'lie_low'].includes(id))
       return plan(15, draw)
   }
+  const missing = (h.edition ?? 0) >= 14 && (h.job === 'warehouse' && h.progress || h.job === 'relay') && openingBreaker(x)
+  if (missing) {
+    const breaker = r.hand.find(c => classes[c.id!] === missing)
+    if (breaker && r.credits < (spec(breaker)?.cost ?? 0) && a.kind === 'credit')
+      return plan(12, 'Fund the breaker before buying more setup cards.')
+    if (!breaker && !has(r.hand, 'mutual_favor') && r.deck) {
+      if (r.credits >= 5 && a.kind === 'play' && id === 'sure_gamble') return plan(15, 'Fund the breaker before spending down.')
+      if (a.kind === 'play' && id === 'vrcation') return plan(12, 'Draw four to find a breaker or Mutual Favor.')
+      if (a.kind === 'draw') return plan(9, 'Look for a breaker or Mutual Favor for this job.')
+    }
+  }
   if (a.kind === 'play') {
     if (v.turn === 1 && id === 'sure_gamble')
       return plan(31, 'Play Sure Gamble before ice or an install takes you below five credits.')
@@ -220,8 +257,8 @@ export function prepAction(x: Context, a: Action, id: string) {
     if (need) {
       if (classes[id] === need) return plan(28, routeReason(x, need))
       if (id === 'mutual_favor' && !r.hand.some(f => classes[f.id!] === need))
-        return plan(25, h.job === 'warehouse' && need === 'barrier'
-          ? 'After a successful Archives run, Mutual Favor can find and install your fracter in one click.'
+        return plan(25, h.job === 'warehouse' && h.progress && (need === 'barrier' || need === 'code gate')
+          ? 'Fetch your ' + (need === 'barrier' ? 'fracter' : 'decoder') + ' for HQ. After a successful run this turn, install it immediately.'
           : routeReason(x, need))
     }
     if ((Number.isFinite(prepTurns) && ['docklands_pass', 'conduit', 'tailgate', 'wake_implant_v2a_jrj', 'jeitinho'].includes(id)) ||
@@ -335,6 +372,8 @@ export function prepChoice(x: Context, a: Action, id: string) {
   }
   if (x.v.focus?.id === 'mutual_favor') {
     const need = openingBreaker(x)
-    if (need && classes[id] === need) return plan(20, routeReason(x, need))
+    // Beat the generic Mutual Favor preference for any seen ice. A visible
+    // guard on the optional server must not override the required route.
+    if (need && classes[id] === need) return plan(28, routeReason(x, need))
   }
 }

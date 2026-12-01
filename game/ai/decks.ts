@@ -1,4 +1,5 @@
 import { canEndRun, classes } from './encounters.ts'
+import { relayGuards, warehouseGuards } from '../heist/plans.ts'
 import { cashEvents, corpTraits, engineCards } from './traits.ts'
 import { cards } from '../catalog.ts'
 import type { View } from '../types.ts'
@@ -28,10 +29,25 @@ export function heistRedraw(v: View) {
   const ids = v.runner.hand.map(f => f.id ?? '')
   const fixed = ids.slice(0, 2), loose = ids.slice(2)
   const jinteki = cards[v.corp.identity.id!]?.faction === 'jinteki'
-  const want = h.job === 'warehouse' ? ['barrier', ...(jinteki ? ['sentry'] : [])] :
-    h.job === 'lab' ? ['code gate'] : h.job === 'relay' ? ['barrier', 'code gate', 'sentry'] : []
+  const lanes = h.job === 'relay' && h.ice ? relayGuards(h.ice) : undefined
+  const want: string[] = h.job === 'warehouse' ? [warehouseGuards(h.edition, v.corp.identity.id).hq, ...(jinteki ? ['sentry'] : [])] :
+    h.job === 'lab' ? ['code gate'] : h.job === 'relay' ? lanes ? [lanes.hq, lanes.rd] : ['code gate'] : []
   const route = loose.some(id => id === 'mutual_favor' ||
     (want.includes(classes[id]) && !fixed.some(pin => classes[pin] === classes[id])))
+  if (h.job === 'warehouse' || h.job === 'relay') {
+    const guaranteedRun = fixed.some(id => id === 'overclock' || id === 'tread_lightly')
+    const immediate = loose.some(id => ['sure_gamble', 'creative_commission', 'overclock'].includes(id))
+    const profitableRun = loose.some(id => ['clean_getaway', 'tread_lightly', 'bravado'].includes(id))
+    if (loose.includes('mutual_favor'))
+      return { redraw: false, reason: 'Keep Mutual Favor. A successful run lets you fetch and install your missing breaker in one click.' }
+    if (immediate || (h.job === 'warehouse' && profitableRun && !guaranteedRun))
+      return { redraw: false, reason: 'Keep the early funding for your runs and installs.' }
+    if (route)
+      return { redraw: false, reason: h.job === 'relay' && !lanes
+        ? 'Keep a decoder as another option while the central guards are unknown.'
+        : 'Keep the breaker that covers a lane your pin leaves open.' }
+    return { redraw: true, reason: 'Redraw for immediate funding or a breaker you can use on this job. Your signature and pin stay.' }
+  }
   const funded = loose.some(id => cashEvents.has(id) || id === 'daily_casts')
   const draw = loose.some(id => ['vrcation', 'steelskin_scarring', 'diesel'].includes(id))
   const covered = fixed.some(id => want.includes(classes[id]))

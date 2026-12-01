@@ -281,7 +281,8 @@ function firstTip(h: Heist) {
   const warehouse = h.job === 'warehouse'
   const id = runnerFor(h).breakers[warehouse ? 2 : 1]
   if (pinnedOpening(h)) return warehouse
-    ? 'Watch for sentries at Archives. A fracter or Mutual Favor can get you through HQ.'
+    ? (h.edition ?? 0) >= 15 ? 'Archives has a sentry. Check HQ’s ice class before you mulligan.' :
+      'Watch for sentries at Archives. A fracter or Mutual Favor can get you through HQ.'
     : 'Look for a decoder or Mutual Favor to get through R&D.'
   if (warehouse && id === 'orca' && (h.edition ?? 0) >= 13)
     return 'Orca costs 10₡. Protect your grip against Jinteki, or test Archives before committing to an install.'

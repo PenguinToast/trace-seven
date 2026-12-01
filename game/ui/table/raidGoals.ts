@@ -1,6 +1,7 @@
 import { theftTarget } from '../../heist/contacts.ts'
 import type { HeistView } from '../../heist/rules.ts'
 import { deadline } from '../../heist/timing.ts'
+import { warehouseGuards } from '../../heist/plans.ts'
 import { centralIds } from '../../engine/state.ts'
 import type { View } from '../../types.ts'
 
@@ -53,7 +54,12 @@ export function liveGoal(view: View, jeitinho: boolean) {
   }
   if (progress === 2) return 'Objective met'
   if (job === 'evidence') return 'Steal or trash · ' + progress + '/2'
-  if (job === 'warehouse') return progress ? 'Breach HQ' : 'Breach Archives → HQ'
+  if (job === 'warehouse') {
+    const goal = progress ? 'Breach HQ' : 'Breach Archives → HQ'
+    const edition = view.heist!.edition
+    if ((edition ?? 0) < 15 || view.turn > 1) return goal
+    return goal + ' · ' + warehouseGuards(edition, view.corp.identity.id).hq
+  }
   if (job === 'relay') return progress
     ? 'Breach ' + (targets.includes('hq') ? 'HQ' : 'R&D') + ' this turn'
     : 'Breach HQ + R&D in one turn'

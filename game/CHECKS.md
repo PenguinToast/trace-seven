@@ -1,5 +1,51 @@
 # Trace Seven · Beta test results
 
+## Mulligan diagnosis and the Security ladder · November 30, 2026
+
+**What went wrong.** On the original 300 introductory deals the pilot redrew 84 times. Eight losses became wins, ten wins became losses and 66 outcomes stayed the same. The other 216 hands were kept either way. With random draws from a shuffled deck, always keeping and always redrawing have the same expected opening distribution. Any edge has to come from identifying the hands worth replacing. A single lucky replacement does not establish that a particular keep was a mistake.
+
+The match pilot often spent Mutual Favor before Archives to get a killer for a sentry it could pass. On `sq-diagnosis/101` Esâ spent two clicks fetching and installing Boi-tatá against NBN. She had no fracter for HQ, spent ten clicks taking basic credits, and lost to the agenda race. Even after fixing that timing, an unrelated visible sentry could outscore the route when picking the breaker. On `sq-diagnosis/442`, the prompt advised targeting a fracter, then chose Orca instead. The revised pilot saves the tutor where the probe is affordable, prioritizes the required breaker in the search, and continues to fund or look for it beyond turn one. Against Jinteki, taking damage remains a reason to seek a killer.
+
+**Separating selection and play.** On 2,400 independent Warehouse seeds, both keep and redraw were played from the same original hand. Each pilot picked its policy from its seat’s view before either result. The table fixes the game rules to edition 14 (`206b04d`). For each row the two columns select outcomes from the same pair of trajectories using the old or new opening decision. The Corp pilot and route are fixed. The hand is matched even though a redraw consumes shuffle randomness and later random events can diverge.
+
+| In-game Runner pilot | Old selection | New selection |
+|---|---:|---:|
+| Original | 87.25% | 87.38% |
+| Revised | 95.54% | 95.42% |
+
+On the 516 deals containing Mutual Favor in the initial three, keeping won 80.8% with the old match pilot and 95.9% with the new one. The fraction that finished with the prize rose from 47.1% to 76.7%. This is the clearest explanation for the apparent weakness of tutor hands. The improvement to the in-game pilot also lets it recover more poor deals, so a mulligan has less room to rescue a win.
+
+**Shipped rules, fresh deals.** Run `node --experimental-strip-types heist/gripBench.ts --paired underpass-eval 2400`. Intro uses Docklands Pass and Tailgate. Later uses the first offered site, with a drawn signature. Relay includes only maps offering it and overlaps the later cohort. These are first raids at Security I. No AI choice sees the opponent’s hidden cards, the replacement draw or the future. Prize counts require a win.
+
+| First raid | Keeps only | Always redraw | Selective | Redraws | Wins gained / lost vs keep | Prizes gained / lost |
+|---|---:|---:|---:|---:|---:|---:|
+| Intro Warehouse | 2301/2400 | 2280/2400 | 2310/2400 | 364 | 15 / 6 | 44 / 26 |
+| Later, map order | 2098/2400 | 2066/2400 | 2109/2400 | 475 | 38 / 27 | 55 / 54 |
+| Relay first | 1327/1782 | 1321/1782 | 1341/1782 | 359 | 39 / 25 | 31 / 9 |
+
+Overall gains versus forced keep were +0.38 ± 0.37, +0.46 ± 0.66 and +0.79 ± 0.88 percentage points respectively (approximate 95% paired intervals, using the sample standard deviation of per-seed win differences). There is no evidence for a large win lift from the decision alone. Among the 364 hands the Warehouse pilot actually replaced, it gained 2.47 points of raid wins, 4.95 points of prize wins and finished 0.61 turns earlier on average. The paired benchmark does not choose the better outcome after seeing both.
+
+On 800 Warehouse starts per Runner, Zahya redrew 10.5% and won 96.1%, Esâ redrew 19.4% and won 96.4%, and Padma redrew 15.6% and won 96.3%. In the separate `support` and `fracter` arms a spare fracter occupies one of the six flexible slots in both decks. Switching the pin from Tailgate to the fracter changed wins from 96.6% to 96.3% and prizes from 64.0% to 72.4%. A fracter still has value when detouring. It is no longer the only predictable answer to HQ. The commitment to a pin comes before the identity reveal. The mulligan comes after it.
+
+**Security.** Run `node --experimental-strip-types heist/campaignBench.ts --ladder night-stairs 360`. Each level includes the same 360 whole heists (30 per Runner/Corp pair). A prep flatline counts as a loss. The planning pilot chooses a public route, plays hard and uses actual reports for its finale loadout. Fixed plays equally hard on the same route and uses the same blind loadout every time. Medium uses adaptive planning with a medium player for all three jobs. Practiced chooses a precommitted signature per Runner before the Corp draw, then plans normally. Those choices came from 180 separate `sig-edge` deals across all eight kits. Changing the starter can displace duplicate loot. They were Docklands Pass for Zahya and Padma, Swift for Esâ.
+
+| Security | Old planning | Planning | Fixed | Medium | Practiced |
+|---|---:|---:|---:|---:|---:|
+| I | 61.4% | 81.7% | 64.2% | 65.8% | 80.8% |
+| II | 53.1% | 65.0% | 44.2% | 44.2% | 60.6% |
+| III | 51.1% | 51.9% | 35.6% | 37.5% | 50.3% |
+| IV | 41.1% | 42.5% | 25.0% | 30.3% | 38.3% |
+
+The planning pilot at I cleared 83.3%, 80.8% and 80.8% as Zahya, Esâ and Padma respectively. At IV those rates were 43.3%, 42.5% and 41.7%. These are pilot results. The goal is near-consistent wins for expert players at I and a real challenge at IV. No human skill tier is calibrated to these bots. An 82% planning clear rate alone does not show experts clear almost every time.
+
+**Tuning choices.** In the 216-deal `spiral-sec` trial with no Security I theft reinforcements, three Corp starting credits yielded 81.5% planning wins versus 67.1% fixed. At one credit, planning reached 86.6% but fixed rose to 80.1%. Three preserved more reward for responding to intel. Also tried paying 3 or 6 extra Runner credits per stolen system with the Corp at 5 credits. The larger payout reached 81.0% but added another exception and weakened the reason to skip a detour. Edition 15 uses 3/8/11/11 Corp credits at Headquarters. Theft adds a central guard only at II. On the clock, Relay receives 9 credits and still has three turns. Warehouse gets 5 and announces its opening HQ class after entry. Later ice remains hidden. Historic rules remain available for ongoing heists.
+
+**By hand.** Zahya (`tram-side`, HB) redrew a killer and fracter looking for a decoder. Tread Lightly let her finish on turn one without the prize. Esâ (`manual-3`, Weyland) kept Clean Getaway and VRcation, paid for Cleaver and finished on turn two without the prize. Padma (`switch-3`, Jinteki) redrew into two VRcations, took Karunā’s four damage, and used Tread Lightly to take Switchboard. She was one credit short of breaking Palisade and finished on turn three. At the Lab, a pinned Unity and Sure Gamble let her take Index and both R&D breaches. At Headquarters she equipped Orca and Cacophony against the scouted sentry-heavy Clinic. Two early HQ attacks got her to five points, then barriers on R&D and a scoring remote held her there. She sacrificed memory-intensive gear for Mayfly and Devadatta Drone, lined up three accesses at R&D with Index and won 7–2 on turn seven. This was one hand-directed clear against the Corp pilot.
+
+**Reproduction and checks.** For the old comparison use an isolated copy of `206b04d` with the current two benchmark files. For the edition 14 AI-only comparison also copy the current `ai/decks.ts`, `ai/runner/heist.ts` and `heist/plans.ts` (the public guard helper returns the original classes on edition 14). Join the two paired CSVs by route and seed index to apply either recommendation to the same trajectories. The paired harness is for first raids. The full-heist numbers also include later openings and Headquarters.
+
+TypeScript, 473 campaign clips, all 1,505 Node tests and the production build passed. Chromium verified the class clue, changing the pin, keeping, redrawing and reloading before and after the choice. Checked the opening board at 1280 × 720, 390 × 844, 320 × 568 and 844 × 390. Rules fingerprint `2-c473f9978311859e`. The restarted local server matched the new rules and browser build.
+
 ## Two guaranteed cards and a mulligan · November 30, 2026
 
 Edition 14 deals the signature, the pin and three random cards on every job. The old script supplied breakers and income to keep short raids moving. It also removed the decision to keep a solvent hand or dig for an answer. Now one paid breaker can take a sideboard slot and the pin from job one. Relay uses this same slot. The other three go back into the deck on a redraw, so a card can return. Loot, contact breakers and Boomerang draw normally.

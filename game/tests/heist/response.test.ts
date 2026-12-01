@@ -63,17 +63,25 @@ test('First security changes its Corp budget and pilot in new finales only', () 
   assert.equal(heistLevel(old), 1)
   assert.equal(heistDeal(old, 'first').setup.corp?.credits, undefined)
   assert.equal(heistLevel(finale), 2)
-  assert.equal(heistDeal(finale, 'first').setup.corp?.credits, 11)
+  assert.equal(heistDeal({ ...finale, edition: 14 }, 'first').setup.corp?.credits, 11)
+  for (const security of [1, 2, 3, 4] as const) {
+    const board = { ...finale, security }
+    assert.equal(heistLevel(board), 2)
+    assert.equal(heistDeal(board, 'first').setup.corp?.credits, [3, 8, 11, 11][security - 1])
+  }
 })
 
-test('Taking a power guards the correct central in visit order without doubling existing ice', () => {
+test('Taking a power leaves Security I centrals open and reinforces only unguarded Security II lanes', () => {
   for (const corp of Object.keys(corps) as CorpKey[]) {
     for (const security of [1, 2] as const) {
       const first = { ...planHeist('docklands_pass', security, 2, 'lab'), corp }
       const seed = 'two-powers/' + corp + security
       const site = first.sites!.find(s => s.job === first.job)!
       const reportBoth = report(first, seed, ['hq', 'rd'])
-      if (security === 2) {
+      if (security === 1) {
+        assert.equal(theftWarning(first, site), undefined)
+        assert.match(theftWarning({ ...first, edition: 14 }, site)!, /barrier/)
+      } else {
         assert.match(theftWarning(first, site)!, /if unguarded/)
         assert.equal(knownDefense(first, 'hq'), undefined)
       }
@@ -83,6 +91,14 @@ test('Taking a power guards the correct central in visit order without doubling 
       const { setup, corp: deck, runner } = heistDeal(h, seed)
       for (const lane of ['hq', 'rd'] as const) {
         const base = reportBoth.scouts[lane]
+        if (security === 1) {
+          assert.equal(setup.servers!.some(s => s.id === lane && s.ice?.length), false)
+          assert.equal(knownDefense(h, lane), null)
+          const legacy = heistDeal({ ...h, edition: 14 }, seed).setup
+          assert.deepEqual(legacy.servers!.find(s => s.id === lane)!.ice,
+            [commonIce[corp][lane === 'hq' ? 'barrier' : 'code gate']])
+          continue
+        }
         const card = base || commonIce[corp][lane === 'hq' ? 'barrier' : 'code gate']
         assert.deepEqual(setup.servers!.find(s => s.id === lane)!.ice, [card])
         assert.equal(knownDefense(h, lane), card)

@@ -43,6 +43,13 @@ export const corps: Record<CorpKey, { name: string; identity: string; summary: s
   },
 }
 
+// The Runner learns the opponent only after committing a pin. Warehouse
+// announces the two classes at the table without naming either piece of ice.
+export function warehouseGuards(edition: number | undefined, identity?: string) {
+  const swap = (edition ?? 0) >= 15 && (identity === corps.nbn.identity || identity === corps.hb.identity)
+  return swap ? { hq: 'code gate', rd: 'barrier' } as const : { hq: 'barrier', rd: 'code gate' } as const
+}
+
 const legacyPlans = {
   assets: {
     title: 'Clinic network',

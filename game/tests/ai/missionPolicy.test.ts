@@ -229,3 +229,44 @@ test('A known signing instruction behind impassable ice can be trashed through P
   const v = position(g, 'runner', { id: 'envelopes', progress: [2], targets: [wall.server!] })
   assert.equal(pick(v).card, event.uid)
 })
+
+test('Warehouse keeps a matching breaker and spends Mutual Favor on the job even with a visible optional sentry', () => {
+  for (const [corp, matching, other] of [
+    ['weyland_consortium_built_to_last', 'makler', 'sang_kancil'],
+    ['haas_bioroid_precision_design', 'sang_kancil', 'makler'],
+  ] as const) {
+    const g = fixture(corp, 'zahya_sadeghi_versatile_smuggler')
+    const remote = put(g, 'regolith_mining_license', 'new')
+    const sentry = put(g, 'drafter', remote.server)
+    const hq = put(g, 'palisade', 'hq')
+    hq.rezzed = false
+    sentry.rezzed = true
+    for (const id of ['side_hustle', 'verbal_plasticity', matching, 'tailgate', 'docklands_pass']) add(g, id)
+    const v = position(g, 'runner')
+    v.heist = { edition: 15, job: 'warehouse', progress: 0, targets: ['archives'], pushing: false, bonus: false, intel: [] }
+    v.phase = 'mulligan'
+    v.actions = [{ kind: 'keep', key: 'k', label: 'Keep hand' }, { kind: 'mulligan', key: 'm', label: 'Redraw 3' }]
+    assert.equal(pick(v).kind, 'keep')
+    v.runner.hand[2] = { uid: 'other', id: other }
+    assert.equal(pick(v).kind, 'mulligan')
+    v.phase = 'choice'
+    v.heist.progress = 1
+    v.heist.targets = ['hq']
+    v.focus = { uid: 'favor', id: 'mutual_favor' }
+    v.actions = ['carmen', matching, other].map(id => ({ kind: 'choice', id, key: id, label: id }))
+    assert.equal(pick(v).id, matching)
+  }
+})
+
+test('Relay mulligan uses an earned report to look for the second central’s breaker', () => {
+  const g = fixture('weyland_consortium_built_to_last', 'zahya_sadeghi_versatile_smuggler')
+  for (const id of ['side_hustle', 'verbal_plasticity', 'carmen', 'makler', 'docklands_pass']) add(g, id)
+  const v = position(g, 'runner')
+  v.heist = { edition: 15, job: 'relay', progress: 0, targets: ['hq', 'rd'], pushing: false, bonus: false, intel: [] }
+  v.phase = 'mulligan'
+  v.actions = [{ kind: 'keep', key: 'k', label: 'Keep hand' }, { kind: 'mulligan', key: 'm', label: 'Redraw 3' }]
+  v.heist.ice = 'sentry'
+  assert.equal(pick(v).kind, 'keep')
+  v.heist.ice = 'barrier'
+  assert.equal(pick(v).kind, 'mulligan')
+})
