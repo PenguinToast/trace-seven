@@ -1,12 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { choose, type Memory } from '../../ai.ts'
-import { observeDecision } from '../../ai/memory.ts'
+import { observeDecision, rememberAction } from '../../ai/memory.ts'
 import { rank } from '../../ai/policy.ts'
-import { expert, counters, standard } from '../../ai/simulation/expert.ts'
-import { behavior, features, location, snapshot } from '../../ai/simulation/features.ts'
+import { expert, counters, standard, decide } from '../../ai/simulation/expert.ts'
+import { behavior, features, readiness, location, snapshot } from '../../ai/simulation/features.ts'
 import { branch, information, sample } from '../../ai/simulation/position.ts'
 import { next, track, record, follow } from '../../ai/simulation/plans.ts'
+import weights from '../../data/proposals.json' with { type: 'json' }
+import { pool, shortlist, vector, logit } from '../../ai/simulation/proposals.ts'
+import { openingSlots } from '../../ai/simulation/priors.ts'
+import { responseFor } from '../../heist/response.ts'
 import { prepared, finale, spar } from '../../heist/expertData.ts'
 import { brief, choices, decideMeta, scenarios, strategic } from '../../heist/expertMeta.ts'
 import { plan } from '../../heist/raidBench.ts'
@@ -211,7 +215,7 @@ test('Runner value, belief and decision trace are invariant to private HQ and de
     assert.equal(counts.decisions?.length, 1)
     const d = counts.decisions![0]
     assert.equal(d.choices[d.selected].action, view.actions.find(a => a.key === key)!.label)
-    return { outcome: d, view: features(view), observations: behavior(view) }
+    return { outcome: d, view: features(view), affordability: readiness(view), observations: behavior(view) }
   }
   const prior = decide(v)
   const p = g.corp.hand[0], q = g.corp.deck.find(f => f.id !== p.id)!
@@ -224,4 +228,162 @@ test('Runner value, belief and decision trace are invariant to private HQ and de
   const hidden = g.servers.flatMap(s => s.root).find(f => !f.rezzed && !f.faceup)
   if (hidden) hidden.uid = 'renamed-hidden-root'
   assert.deepEqual(decide(g.project('runner')), prior)
+})
+
+test('Run-event proposals retain distinct destinations through the real run prompt', () => {
+  const { h, seed } = plan('interchange-eval', 40, 4)
+  const g = finale(prepared(h, seed)!, seed)
+  const { v, mem } = window(g, 'runner')
+  const x = observeDecision(v, 2, mem), scores = new Map<string, number>()
+  const top = rank(x, scores)!.action
+  const { original, all } = pool(x, top, scores, 5)
+  const offers = all.filter(o => o.intent?.kind === 'raid' && o.intent.via === 'clean_getaway')
+  const archives = offers.find(o => o.intent?.kind === 'raid' && o.intent.lane === 'archives')!
+  assert.ok(archives && offers.length >= 3)
+  assert.equal(new Set(offers.map(o => o.first.key)).size, 1)
+  assert.ok(!original.includes(archives))
+  const state = { pending: track(v, archives.intent!) }
+  record(state.pending, x, archives.first)
+  rememberAction(x, archives.first, mem)
+  g.apply('runner', archives.first.key)
+  const prompt = g.project('runner'), choice = decide(prompt, mem, state)
+  assert.equal(prompt.actions.find(a => a.key === choice)?.mode, 'archives')
+  g.apply('runner', choice)
+  assert.equal(g.run?.server, 'archives')
+})
+
+test('A funded setup buys its target once, stops on losing it and avoids lethal core damage', () => {
+  const g = spar('purchasing', 0, 'advanced')
+  window(g, 'corp')
+  for (const p of [...g.runner.hand]) g.move(p, 'deck')
+  for (const id of ['sure_gamble', 'sure_gamble', 'marrow']) {
+    const p = g.runner.deck.find(f => f.id === id)!
+    assert.ok(p, 'fixture needs ' + id)
+    g.move(p, 'hand')
+  }
+  g.runner.credits = 4
+  const { v, mem } = window(g, 'runner')
+  const x = observeDecision(v, 2, mem)
+  const intent = { kind: 'setup', card: 'sure_gamble', reserve: 0 } as const
+  const tr = track(v, intent), a = next(x, intent)!
+  assert.equal(a.kind, 'credit')
+  record(tr, x, a)
+  g.apply('runner', a.key)
+  const after = g.project('runner'), y = observeDecision(after, 2, mem)
+  const plain = after.actions.find(b => b.kind === 'credit')!
+  const missing = structuredClone(after)
+  missing.runner.hand = missing.runner.hand.filter(f => f.id !== 'sure_gamble')
+  assert.equal(follow(observeDecision(missing, 2, mem), tr, plain), undefined)
+  const play = follow(y, tr, plain)!
+  assert.equal(play.id, 'sure_gamble')
+  record(tr, y, play)
+  g.apply('runner', play.key)
+  assert.equal(g.runner.credits, 9)
+  // A lone Marrow remains unsafe no matter how much money is available.
+  const alone = structuredClone(after)
+  alone.runner.hand = alone.runner.hand.filter(f => f.id === 'marrow')
+  const payable = structuredClone(alone)
+  payable.runner.hand.push({ uid: 'spare', id: 'steelskin_scarring' })
+  const richer = structuredClone(alone)
+  richer.runner.credits = 9
+  assert.deepEqual(readiness(alone), readiness(richer))
+  assert.notDeepEqual(readiness(alone), readiness(payable))
+  assert.equal(follow(observeDecision(g.project('runner'), 2, mem), tr, plain), undefined)
+  for (const p of [...g.runner.hand]) if (p.id !== 'marrow') g.move(p, 'deck')
+  const lone = observeDecision(g.project('runner'), 2, mem)
+  const draw = next(lone, { kind: 'setup', card: 'marrow', reserve: 0 })
+  assert.equal(draw?.kind, 'draw')
+  g.runner.clicks = 1
+  assert.equal(next(observeDecision(g.project('runner'), 2, mem), { kind: 'setup', card: 'marrow', reserve: 0 }), undefined)
+})
+
+test('Ranked menus keep stock and a threatened remote within budget and ignore hidden hands and decks', () => {
+  const { h, seed } = plan('interchange-eval', 40, 4)
+  const ready = prepared(h, seed)!, g = finale(ready, seed)
+  const { v, mem } = window(g, 'runner')
+  const run = (view: View) => {
+    const target = view.servers.find(s => s.id === 'remote1')!.root[0]
+    target.counters = { ...target.counters, advancement: 2 }
+    const x = observeDecision(view, 2, structuredClone(mem)), scores = new Map<string, number>()
+    const best = rank(x, scores)!.action
+    const dim = vector(x, { first: best }, scores).length
+    const model = weights
+    const { selected, ratings } = shortlist(x, best, scores, 5, { mode: 'ranked', model })
+    assert.equal(selected.length, 5)
+    assert.equal(selected[0].first.key, best.key)
+    assert.ok(selected.some(o => o.first.server === 'remote1' || (o.intent?.kind === 'raid' && o.intent.lane === 'remote1')))
+    assert.throws(() => logit({ ...model, dim: dim + 1 }, vector(x, selected[0], scores)), /Incompatible/)
+    const diverse = shortlist(x, best, scores, 5, { mode: 'diverse', model }).selected
+    const lanes = diverse.map(o => o.intent?.kind === 'raid' ? o.intent.lane : o.first.server)
+    assert.equal(lanes.filter(lane => lane?.startsWith('remote')).length, 1)
+    assert.ok(lanes.includes('rd') || lanes.includes('hq'))
+    return selected.map((o, i) => [o.first.label, o.intent, ratings[i], vector(x, o, scores)])
+  }
+  const before = run(v)
+  const p = g.corp.hand[0], q = g.corp.deck.find(f => f.id !== p.id)!
+  g.corp.deck[g.corp.deck.indexOf(q)] = p
+  g.corp.hand[0] = q
+  q.zone = 'hand'
+  p.zone = 'deck'
+  g.corp.deck.reverse()
+  g.runner.deck.reverse()
+  assert.deepEqual(run(g.project('runner')), before)
+})
+
+test('Opening inferences require earned reports and bind the moved specialist to the public response lane', () => {
+  let roots = 0, guards = 0, moved = 0
+  for (let i = 0; i < 24; i++) {
+    const { h, seed } = plan('opening-intel', i, 4)
+    const ready = prepared(h, seed)
+    if (!ready) continue
+    const g = finale(ready, seed), v = g.project('runner')
+    const response = responseFor(ready)
+    const lane = response?.triggered ? response.target : undefined
+    const slots = openingSlots(v, ready.dossier, lane)
+    if (slots.root) {
+      const real = g.servers.find(s => s.id === 'remote1')!.root.find(f => f.uid === slots.root!.uid)
+      assert.equal(slots.root.id, real?.id)
+      roots++
+    }
+    if (slots.guard) {
+      const real = g.servers.find(s => s.id === (lane ?? 'remote1'))!.ice.find(f => f.uid === slots.guard!.uid)
+      assert.equal(slots.guard.id, real?.id)
+      guards++
+      if (lane) moved++
+    }
+    const blind = structuredClone(v)
+    delete blind.heist!.plan
+    delete blind.heist!.ice
+    const unearned = openingSlots(blind, undefined, lane)
+    assert.equal(unearned.guard, undefined)
+    assert.equal(unearned.root, undefined)
+    blind.turn = 2
+    assert.deepEqual(openingSlots(blind, ready.dossier, lane), {})
+  }
+  assert.ok(roots > 0 && guards > 0 && moved > 0)
+})
+
+test('Terminal confirmation compares the two finalists on fresh samples and can veto the first forecast', () => {
+  const { h, seed } = plan('fresh-duel', 1, 4)
+  const ready = prepared(h, seed)!, g = finale(ready, seed)
+  const stats = counters(), controller = expert('runner', {
+    ...standard, worlds: 2, margin: 0, support: 0, confirm: true, explain: true,
+  }, stats, ready)
+  const m: Record<Side, Memory> = { runner: {}, corp: {} }
+  for (let n = 0; n < 100; n++) {
+    const side = g.actingSeat, view = g.project(side)
+    const key = side === 'runner' ? controller(view, m.runner) : choose(view, 2, m.corp)
+    if (side === 'runner' && view.phase === 'action') {
+      const d = stats.decisions![0], check = d.check!
+      assert.equal(check.valid, 2)
+      assert.ok(check.challenger > 0 && check.lost > check.gained)
+      assert.equal(d.selected, 0)
+      assert.equal(view.actions.find(a => a.key === key)!.label, d.choices[0].action)
+      assert.equal(stats.branches, d.choices.length * 2 + 4)
+      assert.equal(stats.changed, 0)
+      return
+    }
+    g.apply(side, key)
+  }
+  assert.fail('Expected a Runner opening')
 })

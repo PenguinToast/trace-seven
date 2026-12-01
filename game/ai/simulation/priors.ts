@@ -2,6 +2,8 @@
  * card, chosen signature, spare six or private scouting report. */
 import type { Face, View } from '../../types.ts'
 import { sparringPool } from '../../lists.ts'
+import { corpDeal } from '../../heist/corp.ts'
+import { bossFor, corps, type CorpKey, type Profile } from '../../heist/plans.ts'
 import { heistEdition, planHeist, runnerIds, signatures } from '../../heist/model.ts'
 import { equipmentFor, kitCards, presets, runnerFor, validGear, type Loadout } from '../../heist/kits.ts'
 import { heistCardIds } from '../../heist/physical.ts'
@@ -56,4 +58,31 @@ export function runnerPools(lists: Record<string, number>[], visible: Face[], hi
     const pool = Object.entries(deck).flatMap(([id, n]) => Array<string>(n - (known[id] ?? 0)).fill(id))
     return pool.length === hidden ? [pool] : []
   })
+}
+
+// A repeat player can learn the fixed opening placement from previous
+// games. Only bind slots present at setup, and only when earned intel pins
+// down the card. A later replacement never inherits the inferred identity.
+export function openingSlots(v: View, dossier?: Partial<Profile>, response?: 'hq' | 'rd') {
+  if (v.side !== 'runner' || v.turn !== 0 || v.heist?.edition !== heistEdition || v.heist.job !== 'hq') return {}
+  const faction = (Object.keys(corps) as CorpKey[]).find(k => corps[k].identity === v.corp.identity.id ||
+    bossFor({ corp: k, security: 4, edition: heistEdition })?.identity === v.corp.identity.id)
+  if (!faction) return {}
+  const remote = v.servers.find(s => s.id === 'remote1')
+  const root = remote?.root.length === 1 ? remote.root[0] : undefined
+  const plan = dossier?.plan ?? v.heist.plan, ice = dossier?.ice ?? v.heist.ice
+  // These two choices are independent in the public generator. Only read
+  // a slot when its own draw byte is determined by the corresponding report.
+  const draw = Buffer.alloc(7)
+  const planIndex = plan ? corps[faction].plans.indexOf(plan) : -1
+  const iceIndex = ice ? ['barrier', 'code gate', 'sentry'].indexOf(ice) : -1
+  if (planIndex >= 0) draw[6] = planIndex
+  if (iceIndex >= 0) draw[0] = iceIndex
+  const opening = corpDeal({ ...equipmentTemplate, job: 'hq', corp: faction }, draw).remote
+  const lane = response ? v.servers.find(s => s.id === response) : remote
+  const guard = response ? lane?.ice.at(-1) : lane?.ice[0]
+  return {
+    root: root && !root.id && planIndex >= 0 ? { uid: root.uid, id: opening.root[0] } : undefined,
+    guard: guard && !guard.id && iceIndex >= 0 ? { uid: guard.uid, id: opening.ice[0] } : undefined,
+  }
 }

@@ -4,6 +4,8 @@ The question is how many of the regular pilot’s losses a stronger player could
 
 **Bottom line.** Against the same regular Corp, searching Runner clears increased from 85.4% to 88.8% on I and 45.4% to 53.8% on IV. Switching only the Corp lowered regular Runner clears to 76.2% and 30.0%. Keep search offline for balance work.
 
+The [follow-up on candidate plans](heist-proposals.md) tests learned proposals, deeper search, and the previous Esâ loss on a larger sample of plausible worlds.
+
 ## What runs
 
 The pilot lives entirely in the offline benchmark. Skirmish opponents, hints, in-game Heist difficulty, decklists, starting credits, and turn rules stay the same. Each controller is created for one seat in one match. Its call signature accepts that seat’s view and memory. The Runner also gets the earned plan, ice specialty and scouted central guards. The harness owns the real match and deal seed.

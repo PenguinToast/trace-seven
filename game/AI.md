@@ -6,6 +6,8 @@ Architect combines short tactical searches, estimates based on card text and dec
 
 The [expert pilot and paired results](bench/heist-expert.md) extend the original experiment to both seats. The pilot tries multi-click plans, estimates the next turn from a trained model and can compare legal routes and kits before committing to a job. Use `heist/expertBench.ts` for Heist, faction and advanced sparring comparisons. Models train offline from synthetic play. No live bot, hint, saved match or adaptive rating depends on the expert code.
 
+The [candidate plan experiments](bench/heist-proposals.md) train a Runner shortlist ranker from paired continuations, compare card-aware values and deeper rollouts, and separate which lines search can see from which lines it actually plays. Use the prior `plans` arm as the reference for these comparisons.
+
 The [search experiments](bench/heist-search.md) compare the live Runner with a pilot that tests several opening actions in sampled Headquarters positions. The planner sees the Runner projection and seat memory. It builds isolated matches, plays through the Corp reply and changes a move only if most samples agree. Live hints, Skirmish and campaign opponents do not call it. Use `heist/searchBench.ts` to rerun the paired comparison or separately audit one-action rescues with hindsight.
 
 The remote preparation planner prices a prospective rig with all existing programs still installed. It skips hypothetical programs that would exceed available memory. The normal installation policy can still decide to replace a program. This applies to Skirmish, hints and heists.
