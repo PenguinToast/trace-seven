@@ -2,6 +2,7 @@
  * Column order is shared by data collection, fitting and inference. */
 import { cards } from '../../catalog.ts'
 import type { Face, Server, View } from '../../types.ts'
+import { lethalCore } from '../runner/core.ts'
 import { classes, supports } from '../encounters.ts'
 import { features as remoteFeatures } from '../remoteBelief.ts'
 
@@ -99,5 +100,27 @@ export function location(v: View, s: Server, prev?: History) {
     ...remoteFeatures(v, s, seen), ...behavior(v, prev), cap(fresh.length, 2),
     cap(Math.max(0, ...s.root.filter(f => !f.id).map(f => amt(f) - (prev?.known[f.uid]?.adv ?? 0))), 3),
     Number(s.id === 'remote1'), Number(s.ice.length > 0 && fresh.length > 0),
+  ]
+}
+
+// Richer leaf estimate for the Runner. Price the next grip against liquid
+// credits and available cards after the play, including mandatory core damage.
+export function readiness(v: View) {
+  if (v.side !== 'runner' || v.corp.deckOrder || v.runner.deckOrder) throw Error('Expected Runner view')
+  const r = v.runner, hand = r.hand
+  const core = ['marrow', 'basilar_synthgland_2kvj', 'running_hot']
+  const setup = [...core, 'sure_gamble', 'clean_getaway',
+    'creative_commission', 'vrcation', 'devadatta_drone', 'wake_implant_v2a_jrj', 'docklands_pass',
+    'conduit', 'swift', 'boomerang', 'mayfly', 'overclock', 'jeitinho']
+  const installed = (id: string) => has(v.rig, id)
+  const open = (id: string) => r.credits >= (cards[id]?.cost ?? 0) && (!core.includes(id) || !lethalCore(r, id, true))
+  return [
+    ...setup.map(id => has(hand, id)),
+    ...setup.map(id => +!!(has(hand, id) && open(id))),
+    ...['marrow', 'basilar_synthgland_2kvj', 'jeitinho', 'dreamnet', 'devadatta_drone'].map(installed),
+    cap(hand.filter(f => !!classes[f.id ?? '']).length, 3),
+    cap(hand.filter(f => f.id && open(f.id)).length, 5),
+    cap(Math.max(0, 5 - r.credits), 5) * has(hand, 'sure_gamble'),
+    cap(Math.max(0, 2 - r.credits), 2) * has(hand, 'running_hot'),
   ]
 }

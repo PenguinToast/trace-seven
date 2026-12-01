@@ -3,12 +3,14 @@
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Server, View } from '../../types.ts'
 import { classes, price, supports } from '../encounters.ts'
+import { delayCore, lethalCore } from '../runner/core.ts'
 import { runTarget } from '../runner/targets.ts'
 import type { Context } from '../context.ts'
 import { candidates } from './search.ts'
 
 export type Intent =
-  | { kind: 'raid'; lane: string; reserve: number }
+  | { kind: 'raid'; lane: string; reserve: number; via?: string }
+  | { kind: 'setup'; card: string; reserve: number }
   | { kind: 'bank'; goal: number }
   | { kind: 'score'; id: string; lane: string }
   | { kind: 'guard'; lane: string }
@@ -33,7 +35,7 @@ function income(x: Context) {
 }
 
 function mark(v: View, i: Intent) {
-  if (i.kind === 'bank') return ''
+  if (i.kind === 'bank' || i.kind === 'setup') return ''
   const s = v.servers.find(s => s.id === i.lane)
   return s ? [...s.root, ...s.ice].map(f => [f.uid, f.id, f.rezzed].join('/')).join(',') : ''
 }
@@ -87,12 +89,34 @@ function score(x: Context, intent: Extract<Intent, { kind: 'score' }>) {
     !(a.serverInstall?.required?.length))
 }
 
+// Reserve the credits for the next part of the turn. A draw or a damage
+// trigger can remove the intended play, so resolve it against each new menu.
+function setup(x: Context, i: Extract<Intent, { kind: 'setup' }>) {
+  const r = x.v.runner
+  if (!r.clicks || !r.hand.some(f => f.id === i.card) || delayCore(x, i.card)) return
+  const play = x.v.actions.find(a => safe(a) && a.kind === 'play' && id(x, a) === i.card && !a.replaces?.length)
+  const draw = x.v.actions.find(a => a.kind === 'draw')
+  if (lethalCore(r, i.card, true)) return r.clicks > 1 && r.deck ? draw : undefined
+  const cost = play?.creditCost ?? cards[i.card]?.cost ?? 0
+  if (r.credits < cost + i.reserve && r.clicks > 1) {
+    // Do not pay for a target with itself.
+    const earn = income(x)
+    if (earn && id(x, earn) !== i.card) return earn
+  }
+  return play
+}
+
 export function next(x: Context, intent: Intent): Action | undefined {
   const { v } = x
+  if (intent.kind === 'setup') return setup(x, intent)
   if (intent.kind === 'bank') return v[v.side].credits < intent.goal ? income(x) : undefined
   if (intent.kind === 'score') return score(x, intent)
   const s = x.server(intent.lane)
   if (!s) return
+  if (intent.kind === 'raid' && intent.via) {
+    return v.actions.find(a => safe(a) && a.kind === 'play' && id(x, a) === intent.via &&
+      (!a.runTargets || a.runTargets.includes(intent.lane)))
+  }
   if (intent.kind === 'raid') return raid(x, s, intent.reserve)
   return v.actions.find(a => safe(a) && a.kind === 'play' && a.server === s.id && type(x, a) === 'ice' &&
     !(a.serverInstall?.required?.length)) ?? (v.corp.credits < 5 ? income(x) : undefined)
@@ -119,6 +143,7 @@ export function follow(x: Context, tr: Track, standard: Action): Action | undefi
   }
   if (v.phase !== 'action' || v.run || standard.kind === 'score' || standard.kind === 'remove-tag') return
   if (intent.kind === 'guard' && mark(v, intent) !== tr.fingerprint) return
+  if (intent.kind === 'setup' && tr.started) return
   if (intent.kind === 'bank' && tr.steps >= 2) return
   if (intent.kind === 'score' && !v.corp.clicks && standard.kind !== 'end-turn') return
   return next(x, intent)
@@ -126,6 +151,7 @@ export function follow(x: Context, tr: Track, standard: Action): Action | undefi
 
 export function record(tr: Track, x: Context, a: Action) {
   if (x.v.phase === 'action') tr.steps++
+  if (tr.intent.kind === 'setup' && a.kind === 'play' && id(x, a) === tr.intent.card) tr.started = true
   if (tr.intent.kind === 'raid') {
     if (a.kind === 'run' || ((a.kind === 'play' || a.kind === 'ability') && runTarget(id(x, a)))) tr.started = true
   }

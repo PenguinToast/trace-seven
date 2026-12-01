@@ -6,21 +6,33 @@ import { choose, type Memory } from '../ai.ts'
 import type { Match } from '../engine.ts'
 import type { Side } from '../types.ts'
 import { expert, standard, counters, remotePilot, type Config } from '../ai/simulation/expert.ts'
+import type { Net } from '../ai/simulation/models.ts'
+import type { Ranker } from '../ai/simulation/proposals.ts'
 import { pilot, stats } from '../ai/simulation/search.ts'
 import { chooseKit, type KitModel } from './kitData.ts'
 import { strategic } from './expertMeta.ts'
 import { plan } from './raidBench.ts'
+import { responseFor } from './response.ts'
 import { prepared, finale, spar } from './expertData.ts'
 import type { Heist } from './model.ts'
 
-const arms = ['stock', 'reads', 'legacy', 'heuristic', 'value', 'belief', 'plans', 'corp', 'both', 'meta', 'combined', 'kit', 'kitplans'] as const
+const arms = ['stock', 'expanded', 'ranked', 'hybrid', 'diverse', 'ready', 'confirm', 'informed', 'long', 'longranked', 'reads', 'legacy', 'heuristic', 'value', 'belief', 'plans', 'corp', 'both', 'meta', 'combined', 'kit', 'kitplans'] as const
 type Arm = typeof arms[number]
 export function evaluate(g: Match, arm: Arm, config: Config, ready?: Heist) {
   const rm: Memory = {}, cm: Memory = {}
   const r = counters(), c = counters(), old = stats()
+  const response = arm === 'informed' && ready ? responseFor(ready) : undefined
+  const mode = arm === 'longranked' ? 'ranked' : arm
+  const proposal = mode === 'expanded' || mode === 'ranked' || mode === 'hybrid' || mode === 'diverse'
+    ? { mode, model: config.proposal?.model } as const : undefined
   const runner = arm === 'reads' ? remotePilot() : arm === 'legacy' ? pilot({ worlds: 6, width: 4, threshold: 1.5, reply: true, support: .67 }, old) :
     arm === 'stock' || arm === 'corp' || arm === 'meta' || arm === 'kit' ? undefined :
-    expert('runner', { ...config, plans: !['heuristic', 'value', 'belief'].includes(arm), beliefs: !['heuristic', 'value'].includes(arm), learned: arm !== 'heuristic' }, r, ready && { dossier: ready.dossier, scouts: ready.scouts, security: ready.security })
+    expert('runner', {
+      ...config, proposal, inferOpening: arm === 'informed', confirm: arm === 'confirm', runnerModel: arm === 'ready' ? config.runnerModel : undefined,
+      deepOpening: arm === 'long' || arm === 'longranked', plans: !['heuristic', 'value', 'belief'].includes(arm),
+      beliefs: !['heuristic', 'value'].includes(arm), learned: arm !== 'heuristic',
+    }, r, ready && { dossier: ready.dossier, scouts: ready.scouts, security: ready.security,
+      responseTarget: response?.triggered ? response.target : undefined })
   const corp = arm === 'corp' || arm === 'both' ? expert('corp', config, c, ready && { security: ready.security }) : undefined
   for (let moves = 0; !g.winner; moves++) {
     if (moves >= 4000) throw Error('Match stalled')
@@ -39,15 +51,25 @@ if (process.argv[1]?.endsWith('/expertBench.ts')) {
     prefix: { type: 'string' }, cases: { type: 'boolean' }, explain: { type: 'boolean' }, start: { type: 'string', default: '0' }, count: { type: 'string' },
     worlds: { type: 'string', default: String(standard.worlds) }, width: { type: 'string', default: String(standard.width) },
     margin: { type: 'string', default: String(standard.margin) }, support: { type: 'string', default: String(standard.support) },
-    'kit-model': { type: 'string' }, arms: { type: 'string', default: 'stock,plans,corp,both' }, modes: { type: 'string', default: 'I,IV' },
+    'ready-model': { type: 'string' }, ranker: { type: 'string' }, 'kit-model': { type: 'string' }, arms: { type: 'string', default: 'stock,plans,corp,both' }, modes: { type: 'string', default: 'I,IV' },
   } })
-  const config = { ...standard, explain: v.explain, worlds: +v.worlds, width: +v.width, margin: +v.margin, support: +v.support }
+  const config: Config = { ...standard, explain: v.explain, worlds: +v.worlds, width: +v.width, margin: +v.margin, support: +v.support }
   const n = Number(v.count ?? (v.cases ? 1 : 0)), start = +v.start
   const chosen = v.arms.split(',') as Arm[], modes = v.modes.split(',')
   if (!!v.prefix === !!v.cases || ![n, start, config.width, config.worlds].every(Number.isSafeInteger) || n < 1 || start < 0 ||
       config.width < 2 || config.worlds < 1 || ![config.margin, config.support].every(z => z >= 0 && z <= 1) ||
       !chosen.every(a => arms.includes(a)) || !modes.every(m => ['I', 'II', 'III', 'IV', 'faction', 'advanced'].includes(m)))
     throw Error('Usage: expertBench.ts --prefix name --count N [--start N] [--arms stock,plans,corp,both] [--modes I,IV,faction,advanced]')
+  if (chosen.some(a => a === 'ranked' || a === 'hybrid' || a === 'longranked' || a === 'diverse')) {
+    if (!v.ranker) throw Error('Use --ranker PATH for learned proposals')
+    config.proposal = { mode: 'ranked', model: JSON.parse(readFileSync(v.ranker, 'utf8')) as Ranker }
+  }
+  if (chosen.includes('ready')) {
+    if (!v['ready-model']) throw Error('Use --ready-model PATH for the card-aware Runner value model')
+    const value = JSON.parse(readFileSync(v['ready-model'], 'utf8')) as { version: number; runner: Net }
+    if (value.version !== 1 || !value.runner) throw Error('Incompatible Runner value model')
+    config.runnerModel = value.runner
+  }
   const learnKit = chosen.some(a => a === 'kit' || a === 'kitplans')
   if (learnKit && (!v['kit-model'] || v.cases)) throw Error('Kit arms require --kit-model PATH and fresh heists')
   const kitModel = learnKit ? JSON.parse(readFileSync(v['kit-model']!, 'utf8')) as KitModel : undefined
