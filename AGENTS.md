@@ -2,4 +2,4 @@ Work on the game in `game/`. Keep the project documentation current, run the rel
 
 After game changes, restart this checkout’s local game server on port 4310 and verify it serves the updated build. A connected Chrome tab is expected. Restart without asking, and mention when the tab needs a refresh.
 
-Commit locally. The user handles publication manually. Do not push, force-push or amend commits unless explicitly asked. Keep Git security hooks enabled.
+After the relevant checks pass, commit completed changes and push the current branch to `origin` without asking. Force-pushing or amending a commit requires an explicit request. Keep Git security hooks enabled.
