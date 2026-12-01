@@ -162,6 +162,14 @@
 .clock strong {
   font-size: 1.3rem;
 }
+@media (min-width: 1081px) and (min-height: 651px) and (max-height: 800px) and (orientation: landscape) {
+  /* Spend the space around the turn indicator on the two nameplates.
+     Minimize lost agenda rows on short laptops. */
+  .table:not([data-intro-board]) .players { row-gap: 5px; }
+  @media (min-height: 731px) {
+    .players .clock { padding-block: 4px; }
+  }
+}
 .arena {
   /* Focus and layout motion own the scroll position during a move. */
   overflow-anchor: none;

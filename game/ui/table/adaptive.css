@@ -293,6 +293,11 @@
   .tablePage .table .players:has(.identityAbility, .identityAbilityStatus) {
     max-height: min(190px, calc(var(--mat-height) * .60));
   }
+  /* Replay keeps the top navigation. Fit the extra line of change history
+     in its shorter rail without making the player scroll a few pixels. */
+  .tablePage .table.replay .players:not([data-expanded]) {
+    max-height: calc(var(--mat-height) * .53);
+  }
   /* Keep the pile counts legible below recent changes on short phones. */
   .tablePage .table .players[data-expanded]:not(:has(.identityAbility, .identityAbilityStatus)) {
     max-height: clamp(calc(var(--mat-height) * .48), 170px, calc(var(--mat-height) * .55));

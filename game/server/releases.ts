@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'compact-identity-headers'
+const notesId = 'clearer-identity-reminders'
 const notes: ReleaseNotes = {
-  title: 'Identity reminders on the board',
+  title: 'Clearer identity reminders',
   changes: [
-    'Each identity shows a short reminder that changes when it flips. Tap the identity to see the full rules.',
-    'Player names sit above the identity, leaving more room to see who is close to winning. Expand a player on a phone to read the full name.',
+    'Identity reminders now explain a key play in one line. Wider panels show more detail, with more space around the name and portrait.',
+    'Tap the identity to check every ability, timing condition and cost.',
   ],
 }
 
