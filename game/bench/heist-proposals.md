@@ -4,7 +4,9 @@ The [expert benchmark](heist-expert.md) runs real engine branches from each seat
 
 ## What was retired
 
-The expanded menu, learned ranker, diversity filter, deeper rollouts, extra card features, full-game confirmation and opening deductions were all tested against the original five-option planner. The original source, training commands and detailed tables are preserved at `a9c779b`. On `copper-bridge` the old planner won 214/240 heists on I and 128/240 on IV.
+Historical references use Git commit subjects so they survive a rebase. For example, run `git rev-parse ':/^Train and audit Runner plan proposals'` to locate the original proposal experiment.
+
+The expanded menu, learned ranker, diversity filter, deeper rollouts, extra card features, full-game confirmation and opening deductions were all tested against the original five-option planner. The original source, training commands and detailed tables are preserved at `:/^Train and audit Runner plan proposals`. On `copper-bridge` the old planner won 214/240 heists on I and 128/240 on IV.
 
 | Challenger | Runner wins on I | Runner wins on IV |
 | --- | ---: | ---: |
@@ -19,7 +21,7 @@ The expanded menu, learned ranker, diversity filter, deeper rollouts, extra card
 
 The learned ranking scored 51.8% when ordering winning versus losing alternatives. Of 135 lost openings on `short-wire`, the regular search menu contained 85 potential rescues but selected 12. Ranking raised the count of potential rescues to 87 and selected nine. Opening deductions gained 7.6 points at IV on 144 `relay-proof` deals and 1.9 points on 480 independent `skylight-recheck` deals (paired 95% interval −1.9 to +5.6). In faction sparring the ranker’s +8.3 points on 96 games became −5.8 on 240 fresh games. Full-game confirmation used extra terminal rollouts to gain a single win across both tiers.
 
-The route and kit planners also failed to beat the shared adaptive prep policy. Whole-route search with the same searching Runner tied 213 and 129 wins on `interchange-eval`. The kit selector lost 13 wins on I and two on IV in 600 `gear-verdict` deals per tier. The [earlier experiments](heist-expert.md) include the paired comparisons and limits. The original implementation is at `14d029e`.
+The route and kit planners also failed to beat the shared adaptive prep policy. Whole-route search with the same searching Runner tied 213 and 129 wins on `interchange-eval`. The kit selector lost 13 wins on I and two on IV in 600 `gear-verdict` deals per tier. The [earlier experiments](heist-expert.md) include the paired comparisons and limits. The original implementation is at `:/^Build seat-safe turn planning`.
 
 ## Testing simpler search and repeated futures
 
@@ -62,7 +64,7 @@ On `surgery-speed`, 12 deals per mode (I, IV, faction and advanced), two prep lo
 
 ## Repeating the benchmarks
 
-From `game/`, generate current single-action results and score paired outcomes. For the historical multi-click baseline run the original `plans` arm at `a9c779b` with the same seed ranges. Use `--worlds 3` for the lower-cost sample. To compare outputs from two settings, give the alternative rows a distinct arm name before passing both files to the report. Duplicate deal/arm rows are rejected.
+From `game/`, generate current single-action results and score paired outcomes. For the historical multi-click baseline run the original `plans` arm at `:/^Train and audit Runner plan proposals` with the same seed ranges. Use `--worlds 3` for the lower-cost sample. To compare outputs from two settings, give the alternative rows a distinct arm name before passing both files to the report. Duplicate deal/arm rows are rejected.
 
 ```sh
 work=$(mktemp -d)
