@@ -1,6 +1,6 @@
 import { useRef, type CSSProperties } from 'react'
 import { cardIntent } from './cardIntent.ts'
-import { iceDropHosts, isCardPick, playDrop } from './board.ts'
+import { iceDropHosts, installFollowup, isCardPick, playDrop } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
@@ -116,7 +116,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           const advance = direct?.kind === 'advance' && !e.shiftKey && !e.ctrlKey
           const previous = lastClick.current
           const repeat = previous?.uid === f.uid ? previous.advance : f.installedThisTurn
-          const placing = inHand && canDrag && !direct && !chosen
+          const placing = (inHand && canDrag && !direct && !chosen) || installFollowup(e.detail, dest?.action, chosen)
           // A compact hand and rig can be within the browser's double-tap
           // radius. The second tap names the host of an install in progress.
           const host = !inHand && !inZone && direct?.kind === 'select' &&

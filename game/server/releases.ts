@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'lift-duplicate-stacks'
+const notesId = 'compact-copies-and-ice-slots'
 const notes: ReleaseNotes = {
-  title: 'A closer look at stacked cards',
+  title: 'Tighter stacks, separate servers',
   changes: [
-    'Hover a copy or Tab to it to bring the full card and its action to the front. On touch, hold to read it.',
-    'Matching undefended remotes share one No ice heading. Each server still has its own number and run or install target.',
+    'Matching cards overlap more. Each copy keeps its counters visible, even when another card lifts. Tap a counter to act on its card.',
+    'Each stacked remote has its own No ice slot, aligned with its server number. Installing ice there protects that server alone.',
   ],
 }
 

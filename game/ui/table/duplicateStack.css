@@ -1,25 +1,35 @@
-/* Cards paint at their natural width. Only the exposed part is a
-   target, even when its neighbor lifts over it. A raised card leaves
-   at least 38px of the next copy visible for its number and counter. */
+/* Each copy keeps its own stationary button. The art can overhang
+   onto the next button, but its number and counters belong to the
+   visible slice. A tap anywhere on that slice acts on the same copy. */
 .rig [data-rig-stack],
 .site[data-copy-group] {
   --copy-art: calc(.715 * var(--h));
-  --copy-strip: min(var(--copy-art), max(var(--min-strip, 0px), .46 * var(--h), .5 * var(--copy-art) + 19px));
-}
-.table .rig .cardWrap[data-rig-stack],
-.table .sites .site[data-copy-group] .roots .cardWrap {
-  scale: 1;
-  z-index: var(--card-depth, 4);
+  --copy-strip: min(var(--copy-art), max(45px, .56 * var(--copy-art), var(--min-strip, 0px)));
 }
 .rig [data-rig-stack="strip"] { margin-right: calc(-1 * var(--rig-gap)); }
 .rig [data-rig-stack="strip"] .face,
 .site[data-copy-strip] .roots .face { width: var(--copy-strip); }
-.rig [data-rig-stack="strip"]:has(.token:nth-child(2)) { --min-strip: 56px; }
-.rig [data-rig-stack="strip"]:has(.token:nth-child(3)) { --min-strip: var(--copy-art); }
+:is(.rig [data-rig-stack="strip"], .site[data-copy-strip]):has(.token:nth-child(2)) { --min-strip: 51px; }
+:is(.rig [data-rig-stack="strip"], .site[data-copy-strip]):has(.token:nth-child(3)) { --min-strip: var(--copy-art); }
 
-:is(.rig [data-rig-stack], .site[data-copy-group] .roots) .cardart {
-  width: var(--copy-art);
+/* Keep art and labels in one paint order across the stack. Bring just
+   that pair forward on hover. Every counter and number stays above the
+   raised art, including those belonging to the next card. */
+.table .rig .cardWrap[data-rig-stack],
+.table .sites .site[data-copy-group] .roots .cardWrap {
+  scale: none;
+  z-index: auto;
+}
+.table :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .face {
+  isolation: auto;
+}
+:is(.rig [data-rig-stack], .site[data-copy-group] .roots) :is(.cardart, .cardChip) {
+  z-index: var(--copy-depth, 2);
   pointer-events: none;
+}
+:is(.rig [data-rig-stack], .site[data-copy-group] .roots) .cardart {
+  position: relative;
+  width: var(--copy-art);
   box-shadow: -3px 0 7px #010710a6;
   translate: 0 var(--copy-lift, 0px);
   transition: translate 135ms cubic-bezier(.2,.72,.3,1);
@@ -30,30 +40,40 @@
 .arena[data-lift=focus] .rig [data-rig-stack]:has(:focus-visible),
 .arena[data-lift=hover] .site[data-copy-group]:not([data-drop]):has(.roots .cardWrap:hover),
 .arena[data-lift=focus] .site[data-copy-group]:has(:focus-visible) {
-  --card-depth: 6;
-  --copy-lift: -3px;
+  --copy-depth: 3;
+  --copy-lift: -5px;
   --copy-ring: var(--c);
 }
 :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .face:focus-visible { outline: none !important; }
 :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .face:focus-visible .cardart { outline-color: #ffdf84; }
 
-/* A single value stays readable beside the raised art. Keep anything
-   longer from peeking out as a fragment on the partially covered card. */
+/* Once a neighbor is raised, a sliver of the next action is visual noise. */
 .arena[data-lift=hover] .rig [data-rig-stack="strip"]:hover + .cardWrap,
 .arena[data-lift=focus] .rig [data-rig-stack="strip"]:has(:focus-visible) + .cardWrap,
 .arena[data-lift=hover] .site[data-copy-strip]:not([data-drop]):has(.roots .cardWrap:hover) + .site .roots,
 .arena[data-lift=focus] .site[data-copy-strip]:has(:focus-visible) + .site .roots {
-  :is(.tokens:has(.token:nth-child(2)), .cardChip) { opacity: 0; }
+  .cardChip { opacity: 0; }
 }
 .table :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .face .tokens {
   --unit: 17px;
-  inset: auto 2px 1px;
-  justify-content: end;
+  z-index: 5;
+  inset: auto 0 -3px;
+  justify-content: center;
   gap: 1px;
+  pointer-events: auto;
+}
+:is(.rig [data-rig-stack], .site[data-copy-group] .roots) .token {
+  margin-right: 0;
+  padding-inline: 1px;
 }
 :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .token:only-child {
-  margin-right: 0;
   padding-inline: 2px;
+}
+:is(.rig [data-rig-stack], .site[data-copy-group] .roots) .token:not([data-stat=strength]) {
+  box-shadow: 0 0 0 1px var(--copy-ring, transparent), 0 1px 4px #020510ba;
+}
+:is(.rig [data-rig-stack], .site[data-copy-group] .roots) :is(.counterCircuit, .installBuild) {
+  z-index: 4;
 }
 
 /* The action label is printed at full size. The next card covers its
@@ -62,13 +82,14 @@
   left: calc(.5 * var(--copy-art));
   width: max-content;
   max-width: calc(var(--copy-art) + 6px);
-  pointer-events: none;
 }
 
 .rigCopy {
   position: absolute;
-  top: -12px;
-  right: 2px;
+  z-index: 5;
+  top: -13px;
+  left: 50%;
+  translate: -50%;
   padding: 0 3px;
   color: #e8fffb;
   background: #102533;
@@ -76,7 +97,7 @@
   border-radius: 4px;
   font: 12px/1.15 cond;
   font-variant-numeric: tabular-nums;
-  pointer-events: none;
+  pointer-events: auto;
   box-shadow: 0 1px 3px #040e1980;
   animation: copyNumberIn calc(145ms * var(--play-duration, 1.75)) ease-out;
 }
