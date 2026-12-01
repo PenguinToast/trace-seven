@@ -19,11 +19,10 @@
 .identityRelay .relayRing {
   position: absolute;
   border: 1.5px solid var(--c);
-  border-radius: 50%;
+  border-radius: 2px;
   box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c);
   opacity: 0;
 }
-.identityRelay .nameRing { border-radius: 3px; }
 .identityRelay .relayBadge {
   position: absolute;
   display: flex;
@@ -43,10 +42,12 @@
   text-overflow: ellipsis;
 }
 .identityRelay .relayBadge b { color: var(--c); font-weight: 400; }
-.identityRelay .relayBadge.inByline {
-  font: 14px/1 cond;
+.identityRelay .relayBadge.inReminder {
+  max-width: none;
+  overflow: hidden;
+  font: 14px/15px cond;
   padding: 0 3px;
   box-shadow: none;
 }
-.identityRelay .inByline > span { display: none; }
+.identityRelay .inReminder > span { display: none; }
 .still .identityRelay { display: none; }

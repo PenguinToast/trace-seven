@@ -54,16 +54,9 @@
     width: min(100%, 43dvh, 375px);
     margin: 24px auto 18px;
   }
-  .pilot small,
-  .ident small {
+  .pilot small {
     font-size: 0.62rem;
     letter-spacing: 0.02em;
-  }
-  .ident h3 {
-    font-size: 1rem;
-  }
-  .avatar {
-    width: 34px;
   }
   .money {
     font-size: 1.3rem;
@@ -114,9 +107,6 @@
   }
 }
 @media (max-width: 380px) {
-  .avatar {
-    display: none;
-  }
   .duel {
     grid-template-columns: 1fr;
   }

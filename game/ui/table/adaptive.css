@@ -140,24 +140,16 @@
     padding: 2px 7px;
   }
   .pilot > :is(.seatHead, .row, .zones) { grid-column: 1 / -1; }
-  .seatHead { grid-row: 1; display: flex; flex-wrap: wrap; align-items: stretch; margin-right: -4px; }
-  .pilot .identityAbility {
-    flex-basis: calc(100% - 4px);
-    margin: 2px 4px 2px 0;
+  .seatHead { grid-row: 1; align-self: start; }
+  .pilot :is(.identityAbility, .identityAbilityStatus) {
+    margin-block: 2px;
     padding: 3px 6px;
     font-size: 15px;
   }
-  .seatHead .ident { flex: 1 1 0; min-width: 0; min-height: 36px; gap: 6px; }
-  .table .players .seatHead .avatar { width: 28px; }
-  .table .players .seatHead small { color: var(--c); font: 12px/1.1 cond; letter-spacing: .04em; }
-  .players .pilot .seatHead h3 { font-size: 16px; line-height: 1.08; margin: 1px 0; }
   .pilot .seatToggle {
     display: flex;
-    flex: 0 0 26px;
-    min-height: 32px;
-    padding: 0;
-    color: var(--dim);
-    border-radius: 4px;
+    align-items: center;
+    justify-content: center;
   }
   .seatToggle[aria-expanded=true] svg { rotate: 180deg; }
   .table .players .pilot .track {
@@ -226,17 +218,15 @@
       flex-direction: column-reverse;
       justify-content: center;
       gap: 2px;
-      width: min(100%, 44px);
+      width: 100%;
       white-space: normal;
       line-height: 1;
     }
-    .pilot .track span { width: 100%; flex: none; }
+    .pilot .track span { width: 100%; flex: none; gap: 2px; }
     .pilot .track i { height: 4px; }
   }
   @container (max-width: 360px) {
     .table .players .pilot { padding-inline: 5px; }
-    .seatHead .avatar { display: none; }
-    .pilot.active .ident h3 { color: var(--c); }
     .pilot .seatStats { margin-left: 2px; max-width: calc(50cqw - 45px); flex-wrap: wrap; justify-content: end; }
     .pilot .seatStat.bare { padding-inline: 2px; }
   }
@@ -246,7 +236,6 @@
     .pilot .seatStat.bare { gap: 1px; font-size: 13px; }
     .pilot .seatStat svg { width: 14px; }
     .table .players .pilot .track { font-size: 13px; }
-    .players .pilot .seatHead h3 { font-size: 14px; }
   }
 }
 @media (max-height: 650px) {
@@ -301,11 +290,11 @@
 @media (max-height: 365px) and (orientation: landscape) {
   /* A paid identity adds a persistent row. Let its receipt fit on a
      short phone before switching to a scrollport for the full piles. */
-  .tablePage .table .players:has(.identityAbility) {
+  .tablePage .table .players:has(.identityAbility, .identityAbilityStatus) {
     max-height: min(190px, calc(var(--mat-height) * .60));
   }
   /* Keep the pile counts legible below recent changes on short phones. */
-  .tablePage .table .players[data-expanded]:not(:has(.identityAbility)) {
+  .tablePage .table .players[data-expanded]:not(:has(.identityAbility, .identityAbilityStatus)) {
     max-height: clamp(calc(var(--mat-height) * .48), 170px, calc(var(--mat-height) * .55));
   }
   .tablePage .desk .task { flex: none; order: -1; }

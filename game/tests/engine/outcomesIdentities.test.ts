@@ -7,6 +7,8 @@ import { registry } from '../../registry.ts'
 test('Earth Station changes which server is taxed until the Runner succeeds on HQ', () => {
   const g = fixture('earth_station_sea_headquarters')
   const id = g.corp.identity
+  const flip = { caption: 'Flip identity', clickCost: 1 }
+  assert.deepEqual(g.project('corp').corp.identityAbility, flip)
   const site = put(g, 'nico_campaign', 'new').server!
   play(g.makeRun('hq'))
   assert.equal(g.runner.credits, 29)
@@ -14,6 +16,7 @@ test('Earth Station changes which server is taxed until the Runner succeeds on H
   use(g, id)
   assert.equal(g.corp.clicks, 3)
   assert.equal(options(g, id).length, 0)
+  assert.equal(g.project('corp').corp.identityAbility, undefined)
   assert.ok(!g.destinations(add(g, 'palisade')).some(s => s.id === 'new'))
   g.active = 'runner'
   play(g.makeRun(site), d => d.phase === 'access' ? label(d, /Leave/) : next(d))
@@ -22,6 +25,8 @@ test('Earth Station changes which server is taxed until the Runner succeeds on H
   play(g.makeRun('hq'))
   assert.equal(g.runner.credits, 23)
   assert.ok(!id.marks.face)
+  // The front is visible again even though the Runner still has the turn.
+  assert.deepEqual(g.project('corp').corp.identityAbility, flip)
 })
 
 test('Epiphany earns one power whether a theft or a batch of trashes happens first', () => {

@@ -25,6 +25,7 @@ import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sameJson } from '../storage.ts'
 import { playerName } from '../playerName.ts'
+import { playerSeat } from './playerSeat.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
 import { Glyph } from '../icons.tsx'
@@ -110,6 +111,9 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   const cascadeFocus = cascade && focus?.uid === cascade.ice.uid && !access
   const signature = !chosen ? controls.decision.signature : undefined
   const identityFocus = signature && focus?.uid === signature.uid
+  const focusSide = !chosen ? undefined : chosen.uid === v.corp.identity.uid ? 'corp'
+    : chosen.uid === v.runner.identity.uid ? 'runner' : undefined
+  const inspectingSeat = focusSide && playerSeat(match, focusSide)
   const repeatTitle = (signature && v.prompt === identityName(title(signature))) ||
     (focus && (access || (!v.prompt && focus.uid === encountered?.uid)))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
@@ -311,6 +315,10 @@ export function DecisionPanel({ match, controls, changes }: Props) {
               <button className="bare focusCard" data-preview={faceArt(focus)} onClick={() => open('detail')}>
                 {faceArt(focus) && <img key={focus.id} src={faceArt(focus)} alt="" />}
                 <div>
+                  {inspectingSeat && <span className="focusPlayer">
+                    {inspectingSeat.name !== inspectingSeat.role && inspectingSeat.role + ' · '}
+                    <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + inspectingSeat.presence}
+                  </span>}
                   <h3>{title(focus)}</h3>
                   <small>View full card <Glyph name="launch" /></small>
                 </div>

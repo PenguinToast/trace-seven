@@ -35,18 +35,20 @@ export const trigger = (
 // The same terms govern the UI, affordability and payment. Only a genuine
 // once-per-turn activation can be spent. An unavailable target is different.
 export function identityAbility(
-  terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean },
+  terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean; face?: number },
   label: string,
   fx: Effect,
   test: (g: Game, p: Piece) => boolean = () => true,
 ): Definition {
-  const { oncePerTurn, ...profile } = terms
+  const { oncePerTurn, face = 0, ...profile } = terms
   const { clickCost, creditCost } = profile
+  // Absent on another face is different from visible but unaffordable.
+  const printed = (p: Piece) => (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
   return {
-    identityAbility: (g, p) => ({ ...profile, ...(used(g, p) && { used: true }) }),
+    identityAbility: (g, p) => printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined,
     abilities: (g, p, s, phase) => {
-      if (p.owner !== s || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||
+      if (p.owner !== s || !printed(p) || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||
         (creditCost && g.money(s) < creditCost) || !test(g, p)) return []
       return [{
         kind: 'ability',

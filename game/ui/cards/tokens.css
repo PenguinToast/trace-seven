@@ -111,11 +111,6 @@
   padding: 0;
   width: var(--unit);
 }
-.ident .tokens {
-  --unit: 18px;
-  grid-area: 1 / 2;
-  margin: -1px 0 -1px 3px;
-}
 .eligible .face .tokens {
   inset: auto 0 0;
   width: 72px;
