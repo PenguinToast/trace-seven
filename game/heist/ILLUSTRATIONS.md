@@ -4,6 +4,10 @@ The eight original paintings in [public/heist-art](../public/heist-art/) were ge
 
 Original illustrations were encoded as 960-pixel-wide WebP at quality 86. The release image needs the WebP files. Source PNGs, proofs and generated card faces stay out of Git.
 
+## Safehouse map
+
+[safehouse.webp](../public/heist-art/safehouse.webp) is the ninth painting, an original 1536 × 1024 view of New Angeles made with the built-in image generator and encoded at WebP quality 87. It is served as its own static asset. Station at upper left, lab at upper right, wharf at lower left, market at lower right, radio dishes near the bottom and a central rooftop mark the six anchor points. The district controls, route lines, illuminated neighborhoods and beacons are live overlays in [heistCity.tsx](../ui/heistCity.tsx). Keep the original framing when replacing this painting.
+
 ## Card frames
 
 The [frame renderer](../server/systemArt.ts) lays out all 32 faces at 600 × 840. Preserve the full width of the original 3:2 paintings in the illustration window. Stat positions match the regular deck. Agendas use a pale upper-right advancement disc and a point badge on the left. Upgrades use an upper-left hexagon and a trash badge at lower right. Hardware uses a round upper-left socket. Contract upgrades share the upgrade frame and say **Contract** on the type line.

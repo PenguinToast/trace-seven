@@ -6,6 +6,8 @@ Choose **Heist** to raid two sites and race the Corp to 7 agenda points at Headq
 
 The Safehouse is the home of Heist. **Plan a heist** starts planning. During a heist the same button takes you to the current board, next raid, equipment choice or debrief. The three steps along the top mark your place. Leaving the board by pressing Back also brings you here.
 
+The **New Angeles** map belongs to your whole crew. Pick a district to see its contact, the next thing they need, and which job can supply it. A lead on a future heist gives the next open-route date. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. The **Plan via** button uses the current route and signature. It never draws a different Corp or rerolls the loot. During an active heist, the map shows your banked progress and the main button resumes your heist.
+
 The signature shelf shows the kits you own and the highest Security each has cleared. Inspect a card to see its support kit. If you own it, **Plan with** starts the next plan with that signature selected. **Collection** shows the pairs that recruit contacts, the contract loans and the matchup record. A lead points to a new pickup on your next route. Once every signature is unlocked, look for uncleared kits, matchups, contact loans and Perfect heists.
 
 Your kit unlocks, records and contacts stay in the Safehouse. Loot in your opening hand, scout reports, credits and system control last for this heist. Finish the debrief to keep one new signature permanently.
@@ -159,6 +161,10 @@ Before any job, use **Sideboard · In hand** to change which support card is gua
 
 You can mix any of the available tactics, your Runner’s personal cards and support cards from your signature or loot. Most cards allow three copies. Coalescence, DreamNet and VRcation allow two, leaving room for another copy at headquarters. Your sideboard and opening pick carry over when you enter a job. You can change them again before the next job.
 
+**Pack one spare breaker.** After the first raid you can spend one of your six slots on a native breaker. On your very first heist this begins at Headquarters because the second raid already deals all three breaker types. The quick swap in **Sideboard · In hand** names the outgoing card. It replaces that card and pins the new breaker. In **Edit sideboard** you can instead choose which card leaves and keep your old opening pick. The spare costs its printed credits, a click and memory to install. It travels to the finale, where you can still replace it. Changing your free installs can leave a redundant spare, so check the installed line.
+
+For example, the Warehouse wants a barrier breaker to breach HQ, but Server 1 has a code gate. Start with a decoder to go after the hardware, or take the fracter to finish the job first. At Headquarters you can equip Makler and Cacophony, then pay to install a spare Sang Kancil for R&D. Taking this line costs a support card and delays your first run.
+
 For example, after learning NBN is running Blackout, add Lie Low and choose it for your opening hand. It can remove two tags or draw four cards. AirbladeX prevents net damage on runs. It won’t stop the meat damage from End of the Line.
 
 Against Retaliation, try Protect with DreamNet. Esâ can preserve her smaller grip after taking core damage. Padma can recharge AirbladeX on R&D runs while it still has a counter. With Zahya, experiment with replacing one or all three copies of AirbladeX with Overclock and starting with it in hand. With three copies, Zahya won more often and also flatlined more often in [self-play](bench/heist-results.md#can-you-protect-yourself-against-retaliation).
@@ -183,7 +189,7 @@ Your second choice can be another breaker or one of three tools. Each Runner has
 
 Suppose the reports show a Clinic network heavy on barriers. As Zahya, equip Makler and Cacophony, trash an asset on each of two turns, then spend the counters. Breach Archives next turn to check for agendas. Against Retaliation, DreamNet can refill your grip before you access a card. Against Accelerated trials, a second breaker or K2CP Turbine can help you reach Server 1 before Jinteki scores.
 
-The breakers you equip are your only permanent ones. The other breakers and Mutual Favor stay behind after prep. Zahya and Esâ get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Spend a counter for 2 credits during your turn, then run R&D to recharge. Her personal options also include Flux Capacitor. Host it on ice you’ll break often for more chances to recharge.
+Your equipped breakers start installed. Other permanent breakers stay behind unless you pack one in the sideboard. Mutual Favor stays behind after prep. Zahya and Esâ get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Spend a counter for 2 credits during your turn, then run R&D to recharge. Her personal options also include Flux Capacitor. Host it on ice you’ll break often for more chances to recharge.
 
 All Runners get five temporary answers to other ice.
 
@@ -233,7 +239,21 @@ Collect both signatures from the same supplier to recruit them. Publishing the A
 
 On a second raid after recovering loot, the Courier’s or Technician’s breaker replaces the guaranteed Sure Gamble in the five-card opening hand. Installing that breaker still costs clicks and credits.
 
-Earn the bonus to unlock the loan permanently, even if the next job goes badly. Invite that contact again and look for **Loan** in **Edit sideboard**. Choose **Use preset** for an editable six-card build around that loan. You can swap any card or pin a different opener before choosing **Apply**. The preset can suggest a different opener for Headquarters. Reapply it there to switch, or keep your own choices. For example, the Journalist starts a short raid with Overclock and the longer finale with Solidarity Badge. Swapping in a loan costs one of your existing six slots. It can be your opening card. The loan works even if you skip the contact’s site this time. Safehouse also shows the highest Security where you earned each contact’s bonus and won the finale. No permanent clicks or credits are added.
+Earn the bonus to unlock the loan permanently, even if the next job goes badly. Invite that contact again and look for **Loan** in **Edit sideboard**. Choose **Swap one** to replace a single copy, or **Replace all six** for an editable build around the loan. You can swap any card or pin a different opener before choosing **Apply**. The preset can suggest a different opener for Headquarters. Reapply it there to switch, or keep your own choices. For example, the Journalist starts a short raid with Overclock and the longer finale with Solidarity Badge. Swapping in a loan costs one of your existing six slots. It can be your opening card. The loan works even if you skip the contact’s site this time. Safehouse also shows the highest Security where you earned each contact’s bonus and won the finale. No permanent clicks or credits are added.
+
+### Grow a district
+
+The first successful bonus unlocks the contact’s loan on their own route. Earn that bonus with a **second different Runner** to open their outpost. The **Lender** picker now lets you take their loan on the open route or on a different contact’s contract. You still have one contract, at most one lender and six sideboard slots. Opening an outpost never automatically adds cards to your deck. For example, you can invite Léo to the Relay while borrowing Nico’s Virtuoso for a run on your mark. Completing the Relay bonus counts toward Léo’s district.
+
+Each different Runner who earns the bonus is recorded in the district. A third Runner lights its beacon, a permanent visual accolade. Repeat completions with the same Runner can improve your Security record but do not add a new crew member. A later loss keeps the work when you finish debrief. Abandoning throws away this heist’s work.
+
+| District | Contact | Outpost |
+|---|---|---|
+| Central Station | Nico, Courier | Dispatch office |
+| Glass Gardens | Inez, Technician | Workshop |
+| South Quay | Léo, Dockworker | Freight locker |
+| Night Market | Sol, Fence | Exchange |
+| Radio Hill | Vera, Journalist | Pirate radio |
 
 ## Higher security
 

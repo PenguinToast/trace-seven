@@ -3,7 +3,7 @@ import { usesRoster, usesEquipment, type Heist, type RunnerKey } from './model.t
 import { network } from './contacts.ts'
 
 export { runnerIds } from './model.ts'
-export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender'> & Partial<Pick<Heist, 'job'>>
+export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
 
 const runnerKit = {
   title: 'Zahya', summary: 'Get paid for breaching centrals.', personal: [] as string[],
@@ -129,17 +129,26 @@ export function personalFor(h: Loadout) {
   return [...new Set([...special, ...cards])]
 }
 
+// A single paid breaker can ride in the six after the first raid.
+// It may match a free install if the Runner changes gear between jobs.
+export const spareBreakers = (h: Loadout) =>
+  (h.edition ?? 0) >= 12 && (h.stage ?? 1) > 1 && !(h.attempt === 1 && h.stage === 2)
+    ? runnerFor(h).breakers : []
+
 export function poolFor(h: Loadout) {
   return [...new Set([...[h.signature, ...h.loot].flatMap(id => kitFor(h, id).support),
-    ...(h.lender ? [network[h.lender].card] : []), ...personalFor(h), ...tactics])]
+    ...(h.lender ? [network[h.lender].card] : []), ...personalFor(h), ...tactics, ...spareBreakers(h)])]
 }
 
 // Leave room for the copies supplied at headquarters.
-export const sideboardLimit = (id: string) => ['dreamnet', 'coalescence', 'vrcation'].includes(id) ? 2 : 3
+const nativeBreakers = new Set(Object.values(runners).flatMap(kit => kit.breakers))
+export const sideboardLimit = (id: string) => nativeBreakers.has(id) ? 1 :
+  ['dreamnet', 'coalescence', 'vrcation'].includes(id) ? 2 : 3
 
 export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
   if (!usesRoster(h) || !Array.isArray(ids) || ids.length !== 6) return false
   const pool = poolFor(h)
+  if (ids.filter(id => nativeBreakers.has(id)).length > 1) return false
   return ids.every(id => pool.includes(id) && ids.filter(other => other === id).length <= sideboardLimit(id))
 }
 
@@ -227,6 +236,16 @@ export function startWith(list: string[], id: string) {
   return [id, ...list.slice(0, at), ...list.slice(at + 1)]
 }
 
+// A quick swap replaces the current spare or the current pin, leaving
+// the other five untouched. The full editor can replace any other copy.
+export function pinSpare(h: Loadout, id: string) {
+  const list = sideboardFor(h)
+  const spares = spareBreakers(h)
+  if (!spares.includes(id)) return list
+  const at = Math.max(0, list.findIndex(card => spares.includes(card)))
+  return [id, ...list.slice(0, at), ...list.slice(at + 1)]
+}
+
 export function kitCards(h: Loadout): Record<string, number> {
   const { signature, loot, focus = signature } = h
   const gear = gearFor(h)
@@ -237,8 +256,6 @@ export function kitCards(h: Loadout): Record<string, number> {
     ...(!usesRoster(h) && { [first]: 2, [second]: 2 }),
     [signature]: 2, [loot[0] ?? 'side_hustle']: 2, [loot[1] ?? 'verbal_plasticity']: 2,
   }
-  // Only slot 0 affects the opening grip. Never let slot order steer the shuffle.
-  if (usesRoster(h)) for (const id of [...sideboardFor(h)].sort()) cards[id] = (cards[id] ?? 0) + 1
   // All three copies are necessary for the alternate victory, even as loot.
   if (cards.jeitinho) {
     cards.daily_casts--
@@ -257,5 +274,8 @@ export function kitCards(h: Loadout): Record<string, number> {
     for (const id of gear) if (!kit.breakers.includes(id)) cards[id] = (cards[id] ?? 0) + 1
     Object.assign(cards, kit.fallbacks)
   }
+  // Apply the sideboard after selecting the installed rig so a paid spare survives.
+  // Only slot 0 affects the opening grip. Never let slot order steer the shuffle.
+  if (usesRoster(h)) for (const id of [...sideboardFor(h)].sort()) cards[id] = (cards[id] ?? 0) + 1
   return cards
 }

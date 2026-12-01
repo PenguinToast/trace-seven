@@ -16,7 +16,7 @@ import { InspectDeck } from './deckPicker.tsx'
 import { MatchupRecords, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { CardLink, Kit, HeistCard, goals, title } from './heistCards.tsx'
-import { contactIds, network, serverName, type Contact } from '../heist/contacts.ts'
+import { chooseLender, contactIds, network, serverName, type Contact } from '../heist/contacts.ts'
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { missingBreaker, nextLesson } from '../heist/lesson.ts'
@@ -27,6 +27,7 @@ import { Details, identityName, Modal, two } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
 import { RaidTrack, RaidBriefing, RaidResult } from './table/RaidBoard.tsx'
 import { PrepTimer } from './table/PrepTimer.tsx'
+import { City } from './heistCity.tsx'
 import './heist.css'
 import './safehouse.css'
 
@@ -81,7 +82,7 @@ function CollectionBook({ collection, signature, choose, migrated, close }: {
     <p>Keep one new loot card per heist to unlock its kit. Inspect any signature for its strategy and support cards.</p>
     <MatchupRecords records={collection.records} />
     {migrated && <p>Your unlocks and records carry over to these kits.</p>}
-    <p>Invite one contact before your first raid. Earn their contract bonus to borrow their card on future heists, even if you lose this one.</p>
+    <p>Invite one contact before your first raid. Earn the bonus to borrow their card. Do it with a second Runner to open an outpost and borrow on any route.</p>
     {contactIds.map(contact => {
       const name = network[contact].name
       const ids = signatures.filter(id => contacts[id] === name)
@@ -134,6 +135,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
           aria-haspopup="dialog" onClick={() => askAbandon(true)}>Abandon heist</button>}
       </div>
     </header>
+    <City c={c} plan={active ? undefined : nav.planWith} />
     <div className="hideoutBody">
       <section className="hideoutShelf">
         <div className="hideoutTitle"><div><small>Permanent unlocks</small><h2>Signatures · {unlocked}/{signatures.length}</h2></div>
@@ -465,8 +467,8 @@ function Equipment({ h, pending, choose }: { h: Heist; pending?: string; choose:
     </div>
     {(h.edition ?? 0) >= 9 && <p className="mobileGearIntel">{planFor(h)?.title ?? 'Plan unknown'} · {h.dossier?.ice ? 'Main ice · ' + h.dossier.ice : 'Ice unknown'}</p>}
     <p aria-live="polite">{gap
-      ? 'No permanent breaker for ' + gap.against + '. Pick ' + title(gap.id) + ' to swap it in.'
-      : 'Bring at least one breaker. Leave the rest behind.'}</p>
+      ? 'No permanent breaker for ' + gap.against + '. Equip ' + title(gap.id) + ' or pack it in your sideboard.'
+      : 'Bring at least one breaker. Your sideboard can carry a spare to install.'}</p>
     {probeHost(h) && <p>Ghost Probe · Patched onto {title(probeHost(h)!)} while installed.</p>}
     {rig.includes('coalescence') && <CardLink id="coalescence" note="Already installed · 2 counters" />}
     <div className="heistGear" role="group" aria-label="Equipment">
@@ -522,9 +524,11 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const runner = runnerPick ?? last?.runner ?? 'criminal'
   const [sideboard, edit] = useState<string[]>()
   const [security, level] = useState(maxSecurity(c))
-  const [destination, choose] = useState<Prep>()
-  const [selectedContact, invite] = useState<Contact>()
+  const [destination, choose] = useState<Prep | undefined>(() => 'destination' in nav.route ? nav.route.destination : undefined)
+  const [selectedContact, invite] = useState<Contact | undefined>(() => 'invitation' in nav.route ? nav.route.invitation : undefined)
+  const [sponsor, setSponsor] = useState<Contact | undefined>(() => 'sponsor' in nav.route ? nav.route.sponsor : undefined)
   const contact = selectedContact && recruited(c, selectedContact) ? selectedContact : undefined
+  const lender = chooseLender(c, contact, sponsor)
   const [loan, borrow] = useState<string>()
   const [reward, pick] = useState<string>()
   const [focus, refit] = useState<string>()
@@ -545,7 +549,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     options.find(id => !c.unlocked.includes(unlockFor(id))) ?? options[0]
 
   const next = !previous ? { ...planHeist(c.unlocked.includes(signature) ? signature : starterSignature,
-    Math.min(security, maxSecurity(c)) as Security, c.attempts + 1, destination, contact, !!contact && c.favors?.[contact] !== undefined), runner, corp: undefined }
+    Math.min(security, maxSecurity(c)) as Security, c.attempts + 1, destination, contact), ...(lender && { lender }), runner, corp: undefined }
     : done || resume ? previous : nextHeist(previous, picked, focus, destination)
   const finale = !done && !resume && usesEquipment(next) && next.job === 'hq'
   const fitting = finale && (!!next.sites || preparing || !picked)
@@ -588,7 +592,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     else if (finale && !fitting) prepare(true)
     else if (match) nav.solo({ heist: { previous: match.id, job: h.sites && h.job !== 'hq' ? h.job : undefined,
       reward: picked, focus: h.focus, gear: h.gear, sideboard: h.sideboard } })
-    else nav.solo({ heist: { edition: heistEdition, ...(contact && { contact, collection: c }), runner, sideboard: h.sideboard, signature: h.signature, security: h.security, gear: h.gear, job: h.first, attempt: h.attempt } })
+    else nav.solo({ heist: { edition: heistEdition, ...((contact || lender) && { contact, lender, collection: c }), runner, sideboard: h.sideboard, signature: h.signature, security: h.security, gear: h.gear, job: h.first, attempt: h.attempt } })
   }
 
   const choosing = !!picked && !fitting && (done || !h.sites)
@@ -628,7 +632,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
 
     {!previous && <Crew h={h} c={c} runner={setRunner} signature={() => showBook(true)} level={level} />}
     {liveRaid ? <Briefing h={h} collection={c} choose={resume ? undefined : choose} borrow={resume ? undefined : borrow}
-      invite={!previous && <Invite c={c} contact={contact} set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
+      invite={!previous && <Invite c={c} contact={contact} lender={lender} setLender={setSponsor}
+        set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
       intel={<Intel h={h} />} opening={<Opening h={h} />} /> : <div className="heistGrid">
       {done ? <>
         <section>

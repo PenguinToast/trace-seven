@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { contactIds, network, theftTarget } from '../../heist/contacts.ts'
+import { chooseLender, contactIds, lenders, network, outpost, theftTarget } from '../../heist/contacts.ts'
 import { poolFor, presets, validSideboard } from '../../heist/kits.ts'
-import { bank, contacts, emptyCollection, nextHeist, offers, planHeist, raid, recruited, signatures, validCollection } from '../../heist/model.ts'
+import { bank, contacts, emptyCollection, nextHeist, offers, planHeist, raid, recruited, signatures, validCollection, type Collection, type RunnerKey } from '../../heist/model.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { control } from '../../heist/systems.ts'
 
@@ -84,5 +84,38 @@ test('The Warehouse teaches the patch on heist six and the Dockworker duplicates
       assert.ok(hand.includes('mutual_favor') && hand.includes(other.loot))
       assert.ok(!hand.includes('sure_gamble'))
     }
+  }
+})
+
+test('Two different Runners establish an outpost. A repeat, a missed bonus or an abandoned job cannot open one', () => {
+  let c: Collection = { ...emptyCollection, attempts: 7, unlocked: [...signatures] }
+  function result(runner: RunnerKey, bonus: boolean) {
+    const h = { ...planHeist('swift', 2, c.attempts + 1, 'warehouse', 'courier'), runner, bonus }
+    const after = nextHeist(h, offers(h)[0])
+    return { heist: after, winner: 'corp' as const, reason: 'Flatline' }
+  }
+  c = bank(c, result('anarch', true))
+  assert.deepEqual(c.crews?.courier, ['anarch'])
+  assert.equal(chooseLender(c, 'courier'), 'courier')
+  assert.equal(chooseLender(c, 'fence', 'courier'), undefined)
+  c = bank(c, result('anarch', true))
+  c = bank(c, result('criminal', false))
+  assert.equal(outpost(c, 'courier'), false)
+  const second = result('shaper', true)
+  assert.equal(bank(c, { ...second, heistAbandoned: true }), c)
+  const developed = bank(c, second)
+  assert.ok(validCollection(developed))
+  assert.deepEqual(developed.crews?.courier, ['anarch', 'shaper'])
+  assert.deepEqual(c.crews?.courier, ['anarch'])
+  assert.ok(outpost(developed, 'courier'))
+  assert.equal(chooseLender(developed, undefined, 'courier'), 'courier')
+  const rich = { ...developed, favors: { ...developed.favors, fence: 0 as const } }
+  assert.deepEqual(lenders(rich, 'fence'), ['courier', 'fence'])
+  assert.equal(chooseLender(rich, 'fence'), 'fence')
+  assert.equal(chooseLender(rich, 'fence', 'courier'), 'courier')
+  assert.equal(chooseLender(rich, undefined, 'fence'), undefined)
+  for (const crews of [{ courier: ['anarch', 'anarch'] }, { unknown: ['criminal'] },
+    { courier: ['invalid'] }, { fence: ['criminal'] }, { courier: [] }]) {
+    assert.equal(validCollection({ ...developed, crews }), false)
   }
 })

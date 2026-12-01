@@ -2,6 +2,10 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Mid-heist refits and the city (edition 12)
+
+[Sideboard, loans and district progression](heist-refit.md) isolates deck changes from the second free tool, compares two second-raid objectives and measures the time to recruit a city network. The older 5.46-point finale estimate below changed the sideboard and equipment together.
+
 ## Physical systems (edition 12)
 
 [System balance playtests](heist-systems.md) compares all eight hardware rewards and upgrades against cash, tracks the cost of taking contracts on real routes, and records three hand-played situations. The [system benchmark](../heist/systemBench.ts) reproduces the final deals.

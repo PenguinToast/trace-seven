@@ -1,4 +1,4 @@
-import type { Collection, Heist, Security, Site } from './model.ts'
+import type { Collection, Heist, RunnerKey, Security, Site } from './model.ts'
 
 export const network = {
   courier: { name: 'Courier', job: 'warehouse', target: 'rd', card: 'virtuoso' },
@@ -25,16 +25,34 @@ export function invite(sites: Site[], id: Contact): Site[] {
 }
 
 export type Favors = Partial<Record<Contact, 0 | Security>>
+export type Crews = Partial<Record<Contact, RunnerKey[]>>
+
+// A second distinct Runner opens the district's outpost. Only one contact
+// lends a card, even when an outpost is supporting someone else's contract.
+export const outpost = (c: Collection, id: Contact) => (c.crews?.[id]?.length ?? 0) >= 2
+export function lenders(c: Collection, invited?: Contact) {
+  return contactIds.filter(id => c.favors?.[id] !== undefined && (id === invited || outpost(c, id)))
+}
+export function chooseLender(c: Collection, invited?: Contact, requested?: Contact) {
+  const eligible = lenders(c, invited)
+  return requested && eligible.includes(requested) ? requested :
+    invited && eligible.includes(invited) ? invited : undefined
+}
+
 // Zero means the loan is earned. A positive number is the highest tier
 // won with the contract bonus. A later flatline never erases either.
 export function earnFavors(c: Collection, h: Heist, win: boolean) {
   const favors = { ...c.favors }
+  const crews = { ...c.crews }
   for (const site of h.sites ?? []) {
     if (site.result !== 'stolen') continue
     const id = site.contract ?? (site.audit && h.payload === 'publish' ? 'journalist' : undefined)
     if (!id) continue
+    const runner = h.runner ?? 'criminal'
+    const crew = crews[id] ?? []
+    if (!crew.includes(runner)) crews[id] = [...crew, runner]
     const level = win ? h.security : 0
     if (level > (favors[id] ?? -1)) favors[id] = level
   }
-  return Object.keys(favors).length ? { favors } : {}
+  return { ...(Object.keys(favors).length && { favors }), ...(Object.keys(crews).length && { crews }) }
 }

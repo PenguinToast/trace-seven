@@ -2,7 +2,7 @@ import { corps, type CorpKey, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
 import type { Brief } from '../protocol.ts'
 
-import { earnFavors, invite, isContact, network, type Contact, type Favors } from './contacts.ts'
+import { earnFavors, invite, isContact, network, type Contact, type Favors, type Crews } from './contacts.ts'
 
 export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence'] as const
 export type Prep = typeof prepJobs[number]
@@ -200,6 +200,7 @@ export type Collection = {
   perfect: string[]
   records?: Record<string, Security>
   favors?: Favors
+  crews?: Crews
 }
 export const emptyCollection: Collection = { edition: collectionEdition, attempts: 0, unlocked: [starterSignature], clears: {}, perfect: [] }
 export function upgradeCollection(c: Collection): Collection {
@@ -248,12 +249,16 @@ export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason'
 
 export function validCollection(value: unknown): value is Collection {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const { edition, unlocked, attempts, clears, perfect, records, favors } = value as Collection
+  const { edition, unlocked, attempts, clears, perfect, records, favors, crews } = value as Collection
   const legal = edition ? signatures : Object.keys(oldContacts)
   return (edition === undefined || edition === collectionEdition) &&
-    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) &&
+    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) + Number(crews !== undefined) &&
     (favors === undefined || (!!edition && !!favors && typeof favors === 'object' && !Array.isArray(favors) &&
       Object.entries(favors).every(([id, n]) => isContact(id) && (n === 0 || validSecurity(n))))) &&
+    (crews === undefined || (!!edition && !!crews && typeof crews === 'object' && !Array.isArray(crews) &&
+      Object.entries(crews).every(([id, members]) => isContact(id) && favors?.[id] !== undefined &&
+        Array.isArray(members) && members.length > 0 && members.length <= runnerIds.length &&
+        new Set(members).size === members.length && members.every(runner => runnerIds.includes(runner))))) &&
     (records === undefined || (!!edition && !!records && typeof records === 'object' && !Array.isArray(records) &&
       Object.entries(records).every(([key, n]) =>
         runnerIds.some(r => key.startsWith(r + '/') && Object.hasOwn(corps, key.slice(r.length + 1))) &&

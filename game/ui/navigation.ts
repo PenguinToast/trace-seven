@@ -24,7 +24,7 @@ export const destinations = {
 }
 type Menu = keyof typeof destinations | 'home' | 'camp'
 export type ArchivePosition = { query: string; status: number; page: number; top: number }
-type Route = { page: Menu; room?: string; archive?: ArchivePosition; signature?: string } | {
+type Route = { page: Menu; room?: string; archive?: ArchivePosition; signature?: string; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] } | {
   page: 'file'; file: ReplayFile; archive: ArchivePosition
 } | {
   page: 'table'; match: string; fromBriefing: boolean
@@ -35,7 +35,7 @@ type Route = { page: Menu; room?: string; archive?: ArchivePosition; signature?:
 type Popup = 'learn' | 'help' | 'settings' | 'report'
 type Solo =
   | { puzzle: string }
-  | { heist: { edition: typeof heistEdition; contact?: Heist['lender']; collection?: Collection; runner: Heist['runner']; sideboard?: string[]; signature: string; security: Security; gear?: string[]; job: Prep; attempt: number } |
+  | { heist: { edition: typeof heistEdition; contact?: Heist['lender']; lender?: Heist['lender']; collection?: Collection; runner: Heist['runner']; sideboard?: string[]; signature: string; security: Security; gear?: string[]; job: Prep; attempt: number } |
       { previous: string; job?: Prep; reward?: string; focus?: string; gear?: string[]; sideboard?: string[] } }
   | { deck: Deck; enemy: Deck | string; side: Side; level: number }
   | { runId: string; chapter: number; side: Side; level: number; flags?: Flags; deck?: Deck }
@@ -84,8 +84,8 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   function go(page: Menu) {
     navigate({ page, archive: page === 'archive' ? route.archive : undefined })
   }
-  function planWith(signature: string) {
-    navigate({ page: 'heist', signature })
+  function planWith(signature: string, invitation?: Heist['lender'], destination?: Prep, sponsor?: Heist['lender']) {
+    navigate({ page: 'heist', signature, invitation, destination, sponsor })
   }
   function room(id: string, page: 'lobby' | 'deck' = 'lobby') {
     open(undefined)

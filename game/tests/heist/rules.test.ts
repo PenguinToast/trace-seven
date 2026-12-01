@@ -4,7 +4,7 @@ import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
-import { equipmentFor, kitFor, poolFor, presets, runnerFor, runnerIds, validGear, validSideboard } from '../../heist/kits.ts'
+import { equipmentFor, kitFor, pinSpare, poolFor, presets, runnerFor, runnerIds, validGear, validSideboard } from '../../heist/kits.ts'
 import { firstHeist, nextHeist, offers, planHeist, signatures, type Heist } from '../../heist/model.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { finaleTurns, prepTurns, raidCorpGoal } from '../../heist/timing.ts'
@@ -610,4 +610,51 @@ test('The first Warehouse offers a real choice. Earlier deals award the bonus au
     assert.equal(next.sites![0].result, mode === 'extract' ? 'off' : 'stolen')
     assert.equal(next.caches, mode === 'extract' ? 0 : 1)
   }
+})
+
+test('A paid spare uses exactly one of six slots across raids and the finale, independently of the two free installs', () => {
+  for (const runner of runnerIds) {
+    const h = { ...planHeist('swift', 2, 7, 'warehouse'), runner }
+    const [wall, gate, killer] = runnerFor(h).breakers
+    const baseline = presets(h).denial
+    const board = [gate, ...baseline.slice(1)]
+    assert.equal(validSideboard(board, h), false)
+    const two = { ...nextHeist(h, offers(h)[0]), sideboard: baseline }
+    assert.deepEqual(pinSpare(two, gate), board)
+    assert.ok(validSideboard(board, two))
+    assert.ok(!validSideboard([gate, wall, ...board.slice(2)], two))
+    assert.ok(!validSideboard([gate, gate, ...board.slice(2)], two))
+    assert.ok(!validSideboard([runner === 'anarch' ? 'makler' : 'buzzsaw', ...board.slice(1)], two))
+    assert.equal(heistDeck({ ...two, sideboard: board }).cards[gate], 3)
+    const finale = { ...nextHeist({ ...two, sideboard: board }, offers(two)[0]), gear: [wall, 'cacophony'] }
+    assert.deepEqual(finale.sideboard, board)
+    const { corp, runner: deck, setup } = heistDeal(finale, 'outpost-finale')
+    assert.equal(Object.values(deck.cards).reduce((a, b) => a + b), 30)
+    assert.equal(deck.cards[gate], 1)
+    assert.equal(deck.cards[killer], undefined)
+    const g = new Match('outpost-finale/hq', corp, deck, { heist: finale, setup })
+    const view = g.project('runner')
+    assert.ok(view.runner.hand.some(c => c.id === gate))
+    assert.ok(!view.rig.some(c => c.id === gate))
+    assert.ok(view.rig.some(c => c.id === wall))
+    const changed = pinSpare(finale, killer)
+    assert.deepEqual(changed, [killer, ...board.slice(1)])
+    // Changing the rig can overlap a previously carried spare. It remains
+    // a paid card in hand, separate from the copy installed for free.
+    const overlap = { ...finale, gear: [gate, 'cacophony'] }
+    assert.equal(heistDeck(overlap).cards[gate], 2)
+    assert.ok(heistDeal(overlap, 'changed-gear').setup.runner!.hand!.includes(gate))
+  }
+})
+
+test('Pinning the contract breaker keeps Sure Gamble and never deals the same guaranteed program twice', () => {
+  const m = planHeist('swift', 2, 4, 'lab', 'courier')
+  const first = m.sites!.find(s => s.job !== 'warehouse')!
+  const next = nextHeist({ ...m, first: first.job, job: first.job }, first.loot, undefined, 'warehouse')
+  const gate = runnerFor(next).breakers[1]
+  const sideboard = pinSpare(next, gate)
+  const hand = heistDeal({ ...next, sideboard }, 'two-same').setup.runner!.hand!
+  assert.equal(hand.filter(id => id === gate).length, 1)
+  assert.ok(hand.includes('sure_gamble'))
+  assert.equal(hand.length, 5)
 })
