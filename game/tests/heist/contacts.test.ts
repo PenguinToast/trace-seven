@@ -83,7 +83,7 @@ test('The Warehouse teaches the patch on heist six and the Dockworker duplicates
       const hand = prepKit(h).hand
       assert.deepEqual(hand, [h.signature, sideboardFor(h)[0]])
       assert.ok(heistDeck(h).cards[other.loot] >= 2)
-      assert.equal(prepKit(h).credits, 7)
+      assert.equal(prepKit(h).credits, h.job === 'warehouse' ? 5 : 7)
     }
   }
 })

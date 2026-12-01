@@ -57,7 +57,7 @@ function prepare(h: Heist) {
   return prep
 }
 
-type Strategy = { prioritize?: boolean; adapt?: boolean; risk?: 'target' | 'job'; blind?: boolean; personal?: boolean; medium?: boolean }
+type Strategy = { practiced?: boolean; prioritize?: boolean; adapt?: boolean; risk?: 'target' | 'job'; blind?: boolean; personal?: boolean; medium?: boolean }
 const strategies: Record<string, Strategy> = {
   blind: { blind: true },
   fixed: {},
@@ -93,7 +93,17 @@ function openings(prefix: string, count: number, start: number) {
   }
 }
 
-function run(prefix: string, count: number, start: number) {
+// The fixed finale ignores reports. The medium pilot makes every in-match
+// decision at medium, including both raids. The practiced arm chooses a
+// familiar kit up front, fixed per Runner on separate development deals.
+const ladder: Record<string, Strategy> = {
+  plan: { prioritize: true, adapt: true },
+  practiced: { prioritize: true, adapt: true, practiced: true },
+  fixed: { prioritize: true, blind: true },
+  medium: { prioritize: true, adapt: true, medium: true },
+}
+
+function run(prefix: string, count: number, start: number, levels = false) {
   console.log('i,runner,corp,signature,plan,ice,level,strategy,first,second,skipped,stolen,loot,reports,branchable,targetFirst,' +
     'win,flat,exhausted,perfect,turns,hqTurns')
   for (let i = start; i < count + start; i++) {
@@ -110,13 +120,16 @@ function run(prefix: string, count: number, start: number) {
         cache.set(key + '!', alternate)
         return alternate
       }
-      for (const [name, s] of Object.entries(strategies)) {
-        const [a, b] = route(map, !!s.prioritize)
-        const c = map.sites!.find(site => site !== a && site !== b)!
-        let h: Heist = { ...map, security, first: a.job, job: a.job }
+      for (const [name, s] of Object.entries(levels ? ladder : strategies)) {
+        const start = s.practiced
+          ? { ...planHeist(map.runner === 'anarch' ? 'swift' : 'docklands_pass', security, map.attempt), runner: map.runner, corp: map.corp }
+          : map
+        const [a, b] = route(start, !!s.prioritize)
+        const c = start.sites!.find(site => site !== a && site !== b)!
+        let h: Heist = { ...start, security, first: a.job, job: a.job }
         let turns = 0, branchable = 0, targetFirst = 0
         while (h.job !== 'hq') {
-          const end = game(prepare(h), s.risk, 2)
+          const end = game(prepare(h), s.risk, levels && s.medium ? 1 : 2)
           turns += end.turns
           branchable += Number(end.forkable)
           targetFirst += Number(end.targetFirst)
@@ -209,11 +222,11 @@ function careers(prefix: string, count: number, start: number) {
 
 if (process.argv[1]?.endsWith('/campaignBench.ts')) {
   const mode = process.argv[2]
-  const [prefix, n, offset] = process.argv.slice(mode === '--careers' || mode === '--openings' ? 3 : 2)
+  const [prefix, n, offset] = process.argv.slice(mode === '--careers' || mode === '--openings' || mode === '--ladder' ? 3 : 2)
   const count = Number(n), start = Number(offset ?? 0)
   if (!prefix || !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(start) || start < 0)
-    throw Error('Usage: node heist/campaignBench.ts [--careers|--openings] prefix count [offset]')
+    throw Error('Usage: node heist/campaignBench.ts [--careers|--openings|--ladder] prefix count [offset]')
   if (mode === '--openings') openings(prefix, count, start)
   else if (mode === '--careers') careers(prefix, count, start)
-  else run(prefix, count, start)
+  else run(prefix, count, start, mode === '--ladder')
 }

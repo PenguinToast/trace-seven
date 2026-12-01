@@ -1,6 +1,9 @@
 import type { Central, Heist } from './model.ts'
 
-export const finaleBudget = (h: Heist) => (h.edition ?? 1) >= 7 ? 11 : 5
+export function finaleBudget(h: Heist) {
+  if ((h.edition ?? 1) < 15) return (h.edition ?? 1) >= 7 ? 11 : 5
+  return h.security === 1 ? 3 : h.security === 2 ? 8 : 11
+}
 
 // Announced on the public map. Live breaches count only for this raid.
 // At debrief, the persisted count lets us show exactly the same forecast.

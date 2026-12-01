@@ -136,7 +136,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         <ol>
           <li><b>Run Archives</b>{sentryTip}</li>
           <li><b>Optional · Server 1</b>{paid && 'One facedown ice. '}Steal {name} for hardware, or skip it for {safeExitCredits} finale credits.</li>
-          <li><b>Finish at HQ</b>{random ? 'Pin ' + title(fracter) + ' for barriers, or look for Mutual Favor. ' : paid ? 'After a successful run, Mutual Favor can find and install ' + title(fracter) + ' for barriers. ' : title(fracter) + ' breaks barriers. '}Breach HQ to learn the Corp’s plan.</li>
+          <li><b>Finish at HQ</b>{(h.edition ?? 0) >= 15 ? 'HQ starts behind a barrier or code gate. Check the class before your mulligan. ' : random ? 'Pin ' + title(fracter) + ' for barriers, or look for Mutual Favor. ' : paid ? 'After a successful run, Mutual Favor can find and install ' + title(fracter) + ' for barriers. ' : title(fracter) + ' breaks barriers. '}Breach HQ to learn the Corp’s plan.</li>
         </ol>
       </div> : <>
         {previous && <div className="raidPrior">

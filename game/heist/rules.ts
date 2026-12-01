@@ -49,7 +49,7 @@ export function openingGrip(h: Heist) {
 }
 
 // Before Headquarters the Runner pays for each breaker on the table.
-// The fixed five slots keep the pinned opener and the signature/loot.
+// Older editions also dealt the suggested breaker in the five-card opening.
 export function raidBreaker(h: Heist) {
   const [wall, gate, killer] = runnerFor(h).breakers
   if (h.job === 'relay') return h.gear?.[0] ?? wall
@@ -57,7 +57,10 @@ export function raidBreaker(h: Heist) {
 }
 
 export function prepKit(h: Heist) {
-  if (pinnedOpening(h)) return { credits: 7, hand: openingGrip(h), rig: [] as string[] }
+  if (pinnedOpening(h)) {
+    const credits = (h.edition ?? 0) < 15 ? 7 : h.job === 'warehouse' ? 5 : h.job === 'relay' ? 9 : 7
+    return { credits, hand: openingGrip(h), rig: [] as string[] }
+  }
   if ((h.edition ?? 0) >= 13) {
     const [wall, gate] = runnerFor(h).breakers
     const contact = raid(h)?.contract

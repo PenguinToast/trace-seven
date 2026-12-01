@@ -22,7 +22,7 @@ export function raidGuard(h: Heist, site?: Site) {
 }
 
 export function theftGuard(h: Heist, lane: Central) {
-  if ((h.edition ?? 1) < 9 || h.security > 2) return
+  if ((h.edition ?? 1) < 9 || h.security > 2 || (h.edition ?? 0) >= 15 && h.security === 1) return
   const type = lane === 'hq' ? 'barrier' : 'code gate'
   return { lane, type, id: commonIce[h.corp ?? 'jinteki'][type] }
 }
