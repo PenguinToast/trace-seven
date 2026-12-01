@@ -1,0 +1,59 @@
+/** Public card pools only. A Corp has no access to the Runner's pinned
+ * card, chosen signature, spare six or private scouting report. */
+import type { Face, View } from '../../types.ts'
+import { sparringPool } from '../../lists.ts'
+import { heistEdition, planHeist, runnerIds, signatures } from '../../heist/model.ts'
+import { equipmentFor, kitCards, presets, runnerFor, validGear, type Loadout } from '../../heist/kits.ts'
+import { heistCardIds } from '../../heist/physical.ts'
+
+export function sparLists(v: View, side: 'runner' | 'corp') {
+  const identity = v[side].identity.id
+  return ['faction', 'advanced'].flatMap(family =>
+    Object.values(sparringPool(family)).filter(d => d.side === side && d.identity === identity).map(d => d.cards))
+}
+
+// Equipment legality depends on public identity and edition only. Generate
+// a neutral template once so this code never needs a real campaign state.
+const equipmentTemplate = planHeist('docklands_pass', 1, 2)
+
+export function visibleGear(v: View) {
+  const runner = runnerIds.find(r => runnerFor({ runner: r, edition: heistEdition }).identity === v.runner.identity.id)
+  if (!runner) return
+  const kit = { ...equipmentTemplate, runner }
+  const allowed = equipmentFor(kit)
+  const gear = v.rig.flatMap(f => f.id && allowed.includes(f.id) ? [f.id] : [])
+  return validGear(gear, kit) ? gear : undefined
+}
+
+const cache = new Map<string, Record<string, number>[]>()
+export function runnerLists(v: View, gear?: string[]) {
+  if (!v.heist) return sparLists(v, 'runner')
+  const runner = runnerIds.find(r => runnerFor({ runner: r, edition: heistEdition }).identity === v.runner.identity.id)
+  if (!runner || !gear || !validGear(gear, { ...equipmentTemplate, runner })) return []
+  const key = [runner, ...gear].join('/')
+  const saved = cache.get(key)
+  if (saved) return saved
+  const lists: Record<string, number>[] = []
+  for (const signature of signatures) {
+    const other = signatures.filter(s => s !== signature)
+    const loot = [[], ...other.map(s => [s]), ...other.flatMap((a, i) => other.slice(i + 1).map(b => [a, b]))]
+    for (const items of loot) {
+      const kit: Loadout = { edition: heistEdition, job: 'hq', runner, gear, signature, loot: items }
+      for (const sideboard of Object.values(presets(kit))) lists.push(kitCards({ ...kit, sideboard }))
+    }
+  }
+  cache.set(key, lists)
+  return lists
+}
+
+// Only enumerate against observed cards and the total size of the hidden
+// zones. Inconsistent or custom decks fall back to the regular pilot.
+export function runnerPools(lists: Record<string, number>[], visible: Face[], hidden: number) {
+  const known: Record<string, number> = {}
+  for (const f of visible) if (f.id && !heistCardIds.has(f.id)) known[f.id] = (known[f.id] ?? 0) + 1
+  const need = Object.entries(known)
+  return lists.filter(deck => need.every(([id, n]) => (deck[id] ?? 0) >= n)).flatMap(deck => {
+    const pool = Object.entries(deck).flatMap(([id, n]) => Array<string>(n - (known[id] ?? 0)).fill(id))
+    return pool.length === hidden ? [pool] : []
+  })
+}

@@ -70,7 +70,7 @@ node --experimental-strip-types heist/searchBench.ts --cases < "$work/cases.json
 
 For parallel runs split the seed range with `--start` and `--count`, concatenate the outputs and summarize once. The summary rejects duplicate seed/tier pairs. The one-turn and reply horizons end at the first decision of the next Corp or Runner turn, including mandatory start-of-turn effects before that decision. Capped branches contribute no score. Raw results and hypothetical deals stay out of saves and source control.
 
-The next useful experiment is to compare whole plans with a target, a resource budget and an exit condition. In particular, keep enough cash to contest the scoring remote while building an R&D engine. Training a position evaluator on independent outcomes and testing it on new deals would let search recognize longer-term consequences without replaying every branch to game end.
+The [expert experiment](heist-expert.md) follows up with whole plans, learned position values, updated agenda estimates, Corp replies and between-job choices. Its legacy arm reproduces this conservative search on the new deals.
 
 ## What the simulator taught the live pilot
 

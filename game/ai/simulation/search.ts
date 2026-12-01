@@ -43,7 +43,7 @@ export function candidates(x: Context, first: Action, scores: Map<string, number
 
 // Terminal wins and flatlines dominate resource estimates. At horizon we
 // can see the Runner's position and visible threat, never the Corp's hand.
-function value(v: View) {
+export function value(v: View) {
   const r = v.runner, c = v.corp
   const danger = Math.max(0, ...v.servers.slice(3).map(s =>
     Math.max(0, ...s.root.map(f => (!f.id || cards[f.id].type === 'agenda') ?
