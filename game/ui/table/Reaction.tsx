@@ -3,7 +3,7 @@ import { cards } from '../../catalog.ts'
 import { identityName } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
-import { cardLocations } from './choiceLabels.ts'
+import { cardLocations, rigCopies } from './choiceLabels.ts'
 import type { BoardControls } from './useTableControls.ts'
 import { spec } from './presentation.ts'
 import './reaction.css'
@@ -94,9 +94,7 @@ export function triggerPlaces(v: View) {
     const many = s.root.some(t => t !== f && t.id === f.id)
     places.set(f.uid, s.label + (many ? ' · root ' + (i + 1) : ''))
   })
-  v.rig.forEach((f, i) => {
-    if (v.rig.some(t => t !== f && t.id === f.id)) places.set(f.uid, 'Rig ' + (i + 1))
-  })
+  for (const [uid, copy] of rigCopies(v.rig)) places.set(uid, '#' + copy)
   return places
 }
 

@@ -5,7 +5,7 @@ import { glide, type Glide } from './glide.ts'
 import type { BoardControls } from './useTableControls.ts'
 
 type Slot = { x: number; y: number; width: number; height: number; glide?: Glide }
-type Server = Slot & { pieces: Map<HTMLElement, Slot>; cards: number; placeholder: boolean }
+type Server = Slot & { pieces: Map<HTMLElement, Slot>; cards: number; placeholder: boolean; grouped: boolean }
 
 // Anchor the server at its title end. Measure layout before starting any
 // motion, independently of ice rotation, hover and glides in progress.
@@ -34,7 +34,8 @@ function layout(site: HTMLElement, corp: boolean): Server {
       width: el.matches('.serverDivider') ? width : size, height: size,
     })
   }
-  return { x: site.offsetLeft + x, y: site.offsetTop + y, width, height, pieces, cards, placeholder: site.matches('.addSite') }
+  return { x: site.offsetLeft + x, y: site.offsetTop + y, width, height, pieces, cards,
+    placeholder: site.matches('.addSite'), grouped: site.hasAttribute('data-copy-group') }
 }
 
 const ms = 205 // Layout responds to input independently of playback speed.
@@ -110,6 +111,14 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
     const prior = old.sites.get(el)
     if (prior) {
       site.glide = glide(el, prior.glide, prior.x - site.x + scroll, prior.y - site.y, ms)
+      if (site.grouped !== prior.grouped) {
+        // Keep a crossing remote in front of the servers it passes. A short
+        // edge light marks the two ends of the new seam as the cards settle.
+        el.animate([{ zIndex: 2 }, { zIndex: 2 }], { duration: ms }).id = 'boardMotion'
+        const frame = el.querySelector<HTMLElement>('.siteFrame')
+        if (frame) frame.animate([{}, { borderColor: 'var(--zone)', offset: .55 }, {}],
+          { duration: ms * 1.6, easing: 'ease-out' }).id = 'boardMotion'
+      }
     } else {
       form(el, site, el === incoming?.[0] ? placeholder : undefined, scroll, corp)
     }
@@ -134,7 +143,7 @@ function settle(row: HTMLElement, old: Mat, next: Mat, corp: boolean) {
   }
 }
 
-export function useServerMotion({ siteRow, menu, timeline, v }: BoardControls) {
+export function useServerMotion({ siteRow, menu, timeline, v, stackCopies }: BoardControls) {
   const last = useRef<Mat | undefined>(undefined)
   useLayoutEffect(() => {
     const row = siteRow.current!
@@ -171,6 +180,13 @@ export function useServerMotion({ siteRow, menu, timeline, v }: BoardControls) {
         }
       }
       if (!old) {
+        // On a cold open the fallback font can make every server wider.
+        // Refresh the initial positions once, after the typefaces settle.
+        if (!still && document.fonts.status === 'loading') void document.fonts.ready.then(() => {
+          if (last.current !== next || !row.isConnected) return
+          for (const el of next.sites.keys()) next.sites.set(el, layout(el, corp))
+          next.scroll = row.scrollLeft
+        })
         if (row.closest('[data-lesson]'))
           for (const el of next.sites.keys()) if (el.dataset.central) revealServer(el, corp)
         return
@@ -187,5 +203,5 @@ export function useServerMotion({ siteRow, menu, timeline, v }: BoardControls) {
       settle(row, old, next, corp)
     })
     return () => { skip = true }
-  }, [siteRow, menu, timeline, v.side])
+  }, [siteRow, menu, timeline, v.side, stackCopies])
 }

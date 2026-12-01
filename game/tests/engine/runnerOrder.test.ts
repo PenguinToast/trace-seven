@@ -38,6 +38,26 @@ test('CR 9.9.5a · Shred applies only to the first imminent Corp stop, even if L
   }
 })
 
+test('Daily Casts keeps its rig copy labels across an unrelated install and pays the selected copy', () => {
+  const g = fixture(undefined, 'hoshiko_shiro_untold_protagonist')
+  const first = put(g, 'daily_casts')
+  put(g, 'the_class_act')
+  const second = put(g, 'daily_casts')
+  second.counters.credit = 4
+  g.runner.identity.marks.face = 1
+  g.runner.credits = 0
+  const flow = g.emit('turnStart')
+  const step = flow.next()
+  assert.ok(!step.done)
+  const payouts = step.value.options.filter(a => a.id === first.id)
+  assert.deepEqual(payouts.map(a => [a.card, a.label]), [
+    [first.uid, 'Daily Casts · #1'], [second.uid, 'Daily Casts · #2'],
+  ])
+  flow.next(step.value.options.indexOf(payouts[1]))
+  assert.equal(first.counters.credit, 8)
+  assert.equal(second.counters.credit, 2)
+})
+
 test('Hoshiko and Rezeki resolve together unless drawing first would save a credit', () => {
   for (const first of ['automatic', 'draw', 'income']) {
     const g = fixture(undefined, 'hoshiko_shiro_untold_protagonist')

@@ -4,7 +4,7 @@ import { Glyph } from '../icons.tsx'
 import { Icon, richText, text } from '../shared.tsx'
 import { board, iceDropHosts, playDrop } from './board.ts'
 import { useCardDrag } from './useCardDrag.ts'
-import { centrals, drawOrder, serverOrder, here, priceLabel } from './presentation.ts'
+import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
 import { TurnRibbon } from './TurnRibbon.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
@@ -16,6 +16,10 @@ import { useServerMotion } from './serverMotion.ts'
 import { ServerTabs } from './ServerTabs.tsx'
 import './installActions.css'
 import './rootStack.css'
+import { copyKey, groupByFirst, remoteGroups } from './duplicateGroups.ts'
+import { rigCopies } from './choiceLabels.ts'
+import './rigStack.css'
+import './remoteStack.css'
 
 function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
   useServerMotion(controls)
@@ -26,15 +30,18 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
   const side = v.side
   const play = playDrop(v, controls.actions, drag)
   const hosts = iceDropHosts(play, controls.taught)
-  const sites = useMemo(() => serverOrder(intro
-    ? v.servers.filter(site => intro.includes(site.id)) : v.servers, side), [intro, v.servers, side])
   const goals = v.heist?.systems && v.actions.some(a => a.mode === 'push')
     ? bonusTargets(v.heist) : v.heist?.targets
+  const sites = useMemo(() => remoteGroups(
+    intro ? v.servers.filter(s => intro.includes(s.id)) : v.servers, side, controls.stackCopies,
+    [...(v.mission?.targets ?? []), ...(v.heist?.targets ?? []), ...(v.heist?.systems ? bonusTargets(v.heist) : [])],
+  ), [intro, v.servers, side, controls.stackCopies, v.mission?.targets, v.heist])
   const newRemote = menu.targets.get('new')
   const newPrice = newRemote && priceLabel(newRemote)
   const layout = {
-    '--count': sites.length,
-    '--layers': Math.max(0, ...sites.map((s) => s.ice.length)),
+    // Two slim columns take about the space of one ordinary server.
+    '--count': sites.reduce((n, g) => n + (g.index === g.size - 1 ? 1 : .55), 0),
+    '--layers': Math.max(0, ...sites.map(({ item }) => item.ice.length)),
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
@@ -50,7 +57,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
         onPointerDown={e => { if (e.pointerType !== 'mouse') delete e.currentTarget.dataset.lift }}
         onFocus={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
       >
-        {sites.map((s) => {
+        {sites.map(({ item: s, index, size }) => {
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
           const dest = menu.targets.get(s.id)
           const install = installIntent(v, dest)
@@ -88,6 +95,8 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
             <section
               key={s.id}
               data-site={s.id}
+              data-copy-group={size > 1 ? (index === 0 ? 'first' : index + 1 === size ? 'last' : 'middle') : undefined}
+              data-copy-strip={index + 1 < size || undefined}
               data-drop={drag && drag === dest?.card ? dest.key : undefined}
               data-central={central ? s.id : undefined}
               data-server-install={dest?.serverInstall?.zone}
@@ -154,7 +163,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
                 )}
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
-              <ServerTabs controls={controls} name={s.label} dest={dest} install={install}
+              <ServerTabs controls={controls} name={s.label} dest={dest} install={install} compact={size > 1}
                 pile={available} running={!!progress} />
               <span className="siteFrame" aria-hidden="true" />
               {central && <span className="siteRim" aria-hidden="true" />}
@@ -206,12 +215,19 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   const dragControls = useCardDrag(controls)
   const side = v.side
   const our = v[side]
+  const copies = rigCopies(v.rig)
   const corp = <Servers controls={controls} intro={intro} />
   const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (
     <div className="rig">
       {side === 'runner' && drag && <PlayTarget controls={controls} />}
       {v.rig.length ? (
-        <div>{v.rig.map((f) => <BoardCard key={f.uid} face={f} controls={controls} owner="runner" />)}</div>
+        <div>
+          {groupByFirst(v.rig, f => controls.stackCopies ? copyKey(f) : undefined).map(({ item, index, size }) => (
+            <BoardCard key={item.uid} face={item} controls={controls} owner="runner"
+              copyNumber={copies.get(item.uid)}
+              stack={size > 1 ? index === size - 1 ? 'front' : 'strip' : undefined} />
+          ))}
+        </div>
       ) : (
         <small>—　Runner rig　—</small>
       )}

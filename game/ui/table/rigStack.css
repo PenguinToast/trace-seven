@@ -1,0 +1,73 @@
+/* Let each copy own its exact hit area. The newest keeps the complete
+   card face. Earlier copies show the left edge of the same artwork,
+   with their own inspect button, live counters and action badge. */
+.rig .cardWrap[data-rig-stack] {
+  --art-width: calc(.715 * var(--h));
+  --strip: min(var(--art-width), clamp(44px, .34 * var(--h), 58px));
+}
+.rigCopy {
+  position: absolute;
+  top: 0;
+  right: 1px;
+  color: #d1fdf6;
+  background: #0c2531eb;
+  padding: 1px 3px;
+  border-radius: 0 4px 0 4px;
+  font: 13px/1.15 cond;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  animation: copyNumberIn calc(145ms * var(--play-duration, 1.75)) ease-out;
+}
+@keyframes copyNumberIn {
+  from { opacity: 0; translate: 0 -3px; }
+  to { opacity: 1; translate: 0; }
+}
+.face:is([data-installing], [data-preparing]) .rigCopy { visibility: hidden; }
+.rig .cardWrap[data-rig-stack="strip"] {
+  margin-right: -7px;
+}
+.rig .cardWrap[data-rig-stack="strip"]:has(.token:nth-child(2)) {
+  --strip: min(var(--art-width), max(58px, .45 * var(--h)));
+}
+.rig .cardWrap[data-rig-stack="strip"]:has(.token:nth-child(3)) {
+  --strip: var(--art-width);
+}
+/* Keep focus and hit testing on the exposed copy. Hover still opens
+   the large card with that copy's counters, including on touch hold. */
+.table .rig .cardWrap[data-rig-stack] {
+  scale: 1;
+}
+.rig .cardWrap[data-rig-stack="strip"] .face { width: var(--strip); }
+.rig .cardWrap .cardart {
+  width: calc(.715 * var(--h));
+  clip-path: inset(0 0 0 0 round 5px);
+  transition: clip-path calc(155ms * var(--play-duration, 1.75)) cubic-bezier(.2,.72,.3,1);
+  pointer-events: none;
+}
+.rig .cardWrap[data-rig-stack="strip"] .cardart {
+  clip-path: inset(0 calc(var(--art-width) - var(--strip)) 0 0 round 5px);
+}
+.table .rig .cardWrap[data-rig-stack="strip"] .tokens {
+  --unit: clamp(16px, .15 * var(--h), 21px);
+  inset: auto 1px 0;
+  justify-content: start;
+  gap: 1px;
+}
+.table .rig .cardWrap[data-rig-stack] .face .cardChip {
+  max-width: 100%;
+  padding: 2px;
+  top: 52%;
+  bottom: auto;
+  translate: -50% -50%;
+  clip-path: none;
+  border-radius: 3px;
+  font: 600 clamp(12px, .115 * var(--h), 14px) / 1.05 cond;
+  text-wrap: balance;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.table .rig .cardWrap[data-rig-stack] .face:hover {
+  outline: 2px solid var(--c);
+  outline-offset: 0;
+}
+.table .rig .cardWrap[data-rig-stack] .face:focus-visible { outline-offset: 0; }

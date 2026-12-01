@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'heist-safehouse'
+const notesId = 'duplicate-stacks'
 const notes: ReleaseNotes = {
-  title: 'Heist · Return to the Safehouse',
+  title: 'Room for more cards',
   changes: [
-    'Visit the Safehouse to see your signature kits, contacts and security levels. Resume your current job or plan with a kit you own.',
-    'Steal a system agenda or trash a contract upgrade before the main objective ends the raid. Completing the job without it earns extra finale credits.',
-    'Follow each system by its illustration. Stolen hardware starts in your rig. Run and trash Corp upgrades in the finale to stop their effects.',
+    'Matching rig cards stack together. Each copy keeps its own actions and counters, with numbers that match payment and trigger choices.',
+    'Undefended remotes with the same faceup card sit together. Run or install on any server by its number. Adding ice or another root card separates it again.',
+    'To spread the board back out, turn off stacking in the Match menu.',
   ],
 }
 

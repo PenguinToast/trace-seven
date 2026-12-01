@@ -1,9 +1,12 @@
 import { cards } from '../../catalog.ts'
+import { rigCopies } from '../../decisionLabels.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { extraPile, extraPiles } from './piles.ts'
 
-type Spot = { face: Face; zone: string; onBoard: boolean }
+export { rigCopies }
+
+type Spot = { face: Face; zone: string; onBoard: boolean; copy?: number }
 
 // A nested play can leave more than one operation resolving. Only use the
 // pile as context when it identifies a single, already visible card.
@@ -43,8 +46,8 @@ export function pickCompletion(v: View, a: Action) {
 // Use only the acting player's projection, including for the names of hosts.
 export function cardLocations(v: View) {
   const locations = new Map<string, Spot>()
-  const add = (face: Face, zone: string, onBoard = false) => {
-    locations.set(face.uid, { face, zone, onBoard })
+  const add = (face: Face, zone: string, onBoard = false, copy?: number) => {
+    locations.set(face.uid, { face, zone, onBoard, copy })
     if (face.hosted?.length) {
       const host = face.id && (face.title || cards[face.id]?.title)
       for (const child of face.hosted) add(child, zone + (host ? ' · on ' + host : ' · hosted'))
@@ -58,7 +61,11 @@ export function cardLocations(v: View) {
     p.other.forEach(f => add(f, extraPiles[extraPile(f)].title))
     add(p.identity, 'Identity')
   }
-  v.rig.forEach(f => add(f, 'Rig', true))
+  const copies = rigCopies(v.rig)
+  v.rig.forEach(f => {
+    const copy = copies.get(f.uid)
+    add(f, copy ? 'Rig · #' + copy : 'Rig', true, copy)
+  })
   for (const s of v.servers) {
     s.root.forEach((f, i) => add(f, s.label + ' · root ' + (i + 1), true))
     s.ice.forEach((f, i) => add(f, s.label + ' · ice ' + (i + 1), true))
@@ -73,6 +80,7 @@ export function fundingName(v: View, uid: string, places = cardLocations(v)) {
   if (!spot?.face.id) return
   const name = spot.face.title || cards[spot.face.id]?.title
   if (!name || !spot.onBoard) return name
+  if (spot.copy) return name + ' #' + spot.copy
   const copies = [...places.values()].filter(other => other.onBoard && other.face.id === spot.face.id &&
     other.zone !== 'HQ' && other.zone !== 'Grip')
   if (copies.length < 2 || !copies.includes(spot)) return name

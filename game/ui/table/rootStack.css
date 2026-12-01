@@ -13,8 +13,6 @@
   pointer-events: none;
 }
 .table .rootStack .cardWrap { z-index: 4; }
-.table.corp .roots.rootStack .cardWrap { transform-origin: left bottom; }
-.table.runner .roots.rootStack .cardWrap { transform-origin: left top; }
 /* Don't leave half of a price or counter visible behind the lifted card. */
 .sites[data-lift=focus] .rootStack .cardWrap:has(:focus-visible) + .cardWrap :is(.cardChip, .tokens),
 .sites[data-lift=hover] .rootStack .cardWrap:hover + .cardWrap :is(.cardChip, .tokens) { opacity: 0; }

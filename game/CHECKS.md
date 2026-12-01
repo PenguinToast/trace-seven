@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Duplicate stacks · November 30, 2026
+
+Rules fingerprint `2-a9c9cb2be0952c68`. TypeScript, 473 voice clips, the production build and 1,500 Node tests passed. The build checked 645 cards and 864 rulings (859 tested, five recorded exceptions). Projection tests cover grouping across intervening servers, both perspectives, individually addressable counters, and splitting when new ice or a second root arrives. Hidden cards, hosts, different faces and objective targets remain separate. Copy numbers align with payment choices and trigger order even when a subset is offered.
+
+In disposable Chromium, used rig fixtures from 320 to 1,440 pixels wide. Inspected and activated individual copies, dragged Conduit to R&D, selected a later duplicate in a trigger order and trashed a middle copy. Ran 48 remote targeting cases and 30 additional drag cases, including both seats, keyboard runs, access, optional trash, new remote, cancelled drops and holding a drag near the top of a landscape phone. Desktop zoom was approximated by resizing the viewport. Phone tests emulate touch in Chromium.
+
+Sampled joins and splits in both seats at 1,440 × 900, 390 × 844 and 568 × 320. The largest initial change in a tracked server edge or root card position was 1.1 CSS pixels after correcting the scale origin and the cold font load. Counted 23–25 distinct server positions per glide in this run. On the rig, a second Daily Casts flew in, its first payout left other cards stationary, and the exhausted copy fragmented into the heap. With reduced motion, each transition used one settled position. Timing measurements describe these fixtures on this machine.
+
 ## Heist refits and city outposts · November 30, 2026
 
 [Playtest results](bench/heist-refit.md) cover hand-directed openings, 1,152 paired heist maps, 768 loan comparisons and 48 careers. The second raid now supports a paid spare in one of six slots. Five districts have persistent, Runner-specific progress and a cross-route loan at two distinct Runners.

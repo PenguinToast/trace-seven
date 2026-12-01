@@ -16,6 +16,25 @@ function pan(el: HTMLElement, p: PointerEvent, horizontal: boolean, limit?: DOMR
     ? Math.min(step, Math.max(0, limit.bottom - r.bottom))
     : Math.max(step, Math.min(0, limit.top - r.top))
   if (!step) return false
+  // A server spans the column. Its row has extra vertical padding for
+  // protruding tabs. Don't pan a valid drop into that empty gutter when
+  // the player holds a finger near the edge of a short viewport.
+  if (!horizontal) {
+    const site = document.elementFromPoint(p.clientX, p.clientY)?.closest('.site[data-drop]')
+    if (site && el.contains(site)) {
+      const bounds = site.getBoundingClientRect()
+      const nextY = p.clientY + step
+      if (nextY < bounds.top || nextY >= bounds.bottom) {
+        // Add and the optional trash action can reach beyond the frame.
+        // They must still scroll into view, even on a very short table.
+        const tab = Array.from(site.querySelectorAll('.siteEdge > *')).some(el => {
+          const b = el.getBoundingClientRect()
+          return p.clientX >= b.left && p.clientX < b.right && nextY >= b.top && nextY < b.bottom
+        })
+        if (!tab) return false
+      }
+    }
+  }
   const axis = horizontal ? 'scrollLeft' : 'scrollTop'
   const was = el[axis]
   el[axis] += step

@@ -78,5 +78,5 @@ test('Duplicate rig choices use remaining counters to identify the right copy', 
     return { key: String(n), card: p.uid, kind: 'select', label: p.card.title }
   })
   const labels = choiceLabels(g.project('runner'), actions)
-  assert.deepEqual([...labels.values()], ['Rig · 1 virus counter', 'Rig · 2 virus counters'])
+  assert.deepEqual([...labels.values()], ['Rig · #1 · 1 virus counter', 'Rig · #2 · 2 virus counters'])
 })

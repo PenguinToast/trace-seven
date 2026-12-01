@@ -22,11 +22,13 @@ type Props = {
   destination?: { action: Action; site: string; runHint?: string }
   inZone?: boolean
   scoreRow?: boolean
+  copyNumber?: number
+  stack?: 'strip' | 'front'
 }
 
 const noPlays: readonly Action[] = []
 
-export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, scoreRow }: Props) {
+export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, scoreRow, stack, copyNumber }: Props) {
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
     v, menu, chosen, quick, guide, taught, control,
@@ -65,6 +67,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   })
   const actionHint = staged ? 'Deselect' : blocked ? 'Deselect another card first' : picked ? 'Back to board' : dest?.runHint ?? intent?.note
   const name = title(f)
+  const copy = copyNumber ? 'Copy #' + copyNumber : undefined
+  const note = [copy, actionHint, dragHint].filter(Boolean).join(' · ')
+  const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
     if (picked) return open('detail')
     if (zone && !plays.length) return inspect({ ...zone, detail: f })
@@ -75,7 +80,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     <span
       className={'cardWrap' + (picked ? ' picked' : '')}
       data-preview={art ?? (stats.length ? '' : undefined)}
-      data-action-note={dragHint ? [actionHint, dragHint].filter(Boolean).join(' · ') : actionHint}
+      data-action-note={note || undefined}
+      data-rig-stack={stack}
       data-alternatives={intent?.alternatives || undefined}
       style={
         i !== undefined
@@ -88,7 +94,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {...control(dest ? undefined : direct)}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
-        aria-label={!actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint}
+        aria-label={copy ? label + ' · ' + copy : label}
         aria-description={[...stats.map(s => s.description), intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
@@ -144,6 +150,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           <Sleeve side={owner} back={controls.cardBacks?.[owner]} />
         )}
         {fromPile && <span className="pileTitle">{title(f)}</span>}
+        {copyNumber && <span className="rigCopy" aria-hidden="true">#{copyNumber}</span>}
         {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{title(f)}</strong>}
         {intent?.badge && !blocked && (
@@ -159,7 +166,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       {(intent || picked) && (art || stats.length > 0) && (
         <button
           className="peek"
-          aria-label={'Inspect ' + name}
+          aria-label={'Inspect ' + name + (copy ? ' · ' + copy : '')}
           title={picked ? 'Read card' : intent?.partial ? 'Review selected breaks' : 'Inspect without playing'}
           onClick={(e) => {
             e.stopPropagation()

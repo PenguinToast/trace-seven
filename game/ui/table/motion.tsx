@@ -27,7 +27,7 @@ import { holdGlides } from './glide.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
-export function useTableMotion(snap: Snapshot, review?: Review) {
+export function useTableMotion(snap: Snapshot, review: Review | undefined, stackCopies: boolean) {
   const { view: v, brief: b } = snap
   const playback = review?.playback
   const [plays] = useState(() => new PlayMotion())
@@ -259,7 +259,7 @@ export function useTableMotion(snap: Snapshot, review?: Review) {
       movements.forEach(move => move.cancel())
       landings.forEach(stop => stop())
     }
-  }, [v, timeline])
+  }, [v, timeline, stackCopies])
 
   useIceMotion(v, timeline)
   return { timeline, rememberPlay, counters, plays, impact: damage.impact }

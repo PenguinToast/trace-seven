@@ -2,9 +2,31 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { choiceLabels, pickCompletion, pickedCards, pickVerb } from '../../ui/table/choiceLabels.ts'
+import { cardLocations, choiceLabels, fundingName, pickCompletion, pickedCards, pickVerb, rigCopies } from '../../ui/table/choiceLabels.ts'
 import { cardChoices } from '../../ui/table/board.ts'
 import { add, exercise, fixture, install, live, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+test('Rig copy labels match payment and pick targets despite gaps and reordered offers', () => {
+  const g = fixture()
+  const first = install(g, 'cezve')
+  const other = install(g, 'daily_casts')
+  const second = install(g, 'cezve')
+  first.counters.credit = 0
+  const actions = [second, first].map((p, i) => ({ kind: 'select', key: String(i), label: 'Choose Cezve', card: p.uid }))
+  for (const side of ['corp', 'runner'] as const) {
+    const v = g.project(side)
+    const copies = rigCopies(v.rig)
+    assert.equal(copies.get(first.uid), 1)
+    assert.equal(copies.get(second.uid), 2)
+    assert.equal(copies.has(other.uid), false)
+    const places = cardLocations(v)
+    assert.equal(fundingName(v, second.uid, places), 'Cezve #2')
+    assert.equal(places.get(other.uid)?.zone, 'Rig')
+    const labels = choiceLabels(v, actions)
+    assert.match(labels.get(actions[0])!, /^Rig · #2/)
+    assert.match(labels.get(actions[1])!, /^Rig · #1/)
+  }
+})
 
 test('Two hosted actions identify their hosts without naming unrezzed ice', () => {
   const g = fixture()
