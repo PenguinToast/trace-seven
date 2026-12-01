@@ -49,21 +49,21 @@ label.timingOption:has(select) {
 }
 /* Raise the whole card without moving its exposed strip. */
 .table :is(.iceStack, .rootStack) .cardWrap { scale: 1; }
-.sites[data-lift=focus] :is(.iceStack, .rootStack) .cardWrap:has(:focus-visible) {
+.arena[data-lift=focus] :is(.iceStack, .rootStack) .cardWrap:has(:focus-visible) {
   z-index: 5;
   --ring-width: var(--card-width);
 }
-.sites[data-lift=hover] :is(.iceStack, .rootStack) .cardWrap:hover {
+.arena[data-lift=hover] :is(.iceStack, .rootStack) .cardWrap:hover {
   z-index: 6;
   --ring-width: var(--card-width);
 }
-.sites[data-lift=hover] .iceStack .cardWrap:hover .face {
+.arena[data-lift=hover] .iceStack .cardWrap:hover .face {
   outline: 2px solid var(--c);
 }
 /* Rotation turns the left edge of the button into the exposed top edge.
    On touch, the current encounter keeps its full visible tap target. */
 .icebank > div:not(:last-child) .face { pointer-events: none; }
-.sites:not([data-lift=hover]) .icebank :is([data-run-ice=current] .face, .encounter) { pointer-events: auto; }
+.arena:not([data-lift=hover]) .icebank :is([data-run-ice=current] .face, .encounter) { pointer-events: auto; }
 .icebank > div:not(:last-child) .face::before {
   content: '';
   position: absolute;

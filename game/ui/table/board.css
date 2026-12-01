@@ -605,7 +605,10 @@ button[data-aimed] {
   color: #d3eafaac;
 }
 .rig > div {
-  gap: 10px;
+  --rig-gap: 10px;
+  gap: var(--rig-gap);
+  /* Reserve room for copy numbers before the first duplicate lands. */
+  padding-top: 13px;
 }
 .hand {
   --fan-overlap: calc(var(--h) * .23);

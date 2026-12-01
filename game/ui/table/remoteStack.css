@@ -1,85 +1,91 @@
-/* Neighbors share an outer frame. Each server still has its own title,
-   card, run tab and full-height drop target. Only the art is clipped. */
+/* One surface for adjacent matching remotes. Each column keeps a title,
+   run tab and drop target. The card art can cross a column boundary but
+   its actual button ends where the next visible copy starts. */
 .tablePage .table .sites section.site[data-copy-group] {
-  --copy-art: calc(.715 * var(--h));
-  --copy-strip: min(var(--copy-art), clamp(44px, .36 * var(--h), 62px));
-  --copy-gap: 3px;
-  --copy-stroke: #567284;
-  --edge: var(--copy-stroke);
-  min-width: max(68px, calc(var(--copy-art) + 12px));
+  --pad-start: 0px;
+  --pad-end: 0px;
+  --edge: #526977;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
   flex: none;
+  isolation: auto;
+}
+.tablePage .table .sites section.site[data-copy-group="first"] {
+  --pad-start: 6px;
+  border-radius: 6px 0 0 6px;
+}
+.tablePage .table .sites section.site[data-copy-group="last"] {
+  --pad-end: 6px;
+  width: calc(var(--copy-art) + var(--pad-end));
+  border-radius: 0 6px 6px 0;
 }
 .tablePage .table .sites section.site[data-copy-strip] {
-  min-width: 0;
-  width: max(58px, calc(var(--copy-strip) + 10px));
-  margin-right: calc(var(--copy-gap) - var(--site-gap));
+  width: calc(var(--copy-strip) + var(--pad-start));
+  margin-right: calc(-1 * var(--site-gap));
 }
 .site[data-copy-group] .siteFrame {
-  background: linear-gradient(120deg, #142938ef, #0d1b27c9);
+  inset: 0;
+  z-index: 0;
+  box-shadow: none;
 }
-.site[data-copy-group="first"] { border-radius: 7px 2px 2px 7px; }
-.site[data-copy-group="middle"] { border-radius: 2px; }
-.site[data-copy-group="last"] { border-radius: 2px 7px 7px 2px; }
-.site[data-copy-strip] .siteFrame::after {
-  content: '';
-  position: absolute;
-  inset: -1px calc(-1 * var(--copy-gap) - 1px) -1px auto;
-  width: var(--copy-gap);
-  border-block: 1px solid var(--copy-stroke);
-}
+/* Hide interior edges at rest. The exact target lights on hover, when
+   keyboard focus moves, and when a server is under attack. */
+.site[data-copy-strip]:not(.invasion,.aimed,[data-aimed],.target,:focus-within) .siteFrame { border-right-color: transparent; }
+.site[data-copy-group]:not([data-copy-group="first"],.invasion,.aimed,[data-aimed],.target,:focus-within) .siteFrame { border-left-color: transparent; }
+.site[data-copy-group] .serverDivider { position: relative; z-index: 1; }
 .table .sites .site[data-copy-group] .sitename.bare {
-  padding-inline: 2px;
+  background: none;
+  padding: 0 var(--pad-end) 0 var(--pad-start);
   justify-content: center;
-  white-space: nowrap;
-  font-size: 15px;
+  font: 17px/15px cond;
   letter-spacing: 0;
 }
-/* A single root card is a condition of joining a stack. */
+.site[data-copy-group] .sitename > span {
+  width: min-content;
+  white-space: normal;
+  text-align: center;
+  color: var(--copy-ring, inherit);
+}
+.site[data-copy-group] .sitename > span::first-line {
+  font: 10px/11px cond;
+  letter-spacing: .06em;
+  color: var(--dim);
+}
 .site[data-copy-group] .sitename small { display: none; }
-.table .sites .site[data-copy-group] .icebank > small { font-size: 11px; white-space: nowrap; }
-.site[data-copy-strip] .icebank > small .glyph { display: none; }
-.table .sites .site[data-copy-strip] .icebank > small {
-  font: 11px/1.1 cond;
-  letter-spacing: .02em;
+.site[data-copy-strip] .sitename::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  height: 40%;
+  border-right: 1px solid var(--line);
 }
-.table .sites .site[data-copy-group] .roots .cardWrap { scale: 1; }
-.table .site[data-copy-group] .roots .face:is(:hover, :focus-visible) {
-  outline: 2px solid var(--c);
-  outline-offset: 0;
-}
-.site:not([data-central]) .roots:not(.rootStack) .cardart {
-  clip-path: inset(0 round 5px);
-  transition: clip-path 205ms cubic-bezier(.2,.72,.3,1);
-}
-.table .site[data-copy-group] .cardWrap .peek { left: 0; top: 0; }
-.site[data-copy-strip] .roots .face { width: var(--copy-strip); }
-.site[data-copy-strip]:not([data-central]) .roots:not(.rootStack) .cardart {
-  width: var(--copy-art);
-  clip-path: inset(0 calc(var(--copy-art) - var(--copy-strip)) 0 0 round 5px);
+/* A single, centered No ice caption spans the undefended group. Keep
+   it transparent to hit testing, even where it spans other servers. */
+.site[data-copy-group] .icebank { grid-template-columns: minmax(0, 1fr); }
+.site[data-copy-strip] .icebank > small { display: none; }
+.site[data-copy-group="last"] .icebank > small {
+  position: relative;
+  left: calc(-.5 * var(--neighbors) * var(--copy-strip));
   pointer-events: none;
+  z-index: 1;
+  white-space: nowrap;
+  padding-inline: 8px;
+  background: linear-gradient(90deg, transparent, #101d2b 9% 91%, transparent);
 }
-.table .site[data-copy-strip] .roots .face .tokens {
-  --unit: clamp(16px, .145 * var(--h), 21px);
-  inset: auto 1px 0;
-  gap: 1px;
-  justify-content: start;
-}
-.table .site[data-copy-strip] .roots .face .cardChip {
-  max-width: 100%;
-  padding: 2px;
-  border-radius: 3px;
-  clip-path: none;
-  font: 600 13px/1.05 cond;
-  overflow-wrap: anywhere;
-}
+/* Keep the run tracer clear when it passes between exposed copies. */
+.sites:has(.site[data-copy-group].invasion) .site[data-copy-group] .icebank > small { visibility: hidden; }
+.site[data-copy-group] .roots { padding-inline: var(--pad-start) var(--pad-end); }
+.table .site[data-copy-group] .cardWrap .peek { left: 0; top: 0; }
 .table .site[data-copy-group] .siteEdge .siteVerb { padding-inline: 2px; font-size: 13px; }
+.table .site[data-copy-group] .siteEdge { padding-inline: 2px; }
 /* Keep both install choices inside the same column even if the Corp
    is selecting among several copies of the same upgrade. */
 .table .site[data-copy-group] .installActions:has(.manageInstall) {
   display: grid;
   grid-template-columns: 1fr;
   grid-template-rows: 22px 30px;
-  gap: 1px;
+  gap: 0;
   align-content: center;
 }
 .table .site[data-copy-group] .installActions:has(.manageInstall) > * {
@@ -90,5 +96,4 @@
   font: 12px/1 cond;
   white-space: normal;
 }
-.site[data-copy-group].invasion { z-index: 2; }
 .site[data-copy-group] .runMarker::after { display: none; }

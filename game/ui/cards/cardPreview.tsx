@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { fullArt } from './cardArt.ts'
+import { cardSurface, fullArt } from './cardArt.ts'
 
 // Mirror only the values this seat can see. A face-down card may have
 // public counters even though it has no art URL.
@@ -29,8 +29,8 @@ function updateSummary(preview: HTMLElement, source: HTMLElement) {
 // Prefer the left rail on the table. In dialogs take the roomier side,
 // or the space above/below a full-width row. Never cover the source.
 function place(preview: HTMLElement, source: HTMLElement) {
-  // Rotated ice and overlapping root art extend beyond their wrappers.
-  const card = source.querySelector(source.closest('.rootStack') ? '.cardart, .cardback' : ':scope > .face') ?? source
+  const face = source.querySelector(':scope > .face')
+  const card = face ? cardSurface(face) : source
   const { left, right, top, bottom } = card.getBoundingClientRect()
   const w = document.documentElement.clientWidth, h = window.innerHeight
   const gap = 12, ratio = 5 / 7

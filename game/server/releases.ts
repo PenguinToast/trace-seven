@@ -5,13 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'duplicate-stacks'
+const notesId = 'lift-duplicate-stacks'
 const notes: ReleaseNotes = {
-  title: 'Room for more cards',
+  title: 'A closer look at stacked cards',
   changes: [
-    'Matching rig cards stack together. Each copy keeps its own actions and counters, with numbers that match payment and trigger choices.',
-    'Undefended remotes with the same faceup card sit together. Run or install on any server by its number. Adding ice or another root card separates it again.',
-    'To spread the board back out, turn off stacking in the Match menu.',
+    'Hover a copy or Tab to it to bring the full card and its action to the front. On touch, hold to read it.',
+    'Matching undefended remotes share one No ice heading. Each server still has its own number and run or install target.',
   ],
 }
 

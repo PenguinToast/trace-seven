@@ -15,3 +15,10 @@ for (const card of Object.values(cards)) {
 export function fullArt(art: string) {
   return originals.get(art) ?? art
 }
+
+// A stacked card's action button occupies only its exposed edge. Flights
+// and previews measure the full piece of art, including the overhang.
+export function cardSurface(face: Element) {
+  return face.closest('.rootStack, [data-rig-stack="strip"], .site[data-copy-strip]')
+    ? face.querySelector('.cardart, .cardback') ?? face : face
+}

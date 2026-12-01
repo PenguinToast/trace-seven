@@ -94,7 +94,9 @@ dialog.touchPreview[open] {
     max-width: min(35cqw, 290px);
     align-self: end;
   }
-  .touchPreview:has(.hoverArt) .bare { grid-area: close; align-self: start; }
+  /* Keep the dismissal tap away from the cards in the middle of the
+     board. A quick tap there after closing can count as a double tap. */
+  .touchPreview:has(.hoverArt) .bare { grid-area: close; align-self: end; min-height: 38px; }
   .touchPreview:has(.hoverArt):not(:has(.tokenSummary)) .bare { grid-row: span 2; align-self: center; }
 }
 @keyframes showCard {
