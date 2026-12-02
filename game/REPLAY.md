@@ -51,7 +51,11 @@ Choose **Export replay** beside a finished game in Match history, or **Moves →
 
 ## Compression
 
-Each database position uses DEFLATE level 1 so that a single step can be read independently. The separate decision and recovery fields remain queryable. No stored games need to be rewritten.
+Each database position is an independent DEFLATE stream. The writer uses level 6 and the reader also accepts older level-1 positions. The decision and recovery fields remain queryable.
+
+To compact an existing database, use the release image with its runtime `DATABASE_URL`. Run `bun --no-env-file --no-install server/compactRecordings.ts --dry-run` to measure eligible recordings. After verifying a recovery backup, run the same command with `--apply`, then repeat the dry run to check for remaining work. Use a release whose live and rollback versions both understand `decisions.memory_rev`.
+
+The tool preserves the exact decoded bytes of every position on the current replay path. It stores repeated AI checkpoints once, keeps revision links and captions on discarded branches, and clears the discarded payloads as an ordinary rewind would. Each match commits separately, so an interrupted pass can be rerun. PostgreSQL can reuse freed space after vacuum. The database and volume size counters may stay above the size of the live records.
 
 Browsers with native gzip decoding request `compression: 'gzip'`. After checking access, filtering the whole active path and closing the read transaction, the server compresses that perspective in one gzip stream at level 3. The JSON reply value is `{encoding: 'gzip', data: <base64>}`. A single stream can reuse repeated board data across positions. WebSocket compression remains off. Requests without gzip support, older servers and replies that would grow use the original JSON value.
 
@@ -59,7 +63,7 @@ The server checks the 32 MiB limit before compression. [The browser](ui/table/re
 
 ## Decision
 
-Keep snapshots, visible events and private recovery inputs during the retention window. Use the installed card catalog for text, art and rulings. Do not archive old catalogs or images, or package them with replays. No database migration or delta format is needed.
+Keep snapshots, visible events and private recovery inputs during the retention window. Use the installed card catalog for text, art and rulings. Do not archive old catalogs or images, or package them with replays. Both compression levels support independent playback of each retained position.
 
 If an operation paid out five credits in the recording and now pays four, the replay still shows the five-credit gain and recorded balance. Inspecting the card shows today's wording. That mismatch is acceptable. Never simulate a past move to reconcile the two.
 
