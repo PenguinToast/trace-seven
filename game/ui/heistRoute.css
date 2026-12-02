@@ -329,3 +329,4 @@ button.raidNextRunner {
   .heistSheet:has(.raidLayout) .raidTarget { min-height: clamp(108px, calc(29vh - 104px), 218px); }
   .raidSteps .relayLoan span { font: 1.03rem/1.2 cond; }
 }
+.mapScout .heistTipLink { color: inherit; font: inherit; }

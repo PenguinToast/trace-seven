@@ -29,6 +29,7 @@ export type Crews = Partial<Record<Contact, RunnerKey[]>>
 
 // A second distinct Runner opens the district's outpost. Only one contact
 // lends a card, even when an outpost is supporting someone else's contract.
+export const beacon = (c: Collection, id: Contact) => (c.crews?.[id]?.length ?? 0) >= 3
 export const outpost = (c: Collection, id: Contact) => (c.crews?.[id]?.length ?? 0) >= 2
 export function lenders(c: Collection, invited?: Contact) {
   return contactIds.filter(id => c.favors?.[id] !== undefined && (id === invited || outpost(c, id)))

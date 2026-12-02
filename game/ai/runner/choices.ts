@@ -124,6 +124,8 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
       'Approach a central server through Archives without encountering its ice.',
     )
   }
+  if (source === 'malandragem' && (a.mode === 'spend' || a.mode === 'remove'))
+    return plan(a.mode === 'spend' ? 12 : 9, 'Bypass the ice without breaking subroutines. Spend a counter before giving up the whole program.')
   if (source === 'stargate' && a.cardPick) {
     const top = cards[id]
     return plan(
@@ -233,6 +235,17 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     }
   }
   const installed = v.rig.some((t) => t.uid === a.card) || x.breakers.some((t) => t.uid === a.card)
+  // A voluntary trade must improve the rig. The search comes after the
+  // trash, so count only cards still possible from our own visible zones.
+  if (installed && a.pickPurpose === 'trash' && v.focus?.id === 'world_tree' &&
+      v.actions.some(option => option.mode === 'decline')) {
+    if (!r.deck || !v.decklist || cards[id].set === 'heist' || classes[id]) return skip
+    const seen = [...v.rig, ...r.hand, ...r.discard, ...r.scored, ...r.other]
+    const better = Object.entries(v.decklist).some(([card, n]) =>
+      cards[card].type === cards[id].type && !has(v.rig, card) && (cards[card].cost ?? 0) <= r.credits + 3 &&
+      n > seen.filter(t => t.id === card).length && gripValue(x, card, false) > installValue(x, id) + 1)
+    if (!better) return skip
+  }
   if (a.pickPurpose === 'replace' || (a.pickPurpose === 'trash' && installed)) {
     const keep = installedValue(x, a, id)
     return plan(15 - keep, 'Keep the single copies that can get through known ice.')

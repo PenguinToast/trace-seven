@@ -8,7 +8,7 @@ import { sceneArt } from '../campaign/sceneArt.ts'
 import { goals } from '../heistCards.tsx'
 import { missionGoal, missionName } from '../heistContracts.tsx'
 import { levels } from '../heistSymbols.ts'
-import { boundaryHeading, identityArt, identityLabel } from './boundaryArt.ts'
+import { boundaryHeading, heistStage, identityArt, identityLabel } from './boundaryArt.ts'
 import type { Boundary } from './matchBoundary.ts'
 import { startOpeningMotion } from './openingMotion.ts'
 import { playerSeat } from './playerSeat.ts'
@@ -122,7 +122,7 @@ export function MatchOpening(context: Props) {
       </div>
       <div className="cutShield" aria-hidden="true" onClick={skip} />
     </div> : <div className="openingSignal">
-      <small>Raid {b.heist!.stage} / 3 · Security {levels[b.heist!.security - 1]}</small>
+      <small>{heistStage(b.heist!)} · Security {levels[b.heist!.security - 1]}</small>
       <strong>{site ? missionName(site) : heading}</strong>
       <span>{goal} {first} goes first.</span>
     </div>}

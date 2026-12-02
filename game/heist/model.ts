@@ -1,3 +1,4 @@
+import { availableRunners, creditRaids, mastery, runnerIds, validRaidWins, type RunnerKey, type RaidWins } from './roster.ts'
 import { corps, type CorpKey, type IceClass, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
 import { districtFor, districts, nextChoices, routeChoices, routePosition } from './routes.ts'
@@ -15,13 +16,12 @@ export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 19
+export const heistEdition = 20
 export type RaidCount = 2 | 3
-export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
-export type RunnerKey = typeof runnerIds[number]
+export { runnerIds, type RunnerKey } from './roster.ts'
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | typeof heistEdition
   // 1 = first hit in raid one, late = first hit in raid two, 2 = diverted.
   response?: 1 | 'late' | 2
   payload?: 'sell' | 'publish'
@@ -244,6 +244,7 @@ export type Collection = {
   clears: Partial<Record<string, Security>>
   perfect: string[]
   records?: Record<string, Security>
+  raids?: RaidWins
   favors?: Favors
   crews?: Crews
 }
@@ -289,22 +290,25 @@ export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason'
   if (h.job === 'hq' && m.winner === 'runner' && h.security > (clears[signature] ?? 0))
     clears[signature] = h.security
   // An active guest board can outlive the local save it was started from.
-  const unlocked = [...new Set([...c.unlocked, signature, ...(card ? [card] : [])])]
+  const unlocked = [...new Set([...c.unlocked, ...(signatures.includes(signature) ? [signature] : []), ...(card ? [card] : [])])]
   const perfect = isPerfect(m) && !c.perfect.includes(signature) ? [...c.perfect, signature] : c.perfect
   const records = { ...upgradeCollection(c).records }
   const pair = (h.runner ?? 'criminal') + '/' + (h.corp ?? 'jinteki')
   if (h.job === 'hq' && m.winner === 'runner' && h.security > (records[pair] ?? 0))
     records[pair] = h.security
-  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect, records,
+  const raids = creditRaids(c, h.runner ?? 'criminal', h.loot.length)
+  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect, records, ...(raids && { raids }),
     ...earnFavors(c, h, h.job === 'hq' && m.winner === 'runner') }
 }
 
 export function validCollection(value: unknown): value is Collection {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const { edition, unlocked, attempts, clears, perfect, records, favors, crews } = value as Collection
+  const { edition, unlocked, attempts, clears, perfect, records, favors, crews, raids } = value as Collection
+  const earned = (id: string) => unlocked.includes(id) || (!!edition && Object.values(mastery).includes(id))
   const legal = edition ? signatures : Object.keys(oldContacts)
   return (edition === undefined || edition === collectionEdition) &&
-    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) + Number(crews !== undefined) &&
+    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) + Number(crews !== undefined) + Number(raids !== undefined) &&
+    (raids === undefined || (!!edition && validRaidWins(raids, attempts))) &&
     (favors === undefined || (!!edition && !!favors && typeof favors === 'object' && !Array.isArray(favors) &&
       Object.entries(favors).every(([id, n]) => isContact(id) && (n === 0 || validSecurity(n))))) &&
     (crews === undefined || (!!edition && !!crews && typeof crews === 'object' && !Array.isArray(crews) &&
@@ -321,8 +325,8 @@ export function validCollection(value: unknown): value is Collection {
     unlocked.every(id => legal.includes(id)) &&
     !!clears && typeof clears === 'object' && !Array.isArray(clears) &&
     Array.isArray(perfect) && new Set(perfect).size === perfect.length &&
-    perfect.every(id => unlocked.includes(id) && (clears[id] ?? 0) >= 3) &&
-    Object.entries(clears).every(([id, n]) => unlocked.includes(id) && validSecurity(n))
+    perfect.every(id => earned(id) && (clears[id] ?? 0) >= 3) &&
+    Object.entries(clears).every(([id, n]) => earned(id) && validSecurity(n))
 }
 
 export function featuredSignature(c: Collection) {
@@ -342,7 +346,8 @@ export function matchupClears(c: Collection, runner: RunnerKey, security: Securi
 // at this security. The player cannot pick the other side of the table.
 export function challenge(c: Collection, h: Pick<Heist, 'runner' | 'security'>) {
   const clears = (runner: RunnerKey) => matchupClears(c, runner, h.security)
-  const current = h.runner ?? 'criminal'
-  const best = runnerIds.reduce((a, b) => clears(b) < clears(a) ? b : a, current)
+  const eligible = availableRunners(c)
+  const current = h.runner && eligible.includes(h.runner) ? h.runner : 'criminal'
+  const best = eligible.reduce((a, b) => clears(b) < clears(a) ? b : a, current)
   return best === current ? undefined : { runner: best, cleared: clears(best) }
 }

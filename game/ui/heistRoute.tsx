@@ -1,3 +1,4 @@
+import { Readout } from './table/Readout.tsx'
 import { Select } from './Select.tsx'
 import { useState, type ReactNode } from 'react'
 import { Modal } from './shared.tsx'
@@ -13,6 +14,7 @@ import { bonusText, missionName, missionGoal, payloadText, Response } from './he
 import { network, serverName } from '../heist/contacts.ts'
 import { prizeId, prizeLane, systemId, corpLanes } from '../heist/physical.ts'
 import { CardLink, HeistCard, lootSwap, title } from './heistCards.tsx'
+import { signaturesFor } from '../heist/roster.ts'
 import { RunnerPicker } from './heistLoadout.tsx'
 import { FinaleIntel } from './heistIntel.tsx'
 import { levels, shortPower, shortThreat, systemIcons } from './heistSymbols.ts'
@@ -26,15 +28,17 @@ export function Crew({ h, c, runner, signature, level }: {
 }) {
   const playable = maxSecurity(c)
   const next = c.unlocked.length === signatures.length && challenge(c, h)
+  const multiple = signaturesFor(c, h.runner ?? 'criminal').length > 1
   const kit = <>
     <span className="loadoutArt" style={{backgroundImage: 'url(' + cards[h.signature].art + ')'}} />
     <span><small>Signature</small><strong>{title(h.signature)}</strong></span>
   </>
   return <div className="raidCrew">
     <RunnerPicker h={h} runner={runner} collection={c} />
-    {c.unlocked.length > 1 ? <button className="heistSide" aria-label="Choose signature" aria-haspopup="dialog" onClick={signature}>
-      {kit}<Glyph name="swap" />
-    </button> : <div className="heistSide">{kit}</div>}
+    <button className="heistSide" aria-label={multiple ? 'Choose signature' : 'Your signature · ' + title(h.signature)}
+      aria-haspopup="dialog" onClick={signature}>
+      {kit}<Glyph name={multiple ? 'swap' : 'info'} />
+    </button>
     {playable > 1 ? <label className="raidLevel"><small>Security</small>
       <Select value={h.security} onChange={e => level(Number(e.target.value) as Security)}>
         {['First breach', 'Extra ice', 'Corp response', 'Commanders'].map((t, i) =>
@@ -130,8 +134,12 @@ export function Briefing({ h, collection, target, choose, borrow, intel, opening
         <Response h={h} />
         {perfect && <span className="raidWatch">Perfect heist · {previous.length}/{count} raid bonuses secured.</span>}
         {previous.length ? <FinaleIntel h={h} open={() => read(true)} /> :
-          <div className="mapScout"><span><Glyph name="hq" /> HQ breach reveals plan</span>
-            <span><Glyph name="rd" /> R&amp;D breach reveals ice</span></div>}
+          <div className="mapScout">
+            <Readout className="heistTipLink" label="Scout HQ" help="HQ is the Corp’s hand. Get through its defenses and breach it during any raid to learn the Corp’s plan for the finale.">
+              <Glyph name="hq" /> HQ reveals finale plan</Readout>
+            <Readout className="heistTipLink" label="Scout R&D" help="R&D is the Corp’s deck. Breach it to learn which type of ice makes up 11 of the 15 defenses in the finale.">
+              <Glyph name="rd" /> R&amp;D reveals main ice</Readout>
+          </div>}
         {reading && <Modal label="Finale intel" close={() => read(false)}>{intel}</Modal>}
       </div>
     </section>
@@ -141,7 +149,7 @@ export function Briefing({ h, collection, target, choose, borrow, intel, opening
           <span><Glyph name={job === 'relay' ? 'lock' : 'corp'} /> {schedule(h, job)}</span>
         </small>
         <h2>{missionGoal(site)}</h2>
-        {first && <span>One sentry guards Archives. Breaching HQ ends the raid.</span>}
+        {first && <span>Breach the discard pile, then the Corp’s hand. That ends the raid.</span>}
         {job === 'switchyard' && <span>Any order. Two ice guard Server 1.</span>}
         {job === 'skyhook' && <span>Any number of turns. Two ice guard Server 1.</span>}
         {job === 'sluice' && <span>Server 1 has two ice. Server 2 has one.</span>}
@@ -156,7 +164,7 @@ export function Briefing({ h, collection, target, choose, borrow, intel, opening
         {site.contract === 'dockworker' && <span className="raidWatch">HQ and Archives start with the same guard.</span>}
         {patch && <span className="raidWatch">Ghost Probe · Active while {title(patch)} is installed.</span>}
         <div className="raidRewards">
-          <HeistCard id={site.loot} unlock={site.loot} note={fresh(site) ? 'Loot · New signature' : 'Loot · Collected'} />
+          <HeistCard h={h} id={site.loot} unlock={site.loot} note={fresh(site) ? 'Win · New loot' : 'Win · Owned loot'} />
           {site.audit ? <div className="raidEffect" data-side="runner">
             <Glyph name="archives" />
             <span><strong>Optional · Audit project</strong>
@@ -167,7 +175,7 @@ export function Briefing({ h, collection, target, choose, borrow, intel, opening
           </div>}
         </div>
         {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={'Rezzed ' + wall.type} /> : 'Guard · Rezzed ' + wall.type}</span>}
-        <p className="raidPayout">Leave {site.audit ? 'the project' : name} for <b>+{safeExitCredits}₡ at Headquarters</b>.</p>
+        <p className="raidPayout">Leave {site.audit ? 'the project' : name} for <b>+{safeExitCredits}₡ in the finale</b>.</p>
         {guard && <span className="guardCost">On theft · {guard}</span>}
         <p className="raidCarry">{random ? lootSwap(h, site.loot) : 'Loot starts in hand next job.'}
           {first && pinOnly(h) && <><br />After raid 1, breakers join your opening choices.</>}

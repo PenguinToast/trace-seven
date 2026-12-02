@@ -1,0 +1,78 @@
+[data-team="anarch"] { --team: #ff9671; }
+[data-team="criminal"] { --team: #76d6ff; }
+[data-team="shaper"] { --team: #a2ed99; }
+dialog.wide[open]:has(> div > .runnerRoster) { width: min(810px, 96vw); }
+.runnerRoster h2 { display: flex; gap: 12px; align-items: baseline; margin: 0 42px 14px 0; flex-wrap: wrap; }
+.runnerRoster h2 small { color: var(--dim); }
+.runnerTeams, .runnerFiles, .runnerDossier { display: grid; gap: 8px; }
+.runnerTeams { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.runnerTeams button, .runnerFiles button {
+  min-width: 0; color: #dce6ef; font: 1.18rem cond; border-color: #344e5e;
+}
+.runnerTeams button { padding: 6px 10px; justify-content: space-between; }
+.runnerTeams button span { font-size: .95rem; color: var(--team); }
+.runnerRoster button[aria-pressed=true] {
+  border-color: var(--team);
+  box-shadow: inset 0 -3px var(--team);
+  background: color-mix(in srgb, var(--team) 14%, #0a2030);
+  color: white;
+}
+.runnerRoster p { color: #cddde5; margin: 10px 0 14px; line-height: 1.34; }
+.runnerFiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.runnerFiles button { display: grid; grid-template-columns: minmax(0,1fr); gap: 0; padding: 0; text-transform: none; }
+.runnerPortrait {
+  display: block; width: 100%; background-size: 145% auto; background-position: 50% 18%; background-repeat: no-repeat;
+  background-color: #18354a;
+}
+.runnerFiles .runnerPortrait { height: clamp(70px, 14dvh, 125px); }
+.runnerFiles button[data-locked]:not([aria-pressed=true]) .runnerPortrait { filter: saturate(.5) brightness(.68); }
+.runnerFiles button > span:last-child { padding: 7px 10px 9px; display: flex; align-items: center; justify-content: space-between; gap: 3px; }
+.runnerFiles svg { color: var(--team); width: 14px; height: 14px; }
+.runnerDossier { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 20px 0 16px; }
+.runnerDossier h3 { color: white; font: 1.6rem/1.1 cond; margin: 7px 0; }
+.runnerDossier > section > small, .newRunner small, .runnerRoster footer { color: var(--team); }
+.runnerDossier .heistCard { margin-top: 8px; }
+.runnerDossier section + section p { font-size: .92rem; margin-bottom: 0; }
+.runnerRoster footer { display: flex; justify-content: flex-end; align-items: center; min-height: 56px; padding-top: 10px; border-top: 1px solid var(--line); }
+.recruitGoals { display: flex; gap: 5px 14px; align-items: center; flex-wrap: wrap; }
+.heistRecruitment { display: grid; gap: 8px; margin-block: 12px; font: 1.04rem/1.25 cond; color: #cee3f1; }
+.newRunner { display: grid; grid-template-columns: 26% 1fr; border: 1px solid var(--team); background: #102b3a; color: white; }
+.newRunner .runnerPortrait { background-size: max(155%, 28vh) auto; }
+.newRunner > div + div { padding: 10px 13px; }
+.newRunner strong { display: block; font: 1.4rem cond; margin: 3px 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .runnerDossier,.newRunner { animation: runnerArrives .24s ease-out; }
+  @keyframes runnerArrives { from { opacity: .45; transform: translateY(5px); } }
+}
+@media (max-width: 640px) {
+  dialog.wide[open]:has(> div > .runnerRoster) { padding: 13px; }
+  .runnerRoster footer { position: sticky; bottom: -13px; background: #102332; padding-block: 8px; z-index: 1; }
+  .runnerDossier { grid-template-columns: minmax(0,1fr); gap: 12px; padding: 14px 0; }
+  .runnerRoster h2 { column-gap: 10px; row-gap: 2px; }
+  .runnerTeams, .runnerFiles { gap: 4px; }
+  .runnerFiles button > span:last-child { font-size: 1rem; padding: 6px 2px; justify-content: center; }
+  .runnerFiles .runnerPortrait { height: clamp(50px, 16vw, 90px); background-size: 164% auto; }
+  .newRunner .runnerPortrait { background-size: max(186%, 185px) auto; }
+  .runnerTeams button { padding: 4px; font-size: 1rem; gap: 3px; }
+  .runnerRoster p { margin: 6px 0 9px; }
+  .runnerRoster footer { justify-content: flex-start; }
+  .runnerRoster footer button { width: 100%; }
+}
+@media (max-width: 440px) {
+  .runnerFiles button > span:last-child { position: relative; font-size: .9rem; }
+  .runnerFiles svg { position: absolute; right: 0; bottom: 100%; padding: 2px; background: #0a2030; }
+  .runnerTeams button span { font-size: .82rem; }
+}
+
+.kitTabs { display: grid; grid-template-columns: 1fr 1.3fr .7fr; gap: 8px; margin: 12px 0; }
+.kitTabs button { min-width: 0; padding-inline: 4px; }
+.kitTabs button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); background: #102e35; }
+.contactCards[data-team] h3 { color: var(--team); }
+.heistGuide { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr)); gap: 12px; }
+.heistGuide section { padding: 14px; border-left: 2px solid #3d727d; background: #0d2433; }
+.heistGuide h3 { color: var(--mint); display: flex; align-items: center; gap: 8px; margin: 0; }
+.heistGuide p { margin: 8px 0 0; line-height: 1.35; }
+@media (max-width: 440px) {
+  .kitTabs { gap: 4px; }
+  .kitTabs button { font: .96rem cond; letter-spacing: 0; }
+}

@@ -269,6 +269,7 @@ button.mobileGearIntel { display: none; }
   .heistGear .heistCaption { gap: 3px; padding: 6px 9px; }
   .heistGear .heistCaption > span { font: .96rem/1.12 cond; }
   .heistGrid[data-debrief] p { margin-block: .42em; }
+  .heistGrid[data-debrief] .heistChoices .heistArt { height: clamp(50px, 8vh, 80px); aspect-ratio: auto; }
   .heistGrid[data-debrief] .raidNewContact { padding-block: 7px; }
 }
 .raidEffect .guardCost { color: #ffcd89; }

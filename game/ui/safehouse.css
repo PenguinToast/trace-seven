@@ -63,9 +63,15 @@
 .heistPath [aria-current] { color: var(--mint); }
 .heistPath [aria-current] > span { background: var(--mint); color: #081922; }
 .heistPath li[data-past] > span { color: var(--mint); }
+.heistPath li[data-loss] > span { color: #ff967e; }
 @media (max-width: 420px) {
   .heistPath { gap: 5px; }
   .heistPath li { font-size: .96rem; gap: 4px; }
   .heistPath li + li::before { width: 7px; }
   .heistPath li > span { width: 15px; height: 17px; }
+}
+@media (max-width: 480px) {
+  .safeTools { column-gap: 5px; padding-inline: 8px; }
+  .safeTools button { flex: auto; padding-inline: 4px; font: 1rem cond; }
+  .safeTools button svg { display: none; }
 }

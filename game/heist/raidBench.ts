@@ -4,6 +4,7 @@ import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
 import { profile } from './corp.ts'
 import { equipmentFor, pinSpare, presets, runnerFor, validGear, validSideboard } from './kits.ts'
+import { factions } from './roster.ts'
 import { heistLevel, nextHeist, planHeist, raid, runnerIds, signatures, validSecurity, type Heist, type RaidCount, type Security } from './model.ts'
 import { corps, type CorpKey } from './plans.ts'
 import { heistDeal, report } from './setup.ts'
@@ -11,7 +12,8 @@ import { heistDeal, report } from './setup.ts'
 export function plan(prefix: string, i: number, level: Security = 3, raids: RaidCount = 3) {
   const seed = prefix + '/' + i
   const roll = createHash('sha256').update('planner/' + seed).digest()
-  const runner = runnerIds[Math.floor(i / 4) % 3]
+  const roster = raids === 2 ? factions : runnerIds
+  const runner = roster[Math.floor(i / 4) % roster.length]
   const corp = (Object.keys(corps) as CorpKey[])[i % 4]
   const h = { ...planHeist(signatures[roll[0] % signatures.length], level, 2 + roll.readUInt32BE(1), undefined, undefined, false, raids), runner, corp }
   return { h, seed, roll }
