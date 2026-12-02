@@ -3,6 +3,80 @@ import assert from 'node:assert/strict'
 import { parseList, exportList } from '../../ui/deckText.ts'
 import { library, skirmishOpponents } from '../../lists.ts'
 import { cards, validate } from '../../catalog.ts'
+
+test('NetrunnerDB clipboard text preserves the name, grouped rows and collector numbers', () => {
+  const list = parseList([
+    '2026 Finals', '', 'René "Loup" Arcemont: Party Animal', '',
+    'Event (3)', '3x Sure Gamble',
+    'Hardware (2)', '2x Masterwork (v37)( 15) 2 sets needed ●● ●○',
+    'Resource (1)', '1× Paule’s Cafe★●',
+    '5 influence spent (max 15, available 10)', '6 cards (min 45)',
+    'Cards up to System Gateway', '', 'Decklist published on https://netrunnerdb.com.',
+  ].join('\n'), 'open')
+  assert.deepEqual(list, {
+    name: '2026 Finals', identity: 'rene_loup_arcemont_party_animal', side: 'runner', format: 'open',
+    cards: { sure_gamble: 3, masterwork_v37: 2, paules_cafe: 1 },
+  })
+})
+
+test('Downloaded text lists keep parenthesized card titles distinct from pack labels', () => {
+  const runner = parseList([
+    'goodstuff-muslihat-worlds-2026-winner-', 'MuslihaT: Multifarious Marketeer (Elevation)', '',
+    'Hardware (3)', '1x Maglectric Rapid (748 Mod) (Elevation)', '2x AirbladeX (JSRF Ed.) (Rebellion Without Rehearsal) ••',
+  ].join('\r\n'), 'standard')
+  assert.equal(runner.name, 'goodstuff-muslihat-worlds-2026-winner-')
+  assert.deepEqual(runner.cards, { maglectric_rapid_748_mod: 1, airbladex_jsrf_ed: 2 })
+  const corp = parseList([
+    'Haas-Bioroid: Precision Design (System Gateway)', 'Operation (1)', '1x realloc() (Vantage Point) •',
+    '18 agenda points (between 18 and 19)',
+  ].join('\n'), 'standard')
+  assert.equal(corp.side, 'corp')
+  assert.deepEqual(corp.cards, { realloc: 1 })
+})
+
+test('Markdown, BBCode and Jinteki.net exports import the same deck', () => {
+  const lists = [
+    [
+      '## Night Shift', '', '[MuslihaT: Multifarious Marketeer](https://netrunnerdb.com/en/card/35013) _(Elevation)_',
+      '###Resource (2)', '* 2x [Pauleʼs Café](https://netrunnerdb.com/en/card/26092) _(Uprising)_ ●●',
+      'Decklist [published on NetrunnerDB](https://netrunnerdb.com/en/decklist/123/example).',
+    ],
+    [
+      '[b]Night Shift[/b]', '', '[url=https://netrunnerdb.com/en/card/35013]MuslihaT: Multifarious Marketeer[/url] (Elevation)',
+      '[b]Resource (2)[/b]', '2x [url=https://netrunnerdb.com/en/card/26092]Pauleʼs Café[/url] [i](Uprising)[/i] [color=#32CD32]●●[/color]',
+      'Deck built on [url=https://netrunnerdb.com]NetrunnerDB[/url].',
+    ],
+    [
+      ';; identity-code: 35013', ';; title: Night Shift', ';; notes: https://netrunnerdb.com/en/decklist/123', '',
+      "2 Paule's Cafe",
+    ],
+  ]
+  for (const lines of lists) {
+    const deck = parseList(lines.join('\n'), 'standard')
+    assert.deepEqual(deck, {
+      name: 'Night Shift', identity: 'muslihat_multifarious_marketeer', side: 'runner', format: 'standard',
+      cards: { paules_cafe: 2 },
+    })
+    assert.equal(exportList(deck), 'MuslihaT: Multifarious Marketeer\n\n2x Pauleʼs Café')
+  }
+})
+
+test('Unsupported or malformed entries never silently disappear from a draft', () => {
+  const runner = cards[library['spar-anarch'].identity].title
+  for (const row of [
+    '3x Unavailable (System Gateway)', '1x Sure Gamble extra words', '2xSure Gamble', 'Sure Gamble', '1.5 Sure Gamble',
+    '* 1x [Unknown](https://netrunnerdb.com/en/card/99999) _(Unknown pack)_', 'Unknown title',
+    'Haas-Bioroid: Precision Design',
+  ]) {
+    assert.throws(() => parseList(runner + '\n3 Sure Gamble\n' + row, 'standard'), /Unknown|quantity|identity/)
+  }
+  assert.throws(() => parseList('1x Unavailable\n' + runner, 'standard'), /Unavailable/)
+  assert.throws(() => parseList('100x Sure Gamble\n\n' + runner, 'standard'), /quantity/)
+  assert.deepEqual(parseList('3 Sure Gamble\n\n' + runner, 'standard').cards, { sure_gamble: 3 })
+  assert.throws(() => parseList('2x ' + runner, 'standard'), /identity/)
+  assert.throws(() => parseList(';; identity-code: 30030\n2 Sure Gamble', 'standard'), /identity/)
+})
+
 test('Published, campaign and skirmish lists round-trip through deck export with legal quantities and formats', () => {
   for (const deck of Object.values(library)) {
     const copy = parseList(exportList(deck), deck.format)

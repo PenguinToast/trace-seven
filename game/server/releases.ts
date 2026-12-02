@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'spotlight-scenes'
+const notesId = 'workshop-netrunnerdb'
 const notes: ReleaseNotes = {
-  title: 'Your favorite mode, front and center',
+  title: 'Bring your decks from NetrunnerDB',
   changes: [
-    'Star your favorite mode or follow your recent games. Each mode has its own animated scene. Choose Reduce motion in Settings for still artwork and instant switches.',
-    'Resume a match, rematch the AI with the same decks or jump straight into your next puzzle. A waiting opponent stays in reach even when you browse other modes.',
-    'New players start with a guided first run. Return to Learn to play from the bottom of the home screen at any time.',
+    'In Deck workshop, choose Import and paste a published or shared NetrunnerDB link. For a private deck, paste the list or open a file.',
+    'Export your draft to the clipboard for NetrunnerDB, or download a text or OCTGN file.',
+    'On the home screen, lights, blinks and the puzzle hand move independently while the scenery stays still.',
   ],
 }
 

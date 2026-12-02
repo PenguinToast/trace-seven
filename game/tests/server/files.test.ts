@@ -40,7 +40,8 @@ test('Only game assets are exposed, and only the game page can run scripts', asy
       assert.doesNotMatch(csp, /script-src/)
     } else {
       assert.match(csp, /script-src 'self'/)
-      assert.match(csp, /connect-src 'self' wss:\/\/table\.example/)
+      assert.equal(csp.split('connect-src ')[1].split(';')[0],
+        "'self' wss://table.example https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/")
       assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval/)
     }
   }

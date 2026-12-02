@@ -1,0 +1,67 @@
+import { cards, type Card, type Deck } from '../catalog.ts'
+import olderPrintings from '../data/olderPrintings.json' with { type: 'json' }
+
+const printings = new Map(Object.values(cards).map(card => [card.code, card]))
+for (const [code, id] of Object.entries(olderPrintings)) printings.set(code, cards[id])
+
+export function resolvePrinting(code: string): Card | undefined {
+  // Some exports treat printing IDs as numbers and lose the leading zero.
+  return printings.get(code.padStart(5, '0'))
+}
+
+export function cleanDeckName(name: string) {
+  return name.replace(/[\s\p{Cc}\p{Cs}\p{Bidi_Control}]+/gu, ' ').trim()
+    .slice(0, 120).replace(/\p{Cs}$/u, '').trimEnd()
+}
+
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+// Accept a public API response or one exported deck. The Workshop validates
+// legality in the chosen format so players can still repair an older list.
+export function parseNetrunnerDBDeck(payload: unknown, format: string): Deck {
+  let deck = payload
+  if (record(payload) && 'data' in payload) {
+    if (payload.success === false || !Array.isArray(payload.data) || !payload.data.length)
+      throw Error('No deck found. Check that it’s public or paste the decklist as text.')
+    if (payload.data.length !== 1) throw Error('Import one NetrunnerDB deck at a time.')
+    deck = payload.data[0]
+  }
+  if (!record(deck) || !record(deck.cards))
+    throw Error('Expected a NetrunnerDB deck with card quantities. Try pasting the decklist as text.')
+
+  let identity: Card | undefined
+  const counts: Deck['cards'] = {}
+  const missing: string[] = []
+  for (const [code, quantity] of Object.entries(deck.cards)) {
+    if (!/^\d{1,5}$/.test(code)) throw Error('Expected NetrunnerDB printing codes. Try pasting the decklist as text.')
+    const card = resolvePrinting(code)
+    if (!card) {
+      missing.push(code)
+      continue
+    }
+    if (card.type === 'identity') {
+      if (identity || quantity !== 1) throw Error('Include exactly one copy of one identity.')
+      identity = card
+      continue
+    }
+    const previous = counts[card.id] ?? 0
+    if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1 || quantity + previous > 99)
+      throw Error('Check ' + card.title + '. Use 1 to 99 copies across all printings.')
+    counts[card.id] = previous + quantity
+  }
+  if (missing.length) {
+    const codes = missing.slice(0, 5).join(', ') + (missing.length > 5 ? ' and ' + (missing.length - 5) + ' more' : '')
+    throw Error('Unavailable NetrunnerDB cards · ' + codes + '. Replace them before importing.')
+  }
+  if (!identity) throw Error('Include the identity in the NetrunnerDB decklist.')
+  const name = typeof deck.name === 'string' ? cleanDeckName(deck.name) : ''
+  return {
+    name: name || identity.title.split(':')[0] + ' · imported',
+    identity: identity.id,
+    side: identity.side,
+    format,
+    cards: counts,
+  }
+}

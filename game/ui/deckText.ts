@@ -1,8 +1,8 @@
-import { cards, type Deck } from '../catalog.ts'
-const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').replace(/[’ʼ]/g, "'").toLowerCase()
-const titles = Object.values(cards)
-  .map((card) => ({ card, title: plain(card.title) }))
-  .sort((a, b) => b.title.length - a.title.length)
+import { cards, type Card, type Deck } from '../catalog.ts'
+import { normalize } from '../searchText.ts'
+import { cleanDeckName, resolvePrinting } from './deckPrintings.ts'
+
+const titles = new Map(Object.values(cards).map(card => [normalize(card.title), card]))
 
 export function exportList(d: Deck) {
   return [
@@ -12,33 +12,88 @@ export function exportList(d: Deck) {
   ].join('\n')
 }
 
-// Accept plain text decklists with optional set names and influence dots.
-export function parseList(text: string, format: string): Deck {
+// NetrunnerDB's Markdown and BBCode exports wrap the same rows as its
+// clipboard text. Keep the link labels and never follow embedded links.
+function plainLine(line: string) {
+  return line.trim()
+    .replace(/^#{1,3}\s*|^[-*•]\s+/, '')
+    .replace(/\[([^\[\]]+)\]\(https?:\/\/[^)]*\)/gi, '$1')
+    .replace(/\[\/?(?:b|i|url|color)(?:=[^\]]*)?\]/gi, '')
+    .trim()
+}
+
+function findCard(value: string) {
+  const title = value.replace(/^identity:\s*/i, '').replace(/[•●○★♘]/g, '').trim()
+  // Parentheses can belong to the title itself, e.g. Masterwork (v37).
+  // Only strip a final pack name or collector number after a full lookup.
+  const card = titles.get(normalize(title))
+  if (card) return card
+  const bare = title.replace(/_?\([^()]*\)_?(?:\s+\d+ sets needed)?$/i, '')
+  return titles.get(normalize(bare))
+}
+
+function isMetadata(line: string) {
+  return /^\d+\s+(?:influence spent|agenda points|cards)(?:\s*\(.*\))?$/i.test(line)
+    || /^(?:Cards up to |Decklist published on |Deck built on |Warning: )/i.test(line)
+}
+
+const quantity = /^(\d+)(?:\s*[x×])?\s+/i
+
+function startsWithDeckName(lines: string[], separated: boolean) {
+  const [first, second] = lines
+  if (!second || first.startsWith(';;') || findCard(second)?.type !== 'identity') return false
+  const count = first.match(quantity)
+  // Clipboard titles like “2026 Finals” have a blank line before the
+  // identity. Keep an explicit “3x …” or a real counted card as a card row.
+  if (count) return separated && !/[x×]/i.test(count[0]) && !findCard(first.slice(count[0].length))
+  return findCard(first)?.type !== 'identity' || (separated && first === second)
+}
+
+export function parseList(text: string, format: string, fallbackName = ''): Deck {
   const counts: Deck['cards'] = {}
-  let identity = ''
-  for (const raw of text.split('\n')) {
-    const line = plain(raw.trim())
-    const count = line.match(/^(\d+)(?:[x×])?\s+/)
-    const name = line.slice(count?.[0].length || 0).replace(/^identity:\s*/, '')
-    const entry = titles.find(
-      (e) => name === e.title || (name.startsWith(e.title) && /^\s+[(•●]/.test(name.slice(e.title.length))),
-    )
-    if (entry?.card.type === 'identity') {
-      if (identity && identity !== entry.card.id) throw Error('Use one identity.')
-      identity = entry.card.id
-    } else if (count && !/^\d+ (influence|cards|agenda points)\b/.test(line)) {
-      if (!entry) throw Error('Unknown card · ' + raw)
-      const n = (counts[entry.card.id] || 0) + Number(count[1])
-      if (!Number(count[1]) || n > 99) throw Error('Check the quantity for ' + entry.card.title + '.')
-      counts[entry.card.id] = n
-    } else if (entry) throw Error('Add a quantity before ' + entry.card.title)
+  let identity: Card | undefined
+  let name = ''
+  const rows = text.trim().split(/\r\n?|\n/).map(plainLine)
+  const lines = rows.filter(Boolean)
+  if (startsWithDeckName(lines, rows[1] === '')) name = lines.shift()!
+  for (const line of lines) {
+    if (line.startsWith(';;')) {
+      // NetrunnerDB's Jinteki.net export has no printed identity row.
+      const code = line.match(/^;;\s*identity-code:\s*(.*)$/i)
+      if (code) {
+        if (identity) throw Error('Use one identity.')
+        identity = resolvePrinting(code[1])
+        if (identity?.type !== 'identity') throw Error('Unknown identity code · ' + code[1])
+      }
+      const title = line.match(/^;;\s*title:\s*(.*)$/i)
+      if (title) name = title[1]
+      continue
+    }
+    if (isMetadata(line)) continue
+    const count = line.match(quantity)
+    const card = findCard(line.slice(count?.[0].length ?? 0))
+    if (!card) {
+      // The grouping heading can be a type, faction or pack name.
+      if (!count && /\s\(\d+\)$/.test(line)) continue
+      throw Error('Unknown card · ' + line)
+    }
+    const n = Number(count?.[1] ?? 1)
+    if (card.type === 'identity') {
+      if (identity || n !== 1) throw Error('Include exactly one copy of one identity.')
+      identity = card
+      continue
+    }
+    if (!count) throw Error('Add a quantity before ' + card.title)
+    const total = (counts[card.id] ?? 0) + n
+    if (!n || total > 99) throw Error('Check the quantity for ' + card.title + '.')
+    counts[card.id] = total
   }
   if (!identity) throw Error('Include the complete identity title.')
   return {
-    identity,
-    side: cards[identity].side,
+    identity: identity.id,
+    side: identity.side,
     format,
     cards: counts,
-    name: cards[identity].title.split(':')[0] + ' · imported',
+    name: cleanDeckName(name || fallbackName) || identity.title.split(':')[0] + ' · imported',
   }
 }

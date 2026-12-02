@@ -31,6 +31,9 @@ with tarfile.open(lib / 'raw/netrunner-cards-json-dd06164a.tar.gz') as archive:
             for m in archive if '/v2/cards/' in m.name and m.name.endswith('.json')}
     restrictions = {Path(m.name).stem: json.load(archive.extractfile(m))
                     for m in archive.getmembers() if '/v2/restrictions/' in m.name and m.name.endswith('.json')}
+    printings = {row['id']: row['card_id']
+                 for m in archive.getmembers() if '/v2/printings/' in m.name and m.name.endswith('.json')
+                 for row in json.load(archive.extractfile(m))}
 
 ban_lists = {}
 for fmt in ('startup', 'standard'):
@@ -100,6 +103,12 @@ for fmt, pool in pools.items():
     assert {c['id'] for c in cards if fmt in c['formats']} == pool
 write('banLists.json', ban_lists)
 write('cards.json', cards)
+# NetrunnerDB decklists can reference any printing, including older reprints
+# of a supported card. The main catalog already carries the preferred codes.
+preferred = {c['id']: c['code'] for c in cards}
+assert all(printings[code] == key for key, code in preferred.items())
+write('olderPrintings.json', {code: key for code, key in sorted(printings.items())
+                              if key in preferred and code != preferred[key]})
 index_art(cards)
 
 starters = read('learn-to-play/starter-decks.json')['seats']

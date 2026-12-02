@@ -72,6 +72,10 @@ Migration 7 adds a checkpoint reference, receipt timestamps, expiry and per-seat
 
 The [retry ledger](server/receipts.ts) keeps up to 512 recent writes per owner. Every five minutes, each pod removes hour-old receipts and expired sessions, verification tokens and attempt counters in batches of 512. Cleanup also runs on startup and when the write threshold is reached. Upgraded clients include the original connection ID on retries, so a missing receipt after reconnect requires checking the table before repeating the action. Refresh older tabs after the rollout to get this protection. Older requests without a connection ID are accepted during the transition.
 
+## NetrunnerDB links
+
+The workshop reads published lists and shared decks through the [public API](https://netrunnerdb.com/api/2.0/doc) only on explicit import. The browser reconstructs a canonical URL from the route and ID and omits credentials and the referrer. Redirects are disabled. The page's connection policy allows the two HTTPS path prefixes `/api/2.0/public/decklist/` and `/api/2.0/public/deck/` on netrunnerdb.com. No server egress or account integration is needed. Text and file import also work when the external API is unavailable.
+
 ## Private bug reports
 
 Run the standard initializer before rolling out replicas. Migration 4 adds email accounts and migration 5 adds the inbox and its quota index. If an unpublished build used a different migration 4, stop and review the divergent schema and backup. Never overwrite a checksum to pass the initializer. The initializer can run while the previous release is serving. Drain older replicas and their WebSockets before relying on the new sign-in and guest restrictions. Standalone local games create the table on startup. The app has no endpoint to read reports. The runtime grant permits insertion and reading only the reporter hash and submission time for the rolling limit of 10 reports per player per 24 hours.

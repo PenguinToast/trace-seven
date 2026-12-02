@@ -1,0 +1,60 @@
+.deckExchange {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(10px, 1.7dvh, 16px);
+}
+.deckExchange h2 { margin: 0 44px 0 0; }
+.deckExchange p { color: var(--dim); margin: 0; line-height: 1.4; text-wrap: pretty; }
+.deckExchange textarea {
+  min-height: 90px; height: clamp(110px, 21dvh, 210px); resize: vertical;
+  line-height: 1.42; font-size: max(16px, 1rem); background: #06131e;
+}
+.deckExchange textarea::placeholder { color: #91aab8; }
+.deckExchange .exchangeFiles, .deckExchange footer, .exchangeSummary {
+  display: flex; align-items: center; gap: 9px;
+}
+.exchangeFiles { color: var(--dim); font-size: .9rem; }
+.exchangeFiles button { flex: none; padding: 7px 10px; gap: 6px; }
+.exchangeFiles span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.exchangeResult { display: flex; align-items: center; min-height: 82px; }
+.exchangeResult [role=alert] { color: var(--warn); max-height: 16dvh; overflow: auto; overflow-wrap: anywhere; }
+.exchangeSummary {
+  font-size: .9rem; color: var(--dim); border-left: 2px solid var(--c); background: #8abdda0a;
+  width: 100%; overflow-wrap: anywhere; padding-right: 6px;
+}
+.exchangeSummary img { width: 58px; border-radius: 3px; }
+.exchangeSummary h3 { color: white; }
+.exchangeSummary > div > div { margin-top: 4px; }
+.exchangeSummary b { white-space: nowrap; }
+.deckExchange footer { border-top: 1px solid var(--line); padding-top: 14px; justify-content: space-between; }
+.deckExchange footer a { display: flex; gap: 4px; align-items: center; text-underline-offset: 4px; padding: 9px 0; }
+.deckExchange fieldset { min-inline-size: 0; }
+.deckExchange fieldset button { max-width: 100%; }
+@media (max-width: 490px) {
+  .deckExchange .exchangeFiles { flex-wrap: wrap; gap: 6px; }
+  .exchangeFiles button { padding-inline: 7px; }
+  .exchangeFiles button + button + span { flex-basis: 100%; }
+  .deckExchange footer .primary { padding-inline: 12px; font-size: 1.06rem; gap: 5px; flex: none; }
+  .deckExchange footer a { font-size: .92rem; text-align: right; }
+}
+@media (max-height: 520px) and (min-width: 540px) {
+  dialog:has(.deckExchange) { width: min(96%, 880px); padding: 12px; }
+  .deckExchange { grid-template-columns: 1fr 1fr; gap: 10px 20px; }
+  .deckExchange h2 { grid-column: 1 / -1; font-size: 1.45rem; }
+  .deckExchange textarea { grid-area: 2 / 1 / 4; height: 100%; resize: none; }
+  .deckExchange > p, .deckExchange .exchangeResult, .deckExchange > .exchangeSummary { grid-column: 2; }
+  .deckExchange textarea + .exchangeFiles { grid-area: 4 / 1; flex-wrap: wrap; }
+  .deckExchange footer { grid-area: 4 / 2; padding-top: 0; border: 0; }
+  .deckExchange footer .primary { padding-inline: 11px; font-size: 1.03rem; }
+  .deckExchange > p, .deckExchange footer a { font-size: .92rem; }
+}
+@media (max-height: 360px) and (min-width: 540px) {
+  .deckExchange { gap: 6px 14px; }
+  .deckExchange > p { font-size: .85rem; line-height: 1.25; }
+  .deckExchange .exchangeFiles button { padding-inline: 6px; }
+  .deckExchange .exchangeFiles span { font-size: .8rem; }
+  .exchangeFiles button + button + span { flex-basis: 100%; }
+  .deckExchange .exchangeSummary h3 { font-size: 1.14rem; }
+  .deckExchange footer .primary { flex: none; padding-inline: 8px; gap: 5px; }
+  .deckExchange footer a { font-size: .85rem; text-align: right; }
+}

@@ -1,0 +1,18 @@
+/* Pivot at the wrist so the key advances along its painted edges and
+   always covers its resting silhouette. Only composite the cropped cel. */
+.puzzleHand {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: calc(500 / 1672 * 100%);
+  height: calc(670 / 941 * 100%);
+  transform-origin: right center;
+  animation: puzzleReach 5.3s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes puzzleReach {
+  0%, 7%, 96%, 100% { transform: scale(1); }
+  28% { transform: scale(1.018); }
+  34% { transform: scale(1.017); }
+  49%, 55% { transform: scale(1.029); }
+}
