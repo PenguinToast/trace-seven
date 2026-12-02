@@ -5,14 +5,14 @@ import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
 import type { Brief, Lobby, Perspective, ReleaseInfo, Snapshot } from '../protocol.ts'
 
-let socket: WebSocket,
+let socket: WebSocket, connectionId: string | undefined,
   ready = false
 const pending = new Map<string, { raw: string; resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 export function rpc<T = unknown>(op: string, body: object = {}): Promise<T> {
   if (!ready) return Promise.reject(Error('Reconnecting. Please try again in a moment.'))
   return new Promise((resolve, reject) => {
     const id = uid(),
-      raw = JSON.stringify({ op, ...body, id })
+      raw = JSON.stringify({ op, ...body, id, connectionId })
     pending.set(id, { raw, resolve: value => resolve(value as T), reject })
     socket.send(raw)
   })
@@ -58,8 +58,11 @@ export function useConnection({ session, check: changed }: SessionControl) {
       if (prev?.brief.revision > g.revision) return x
       // Chat and votes keep selections intact. Switching to free play
       // changes what's visible without advancing the decision number.
-      const view = prev?.brief.revision === g.revision && prev.openHands === snapshot.openHands
-        ? prev.view : snapshot.view
+      // Private timing preferences can change while the other seat decides.
+      const view = prev?.brief.revision === g.revision && prev.openHands === snapshot.openHands &&
+        prev.view.holding === snapshot.view.holding && prev.view.manualWindows === snapshot.view.manualWindows &&
+        prev.view.manualFunding === snapshot.view.manualFunding &&
+        JSON.stringify(prev.view.stops) === JSON.stringify(snapshot.view.stops) ? prev.view : snapshot.view
       return { ...x, [g.id]: { ...snapshot, view } }
     })
     setLobby((l) => ({ ...l, games: [g, ...l.games.filter((m) => m.id !== g.id)] }))
@@ -108,6 +111,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
         }
         if (msg.profileVersion !== undefined) setVersion(msg.profileVersion)
         if (msg.hello) {
+          connectionId = msg.connectionId
           setRelease(msg.release)
           setHeistProblem(msg.heistEdition === heistEdition ? undefined :
             (msg.heistEdition ?? 0) < heistEdition && msg.release?.live.number === 0

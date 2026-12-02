@@ -122,7 +122,8 @@ function vote(votes: Side[], side: Side, accept: unknown) {
   if (accept !== undefined) {
     check(accept === votes.includes(rival(side)), 'The offer changed. Check the result again.')
   }
-  if (!votes.includes(side)) votes.push(side)
+  check(!votes.includes(side), 'You already agreed.')
+  votes.push(side)
 }
 
 // A drop expresses at most two ordinary decisions. Stop at the first
@@ -171,6 +172,7 @@ async function decide(
     case 'move': {
       const { key, plan } = parseMove(side, p)
       if (key === 'free-play' && m.lesson && !m.room) {
+        check(!m.unguided, 'This lesson is already in free play.')
         m.unguided = true
         await store.save(m)
       } else if (plan.runServer || plan.iceHost) await playAtTarget(store, quota, m, key, plan)
@@ -186,12 +188,15 @@ async function decide(
       check(typeof p.agree === 'boolean')
       await store.answerRewind(m, side, p.proposal, p.agree)
   }
+  if (op === 'move' && m.pendingTiming?.side === side)
+    return { match: m, value: m.revision, privateTo: m.seats[side].owner }
   const listingChanged = !!m.room && (finished ? !m.winner : !!m.winner && !!m.spectators)
   return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
 }
 
-type Reply = { value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape }
+type Reply = { privateTo?: string; value?: unknown; rooms?: boolean; reopened?: boolean; match?: Match; gzipReplay?: Tape }
 export type PlayerConnection = {
+  connectionId?: string
   owner: string; user: string | null; speed: PlaySpeed; speedSetAt: number
   following?: Subscription
 }

@@ -6,13 +6,14 @@ import { AccountError as Invalid, readBody, tokenOK, username } from './accounts
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
 import { googleProviders } from './accounts/google.ts'
 import { serializeProfile } from './accounts/profile.ts'
-import { accountSchema, emailSchema } from './schema.ts'
+import { accountSchema, attemptSchema, emailSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { verifiedAccess } from './accessIdentity.ts'
-import { accountOrigin, clientAddress, publicOrigin } from './network.ts'
+import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
 import { budget, expireSocket, send, socketActive } from './transport.ts'
 import { limits, takeAttempt } from './limits.ts'
+import { renameLiveSeats } from './seatNames.ts'
 import { claimGuestGames } from './replayRetention.ts'
 import { Invalid as LimitError } from './validation.ts'
 
@@ -106,6 +107,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   }
   if (!verifiedSchema && !(await game.query("SELECT to_regclass('account_attempts') IS NOT NULL AS ready")).rows[0].ready)
     await game.query(authClusterSchema)
+  if (!verifiedSchema && !(await game.query(
+    "SELECT 1 FROM pg_attribute WHERE attrelid='account_attempts'::regclass AND attname='pool' AND NOT attisdropped",
+  )).rowCount) await game.query(attemptSchema)
   if (!verifiedSchema && !(await game.query("SELECT to_regclass('email_verifications') IS NOT NULL AS ready")).rows[0].ready)
     await game.query(emailSchema)
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
@@ -198,7 +202,10 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     if (!p || ws.readyState !== WebSocket.OPEN) return false
     await lockOwner(client, p.owner, true)
     const valid = p.session
-      ? (await client.query('SELECT 1 FROM sessions WHERE owner=$1 AND token=$2 AND expires>now()', [p.owner, p.session])).rowCount
+      // Session notifications are asynchronous. A stale socket cannot write
+      // a room with the old name between the rename and its disconnect.
+      ? (await client.query(`SELECT 1 FROM sessions JOIN accounts USING(owner)
+          WHERE owner=$1 AND token=$2 AND username=$3 AND expires>now()`, [p.owner, p.session, p.user])).rowCount
       : !(await client.query('SELECT 1 FROM accounts WHERE owner=$1', [p.owner])).rowCount
     if (!valid) ws.close(4001, 'Session changed')
     return !!valid && socketActive(ws)
@@ -279,14 +286,14 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     const googleOAuth = googleProviders?.get(host)
     const site = req.headers['sec-fetch-site']
     if (googleOAuth && req.method === 'GET' && url === '/api/account/google/callback') {
-      await limit('oauth:' + clientAddress(req), 40)
+      await limit('oauth:' + clientNetwork(req), 40)
       return googleOAuth.callback(req, res)
     }
     if ((req.headers.origin && req.headers.origin !== host) ||
         (site && site !== 'none' && site !== 'same-origin'))
       throw new Invalid(403, 'Use the same origin to access your account.')
     if (googleOAuth && req.method === 'GET' && url === '/api/account/google/start') {
-      await limit('oauth:' + clientAddress(req), 40)
+      await limit('oauth:' + clientNetwork(req), 40)
       return googleOAuth.start(req, res)
     }
     const access = await gatewayIdentity(req)
@@ -358,7 +365,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         return fn(await requireAccount())
       })
     }
-    const address = clientAddress(req)
+    const address = clientNetwork(req)
     if (url === '/api/verification-details') {
       const purpose = p.purpose
       if (purpose !== 'verify' && purpose !== 'google-email')
@@ -395,11 +402,15 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     }
     if (url === '/api/display-name') {
       const name = username(p.username)
-      await limit('rename:' + session, 10)
+      // A syntactically valid cookie is untrusted. Allocate only after the
+      // session and submitted identity match, then recheck under lock below.
+      const signed = await ordered(requireAccount)
+      await limit('rename:' + signed.owner, 10)
       return ordered(async () => {
         const account = await signedMutation(async signed => {
           try {
             const { rows } = await db.query<Account>('UPDATE accounts SET username=$1 WHERE owner=$2 RETURNING *', [name, signed.owner])
+            if (signed.username !== name) await renameLiveSeats(db, connection.schema, signed.owner, name)
             await notify('sessions', signed.owner)
             return rows[0]
           } catch (error) {
@@ -449,7 +460,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     const reset = url === '/api/recover'
     const change = url === '/api/password'
     const renew = url === '/api/code'
-    await limit('ip:' + address, 60)
+    await limit((emailSignIn ? 'provider-ip:' : 'ip:') + address, 60)
     if (register && publicOrigin) await limit('register:' + address, 5)
     const passwordSignup = register && !emailSignIn
     const displayName = register ? username(p.username) : ''
@@ -484,9 +495,11 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     }
     const old = await ordered(lookup)
     const name = register ? displayName : change || renew ? old.username : login || identity!
-    const attempt = (reset ? 'recovery:' : change || renew ? 'settings:' : 'login:') + name.toLowerCase()
-    if (!register) await limit(attempt, 12)
     const denied = new Invalid(401, reset ? 'Account or recovery key is incorrect.' : 'Account or password is incorrect.')
+    // Only a first Google link checks a password. A provider that already
+    // proved the identity must not inherit an anonymous password lockout.
+    const needsPassword = (passwordIdentity && !reset) ||
+      !!(emailSignIn && !register && google && old && !old.google_subject && old.password)
     let guestOwner: string | undefined
     const signupProof = passwordSignup && (!gateway || p.emailToken !== undefined)
     const googleProof = emailSignIn && google && !google.authoritative && (register || old?.google_subject !== google.subject)
@@ -499,6 +512,10 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       return proof.email
     }
     const verified = await ordered(() => mailbox()) ?? (emailSignIn || passwordSignup ? identity : undefined)
+    if (needsPassword && (typeof p.password !== 'string' || !p.password || p.password.length > 1024)) throw denied
+    const attempt = reset ? 'recovery:' + login : change || renew ? 'settings:' + old.owner
+      : 'login:' + address + ':' + name.toLowerCase()
+    if (reset || change || renew || needsPassword) await limit(attempt, 12)
     if (register && (!verified || (p.email !== undefined && emailAddress(p.email) !== verified)))
       throw new Invalid(403, 'Verify the address you want to register.')
     if (register) {
@@ -587,7 +604,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         await db.query("INSERT INTO sessions VALUES($1,$2,now()+$3*interval '1 second')", [sessionId(token, host, gateway), account.owner, sessionSecs])
         await notify('sessions', owner)
         const identifier = (account.email ?? account.username).toLowerCase()
-        await clearAttempts(attempt, ...(register || change || reset ? ['login:' + identifier, 'recovery:' + identifier, 'settings:' + account.username.toLowerCase()] : []))
+        if (register || change || reset)
+          await clearAttempts('login:' + address + ':' + identifier, 'recovery:' + identifier, 'settings:' + account.owner)
+        else if (needsPassword) await clearAttempts(attempt)
         return { ...present(account, gateway), code: emailSignIn ? undefined : code }
       })
       if (!renew) {

@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
-import { accountSchema, bugReportSchema, emailSchema, gameSchema, releaseHistorySchema, releaseSchema } from './schema.ts'
+import {
+  accountSchema, attemptSchema, bugReportSchema, emailSchema, originalGameSchema,
+  releaseHistorySchema, releaseSchema, storageUpgradeSchema,
+} from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { bundleSchema } from './bundles.ts'
 
@@ -9,12 +12,13 @@ import { bundleSchema } from './bundles.ts'
 // previous runtime that could still be serving during the rollout.
 type Migration = { sql: string; minimumRuntime: number; online?: true }
 const migrations: Migration[] = [
-  { sql: gameSchema + accountSchema, minimumRuntime: 1 },
+  { sql: originalGameSchema + accountSchema, minimumRuntime: 1 },
   { sql: authClusterSchema + bundleSchema, minimumRuntime: 1, online: true },
   { sql: releaseSchema, minimumRuntime: 1, online: true },
   { sql: emailSchema, minimumRuntime: 1, online: true },
   { sql: bugReportSchema, minimumRuntime: 1, online: true },
   { sql: releaseHistorySchema, minimumRuntime: 1, online: true },
+  { sql: storageUpgradeSchema + attemptSchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications']

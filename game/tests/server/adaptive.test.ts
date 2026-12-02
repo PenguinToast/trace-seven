@@ -52,3 +52,39 @@ test('Adaptive saves separate seat memories and learns only from an eligible fin
   assert.deepEqual(saved.adaptive, checkpoint.adaptive)
   assert.equal((await start('runner')).initialSkill, undefined)
 })
+
+test('unchanged AI checkpoints use one direct reference on the current branch, including after a restart', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const seat = (side: Side) => ({
+    owner: side === 'runner' ? 'AI' : 'user', name: side, ready: true, deck: decks['starter-' + side],
+  })
+  const game = await store.create({ corp: seat('corp'), runner: seat('runner') }, 'Memory', { level: 1 })
+  game.memory = { seen: { palisade: 1 } }
+  for (let n = 0; n < 3; n++) await store.move(game, 'corp', 'hold')
+  game.memory.seen!.palisade = 2
+  await store.move(game, 'corp', 'hold')
+  const saved = async () => (await db.query(
+    'SELECT rev, memory::json AS data, memory_rev FROM decisions WHERE id=$1 ORDER BY rev', [game.id],
+  )).rows
+  assert.deepEqual(await saved(), [
+    { rev: 1, data: { seen: { palisade: 1 } }, memory_rev: null },
+    { rev: 2, data: null, memory_rev: 1 },
+    { rev: 3, data: null, memory_rev: 1 },
+    { rev: 4, data: { seen: { palisade: 2 } }, memory_rev: null },
+  ])
+  const restarted = matchStore(db)
+  const fork = await restarted.get('matches', game.id)
+  await restarted.requestRewind(fork, 'corp', 3)
+  assert.deepEqual(fork.memory, { seen: { palisade: 1 } })
+  await restarted.move(fork, 'corp', 'funding')
+  assert.deepEqual((await saved()).slice(-2), [
+    { rev: 4, data: null, memory_rev: null },
+    { rev: 6, data: null, memory_rev: 1 },
+  ])
+  await restarted.requestRewind(fork, 'corp', 0)
+  assert.deepEqual(fork.memory, {})
+  await restarted.move(fork, 'corp', 'hold')
+  assert.deepEqual((await saved()).at(-1), { rev: 8, data: {}, memory_rev: null })
+})

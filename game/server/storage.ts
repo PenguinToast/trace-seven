@@ -1,5 +1,5 @@
 import pg from 'pg'
-import { bugReportSchema, gameSchema } from './schema.ts'
+import { bugReportSchema, originalGameSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { verifyRuntimeSchema } from './initialize.ts'
 
@@ -55,7 +55,9 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
   try {
     const { rows } = await db.query('SELECT pg_try_advisory_lock(' + schemaLock + ') AS acquired')
     if (!rows[0].acquired) throw Error('Another Netrunner writer holds the PostgreSQL lock')
-    if (!initialized) await db.query(gameSchema)
+    if (!initialized) await db.query(originalGameSchema)
+    if (!(await db.query("SELECT to_regclass('receipts_recent') AS ready")).rows[0].ready)
+      await db.query(storageUpgradeSchema)
     if (!(await db.query("SELECT to_regclass('bug_reports') AS reports")).rows[0].reports) {
       try {
         await db.query(bugReportSchema)

@@ -1,4 +1,22 @@
 # Trace Seven · Beta test results
+## Deployment safety and database use · December 2, 2026
+
+The read-only storage audit used this checkout's PostgreSQL database before the upgrade. It contained 41 games and 1,849 recorded positions. These measurements describe a development sample. The [service dashboard](monitoring/README.md) measures production separately.
+
+| Local data | Measured allocation | Change for new activity |
+| --- | ---: | --- |
+| Recorded positions | 5.71 MiB of 7.99 MiB in game tables | Compress each position independently at DEFLATE level 6. Clear discarded positions, inputs and AI memory after a verified rewind. |
+| Decisions | 760 KiB | Reuse identical AI checkpoints with one direct reference on the same branch. |
+| Retry receipts | 760 KiB | Keep 512 per owner for about an hour. Reject repeated free play, unchanged readiness and duplicate votes. |
+| Match rows | 624 KiB | Keep resumable games and the existing replay and result lifetimes. Coalesce off-turn timing preferences. |
+
+The allocation includes indexes and out-of-line data. Recompressing the same 22,466,385 decoded bytes with Bun 1.4.4 produced 5,015,375 bytes at level 1 and 3,694,709 at level 6, a 26.3% payload reduction. All 1,849 positions round-tripped byte for byte. Mean encoding time was about 21 and 41 microseconds respectively in one local run. Levels 3 and 9 produced 3,858,284 and 3,651,634 bytes. Existing recordings were left in place.
+
+Following parent links from each saved head identified 242 abandoned positions holding 436,160 compressed bytes. Comparing each decision with its actual parent found 1,476 repeated AI checkpoints out of 1,734 decisions, totaling 335,309 bytes of duplicate text before reference overhead. These categories overlap. The byte counts do not predict physical disk space returned by PostgreSQL.
+
+Two-replica regression tests cover forged session cookies, separate guest capacity, linked Google sign-in during a password lockout, name reuse, private off-turn controls, cold replay, and retries across eviction and shutdown. A branch test restores AI state through a direct checkpoint reference after restart, plays a different move, then returns to the opening. Bug reports can still identify the discarded move.
+
+All 1,619 Node tests passed with PostgreSQL and three workers. Bun passed its 1,320 rules tests and 22 additional server checks. Type checking, voice checks, the browser build, dashboard validation and 21 dashboard and deployment tests passed. After the local upgrade the server served the built JavaScript and CSS byte for byte and its guest handshake matched the manifest. All 1,849 pre-existing local positions remained intact.
 
 ## Four Heist maps · December 2, 2026
 

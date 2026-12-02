@@ -48,6 +48,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   initialSkill?: Skill
   adaptiveFinished?: number
   chat?: ChatLine[]
+  pendingTiming?: import('../engine/replay.ts').PendingTiming
   rewind?: Rewind & { count?: number }
   // Earliest eligible parent on the active branch. Never project the
   // opponent's private history or the reason their window ended.
@@ -272,6 +273,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
   const other = rival(s)
   const openHands = lesson?.openHands && m.runId === 'lessons' && !m.winner && m.seats[other].owner === 'AI'
   let view = seatView(prev.frame, s)
+  if (m.pendingTiming?.side === s) view = { ...view, ...m.pendingTiming.settings }
   // Only the learner sees the bot's hand. Leave the saved frame, bot view,
   // other hidden zones, and the ordinary replay untouched.
   if (openHands) {

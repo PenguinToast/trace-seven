@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import pg from 'pg'
 import { createHash } from 'node:crypto'
 import { initializeDatabase, verifyRuntimeSchema } from '../../server/initialize.ts'
-import { accountSchema, emailSchema, gameSchema } from '../../server/schema.ts'
+import { accountSchema, emailSchema, originalGameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
 const lock = "hashtext('netrunner'), hashtext(current_schema())"
@@ -42,7 +42,7 @@ test('legacy data is stamped once and unchanged releases preflight while the wri
     assert.equal((await db.query("SELECT to_regclass('netrunner_migrations') AS ledger")).rows[0].ledger, null)
     await db.query(`SELECT pg_advisory_unlock(${lock})`)
     await Promise.all([initializeDatabase(next, role), initializeDatabase(db, role)])
-    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '6')
+    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '7')
     assert.equal((await db.query("SELECT data FROM rooms WHERE id='live'")).rows[0].data, 'saved room')
 
     await db.query(`SELECT pg_advisory_lock(${lock})`)
@@ -77,10 +77,11 @@ test('a failed legacy upgrade keeps existing accounts and rolls back the revisio
 
 test('replica schema can be installed while the version 1 writer holds its exclusive lease', async t => {
   const { db, url } = await testDB(t)
-  await db.query(gameSchema + accountSchema)
+  await db.query(originalGameSchema + accountSchema)
+  await db.query("INSERT INTO receipts VALUES ('player','before','hash','{}')")
   await db.query('CREATE TABLE netrunner_migrations(version int PRIMARY KEY, minimum_runtime int, checksum text)')
   await db.query('INSERT INTO netrunner_migrations VALUES (1, 1, $1)',
-    [createHash('sha256').update(gameSchema + accountSchema).digest('hex')])
+    [createHash('sha256').update(originalGameSchema + accountSchema).digest('hex')])
   await db.query(`SELECT pg_advisory_lock(${lock})`)
   const init = new pg.Client({ connectionString: url })
   await init.connect()
@@ -88,6 +89,9 @@ test('replica schema can be installed while the version 1 writer holds its exclu
     const role = (await init.query('SELECT current_user AS role')).rows[0].role
     await initializeDatabase(init, role)
     await verifyRuntimeSchema(init)
+    // A draining writer still uses the four-column insert.
+    await db.query("INSERT INTO receipts VALUES ('player','during','hash','{}')")
+    assert.equal((await init.query("SELECT 1 FROM receipts WHERE created_at > now()-interval '1 minute'")).rowCount, 2)
     assert.equal((await init.query(`SELECT pg_try_advisory_lock_shared(${lock}) AS ok`)).rows[0].ok, false)
     assert.equal((await init.query('SELECT minimum_runtime FROM netrunner_migrations WHERE version=2')).rows[0].minimum_runtime, 1)
   } finally {
@@ -99,10 +103,10 @@ test('rollback accepts a newer compatible schema, and rejects incompatible or ed
   const { db } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
-  await db.query("INSERT INTO netrunner_migrations VALUES (7, 1, 'next-release')")
+  await db.query("INSERT INTO netrunner_migrations VALUES (8, 1, 'next-release')")
   await initializeDatabase(db, role)
   await verifyRuntimeSchema(db)
-  await db.query('UPDATE netrunner_migrations SET minimum_runtime=7 WHERE version=7')
+  await db.query('UPDATE netrunner_migrations SET minimum_runtime=8 WHERE version=8')
   await assert.rejects(initializeDatabase(db, role), /newer game release/)
   await assert.rejects(verifyRuntimeSchema(db), /newer game release/)
   await db.query("UPDATE netrunner_migrations SET checksum='different' WHERE version=1")
@@ -146,7 +150,7 @@ test('migration 6 rewrites cumulative history once, including builds outside the
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
   // Restore the pre-upgrade table and ledger in this disposable schema.
-  await db.query('ALTER TABLE game_releases DROP COLUMN notes_id; DELETE FROM netrunner_migrations WHERE version=6')
+  await db.query('ALTER TABLE game_releases DROP COLUMN notes_id; DELETE FROM netrunner_migrations WHERE version>=6')
   const old = { title: 'Decks', changes: ['Saved decks'] }
   const cumulative = { title: 'Matches', changes: ['Resume', 'Saved decks', 'Replay', 'Resume'] }
   const seed = async (number: number, notes: typeof old) => {
