@@ -1,5 +1,5 @@
 import { raid, raidCount, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type Site } from '../heist/model.ts'
-import { bridgeUsed, headquartersSites, nextChoices, riverRoute, routeChoices, routePosition } from '../heist/routes.ts'
+import { bridgeUsed, gridStrength, headquartersSites, nextChoices, riverRoute, routeChoices, routePosition } from '../heist/routes.ts'
 import { systems } from '../heist/systems.ts'
 import { deadline, raidCorpGoal } from '../heist/timing.ts'
 import { safeExitCredits } from '../heist/rules.ts'
@@ -7,6 +7,7 @@ import { network } from '../heist/contacts.ts'
 import { missionGoal, missionName, payloadText } from './heistContracts.tsx'
 import { shortPower, shortThreat } from './heistSymbols.ts'
 import { title } from './heistCards.tsx'
+import { iceName } from './heistIntel.tsx'
 import { Glyph } from './icons.tsx'
 import { Readout } from './table/Readout.tsx'
 import './raidMap.css'
@@ -101,6 +102,7 @@ export function RouteNotice({ h }: { h: Heist }) {
     <small>{trainingRaid(h) ? 'Upriver' : riverRoute(h) ? 'One river crossing' : 'New Angeles'}</small>
     <span>{!riverRoute(h) ? 'The Corp keeps the skipped system.' : trainingRaid(h) ?
       'Start at Warehouse. Choose one job per row on the way to HQ.' : h.stage === 1 ?
+      h.sites?.some(s => s.grid) ? 'One job per row. Finale ice strength · Raided −' + gridStrength + ' / Skipped +' + gridStrength :
       'One job per row. The Corp gets the other final system.' :
       h.attempt === 1 ? 'Both final jobs are open. The Corp keeps the one you skip.' :
       'Same bank · Both final jobs stay open.'}</span>
@@ -131,6 +133,7 @@ export function RaidMap({ h, collection, target, choose }: {
     const contact = s.contract && network[s.contract].name
     const label = missionName(s)
     const newCard = !collection.unlocked.includes(s.loot)
+    const shift = corp ? '+' + gridStrength : last || (h.stage === 2 && onward.length === 1) ? '−' + gridStrength : ''
     const detail = <span className="siteReport">
       <span>{past ? 'Bypassed · System offline' : blocked ? 'Cut off on this route · Corp upgrade' :
         (onRiver ? 'Raid ' + stage + ' · ' : '') + schedule(h, s.job)}{urgentAudit(h, s) && ' · Advanced project'}</span>
@@ -138,6 +141,8 @@ export function RaidMap({ h, collection, target, choose }: {
       <span>Loot · {title(s.loot)}{newCard && ' · New signature'}</span>
       <span>{contact && contact + ' · '}{s.audit ? payloadText(undefined) : spec.name + ' · ' + shortPower[s.system]}</span>
       {!past && <span>{onRiver && stage < 3 ? 'If lost or scored' : 'Corp'} · {shortThreat[s.system]}</span>}
+      {s.grid && <span>{iceName(s.grid)} in the finale · −{gridStrength} strength if raided, +{gridStrength} if skipped.
+        {' '}The Corp keeps the skipped system.</span>}
     </span>
     const lead = !past && (s.contract || (target === s.job && !available))
     return <div key={s.job} className="raidMarker" {...marker(h, s)} data-state={state}>
@@ -147,6 +152,8 @@ export function RaidMap({ h, collection, target, choose }: {
         <span className="pinCallout">
           <strong>{label}{urgentAudit(h, s) && <> <Glyph name="interrupt" /></>}</strong>
           <span>{past ? 'Bypassed' : blocked ? spec.name : <>{title(s.loot)}{newCard && <i aria-label="New signature" />}</>}</span>
+          {s.grid && <b className="gridFeed" data-shift={shift[0]}><Glyph name="runner" />
+            {iceName(s.grid)}{shift && ' ' + shift}</b>}
           {lead && <small>{contact || 'Lead'}</small>}
         </span>
       </Readout>

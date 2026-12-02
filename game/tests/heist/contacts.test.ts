@@ -13,7 +13,7 @@ test('A Safehouse invitation reaches the contract without crossing or rerolling 
     const job = network[contact].job
     const plain = planHeist('swift', 2, i)
     const invited = atRaid('swift', 2, i, job, contact)
-    assert.deepEqual(invited.sites!.map(s => [s.job, s.system, s.loot]), plain.sites!.map(s => [s.job, s.system, s.loot]))
+    assert.deepEqual(invited.sites!.map(s => [s.job, s.system, s.loot, s.grid]), plain.sites!.map(s => [s.job, s.system, s.loot, s.grid]))
     assert.equal(bridgeUsed(invited), false)
     assert.equal(raid(invited)!.contract, contact)
     assert.equal(!!raid(invited)!.audit, contact === 'journalist')

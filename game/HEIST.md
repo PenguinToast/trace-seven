@@ -61,6 +61,10 @@ From the second heist on, six sites line the river. Each raid takes you one row 
 
 **The Corp keeps the unvisited system in the last row.** The sites you pass on the first two rows go dark. Neither side gets anything from them. The Corp also keeps any systems it won or scored during your raids.
 
+**From heist 02, the last two districts power different types of ice.** Your third raid diverts power across the river. For the whole finale, the ice type on your bank gets **−3 strength** and the other bank’s type gets **+3 strength**. The third type stays unchanged. This happens even if you lose the raid. Trashing the Corp’s upgrade doesn’t restore power.
+
+The map shows both types before you enter. Selecting an early crossing or a final raid previews the strength changes. A breach of R&D reveals which type accounts for 11 of the Corp’s 15 ice. **View finale intel** also shows any starting guards you scouted.
+
 The solid line leads to your selection. Dashed lines show later options and gold arrows mark river crossings. Inspect a site to see its objective, loot and system before you commit. A diamond marks a signature you haven’t collected. Finished sites show what you took or left behind.
 
 | Site | What wins the raid | What can beat you | Optional system |

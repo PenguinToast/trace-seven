@@ -17,7 +17,7 @@ import { prizeId, prizeLane } from '../../heist/physical.ts'
 import { serverName } from '../../heist/contacts.ts'
 import { missionName, bonusText, payloadText, Response } from '../heistContracts.tsx'
 import { CardLink, HeistCard, gainHelp, lootSwap, title } from '../heistCards.tsx'
-import { FinaleIntel, iceReport } from '../heistIntel.tsx'
+import { FinaleIntel, GridReport, iceReport } from '../heistIntel.tsx'
 import { Readout } from './Readout.tsx'
 import './raidBoard.css'
 
@@ -237,6 +237,7 @@ export function RaidBriefing({ h, view, jeitinho, objective }: Props & {
       {view.active === 'runner' && view.heist!.centralRuns && <>{' '}Successful centrals this turn · {view.servers
         .filter(s => view.heist!.centralRuns!.includes(s.id)).map(s => s.label).join(', ') || 'none'}.</>}
     </p>}
+    <GridReport h={h} />
     <LiveSystems view={view} />
   </>
 }

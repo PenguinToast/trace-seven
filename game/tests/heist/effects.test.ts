@@ -4,6 +4,7 @@ import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { nextHeist, offers, planHeist, type Heist, type Site } from '../../heist/model.ts'
 import { probeHost } from '../../heist/rules.ts'
+import { gridShift, gridStrength, nextChoices } from '../../heist/routes.ts'
 import { centralCredits, probeCredits, probeRefund, type System } from '../../heist/systems.ts'
 import type { Decision } from '../../engine/api.ts'
 import { add, exercise, install, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
@@ -34,6 +35,35 @@ function endTurn(g: Match) {
 }
 
 const used = (g: Match) => g.project('runner').heist!.systems!.used
+
+test('The last bank diverts power only in the finale, including after a lost job', () => {
+  assert(!planHeist('swift', 1, 1).sites!.some(s => s.grid))
+  const first = planHeist('swift', 1, 2)
+  const second = nextHeist(first, offers(first)[0])
+  const ends = nextChoices(second)
+  const ice = { barrier: 'palisade', 'code gate': 'whitespace', sentry: 'ballista' }
+  assert.equal(new Set(ends.map(s => s.grid)).size, 2)
+  assert(!gridShift(second))
+  for (const end of ends) {
+    const third = nextHeist(second, offers(second)[0], undefined, end.job)
+    const shift = { cut: end.grid!, boosted: ends.find(s => s !== end)!.grid! }
+    assert.deepEqual(gridShift(third), shift)
+    const before = match(third)
+    const guard = install(before, ice[shift.cut], 'hq')
+    assert.equal(before.strength(guard), guard.card.strength)
+    for (const win of [false, true]) {
+      const h = nextHeist(third, win ? end.loot : undefined)
+      assert.deepEqual(gridShift(h), shift)
+      const g = match(h)
+      for (const [type, id] of Object.entries(ice)) {
+        const p = install(g, id, 'hq')
+        const delta = type === shift.cut ? -gridStrength : type === shift.boosted ? gridStrength : 0
+        const voltage = g.project('runner').heist!.systems!.corp.includes('voltage')
+        assert.equal(g.strength(p), p.card.strength! + delta + Number(voltage))
+      }
+    }
+  }
+})
 
 const rez = (d: Decision) => {
   const i = d.options.findIndex(a => a.kind === 'rez')

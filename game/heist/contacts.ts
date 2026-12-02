@@ -20,7 +20,7 @@ export function invite(sites: Site[], id: Contact): Site[] {
   const { job } = network[id]
   const slot = sites.find(s => s.job === job) ?? sites.at(-1)
   return sites.map(s => s !== slot ? s : {
-    job, system: s.system, loot: s.loot, contract: id, ...(id === 'journalist' && { audit: true }),
+    ...s, job, contract: id, audit: id === 'journalist' || undefined,
   })
 }
 
