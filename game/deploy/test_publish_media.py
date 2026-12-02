@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from bundle_image import BundleError
-from media_handoff import fingerprint, git_path, manifest, pack, read_handoff
+from media_handoff import bounded_file, fingerprint, git_path, manifest, pack, read_handoff
 from media_store import Store
 from publish_media import checkout_missing, inspect, manifest_key, register, update
 
@@ -62,7 +62,7 @@ class MediaTest(unittest.TestCase):
         self.assets = manifest(self.raw)
         _, _, self.index = read_handoff(self.handoff)
 
-    def test_manifest_does_not_allow_external_paths_symlinks_or_duplicates(self):
+    def test_manifest_does_not_allow_external_paths_or_duplicates(self):
         for bad in ("https://elsewhere/p.png", "/../private.png", "/../.git/key.png",
                     "/input*\n/other.png", "//host/p.png", "/x%2f.png", "/../player.save"):
             with self.subTest(bad=bad), self.assertRaises(BundleError):
@@ -70,6 +70,18 @@ class MediaTest(unittest.TestCase):
         with self.assertRaises(BundleError):
             manifest(encode([self.voice, self.voice]))
         self.assertEqual(list((self.handoff/"generated").iterdir()), [self.handoff/"generated"/key(self.face)])
+
+    def test_source_may_not_escape_checkout_through_a_symlink(self):
+        outside = self.repo.parent/"outside.mp3"
+        outside.write_bytes(b"voice")
+        named = self.repo/git_path(self.voice)
+        named.unlink()
+        try:
+            named.symlink_to(outside)
+        except OSError:
+            self.skipTest("This host cannot create symlinks")
+        with self.assertRaisesRegex(BundleError, "non-regular"):
+            bounded_file(self.repo, git_path(self.voice), 5)
 
     def test_seed_then_reuse_without_upload_or_body_reads(self):
         store = Fake()
