@@ -1,6 +1,6 @@
 # Trace Seven
 
-Trace Seven is an unofficial, local-first Netrunner game for one or two players. The name refers to the strength-seven trace on Scapenet and the seven agenda points needed to win a standard game. Choose **Learn to play** for guided practice or **Begin campaign** to play Second Shift. A solid badge tells you what clicking the card will do. An outlined badge with ↗ opens a choice. Use ⓘ to read the card and see its other plays first.
+Trace Seven is an unofficial, local-first Netrunner game for one or two players. The name refers to the strength-seven trace on Scapenet and the seven agenda points needed to win a standard game. Choose **Learn to play** for guided practice or **Campaign → Begin campaign** to play Second Shift. A solid badge tells you what clicking the card will do. An outlined badge with ↗ opens a choice. Use ⓘ to read the card and see its other plays first.
 
 Choose **Settings → Your card back** or tap the card beside your name in a multiplayer room. **Classic** is the original patterned N. **Trace** uses the new seven. **Orbit** and **Koi** are AI-generated illustrations. This choice syncs to your account and applies to any deck you play. Guests save it in their browser.
 
@@ -69,7 +69,11 @@ Follow the [repository workflow](../AGENTS.md). After checks pass, commit tested
 
 ## Play
 
-On the home screen, **Begin campaign** and **Learn to play** sit above the four game modes. **Deck workshop** and **Match history** are in the footer. **Heist** opens the Safehouse. Start or resume a heist there, inspect permanent unlocks or plan around a signature kit. **Resume** opens your most recent unfinished match outside the heist. Resume a puzzle in **Puzzles**.
+Select one of the five illustrated modes to see its next action. Choose **Make favorite** to open the home screen on that mode. The star is saved in this browser, separately for guests and each account. Remove it to follow your most recently played mode. A live multiplayer table takes priority in the separate return shortcut, so you can rejoin while browsing another mode.
+
+On a first visit, **Your first run** introduces Learn to play. Choose **I know the game** to skip the introduction, or pick any mode directly. If you have only played lessons, the next unfinished lesson is featured until you finish the course or choose a mode to play. **Learn to play** remains alongside **Deck workshop** and **Match history** when a mode is selected.
+
+**Rematch** starts a new Skirmish with the same decks, side and AI difficulty while the recording is available. **Heist** can resume a live raid or take you straight to the next decision. **Safehouse** opens the map and your permanent unlocks. **Puzzles** offers the latest unsolved attempt or the next challenge. **Campaign** returns to Second Shift.
 
 - **Learn to play** is one nine-lesson course that teaches both sides of the table. Previous wins still count. The old opening counts toward **Get past a barrier**. **Steal your first agenda** is a new exercise. Unfinished games with the old opening deal can continue in free play. Select **Free play** to take over mid-lesson. Where the script ends before the game does, you make the remaining decisions against the selected AI. The first exercises have short objectives. Finish with a Corp game and a Runner game using the smaller starter decks and a 6-point target. Either game counts toward course completion if you play to a normal ending, win or lose. Standard games go to 7.
 - In **Second Shift**, you choose every move from the opening hand onward. New attempts keep the mission setup and shuffle the remaining cards. Chapters 1 and 4 offer a separate practice lesson if you haven’t won on that side. Use Back or **Return to briefing** to pick up where you left off. Open **Deck, strategy & difficulty** before a match or **Hint** at the table. For objective matches, **Match → Show campaign tips** is off by default and independent of lesson tips. Existing guided matches keep their scripts.

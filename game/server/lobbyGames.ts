@@ -1,4 +1,4 @@
-import { campaignId, matchPageSize, replayExpired, type Brief } from '../protocol.ts'
+import { campaignId, isSkirmish, matchPageSize, replayExpired, type Brief } from '../protocol.ts'
 import { completedLesson, exercise } from '../story/course.ts'
 
 // Newest first. The archive is paged separately. The initial lobby also
@@ -36,6 +36,8 @@ export function lobbyGames(games: Brief[]): Brief[] {
       continue
     }
     if (!game.winner) continue
+    // A favorite Skirmish can be replayed even after a long stretch in other modes.
+    if (isSkirmish(game) && !replayExpired(game, now)) completed('skirmish', game)
     if (game.room && !game.rematched && (game.rematch || game.opponent?.rematch) && !replayExpired(game, now))
       keep.add(game)
     if (game.winner === game.side) completed(game.side, game)

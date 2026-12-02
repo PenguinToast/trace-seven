@@ -29,6 +29,7 @@ with sync_playwright() as pw:
               }""")
         page.goto(os.getenv('URL','http://127.0.0.1:4326'))
         click=lambda name: page.get_by_role("button",name=name).first.click()
+        click('Campaign')
         click('Begin campaign')
         click('Skip scene')
         page.get_by_label('Guide me step by step').uncheck()

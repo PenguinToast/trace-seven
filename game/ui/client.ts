@@ -34,6 +34,9 @@ export function useConnection({ session, check: changed }: SessionControl) {
   const [version, setVersion] = useState(0)
   const [release, setRelease] = useState<ReleaseInfo>()
   const [lobby, setLobby] = useState<Lobby>({ games: [], rooms: [] })
+  // The connection handshake precedes the first archive read. An empty
+  // placeholder says nothing about whether this player is new.
+  const [lobbyReady, setLobbyReady] = useState(false)
   const [snaps, set] = useState<Record<string, Snapshot>>({})
   const [observed, observe] = useState<Snapshot>()
   const [closed, close] = useState<string>()
@@ -126,7 +129,10 @@ export function useConnection({ session, check: changed }: SessionControl) {
           observe(undefined)
           close(msg.viewingClosed)
         }
-        if (msg.lobby) setLobby(msg.lobby)
+        if (msg.lobby) {
+          setLobby(msg.lobby)
+          setLobbyReady(true)
+        }
         if (msg.games) setLobby(l => ({ ...l, games: msg.games }))
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
@@ -161,6 +167,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     release,
     heistProblem: online ? heistProblem : undefined,
     lobby,
+    lobbyReady,
     snaps,
     error,
     report,

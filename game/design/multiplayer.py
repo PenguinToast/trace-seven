@@ -28,6 +28,7 @@ def session(browser, mobile=False):
     p.on("response", lambda r: errors.append(r.url) if r.status >= 400 else None)
     p.goto(URL)
     p.get_by_role("button", name="Multiplayer").click()
+    p.locator(".homeStart .primary").click()
     expect(p.get_by_text("Connected", exact=True)).to_be_visible()
     return p
 

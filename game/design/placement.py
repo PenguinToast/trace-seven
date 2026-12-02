@@ -30,6 +30,7 @@ def exercise(t, phone):
 
     t.goto(url)
     press(button("Skirmish"))
+    press(button("Set up game"))
     press(t.locator(".segments .corp"))
     press(button("Start match"))
     press(button("Keep hand"))

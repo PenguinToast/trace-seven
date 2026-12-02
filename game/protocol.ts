@@ -91,6 +91,9 @@ export type Brief = {
   rematched?: boolean
   swapSides?: boolean
 }
+export function isSkirmish(b: Brief) {
+  return !b.room && !b.heist && !b.puzzle && !b.chapter && !b.lesson && !b.runId
+}
 export function replayExpired(b: Pick<Brief, 'winner' | 'replayExpiresAt' | 'replayExpired'>, now = Date.now()) {
   return !!b.winner && (b.replayExpired === true || (b.replayExpiresAt !== undefined && b.replayExpiresAt <= now))
 }

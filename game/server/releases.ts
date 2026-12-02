@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'active-choices'
+const notesId = 'spotlight-home'
 const notes: ReleaseNotes = {
-  title: 'Follow the links',
+  title: 'Your favorite mode, front and center',
   changes: [
-    'Hover a gold label to see which cards and servers are connected. Tap it to read every effect, even on ice with several attachments.',
-    'Bankhar now shows what each subroutine will do. When a card like Makler pays you back, watch for the credit and its source in the match log.',
-    'On a phone or tablet, open Trace Seven from your home screen for more room to play.',
+    'Choose a mode on the home screen and star it to see it first on this device. Leave it unstarred to follow your recent games.',
+    'Resume a match, rematch the AI with the same decks or jump straight into your next puzzle. A waiting opponent stays in reach even when you browse other modes.',
+    'New players start with a guided first run. Return to Learn to play from the bottom of the home screen at any time.',
   ],
 }
 
