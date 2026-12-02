@@ -5,7 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { cards } from '../catalog.ts'
-import { prepJobs } from '../heist/model.ts'
+import { landmarks, prepJobs } from '../heist/model.ts'
 import { systemArt } from './systemArt.ts'
 import { script } from '../story/recordedLines.ts'
 import { fullArt } from '../ui/cards/cardArt.ts'
@@ -44,8 +44,9 @@ for (const file of [
   'favicon.svg', 'favicon.ico', 'apple-touch-icon.png',
   'back-orbit.webp', 'back-koi.webp',
   'heist-art/safehouse-dawn.webp', 'heist-art/safehouse-dusk.webp',
+  'heist-art/underway.webp', 'heist-art/beanstalk.webp', 'heist-art/floodplain.webp',
   'heist-art/river-dawn.webp', 'heist-art/river-dusk.webp',
-  ...[...prepJobs, 'headquarters', 'homecoming'].map(job => 'heist-art/site-' + job + '.webp'),
+  ...[...prepJobs, ...landmarks, 'headquarters', 'homecoming'].map(job => 'heist-art/site-' + job + '.webp'),
   'credit.ttf', 'barlow-Barlow-Medium.ttf', 'barlowcondensed-BarlowCondensed-SemiBold.ttf',
   'barlowcondensed-BarlowCondensed-BoldItalic.ttf', 'barlow-OFL.txt', 'barlowcondensed-OFL.txt',
   ...['ambulance', 'beads', 'beto', 'blink', 'bus', 'celia', 'clinic', 'cover',

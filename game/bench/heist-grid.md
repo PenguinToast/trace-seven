@@ -1,5 +1,7 @@
 # Does it pay to reroute?
 
+This study used the river-only benchmark at `cc46043`. For the current route rules and controls, see [the four-district study](heist-districts.md).
+
 **Yes, for earned R&D reports.** With a shared entrance, the same pilot won 389 extra Security IV heists out of 4,800 by routing for the ice it scouted. Giving only the navigator another heist’s report erased the gain. The trial used unrestricted kits and automated play. It measures the value of routing information for this pilot. Human win rates and a benefit from deck composition alone remain unmeasured.
 
 ## What changed

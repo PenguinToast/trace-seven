@@ -1,5 +1,5 @@
 import { contactIds } from '../../heist/contacts.ts'
-import { prepJobs } from '../../heist/model.ts'
+import { landmarks, prepJobs } from '../../heist/model.ts'
 import type { SystemView } from '../../heist/effects.ts'
 import type { HeistView } from '../../heist/rules.ts'
 import { systemIds } from '../../heist/systems.ts'
@@ -179,7 +179,7 @@ const view = shape({
       probe: opt(shape({ id: card, installed: bool, live: bool })),
       endCredits: opt(dictionary(oneOf(...systemIds), count)),
     } satisfies Fields<SystemView>)),
-    job: oneOf(...prepJobs, 'hq'), progress: count, targets: list(token),
+    job: oneOf(...prepJobs, ...landmarks, 'hq'), progress: count, targets: list(token),
     contract: opt(oneOf(...contactIds)), payload: opt(oneOf('sell', 'publish')),
     project: opt(oneOf('remote1', 'archives', 'stolen', 'scored', 'unknown')),
     pushing: bool, bonus: bool, intel: list(card),

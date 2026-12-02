@@ -6,7 +6,7 @@ Original illustrations were encoded as 960-pixel-wide WebP at quality 86. The re
 
 ## New Angeles
 
-| Heist | [Safehouse](../ui/heistCity.tsx) | [Raid map](../ui/raidMap.tsx) |
+| Heist | [Safehouse](../ui/heistCity.tsx) | [River map](../ui/raidMap.tsx) |
 | --- | --- | --- |
 | Odd | [Dawn skyline](../public/heist-art/safehouse-dawn.webp) | [Dawn river](../public/heist-art/river-dawn.webp) |
 | Even | [Dusk skyline](../public/heist-art/safehouse-dusk.webp) | [Dusk river](../public/heist-art/river-dusk.webp) |
@@ -152,3 +152,75 @@ Headquarters. A close, cinematic view from the roof of a neighboring corporate b
 ### site-homecoming.webp
 
 Safehouse, dawn after the big job. View from just inside an empty, dark concrete rooftop hideout looking across the coastal slum rooftops at the pale golden morning rising over the futuristic high-rise tower skyline. Unmade hammock, bedroom wall and loose dangling cables in the shadows at left, scuffed metal cyberdeck and camera on the concrete balcony rail at right. The nerve of a city waking up, soaring birds over the bay. A sunbeam catches glowing dust motes. Warm peach light and cold navy shadows.
+
+## District art and landmark briefs
+
+Each district has a full map and a separate job scene. Both passes used the built-in image generator. The second pass used the corresponding first painting as its only image input. WebP quality is 87. Maps retain their original 1536 × 1024 resolution and the job paintings scale to 960 × 640. The source PNGs and layout proofs stay outside Git.
+
+| Map | Landmark | Selection after layout review |
+| --- | --- | --- |
+| [Underway](../public/heist-art/underway.webp) | [Switchyard](../public/heist-art/site-switchyard.webp) | The second train painting puts commuters, the ad and a market at the margins. The second portrait keeps the operator’s eye in the shallow banner. |
+| [Beanstalk](../public/heist-art/beanstalk.webp) | [Skyhook](../public/heist-art/site-skyhook.webp) | The second map separates the climber from the passengers in the corporate lift. The first portrait better conveys the drop below the carabiner. The second puts a second horizon beside the climber. |
+| [Floodplain](../public/heist-art/floodplain.webp) | [Sluice](../public/heist-art/site-sluice.webp) | The second map adds a commercial hydrofoil and a skyline projection to the stilt houses. The second banner frames the worker and the wheel together. |
+
+<details>
+
+<summary>Generation prompts for both passes</summary>
+
+### Shared direction
+
+Original, finished, full bleed 3:2 landscape artwork from the world of Android: Netrunner, New Angeles on the coast of Ecuador. A sophisticated editorial cyberpunk illustration for a strategy card game. Bold cinematic perspective; tactile digital gouache and expressive hard edged planes, atmospheric depth. A believable South American place with an economy of designed forms: social strata, manufactured citizens, a few tiny people for scale, lush tropical light, a corporation with inhuman resources, monumental engineering and weathered workers' quarters. Group large darks into coherent, quiet planes and light only a few focal silhouettes. Striking at thumbnail size. Absolutely no UI, words, lettering, borders, graphic overlays, logo, digits, diagrams or map symbols. No visual noise, random greebles, stars, repetitive tiny bright windows or excessive wires.
+
+### District paintings
+
+An immersive environment painting for a game board. A distant destination sits EXACTLY top center, a corporate control room whose beacon glows in deep haze. A legible visual journey from the foreground at bottom up towards it. The center of the painting needs big quiet planes and the main landmarks sit on the extreme left and right margins, as if framing a theatre stage. The layout should still read beautifully if most of the picture were obscured by gameplay markers. An illustration only, no game elements, keep it organic.
+
+THE UNDERWAY. A colossal subterranean rapid-transit interchange under the slums of New Angeles. In a dizzyingly tall brutalist cutaway railway canyon, a sweeping wide-angle view from a station balcony across several tiers. A long copper-red metro train curves INTO frame from the bottom LEFT EDGE. One large lemon-yellow passenger train with warm, long lit windows glides along a single elevated curving viaduct across the top third, overhead shafts of pale mint daylight striking its worn carriages. A glass round station control booth at top center. A giant luminous lime holographic KOI advertisement swims in the shadows beside the FAR RIGHT EDGE above food kiosks where a couple of commuters stand in silhouette. Tropical vines hanging from the huge ceiling vents. Broad areas of shadowed, oil-stained green concrete, immense jade and emerald atmosphere, bright cinnabar leading edge and cozy warm fluorescent light. One majestic complex, inky lower half. No sky, no water. On the move.
+
+THE BEANSTALK. A breathtaking city IN THE AIR. At the stratospheric station of Earth's only space elevator, high over Ecuador, suspended corporate arcologies and colossal brass docking clamps flank the outer margins, above a rolling sea of warm peach storm clouds and distant blue layers of land. Rich ivory and deep lapis sky and a blinding sunlit orange horizon. A single smooth ultramarine-black vertical space tether rising STRAIGHT out of the top center of the painting from a majestic dark elevator station at the very top, its elegant mechanical crown of concentric golden rings shines with sunlight. An extravagant close-up of one white and cobalt elevated passenger gondola with a few human silhouettes inside its panoramic glass on the extreme RIGHT MARGIN. Left margin giant, foreshortened orange maintenance struts, one tiny high-altitude worker in silhouette suspended on a tether. Silence, the feeling of crossing borders, miraculous heights. The broad central third of the frame is calm, mostly unbroken cloud, no land at the bottom.
+
+THE FLOODPLAIN. High oblique aerial perspective across the tidal mangrove delta south of New Angeles, Ecuador. An enormous curved turquoise concrete seawall with THREE HUGE RECTANGULAR INDUSTRIAL FLOODGATES in the upper third, a single angular hydraulic control tower at the top center catching the light. Water is spilling out in sheets, disappearing into spray. Looming luxury conical arcologies barely visible in amber tropical mist beyond. In the foreground dark jade brackish tidal channels among swamped barrios and mangroves. A small bright saffron ferry carving a single white wake. Bold, weathered coral stilt houses, one solar panel and tropical canopy frame the extreme RIGHT EDGE; the sculptural rusty profile of a giant sluice wheel on the far LEFT EDGE and one heron in silhouette. Tropical storm clearing in golden late afternoon with extreme side-light, rust-red edges, petrol green shadows, one searing shaft of luminous yellow sunlight. A credible drowned city with signs of human life. A heroic and deliberately quiet expanse of dark green water in the lower middle.
+
+### Landmark paintings
+
+This is a close cinematic environment vignette for a mission header. All important detail — the single focal FIGURE and a distinctive physical mechanism — must be in the UPPER RIGHT half, around 73% across and 35% down, close to camera. Left third and bottom of the frame nearly empty in deep shadow for later interface use. Extreme, dramatic perspective with a few broad backlit details that stand out even when cropped to a wide shallow banner, a single iconic gesture. Premium painted game-card art, no text.
+
+SWITCHYARD. Inside a gigantic underground railway junction a streetwise Ecuadorian subway signalwoman with a glowing teal augmented eye, red work vest over black uniform and a shaved undercut turns a broad, brass three-position railway track selector. The titanium head of a luminous green and yellow metro train sweeps around the curve behind her, light steaming through damp, cavernous emerald-black fog. Closeup of her expressive wary face lit from below, looking off-frame towards the oncoming train. An image of making an irreversible split-second choice. Emphasize the analog lever in silhouette.
+
+SKYHOOK. An orange suited Latina climber hangs in the stratosphere outside a glass-walled space elevator. A single bright, scuffed industrial grappling hook locks onto the massive metal tether clamp of a cobalt passenger car. Show her orange sleeve, work glove and reflective pressure helmet CLOSE UP beside the hook on the RIGHT. Behind the visor we can just see her concentrated wide brown eyes. Far below, the curve of Earth's turquoise atmosphere, tropical coastline through peach and ivory thunderheads. Bright morning light searing along her sleeve against ultramarine shadow, a sense of vertigo and the price of freedom.
+
+SLUICE. A stocky dockworker with a powerful scratched industrial bionic arm, short dark hair and a yellow hooded slicker braces against the rim of a car-sized rusty red metal floodgate handwheel, in rushing waist-deep teal water. Their determined face and expressive prosthetic hand in profile in the UPPER RIGHT, torque and urgency. Through the opening behind the wheel we can see an immense stepped tropical tidal dam and white cascade in golden amber stormlight and the silhouette of a single mangrove. Broad dark petroleum-green planes with vivid warm edges, the spray on metal catches the sun.
+
+### District edits
+
+Paint a second, more art-directed pass on the attached original landscape. Retain the successful visual design, landmarks and composition, loosen brushwork a little, richer silhouettes with more designed angular shapes and a stronger human narrative. Seen through a translucent mission overlay later, so center of frame must stay calm. Confine new storytelling details toward extreme edges, x<12% or x>88%, and the band at 54-64% frame height. No graphics or text.
+
+**underway**
+
+Keep that gorgeous luminous lime koi hanging over the workers' food stalls in the tropical cavern. Increase the size and definition of the glowing advertising fish slightly, its hologram a little translucent. Make the old red left foreground metro an extremely distinctive futuristic New Angeles train with clean aerodynamic angles and one luminous horizontal warm stripe. Through its nearest big lit window show a single passenger in profile with a prosthetic jaw and the vaguest silhouettes of other commuters. Avoid busy detail in the center. Preserve shadow, warm/cool lighting, sunlight shafts, distant overhead commuter line, tropical vegetation and calmness.
+
+**beanstalk**
+
+Maintain the magnificent spire, central cable, orbital ring, peach clouds, orange support and elegant corporate elevator. Raise the suspended maintenance climber to 45 percent down the height and move to the extreme LEFT, 7 percent from left, make this tiny figure twice the size so it reads in silhouette against light. Give them a saffron space tether and angular helmet, working at height. Near far right, through curved glass of cabin let a single distinct white porcelain bioroid with an elegant dark patterned neck look downward, one human in business wear beside him, rimlit in gold. Improve definition through clear changes in value. Keep shapes at enormous scale and preserve lots of empty sky and central stillness.
+
+**floodplain**
+
+Keep the three enormous spillways, the stilt house and the antique waterwheel, but the future is missing. Transform this place into a clearly futuristic, lived-in Android world of competing interests. A great luminous translucent cyan holographic ad of an ideal, serene female android's upturned profile projected from the dam at top RIGHT, over the skyline, no text. Behind it an improbable cluster of two giant sculptural corporate arcology towers. Lower and center on the lagoon replace tiny power boat with a VERY distinctive sleek, low red and white New Angeles hydrofoil passenger launch speeding across the water with a curling wake, dark window, narrow electric cyan running lights and a small white android pilot. Hull at 51% across, 57% down, silhouette filling 21% width. Cold petrol teal water and mist, low copper sun glancing off wet materials. Keep the rest as it is, quiet, three strong shapes, no extra detail or other ads. No letters, symbols, numbers or text.
+
+### Landmark edits
+
+Refine this painting, closely preserving its theme and rendering. It will be seen in an extremely wide crop of just the middle third of the artwork. Recompose so we can see the entire eyes and expression of the main character at 82% horizontal, EXACTLY 44 percent down the image and the central action around 67% across, 49% down. Crucial framing requirement: head FULLY within y=27–57%, more room above the head. Zoom OUT on the action. Top quarter just environment, NO heads in top quarter. Beautifully articulated facial features, rugged local people, the tactile nature of imperfect machines in a very advanced future, rich gouache-like painterly brush work. Omit all text or logos.
+
+**switchyard**
+
+Keep the glowing commuter train coming up behind the New Angeles railway operator pulling the brass switch. Her face with a gently illuminated cyan cyberoptic aimed toward the train is the focus, framed by dark windblown hair and a working scarlet transit vest. Small gold earring. Lower the head and make the lever shorter. Keep left in tunnel shadow.
+
+**skyhook**
+
+Show the wonderfully vertiginous Ecuadorian coast of Earth reflected in the curved shell of the space helmet, retaining a clear view of her face, gloved hand securing a huge gold spring carabiner on a steel tether. Give her a determined expression, eyes looking at clasp. Clean up the catch into plausible mechanical design. Preserve orange-and-white jumpsuit in sharp warm reflected light.
+
+**sluice**
+
+The sturdy worker in the yellow raincoat strains to crank the red floodwheel in a rush of water. Keep the big red wheel, have the distant dam visible beyond, focus on the face grimacing in profile. Show the physical load on the hydraulic steel prosthesis extending out of the yellow sleeve. A chilling cyan reflected light from a corporate hologram in the sky on the edges of his features and a few reflections on the water. A strong single splash shape.
+
+</details>

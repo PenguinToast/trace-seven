@@ -78,7 +78,7 @@ test('The Warehouse teaches the patch on heist six and the Dockworker duplicates
     assert.deepEqual(ice('hq'), ice('archives'))
     assert.notDeepEqual(ice('hq'), ice('rd'))
     for (const id of ['courier', 'technician'] as const) {
-      const map = { ...planHeist('swift', 1, 4, undefined, id), runner }
+      const map = { ...planHeist('swift', 1, 4, network[id].job, id), runner }
       const target = network[id].job
       const other = raid(map)!
       const h = nextHeist(map, other.loot, undefined, target)

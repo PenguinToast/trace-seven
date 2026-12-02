@@ -5,12 +5,12 @@ import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextH
   signatures, souvenirs, validCollection, type Collection, type Heist, type Site } from './model.ts'
 import { drawCorp, profile } from './corp.ts'
 import { corps, pairedCentrals } from './plans.ts'
-import { headquartersSites, nextChoices, routeChoices } from './routes.ts'
+import { finalSites, nextChoices, routeChoices } from './routes.ts'
 import { control } from './systems.ts'
 
 // Results don't affect travel, so we can enumerate every legal path
 // from public information before playing.
-function paths(h: Heist): Site[][] {
+export function paths(h: Heist): Site[][] {
   return routeChoices(h).flatMap(site => {
     if (h.stage === raidCount(h)) return [[site]]
     const here = { ...h, job: site.job, first: h.stage === 1 ? site.job : h.first }
@@ -21,13 +21,15 @@ function paths(h: Heist): Site[][] {
 // Human-readable strategies chosen on earlier, separate development deals.
 // Both routes obey the same restrictions as the player.
 export function route(h: Heist, prioritize: boolean, bonus?: (s: Site) => number) {
-  const order: Record<Site['job'], number> = { warehouse: 1, evidence: 2, exchange: 3, relay: 4, vault: 5, lab: 6 }
+  const order: Record<Site['job'], number> = {
+    warehouse: 1, evidence: 2, exchange: 3, relay: 4, vault: 5, lab: 6, switchyard: 7, skyhook: 8, sluice: 9,
+  }
   const interest = (s: Site) => !prioritize ? 0 :
     Number(s.loot === 'docklands_pass') +
     Number(['express', 'switchboard', 'voltage'].includes(s.system))
-  // One point of interest outweighs any difference in job order.
+  // Prefer attractive offers over job order.
   const score = (jobs: Site[]) => jobs.reduce((sum, site) =>
-    sum + 16 * (interest(site) + (bonus?.(site) ?? 0)) - order[site.job], 0)
+    sum + 24 * (interest(site) + (bonus?.(site) ?? 0)) - order[site.job], 0)
   return paths(h).sort((a, b) => score(b) - score(a) || order[a[0].job] - order[b[0].job])[0]
 }
 
@@ -122,13 +124,15 @@ function openings(prefix: string, count: number, start: number) {
   }
 }
 
-// Play later maps in deal order so a route preference cannot hide a weak
-// job or a hard-to-earn system. Each 24 starts covers every pairing at I and IV.
+// Sample legal paths without offer preferences. Always taking the local
+// line would exclude all three landmarks. Each 24 starts covers every pairing at I and IV.
 function jobs(prefix: string, count: number, start: number) {
   console.log('i,level,runner,corp,starter,stage,job,system,firstRun,actions,turns,win,flat,pickup,bonus,scored,payout,hardware,upgrades')
   for (let i = start; i < start + count; i++) {
-    const { h: map, seed } = plan(prefix, i, Math.floor(i / 12) % 2 ? 4 : 1)
-    let h: Heist = map
+    const { h: map, seed, roll } = plan(prefix, i, Math.floor(i / 12) % 2 ? 4 : 1)
+    const routes = paths(map)
+    const path = routes[roll[10] % routes.length]
+    let h: Heist = { ...map, first: path[0].job, job: path[0].job }
     for (;;) {
       const site = raid(h), systems = control(h)
       const end = play(site ? prepare(h) : equip(h, true, false), seed)
@@ -138,7 +142,7 @@ function jobs(prefix: string, count: number, start: number) {
         end.firstRun, end.actions, end.turns, +win, +flat, pickup, Number(win && !!end.heist.bonus),
         Number(!!end.heist.systemScored), site?.audit ? end.heist.payload : '', systems.runner.join('|'), systems.corp.join('|')].join(','))
       if (!site || flat) break
-      h = nextHeist(end.heist, pickup)
+      h = nextHeist(end.heist, pickup, undefined, path[h.stage]?.job)
     }
   }
 }
@@ -176,7 +180,7 @@ function run(prefix: string, count: number, start: number, levels = false) {
           : map
         const jobs = route(start, !!s.prioritize)
         const [a, b, c] = jobs
-        const skipped = headquartersSites(start).find(site => site.job !== c.job)!
+        const skipped = finalSites({ ...start, job: b.job }).find(site => site.job !== c.job)!
         let h: Heist = { ...start, security, first: a.job, job: a.job }
         let turns = 0, branchable = 0, targetFirst = 0
         while (h.job !== 'hq') {
@@ -277,9 +281,8 @@ function careers(prefix: string, count: number, start: number) {
   }
 }
 
-// Project a straight route onto the two-raid rules, preserving the first
-// two jobs, their rewards and the skipped upgrade in both arms. The bridge
-// remains available on the long route so either last job is legal.
+// Preserve the first two jobs, rewards and skipped upgrade in both arms.
+// Take a prefix with a genuine final fork so the alternate job is legal.
 function lengths(prefix: string, count: number, start: number) {
   console.log('i,cohort,runner,corp,raids,first,second,third,skipped,reachHQ,win,flat,stolen,loot,turns,hqTurns,actions,hqActions,thirdActions,otherWin')
   for (let i = start; i < start + count; i++) {
@@ -294,8 +297,10 @@ function lengths(prefix: string, count: number, start: number) {
         ...(fresh && supplyFor(emptyCollection)), runner: mix.runner, corp: mix.corp,
       })
       const long = map(3)
-      const [a, b, extra] = paths(long)[0]
-      const skipped = headquartersSites(long).find(site => site.job !== extra.job)!
+      const options = paths(long)
+      const [a, b, extra] = options.find(([x, y, z]) =>
+        options.some(([a, b, c]) => a === x && b === y && c !== z))!
+      const skipped = finalSites({ ...long, job: b.job }).find(site => site.job !== extra.job)!
       const short = { ...map(2), sites: [a, b, skipped] }
       for (const base of [short, long]) {
         const raids = raidCount(base)

@@ -5,12 +5,16 @@
   flex: 1;
   min-height: 316px;
   background: linear-gradient(#06152712, transparent 42%, #06152721 82%, #071724bc),
-    var(--river) center / 100% 100%;
+    var(--map-art) center / 100% 100%;
   container-type: inline-size;
   box-shadow: inset 0 0 30px #03132152;
 }
-.raidMap[data-light=dawn] { --river: url(/heist-art/river-dawn.webp); }
-.raidMap[data-light=dusk] { --river: url(/heist-art/river-dusk.webp); }
+.raidMap[data-light=dawn] { --map-art: url(/heist-art/river-dawn.webp); }
+.raidMap[data-light=dusk] { --map-art: url(/heist-art/river-dusk.webp); }
+.raidMap[data-light=underway] { --map-art: url(/heist-art/underway.webp); }
+.raidMap[data-light=beanstalk] { --map-art: url(/heist-art/beanstalk.webp); }
+.raidMap[data-light=floodplain] { --map-art: url(/heist-art/floodplain.webp); }
+.raidMap[data-light=floodplain] .mapTower { top: 6%; }
 .cityTraces { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cityTraces path { fill: none; vector-effect: non-scaling-stroke; stroke: #0318279c; stroke-width: 4; }
 .cityTraces path:nth-child(2) { stroke: #e5f3ffda; stroke-width: 1.65; stroke-dasharray: 4 5; }
@@ -87,6 +91,13 @@
 .raidMarker[data-state=live] .pinBeacon::after {
   content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--mint);
 }
+.raidMarker[data-triple] { transform: translate(-50%,-50%); }
+.raidMarker[data-triple] .pinBeacon { display: none; }
+.raidMarker[data-triple] .pinCallout {
+  max-width: 31cqw; min-height: 44px; align-content: center; white-space: normal;
+  text-align: center; text-wrap: balance;
+}
+.raidMarker[data-triple] .gridFeed { justify-content: center; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) .cityTraces [data-state=live] path:nth-child(3) { animation: citySignal 3s linear infinite; }
   :root:not(.still) .raidMarker[data-state=live] .pinBeacon::after { animation: cityBeacon 2.7s ease-out infinite; }

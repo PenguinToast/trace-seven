@@ -75,7 +75,11 @@ function openingBreaker(x: Context) {
     }
   }
   if (v.turn !== 1) return
-  if (h.job === 'evidence' || h.job === 'vault' || h.job === 'exchange') return
+  if (h.job === 'skyhook') {
+    const type = h.targets.includes('rd') ? 'code gate' : 'barrier'
+    return equipped(x, type) ? undefined : type
+  }
+  if (h.job === 'switchyard' || h.job === 'sluice' || h.job === 'evidence' || h.job === 'vault' || h.job === 'exchange') return
   if (h.job === 'relay') {
     const lanes = relayLanes(x)
     if (!lanes) return
@@ -107,6 +111,8 @@ function routeReason(x: Context, type: keyof typeof routes) {
     return 'Get a ' + breaker + ' for the ' + type + ' on Server 1.' +
       ((x.v.heist!.projectAdvancement ?? 0) >= 2 ? ' The Corp may score next turn.' : '')
   }
+  if (x.v.heist!.job === 'skyhook') return type === 'code gate'
+    ? 'A decoder covers both R&D breaches.' : 'Prepare for the HQ breach between visits to R&D.'
   if (x.v.heist!.job === 'warehouse' && type === 'code gate')
     return 'Bring a decoder for the code gate on HQ after Archives.'
   return x.v.heist!.job === 'relay'
@@ -154,6 +160,12 @@ export function prepRun(x: Context, s: Server, via: string) {
       s.id === 'hq' && !m.reached?.hq && has(v.rig, 'docklands_pass')
     return plan(multi ? 19 : 17, 'Each card accessed on ' + s.label + ' counts toward the Exchange.')
   }
+  if (h.job === 'sluice' && !h.progress) {
+    if (via === 'pinhole_threading') return
+    return prizeRun(x, s, via) ?? plan(17, 'Open the gates with a remote breach before visiting Archives.')
+  }
+  if (h.job === 'switchyard' && s.id === 'rd')
+    return plan(19, 'Breach R&D to open a line and scout the finale ice.')
   if (h.job === 'vault') {
     if (via === 'pinhole_threading') return
     return prizeRun(x, s, via) ?? plan(17, 'Breach a different remote for the Vault.')

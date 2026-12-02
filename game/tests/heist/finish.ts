@@ -5,7 +5,7 @@ import { nextHeist, planHeist, type Heist, type Prep, type Security } from '../.
 // Follow a Safehouse lead along its bank without carrying loot or hardware into the test.
 export function atRaid(signature: string, security: Security, attempt: number, job: Prep, contact?: Contact, loan = false) {
   let h = planHeist(signature, security, attempt, job, contact, loan)
-  while (h.job !== job && h.job !== 'hq') h = nextHeist(h)
+  while (h.job !== job && h.job !== 'hq') h = nextHeist(h, undefined, undefined, job)
   assert.equal(h.job, job)
   return h
 }

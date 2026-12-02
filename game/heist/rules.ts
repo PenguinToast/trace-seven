@@ -8,6 +8,7 @@ import { corpPlans, type CorpPlan, type IceClass, type IntelSetup } from './plan
 import { breakerSlot, breakersFor, gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
 import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
+import { freightCredits, localLift } from './routes.ts'
 import { systems } from './systems.ts'
 import { deadline, pushBy, raceRaid, raidGoal } from './timing.ts'
 import { leadFor, offers, raid, automaticTheft, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
@@ -30,7 +31,8 @@ export const prepCreditBonus = 2
 export const safeExitCredits = 3
 export const auditCredits = 9
 export const headquartersCredits = (h: Heist) => h.sites
-  ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off' || s.result === 'scored').length + (h.payload === 'sell' ? auditCredits : 0)
+  ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off' || s.result === 'scored').length
+    + (h.payload === 'sell' ? auditCredits : 0) + (localLift(h) ? freightCredits : 0)
   : 5 + (h.edition ? h.loot.length * prepCreditBonus : 0)
 
 export const pinnedOpening = (h: Pick<Heist, 'edition'>) => (h.edition ?? 0) >= 14
@@ -140,6 +142,7 @@ export class HeistRules {
   private progress = 0
   private lastLabTurn = 0
   private firstBreach?: string
+  private archivesHit = false
   private pushing = false
   private pushDeadline?: number
   private bonus = false
@@ -250,6 +253,9 @@ export class HeistRules {
     }
     if (this.pushing) return this.job === 'evidence' ? this.missingCentrals() : [theftTarget(this.site?.contract)]
     if (this.progress >= raidGoal(this.job)) return []
+    if (this.job === 'switchyard') return [...this.missingCentrals(), ...(this.archivesHit ? [] : ['archives'])]
+    if (this.job === 'skyhook') return [this.progress === 1 ? 'hq' : 'rd']
+    if (this.job === 'sluice') return this.progress ? ['archives'] : g.servers.map(s => s.id).filter(id => id.startsWith('remote'))
     if (this.job === 'exchange') return ['hq', 'rd']
     if (this.job === 'vault') return g.servers.map(s => s.id).filter(id => id.startsWith('remote') && id !== this.firstBreach)
     if (this.job === 'lab') return this.lastLabTurn === g.turn ? [] : ['rd']
@@ -290,6 +296,15 @@ export class HeistRules {
       this.scouted?.add(server)
       this.learn(server, g)
       if (this.project) this.progress = 2 - this.missingCentrals().length
+    }
+    if (this.job === 'switchyard') {
+      if (server === 'archives') this.archivesHit = true
+      this.progress = this.scouted!.size + Number(this.archivesHit)
+      return
+    }
+    if (this.job === 'sluice') {
+      if (this.progress === 0 ? server.startsWith('remote') : this.progress === 1 && server === 'archives') this.progress++
+      return
     }
     // A steal or trash can remove the remote during access. Credit the
     // actual breach even if the server no longer exists at this checkpoint.

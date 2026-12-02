@@ -13,6 +13,9 @@ export const goals: Record<Job, string> = {
   exchange: `Access ${raidGoal('exchange')} cards total from HQ or R&D.`,
   vault: 'Breach 2 different remote servers.',
   lab: 'Breach R&D on two different turns.',
+  switchyard: 'Breach all 3 central servers.',
+  skyhook: 'Breach R&D, then HQ, then R&D.',
+  sluice: 'Breach a remote, then Archives.',
   hq: 'Steal 7 agenda points. Any server counts.',
 }
 export const breakerTips: Record<string, string> = {

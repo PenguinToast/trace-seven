@@ -210,29 +210,40 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
   } finally { await db.end() }
 })
 
-test('A saved crossing blocks the other bank even when its last site is unvisited', async t => {
+test('The server remembers the reachable lines after a reload in each district', async t => {
   const { url } = await testDB(t)
   const db = await openStorage(url)
   try {
-    let store = matchStore(db)
-    const start = (heist: object) => store.write(() =>
-      startSolo(store, limits(db), { owner: 'runner', name: 'Runner', ready: true }, { heist }))
-    // Warehouse is on the left. Relay and Exchange are on the right.
-    const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, attempt: 15 }
-    await assert.rejects(start({ ...plan, job: 'relay' }), /current route/)
-    const { value: first } = await start({ ...plan, job: 'warehouse' })
-    const warehouse = await store.get('matches', first)
-    await clearCentralRaid(store, warehouse)
-    const second = { previous: first, reward: offers(warehouse.heist!)[0] }
-    await assert.rejects(start({ ...second, job: 'lab' }), /reachable site/)
-    const { value: id } = await start({ ...second, job: 'relay' })
-    const relay = await store.get('matches', id)
-    await clearCentralRaid(store, relay)
-    store = matchStore(db)
-    const last = { previous: id, reward: offers(relay.heist!)[0] }
-    await assert.rejects(start({ ...last, job: 'vault' }), /reachable site/)
-    const { value: third } = await start({ ...last, job: 'exchange' })
-    assert.equal((await store.get('matches', third)).heist!.job, 'exchange')
+    // Every example takes Warehouse second. Test both ways into it on
+    // the same Underway map. Only the through line fixes the last stop.
+    for (const [attempt, entry, blockedMiddle, blockedLast, destination] of [
+      [17, 'relay', 'vault', 'vault', 'exchange'],
+      [8, 'relay', 'exchange', 'switchyard', 'lab'],
+      [8, 'switchyard', 'lab', 'lab', 'evidence'],
+      [132, 'relay', 'evidence', 'vault', 'exchange'],
+      [42, 'relay', 'sluice', 'lab', 'sluice'],
+    ] as const) {
+      const owner = entry + attempt
+      let store = matchStore(db)
+      const start = (heist: object) => store.write(() =>
+        startSolo(store, limits(db), { owner, name: 'Runner', ready: true }, { heist }))
+      const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, attempt }
+      await assert.rejects(start({ ...plan, job: 'warehouse' }), /current route/)
+      const { value: first } = await start({ ...plan, job: entry })
+      const opening = await store.get('matches', first)
+      await clearCentralRaid(store, opening)
+      store = matchStore(db)
+      const second = { previous: first, reward: offers(opening.heist!)[0] }
+      await assert.rejects(start({ ...second, job: blockedMiddle }), /reachable site/)
+      const { value: id } = await start({ ...second, job: 'warehouse' })
+      const warehouse = await store.get('matches', id)
+      await clearCentralRaid(store, warehouse)
+      store = matchStore(db)
+      const last = { previous: id, reward: offers(warehouse.heist!)[0] }
+      await assert.rejects(start({ ...last, job: blockedLast }), /reachable site/)
+      const { value: third } = await start({ ...last, job: destination })
+      assert.equal((await store.get('matches', third)).heist!.job, destination)
+    }
   } finally { await db.end() }
 })
 

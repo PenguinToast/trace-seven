@@ -142,6 +142,9 @@ export function Briefing({ h, collection, target, choose, borrow, intel, opening
         </small>
         <h2>{missionGoal(site)}</h2>
         {first && <span>One sentry guards Archives. Breaching HQ ends the raid.</span>}
+        {job === 'switchyard' && <span>Any order. Two ice guard Server 1.</span>}
+        {job === 'skyhook' && <span>Any number of turns. Two ice guard Server 1.</span>}
+        {job === 'sluice' && <span>Server 1 has two ice. Server 2 has one.</span>}
         {job === 'exchange' && <span>Extra accesses and repeat visits count.</span>}
         {job === 'vault' && <span>Two ice guard Server 1. Servers 2 and 3 have one each.</span>}
         {job === 'evidence' && site.audit && <span>{urgentAudit(h, site) ? 'Server 1 starts with 2 advancements. The Corp may score next turn.' : 'The project starts in Server 1. If overwritten, it moves to Archives.'}</span>}
