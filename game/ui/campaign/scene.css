@@ -22,28 +22,12 @@
   --x: 50%;
   --y: 50%;
 }
-/* Keep the image, actors and weather on the same plane at every crop. */
-.celFrame {
-  position: absolute;
-  width: max(100cqw, calc(100cqh * 1672 / 940));
-  aspect-ratio: 1672 / 940;
-  left: var(--x);
-  top: var(--y);
-  translate: calc(0% - var(--x)) calc(0% - var(--y));
+.campPage .rain { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .storyArt { animation: storyEntrance .72s ease; }
 }
-.celFrame > img,
-.celFrame > canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.campPage .rain,
-.still .celFrame > :not(img) {
-  display: none;
-}
-.frozen .celFrame * {
-  animation-play-state: paused !important;
+@keyframes storyEntrance {
+  from { opacity: 0; scale: 1.025; }
 }
 .storyArt:after {
   content: '';
