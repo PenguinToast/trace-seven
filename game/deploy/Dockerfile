@@ -15,9 +15,8 @@ RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 # Select only card images referenced by the shipped catalog. This layer is
 # independent of game logic, so a normal code change reuses it at the registry.
 FROM base AS art
-COPY --link game/catalog.ts game/package.json ./
-COPY --link game/heist/physical.ts game/heist/systems.ts game/heist/contacts.ts ./heist/
-COPY --link game/data/cards.json game/data/cardArt.json game/data/decks.json game/data/banLists.json ./data/
+COPY --link game/package.json ./
+COPY --link game/data/cards.json game/data/cardArt.json ./data/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/deploy/stage-art.mjs ./deploy/
 RUN --mount=type=bind,source=library/art/objects,target=/source \
