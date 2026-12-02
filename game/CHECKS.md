@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Scouting the last fork · December 2, 2026
+
+The [paired route study](bench/heist-grid.md) covers 4,800 matched starts each at Security I and IV. The same pilot routing on earned R&D reports beat a preplanned route by 3.42 and 8.10 percentage points respectively. Shuffling reports only for navigation eliminated the gain. All three Runners benefited. A separate fallback based on known central guards showed an uncertain gain.
+
+The full PostgreSQL suite passed all 1,600 tests with three test workers. Type checking, voice verification and the production build passed. Chromium checked dawn and dusk in the Safehouse and on the river. The opening maps covered 12 sizes from 320×568 through 1920×1080. A crossing from Vault to Relay locked Exchange, previewed barriers at −3 and sentries at +3, then showed the same change in finale equipment. A fresh guest played the introductory route through debrief and reloaded the saved collection.
+
 ## Interchangeable card choices
 
 The [picker audit](CHOICE_AUDIT.md#interchangeable-copies--december-2-2026) followed all 22 printed searches and sampled related effects. In Chromium at 390×844, 568×320 and 1440×900, Self-modifying Code offered 44 programs as 15 choices. Filtering by subtype, clearing an empty result and installing one copy left the other two in the stack and charged the correct cost. Walkthroughs also covered Mutual Favor, Secure and Protect, positional selection with Architect Deployment Test, Touch-ups, Harmony AR Therapy, Gachapon and two identical agendas in Archives.

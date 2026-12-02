@@ -3,6 +3,7 @@ import { systemId } from './physical.ts'
 import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
 import { raidCorpGoal, raceRaid } from './timing.ts'
+import { gridShift, gridStrength } from './routes.ts'
 import {
   backupCards, centralCredits, control, expressCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount,
   slipstreamCredits, slipstreamPayout, systems, workbenchCredits, type Control, type System,
@@ -48,9 +49,11 @@ export class Effects {
   }
   private readonly host?: string
   private readonly shorterRace: boolean
+  private readonly grid?: ReturnType<typeof gridShift>
   constructor(h: Heist, host?: string) {
     this.acquired = control(h)
     this.shorterRace = raceRaid(h)
+    if (h.job === 'hq') this.grid = gridShift(h)
     if (this.active.runner.includes('probe')) this.host = host
   }
   get trashDiscount() { return this.active.runner.includes('salvage') ? systems.salvage.name : undefined }
@@ -60,8 +63,11 @@ export class Effects {
     if (key === 'goal' && this.shorterRace && target?.owner === 'corp') return raidCorpGoal - 7
     if (key === 'strength') {
       if (runner.includes('voltage') && target?.card.subtypes.includes('icebreaker')) return 2
-      if (target?.card.type === 'ice')
-        return Number(corp.includes('voltage')) + (corp.includes('perimeter') && target.server?.startsWith('remote') ? 2 : 0)
+      if (target?.card.type === 'ice') {
+        const has = (type: string) => Number(target.card.subtypes.includes(type))
+        const shift = this.grid ? gridStrength * (has(this.grid.boosted) - has(this.grid.cut)) : 0
+        return shift + Number(corp.includes('voltage')) + (corp.includes('perimeter') && target.server?.startsWith('remote') ? 2 : 0)
+      }
     }
     if (key === 'trashCost' && this.trashDiscount) return -salvageDiscount
     if (key === 'advancement' && target?.server === 'remote1' && corp.includes('express')) return -1

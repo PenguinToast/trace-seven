@@ -39,3 +39,13 @@ export function headquartersSites(h: Heist) {
   const sites = h.sites ?? []
   return riverRoute(h) ? sites.filter((s, i) => s.result || i >= sites.length - 2) : sites
 }
+
+// Reaching a substation diverts its power, independently of the raid's
+// payout. Both the last-raid preview and the finale read the same pair.
+export const gridStrength = 3
+export function gridShift(h: Heist) {
+  const feeds = h.sites?.filter(s => s.grid)
+  const cut = feeds?.find(s => s.result || s.job === h.job)?.grid
+  const boosted = feeds?.find(s => s.grid !== cut)?.grid
+  if (cut && boosted) return { cut, boosted }
+}

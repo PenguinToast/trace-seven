@@ -17,9 +17,9 @@
 .cityMap[data-light=dusk] { --skyline: url(/heist-art/safehouse-dusk.webp); }
 .cityMap::before, .cityLit {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(#061628b5,transparent 16%,transparent 85%,#07152346), var(--skyline) center / cover;
+  background: linear-gradient(#0616289e,transparent 14%,transparent 88%,#07152342), var(--skyline) 38% 50% / cover;
 }
-.cityMap::before { filter: saturate(.78) brightness(.84); }
+.cityMap::before { filter: saturate(.88) brightness(.92); }
 .cityBeacon { fill: none; stroke: #ffe3a5; stroke-width: 1.6; stroke-dasharray: 4 8; opacity: .9; }
 .cityBeacon circle + circle { stroke-width: 1; opacity: .65; stroke-dasharray: 1 6; }
 .cityLit {
@@ -32,7 +32,7 @@
 .citySky small { color: inherit; }
 .cityLines { position: absolute; inset: 0; height: 100%; width: 100%; pointer-events: none; }
 .cityLines path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-.cityShadow { stroke: #03101ac9; stroke-width: 4; }
+.cityShadow { stroke: #03101ab0; stroke-width: 3; }
 .cityWire { stroke: #d0d4d6a1; stroke-width: 1.25; stroke-dasharray: 4 7; }
 .city [data-state="Contact"] .cityWire, .city [data-state="Loan"] .cityWire { stroke: #94f6da; stroke-dasharray: none; }
 .city :is([data-state="Outpost"], [data-state="Full crew"]) .cityWire { stroke: #ffcf72; stroke-width: 2.5; stroke-dasharray: 14 5; animation: districtSignal 5s linear infinite; }

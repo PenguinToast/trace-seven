@@ -1,4 +1,4 @@
-import { corps, type CorpKey, type Profile } from './plans.ts'
+import { corps, type CorpKey, type IceClass, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
 import { nextChoices, routeChoices, routePosition } from './routes.ts'
 import type { Brief } from '../protocol.ts'
@@ -7,19 +7,19 @@ import { contactIds, earnFavors, invite, isContact, network, type Contact, type 
 
 export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence', 'exchange', 'vault'] as const
 export type Prep = typeof prepJobs[number]
-export type Site = { job: Prep; system: System; loot: string; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' | 'scored' }
+export type Site = { job: Prep; system: System; loot: string; grid?: IceClass; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' | 'scored' }
 export type Job = Prep | 'hq'
 export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 17
+export const heistEdition = 18
 export type RaidCount = 2 | 3
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | typeof heistEdition
   // 1 = first hit in raid one, late = first hit in raid two, 2 = diverted.
   response?: 1 | 'late' | 2
   payload?: 'sell' | 'publish'
@@ -161,6 +161,9 @@ export function dealSites(attempt: number, signature: string, raids: RaidCount =
     systems[j] = systems[i]
     systems[i] = 'probe'
   }
+  // Both feeds are public before the Corp is drawn. Introduce them
+  // after the Warehouse tutorial, without changing the loot bag.
+  const grid = !first && raids === 3 ? shuffle<IceClass>(['barrier', 'code gate', 'sentry']) : undefined
   // Deal from the same eight-card bag for three consecutive heists.
   // Only an already-owned starting card can be displaced, so nothing
   // still locked is starved even if the player changes kits every game.
@@ -171,7 +174,10 @@ export function dealSites(attempt: number, signature: string, raids: RaidCount =
   const count = raids === 2 ? 3 : jobs.length
   const duplicate = loot.indexOf(signature)
   if (duplicate >= 0 && duplicate < count) loot[duplicate] = loot[count]
-  return jobs.slice(0, count).map((job, i) => ({ job, ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }), system: systems[i], loot: loot[i] }))
+  return jobs.slice(0, count).map((job, i) => ({
+    job, system: systems[i], loot: loot[i], ...(grid && i >= count - 2 && { grid: grid[i - (count - 2)] }),
+    ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }),
+  }))
 }
 
 export function planHeist(signature: string, security: Security, attempt: number, first?: Prep, contact?: Contact, loan = false, raids: RaidCount = 3): Heist {
