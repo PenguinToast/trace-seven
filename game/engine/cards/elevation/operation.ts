@@ -119,7 +119,9 @@ export const operationCards: Record<string, Definition> = {
       const candidates = g.runner.hand.filter((c) => c.card.type === type)
       const chosen: Piece[] = []
       while (chosen.length < 2 && candidates.length) {
-        const i = yield* choosePrints(C, 'Shuffle into the stack?', candidates, undefined, 'Done')
+        const hint = chosen.length ? chosen[0].card.title + ' selected. Choose one more or finish.' : undefined
+        const i = yield* choosePrints(C, 'Shuffle up to 2 cards into the stack?', candidates, undefined,
+          chosen.length ? 'Shuffle 1' : 'Shuffle none', { hint })
         if (i === candidates.length) break
         chosen.push(candidates.splice(i, 1)[0])
       }

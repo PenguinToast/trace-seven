@@ -37,10 +37,16 @@ function routes(v) {
     const items = picks.items.map(item => item.a)
     const notes = choiceLabels(v, items)
     assert.equal(new Set(items.map(a => a.label + ' · ' + (notes.get(a) ?? ''))).size, items.length)
-    for (const { a, face } of picks.items) {
+    for (const { a, face, copies } of picks.items) {
       assert.equal(face.uid, a.card || a.key)
       if (a.id && face.id) assert.equal(face.id, a.id)
       add(a, 'chooser')
+      for (const copy of copies.slice(1)) {
+        assert(a.pickByTitle && copy.pickByTitle && a.id && a.id === copy.id)
+        assert(!a.deckPosition && !copy.deckPosition && (!v.pickGroup || v.pickGroup.distinct))
+        assert.equal(copy.installCost, a.installCost)
+        add(copy, 'equivalent-copy')
+      }
     }
   }
   const menu = board(v, actions)

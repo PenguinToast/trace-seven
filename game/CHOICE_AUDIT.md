@@ -6,6 +6,14 @@ This pass follows [the full-pool control and outcome checks](CARD_AUDIT.md). We 
 
 The [run and access audit](RUN_AUDIT.md) continues these walkthroughs from both seats.
 
+## Interchangeable copies · December 2, 2026
+
+All 22 cards with printed search instructions use the same deck picker. A search followed by a shuffle now offers one tile per matching print and shows how many copies are eligible. Choosing **Cleaver ×3** installs, reveals or moves one Cleaver as the effect directs. The player can still decline, even with a single title. Tocsin labels each subtype it can skip.
+
+The same rule applies to eligible revealed hands, set-aside cards, installs from one host, ordinary recovery and faceup Archives access order. Touch-ups offers the remaining copies on its second pick. Harmony AR Therapy takes at most one of each title. Gachapon groups the install choice, then gives each remaining card its own slot because two copies can go back into the stack together. Stealing two identical agendas still takes two accesses.
+
+The engine keeps every legal move and records the selected copy. Only matching offers with the same zone, visibility and terms can share a tile. Known deck positions, installed cards, pending trash reactions and individually tracked Heist targets stay separate. The [verification notes](CHECKS.md#interchangeable-card-choices) cover the sampled games and browser walkthroughs.
+
 ## What changed
 
 - One selection can be revised on the board or in the eligible-card list. The source stays available for inspection. The confirmation names the action, count and any quoted credit return. On Gachapon the remaining cards are explicitly marked for removal. On a phone the source and its inspection button share the heading.

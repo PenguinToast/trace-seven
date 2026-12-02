@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'smart-choices-and-archives'
+const notesId = 'search-by-title'
 const notes: ReleaseNotes = {
-  title: 'Clearer choices during runs',
+  title: 'Find a card faster',
   changes: [
-    'Smart timing shows usable abilities and checks again when another effect changes your options.',
-    'In Archives, choose the order of accesses that can affect play. The rest still count automatically.',
-    'When you can’t break ice, see what will fire and review other available cards before continuing.',
+    'Searches show identical cards together. Cleaver ×3 means three copies are available. Pick it to take one.',
+    'Positions, different costs and cards you can select together still get separate choices.',
+    'On short landscape screens, the card list and its controls now sit side by side.',
   ],
 }
 

@@ -89,7 +89,8 @@ Manual timing retains the full menu. Automatic choices use the same private sema
 
 The engine records a private [action identity](../choices.ts) and [timing decisions](../replay.ts) for each move. Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode.
 
-- Use `pick` for a card copy and `choosePrints` for named or revealed cards. Keep private copy IDs out of public labels and views.
+- Use `pick` for a card copy and `choosePrints` for named or revealed cards. Keep private copy IDs out of public labels and views. Pass `fromTop` for a known deck segment so positions stay selectable. An unordered deck pick represents a search followed by a shuffle. Set `declineLabel` when skipping the current pick leads to another search step.
+- The chooser combines matching offers marked `pickByTitle`. Keep each physical option and its original key in the engine. [Grouping](../groupPick.ts) leaves simultaneous selections separate unless the effect limits them to one per title. Check both moving one copy and leaving the others behind.
 - For `choose`, supply `{ value, label }` for text options. Use a stable rule value such as `'remove-tag'`, a server ID or the amount paid. A plain string is suitable for a domain value such as an ice subtype.
 - Give multiple abilities distinct modes with `abilityMode`, as in [No Free Lunch](borealis/resource.ts). For generated options use the private `[choiceValue]` field. A subroutine's position on a piece of ice identifies it even when earlier subroutines disappear from the menu.
 - Never derive a rule value from the displayed text or the position in the current menu. Avoid reusing a mode for a different effect. Duplicate identities fail explicitly.

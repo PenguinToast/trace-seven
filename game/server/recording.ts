@@ -48,7 +48,7 @@ const feedback = ['identityAbility', 'pause', 'accessing', 'priorAccess', 'preve
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
   ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'breakQuote', 'subIndex', 'emptyPurge',
-  'discardCount', 'pickPurpose', 'deckPosition', 'mode', 'access', 'accessSource', 'accessUid', 'answer', 'creditCost', 'poolAfter', 'breakCount', 'abilityMode',
+  'discardCount', 'pickPurpose', 'pickByTitle', 'deckPosition', 'mode', 'access', 'accessSource', 'accessUid', 'answer', 'creditCost', 'poolAfter', 'breakCount', 'abilityMode',
 ])
 function positionalFrame(frame: Frame) {
   return JSON.stringify(frame, function (key, value) {

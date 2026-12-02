@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Interchangeable card choices
+
+The [picker audit](CHOICE_AUDIT.md#interchangeable-copies--december-2-2026) followed all 22 printed searches and sampled related effects. In Chromium at 390×844, 568×320 and 1440×900, Self-modifying Code offered 44 programs as 15 choices. Filtering by subtype, clearing an empty result and installing one copy left the other two in the stack and charged the correct cost. Walkthroughs also covered Mutual Favor, Secure and Protect, positional selection with Architect Deployment Test, Touch-ups, Harmony AR Therapy, Gachapon and two identical agendas in Archives.
+
+The interaction audit starting at seed 362100 checked 676,992 offers over 114,038 decisions with zero routing failures. It counted 345 interchangeable copies behind existing tiles. It encountered 603 of 653 cards. All 600 random games completed and all 30 sampled replays restored the same result with menu order reversed.
+
+All 1,600 tests passed twice with local PostgreSQL after one guest authentication test encountered a broken socket on the initial run. That test also passed in isolation. TypeScript, 473 campaign clips and the production build passed. The build reported 859 covered rulings, five existing exceptions and zero missing.
+
 ## Smart choices, Archives and encounter stops
 
 The [run audit](RUN_AUDIT.md#when-a-pause-helps) and [reaction audit](REACTION_AUDIT.md) cover bypass costs, conditional abilities that become usable mid-window, saved orders and consequential forced choices. Chromium walkthroughs used separate Corp and Runner tables at 390×844, 568×320 and 1440×900. The Runner saw Palisade’s unbroken instruction before continuing, could open Self-modifying Code without paying and could install Cleaver to break the ice. With no affordable destination, Bravado warned before play and explained Cold Site Server’s toll afterward.

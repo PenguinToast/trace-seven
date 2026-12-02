@@ -160,7 +160,11 @@ export function* choosePrints(
   const options: Option[] = prints.map((print) => {
     const { id, title } = 'uid' in print ? print.card : print
     const option: Option = { kind: 'choice', label: title, id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
-    if ('uid' in print && details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
+    if ('uid' in print) {
+      if (details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
+      else if (!details?.fromTop && !details?.group && (print.zone === 'hand' || print.zone === 'deck'))
+        option.pickByTitle = true
+    }
     return option
   })
   if (alternative) options.push({ kind: 'choice', label: alternative, mode: 'decline', [choiceValue]: 'decline' })

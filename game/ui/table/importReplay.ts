@@ -75,7 +75,7 @@ const action = shape({
   poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
   clickCost: opt(integer), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), triggerIncome: opt(count), mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
-  abilityIndex: opt(integer), deckPosition: opt(count),
+  abilityIndex: opt(integer), deckPosition: opt(count), pickByTitle: opt(bool),
   breakQuote: opt(shape({
     ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
     boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), exact: opt(count),

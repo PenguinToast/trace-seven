@@ -10,9 +10,11 @@ export function pickDraft(view: View, choices: ReturnType<typeof cardChoices>, d
   const limit = progress.limit - fixed
   if (limit <= 1) return
   const ordering = !!progress.orderedPrints
-  const byKey = new Map(choices.items.map(item => [item.a.key, item]))
+  // A pile can still address a specific copy. Keep its key for the
+  // submission, and let the shared tile deselect that same copy.
+  const byKey = new Map(choices.items.flatMap(item => item.copies.map(a => [a.key, item] as const)))
   const optional = choices.alternatives.some(a => a.mode === 'decline')
-  const original = Array.from(byKey.keys())
+  const original = choices.items.map(item => item.a.key)
   const keys = draft ?? (ordering || !optional && limit === original.length ? original : [])
   const selected = keys.map(key => byKey.get(key)!)
   const full = keys.length === limit
@@ -21,12 +23,12 @@ export function pickDraft(view: View, choices: ReturnType<typeof cardChoices>, d
   const label = ordering ? keys.some((key, i) => original[i] !== key) ? group.commit : 'Keep order'
     : canCommit ? group.commit + ' ' + (keys.length + fixed) + (refund && !fixed ? ' · +' + refund + '₡' : '')
     : 'Select ' + (limit - keys.length) + (keys.length ? ' more' : '')
-  const picked = (a: Action) => keys.includes(a.key)
+  const picked = (a: Action) => selected.includes(byKey.get(a.key)!)
   const duplicate = (a: Action) => !!group.distinct && selected.some(item => item.a.id === a.id)
   const blocked = (a: Action) => !picked(a) && (full || duplicate(a))
   function toggle(a: Action) {
     if (ordering || blocked(a) || !byKey.has(a.key)) return
-    edit(picked(a) ? keys.filter(k => k !== a.key) : [...keys, a.key])
+    edit(picked(a) ? keys.filter(k => byKey.get(k) !== byKey.get(a.key)) : [...keys, a.key])
   }
   return { group, ordering, limit, fixed, keys, selected, full, canCommit, label, picked, duplicate, blocked, toggle, edit }
 }

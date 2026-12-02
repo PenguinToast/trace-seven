@@ -152,6 +152,8 @@ export type Action = {
   abilityMode?: string
   clickCost?: number
   cardPick?: boolean
+  // Interchangeable copies can share a tile. Each still has its own move key.
+  pickByTitle?: boolean
   // One-based position in an explicitly viewed top-of-deck group, never in a search.
   deckPosition?: number
   // Public intent for this seat. Private rule values are never projected.
