@@ -110,19 +110,23 @@ def receipt(deployment, run, image):
     return None
 
 
-def deploy():
-    run = run_number(os.environ["GITHUB_RUN_NUMBER"])
-    digest = os.environ["RELEASE_DIGEST"]
-    image = release_image(os.environ["TRACE7_IMAGE_REPOSITORY"], digest)
-    if not run:
-        raise ValueError("Expected a positive workflow run number.")
+def release_client():
     request = api_client(os.environ["TRACE7_API_SERVER"], os.environ["TRACE7_CA_PEM"])
     issuer = os.environ.pop("TRACE7_ISSUER_TOKEN")
     reply = request("POST", TOKEN, issuer, {
         "apiVersion": "authentication.k8s.io/v1", "kind": "TokenRequest",
         "spec": {"expirationSeconds": 600},
     })
-    token = reply["status"]["token"]
+    return request, reply["status"]["token"]
+
+
+def deploy():
+    run = run_number(os.environ["GITHUB_RUN_NUMBER"])
+    digest = os.environ["RELEASE_DIGEST"]
+    image = release_image(os.environ["TRACE7_IMAGE_REPOSITORY"], digest)
+    if not run:
+        raise ValueError("Expected a positive workflow run number.")
+    request, token = release_client()
     # Never put either credential or any server-provided message in Actions logs.
     if not record(request, token, run, digest):
         return "superseded"

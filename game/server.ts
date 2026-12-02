@@ -1,7 +1,6 @@
 import type { IncomingMessage } from 'node:http'
 import { createHash, randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
-import pg from 'pg'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
 import { releaseNumber, version } from './version.ts'
@@ -26,7 +25,6 @@ import { compressReplay } from './server/history.ts'
 import { readReceipt, writeReceipt, sweepTransient } from './server/receipts.ts'
 import { sweepReplays } from './server/replayRetention.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
-import { archivedBundles } from './server/bundles.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
 import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
 import type { Perspective, Snapshot } from './protocol.ts'
@@ -343,14 +341,9 @@ const presenceCheck = setInterval(() => {
     if (trackedRoomOwners.some(owner => current.has(owner) !== trackedOnline.has(owner))) await roomsChanged()
   })
 }, 10000).unref()
-// A browser request for another release must never join an open game transaction.
-const assetPool = multiActive ? new pg.Pool({ connectionString: process.env.DATABASE_URL,
-  max: 2, connectionTimeoutMillis: 3000 }) : undefined
-assetPool?.on('error', () => console.error('PostgreSQL browser asset connection lost.'))
 let release: ReleaseInfo
 const stopListening = await listen(port, {
   async onBound() { release = await servingRelease(multiActive ? db : undefined) },
-  findBundle: assetPool && archivedBundles(assetPool),
   http: auth.http, enqueue, message, telemetry,
   authenticated: ws => connections.has(ws),
   close(ws) {
@@ -388,7 +381,6 @@ stopRuntime = async () => {
   clearInterval(transientCheck)
   await stopListening(tail)
   const flush = telemetry.shutdown().catch(() => {})
-  await assetPool?.end()
   await cluster.close()
   await auth.close()
   await db.end()

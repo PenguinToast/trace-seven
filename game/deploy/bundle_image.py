@@ -1,0 +1,77 @@
+"""Read the exact browser shell and bundle bytes from a tested release image."""
+
+import base64
+from dataclasses import dataclass
+import hashlib
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from check_public_assets import Shell
+
+GHCR = "ghcr.io/penguintoast/netrunner"
+PUBLIC = "/srv/netrunner/game/public"
+FILES = {"index.html": 256 * 1024, "game.js": 8 * 1024**2, "game.css": 8 * 1024**2}
+DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+
+
+class BundleError(ValueError):
+    """A fixed, safe deployment diagnostic; never include a provider response."""
+
+
+@dataclass(frozen=True)
+class Bundle:
+    name: str
+    digest: str
+    body: bytes
+
+    @property
+    def key(self):
+        return f"bundles/{self.digest}/{self.name}"
+
+
+def verify_files(files):
+    for name, limit in FILES.items():
+        if not 0 < len(files[name]) <= limit:
+            raise BundleError(f"Missing or oversized image file {name}.")
+    shell = Shell()
+    shell.feed(files["index.html"].decode("utf-8"))
+    shell.close()
+    result = []
+    for name, references in (("game.js", shell.scripts), ("game.css", shell.styles)):
+        body = files[name]
+        digest = hashlib.sha256(body).hexdigest()
+        if len(references) != 1 or references[0][0] != f"/{name}?v={digest}":
+            raise BundleError(f"Image HTML must reference {name} once with its exact SHA-256.")
+        if references[0][1] not in (None, "sha256-" + base64.b64encode(bytes.fromhex(digest)).decode("ascii")):
+            raise BundleError(f"Image HTML integrity for {name} differs from its bytes.")
+        result.append(Bundle(name, digest, body))
+    return result
+
+
+def read_bundles(digest):
+    # Let Docker resolve the pinned runtime image and interpret all its layers.
+    # During an upgrade, the outgoing and candidate pulls reuse common layers.
+    if not DIGEST.fullmatch(digest):
+        raise BundleError("Expected a tested sha256 image digest.")
+    image = f"{GHCR}@{digest}"
+    def docker(*args):
+        return subprocess.check_output(["docker", *args], stderr=subprocess.DEVNULL, timeout=180)
+    docker("pull", "--platform", "linux/amd64", image)
+    # The inspection container has no network and is never started.
+    container = docker("create", "--platform", "linux/amd64", "--network=none", image).decode().strip()
+    if not re.fullmatch(r"[0-9a-f]{64}", container):
+        raise RuntimeError("Docker did not return the inspection container ID.")
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            files = {}
+            for name, limit in FILES.items():
+                path = Path(tmp) / name
+                docker("cp", f"{container}:{PUBLIC}/{name}", str(path))
+                if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= limit:
+                    raise BundleError(f"Invalid image file {name}.")
+                files[name] = path.read_bytes()
+            return verify_files(files)
+    finally:
+        docker("rm", "-v", container)

@@ -207,6 +207,15 @@ jobs:
           GHCR_PULL_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TRACE7_REGISTRY_DOCKER_CONFIG: ${{ secrets.TRACE7_REGISTRY_DOCKER_CONFIG }}
         run: python3 -B game/deploy/mirror_release.py
+      - name: Publish and verify browser bundles in R2
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        env:
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+          TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
+          TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
+        run: python3 -B game/deploy/publish_bundles.py
       - name: Deploy tested image to Trace Seven
         id: deploy
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
