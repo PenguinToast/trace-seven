@@ -133,7 +133,7 @@ test('A stolen system works on the next raid, a safe exit disables its system an
   const last = match(nextHeist(third, offers(third)[0]))
   const { runner, corp } = last.project('runner').heist!.systems!
   assert.deepEqual(runner, ['switchboard'])
-  assert.deepEqual(corp, [first.sites!.find(s => s.job === 'evidence')!.system])
+  assert.deepEqual(corp, [first.sites!.find(s => s.job === 'exchange')!.system])
 })
 
 test('Switchboard stacks with Docklands Pass and recharges independently of Index', () => {

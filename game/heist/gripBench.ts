@@ -5,6 +5,7 @@ import type { View } from '../types.ts'
 import { heistLevel, planHeist, type Heist } from './model.ts'
 import { pinSpare, runnerFor, sideboardFor } from './kits.ts'
 import { fit, plan } from './raidBench.ts'
+import { routeChoices } from './routes.ts'
 import { heistDeal } from './setup.ts'
 
 const paired = process.argv[2] === '--paired'
@@ -62,7 +63,7 @@ for (let i = start; i < start + count; i++) {
     fork(i, 'fracter', { ...intro, sideboard: fracter }, seed)
     const first = h.sites![0].job
     fork(i, 'later', fit({ ...h, job: first, first }), seed)
-    if (h.sites!.some(site => site.job === 'relay'))
+    if (routeChoices(h).some(site => site.job === 'relay'))
       fork(i, 'relay', fit({ ...h, job: 'relay', first: 'relay' }), seed)
     continue
   }

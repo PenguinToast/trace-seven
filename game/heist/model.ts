@@ -1,5 +1,6 @@
 import { corps, type CorpKey, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
+import { nextChoices, routeChoices, routePosition } from './routes.ts'
 import type { Brief } from '../protocol.ts'
 
 import { contactIds, earnFavors, invite, isContact, network, type Contact, type Favors, type Crews } from './contacts.ts'
@@ -12,13 +13,13 @@ export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 16
+export const heistEdition = 17
 export type RaidCount = 2 | 3
 export const runnerIds = ['criminal', 'anarch', 'shaper'] as const
 export type RunnerKey = typeof runnerIds[number]
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | typeof heistEdition
   // 1 = first hit in raid one, late = first hit in raid two, 2 = diverted.
   response?: 1 | 'late' | 2
   payload?: 'sell' | 'publish'
@@ -135,25 +136,26 @@ export function dealSites(attempt: number, signature: string, raids: RaidCount =
     return a
   }
   const first = attempt === 1
-  const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence', 'relay'] :
-    shuffle(attempt === 2 ? prepJobs.filter(job => job !== 'vault') : prepJobs)
-  const systems: System[] = first ? ['switchboard', 'index', 'salvage', 'perimeter'] :
+  const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence', 'relay', 'exchange'] :
+    shuffle(raids === 2 && attempt === 2 ? prepJobs.filter(job => job !== 'vault') : prepJobs)
+  const systems: System[] = first ? ['switchboard', 'index', 'salvage', 'perimeter', 'express'] :
     shuffle(attempt <= 4 ? systemIds.filter(id => id !== 'probe') : systemIds)
-  // Keep new jobs in the first three slots. A contact may replace the
-  // fourth with a contract, leaving the rewards in their original slots.
+  // The two-raid benchmark still deals just the first three slots.
   function feature<T>(pool: T[], item: T) {
     const i = pool.indexOf(item)
     if (i < 3) return
     pool[i] = pool[2]
     pool[2] = item
   }
-  if (attempt === 2) {
-    feature(jobs, 'exchange')
-    feature(systems, 'express')
-  } else if (attempt === 3) feature(jobs, 'vault')
-  else if (attempt === 5) feature(jobs, 'evidence')
-  else if (attempt === 6) {
-    feature(jobs, 'warehouse')
+  if (raids === 2) {
+    if (attempt === 2) {
+      feature(jobs, 'exchange')
+      feature(systems, 'express')
+    } else if (attempt === 3) feature(jobs, 'vault')
+    else if (attempt === 5) feature(jobs, 'evidence')
+    else if (attempt === 6) feature(jobs, 'warehouse')
+  }
+  if (attempt === 6) {
     const i = jobs.indexOf('warehouse')
     const j = systems.indexOf('probe')
     systems[j] = systems[i]
@@ -165,22 +167,26 @@ export function dealSites(attempt: number, signature: string, raids: RaidCount =
   state = Math.imul(Math.floor((attempt - 2) / 3) + 3, 0x63d83595) || 1
   const bag = shuffle(signatures)
   const start = 3 * ((attempt - 2) % 3)
-  const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel', 'jeitinho'] : [...bag.slice(start), ...bag.slice(0, start)]
-  // Preserve the two-raid deal's first three slots, including the old
-  // duplicate substitution. Only the fourth slot ever needs a fifth card.
+  const loot = first ? ['swift', 'conduit', 'pichacao', 'chisel', 'jeitinho', 'docklands_pass'] : [...bag.slice(start), ...bag.slice(0, start)]
+  const count = raids === 2 ? 3 : jobs.length
   const duplicate = loot.indexOf(signature)
-  if (duplicate >= 0 && duplicate < 3) loot[duplicate] = loot[3]
-  if (duplicate >= 0 && duplicate < 4) loot[3] = loot[4]
-  return jobs.slice(0, raids + 1).map((job, i) => ({ job, ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }), system: systems[i], loot: loot[i] }))
+  if (duplicate >= 0 && duplicate < count) loot[duplicate] = loot[count]
+  return jobs.slice(0, count).map((job, i) => ({ job, ...(job === 'evidence' && attempt >= 5 && attempt % 2 === 1 && { audit: true as const }), system: systems[i], loot: loot[i] }))
 }
 
 export function planHeist(signature: string, security: Security, attempt: number, first?: Prep, contact?: Contact, loan = false, raids: RaidCount = 3): Heist {
   const map = dealSites(attempt, signature, raids)
   const invited = attempt > 1 ? contact : undefined
   const sites = invited ? invite(map, invited) : map
-  const job = sites.find(s => s.job === first)?.job ?? sites[0].job
-  return { edition: raids === 3 ? heistEdition : 15, sites, ...(invited && loan && { lender: invited }), runner: 'criminal', corp: 'jinteki', signature, security,
+  const job = sites[0].job
+  const h: Heist = { edition: raids === 3 ? heistEdition : 15, sites, ...(invited && loan && { lender: invited }), runner: 'criminal', corp: 'jinteki', signature, security,
     rule: nextRule(attempt), job, attempt, first: job, stage: 1, caches: 0, loot: [], intel: [] }
+  // A safehouse lead can point deep into the city. Start on its bank so
+  // following the direct route will reach it without spending the crossing.
+  const target = sites.find(s => s.job === first)
+  if (!target) return h
+  const entry = raids === 2 ? target : routeChoices(h).find(s => routePosition(h, s).bank === routePosition(h, target).bank)
+  return entry ? { ...h, first: entry.job, job: entry.job } : h
 }
 
 export const raid = (h: Heist) => h.sites?.find(s => s.job === h.job)
@@ -198,7 +204,7 @@ export function nextHeist(h: Heist, reward?: string, focus = h.focus, destinatio
     const result: Site['result'] = !reward ? 'lost' : bonus || automaticTheft(h) ? 'stolen' : systemScored ? 'scored' : 'off'
     const sites = h.sites.map(site => site.job === h.job ? { ...site, result } : site)
     if (h.job === 'relay') delete carry.gear
-    const open = sites.filter(site => !site.result)
+    const open = nextChoices(h)
     const next = open.find(s => s.job === destination) ?? open[0]
     return { ...carry, sites, stage: h.stage === 1 ? 2 : h.stage === 2 ? 3 : 4, job: h.stage < raidCount(h) ? next.job : 'hq',
       caches: h.caches + Number(result === 'stolen'), loot: reward ? [...h.loot, reward] : h.loot }

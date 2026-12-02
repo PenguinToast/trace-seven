@@ -1,100 +1,110 @@
 .raidMap {
-  --beacon: 34px;
+  --beacon: 36px;
   position: relative;
   isolation: isolate;
   flex: 1;
   min-height: 316px;
-  background: linear-gradient(#06152740,transparent 42%,#06152750 87%,#071724dc),
-    url(/heist-art/city-routes.webp) center / 100% 100%;
+  background: linear-gradient(#06152712, transparent 42%, #06152721 82%, #071724bc),
+    var(--river) center / 100% 100%;
   container-type: inline-size;
-  box-shadow: inset 0 0 30px #031321b5;
+  box-shadow: inset 0 0 30px #03132152;
 }
+.raidMap[data-light=dawn] { --river: url(/heist-art/river-dawn.webp); }
+.raidMap[data-light=dusk] { --river: url(/heist-art/river-dusk.webp); }
 .cityTraces { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.cityTraces path { fill: none; vector-effect: non-scaling-stroke; stroke: #071a27c9; stroke-width: 3.5; }
-.cityTraces path:nth-child(2) { stroke: #d4edffb0; stroke-width: 1.5; stroke-dasharray: 4 5; }
-.cityTraces [data-state=live] path:nth-child(2) { stroke: var(--mint); stroke-dasharray: none; }
-.cityTraces [data-state=past] path:nth-child(2) { stroke: #92e7da9e; stroke-dasharray: none; }
-.cityTraces [data-state=skip] path:nth-child(2) { stroke: #ff9180; }
-.cityTraces path:nth-child(3) { stroke: white; stroke-width: 2.5; stroke-dasharray: 9 100; }
-.mapTower, .raidMarker { position: absolute; transform: translate(-50%, calc(-.5 * var(--beacon))); }
+.cityTraces path { fill: none; vector-effect: non-scaling-stroke; stroke: #0318279c; stroke-width: 4; }
+.cityTraces path:nth-child(2) { stroke: #e5f3ffda; stroke-width: 1.65; stroke-dasharray: 4 5; }
+.cityTraces [data-state=branch] path:nth-child(2) { stroke: white; stroke-dasharray: none; }
+.cityTraces [data-state=live] path:nth-child(2) { stroke: var(--mint); stroke-width: 3; stroke-dasharray: none; }
+.cityTraces [data-state=past] path:nth-child(2) { stroke: #92e7da; stroke-dasharray: none; }
+.cityTraces [data-state=skip] path:nth-child(2) { stroke: #ff9a89; stroke-width: 2.5; }
+.cityTraces [data-state=live] path:nth-child(3) { stroke: white; stroke-width: 3; stroke-dasharray: 9 100; }
+.cityTraces [data-crossing][data-state=future] path:nth-child(2) { stroke: #ffde91; }
+.cityTraces .riverArrow {
+  stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round;
+  stroke: #ffde91; filter: drop-shadow(0 1px 1px #132238);
+}
+.cityTraces :is([data-state=live],[data-state=past]) .riverArrow { stroke: var(--mint); }
+.mapTower, .raidMarker { position: absolute; transform: translate(-50%,-50%); }
 .mapTower {
-  top: 46%; left: 50%; display: grid; justify-items: center; gap: 5px;
-  color: #ffd0b9; text-shadow: 0 1px 3px #000;
+  top: 9%; left: 50%; display: flex; align-items: center; gap: 5px;
+  color: #ffd7c3; background: #351a21ed; border: 1px solid #ffad92;
+  padding: 6px 10px; box-shadow: 0 0 0 3px #4f192577;
+  font: 1rem/1.2 cond; letter-spacing: .06em;
 }
-.mapTower svg {
-  width: 40px; height: 40px; padding: 8px; background: #581f23e6; border: 1px solid #ff9877;
-  box-shadow: 0 0 18px #ff533d80, 0 0 0 4px #4f192583;
-}
-.mapTower span {
-  text-transform: uppercase; font: .74rem/1.25 monospace; letter-spacing: .08em;
-  background: #351a21ed; padding: 3px 6px;
-}
-.raidMarker { --signal: #daefff; --base: #061828f0; }
-.raidMarker[data-state=live] { --signal: var(--mint); --base: #073337f7; }
-.raidMarker[data-state=taken] { --signal: #93e2d3; }
-.raidMarker[data-state=off], .raidMarker[data-state=later] { --signal: #c2d2df; }
-.raidMarker:is([data-state=corp],[data-state=skip]) { --signal: #ffab96; --base: #341d29f2; }
+.raidMarker { --signal: #f3f9ff; --base: #071927f0; width: max-content; }
+.raidMarker[data-bank=left] { transform: translate(calc(-100% + var(--beacon)/2),-50%); }
+.raidMarker[data-bank=right] { transform: translate(calc(-1 * var(--beacon)/2),-50%); }
+.raidMarker[data-state=live] { --signal: var(--mint); --base: #073337fa; }
+.raidMarker[data-state=taken] { --signal: #99f6da; }
+.raidMarker:is([data-state=off],[data-state=later]) { --signal: #ccdeed; --base: #0c2031df; }
+.raidMarker[data-state=passed] { --signal: #bdc5cf; --base: #0b192bc9; }
+.raidMarker:is([data-state=corp],[data-state=skip]) { --signal: #ffad9b; --base: #341d29f2; }
 .raidMap .raidMarker .mapPin {
-  display: grid; align-content: start; justify-items: center; gap: 4px; padding: 0;
+  display: flex; align-items: center; justify-content: start; gap: 6px; padding: 0;
   font: 1rem/1.1 cond; color: var(--signal); letter-spacing: 0; text-transform: none;
-  border: 0; background: none; min-height: 0; opacity: 1;
+  border: 0; background: none; min-height: 44px; opacity: 1;
 }
+.raidMap .raidMarker[data-bank=left] .mapPin { flex-direction: row-reverse; }
 .pinBeacon {
   display: grid; place-items: center; position: relative; background: var(--base);
   width: var(--beacon); height: var(--beacon); font-size: 1.17rem;
   border: 1px solid currentColor; border-radius: 50%; box-shadow: 0 0 0 3px #0413209e, 0 2px 12px #041320;
 }
 .pinCallout {
-  display: grid; gap: 2px; background: var(--base); padding: 5px 12px;
-  border: 1px solid color-mix(in srgb, var(--signal) 55%, transparent);
-  box-shadow: 0 3px 10px #04132082; text-align: center; white-space: nowrap;
+  position: relative; display: grid; gap: 3px; background: var(--base); padding: 6px 12px;
+  border: 1px solid color-mix(in srgb, var(--signal) 56%, transparent);
+  box-shadow: 0 3px 10px #04132066; text-align: left; white-space: nowrap;
 }
-.pinCallout strong { font: 1.19rem/1.02 cond; }
+[data-bank=left] .pinCallout { text-align: right; }
+.pinCallout strong { font: 1.18rem/1.02 cond; }
 .pinCallout strong svg { font-size: .83em; vertical-align: -.08em; color: #ffb29f; }
-.pinCallout > span { color: #ffdc8c; font: .97rem/1.08 cond; }
-.pinCallout i { display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 6px; background: currentColor; transform: rotate(45deg); }
-.pinSystem { display: none; margin-left: 8px; padding-left: 8px; border-left: 1px solid #536977; color: var(--mint); }
-[data-state=skip] .pinSystem { color: var(--signal); }
-@container (min-width: 620px) {
-  .pinSystem { display: inline; }
+.pinCallout > span { color: #ffdc8c; font: 1rem/1.08 cond; }
+.pinCallout i { display: inline-block; width: 5px; height: 5px; margin: 0 1px 3px 6px; background: currentColor; transform: rotate(45deg); }
+.pinCallout small {
+  position: absolute; left: -1px; bottom: 100%; background: #ffdc8c; color: #1b2230;
+  padding: 3px 5px; font: .7rem/1 cond; letter-spacing: .08em;
 }
 .siteReport { display: grid; gap: 4px; }
 .siteReport > span:nth-child(3) { color: #ffdc8c; border-top: 1px solid var(--line); padding-top: 5px; }
 .siteReport > span:nth-child(4) { color: var(--mint); }
-.siteReport > span:last-child { color: #ffab96; }
-.raidLog .pinCallout > span { color: var(--signal); text-decoration: underline dotted; text-underline-offset: 3px; }
-.raidLog .pinBeacon, .raidMarker[data-state=later] .pinBeacon { border-style: dashed; }
-.raidMarker[data-state=later] .pinCallout { padding: 4px 8px; }
-.raidMarker[data-state=later] .pinCallout strong { font-size: 1.04rem; }
+.siteReport > span:nth-child(5) { color: #ffab96; }
+.raidLog .pinCallout > span, [data-state=passed] .pinCallout > span { color: var(--signal); }
+.raidMarker:is([data-state=later],[data-state=passed]) .pinBeacon { border-style: dashed; }
 .raidMarker[data-state=live] .pinCallout { border-color: var(--mint); box-shadow: 0 0 0 1px var(--mint), 0 0 18px #53f8d83d; }
-.raidMarker[data-state=live] .pinBeacon, .mapPin:is(:hover,:focus-visible):enabled .pinBeacon {
+.raidMarker[data-state=live] .pinBeacon, .mapPin:is(:hover,:focus-visible) .pinBeacon {
   color: #041d27; background: var(--signal); border-color: var(--signal);
 }
-.mapPin:is(:hover,:focus-visible):enabled .pinCallout { border-color: var(--signal); }
+.mapPin:is(:hover,:focus-visible) .pinCallout { border-color: var(--signal); }
 .raidMarker[data-state=live] .pinBeacon::after {
   content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 1px solid var(--mint);
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .cityTraces path:nth-child(3) { animation: citySignal 3s linear infinite; }
+  :root:not(.still) .cityTraces [data-state=live] path:nth-child(3) { animation: citySignal 3s linear infinite; }
   :root:not(.still) .raidMarker[data-state=live] .pinBeacon::after { animation: cityBeacon 2.7s ease-out infinite; }
   :root:not(.still) .pinBeacon { transition: background .16s, color .16s; }
 }
 @keyframes citySignal { from { stroke-dashoffset: 9; } to { stroke-dashoffset: -100; } }
 @keyframes cityBeacon { 0%, 18% { transform: scale(.88); } 76%, 100% { transform: scale(1.7); opacity: 0; } }
-@media (max-height: 800px) {
-  .pinCallout { padding-block: 4px; }
-}
-@container (max-width: 440px) {
+@container (max-width: 570px) {
   .raidMarker { --beacon: 29px; }
-  .pinCallout { padding: 4px 7px; gap: 1px; }
-  .pinCallout strong { font-size: 1.06rem; }
-  .pinCallout > span { font-size: .91rem; }
-  .mapTower svg { width: 32px; height: 32px; padding: 6px; }
-  .mapTower span { font-size: .64rem; }
+  .pinCallout { padding: 5px 7px; gap: 2px; }
+  .pinCallout strong { font-size: 1.05rem; }
+  .pinCallout > span { font-size: .92rem; }
 }
-@container (max-width: 355px) {
-  .pinCallout { padding-inline: 4px; }
-  .pinCallout strong, .raidMarker[data-state=later] .pinCallout strong { font-size: .98rem; }
-  .pinCallout > span { font-size: .85rem; }
-  .pinCallout, .raidMarker[data-state=later] .pinCallout { max-width: 35cqw; white-space: normal; text-wrap: balance; }
+@container (max-width: 510px) {
+  .mapTower { padding: 4px 6px; font-size: .78rem; }
+  .mapTower svg { display: none; }
+  .raidMap .raidMarker[data-bank] { transform: translate(-50%,-50%); }
+  .raidMap .raidMarker[data-bank] .mapPin { gap: 0; }
+  .raidMarker .pinBeacon { display: none; }
+  .pinCallout, [data-bank=left] .pinCallout {
+    max-width: 37cqw; min-height: 44px; align-content: center;
+    text-align: center; white-space: normal; text-wrap: balance;
+  }
+  .pinCallout strong { font-size: 1rem; }
+  .pinCallout small { left: 50%; transform: translateX(-50%); }
+  .raidMarker[data-bank=left] .pinCallout small { left: auto; right: 0; transform: none; }
+  .raidMarker[data-bank=right] .pinCallout small { left: 0; transform: none; }
+  .pinCallout > span { font-size: .88rem; }
 }

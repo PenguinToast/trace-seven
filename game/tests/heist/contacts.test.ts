@@ -1,19 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { toHeadquarters } from './finish.ts'
+import { atRaid, toHeadquarters } from './finish.ts'
 import { chooseLender, contactIds, lenders, network, outpost, theftTarget } from '../../heist/contacts.ts'
 import { poolFor, presets, validSideboard } from '../../heist/kits.ts'
 import { bank, contacts, emptyCollection, nextHeist, offers, planHeist, raid, recruited, signatures, validCollection, type Collection, type RunnerKey } from '../../heist/model.ts'
+import { bridgeUsed } from '../../heist/routes.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { control } from '../../heist/systems.ts'
 
-test('Invites replace only the job, preserve four distinct sites and never reroll loot or threats', () => {
+test('A Safehouse invitation reaches the contract without crossing or rerolling any job, reward or threat', () => {
   for (const contact of contactIds) for (let i = 2; i < 32; i++) {
     const job = network[contact].job
     const plain = planHeist('swift', 2, i)
-    const invited = planHeist('swift', 2, i, job, contact)
-    assert.deepEqual(invited.sites!.map(s => [s.system, s.loot]), plain.sites!.map(s => [s.system, s.loot]))
-    assert.equal(new Set(invited.sites!.map(s => s.job)).size, 4)
+    const invited = atRaid('swift', 2, i, job, contact)
+    assert.deepEqual(invited.sites!.map(s => [s.job, s.system, s.loot]), plain.sites!.map(s => [s.job, s.system, s.loot]))
+    assert.equal(bridgeUsed(invited), false)
     assert.equal(raid(invited)!.contract, contact)
     assert.equal(!!raid(invited)!.audit, contact === 'journalist')
     assert.equal(invited.sites!.filter(s => s.contract).length, 1)
@@ -27,7 +28,7 @@ test('A contact bonus survives a later flatline. Only a future invitation opens 
     const pair = signatures.filter(k => contacts[k] === name)
     const c = { ...emptyCollection, attempts: 6, unlocked: [...new Set([...emptyCollection.unlocked, ...pair])] }
     assert.equal(recruited(c, id), true)
-    const h = planHeist('docklands_pass', 3, 7, job, id)
+    const h = atRaid('docklands_pass', 3, 7, job, id)
     const picked = offers(h)[0]
     const next = nextHeist({ ...h, bonus: true }, picked)
     const lost = { heist: next, winner: 'corp' as const, reason: 'Flatline' }
@@ -36,7 +37,7 @@ test('A contact bonus survives a later flatline. Only a future invitation opens 
     assert.equal(earned.favors?.[id], 0)
     assert.equal(bank(earned, lost), earned)
     assert.ok(!poolFor(next).includes(card))
-    const later = planHeist('docklands_pass', 3, 8, job, id, true)
+    const later = atRaid('docklands_pass', 3, 8, job, id, true)
     const slots = [card, ...presets(later).signature.slice(0, 5)]
     assert.ok(validSideboard(slots, later))
     assert.ok(!validSideboard(slots, planHeist('docklands_pass', 3, 8)))
@@ -69,7 +70,7 @@ test('The Warehouse teaches the patch on heist six and the Dockworker duplicates
   const { heistDeal } = await import('../../heist/setup.ts')
   const { prepKit } = await import('../../heist/rules.ts')
   const { sideboardFor } = await import('../../heist/kits.ts')
-  assert.equal(raid(planHeist('swift', 1, 6, 'warehouse'))!.system, 'probe')
+  assert.equal(raid(atRaid('swift', 1, 6, 'warehouse'))!.system, 'probe')
   for (const runner of ['criminal', 'anarch', 'shaper'] as const) {
     const relay = { ...planHeist('swift', 1, 6, 'relay', 'dockworker'), runner }
     const { setup } = heistDeal(relay, 'matching-guards')
@@ -77,10 +78,11 @@ test('The Warehouse teaches the patch on heist six and the Dockworker duplicates
     assert.deepEqual(ice('hq'), ice('archives'))
     assert.notDeepEqual(ice('hq'), ice('rd'))
     for (const id of ['courier', 'technician'] as const) {
-      const map = { ...planHeist('swift', 1, 6, undefined, id), runner }
+      const map = { ...planHeist('swift', 1, 4, undefined, id), runner }
       const target = network[id].job
-      const other = map.sites!.find(s => s.job !== target)!
-      const h = nextHeist({ ...map, first: other.job, job: other.job }, other.loot, undefined, target)
+      const other = raid(map)!
+      const h = nextHeist(map, other.loot, undefined, target)
+      assert.equal(raid(h)?.contract, id)
       const hand = prepKit(h).hand
       assert.deepEqual(hand, [h.signature, sideboardFor(h)[0]])
       assert.ok(heistDeck(h).cards[other.loot] >= 2)
@@ -92,7 +94,7 @@ test('The Warehouse teaches the patch on heist six and the Dockworker duplicates
 test('Two different Runners establish an outpost. A repeat, a missed bonus or an abandoned job cannot open one', () => {
   let c: Collection = { ...emptyCollection, attempts: 7, unlocked: [...signatures] }
   function result(runner: RunnerKey, bonus: boolean) {
-    const h = { ...planHeist('swift', 2, c.attempts + 1, 'warehouse', 'courier'), runner, bonus }
+    const h = { ...atRaid('swift', 2, c.attempts + 1, 'warehouse', 'courier'), runner, bonus }
     const after = nextHeist(h, offers(h)[0])
     return { heist: after, winner: 'corp' as const, reason: 'Flatline' }
   }

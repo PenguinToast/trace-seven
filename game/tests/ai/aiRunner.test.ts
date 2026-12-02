@@ -230,7 +230,7 @@ test('Prep funds the opening and fetches the right breaker without seeing the ic
 test('Relay intel changes which central to attack first and which breaker to tutor', () => {
   for (const ice of ['barrier', 'sentry'] as const) {
     const g = fixture('nbn_reality_plus', 'zahya_sadeghi_versatile_smuggler')
-    const job = new HeistRules(planHeist('docklands_pass', 1, 2, 'relay'), {
+    const job = new HeistRules(planHeist('docklands_pass', 1, 6, 'relay'), {
       known: ['rd'], guards: { hq: null, rd: null }, profile: { plan: 'paywall', ice },
     })
     Object.assign(g, { heist: job })

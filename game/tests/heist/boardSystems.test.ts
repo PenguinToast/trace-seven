@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { atRaid } from './finish.ts'
 import { cards, cardLegality } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { choose, type Memory } from '../../ai.ts'
@@ -133,17 +134,17 @@ test('Three misses leave four distinct upgrades in play, including the one shari
   const locations = g.servers.flatMap(s => s.root.filter(c => c.id.startsWith('heist_upgrade_')).map(c => [s.id, c.id]))
   assert.deepEqual(locations, [
     ['hq', 'heist_upgrade_switchboard'], ['rd', 'heist_upgrade_index'],
-    ['archives', 'heist_upgrade_salvage'], ['remote1', 'heist_upgrade_perimeter'],
+    ['archives', 'heist_upgrade_perimeter'], ['remote1', 'heist_upgrade_express'],
   ])
   const remote = g.servers.find(s => s.id === 'remote1')!
   assert.ok(remote.root.some(c => c.card.type !== 'upgrade'))
   assert.equal(view(g).systems!.corp.length, 4)
-  exercise(g.trashMany([remote.root.find(c => c.id === 'heist_upgrade_perimeter')!], 'runner', true))
-  assert.deepEqual(view(g).systems!.corp, ['switchboard', 'index', 'salvage'])
+  exercise(g.trashMany([remote.root.find(c => c.id === 'heist_upgrade_express')!], 'runner', true))
+  assert.deepEqual(view(g).systems!.corp, ['switchboard', 'index', 'perimeter'])
 })
 
 test('A contract depends on who trashes the exact upgrade. Breaching the central alone earns nothing', () => {
-  const h = planHeist('swift', 1, 3, 'warehouse', 'courier')
+  const h = atRaid('swift', 1, 3, 'warehouse', 'courier')
   const declined = deal(h)
   breach(declined, 'rd')
   assert.equal(view(declined).systemTarget?.status, 'installed')

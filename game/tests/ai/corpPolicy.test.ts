@@ -63,7 +63,7 @@ test('Paywall builds a scoring remote while keeping Magistrate protected in Serv
 test('An untimed raid needs a scoring server even if an income asset is already protected', () => {
   for (const horizontal of [false, true]) {
     const g = fixture('nbn_reality_plus')
-    const h = planHeist('docklands_pass', 1, 1, 'lab')
+    const h = planHeist('docklands_pass', 1, 2, 'lab')
     Object.assign(g, { heist: new HeistRules(h) })
     const paying = rez(g, 'nico_campaign', 'new')
     for (const server of [paying.server, 'rd', 'hq']) rez(g, 'ping', server)

@@ -40,7 +40,7 @@ for (let i = start; i < start + count; i++) {
     const map: Heist = fresh
       ? { ...planHeist('docklands_pass', 1, 1), ...supplyFor(emptyCollection), runner: mix.runner, corp: mix.corp }
       : { ...mix, security: cohort === 'IV' ? 4 : 1 }
-    const jobs = fresh ? map.sites!.slice(0, 3) : route(map, true)
+    const jobs = route(map, true)
     const cache = new Map<string, ReturnType<typeof play>>()
     for (const arm of ['stock', 'hq', 'all']) {
       let h: Heist = { ...map, first: jobs[0].job, job: jobs[0].job }

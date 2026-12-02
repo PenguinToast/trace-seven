@@ -1,19 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { toHeadquarters } from './finish.ts'
+import { atRaid, toHeadquarters } from './finish.ts'
 import { decks } from '../../catalog.ts'
 import { recommend } from '../../ai.ts'
 import { Match } from '../../engine.ts'
-import { invite } from '../../heist/contacts.ts'
 import { heistDeal } from '../../heist/setup.ts'
-import { heistLevel, nextHeist, planHeist, raid, urgentAudit, type Heist } from '../../heist/model.ts'
+import { heistLevel, nextHeist, raid, urgentAudit, type Heist } from '../../heist/model.ts'
 import { auditCredits } from '../../heist/rules.ts'
 import { control } from '../../heist/systems.ts'
 import { add, exercise, step } from '../rulings/corpRulingsHelpers.ts'
 
 function fixture() {
-  const initial = planHeist('swift', 3, 8)
-  const h: Heist = { ...initial, job: 'evidence', first: 'evidence', sites: invite(initial.sites!, 'journalist') }
+  const h = atRaid('swift', 3, 8, 'evidence', 'journalist')
   const corp = { ...decks['starter-corp'], cards: { offworld_office: 1, palisade: 40 }, format: 'open' }
   const runner = { ...decks['starter-runner'], cards: { sure_gamble: 30 }, format: 'open' }
   const g = new Match('audit', corp, runner, { heist: h, setup: {
@@ -150,7 +148,7 @@ test('Urgent Audit fronts the project race without granting a private scout repo
     return new Match(seed + '/' + h.job, corp, runner, { heist: h, setup })
   }
   const fresh = (attempt: number, journalist = false): Heist => ({
-    ...planHeist('docklands_pass', 1, attempt, 'evidence', journalist ? 'journalist' : undefined),
+    ...atRaid('docklands_pass', 1, attempt, 'evidence', journalist ? 'journalist' : undefined),
     runner: 'criminal', corp: 'jinteki',
   })
   const urgent = fresh(7)

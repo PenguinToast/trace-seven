@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { toHeadquarters } from './finish.ts'
+import { atRaid, toHeadquarters } from './finish.ts'
 import { choose } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { drawCorp } from '../../heist/corp.ts'
 import { pinSpare, runnerFor, sideboardFor, validGear } from '../../heist/kits.ts'
-import { dealSites, firstHeist, heistLevel, nextHeist, planHeist, runnerIds } from '../../heist/model.ts'
+import { firstHeist, heistLevel, nextHeist, planHeist, runnerIds } from '../../heist/model.ts'
 import { archiveGuard, bossFor, corps, planFor, relayGuards, type CorpKey } from '../../heist/plans.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
 import { supported } from '../../registry.ts'
@@ -160,11 +160,9 @@ test('Each central reveals only its own briefing. Both reports describe the same
 
 test('A public agenda conceals its random outer guard and the Vault’s inner specialist until rez', () => {
   for (const corp of Object.keys(corps) as CorpKey[]) for (const job of ['warehouse', 'lab', 'relay', 'exchange', 'vault'] as const) {
-    let attempt = 2
-    while (!dealSites(attempt, 'swift').some(s => s.job === job)) attempt++
-    const h = { ...planHeist('swift', 1, attempt, job), corp }
+    const h = { ...atRaid('swift', 1, 2, job), corp }
     const guards = new Set<string>()
-    for (let n = 0; n < 12; n++) {
+    for (let n = 0; n < 24; n++) {
       const seed = 'public-guard/' + n
       const deal = heistDeal(h, seed)
       const g = new Match(seed, deal.corp, deal.runner, { heist: h, setup: deal.setup })
@@ -193,7 +191,7 @@ test('A public agenda conceals its random outer guard and the Vault’s inner sp
     }
     assert.equal(guards.size, 3)
   }
-  const contract = planHeist('swift', 1, 3, 'warehouse', 'courier')
+  const contract = atRaid('swift', 1, 3, 'warehouse', 'courier')
   const next = heistDeal(contract, 'courier')
   assert.equal(next.setup.corp?.readyIce, undefined)
   assert.equal(next.setup.corp?.credits, 9)
@@ -214,7 +212,7 @@ test('The Warehouse adds a code gate on the bonus server in later NBN and Weylan
 test('Relay and Evidence only reserve signature and pin, and use cards from the scouted deck', () => {
   for (const faction of Object.keys(corps) as CorpKey[]) for (let i = 0; i < 50; i++) {
     const seed = 'sites/' + i
-    const h = { ...planHeist('swift', 2, 2, 'relay'), runner: runnerIds[i % runnerIds.length], corp: faction }
+    const h = { ...atRaid('swift', 2, 2, 'relay'), runner: runnerIds[i % runnerIds.length], corp: faction }
     const relay = heistDeal(h, seed)
     const evidence = heistDeal(nextHeist(h, undefined, undefined, 'evidence'), seed)
     const [, , killer] = runnerFor(h).breakers
@@ -313,7 +311,7 @@ test('Warehouse deals its advertised central classes without exposing the actual
     const gate = corp === 'nbn' || corp === 'hb'
     for (const h of [
       { ...planHeist('docklands_pass', 1, 1), corp },
-      { ...planHeist('swift', 3, 4, 'warehouse', 'courier'), corp },
+      { ...atRaid('swift', 3, 4, 'warehouse', 'courier'), corp },
     ]) {
       const d = heistDeal(h, 'masked-guard')
       const g = new Match('masked-guard', d.corp, d.runner, { heist: h, setup: d.setup })

@@ -42,7 +42,9 @@ add('/rules', '../library/rules/offline.html')
 for (const file of [
   'index.html', 'game.js', 'game.css', 'manifest.json', 'rulings.json', 'rain.svg',
   'favicon.svg', 'favicon.ico', 'apple-touch-icon.png',
-  'back-orbit.webp', 'back-koi.webp', 'heist-art/safehouse.webp', 'heist-art/city-routes.webp',
+  'back-orbit.webp', 'back-koi.webp',
+  'heist-art/safehouse-dawn.webp', 'heist-art/safehouse-dusk.webp',
+  'heist-art/river-dawn.webp', 'heist-art/river-dusk.webp',
   ...[...prepJobs, 'headquarters', 'homecoming'].map(job => 'heist-art/site-' + job + '.webp'),
   'credit.ttf', 'barlow-Barlow-Medium.ttf', 'barlowcondensed-BarlowCondensed-SemiBold.ttf',
   'barlowcondensed-BarlowCondensed-BoldItalic.ttf', 'barlow-OFL.txt', 'barlowcondensed-OFL.txt',

@@ -5,17 +5,30 @@ import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextH
   signatures, souvenirs, validCollection, type Collection, type Heist, type Site } from './model.ts'
 import { drawCorp, profile } from './corp.ts'
 import { corps, pairedCentrals } from './plans.ts'
+import { headquartersSites, nextChoices, routeChoices } from './routes.ts'
 import { control } from './systems.ts'
+
+// Results don't affect travel, so we can enumerate every legal path
+// from public information before playing.
+function paths(h: Heist): Site[][] {
+  return routeChoices(h).flatMap(site => {
+    if (h.stage === raidCount(h)) return [[site]]
+    const here = { ...h, job: site.job, first: h.stage === 1 ? site.job : h.first }
+    return paths(nextHeist(here)).map(rest => [site, ...rest])
+  })
+}
 
 // Human-readable strategies chosen on earlier, separate development deals.
 // Both routes obey the same restrictions as the player.
-export function route(h: Heist, prioritize: boolean) {
+export function route(h: Heist, prioritize: boolean, bonus?: (s: Site) => number) {
   const order: Record<Site['job'], number> = { warehouse: 1, evidence: 2, exchange: 3, relay: 4, vault: 5, lab: 6 }
-  const rank = (a: Site, b: Site) => order[a.job] - order[b.job]
   const interest = (s: Site) => !prioritize ? 0 :
     Number(s.loot === 'docklands_pass') +
     Number(['express', 'switchboard', 'voltage'].includes(s.system))
-  return [...h.sites!].sort((a, b) => interest(b) - interest(a) || rank(a, b)).slice(0, raidCount(h)).sort(rank)
+  // One point of interest outweighs any difference in job order.
+  const score = (jobs: Site[]) => jobs.reduce((sum, site) =>
+    sum + 16 * (interest(site) + (bonus?.(site) ?? 0)) - order[site.job], 0)
+  return paths(h).sort((a, b) => score(b) - score(a) || order[a[0].job] - order[b[0].job])[0]
 }
 
 export function equip(h: Heist, adaptive: boolean, blind: boolean): Heist {
@@ -98,7 +111,7 @@ function openings(prefix: string, count: number, start: number) {
     const { h, seed } = plan(prefix, i, 1)
     const intro = { ...planHeist('docklands_pass', 1, 1), ...supplyFor(emptyCollection), runner: h.runner, corp: h.corp }
     for (const [route, map] of [['intro', intro], ['later', h]] as const) {
-      const [a, b, c] = map.sites!
+      const [a, b, c] = paths(map)[0]
       const first = play(prepare({ ...map, first: a.job, job: a.job }), seed)
       const second = first.reason !== 'Flatline' ? play(prepare(next(first, b.job)), seed) : undefined
       const third = second && second.reason !== 'Flatline' ? play(prepare(next(second, c.job)), seed) : undefined
@@ -163,7 +176,7 @@ function run(prefix: string, count: number, start: number, levels = false) {
           : map
         const jobs = route(start, !!s.prioritize)
         const [a, b, c] = jobs
-        const skipped = start.sites!.find(site => !jobs.includes(site))!
+        const skipped = headquartersSites(start).find(site => site.job !== c.job)!
         let h: Heist = { ...start, security, first: a.job, job: a.job }
         let turns = 0, branchable = 0, targetFirst = 0
         while (h.job !== 'hq') {
@@ -218,7 +231,7 @@ function careers(prefix: string, count: number, start: number) {
         if (last) map.runner = last.runner
         const suggestion = full && challenge(c, map)
         if (suggestion) map.runner = suggestion.runner
-        const jobs = attempt === 1 ? map.sites!.slice(0, raidCount(map)) : route(map, true)
+        const jobs = attempt === 1 ? paths(map)[0] : route(map, true)
         const [a] = jobs
         map.corp = drawCorp(prefix + '/' + i + '/' + attempt, last?.corp)
         let h: Heist = { ...map, first: a.job, job: a.job }, turns = 0
@@ -241,8 +254,10 @@ function careers(prefix: string, count: number, start: number) {
           const remaining = jobs.slice(h.stage)
           const divert = remaining.length > 0 && !souvenirs(c, h).length && !(take && need) &&
             remaining.every(s => c.unlocked.includes(s.loot))
-          const unowned = divert && h.sites!.find(s => !s.result && s.job !== h.job && !c.unlocked.includes(s.loot))
-          h = nextHeist(end.heist, take, undefined, (unowned || remaining[0])?.job)
+          const choices = nextChoices(h)
+          const unowned = divert && choices.find(s => !c.unlocked.includes(s.loot))
+          const planned = choices.find(s => s.job === remaining[0]?.job)
+          h = nextHeist(end.heist, take, undefined, (unowned || planned)?.job)
         }
         const newCard = souvenirs(c, end.heist)[0]
         const saved = bank(c, end, newCard)
@@ -262,9 +277,9 @@ function careers(prefix: string, count: number, start: number) {
   }
 }
 
-// Keep both raids, their rewards and the skipped site identical. On the long
-// route the new fourth site is the third job. Thus any shift in HQ outcomes
-// measures the extra raid, including its risk and payout, on a shared opening.
+// Project a straight route onto the two-raid rules, preserving the first
+// two jobs, their rewards and the skipped upgrade in both arms. The bridge
+// remains available on the long route so either last job is legal.
 function lengths(prefix: string, count: number, start: number) {
   console.log('i,cohort,runner,corp,raids,first,second,third,skipped,reachHQ,win,flat,stolen,loot,turns,hqTurns,actions,hqActions,thirdActions,otherWin')
   for (let i = start; i < start + count; i++) {
@@ -278,10 +293,10 @@ function lengths(prefix: string, count: number, start: number) {
         ...planHeist(signature, tier, attempt, undefined, undefined, false, count),
         ...(fresh && supplyFor(emptyCollection)), runner: mix.runner, corp: mix.corp,
       })
-      const short = map(2), long = map(3)
-      const [a, b] = fresh ? short.sites! : route(short, true)
-      const skipped = short.sites!.find(s => s !== a && s !== b)!
-      const extra = long.sites![3]
+      const long = map(3)
+      const [a, b, extra] = paths(long)[0]
+      const skipped = headquartersSites(long).find(site => site.job !== extra.job)!
+      const short = { ...map(2), sites: [a, b, skipped] }
       for (const base of [short, long]) {
         const raids = raidCount(base)
         const jobs = [a, b, extra].slice(0, raids)

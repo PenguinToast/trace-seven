@@ -11,10 +11,9 @@ test('Changing signature cannot reroll the site systems or strand an unowned car
         const signature = owned[attempt % owned.length]
         const sites = dealSites(attempt, signature)
         const other = dealSites(attempt, owned[(attempt + 1) % owned.length])
-        assert.deepEqual(sites.slice(0, 3), dealSites(attempt, signature, 2))
-        assert.equal(new Set(sites.map(s => s.system)).size, 4)
-        assert.equal(new Set(sites.map(s => s.job)).size, 4)
-        assert.equal(new Set(sites.map(s => s.loot)).size, 4)
+        assert.equal(new Set(sites.map(s => s.system)).size, 6)
+        assert.equal(new Set(sites.map(s => s.job)).size, 6)
+        assert.equal(new Set(sites.map(s => s.loot)).size, 6)
         assert.ok(sites.every(s => s.loot !== signature))
         assert.ok(other.every((s, i) => s.system === sites[i].system && s.job === sites[i].job))
         return sites
