@@ -1,4 +1,13 @@
 # Trace Seven · Beta test results
+
+## Card preview placement · December 2, 2026
+
+In a Bellona access from R&D at 3440×1440, the horizontal gap from the access card to its 375×525 preview fell from 2,670 to 36 pixels. The preview sat 12 pixels outside the decision panel. Both choices and the rules stayed visible.
+
+Chromium checked 79 table hovers at nine sizes from 320×568 to 3440×1440, including ice, a stacked copy, a hosted program, the score area and the Heap. Another 48 hovers covered Workshop rows, gallery cards, decklists and guide references. Images stayed on screen and clear of the source, quantity controls and close buttons. Touch holds on three phone layouts pinned the card and dismissed without sending a play. TypeScript, campaign audio verification and the production build passed.
+
+The [hosting walkthroughs](HOSTING_AUDIT.md) exposed a missed second selection when the chooser moved Fermenter into Botulus’s old slot. At 568×320, five of ten rapid follow-ups failed before the fix and all ten passed afterward. Four additional runs exercised same-position double taps and reopening the picker on portrait and landscape phones. All 18 hosting walkthroughs passed.
+
 ## Deployment safety and database use · December 2, 2026
 
 The read-only storage audit used this checkout's PostgreSQL database before the upgrade. It contained 41 games and 1,849 recorded positions. These measurements describe a development sample. The [service dashboard](monitoring/README.md) measures production separately.

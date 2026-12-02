@@ -4,6 +4,8 @@ November 29, 2026 · [Results](CHECKS.md) · [Turn-start triggers](REACTION_AUDI
 
 Tap the stack on a card to see its contents without playing the host or running its server. The count includes nested cards. Each card names its immediate host where needed and shows whether it’s installed. From the tray you can preview a card, inspect it, or take a legal action. A hidden face stays hidden on the other seat. Cards land at the badge, and installations and trashing can start there. A group arriving together gets one flight per host. You can act immediately.
 
+In a compact search for two different titles, the first card stays in its slot marked **Chosen** while you choose the second. This keeps another card from sliding under a second tap. Returning from **View board** shows only the remaining options. The first choice stays recorded.
+
 Automatic payments take temporary run credits first, then credits on the initiating event, other eligible cards and finally the pool. **Match → Choose credit sources manually** asks only where there’s a choice. The panel identifies the cost, amounts already assigned, the current card and what each amount leaves to pay. When there are more than nine amounts, the two extremes are visible and **Other amounts** opens the rest. Cards keep their credits until the whole cost is assigned.
 
 Both seats see a receipt after settlement. The engine captures public paying cards before they move and masks private costs. On tight layouts, **split** beside a cost means several balances paid. Open **Recent changes** for the breakdown. Controls and readouts remain available with reduced motion. Old recordings may lack the payment details or the distinction between installed and uninstalled cards.
