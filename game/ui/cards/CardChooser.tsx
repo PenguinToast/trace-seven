@@ -58,6 +58,7 @@ export function CardChooser({
     const card = cards[face.id || '']
     return !needle || [text(a.label), zone, card?.type, ...(card?.subtypes || [])].join(' ').toLowerCase().includes(needle)
   })
+  const count = results.reduce((total, item) => total + item.copies.length, 0)
   const installing = items.some(({ a }) => a.pickPurpose === 'install')
   const ice = installing && view.run && ['approach-ice', 'encounter-ice'].includes(view.run.phase)
     ? view.servers.flatMap(s => s.ice).find(f => f.uid === view.run?.ice && f.rezzed && f.id) : undefined
@@ -94,7 +95,8 @@ export function CardChooser({
           {view.pickHint && <div className="pickHint">{richText(view.pickHint)}</div>}
           {(!ordering || draft.fixed > 0) && <PickProgress view={view} draft={ordering ? undefined : draft} disabled={disabled} />}
           {!draft && !steps && <small aria-live="polite">
-            {results.length} {results.length === 1 ? 'card' : 'cards'}
+            {count !== results.length && (results.length + (results.length === 1 ? ' choice · ' : ' choices · '))}
+            {count} {count === 1 ? 'card' : 'cards'}
             {items.some(({ a }) => a.installCost != null) && richText(' · ' + view[view.side].credits + '₡ in pool')}
           </small>}
           {feedback}
@@ -107,7 +109,7 @@ export function CardChooser({
         </div>
         {ordering ? <DeckOrder rows={draft.selected} offset={draft.fixed} inspect={inspect} edit={draft.edit} disabled={disabled} />
           : <div key={step} className={'pickList' + (items.length > 10 ? ' searchable' : table ? ' pickFaces' : '')}>
-          {results.map(({ a, face, zone }) => {
+          {results.map(({ a, face, zone, copies }) => {
             const install = installIntent(view, a, editInstall)
             const picked = draft?.picked(a)
             const duplicate = draft?.duplicate(a)
@@ -147,7 +149,9 @@ export function CardChooser({
                   {table && picked && <span className="pickRank pickCheck"><Glyph name="check" /></span>}
                   {steps && a.deckPosition && <span className="pickRank">{a.deckPosition === 1 ? 'Top' : '#' + a.deckPosition}</span>}
                   <span>
-                    <strong>{richText(a.label)}</strong>
+                    <strong>{richText(a.label)}{copies.length > 1 && (
+                      <span className="pickCopies" role="img" aria-label={copies.length + ' copies'}>×{copies.length}</span>
+                    )}</strong>
                     {!steps && <small>{[note, (installing && c && programRole(c.id)) || c?.type, matches].filter(Boolean).join(' · ')}</small>}
                     {move && !steps && !checkOnly && <b data-trash={move === 'Trash' || move === group?.remainder || undefined}>
                       {picked && !table && <Glyph name="check" />} {richText(move)}

@@ -224,13 +224,31 @@ export function canKeepAll(a: Action) {
 export function cardChoices(v: View, actions: Action[]) {
   if (v.phase !== 'choice' || !actions.some(isCardPick)) return
   const locations = cardLocations(v)
-  const items = actions.filter(isCardPick).map(a => {
+  const items: { a: Action; face: Face; zone: string; onBoard: boolean; copies: Action[] }[] = []
+  const groups = new Map<string, typeof items[number]>()
+  for (const a of actions) {
+    if (!isCardPick(a)) continue
     const spot = a.card ? locations.get(a.card) : undefined
     // Searches can expose eligible cards without revealing deck order.
     // Never look up a hidden choice by its label or by the order of a pile.
-    const face = spot?.face ?? { uid: a.card || a.key, id: a.id }
-    return { a, face, zone: spot?.zone || '', onBoard: !!spot?.onBoard }
-  })
+    const face: Face = spot?.face ?? { uid: a.card || a.key, id: a.id }
+    const item = { a, face, zone: spot?.zone || '', onBoard: !!spot?.onBoard, copies: [a] }
+    // A Heist objective can follow one Corp copy even after it moves.
+    // Group only matching offers, including visibility, price and destination.
+    const objective = v.heist && a.id && (a.id === v.heist.systemTarget?.id ||
+      (v.heist.project && cards[a.id]?.type === 'agenda'))
+    if (a.pickByTitle && a.id && !item.onBoard && !objective) {
+      const { card, key, ...offer } = a
+      const id = JSON.stringify([item.zone, face.facedown, offer])
+      const first = groups.get(id)
+      if (first) {
+        first.copies.push(a)
+        continue
+      }
+      groups.set(id, item)
+    }
+    items.push(item)
+  }
   if (items.every(item => item.a.pickPurpose === 'access') && items.some(item => item.zone === 'Archives')) {
     // Sort only the Runner's visible choices. Never rank a hidden root
     // card by its identity. Printed agendas and root cards come first.

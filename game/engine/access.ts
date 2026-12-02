@@ -132,6 +132,7 @@ export function* breachCards(g: Match, server: string): Flow {
         cardPick: true,
         pickPurpose: 'access',
         card: p.uid,
+        ...(p.zone === 'discard' && p.faceup && { pickByTitle: true }),
         ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
           pickVerb: archivesStealHint(g, p),
         }),

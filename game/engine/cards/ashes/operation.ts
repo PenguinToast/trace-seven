@@ -147,7 +147,9 @@ export const operationCards: Record<string, Definition> = {
   },
   secure_and_protect: {
     play: function* (g) {
-      const q = yield* g.pick(C, 'Search R&D for ice', g.corp.deck.filter(ice), true)
+      const q = yield* g.pick(C, 'Search R&D for ice', g.corp.deck.filter(ice), true, undefined, {
+        verb: 'Reveal', hint: 'Then choose a central server and install this ice for 3₡ less.',
+      })
       if (q) g.move(q, 'other')
       g.shuffle(C)
       if (q) {

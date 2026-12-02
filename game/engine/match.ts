@@ -11,7 +11,7 @@ import type { Heist } from '../heist/model.ts'
 import { HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
-import { InvalidPick, planPicks } from './groupPick.ts'
+import { InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
@@ -518,12 +518,14 @@ export class Match implements Game {
   ): Flow<Piece | undefined> {
     if (!pieces.length) return
     // Search menus show a sorted list without revealing deck order.
-    const list = pieces.every((p) => p.zone === 'deck')
+    const deck = pieces.every((p) => p.zone === 'deck')
+    const list = deck
       ? pieces.slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       : pieces
     const options: Option[] = list.map((p) => {
       if (!isVisible(side, p)) return { kind: 'select', label: this.hiddenName(p), card: p.uid }
       const a = action('select', title(p), p)
+      if (pickByTitle(this, p, focus, details)) a.pickByTitle = true
       if (details?.gain) a.pickGain = details.gain(p)
       if (details?.visibleVerb) a.pickVerb = details.visibleVerb(p)
       if (details?.fromTop?.includes(p)) a.deckPosition = details.fromTop.indexOf(p) + 1
@@ -536,7 +538,10 @@ export class Match implements Game {
       return a
     })
     if (details?.verb) for (const a of options) a.pickVerb ??= details.verb
-    if (optional) options.push({ kind: 'choice', label: details?.declineLabel ?? 'Decline', mode: 'decline', [choiceValue]: 'decline' })
+    if (optional) options.push({
+      kind: 'choice', label: details?.declineLabel ?? (deck && !details?.fromTop ? 'Shuffle only' : 'Decline'),
+      mode: 'decline', [choiceValue]: 'decline',
+    })
     const purpose = details?.purpose ?? (details?.installDiscount !== undefined ? 'install' : undefined)
     if (purpose) for (const a of options) a.pickPurpose = purpose
     // Seeing the loss or the price is part of the decision. The last

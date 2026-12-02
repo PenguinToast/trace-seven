@@ -55,6 +55,7 @@ const searchIce: Effect = function* (g, p) {
       g.corp.deck.filter((t) => is(t, subtype)),
       true,
       p,
+      { declineLabel: 'Skip ' + subtype, verb: 'Reveal' },
     )
     if (q) {
       g.revealCards('corp', [q])

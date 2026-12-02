@@ -30,6 +30,10 @@ export const eventCards: Record<string, Definition> = {
         g.runner.deck.filter((t) => t.card.subtypes.includes('icebreaker')),
         true,
         p,
+        {
+          verb: 'Reveal',
+          hint: g.flags.success ? 'Add it to your grip or pay to install it now.' : 'Shuffle your stack, then add it to your grip.',
+        },
       )
       if (t) g.move(t, 'other')
       g.shuffle('runner')

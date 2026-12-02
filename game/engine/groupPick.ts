@@ -1,7 +1,25 @@
-import { choiceValue, type Decision, type Option } from './api.ts'
+import { choiceValue, type Decision, type Option, type PickDetails, type Piece } from './api.ts'
+import type { Match } from './match.ts'
 
 export class InvalidPick extends Error {}
 const copy = (a: Option) => a.card ?? a[choiceValue]
+
+// Presentation only. An order or a batch that can take two copies needs
+// every slot. A fresh single pick can offer the remaining copies again.
+export function pickByTitle(g: Match, p: Piece, focus?: Piece, details?: PickDetails) {
+  if (details?.fromTop || details?.discardCount || (details?.group && !details.group.distinct)) return false
+  if (p.marks.face || Object.keys(p.counters).length) return false
+  if (p.host) return p.host === focus && p.zone === 'hosted' && p.faceup && !!details?.installQuoted
+  if (p.zone === 'deck' || p.zone === 'aside' || p.marks.setAsideRD) return true
+  if (p.zone !== 'discard') return false
+  // Moving one copy can cancel its pending trash ability (Buffer Drive),
+  // or take a card out of a breach partway through its accesses.
+  if (p.owner === 'corp' && g.run?.flags['breach:archives']) return false
+  if (g.run?.flags[p.uid] || g.run?.boosts[p.uid]) return false
+  for (let step = g.resolving; step; step = step.parent)
+    if (step.event === 'trash' || step.event === 'discard') return false
+  return true
+}
 
 // Validate the entire selection before advancing the generator. The client
 // sends ordinary action keys, even for R&D choices with masked copy handles.
