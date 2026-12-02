@@ -23,6 +23,12 @@
 .celLamp.blue {
   background: radial-gradient(ellipse closest-side, #c6ffffae, #11cde262 25%, transparent);
 }
+.celLamp.mint {
+  background: radial-gradient(ellipse closest-side, #caffda91, #28ffa55e 28%, transparent);
+}
+.celLamp.rose {
+  background: radial-gradient(ellipse closest-side, #fff1cb9e, #ff80b464 30%, transparent);
+}
 .celLamp.storm {
   animation-name: cel-storm;
   background: radial-gradient(ellipse closest-side, #defdeb99, #95f1db4a 38%, transparent);

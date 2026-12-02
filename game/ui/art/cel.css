@@ -1,0 +1,26 @@
+/* Keep the image, actors and weather on the same plane at every crop. */
+.celFrame {
+  position: absolute;
+  width: max(100cqw, calc(100cqh * 1672 / 940));
+  aspect-ratio: 1672 / 940;
+  left: var(--x);
+  top: var(--y);
+  translate: calc(0% - var(--x)) calc(0% - var(--y));
+}
+.celFrame > img,
+.celFrame > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.still .celFrame > :not(img) {
+  display: none;
+}
+.celFrame.frozen * {
+  animation-play-state: paused !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .celFrame > :not(img) { display: none; }
+}

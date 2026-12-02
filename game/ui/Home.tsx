@@ -6,10 +6,12 @@ import { playerName, rival, type Brief } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import { course } from '../story/course.ts'
 import type { SessionFrame } from './Frame.tsx'
+import { HomeBackdrop } from './HomeBackdrop.tsx'
 import { HomeScreenTip } from './HomeScreenTip.tsx'
 import { skillName } from './deckPicker.tsx'
 import { heistNext } from './heist.tsx'
 import { homeActivity, homeMode, homeModes, type Activity, type HomeMode } from './homeActivity.ts'
+import { tile, type HomeScene } from './homeScenes.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { destinations, matchTitle } from './navigation.ts'
 import { sideName } from './playerName.ts'
@@ -18,9 +20,6 @@ import { identityName, two } from './shared.tsx'
 import { AccountStorage, useStored } from './storage.ts'
 
 const labels = { ...destinations, camp: 'Campaign' }
-const art = { practice: 'skirmish', lobby: 'multiplayer', heist: 'heist', camp: 'campaign', puzzles: 'puzzles', welcome: 'welcome' }
-const tile = (mode: HomeMode) => '/home-art/' + art[mode] + '-tile.webp'
-type Focus = HomeMode | 'welcome'
 type Action = { label: string; run: () => void; connected?: boolean }
 type Spotlight = {
   title: ReactNode
@@ -42,7 +41,7 @@ function score(game: Brief) {
   return !s?.turn ? 'Opening hands' : 'Turn ' + s.turn + ' · ' + s[game.side] + '–' + s[rival(game.side)]
 }
 
-function spotlight(mode: Focus, frame: SessionFrame, activity: Activity, heist?: Brief): Spotlight {
+function spotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, heist?: Brief): Spotlight {
   const { nav, profile, conn } = frame
   const { online, skirmish, campaign, started, lesson, learning, completed } = activity
   const resume = (game: Brief, label: string): Action => ({ label, run: () => nav.watch(game.id), connected: true })
@@ -143,14 +142,6 @@ function ReturnToGame({ game, frame }: { game: Brief; frame: SessionFrame }) {
   </button>
 }
 
-function Backdrop({ mode }: { mode: Focus }) {
-  const src = mode === 'camp' ? '/cel-cover.webp' : '/home-art/' + art[mode] + '.webp'
-  return <div className="homeScene" data-scene={mode} aria-hidden="true">
-    {mode !== 'welcome' && <img className="homeUnderlay" alt="" src={tile(mode)} />}
-    <img className="homePainting" alt="" src={src} fetchPriority="high" onLoad={e => { e.currentTarget.dataset.ready = '' }} />
-  </div>
-}
-
 export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
   const { account: { session }, profile, conn, nav } = frame
   const guest = session.user === null
@@ -160,11 +151,15 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
   const [saved, star] = useStored<HomeMode | null>(scope + '.homeFavorite', null)
   const [skip, skipIntro] = useStored(scope + '.skipIntro', false)
   const favorite = saved && homeModes.includes(saved) ? saved : undefined
-  const [selected, select] = useState<HomeMode>()
+  const [selected, choose] = useState<{ mode: HomeMode; backward: boolean }>()
   const activity = useMemo(() => homeActivity(conn.lobby.games, profile.save, profile.heist.attempts, heist),
     [conn.lobby.games, profile.save, profile.heist.attempts, heist])
   const { lastMode, lesson, resume, completed } = activity
-  const mode = selected ?? favorite ?? lastMode ?? (skip || !lesson ? 'practice' : 'welcome')
+  const mode = selected?.mode ?? favorite ?? lastMode ?? (skip || !lesson ? 'practice' : 'welcome')
+  const backward = selected?.backward ?? false
+  function select(next: HomeMode) {
+    choose({ mode: next, backward: mode !== 'welcome' && homeModes.indexOf(next) < homeModes.indexOf(mode) })
+  }
   const waiting = !conn.lobbyReady && !selected
   const focus = spotlight(mode, frame, activity, heist)
   const first = mode === 'welcome'
@@ -176,10 +171,10 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
   return <main className="home">
     {conn.online && conn.lobbyReady && !nav.popup && !profile.conflicts.length &&
       <HomeScreenTip guestGames={guest && conn.lobby.games.length > 0} canRegister={canRegister} />}
-    {!waiting && <Backdrop key={mode} mode={mode} />}
+    {!waiting && <HomeBackdrop mode={mode} backward={backward} />}
     <section className="homeFocus" id="spotlight" aria-label="Spotlight" aria-busy={waiting} aria-live="polite">
       {showResume && <ReturnToGame game={resume} frame={frame} />}
-      {!waiting && <div className="spotlight" key={mode}>
+      {!waiting && <div className="spotlight" key={mode} data-backward={backward}>
         {first ? <small className="homeIntro">{completed || activity.learning ? 'Continue learning' : 'New to Netrunner?'}</small> :
           <button className="bare homeStar" aria-pressed={pinned} aria-label={'Favorite ' + labels[mode]}
             onClick={() => { select(mode); star(pinned ? null : mode) }}>

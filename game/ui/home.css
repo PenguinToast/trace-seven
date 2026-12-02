@@ -10,28 +10,25 @@
   padding: 0 5% max(1.6dvh, var(--safe-bottom));
 }
 
-/* Paint the selected scene behind the app bar, leaving the rain above it.
-   The same small image used in the strip covers a cold full-size load. */
-.homeScene, .homeScene::after, .homeScene img {
+/* Each plate covers the page even when its portrait crop ends higher up.
+   Weather and lights belong to the painting, below its readability gradient. */
+.homePage > .rain { display: none; }
+.homeBackdrop, .homeLayer, .homeScene, .homeScene::after {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
 }
-.homeScene {
-  --focus: 72% 32%;
-  z-index: -2;
-  overflow: hidden;
-}
-.homeScene[data-scene="practice"] { --focus: 73% 38%; }
-.homeScene[data-scene="heist"] { --focus: 76% 32%; }
-.homeScene[data-scene="lobby"] { --focus: 69% 30%; }
-.homeScene[data-scene="puzzles"] { --focus: 62% 37%; }
-.homeScene img { object-fit: cover; object-position: var(--focus); }
-.homeUnderlay { filter: blur(4px); scale: 1.03; }
-.homePainting { opacity: 0; transition: opacity .18s; }
-.homePainting[data-ready] { opacity: 1; }
+.homeBackdrop { z-index: -2; container-type: size; overflow: hidden; }
+.homeLayer { background: #050f1a; }
+.homeScene { --x: 72%; --y: 32%; container-type: size; overflow: hidden; }
+.homeScene[data-scene="practice"] { --x: 73%; --y: 38%; }
+.homeScene[data-scene="heist"] { --x: 76%; }
+.homeScene[data-scene="lobby"] { --x: 69%; --y: 30%; }
+.homeScene[data-scene="puzzles"] { --x: 62%; --y: 37%; }
+.homeUnderlay { filter: blur(4px); scale: 1.02; }
+.homePainting:not([data-ready]), .homePainting:not([data-ready]) ~ .atmosphere { opacity: 0; }
 .homeScene::after {
   content: '';
   background:
@@ -138,7 +135,6 @@
   z-index: -2;
   object-fit: cover;
   object-position: 69% 33%;
-  transition: transform .38s cubic-bezier(.17,.8,.2,1), opacity .18s;
   opacity: .85;
 }
 .homeMode::before {
@@ -149,9 +145,8 @@
 .homeMode::after {
   content: '';
   box-shadow: inset 0 0 0 1px #c2efff44;
-  transition: box-shadow .18s;
 }
-.homeMode:is(:hover,:focus-visible) img { transform: scale(1.06); opacity: 1; }
+.homeMode:is(:hover,:focus-visible) img { opacity: 1; }
 .homeMode[aria-pressed=true] img { opacity: 1; }
 .homeMode:hover::after { box-shadow: inset 0 0 0 1px var(--mint); }
 .homeMode[aria-pressed=true]::after { box-shadow: inset 0 0 0 2px var(--mint); }
@@ -173,11 +168,77 @@
 .homeTools svg { width: 1.15em; height: 1.15em; }
 .guestProgress { margin: 0 0 0 auto; text-align: right; color: var(--dim); font-size: .85rem; text-wrap: balance; }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not(.still) .spotlight { animation: spotlight .28s cubic-bezier(.16,.68,.25,1) both; }
-  :root:not(.still) .homeScene img { animation: bringIntoFocus .55s cubic-bezier(.14,.65,.3,1) both; }
+  :root:not(.still) .home {
+    --arrive: cubic-bezier(.15,.7,.24,1);
+    --pan: 1;
+  }
+  .home [data-backward=true] { --pan: -1; }
+  .homeLayer[data-switch=false] { animation: homeDissolve .38s ease-out backwards; }
+  /* The reveal and its narrow reflection share the wordmark's forward slant. */
+  .homeLayer:not(:first-child) {
+    --cut: calc(100cqh * tan(10deg));
+    --start: 100%;
+    --end: calc(0% - var(--cut));
+    --outer: 100%;
+    --wipe: .41s cubic-bezier(.26,.59,.23,1) backwards;
+    animation: homeReveal var(--wipe);
+  }
+  .homeLayer[data-backward=true] {
+    --start: calc(0% - var(--cut));
+    --end: 100%;
+    --outer: 0%;
+  }
+  .homeLayer:not(:first-child)::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform-origin: left bottom;
+    transform: skewX(-10deg);
+    background: linear-gradient(90deg, #cdfff8c9 1px, #89ffed38 2px, transparent 10%);
+    mask-image: linear-gradient(#000 45%, transparent 82%);
+    opacity: 0;
+    animation: homeEdge var(--wipe);
+  }
+  .homeLayer[data-backward=true]::after { transform: skewX(-10deg) scaleX(-1); }
+  .homeLayer .celFrame { animation: homeSettle .76s var(--arrive) backwards; }
+  .homePainting, .homePainting ~ .atmosphere { transition: opacity .16s; }
+  .homePainting + canvas { animation: homeDissolve .16s ease-out; }
+  .homeMode::after { transition: box-shadow .18s; }
+  .homeMode img { transition: transform .4s var(--arrive), opacity .18s; }
+  :root:not(.still) .homeMode:is(:hover,:focus-visible) img { transform: scale(1.06); }
+  .homeMode[aria-pressed=true] span { animation: homeSelect .34s var(--arrive); }
+  .homeMessage h1 { animation: homeTitle .32s var(--arrive) backwards; }
+  .homeMessage :is(strong, p) { animation: homeCopy .31s .035s var(--arrive) backwards; }
+  .homeStart, .homeIntro, .homeStar, .homeReturn { animation: homeControls .24s ease-out; }
+  .puzzleCircuit path {
+    stroke: #fff8bc;
+    stroke-width: 8;
+    stroke-dasharray: 12 126;
+    animation: homeCircuit 5.3s linear infinite;
+  }
+  .puzzleCircuit path + path { animation-delay: -1.4s; stroke-width: 6; }
 }
-@keyframes spotlight { from { opacity: 0; transform: translateY(8px); } }
-@keyframes bringIntoFocus { from { transform: translateX(6px) scale(1.025); } }
+@keyframes homeDissolve { from { opacity: 0; } }
+@keyframes homeReveal {
+  from { clip-path: polygon(calc(var(--start) + var(--cut)) 0, var(--outer) 0, var(--outer) 100%, var(--start) 100%); }
+  to { clip-path: polygon(calc(var(--end) + var(--cut)) 0, var(--outer) 0, var(--outer) 100%, var(--end) 100%); }
+}
+@keyframes homeEdge {
+  from { translate: var(--start); opacity: 1; }
+  to { translate: var(--end); opacity: 0; }
+}
+@keyframes homeSettle {
+  from { transform: translateX(calc(var(--pan) * 1.45%)) scale(1.046); }
+}
+@keyframes homeTitle { from { opacity: 0; transform: translateX(calc(var(--pan) * 20px)); } }
+@keyframes homeCopy { from { opacity: 0; transform: translateX(calc(var(--pan) * 11px)); } }
+@keyframes homeControls { from { opacity: .4; } }
+@keyframes homeSelect { from { transform: translateY(3px); } }
+@keyframes homeCircuit {
+  0% { stroke-dashoffset: 12; opacity: 0; }
+  9%, 57% { opacity: .84; }
+  68%, 100% { stroke-dashoffset: -101; opacity: 0; }
+}
 
 @media (max-width: 1000px) {
   .home { padding-inline: 4%; --home-gap: 2.5dvh; }
@@ -210,9 +271,9 @@
   .home { padding-inline: 4.2%; --home-gap: clamp(11px, 2.1dvh, 22px); }
   .homeFocus { min-height: min(53dvh, 126vw); padding-top: max(96px, 20dvh); }
   .homeScene { height: min(78%, 136vw); }
-  .homeScene[data-scene="lobby"] { --focus: 72% 35%; height: min(73%, 119vw); }
-  .homeScene[data-scene="puzzles"] { --focus: 74% 38%; height: min(72%, 108vw); }
-  .homeScene[data-scene="camp"] { --focus: 78% 36%; }
+  .homeScene[data-scene="lobby"] { --x: 72%; --y: 35%; height: min(73%, 119vw); }
+  .homeScene[data-scene="puzzles"] { --x: 74%; --y: 38%; height: min(72%, 108vw); }
+  .homeScene[data-scene="camp"] { --x: 78%; --y: 36%; }
   .homeScene[data-scene]::after { background: linear-gradient(0deg, #050f1a 0%, #050f1ae6 18%, #06152594 40%, transparent 70%); }
   .homeIntro, .homeStar.bare { font-size: .83rem; }
   .homeMessage h1 { font-size: min(13.1vw, 8.1dvh); }

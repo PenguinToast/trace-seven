@@ -5,11 +5,11 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'spotlight-home'
+const notesId = 'spotlight-scenes'
 const notes: ReleaseNotes = {
   title: 'Your favorite mode, front and center',
   changes: [
-    'Choose a mode on the home screen and star it to see it first on this device. Leave it unstarred to follow your recent games.',
+    'Star your favorite mode or follow your recent games. Each mode has its own animated scene. Choose Reduce motion in Settings for still artwork and instant switches.',
     'Resume a match, rematch the AI with the same decks or jump straight into your next puzzle. A waiting opponent stays in reach even when you browse other modes.',
     'New players start with a guided first run. Return to Learn to play from the bottom of the home screen at any time.',
   ],
