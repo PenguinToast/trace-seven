@@ -1,0 +1,55 @@
+.cityProjection {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  --scan: 785px; --period: 11.2s; --delay: -3.7s;
+}
+.cityProjection.night { --period: 9s; --delay: -1.1s; }
+.cityProjection.dam { --period: 8.4s; --delay: -.5s; --scan: 478px; }
+.cityProjection.morning { --period: 11s; --delay: -1s; --scan: 572px; }
+.cityProjection.evening { --period: 8.5s; --delay: -3s; --scan: 680px; }
+.portraitRefresh { animation: portraitRefresh var(--period) linear var(--delay) infinite; }
+.portraitSeam {
+  stroke-dasharray: 14 110;
+  animation: portraitSeam var(--period) ease-in-out var(--delay) infinite;
+}
+@keyframes portraitRefresh {
+  0% { transform: translateY(0); }
+  63%, 100% { transform: translateY(var(--scan)); }
+}
+@keyframes portraitSeam {
+  0%, 25%, 86%, 100% { opacity: 0; }
+  25% { stroke-dashoffset: 15; }
+  41%, 63% { opacity: .85; }
+  86%, 100% { stroke-dashoffset: -104; }
+}
+.portraitBlink { animation: portraitBlink 8.7s linear -1.1s infinite; }
+.portraitRim { animation: portraitRim 8.7s ease-in-out -1.1s infinite; }
+.portraitLash { animation: portraitLash 8.7s ease-in-out -1.1s infinite; }
+@keyframes portraitBlink {
+  0%, 37%, 42%, 89%, 94%, 100% { opacity: 0; }
+  37.6%, 41%, 89.6%, 93% { opacity: 1; }
+}
+@keyframes portraitRim {
+  0%, 37%, 42%, 89%, 94%, 100% { opacity: 0; }
+  38.4%, 39.3%, 90.4%, 91.3% { opacity: 1; }
+}
+@keyframes portraitLash {
+  0%, 37%, 42%, 89%, 94%, 100% { transform: scaleY(1); }
+  38.4%, 39.3%, 90.4%, 91.3% { transform: scaleY(.037); }
+}
+.portraitSignal { stroke-dasharray: 28 67; transform-origin: 292px 122px; animation: portraitSignal 8.4s ease-in-out infinite; }
+.portraitWake { animation: portraitWake var(--period) ease-in-out infinite; }
+.portraitLook { animation: portraitLook var(--period) ease-in-out infinite; }
+@keyframes portraitSignal {
+  0%, 9%, 58%, 100% { opacity: 0; }
+  9% { transform: rotate(0); }
+  24%, 44% { opacity: .98; }
+  58%, 100% { transform: rotate(445deg); }
+}
+@keyframes portraitWake {
+  0%, 26%, 61%, 100% { transform: scaleY(0); }
+  31%, 56% { transform: scaleY(1); }
+}
+@keyframes portraitLook {
+  0%, 37%, 65%, 100% { transform: translateX(4px); }
+  40%, 58% { transform: translateX(-1px); }
+}

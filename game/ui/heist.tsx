@@ -1,5 +1,7 @@
 import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
+import { SiteScene } from './art/SiteScene.tsx'
+import { CorpBrief, RecordBook, RivalName } from './heistOpposition.tsx'
 import { FinaleIntel } from './heistIntel.tsx'
 import { boardCommand } from './client.ts'
 import {
@@ -7,7 +9,7 @@ import {
   usesRoster, rules, signatures, souvenirs, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
 import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, pinOnly, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
-import { bossFor, archiveGuard, corpPlans, corps, planFor } from '../heist/plans.ts'
+import { bossFor, archiveGuard, corpPlans, corps, divisionFor, opponent, planFor } from '../heist/plans.ts'
 import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, pinnedOpening, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
 import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
@@ -129,16 +131,18 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
     {records && <Modal label="Heist records" close={() => showRecords(false)}>
       <small>Security {levels[tier - 1]} · {crew.length}/{contactIds.length} contacts</small>
       <h2>Heist records</h2>
-      <p>{tier !== 4 ? 'Win a finale on ' + levels[tier - 1] + ' to unlock Security ' + levels[tier] + '.' : 'All security levels available.'}</p>
-      {last && <p>Last heist · {debrief(last)}{last.score && last.heist?.job === 'hq' ? ' · ' + last.score.runner + '–' + last.score.corp : ''}</p>}
-      <MatchupRecords records={c.records} />
-      {active ? <section className="nextLead">
-        <h3>{completed ? debrief(match!) : 'Heist ' + two(attempted) + ' · Security ' + levels[active.security - 1]}</h3>
-        <HeistPath h={next ?? active} winner={completed ? match?.winner : undefined} />
-        {next && live && raid(next) && <p>{missionGoal(raid(next)!)}</p>}
-        {next?.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
-        {!completed && next && next.job !== 'hq' && <p>{next.dossier?.plan ? corpPlans[next.dossier.plan].title : 'Breach HQ to scout the plan.'} {next.dossier?.ice ? 'Main ice · ' + next.dossier.ice : 'Breach R&D to identify the main ice.'}</p>}
-      </section> : <NextLead c={c} />}
+      <RecordBook c={c} recent={last?.heist?.division}>
+        <p>{tier !== 4 ? 'Win a finale on ' + levels[tier - 1] + ' to unlock Security ' + levels[tier] + '.' : 'All security levels available.'}</p>
+        {last && <p>Last heist · {debrief(last)}{last.score && last.heist?.job === 'hq' ? ' · ' + last.score.runner + '–' + last.score.corp : ''}</p>}
+        <MatchupRecords records={c.records} />
+        {active ? <section className="nextLead">
+          <h3>{completed ? debrief(match!) : 'Heist ' + two(attempted) + ' · Security ' + levels[active.security - 1]}</h3>
+          <HeistPath h={next ?? active} winner={completed ? match?.winner : undefined} />
+          {next && live && raid(next) && <p>{missionGoal(raid(next)!)}</p>}
+          {next?.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
+          {!completed && next && next.job !== 'hq' && <p>{next.dossier?.plan ? corpPlans[next.dossier.plan].title : 'Breach HQ to scout the plan.'} {next.dossier?.ice ? 'Main ice · ' + next.dossier.ice : 'Breach R&D to identify the main ice.'}</p>}
+        </section> : <NextLead c={c} />}
+      </RecordBook>
     </Modal>}
     {book && <CollectionBook collection={c} signature={active?.signature ?? featuredSignature(c)}
       choose={active ? undefined : (id, as) => as ? nav.planAs(as, id) : nav.planWith(id)}
@@ -200,6 +204,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
       <CardLink id="superconducting_hub" note="Scored · 1 pt" />
       <span>{boss.summary}</span></div>
     </section>}
+    {h.corp && h.division && !boss && (!view || h.job === 'hq') && <CorpBrief id={h.division} faction={h.corp} />}
     {usesEquipment(h) && <div className="heistSignals">
       <span><small>Corp plan</small><strong>{plan?.title ?? status('hq')}</strong>
         {plan?.focus}</span>
@@ -334,15 +339,15 @@ function debrief(m: Brief) {
   return m.winner === 'runner' ? (m.heist?.bonus ? 'Bonus secured' : 'Job complete') : 'Job lost'
 }
 
-function HeistRecord({ m, games }: { m: Brief; games: Brief[] }) {
+function HeistRecord({ m, games, before }: { m: Brief; games: Brief[]; before: Collection }) {
   const h = m.heist!, { heistReveal, score } = m
   const plan = heistReveal && planFor({ ...h, dossier: heistReveal })
   const prior = games.filter(g => !g.heistAbandoned && g.winner && g.score && g.heist?.job === 'hq' && g.heist.attempt < h.attempt &&
-    g.heist.security === h.security && g.heist.runner === h.runner && g.heist.corp === h.corp)
+    g.heist.security === h.security && g.heist.runner === h.runner && divisionFor(g.heist) === divisionFor(h))
     .sort((a, b) => b.heist!.attempt - a.heist!.attempt)[0]
   const missed = [!h.dossier?.plan && 'HQ', !h.dossier?.ice && 'R&D'].filter(Boolean).join(' and ')
   return <>
-    <small>Heist record</small>
+    <small>{h.division && before.opposition?.[h.division] === undefined ? 'New Corp file · ' + identityName(cards[opponent(h).identity].title) : 'Heist record'}</small>
     <h3>{m.winner === 'runner' ? 'Cleared security ' + levels[h.security - 1] : m.reason}</h3>
     {score && h.job === 'hq'
       ? <p>Runner {score.runner} · Corp {score.corp} · Turn {score.turn}</p>
@@ -612,7 +617,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
 
   return <main className="heistSheet" data-raid={h.sites ? h.job : undefined}>
     <header>
-      <div><small>{h.corp && (h.corp === 'hb' ? 'HB' : corps[h.corp].name) + ' · '}Heist {two(h.attempt)} · Security {levels[h.security - 1]}</small>
+      {h.sites && (done || fitting) && <SiteScene job={done ? 'homecoming' : 'headquarters'} />}
+      <div><small>{h.corp && <><RivalName h={h} faction={h.corp} /> · </>}Heist {two(h.attempt)} · Security {levels[h.security - 1]}</small>
         <h1>{heading}</h1>
       </div>
       <button aria-haspopup="dialog" onClick={() => showBook(true)}
@@ -660,7 +666,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           {!picked && h.job === 'hq' && h.sites && <Network h={h} summary />}
         </section>
         <aside>
-          <HeistRecord m={match} games={nav.games} />
+          <HeistRecord m={match} games={nav.games} before={c} />
           {picked && h.job === 'hq' && h.sites && <Network h={h} summary />}
           {!picked && <MatchupRecords records={banked.records} />}
         </aside>

@@ -49,6 +49,14 @@ Two-replica regression tests cover forged session cookies, separate guest capaci
 
 All 1,619 Node tests passed with PostgreSQL and three workers. Bun passed its 1,320 rules tests and 22 additional server checks. Type checking, voice checks, the browser build, dashboard validation and 21 dashboard and deployment tests passed. After the local upgrade the server served the built JavaScript and CSS byte for byte and its guest handshake matched the manifest. All 1,849 pre-existing local positions remained intact.
 
+## Heist opponents and moving paintings · December 2, 2026
+
+The [opponent study](bench/heist-corps.md) covers 5,760 simulated three-raid heists and 64 fresh careers. Regression checks cover all 75 identity, strategy and ice combinations at four security levels, replay, knowledge available to the AI, discovery on a loss and best clears by division. All 1,650 tests passed with PostgreSQL, along with type checking, the 473-clip voice audit and the browser build.
+
+Chromium and WebKit exercised 38 interface states at 37 and 29 viewport sizes respectively, including both orientations of iPhone Duo. These 2,508 checks used emulation. Inspect Corp files with an empty and a completed record, turn a phone sideways after the first raid and check that the bottom bar stays below the map and the selected loadout.
+
+Review the 18 paintings with animation on, with the game’s reduced motion setting and with the operating system preference. At 382×580, 594×368, 951×585 and 1280×720, map controls stayed still and survived a failed request for a background layer. For changes to the art, also inspect several points during each movement at full resolution. Check the wall outside the koi, the bridge and lift cables, the eyelids during a blink, the Vault latches and both ends of each boat crossing. Foam should remain in the water through a turn and fade after the boat passes.
+
 ## Heist roster, careers and responsive layouts · December 2, 2026
 
 The [roster study](bench/heist-roster.md) covers 72 complete automated careers, 4,608 paired comparisons of shared and mastery kits, and two 12,288-attempt comparisons of faction kits. The pilot typically earned the last recruit on heist 24 and the last mastery kit on heist 36. Human progression speed is unmeasured. Rules tests exercise each of the 144 legal Runner and signature combinations, sideboard presets, raid progression, durable unlocks, replayed debriefs and rejected starts.

@@ -6,7 +6,7 @@ import type { Piece } from '../../engine/api.ts'
 import type { Puzzle, Slot } from '../../puzzles/types.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { corpDeal } from '../../heist/corp.ts'
-import { bossFor, corps, type CorpKey, type IceClass } from '../../heist/plans.ts'
+import { bossFor, divisions, factionFor, factionKeys, lineups, type CorpKey, type IceClass } from '../../heist/plans.ts'
 import { heistEdition, runnerIds, type Heist, type Site } from '../../heist/model.ts'
 import { runnerFor } from '../../heist/kits.ts'
 import { heistCardIds } from '../../heist/physical.ts'
@@ -78,7 +78,7 @@ export function information(x: Context, evidence: Evidence = {}) {
       (h && (h.job !== 'hq' || (h.edition !== heistEdition && h.edition !== 15) || !h.systems)) || v.mission ||
       [...c.other, ...r.other].some(f => f.otherZone !== 'removed') || c.deckOrder || r.deckOrder) return
   const boss = (k: CorpKey) => bossFor({ corp: k, security: 4, edition: heistEdition })?.identity === c.identity.id
-  const faction = (Object.keys(corps) as CorpKey[]).find(k => corps[k].identity === c.identity.id || boss(k))
+  const faction = factionFor(c.identity.id) ?? factionKeys.find(boss)
   if (h && !faction) return
   const installed = v.servers.flatMap(s => [...s.ice, ...s.root])
   const attached = [...installed, ...v.rig].flatMap(host => (host.hosted ?? []).map(f => ({ f, host })))
@@ -101,13 +101,19 @@ export function information(x: Context, evidence: Evidence = {}) {
   if (!runnerIsUs) lists.push(v.decklist)
   else if (!scene || !faction || !h) lists.push(...sparLists(v, 'corp'))
   else {
-    const plans = corps[faction].plans, ice = evidence.ice ?? h.ice
-    for (let i = 0; i < plans.length; i++) for (let j = 0; j < classes.length; j++) {
-      if ((h.plan && plans[i] !== h.plan) || (ice && classes[j] !== ice)) continue
-      const draw = Buffer.alloc(7)
-      draw[0] = j
-      draw[6] = i
-      lists.push(corpDeal(scene, draw).corp.cards)
+    // At IV the visible commander replaces the raid identity. Keep every
+    // compatible division until a report or a seen card rules one out.
+    const ice = evidence.ice ?? h.ice
+    for (const division of h.edition === 15 ? [faction] : lineups[faction]) {
+      const { identity, plans } = divisions[division]
+      if (!commander && identity !== c.identity.id) continue
+      for (const [i, plan] of plans.entries()) for (const [j, cls] of classes.entries()) {
+        if ((h.plan && plan !== h.plan) || (ice && cls !== ice)) continue
+        const draw = Buffer.alloc(7)
+        draw[0] = j
+        draw[6] = i
+        lists.push(corpDeal({ ...scene, division }, draw).corp.cards)
+      }
     }
   }
   for (const list of lists) {

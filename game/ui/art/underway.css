@@ -1,0 +1,69 @@
+.underwayRail { inset: 0; width: 100%; height: 100%; }
+.underwayCoach {
+  transform-origin: 0 0;
+  animation: metroCrossing 16s cubic-bezier(.333,.313,.667,.646) both infinite;
+}
+/* One stop per carriage length. The tangent and perspective at each stop
+   keep the couplers together as the front of the train approaches us. */
+@keyframes metroCrossing {
+  0% { transform: translate(28px,150px) skewY(-3.18deg) scale(.54,.634); }
+  6.25% { transform: translate(82px,147px) skewY(-3.24deg) scale(.6,.668); }
+  12.5% { transform: translate(142px,143.6px) skewY(-3.93deg) scale(.67,.707); }
+  18.75% { transform: translate(209px,139px) skewY(-3.71deg) scale(.74,.745); }
+  25% { transform: translate(283px,134.2px) skewY(-4.44deg) scale(.83,.795); }
+  31.25% { transform: translate(366px,127.75px) skewY(-5.62deg) scale(.93,.851); }
+  37.5% { transform: translate(459px,118.6px) skewY(-9.52deg) scale(1.05,.917); }
+  43.75% { transform: translate(564px,101px) skewY(-12.78deg) scale(1.19,.995); }
+  50%, 100% { transform: translate(683px,74px) skewY(-14.04deg) scale(1.36,1.089); }
+}
+/* Warm light spills through the two skylights, across the passing cars. */
+.underwayShaft {
+  transform-origin: top center;
+  transform: skewX(-21deg);
+  background: linear-gradient(90deg, transparent 12%, #fff2b934 31%, transparent 38%, #fff9c635 51%, transparent 86%);
+  mask-image: linear-gradient(black 9%, transparent 98%);
+  animation: underwaySun 6.8s ease-in-out infinite alternate;
+}
+.underwayShaft + .underwayShaft {
+  transform: skewX(-28deg);
+  animation-duration: 5.7s;
+  animation-delay: -4s;
+}
+@keyframes underwaySun {
+  from { opacity: .28; translate: -3% 0; }
+  to { opacity: .84; translate: 5% 0; }
+}
+.koiGleam { animation: koiShimmer 5.6s ease-in-out -1.9s infinite; }
+@keyframes koiShimmer {
+  0%, 94%, 100% { opacity: 0; }
+  0% { transform: translate(76px, 446px); }
+  27% { opacity: .72; transform: translate(186px, 326px); }
+  55% { opacity: 1; transform: translate(304px, 220px); }
+  78% { opacity: .8; transform: translate(313px, 80px); }
+  100% { transform: translate(233px, -45px); }
+}
+.koiFin, .koiTail {
+  fill: none; stroke: #f7ffd0; stroke-width: 2;
+  transform-origin: 220px 380px;
+  animation: koiFan 2.6s ease-in-out infinite alternate;
+}
+.koiTail { transform-origin: 289px 118px; animation-duration: 3.7s; animation-delay: -3s; }
+@keyframes koiFan {
+  from { opacity: .12; transform: rotate(-3deg); }
+  to { opacity: .78; transform: rotate(4deg); }
+}
+.koiEye { transform-origin: 165px 364px; animation: cityPulse 2.4s ease-in-out infinite alternate; }
+.underwayVapor {
+  background:
+    radial-gradient(ellipse 32% 40% at 44% 69%, #ffca829c, transparent),
+    radial-gradient(ellipse 22% 28% at 61% 36%, #ffe6b782, transparent),
+    radial-gradient(ellipse 17% 16% at 47% 19%, #ffd29977, transparent);
+  animation: stallSteam 3.2s ease-out infinite;
+}
+.underwayWisp { animation-delay: -1.6s; }
+@keyframes stallSteam {
+  from { transform: translate(0, 17%) scale(.74); opacity: 0; }
+  36% { opacity: .95; }
+  74% { transform: translate(9%,-15%) scale(1.1); opacity: .54; }
+  to { transform: translate(-7%,-26%) scale(1.24); opacity: 0; }
+}

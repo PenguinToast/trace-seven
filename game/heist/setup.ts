@@ -3,7 +3,7 @@ import type { Deck } from '../catalog.ts'
 import { library } from '../lists.ts'
 import type { MissionSetup } from '../types.ts'
 import { corpDeal, corpIce, fromDraw, pairedGuard, profile } from './corp.ts'
-import { archiveGuard, bossFor, relayGuards, warehouseGuards, type CorpPlan } from './plans.ts'
+import { archiveGuard, bossFor, divisionFor, relayGuards, warehouseGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
 import { landmarks, raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
 import { headquartersCredits, heistDeck, openingGrip, pinnedOpening, prepKit } from './rules.ts'
@@ -25,7 +25,7 @@ function defenses(h: Heist, draw: Buffer): Record<Central, string | null> & { ar
   const [gate, sentry, barrier] = packages[draw[0] % packages.length]
   if (h.security === 1) return { hq: null, rd: null }
   if (!h.edition) return { hq: barrier, rd: h.security === 3 ? gate : null }
-  const enemy = fromDraw(draw, h.corp ?? 'jinteki')
+  const enemy = fromDraw(draw, divisionFor(h))
   const wall = pairedGuard(h, enemy)
   if (wall) return { hq: wall, rd: wall }
   const pool = usesEquipment(h) ? corpIce(draw, h.corp ?? 'jinteki') : [gate, sentry, barrier, 'afshar', 'flyswatter']
@@ -50,7 +50,7 @@ export function report(h: Heist, seed: string, sites: Central[]): {
 } {
   const scouts = scout(h, seed, sites)
   if (!usesEquipment(h)) return { scouts }
-  const { plan, ice } = profile(seed, h.corp)
+  const { plan, ice } = profile(seed, divisionFor(h))
   const dossier = { ...h.dossier }
   if (sites.includes('hq')) dossier.plan = plan
   if (sites.includes('rd')) dossier.ice = ice
@@ -76,6 +76,7 @@ function originalDeal(h: Heist, draw: Buffer) {
 // These installed agendas come from the shared Corp deck. The Corp can
 // advance, score or overwrite them normally.
 const raidAgenda: Record<CorpPlan, string> = {
+  recall: 'regenesis', broadcast: 'stoke_the_embers', seizure: 'offworld_office', assembly: 'lightning_laboratory',
   assets: 'let_them_dream', damage: 'offworld_office', rush: 'longevity_serum',
   blackout: 'offworld_office', paywall: 'artificial_cryptocrash',
   demolition: 'azef_protocol', fortress: 'kimberlite_field',
@@ -88,7 +89,7 @@ export function heistDeal(h: Heist, seed: string) {
   const program = bonusProgram(h)
   const { rig, ...prep } = prepKit(h)
   const relay = (h.edition ?? 1) >= 6 && h.job === 'relay'
-  const lanes = relay ? relayGuards(fromDraw(draw, h.corp ?? 'jinteki').ice) :
+  const lanes = relay ? relayGuards(fromDraw(draw, divisionFor(h)).ice) :
     h.job === 'warehouse' ? { ...warehouseGuards(h.edition, corp.identity), archives: 'sentry' as const } : undefined
   // The Dockworker knows the Archives route. HQ's breaker covers both.
   const archives = raid(h)?.contract === 'dockworker' ? lanes!.hq : lanes?.archives ?? 'sentry'
@@ -103,7 +104,7 @@ export function heistDeal(h: Heist, seed: string) {
   } : {
     runner: prep, rig,
     ...(usesRoster(h) && { heistIntel: {
-      profile: fromDraw(draw, h.corp ?? 'jinteki'), guards: defenses(h, draw),
+      profile: fromDraw(draw, divisionFor(h)), guards: defenses(h, draw),
       known: Object.keys(h.scouts ?? {}) as Central[],
     } }),
     corp: { credits: 9 },

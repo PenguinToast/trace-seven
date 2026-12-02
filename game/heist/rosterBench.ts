@@ -1,7 +1,8 @@
 /** Complete three-raid deals. Only the public map, earned reports and
  * permanent collection inform the pilot's route and equipment choices. */
 import { route, prepare, equip } from './campaignBench.ts'
-import { drawCorp } from './corp.ts'
+import { drawOpponent, profile } from './corp.ts'
+import { lineups } from './plans.ts'
 import { bank, emptyCollection, featuredSignature, nextHeist, planHeist, raid, runnerIds,
   souvenirs, supplyFor, validCollection, type Collection, type Heist, type RunnerKey } from './model.ts'
 import { plan, play } from './raidBench.ts'
@@ -22,12 +23,12 @@ function attempt(h: Heist, seed: string, collection?: Collection) {
 
 const [mode, prefix, amount, offset = '0', set = 'own'] = process.argv.slice(2)
 const count = Number(amount), start = Number(offset)
-if (!['own', 'faction'].includes(set) || !['base', 'top', 'career'].includes(mode) || !prefix || !Number.isSafeInteger(count) || count < 1 ||
+if (!['own', 'faction', 'opponents'].includes(set) || !['base', 'top', 'career'].includes(mode) || !prefix || !Number.isSafeInteger(count) || count < 1 ||
     !Number.isSafeInteger(start) || start < 0)
-  throw Error('Usage: bun heist/rosterBench.ts base|top|career prefix count [offset] [own|faction]')
+  throw Error('Usage: bun heist/rosterBench.ts base|top|career prefix count [offset] [own|faction|opponents]')
 
 if (mode === 'career') {
-  console.log('career,attempt,runner,corp,win,raidWins,shared,runners,mastery')
+  console.log('career,attempt,runner,corp,win,raidWins,shared,runners,mastery,seen,beaten')
   for (let i = start; i < count + start; i++) {
     let c = emptyCollection, last: Heist['corp']
     for (let n = 1; n <= 80; n++) {
@@ -39,15 +40,28 @@ if (mode === 'career') {
       const runner = roster.sort((a, b) => rank(a) - rank(b))[0]
       const kits = masteryKits(c, factionOf(runner))
       const signature = kits.find(k => !c.clears[k]) ?? featuredSignature(c)
-      const h: Heist = { ...planHeist(signature, 1, n), ...supplyFor(c), runner, corp: drawCorp(seed, last) }
+      const h: Heist = { ...planHeist(signature, 1, n), ...supplyFor(c), runner, ...drawOpponent(seed, c, last) }
       last = h.corp
       const result = attempt(h, seed, c)
       c = bank(c, result, souvenirs(c, result.heist)[0])
       if (!validCollection(c) || c.attempts !== n) throw Error('Invalid career ' + seed)
       const total = runnerIds.filter(id => defeated(c, id) >= masteryGoal).length
       console.log([i, n, runner, last, +(result.winner === 'runner'), result.heist.loot.length, c.unlocked.length,
-        availableRunners(c).length, total].join(','))
+        availableRunners(c).length, total, Object.keys(c.opposition ?? {}).length, Object.values(c.opposition ?? {}).filter(Boolean).length].join(','))
       if (total === runnerIds.length) break
+    }
+  }
+} else if (set === 'opponents') {
+  // Replay the same route, Runner and shuffle seed against all three divisions of a faction.
+  console.log('seed,runner,corp,division,signature,plan,ice,scoutedPlan,scoutedIce,raidWins,bonuses,lastJob,reason,win,turns')
+  for (let i = start; i < start + count; i++) {
+    const { h, seed } = plan(prefix, i, mode === 'base' ? 1 : 4)
+    for (const division of lineups[h.corp!]) {
+      const end = attempt({ ...h, division }, seed)
+      const enemy = profile(seed, division)
+      const { dossier, loot, caches, job } = end.heist
+      console.log([i, h.runner, h.corp, division, h.signature, enemy.plan, enemy.ice, +!!dossier?.plan,
+        +!!dossier?.ice, loot.length, caches, job, end.reason, +(end.winner === 'runner'), end.turns].join(','))
     }
   }
 } else {

@@ -4,13 +4,25 @@ import { atRaid, toHeadquarters } from './finish.ts'
 import { choose } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
-import { factions } from '../../heist/roster.ts'
-import { drawCorp } from '../../heist/corp.ts'
+import { factions, masteryKits } from '../../heist/roster.ts'
+import { drawCorp, drawOpponent, profile } from '../../heist/corp.ts'
 import { pinSpare, runnerFor, sideboardFor, validGear } from '../../heist/kits.ts'
-import { firstHeist, heistLevel, nextHeist, planHeist, runnerIds } from '../../heist/model.ts'
-import { archiveGuard, bossFor, corps, planFor, relayGuards, type CorpKey } from '../../heist/plans.ts'
+import { bank, emptyCollection, firstHeist, heistLevel, nextHeist, planHeist, runnerIds, validCollection } from '../../heist/model.ts'
+import { archiveGuard, bossFor, corps, divisions, factionFor, factionKeys, lineups, planFor, relayGuards, type CorpKey, type Division } from '../../heist/plans.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
 import { supported } from '../../registry.ts'
+
+const rivals = factionKeys.flatMap(corp => lineups[corp].map(division => ({ corp, division })))
+
+function briefingSeeds(division: Division) {
+  const seeds = new Map<string, string>()
+  for (let i = 0; i < 70; i++) {
+    const seed = 'briefing/' + i
+    const { plan, ice } = profile(seed, division)
+    seeds.set(plan + '/' + ice, seed)
+  }
+  return seeds.values()
+}
 
 test('A fresh draw can reach every faction except the last opponent', () => {
   const factions = Object.keys(corps) as CorpKey[]
@@ -20,9 +32,54 @@ test('A fresh draw can reach every faction except the last opponent', () => {
   }
 })
 
+test('First contact introduces the original Corp, then each unseen identity before any repeat', () => {
+  assert.equal(new Set(rivals.map(r => divisions[r.division].identity)).size, 12)
+  for (const corp of factionKeys) {
+    const seen = new Set<string>()
+    const last = factionKeys.find(f => f !== corp)!
+    for (let i = 0; i < 120; i++) {
+      const seed = 'career/' + i
+      const first = drawOpponent(seed, emptyCollection, last)
+      assert.notEqual(first.corp, last)
+      if (first.corp !== corp) continue
+      assert.equal(first.division, corp)
+      const c = { ...emptyCollection, attempts: 1, opposition: { [corp]: 0 as const } }
+      const second = drawOpponent(seed, c, last)
+      const third = drawOpponent(seed, { ...c, attempts: 2, opposition: { ...c.opposition, [second.division]: 1 as const } }, last)
+      assert.deepEqual(new Set([corp, second.division, third.division]), new Set(lineups[corp]))
+      const full = { ...c, attempts: 3, opposition: { ...c.opposition, [second.division]: 1 as const, [third.division]: 0 as const } }
+      seen.add(drawOpponent(seed, full, last).division)
+    }
+    assert.deepEqual(seen, new Set(lineups[corp]))
+  }
+})
+
+test('Files remember losses and best clears per identity, mastery counts distinct factions', () => {
+  const start = { ...planHeist('docklands_pass', 1, 1), corp: 'jinteki' as const, division: 'jinteki' as const }
+  const loss = { heist: start, winner: 'corp' as const, reason: 'Flatline' }
+  assert.equal(bank(emptyCollection, { ...loss, heistAbandoned: true }), emptyCollection)
+  const known = bank(emptyCollection, loss)
+  assert.deepEqual(known.opposition, { jinteki: 0 })
+  assert.ok(validCollection(known))
+  for (const opposition of [{ unknown: 0 }, { au: -1 }, { au: 5 }, { au: '0' }, { au: 1, jinteki: 0 }])
+    assert.ok(!validCollection({ ...known, opposition }))
+  const first = toHeadquarters({ ...planHeist('docklands_pass', 1, 2), division: 'au' })
+  const clear = bank(known, { heist: first, winner: 'runner' })
+  const second = { ...first, division: 'untaian' as const, attempt: 3, security: 2 as const }
+  const higher = bank(clear, { heist: second, winner: 'runner' })
+  const lower = bank(higher, { heist: { ...second, attempt: 4, security: 1 }, winner: 'runner' })
+  const later = bank(lower, { heist: { ...second, attempt: 5 }, winner: 'corp' })
+  assert.deepEqual(later.opposition, { jinteki: 0, au: 1, untaian: 2 })
+  assert.deepEqual(later.records, { 'criminal/jinteki': 2 })
+  assert.deepEqual(masteryKits(later, 'criminal'), [])
+  const rival = bank(later, { heist: { ...second, attempt: 6, corp: 'hb', division: 'hb' }, winner: 'runner' })
+  assert.deepEqual(masteryKits(rival, 'criminal'), ['pan_weave'])
+  assert.ok(validCollection(rival))
+})
+
 test('Security IV changes only the headquarters commander, a scored Hub and one guard', () => {
-  for (const faction of Object.keys(corps) as CorpKey[]) {
-    const h = { ...planHeist('docklands_pass', 4, 4), corp: faction }
+  for (const { corp: faction, division } of rivals) {
+    const h = { ...planHeist('docklands_pass', 4, 4), corp: faction, division }
     const seed = 'rematch/' + faction
     const intel = report(h, seed, ['hq', 'rd'])
     const finale = toHeadquarters({ ...h, ...intel })
@@ -94,33 +151,36 @@ test('Fortress and Memory Wipe scouts reveal a second ice class on both centrals
   assert.equal(start.servers.find(s => s.id === 'rd')!.ice[0].id, 'descent')
 })
 
-test('Each central reveals only its own briefing. Both reports describe the same Corp across all three jobs', () => {
+test('Each central reveals only its own briefing. Both reports describe the same Corp across all raids and HQ', () => {
   const combinations = new Set<string>()
   const roots = new Set<string>()
-  for (const faction of Object.keys(corps) as CorpKey[]) for (let i = 0; i < 70; i++) {
-    const seed = 'briefing/' + i
-    const h = { ...firstHeist('docklands_pass', ([1, 2, 3] as const)[i % 3], 'subsidy', 'warehouse', 2), corp: faction }
+  for (const { corp: faction, division } of rivals) for (const seed of briefingSeeds(division)) for (const security of [1, 2, 3, 4] as const) {
+    const h = { ...planHeist('docklands_pass', security, 1), corp: faction, division }
     const warehouse = report(h, seed, ['hq'])
     const lab = nextHeist({ ...h, ...warehouse })
     const rd = report(h, seed, ['rd'])
     const plan = warehouse.dossier!.plan!, ice = rd.dossier!.ice!
     assert.deepEqual(warehouse.dossier, { plan })
     assert.deepEqual(rd.dossier, { ice })
-    const finale = nextHeist({ ...lab, ...report(lab, seed, ['rd']) })
+    const third = nextHeist({ ...lab, ...report(lab, seed, ['rd']) })
+    const finale = nextHeist(third)
     assert.deepEqual(finale.dossier, { plan, ice })
     const { corp, setup } = heistDeal(finale, seed)
     const prep = heistDeal(h, seed)
-    assert.deepEqual(corp, prep.corp)
-    assert.deepEqual(corp, heistDeal(lab, seed).corp)
-    assert.ok(corps[faction].plans.includes(plan))
-    assert.equal(corp.identity, corps[faction].identity)
+    assert.deepEqual(corp.cards, prep.corp.cards)
+    assert.deepEqual(prep.corp, heistDeal(lab, seed).corp)
+    assert.deepEqual(prep.corp, heistDeal(third, seed).corp)
+    assert.ok(divisions[division].plans.some(p => p === plan))
+    assert.equal(prep.corp.identity, divisions[division].identity)
+    assert.equal(factionFor(prep.corp.identity), faction)
+    assert.equal(corp.identity, bossFor(h)?.identity ?? prep.corp.identity)
     assert.equal(planFor(finale)!.identity, corp.identity)
     assert.ok(supported.has(corp.identity))
     for (const central of ['hq', 'rd'] as const) {
       const guard = setup.servers!.find(s => s.id === central)?.ice![0] ?? null
       assert.equal(guard, finale.scouts![central])
     }
-    const redirected = h.security === 3 && (plan === 'damage' || plan === 'rush')
+    const redirected = h.security >= 3 && (plan === 'damage' || plan === 'rush')
     const guard = setup.servers!.find(s => s.id === 'archives')?.ice?.[0]
     assert.equal(!!guard, redirected)
     assert.equal(guard, archiveGuard(finale)?.ice)
@@ -153,15 +213,15 @@ test('Each central reveals only its own briefing. Both reports describe the same
     assert.ok(cards[remote.ice![0]].subtypes.includes(ice))
     if (faction !== 'jinteki') assert.equal(cards[remote.ice![0]].faction, cards[corp.identity].faction)
     roots.add(remote.root![0])
-    combinations.add(plan + '/' + ice)
+    combinations.add(security + '/' + division + '/' + plan + '/' + ice)
   }
-  assert.equal(combinations.size, 27)
-  assert.equal(roots.size, 9)
+  assert.equal(combinations.size, 4 * 75)
+  assert.equal(roots.size, 13)
 })
 
 test('A public agenda conceals its random outer guard and the Vault’s inner specialist until rez', () => {
-  for (const corp of Object.keys(corps) as CorpKey[]) for (const job of ['warehouse', 'lab', 'relay', 'exchange', 'vault'] as const) {
-    const h = { ...atRaid('swift', 1, 2, job), corp }
+  for (const { corp, division } of rivals) for (const job of ['warehouse', 'lab', 'relay', 'exchange', 'vault'] as const) {
+    const h = { ...atRaid('swift', 1, 2, job), corp, division }
     const guards = new Set<string>()
     for (let n = 0; n < 24; n++) {
       const seed = 'public-guard/' + n
@@ -211,9 +271,9 @@ test('The Warehouse adds a code gate on the bonus server in later NBN and Weylan
 })
 
 test('Relay and Evidence only reserve signature and pin, and use cards from the scouted deck', () => {
-  for (const faction of Object.keys(corps) as CorpKey[]) for (let i = 0; i < 50; i++) {
+  for (const { corp, division } of rivals) for (let i = 0; i < 50; i++) {
     const seed = 'sites/' + i
-    const h = { ...atRaid('swift', 2, 2, 'relay'), runner: runnerIds[i % runnerIds.length], corp: faction }
+    const h = { ...atRaid('swift', 2, 2, 'relay'), runner: runnerIds[i % runnerIds.length], corp, division }
     const relay = heistDeal(h, seed)
     const evidence = heistDeal(nextHeist(h, undefined, undefined, 'evidence'), seed)
     const [, , killer] = runnerFor(h).breakers
@@ -308,11 +368,11 @@ test('Fresh Warehouse requires a paid install and a paid rez before its secret g
 })
 
 test('Warehouse deals its advertised central classes without exposing the actual guard, even on a Courier contract', () => {
-  for (const corp of Object.keys(corps) as CorpKey[]) {
+  for (const { corp, division } of rivals) {
     const gate = corp === 'nbn' || corp === 'hb'
     for (const h of [
-      { ...planHeist('docklands_pass', 1, 1), corp },
-      { ...atRaid('swift', 3, 4, 'warehouse', 'courier'), corp },
+      { ...planHeist('docklands_pass', 1, 1), corp, division },
+      { ...atRaid('swift', 3, 4, 'warehouse', 'courier'), corp, division },
     ]) {
       const d = heistDeal(h, 'masked-guard')
       const g = new Match('masked-guard', d.corp, d.runner, { heist: h, setup: d.setup })

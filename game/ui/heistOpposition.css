@@ -1,0 +1,59 @@
+.kitTabs.recordTabs { grid-template-columns: 1fr 1.3fr; }
+.corpBrief { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 10px 0; }
+.corpBrief > span { flex: 1 1 235px; line-height: 1.34; font-size: .95rem; }
+.corpBrief .heistLink { color: #fff; }
+.corpTeams, .divisionChoices { display: grid; gap: 7px; }
+.corpTeams { grid-template-columns: repeat(4, minmax(0,1fr)); }
+.corpFiles [data-faction=jinteki] { --division: #ff9082; }
+.corpFiles [data-faction=nbn] { --division: #ffcf76; }
+.corpFiles [data-faction=weyland] { --division: #88e8b8; }
+.corpFiles [data-faction=hb] { --division: #d2a8ff; }
+.corpFiles button[aria-pressed=true] {
+  border-color: var(--division);
+  box-shadow: inset 0 -3px var(--division);
+  background: color-mix(in srgb, var(--division) 13%, #0a2030);
+}
+.corpTeams button { padding: 6px; font: 1.08rem cond; gap: 4px; min-width: 0; }
+.corpTeams button span { color: var(--division); font-size: .94rem; }
+.divisionChoices { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 10px 0 14px; }
+.divisionChoices button, .sealedFile {
+  min-width: 0; min-height: 112px; display: flex; flex-direction: column;
+  padding: 0 0 9px; gap: 4px; text-align: center; font: 1.1rem/1.12 cond;
+  text-transform: none; letter-spacing: 0; text-wrap: balance;
+}
+.sealedFile {
+  align-items: center; justify-content: center; padding: 8px; border: 1px dashed #405567;
+  background: repeating-linear-gradient(-45deg, #092032, #092032 6px, #0c2435 6px, #0c2435 8px); color: #9bb4c4;
+}
+.divisionArt { width: 100%; height: clamp(65px, 13dvh, 105px); background: center 22% / 150% auto; margin-bottom: 4px; }
+.divisionChoices small { margin-top: auto; color: var(--division); font-size: .7rem; }
+.possiblePlans { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 12px; }
+.possiblePlans .heistTipLink { font: 1.04rem cond; color: #ffdc87; }
+.corpFiles .fileRule { margin: 14px 0 0; border-top: 1px solid var(--line); padding-top: 10px; font-size: .91rem; line-height: 1.3; color: var(--dim); }
+@media (max-width: 535px) {
+  .corpTeams, .divisionChoices { gap: 4px; }
+  .corpTeams button { padding: 5px 2px; font: 1rem cond; letter-spacing: 0; flex-direction: column; gap: 0; }
+  .divisionChoices button, .sealedFile { font-size: 1rem; }
+  .divisionArt { height: 18vw; }
+}
+@media (max-height: 480px) {
+  .corpTeams button { min-height: 34px; }
+  .divisionChoices { margin-block: 6px; }
+  .divisionChoices button, .sealedFile { min-height: 76px; }
+  .divisionArt { height: 35px; margin-bottom: 0; }
+}
+.heistSheet button.heistTipLink.rivalName { font: inherit; text-transform: inherit; color: inherit; }
+@media (min-width: 535px) and (max-height: 480px) {
+  dialog[open]:has(.recordTabs) { padding: 10px 14px; max-height: 96dvh; }
+  dialog[open]:has(.recordTabs) > div > small { display: none; }
+  dialog[open]:has(.recordTabs) > div > h2 { float: left; margin: 2px 10px 0 0; font-size: 1.3rem; }
+  .kitTabs.recordTabs { margin: 0 42px 8px auto; max-width: 64%; }
+  .recordTabs button { min-height: 32px; padding-block: 4px; }
+  .corpFiles .corpBrief { margin: 6px 0; }
+  .corpFiles .fileRule { padding-top: 6px; margin-top: 8px; font-size: .86rem; }
+}
+.rivalName > span + span { display: none; }
+@media (max-width: 675px) {
+  .rivalName > span:first-child { display: none; }
+  .rivalName > span + span { display: inline; }
+}

@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bank, emptyCollection, heistEdition, maxSecurity, nextHeist, offers, planHeist } from '../../heist/model.ts'
-import { corps } from '../../heist/plans.ts'
+import { corps, divisions, lineups } from '../../heist/plans.ts'
 import { sideboardFor } from '../../heist/kits.ts'
 import { heistDeck } from '../../heist/rules.ts'
+import { report } from '../../heist/setup.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { limits } from '../../server/limits.ts'
 import { matchStore, type MatchStore } from '../../server/matchStore.ts'
@@ -39,6 +40,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     const sideboard = ['bravado', 'tailgate', 'tread_lightly', 'tread_lightly', 'vrcation', 'vrcation']
     await assert.rejects(start({ ...plan, sideboard }), /six cards/)
     await assert.rejects(start({ ...plan, corp: 'hb' }), /Corp is drawn/)
+    await assert.rejects(start({ ...plan, division: 'au' }), /Corp identity is drawn/)
     await assert.rejects(start({ ...plan, kitCount: 5 }), /come from your collection/)
     await assert.rejects(start({ ...plan, signature: 'swift' }), /signature from your collection/)
     await assert.rejects(start({ ...plan, sideboard: ['tailgate', 'tailgate', 'tailgate', 'tread_lightly', 'vrcation', 'vrcation'] }), /six cards/)
@@ -46,6 +48,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     const warehouse = await store.get('matches', id)
     const faction = warehouse.heist!.corp!
     assert.ok(Object.hasOwn(corps, faction))
+    assert.equal(warehouse.heist!.division, faction)
     assert.equal(warehouse.seats.corp.deck!.identity, corps[faction].identity)
     await assert.rejects(start(plan), /Finish your current heist/)
     await assert.rejects(start({ previous: id }), /cannot advance/)
@@ -67,6 +70,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     await assert.rejects(start({ ...request, gear: ['unity', 'cleaver'] }), /before headquarters/)
     await assert.rejects(start({ ...request, runner: 'anarch' }), /Identities/)
     await assert.rejects(start({ ...request, corp: 'weyland' }), /Identities/)
+    await assert.rejects(start({ ...request, division: 'thule' }), /Corp identity is drawn/)
     await assert.rejects(start({ ...request, contact: 'dockworker' }), /contact/)
     await assert.rejects(start({ ...request, sideboard: [...sideboard.slice(1), 'ghosttongue'] }), /six cards/)
     const { value: second } = await start({ ...request, sideboard, lead: request.reward })
@@ -74,6 +78,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     let lab = await store.get('matches', second)
     assert.equal(lab.heistSeed, warehouse.heistSeed)
     assert.equal(lab.heist!.corp, faction)
+    assert.equal(lab.heist!.division, warehouse.heist!.division)
     assert.deepEqual(lab.heist!.intel, warehouse.heist!.intel)
     assert.deepEqual(Object.keys(lab.heist!.dossier!), ['plan'])
     assert.deepEqual(lab.heist!.scouts, warehouse.heist!.scouts)
@@ -148,6 +153,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.deepEqual(finale.heist!.sites!.filter(s => !s.result).map(s => s.job), ['evidence', 'exchange'])
     assert.equal(finale.heist!.runner, 'criminal')
     assert.equal(finale.heist!.corp, faction)
+    assert.equal(finale.heist!.division, warehouse.heist!.division)
     assert.deepEqual(finale.heist!.sideboard, sideboard)
     const openingView = (await store.head(finale)).frame.runner
     assert.equal(finale.heist!.signature, plan.signature)
@@ -167,6 +173,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.ok(!JSON.stringify(result).includes(finale.heistSeed!))
     await assert.rejects(store.requestRewind(finale, 'runner', 0), /final/)
     const c = bank(emptyCollection, finale, request.reward)
+    assert.deepEqual(c.opposition, { [faction]: 0 })
     assert.deepEqual(c.unlocked, ['docklands_pass', 'swift'])
     assert.equal(maxSecurity(c), 1)
     assert.equal(bank(c, finale, request.reward), c)
@@ -406,8 +413,9 @@ test('Starts require a recruited Runner and a shared or earned in-faction kit', 
   const db = await openStorage(url)
   try {
     const store = matchStore(db)
-    const attempt = 4
+    const attempt = 5
     const collection = { ...emptyCollection, attempts: attempt - 1, raids: { criminal: 4 },
+      opposition: { jinteki: 1, nbn: 0, weyland: 0, hb: 1 },
       records: { 'criminal/hb': 1, 'criminal/jinteki': 1 } }
     const launch = (runner: string, signature: string) => store.write(() => startSolo(store, limits(db),
       { owner: 'planner', name: 'planner', ready: true }, { heist: {
@@ -421,6 +429,18 @@ test('Starts require a recruited Runner and a shared or earned in-faction kit', 
     assert.equal(match.heist!.runner, 'sable')
     assert.equal(match.heist!.signature, 'pan_weave')
     assert.equal(match.seats.runner.deck!.identity, 'nyusha_sable_sintashta_symphonic_prodigy')
+    const { corp, division } = match.heist!
+    assert.ok(corp && division && lineups[corp].includes(division) && division !== corp)
+    assert.equal(match.seats.corp.deck!.identity, divisions[division].identity)
+    assert.equal(brief(match, 'runner').heist!.division, division)
+    assert.equal(brief(match, 'runner').heist!.dossier, undefined)
+    // This seed selects the plan shared by the two newer identities in
+    // each faction. The original identity cannot draw it.
+    const heist = nextHeist(nextHeist(nextHeist(match.heist!)))
+    const final = { ...match, heist, heistSeed: 'division' }
+    assert.equal(brief(final, 'runner').heistReveal, undefined)
+    assert.deepEqual(brief({ ...final, winner: 'corp' }, 'runner').heistReveal,
+      report(heist, final.heistSeed, ['hq', 'rd']).dossier)
   } finally {
     await db.end()
   }

@@ -10,6 +10,7 @@ import { title } from './heistCards.tsx'
 import { iceName } from './heistIntel.tsx'
 import { Glyph } from './icons.tsx'
 import { Readout } from './table/Readout.tsx'
+import { CityScene } from './art/CityScene.tsx'
 import './raidMap.css'
 
 const icons = {
@@ -183,6 +184,7 @@ export function RaidMap({ h, collection, target, choose }: {
   }
 
   return <div className="raidMap" data-light={region === 'river' ? h.attempt % 2 ? 'dawn' : 'dusk' : region}>
+    <CityScene district={region} attempt={h.attempt} />
     <Traces h={h} />
     <div className="mapTower"><Glyph name="corp" /><span>Finale</span></div>
     <div className="raidChoices" role="group" aria-label={h.stage === 1 ? 'First raid' : last ? 'Last raid' : 'Next raid'}>

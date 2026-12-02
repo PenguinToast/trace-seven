@@ -8,6 +8,7 @@ import type { Brief, CardBack, RoomInfo, ChatLine, HistoryPoint, Rewind, Snapsho
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { profile as corpProfile } from '../heist/corp.ts'
+import { divisionFor } from '../heist/plans.ts'
 import { check } from './validation.ts'
 
 // Room and Match are serialized verbatim. Return only the requesting seat's
@@ -188,7 +189,7 @@ export function brief(m: Match, s: Side): Brief {
     heist: m.heist,
     heistAbandoned: m.heistAbandoned,
     heistReveal: winner && m.heist?.sites && m.heist.job === 'hq' && m.heistSeed
-      ? corpProfile(m.heistSeed, m.heist.corp) : undefined,
+      ? corpProfile(m.heistSeed, divisionFor(m.heist)) : undefined,
     puzzle: m.puzzle,
     solved: m.solved,
     chapter,

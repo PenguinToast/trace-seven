@@ -1,4 +1,4 @@
-import { RunnerRoster } from './heistRunners.tsx'
+import { RunnerRoster, runnerName } from './heistRunners.tsx'
 import { Select } from './Select.tsx'
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
@@ -7,7 +7,7 @@ import { network } from '../heist/contacts.ts'
 import { availablePresets, breakerSlot, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard, type ChoiceGain } from '../heist/kits.ts'
 import { jobNames, leadFor, leadsFor, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { prepKit } from '../heist/rules.ts'
-import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
+import { archiveGuard, corps, factionKeys, planFor } from '../heist/plans.ts'
 import { breakerTips, gainHelp, title } from './heistCards.tsx'
 import { Readout } from './table/Readout.tsx'
 import { factions } from './deckPicker.tsx'
@@ -41,16 +41,15 @@ export function RunnerPicker({ h, runner, collection }: {
 
 export function MatchupRecords({ records }: { records: Collection['records'] }) {
   if (!records || !Object.keys(records).length) return null
-  const rivals = Object.keys(corps) as CorpKey[]
   return <section>
-    <h3>Matchups cleared · {Object.keys(records).length}/{rivals.length * runnerIds.length}</h3>
+    <h3>Matchups cleared · {Object.keys(records).length}/{factionKeys.length * runnerIds.length}</h3>
     <table className="heistRecords" aria-label="Highest security cleared by matchup">
-      <thead><tr><th>Runner</th>{rivals.map(c =>
+      <thead><tr><th>Runner</th>{factionKeys.map(c =>
         <th key={c} scope="col">{c === 'hb' ? 'HB' : corps[c].name}</th>
       )}</tr></thead>
       <tbody>{runnerIds.map(r => <tr key={r}>
-        <th scope="row">{runnerFor({ edition: 5, runner: r }).title}</th>
-        {rivals.map(c => {
+        <th scope="row">{runnerName(r)}</th>
+        {factionKeys.map(c => {
           const level = records[r + '/' + c]
           return <td key={c} data-level={level}>{level ? levels[level - 1] : '–'}</td>
         })}
