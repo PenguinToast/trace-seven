@@ -126,17 +126,20 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     open(undefined)
     navigate(spectatorRoute(match, fullKey, perspective))
   }
-  async function solo(setup: Solo, fromBriefing = false) {
+  async function deal(start: () => Promise<string>, fromBriefing = false) {
     if (starting.current) return
     starting.current = true
     try {
-      enterMatch(await rpc<string>('solo', { ...setup, cardBack }), fromBriefing)
+      enterMatch(await start(), fromBriefing)
     } finally {
       starting.current = false
     }
   }
-  async function soloRematch(b: Brief) {
-    enterMatch(await boardCommand<string>(b, 'rematch', { cardBack }))
+  function solo(setup: Solo, fromBriefing = false) {
+    return deal(() => rpc<string>('solo', { ...setup, cardBack }), fromBriefing)
+  }
+  function soloRematch(b: Brief) {
+    return deal(() => boardCommand<string>(b, 'rematch', { cardBack }))
   }
   function startLesson({ key, side }: Exercise) {
     const active = pendingLesson(games, key)

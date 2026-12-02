@@ -17,6 +17,7 @@ with sync_playwright() as pw:
             if touch: b.tap()
             else: b.click()
         t.goto(os.getenv('URL','http://127.0.0.1:4328/'))
+        press("Campaign")
         press("Begin campaign")
         press("Skip scene")
         press("Play as runner")

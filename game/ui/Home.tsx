@@ -1,71 +1,218 @@
+import { useContext, useMemo, useState, type ReactNode } from 'react'
+import { cards } from '../catalog.ts'
 import { jobNames, raidCount } from '../heist/model.ts'
-import { retiredChapter, type Brief } from '../protocol.ts'
+import { findPuzzle, puzzles } from '../puzzles/index.ts'
+import { playerName, rival, type Brief } from '../protocol.ts'
+import { getChapter } from '../story/index.ts'
+import { course } from '../story/course.ts'
 import type { SessionFrame } from './Frame.tsx'
 import { HomeScreenTip } from './HomeScreenTip.tsx'
+import { skillName } from './deckPicker.tsx'
 import { heistNext } from './heist.tsx'
+import { homeActivity, homeMode, homeModes, type Activity, type HomeMode } from './homeActivity.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { destinations, matchTitle } from './navigation.ts'
-import { two } from './shared.tsx'
+import { sideName } from './playerName.ts'
+import { nextPuzzle } from './puzzles.tsx'
+import { identityName, two } from './shared.tsx'
+import { AccountStorage, useStored } from './storage.ts'
 
-const modes = ['heist', 'practice', 'puzzles', 'lobby'] as const
-const tools = ['deck', 'archive'] as const
+const labels = { ...destinations, camp: 'Campaign' }
+const art = { practice: 'skirmish', lobby: 'multiplayer', heist: 'heist', camp: 'campaign', puzzles: 'puzzles', welcome: 'welcome' }
+const tile = (mode: HomeMode) => '/home-art/' + art[mode] + '-tile.webp'
+type Focus = HomeMode | 'welcome'
+type Action = { label: string; run: () => void; connected?: boolean }
+type Spotlight = {
+  title: ReactNode
+  subtitle?: string
+  description: string
+  action: Action
+  more?: Action
+  resuming?: Brief
+}
+
+function opponents(game: Brief) {
+  const own = cards[game.identities?.[game.side] ?? '']
+  const other = cards[game.identities?.[rival(game.side)] ?? '']
+  return own && other ? identityName(own.title) + ' vs. ' + identityName(other.title) : undefined
+}
+
+function score(game: Brief) {
+  const s = game.score
+  return !s?.turn ? 'Opening hands' : 'Turn ' + s.turn + ' · ' + s[game.side] + '–' + s[rival(game.side)]
+}
+
+function spotlight(mode: Focus, frame: SessionFrame, activity: Activity, heist?: Brief): Spotlight {
+  const { nav, profile, conn } = frame
+  const { online, skirmish, campaign, started, lesson, learning, completed } = activity
+  const resume = (game: Brief, label: string): Action => ({ label, run: () => nav.watch(game.id), connected: true })
+  const lessons = { label: 'Learn to play', run: () => nav.open('learn') }
+  switch (mode) {
+    case 'welcome': {
+      if (lesson && (learning || completed)) return {
+        title: 'Learn to play',
+        subtitle: 'Lesson ' + (course.indexOf(lesson) + 1) + ' · ' + lesson.name,
+        description: lesson.learns,
+        action: { label: learning ? 'Resume lesson' : 'Start lesson', run: () => nav.startLesson(lesson), connected: true },
+        more: { ...lessons, label: 'All lessons' },
+      }
+      return {
+        title: <>Your first <em>run</em></>,
+        description: 'Steal secrets as the Runner. Then switch sides and protect them as the Corp.',
+        action: lessons,
+      }
+    }
+    case 'practice': {
+      const setup = { label: 'Set up game', run: () => nav.go('practice') }
+      if (!skirmish) return {
+        title: 'Skirmish', description: 'Choose your deck and play either side against the AI. Set the difficulty or let it adapt to you.',
+        action: setup,
+      }
+      const seat = sideName(skirmish.side) + ' · ' + skillName(skirmish.level ?? 1) + ' AI'
+      return {
+        title: 'Skirmish', subtitle: opponents(skirmish),
+        description: skirmish.winner ? seat : seat + ' · ' + score(skirmish),
+        action: skirmish.winner
+          ? { label: 'Rematch', run: () => nav.soloRematch(skirmish), connected: true } : resume(skirmish, 'Resume game'),
+        more: { ...setup, label: skirmish.winner ? 'Change decks' : 'New game' },
+        resuming: skirmish.winner ? undefined : skirmish,
+      }
+    }
+    case 'lobby': {
+      const lobby = { label: conn.user ? 'Open lobby' : 'Sign in to play', run: () => nav.go('lobby') }
+      return {
+        title: 'Multiplayer', subtitle: online?.opponent && 'Playing against ' + playerName(online.opponent),
+        description: online ? sideName(online.side) + ' · ' + score(online) : 'Host a table, join a friend or watch a live game.',
+        action: online ? resume(online, 'Rejoin game') : lobby, more: online ? lobby : undefined, resuming: online,
+      }
+    }
+    case 'camp': {
+      const { save } = profile
+      const journal = save.phase === 'end'
+      const story = { label: journal ? 'Campaign journal' : started ? 'Continue story' : 'Begin campaign', run: () => nav.go('camp') }
+      return {
+        title: <>Second <em>Shift</em></>,
+        subtitle: started && !journal ? 'Chapter ' + two(save.number) + ' · ' + getChapter(save.number, save.flags).title : undefined,
+        description: campaign ? sideName(campaign.side) + ' · ' + score(campaign) : journal ? 'Revisit the choices you made across São Paulo.'
+          : started ? 'Follow the trail of a stolen voice through São Paulo.' : 'The voice that saved your partner sounds exactly like yours. You weren’t on the call.',
+        action: campaign ? resume(campaign, 'Resume game') : story,
+        more: campaign ? { ...story, label: 'Briefing' } : undefined, resuming: campaign,
+      }
+    }
+    case 'heist': {
+      const h = heist?.heist
+      const live = heist && !heist.winner ? heist : undefined
+      const label = heist ? heistNext(heist, profile.heist) : 'Plan a heist'
+      return {
+        title: 'Heist',
+        subtitle: h && 'Heist ' + two(h.attempt) + ' · ' + (h.job === 'hq' ? 'Finale' : 'Raid ' + h.stage + ' of ' + raidCount(h)) + ' · ' + jobNames[h.job],
+        description: live ? score(live) : heist ? heist.reason ?? 'Your crew is ready for the next step.'
+          : 'Raid three sites, build your rig with stolen gear, then take on the Corp at headquarters.',
+        action: live ? resume(live, 'Resume heist') : { label, run: () => nav.go('heist') },
+        more: { label: 'Safehouse', run: () => nav.go('safehouse') }, resuming: live,
+      }
+    }
+    case 'puzzles': {
+      const games = activity.puzzles
+      const recent = games[0]
+      const last = recent?.puzzle && findPuzzle(recent.puzzle)
+      const retry = last && !games.some(g => g.puzzle === last.id && g.solved)
+      const next = !last ? puzzles[0] : retry ? last : nextPuzzle(last.id, games)
+      const browse = { label: 'All puzzles', run: () => nav.go('puzzles') }
+      const label = !retry ? last ? 'Next puzzle' : 'Play puzzle' : recent.winner ? 'Try again' : 'Resume puzzle'
+      return {
+        title: 'Puzzles',
+        subtitle: next && next.title + ' · ' + sideName(next.side) + ' · One turn',
+        description: next ? next.goal : 'Every puzzle solved. Try a different way to win.',
+        action: next ? { label, run: () => nav.solo({ puzzle: next.id }), connected: true } : browse,
+        more: next ? browse : undefined,
+      }
+    }
+  }
+}
+
+function ReturnToGame({ game, frame }: { game: Brief; frame: SessionFrame }) {
+  const mode = homeMode(game)
+  const opponent = game.opponent && playerName(game.opponent)
+  return <button className="homeReturn" disabled={!frame.conn.online} onClick={() => frame.nav.watch(game.id)}>
+    <Glyph name="play" />
+    <span><b>{game.room ? 'Rejoin' : 'Resume'} {mode ? labels[mode] : matchTitle(game)}</b>
+      <span>{opponent && <><bdi>{opponent}</bdi> · </>}{score(game)}</span>
+    </span>
+    <Glyph name="arrow" />
+  </button>
+}
+
+function Backdrop({ mode }: { mode: Focus }) {
+  const src = mode === 'camp' ? '/cel-cover.webp' : '/home-art/' + art[mode] + '.webp'
+  return <div className="homeScene" data-scene={mode} aria-hidden="true">
+    {mode !== 'welcome' && <img className="homeUnderlay" alt="" src={tile(mode)} />}
+    <img className="homePainting" alt="" src={src} fetchPriority="high" onLoad={e => { e.currentTarget.dataset.ready = '' }} />
+  </div>
+}
 
 export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
-  const { account: { session }, profile, nav: { games, go, open, watch } } = frame
-  const { save } = profile
-  const ongoing = games.find(g => !g.winner && g.id !== heist?.id && !retiredChapter(g))
+  const { account: { session }, profile, conn, nav } = frame
   const guest = session.user === null
   const canRegister = guest && session.registration !== false &&
     !!(session.googleLogin || session.emailVerification || session.verifiedEmail || session.emailSignupOrigin)
-  const descriptions = {
-    heist: !heist?.heist ? 'Three raids & a finale' : heist.winner
-      ? heistNext(heist, profile.heist) : jobNames[heist.heist.job] + ' · ' + heist.heist.stage + '/' + (raidCount(heist.heist) + 1),
-    practice: 'Face the AI',
-    puzzles: 'Solve in one turn',
-    lobby: guest ? 'Sign in to play' : 'Play or watch online',
-  }
-
+  const scope = useContext(AccountStorage) ?? 'guest'
+  const [saved, star] = useStored<HomeMode | null>(scope + '.homeFavorite', null)
+  const [skip, skipIntro] = useStored(scope + '.skipIntro', false)
+  const favorite = saved && homeModes.includes(saved) ? saved : undefined
+  const [selected, select] = useState<HomeMode>()
+  const activity = useMemo(() => homeActivity(conn.lobby.games, profile.save, profile.heist.attempts, heist),
+    [conn.lobby.games, profile.save, profile.heist.attempts, heist])
+  const { lastMode, lesson, resume, completed } = activity
+  const mode = selected ?? favorite ?? lastMode ?? (skip || !lesson ? 'practice' : 'welcome')
+  const waiting = !conn.lobbyReady && !selected
+  const focus = spotlight(mode, frame, activity, heist)
+  const first = mode === 'welcome'
+  const pinned = favorite === mode
+  const showResume = resume && resume.id !== focus.resuming?.id
+  const more = focus.more ?? (first ? {
+    label: 'I know the game', run: () => { skipIntro(true); select('practice') },
+  } : undefined)
   return <main className="home">
-    {frame.conn.online && !frame.nav.popup && !profile.conflicts.length &&
-      <HomeScreenTip guestGames={guest && games.length > 0} canRegister={canRegister} />}
-    <section className="lead">
-      <h1>SECOND<br /> <em>SHIFT</em></h1>
-      <p>The voice that saved your partner sounds exactly like yours.<br /> You weren’t on the call.</p>
-      <div className="homeStart">
-        <button className="primary" onClick={() => go('camp')}>
-          {save.phase === 'end' ? 'Campaign journal'
-            : save.number === 1 && !save.line && save.phase === 'opening' ? 'Begin campaign'
-            : 'Continue · ' + two(save.number)}
-          <Icon name="arrow" />
-        </button>
-        <button className="learnLink" aria-label="Learn to play" aria-haspopup="dialog" onClick={() => open('learn')}>
-          {!games.some(g => g.winner === g.side) && <span>New? Start here</span>}
-          Learn to play
-        </button>
-      </div>
-      <div className="homeResume">
-        {ongoing && <button className="bare resume" onClick={() => watch(ongoing.id)}>
-          <Glyph name="play" /><span>Resume {matchTitle(ongoing)}</span>
-        </button>}
-      </div>
+    {conn.online && conn.lobbyReady && !nav.popup && !profile.conflicts.length &&
+      <HomeScreenTip guestGames={guest && conn.lobby.games.length > 0} canRegister={canRegister} />}
+    {!waiting && <Backdrop key={mode} mode={mode} />}
+    <section className="homeFocus" id="spotlight" aria-label="Spotlight" aria-busy={waiting} aria-live="polite">
+      {showResume && <ReturnToGame game={resume} frame={frame} />}
+      {!waiting && <div className="spotlight" key={mode}>
+        {first ? <small className="homeIntro">{completed || activity.learning ? 'Continue learning' : 'New to Netrunner?'}</small> :
+          <button className="bare homeStar" aria-pressed={pinned} aria-label={'Favorite ' + labels[mode]}
+            onClick={() => { select(mode); star(pinned ? null : mode) }}>
+            <Glyph name="star" />{pinned ? 'Favorite' : 'Make favorite'}
+          </button>}
+        <div className="homeMessage">
+          <h1>{focus.title}</h1>
+          {focus.subtitle && <strong>{focus.subtitle}</strong>}
+          <p>{focus.description}</p>
+        </div>
+        <div className="homeStart">
+          <button className="primary" disabled={focus.action.connected && !conn.online} onClick={focus.action.run}>
+            {focus.action.label}<Icon name="arrow" />
+          </button>
+          {more && <button onClick={more.run}>{more.label}</button>}
+        </div>
+      </div>}
     </section>
-    <section className="homeModes" aria-label="More ways to play">
-      {modes.map(mode => {
-        const pending = mode === 'heist' ? heist : undefined
-        const title = destinations[mode]
-        return <button key={mode} className="homeMode" data-pending={!!pending || undefined}
-          onClick={() => go(mode === 'heist' ? 'safehouse' : mode)}
-          aria-label={title} aria-describedby={'mode-' + mode}>
-          <Icon name={mode} />
-          <span>{title}<span id={'mode-' + mode}>{descriptions[mode]}</span></span>
-          <Glyph name="arrow" />
-        </button>
-      })}
+    <section className="homeModes" aria-label="Game modes">
+      {homeModes.map(id =>
+        <button key={id} className="homeMode" aria-label={labels[id]} aria-controls="spotlight" aria-pressed={!waiting && mode === id}
+          onClick={() => select(id)}>
+          <img alt="" src={tile(id)} />
+          {id === favorite && <Glyph name="star" />}
+          <span>{labels[id]}</span>
+        </button>)}
     </section>
     <footer className="homeTools">
-      {tools.map(tool => <button key={tool} className="bare" onClick={() => go(tool)}>
-        <Icon name={tool} />{destinations[tool]}
-      </button>)}
+      <button className="bare" onClick={() => nav.go('deck')}><Icon name="deck" />Deck workshop</button>
+      <button className="bare" onClick={() => nav.go('archive')}><Icon name="archive" />Match history</button>
+      {!first && <button className="bare learnLink" aria-haspopup="dialog" onClick={() => nav.open('learn')}>
+        <Icon name="guide" />Learn to play
+      </button>}
       {guest && <p className="guestProgress">
         Guest games expire 30 days after your last move.
         {canRegister && ' Create an account to keep your progress.'}

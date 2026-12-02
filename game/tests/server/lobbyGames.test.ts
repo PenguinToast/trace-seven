@@ -42,3 +42,15 @@ test('a large archive preserves play, rematch offers and progression in the init
   lobby.find(g => g.id === 'latestLesson')!.winner = undefined
   assert.deepEqual(courseProgress(lobbyGames(games)), courseProgress(games))
 })
+
+test('keep only the last replayable Skirmish beyond the first page for a home rematch', () => {
+  const result: Brief = {
+    id: 'last', title: 'Skirmish', at: 2, revision: 5, branch: 0, side: 'runner', winner: 'corp',
+    shared: false, share: false, rematch: false,
+  }
+  const recent = Array.from({ length: matchPageSize }, (_, i) => ({
+    ...result, id: 'table-' + i, room: 'club', at: 1000 - i,
+  }))
+  const games = [...recent, { ...result, id: 'expired', replayExpired: true, at: 3 }, result, { ...result, id: 'older', at: 1 }]
+  assert.deepEqual(lobbyGames(games).slice(matchPageSize), [result])
+})

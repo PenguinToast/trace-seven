@@ -13,6 +13,7 @@ with sync_playwright() as pw:
         t.on("pageerror", lambda e: errors.append(e))
         def press(label): t.get_by_role("button",name=label, exact=False).first.click()
         t.goto(os.getenv('URL','http://127.0.0.1:4329'))
+        press("Campaign")
         press("Begin campaign")
         press("Skip scene")
         t.get_by_label("Guide me step by step").uncheck()

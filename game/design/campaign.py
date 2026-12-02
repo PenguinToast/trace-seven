@@ -51,6 +51,7 @@ try:
             if t.locator('dialog[open]').count():
                 click('Replace and install')
                 break
+    click('Campaign')
     click('Begin campaign')
     for chapter in range(1,11):
         click('Skip scene')
