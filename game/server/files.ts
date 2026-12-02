@@ -16,6 +16,7 @@ const mime: Record<string, string> = {
   '.js': 'text/javascript',
   '.css': 'text/css',
   '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
   '.txt': 'text/plain; charset=utf-8',
   '.jpg': 'image/jpeg',
   '.png': 'image/png',
@@ -42,6 +43,7 @@ add('/rules', '../library/rules/offline.html')
 for (const file of [
   'index.html', 'game.js', 'game.css', 'manifest.json', 'rulings.json', 'rain.svg',
   'favicon.svg', 'favicon.ico', 'apple-touch-icon.png',
+  'trace-seven.webmanifest', 'trace-192.png', 'trace-512.png', 'trace-maskable.png',
   'back-orbit.webp', 'back-koi.webp',
   'heist-art/safehouse-dawn.webp', 'heist-art/safehouse-dusk.webp',
   'heist-art/underway.webp', 'heist-art/beanstalk.webp', 'heist-art/floodplain.webp',
@@ -126,7 +128,7 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
       // origin. IPv6 literals are outside the CSP host grammar.
       const ws = origin.includes('[') ? '' : ' ' + origin.replace(/^http/, 'ws')
       res.setHeader('Content-Security-Policy', locked +
-        "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; worker-src 'none'; connect-src 'self'" + ws)
+        "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src 'none'; connect-src 'self'" + ws)
     } else if (url === '/rules') {
       res.setHeader('Content-Security-Policy', locked + "; style-src 'unsafe-inline'; img-src data:")
     }

@@ -93,6 +93,10 @@ export const agendaCards: Record<string, Definition> = {
   },
   slash_and_burn_agriculture: { handAbilities: handAbility(advance(2, true)) },
   lightning_laboratory: {
+    choice: (g, p) => {
+      const site = p.marks.used === g.serial && laboratorySite(g, p)
+      if (site) return { server: site.id, effect: 'Derez 2 ice here at the end of this turn.' }
+    },
     scoreEffect: (g, p) => p.counters.agenda > 0 || p.marks.used === g.serial,
     score: count(1),
     when: { runStart: (g, p) => p.counters.agenda > 0, turnEnd: (g, p) => p.marks.used === g.serial },

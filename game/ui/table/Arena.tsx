@@ -1,3 +1,4 @@
+import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useMemo, type CSSProperties } from 'react'
 import { bonusTargets } from './raidGoals.ts'
 import { Glyph } from '../icons.tsx'
@@ -34,8 +35,8 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
     ? bonusTargets(v.heist) : v.heist?.targets
   const sites = useMemo(() => remoteGroups(
     intro ? v.servers.filter(s => intro.includes(s.id)) : v.servers, side, controls.stackCopies,
-    [...(v.mission?.targets ?? []), ...(v.heist?.targets ?? []), ...(v.heist?.systems ? bonusTargets(v.heist) : [])],
-  ), [intro, v.servers, side, controls.stackCopies, v.mission?.targets, v.heist])
+    [...controls.links.separate, ...(v.mission?.targets ?? []), ...(v.heist?.targets ?? []), ...(v.heist?.systems ? bonusTargets(v.heist) : [])],
+  ), [intro, v.servers, side, controls.stackCopies, controls.links, v.mission?.targets, v.heist])
   const newRemote = menu.targets.get('new')
   const newPrice = newRemote && priceLabel(newRemote)
   const layout = {
@@ -58,6 +59,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           const archives = s.id === 'archives'
           const available = archives && !dest && menu.piles.corp.size > 0
           const central = centrals[s.id]
+          const group = controls.links.groups.get('server:' + s.id)
           const publicZone = s.id === 'hq' ? v.corp.hand : archives ? v.corp.discard : undefined
           const count = s.id === 'rd' ? v.corp.deck : (publicZone ?? s.root).length
           const contents = (central?.zone ?? 'Root') + ' · ' + count + (count === 1 ? ' card' : ' cards')
@@ -85,6 +87,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             <section
               key={s.id}
               data-site={s.id}
+              data-choice-end={group?.key}
               data-copy-group={size > 1 ? (index === 0 ? 'first' : index + 1 === size ? 'last' : 'middle') : undefined}
               data-copy-strip={index + 1 < size || undefined}
               data-drop={drag && drag === dest?.card ? dest.key : undefined}
@@ -121,20 +124,22 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     ? 'Open Archives, ' + menu.piles.corp.size + ' available'
                     : 'Inspect ' + s.label
                 }
-                aria-description={[installHint, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Part of your goal'].filter(Boolean).join(' · ')}
+                aria-description={[installHint, group?.note, contents, s.ice.length + ' ice', s.marked && 'Runner mark', missionTarget && 'Part of your goal'].filter(Boolean).join(' · ')}
               >
                 <span>{s.label}</span>
                 <small title={showDeck && !dest ? 'Inspect cards left in R&D' : contents}>{count}</small>
               </button>
+              {!!s.root.length && <ChoiceBadge group={group} controls={controls} />}
               <div className={s.root.length > 1 ? 'roots rootStack' : 'roots'}>
                 {s.root.length ? (
                   s.root.map((f) => <BoardCard key={f.uid} face={f} controls={controls} destination={destination} />)
                 ) : (
-                  <div aria-hidden="true" className="node">
-                    <span>
+                  <div className="node">
+                    <span aria-hidden="true">
                       <Icon name={central?.icon ?? 'lobby'} />
                     </span>
-                    <small>{central?.zone ?? 'Empty'}</small>
+                    {group ? <ChoiceBadge group={group} controls={controls} /> :
+                      <small aria-hidden="true">{central?.zone ?? 'Empty'}</small>}
                   </div>
                 )}
               </div>
@@ -212,7 +217,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
       {side === 'runner' && play && <PlayTarget action={play} />}
       {v.rig.length ? (
         <div>
-          {groupByFirst(v.rig, f => controls.stackCopies ? copyKey(f) : undefined).map(({ item, index, size }) => (
+          {groupByFirst(v.rig, f => controls.stackCopies && !controls.links.groups.has(f.uid) ? copyKey(f) : undefined).map(({ item, index, size }) => (
             <BoardCard key={item.uid} face={item} controls={controls} owner="runner" rigDrop={hostPlay}
               copyNumber={copies.get(item.uid)}
               stack={size > 1 ? index === size - 1 ? 'front' : 'strip' : undefined} />

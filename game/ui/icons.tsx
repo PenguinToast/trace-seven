@@ -9,6 +9,7 @@ const paths = {
   edit: 'M3 21l1-5L17 3l4 4L8 20zM14 6l4 4',
   copy: 'M8 8h13v13H8zM16 5V3H3v13h2',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  share: 'M8 9H4v12h16V9h-4M12 15V2m-4 4 4-4 4 4',
   folder: 'M3 19V5h7l2 3h8v3M3 19h16l3-8H6z',
   more: 'M4 11a1 1 0 1 0 .01 0M12 11a1 1 0 1 0 .01 0M20 11a1 1 0 1 0 .01 0',
   delete: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',

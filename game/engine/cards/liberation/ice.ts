@@ -170,6 +170,11 @@ export const iceCards: Record<string, Definition> = {
     subs: [gain(2), loss(2), when((g) => g.corp.credits > g.runner.credits, end)],
   },
   lycian_multi_munition: {
+    rezMarkPrefix: 'gained:',
+    choice: (_g, p) => {
+      const types = iceTypes.filter(t => p.marks['gained:' + t])
+      if (types.length) return { value: types.join(' + '), effect: 'Gains these subtypes until derezzed.' }
+    },
     rez: function* (g, p) {
       const sets = Array.from({ length: 7 }, (_, i) => iceTypes.filter((_, j) => (1 + i) & (1 << j)))
       const types =

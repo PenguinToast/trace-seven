@@ -52,6 +52,7 @@ import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
 import { responseKey, recordRunPass, priorityStop } from './priority.ts'
 import { semanticIds } from './choices.ts'
+import { choiceView } from './persistentChoices.ts'
 import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
 
 const noop = function* () {}
@@ -90,6 +91,7 @@ export class Match implements Game {
   private declinedDuringBreak?: Set<string>
   private selectedBreak?: () => Flow
   blockedIceSubtypes?: Set<string>
+  turnChoices?: Game['turnChoices']
   distinctAction?: Game['distinctAction']
   private responsePass = ''
   private windowDepth = 0
@@ -633,6 +635,9 @@ export class Match implements Game {
     if (this.run && p.host && def(p).mod?.retainBoost && this.mod('retainBoost', p.host) === 1)
       delete this.run.flags['retained:' + p.host.uid]
     const origin = p.zone
+    // A heap install can reuse this UID, but restrictions imposed on the
+    // previous installation must end the moment it leaves play.
+    if (this.run && origin === 'installed' && p.owner === 'runner') delete this.run.flags['noBreak' + p.uid]
     // A card picked from an unordered tutor menu was already known to
     // its owner. Blind moves from the deck (mill, set aside, host) and
     // draws expose a previously unknown position.
@@ -1291,6 +1296,7 @@ export class Match implements Game {
     })
     for (const site of this.servers) this.flags['lastSuccess:' + site.id] = prev['success:' + site.id] || 0
     this.blockedIceSubtypes = undefined
+    if (this.turnChoices) this.turnChoices = this.turnChoices.filter(t => t.through >= this.serial)
     this.distinctAction = undefined
     this.delayed = []
     if (side === 'corp')
@@ -1464,12 +1470,12 @@ export class Match implements Game {
   }
   // Keep first encounters live across nested encounters, but only while
   // that same ice remains installed and rezzed (Bankhar, ZATO).
-  private firstEncounters: Piece[] = []
+  readonly firstEncounters: Piece[] = []
   fireSub(ice: Piece, s: Subroutine): Flow {
-    return fireSub(this, ice, s, this.firstEncounters)
+    return fireSub(this, ice, s)
   }
   encounterIce(ice: Piece): Flow {
-    return encounterIce(this, ice, this.firstEncounters)
+    return encounterIce(this, ice)
   }
   makeRun(server: string, source?: Piece, props?: Partial<Run>): Flow {
     return makeRun(this, server, source, props)
@@ -1768,12 +1774,14 @@ export class Match implements Game {
       side = viewer === 'spectator' ? 'runner' : viewer === 'omni' ? d.side : viewer,
       r = this.run
     const { face, pile, player } = boardView(this, viewer)
+    const choices = choiceView(this, viewer)
     const { log, logCount, events, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
     const advancements = this.resources.advancements(viewer)
     const cascades = this.cascades.project()
     return {
       side,
+      ...(choices && { choices }),
       ...(resources ? { resources } : {}),
       ...(advancements ? { advancements } : {}),
       ...(cascades ? { cascades } : {}),

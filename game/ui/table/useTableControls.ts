@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
+import { choiceLinks } from './choiceLinks.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { identityChoice } from './choiceLabels.ts'
 import { board, canKeepAll, cardChoices, discardPrompt, isCardPick } from './board.ts'
@@ -46,7 +47,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const tip = tutorial && command && !instruction && coaching ? coach(v) : undefined
   const [chosen, setChosen] = useState<Face>(),
-    [zone, inspect] = useState<{ title: string; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face }>()
+    [zone, inspect] = useState<{ title: string; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
     [pending, setPending] = useState<string>()
@@ -69,6 +70,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   }, [allActions, instruction, v, coachingDeck])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
   const menu = useMemo(() => board(v, actions, chosen, !!instruction), [v, actions, chosen, !!instruction])
+  const links = useMemo(() => choiceLinks(v), [v])
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const decisionId = b.id + ':' + b.branch + ':' + b.revision
@@ -357,7 +359,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
 
   return {
     board: {
-      v, actions, menu, chosen, zone, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
+      v, actions, menu, chosen, zone, links, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,

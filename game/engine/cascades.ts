@@ -1,6 +1,7 @@
 import type { Cascade, CascadeEffect, CascadeRow, Side } from '../types.ts'
 import type { Piece, Run, Subroutine } from './api.ts'
 import { isVisible } from './projection.ts'
+import { describeSub } from './encounterSubs.ts'
 
 // refreshSubs keeps surviving objects even if a variable row changes index.
 // Keep those identities on the server. Only public labels and outcomes cross
@@ -14,14 +15,16 @@ export class Resolution {
     if (standalone) this.view.standalone = true
   }
 
-  sync(subs: Run['subs']) {
+  sync(subs: Run['subs'], replacement?: Subroutine, noEnd?: number) {
     for (const [i, sub] of subs.entries()) {
       const previous = this.rows.get(sub)
+      const { label } = sub.settled ?? describeSub(replacement ?? sub, noEnd)
       if (previous) {
         if (sub.broken) previous.status = 'broken'
+        if (previous.status === 'live') previous.label = label
         continue
       }
-      const row: CascadeRow = { label: sub.label, status: sub.broken ? 'broken' : 'live' }
+      const row: CascadeRow = { label, status: sub.broken ? 'broken' : 'live' }
       this.rows.set(sub, row)
       this.view.rows.splice(i, 0, row)
     }

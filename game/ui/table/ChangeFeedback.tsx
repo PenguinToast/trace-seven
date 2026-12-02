@@ -10,13 +10,13 @@ import { namedCard, type LogPart } from './logText.ts'
 import { faceArt } from './presentation.ts'
 import { Details, Modal, richText, title } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
-import { changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, compactDeltas, describeChange, destinationName, paymentReceipt, signedResource, seatSummary, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardCaption } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
 import { showShift } from './turnShift.ts'
 import { identityCues } from './identityFeedback.ts'
-import { showIdentityRelay } from './identityRelay.ts'
+import { showEffectRelays } from './effectRelay.ts'
 import type { CounterMotion } from './counterCircuit.ts'
 import './changes.css'
 
@@ -29,7 +29,7 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
   const pulses = useRef(new Map<Element, Animation>())
   const stopMark = useRef<(() => void) | undefined>(undefined)
   const stopShift = useRef<(() => void) | undefined>(undefined)
-  const stopIdentity = useRef<(() => void) | undefined>(undefined)
+  const stopRelays = useRef<(() => void) | undefined>(undefined)
   const [feedback, setFeedback] = useState<Feedback>({ history: [] })
   const tape = replay?.views
   useLayoutEffect(() => () => {
@@ -43,7 +43,7 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
   useLayoutEffect(() => {
     last.current = undefined
     return () => {
-      stopIdentity.current?.()
+      stopRelays.current?.()
       counters.clear()
       for (const pulse of pulses.current.values()) pulse.cancel()
       pulses.current.clear()
@@ -58,15 +58,17 @@ export function useChangeFeedback(snap: Snapshot, counters: CounterMotion, scope
     if (previous && snap.perspective === 'omni' && previous.side !== view.side)
       previous = { ...previous, side: view.side }
     const { rows, targets } = summarizeChanges(previous, view)
-    stopIdentity.current?.()
-    stopIdentity.current = undefined
+    const cues = advancing && previous && !view.winner ? identityCues(previous, view, boardEvents(previous, view), rows) : []
+    // A silent priority pass can arrive while the credit trail is in flight.
+    if (!advancing || rows.length || cues.length || view.winner) {
+      stopRelays.current?.()
+      stopRelays.current = undefined
+    }
     if (advancing) {
       counters.show(targets)
       pulseChanges(targets, rows, pulses.current)
-      if (previous && !view.winner) {
-        const cues = identityCues(previous, view, boardEvents(previous, view), rows)
-        stopIdentity.current = showIdentityRelay(cues)
-      }
+      if (!view.winner && (cues.length || rows.length))
+        stopRelays.current = showEffectRelays(cues, cardPayouts(rows, view.cascades))
       if (targets.some(t => t.target === 'turn')) stopShift.current = showShift(view.active === view.side)
       const mark = targets.find(t => t.target === 'mark')
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !replay && !view.run && !view.prompt)

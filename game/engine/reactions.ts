@@ -84,7 +84,6 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
     common.push(g.run.source)
   if (event === 'forfeit' && target && !common.includes(target)) common.push(target)
   if (event === 'derez' && target) {
-    for (const key of Object.keys(target.marks)) if (key.startsWith('gained:')) delete target.marks[key]
     target.marks.derezzed = (target.marks.derezzed || 0) + 1
     if (g.run && target.card.type === 'ice') g.run.flags.derezzedIce = 1
   }

@@ -281,7 +281,7 @@ export function branch(x: Context, w: World) {
           p.marks[address(name)!] = 1
         }
       }
-      if (f.id === 'tsakhia_bankhar_gantulga' && x.m.bankhar) g.flags[p.uid + x.m.bankhar] = 1
+      if (f.id === 'tsakhia_bankhar_gantulga' && x.m.bankhar) p.marks['bankhar:' + x.m.bankhar] = g.serial
     }
   }
   const g = new Match(w.seed, w.corp, w.runner, w.scene ? { heist: w.scene, setup: {} } : undefined, { position: w.puzzle, restore })

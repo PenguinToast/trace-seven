@@ -23,6 +23,11 @@ import {
 export const eventCards: Record<string, Definition> = {
   isolation: additionalCost('resource', 7, 0),
   always_have_a_backup_plan: {
+    choice: (g, p) => {
+      if (!p.marks.retry || g.run?.source !== p) return
+      const card = g.installed(C).find(t => t.marks['retry:' + p.uid])
+      if (card) return { card, effect: 'Bypass this ice if you encounter it again this run.' }
+    },
     play: freeRun,
     when: {
       runEnd: (g, p) => g.run?.source === p && !p.marks.retry && !g.run.successful,

@@ -1,6 +1,7 @@
 import { jobNames, raidCount } from '../heist/model.ts'
 import { retiredChapter, type Brief } from '../protocol.ts'
 import type { SessionFrame } from './Frame.tsx'
+import { HomeScreenTip } from './HomeScreenTip.tsx'
 import { heistNext } from './heist.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { destinations, matchTitle } from './navigation.ts'
@@ -14,6 +15,8 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
   const { save } = profile
   const ongoing = games.find(g => !g.winner && g.id !== heist?.id && !retiredChapter(g))
   const guest = session.user === null
+  const canRegister = guest && session.registration !== false &&
+    !!(session.googleLogin || session.emailVerification || session.verifiedEmail || session.emailSignupOrigin)
   const descriptions = {
     heist: !heist?.heist ? 'Three raids & a finale' : heist.winner
       ? heistNext(heist, profile.heist) : jobNames[heist.heist.job] + ' · ' + heist.heist.stage + '/' + (raidCount(heist.heist) + 1),
@@ -23,6 +26,8 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
   }
 
   return <main className="home">
+    {frame.conn.online && !frame.nav.popup && !profile.conflicts.length &&
+      <HomeScreenTip guestGames={guest && games.length > 0} canRegister={canRegister} />}
     <section className="lead">
       <h1>SECOND<br /> <em>SHIFT</em></h1>
       <p>The voice that saved your partner sounds exactly like yours.<br /> You weren’t on the call.</p>
@@ -63,8 +68,7 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
       </button>)}
       {guest && <p className="guestProgress">
         Guest games expire 30 days after your last move.
-        {session.registration !== false && (session.googleLogin || session.emailVerification ||
-          session.verifiedEmail || session.emailSignupOrigin) && ' Create an account to keep your progress.'}
+        {canRegister && ' Create an account to keep your progress.'}
       </p>}
     </footer>
   </main>

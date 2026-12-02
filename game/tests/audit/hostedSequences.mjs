@@ -1,7 +1,7 @@
 // Follow the actual projected choices on both tables, including a nested
 // host, an ice attachment, and a facedown card only its owner can read.
 import assert from 'node:assert/strict'
-import { add, fixture, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, next, put, rez } from '../rulings/rigCases.ts'
 import { browser, runTable } from './runTable.mjs'
 
 const tray = seat => seat.p.locator('dialog[open] .hostedTray')
@@ -122,6 +122,44 @@ async function duplicates(width) {
   })
 }
 
+// The choice label and socket share a card, but only clicking the ice
+// itself should commit a new selection. Both lists stay usable on a run.
+async function linkedIce(width) {
+  const g = fixture()
+  rez(g, 'whitespace')
+  const ice = rez(g, 'bran_1_0')
+  const choose = d => {
+    const i = d.options.findIndex(o => o.card === ice.uid)
+    return i < 0 ? next(d) : i
+  }
+  for (let i = 0; i < 2; i++) {
+    rez(g, 'trieste_model_bioroids', 'new', choose)
+    put(g, 'botulus', undefined, choose)
+  }
+  const boom = add(g, 'boomerang')
+  await table(g, width, async ({runner, corp}) => {
+    await use(runner, boom)
+    await use(runner, ice)
+    assert.equal(runner.view().choices.filter(c => c.card === ice.uid).length, 3)
+    await runner.pick(a => a.kind === 'run' && a.server === 'hq')
+    assert.equal(g.run.ice, ice)
+    for (const seat of [runner, corp]) {
+      await seat.press(face(ice) + ' ~ .choiceBadge')
+      const inspector = seat.p.locator('dialog[open] .choiceInspector')
+      const links = await inspector.innerText()
+      assert.match(links, /Boomerang/)
+      assert.match(links, /Server 1/)
+      assert.match(links, /Server 2/)
+      await close(seat)
+      await seat.press(tab(ice))
+      assert.equal(await tray(seat).locator('.face').count(), 2)
+      assert.deepEqual(await seat.sent(), [])
+      await close(seat)
+    }
+    assert.ok(!runner.view().actions.some(a => a.card === boom.uid && a.breakQuote))
+  })
+}
+
 async function returnToHQ(width) {
   const g = fixture(), tool = put(g, 'detente')
   const present = ['hedge_fund', 'palisade', 'seamless_launch'].map(id => add(g, id))
@@ -190,7 +228,7 @@ async function playFromHost(width) {
 
 try {
   for (const width of [1440, 390, 568])
-    for (const scenario of [flipCopy, playFromHost, nest, facedown, attach, duplicates, returnToHQ]) {
+    for (const scenario of [flipCopy, playFromHost, nest, facedown, attach, duplicates, linkedIce, returnToHQ]) {
       await scenario(width)
       console.log(scenario.name, width)
     }

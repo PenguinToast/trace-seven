@@ -347,7 +347,7 @@
 .sites:has(.roots > .cardWrap) .node {
   height: var(--h);
 }
-.node span {
+.node > span {
   display: grid;
   place-items: center;
   width: calc(var(--h) * 0.35);
@@ -357,7 +357,7 @@
   outline: 1px solid color-mix(in srgb, var(--zone) 30%, transparent);
   outline-offset: clamp(3px, calc(var(--h) * 0.04), 6px);
 }
-.node svg {
+.node > span svg {
   width: 64%;
   height: auto;
   transform: rotate(-45deg);
@@ -482,7 +482,7 @@ button[data-aimed] {
 .icebank > div:has(.face.available, .token:nth-child(3)) {
   --ice-overlap: calc(0.12 * var(--h));
 }
-.icebank > div:has(.tokens, .hostTab):has(.cardChip) {
+.icebank > div:has(.tokens, .hostTab, .choiceBadge):has(.cardChip) {
   --ice-overlap: -4px;
 }
 .icebank .face {
@@ -539,7 +539,7 @@ button[data-aimed] {
     gap: 4px;
   }
   .sites:has(.icebank > div) .site {
-    --h: clamp(80px, calc((100cqh - 72px - 2 * var(--tab-reach)) / var(--depth)), var(--slot));
+    --h: clamp(80px, calc((100cqh - 72px - 2 * var(--tab-reach) - var(--choice-space, 0px)) / var(--depth)), var(--slot));
   }
   .sites .site {
     --h: var(--slot);

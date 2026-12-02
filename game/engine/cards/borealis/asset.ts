@@ -14,6 +14,11 @@ const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p
 export const assetCards: Record<string, Definition> = {
   refuge_campaign: atStart(gain(2)),
   trieste_model_bioroids: {
+    rezMarkPrefix: 'trieste:',
+    choice: (g, p) => {
+      const card = ice(g).find(t => p.marks['trieste:' + t.uid])
+      if (card) return { card, effect: 'Runner cards can’t break subroutines on this ice.' }
+    },
     smartRez: ({ game, window }) => window === 'approach-ice' && !!game.run?.ice?.rezzed &&
       game.subtype(game.run.ice, 'bioroid'),
     rez: function* (g, p) {
@@ -24,7 +29,6 @@ export const assetCards: Record<string, Definition> = {
         false,
         p,
       )
-      for (const key of Object.keys(p.marks)) if (key.startsWith('trieste:')) delete p.marks[key]
       if (t) p.marks['trieste:' + t.uid] = 1
     },
     mod: { preventBreak: (g, p, t) => p.marks['trieste:' + t?.uid] || 0 },

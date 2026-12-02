@@ -1,4 +1,5 @@
 import { runAt, searchAndInstall } from '../shared/events.ts'
+import { runChoice } from '../../persistentChoices.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { abilityMode, choosePrints, optionalWhen, registry } from '../../api.ts'
 import {
@@ -149,6 +150,9 @@ export const programCards: Record<string, Definition> = {
         const i = yield* g.choose('runner', 'Which subtype should ' + target.card.title + ' gain for this encounter?',
           iceKinds.map(value => ({ value, label: g.subtype(target, value) ? value + ' · already present' : value })), p)
         r.boosts['type:' + iceKinds[i] + ':' + r.ice!.uid] = 1
+        const encounter = r.boosts
+        runChoice(g, p, { card: target, value: iceKinds[i], effect: 'This ice gains ' + iceKinds[i] + ' for this encounter.' },
+          r => r.boosts === encounter)
         g.log(r.ice!.card.title + ' gains ' + iceKinds[i] + ' this encounter')
       },
       (g, p) => g.run?.phase === 'encounter-ice' && alone(g, p) && p.counters.virus > 0,

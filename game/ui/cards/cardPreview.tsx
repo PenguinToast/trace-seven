@@ -33,12 +33,18 @@ function previewAnchor(source: HTMLElement) {
   if (row) return row.getBoundingClientRect()
   const face = source.closest('.cardWrap')?.querySelector(':scope > .face')
   const rect = (face ? cardSurface(face) : source).getBoundingClientRect()
-  const tab = face?.parentElement?.querySelector(':scope > .hostTab')
-  if (!tab) return rect
+  const tabs = face?.parentElement?.querySelectorAll(':scope > :is(.hostTab, .choiceBadge)')
+  if (!tabs?.length) return rect
   // Keep the path between the host and its exposed attachment clear.
-  const strip = tab.getBoundingClientRect()
-  const x = Math.min(rect.left, strip.left), y = Math.min(rect.top, strip.top)
-  return new DOMRect(x, y, Math.max(rect.right, strip.right) - x, Math.max(rect.bottom, strip.bottom) - y)
+  let { left, top, right, bottom } = rect
+  for (const tab of tabs) {
+    const strip = tab.getBoundingClientRect()
+    left = Math.min(left, strip.left)
+    top = Math.min(top, strip.top)
+    right = Math.max(right, strip.right)
+    bottom = Math.max(bottom, strip.bottom)
+  }
+  return new DOMRect(left, top, right - left, bottom - top)
 }
 
 // Start beside the source, then move just far enough to clear a nearby
@@ -52,12 +58,30 @@ function place(preview: HTMLElement, source: HTMLElement) {
     preview.style.left = Math.max(gap, Math.min(w - gap - width, x)) + 'px'
     preview.style.top = Math.max(gap, Math.min(h - gap - height, y)) + 'px'
   }
+  // Leave a highlighted counterpart and its connecting line readable
+  // whenever the preview has room on both sides of its source.
+  const here = source.closest('[data-linked]')
+  function preferLeft(width: number) {
+    if (!here || Math.min(space(left), space(w - right)) < width) return
+    let east = 0, west = 0
+    for (const end of document.querySelectorAll('[data-linked]')) {
+      if (end === here) continue
+      const box = end.getBoundingClientRect()
+      if (box.left >= right) east++
+      if (box.right <= left) west++
+    }
+    return west === east ? undefined : west < east
+  }
   const art = preview.querySelector('img')
   if (!art) {
     // Keep a counters-only tooltip adjacent to the face-down card.
     preview.style.width = 'max-content'
     const { offsetWidth: width, offsetHeight: height } = preview
     const x = (left + right - width) / 2
+    if (here && Math.max(space(left), space(w - right)) >= width) {
+      const west = preferLeft(width) ?? left >= w - right
+      return position(west ? left - gap - width : right + gap, (top + bottom - height) / 2, width, height)
+    }
     if (space(top) >= height) return position(x, top - gap - height, width, height)
     if (space(h - bottom) >= height) return position(x, bottom + gap, width, height)
     const west = left >= w - right
@@ -74,8 +98,8 @@ function place(preview: HTMLElement, source: HTMLElement) {
   const nearRight = panel && panel.right - right <= size / 2 && space(w - panel.right) >= size * .8
   const west = nearLeft ? panel.left : left
   const east = nearRight ? panel.right : right
-  const useLeft = nearLeft && nearRight ? left - west <= east - right
-    : nearLeft || (!nearRight && west >= w - east)
+  const useLeft = preferLeft(size * .85) ?? (nearLeft && nearRight ? left - west <= east - right
+    : nearLeft || (!nearRight && west >= w - east))
   const beside = space(useLeft ? west : w - east)
   // A narrow picker can fill the screen. Leave its close control clear
   // when the preview has to share that space with the list.
@@ -170,7 +194,7 @@ export function CardPreview() {
           preview.append(img)
         } else if (touch) {
           const label = document.createElement('h3')
-          label.textContent = 'Facedown'
+          label.textContent = el.dataset.choice ? 'Active choices' : 'Facedown'
           preview.append(label)
         }
         updateSummary(preview, el)

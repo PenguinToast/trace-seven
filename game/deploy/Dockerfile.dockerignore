@@ -27,6 +27,10 @@
 !game/public/favicon.svg
 !game/public/favicon.ico
 !game/public/apple-touch-icon.png
+!game/public/trace-seven.webmanifest
+!game/public/trace-192.png
+!game/public/trace-512.png
+!game/public/trace-maskable.png
 !game/public/back-orbit.webp
 !game/public/back-koi.webp
 !game/public/cel-*.webp

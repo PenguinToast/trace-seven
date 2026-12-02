@@ -1,5 +1,17 @@
 # Trace Seven · Beta test results
 
+## Active choices, payouts and mobile launch · December 2, 2026
+
+Installed Boomerang on Brân 1.0 with two Trieste Model Bioroids in separate remotes already pointing at it and two Botulus copies hosted on it. Both players could inspect all three choices and both attachments before and during the encounter. A first pass found that the label could intercept the click meant to mark the ice. Repeated the same play at 1440×900, 768×1024, 844×390, 568×320, 390×844 and 320×568 after moving the label clear of the center. All 24 [hosted-card walkthroughs](tests/audit/hostedSequences.mjs) passed, including this interaction at three widths.
+
+Bankhar’s first encounter on the chosen server displayed and dealt 1 net damage. The second Palisade ended the run. Checked R&D and an occupied remote from both seats on desktop and phone. The [engine tests](tests/engine/persistentChoices.test.ts) cover reinstallation, overlapping choices and the private campus. Checked six spectator perspective switches and eight replay viewpoints, plus keyboard focus, reduced motion and concealed ice in Chromium.
+
+[Automatic credit effects](TRIGGER_FEEDBACK.md) were checked from both seats with Makler and Bukhgalter. A queued scroll on the short landscape board had been clearing the cue before it appeared. Verified the fix at 1440×900, 390×844 and 568×320.
+
+The home-screen guide passed 14 Chromium scenarios. These included iPhone and Android browser emulation, dismissal and reload, standalone launch, narrow desktop, a touchscreen laptop and existing dialogs. Chromium accepted the manifest and all icon sizes. Physical-device installation remains untested.
+
+TypeScript, 473 campaign clips, the production build and all 1,629 tests passed with PostgreSQL. The build reported 653 cards and 864 rulings, with 859 covered by passing tests, five documented exceptions and zero missing.
+
 ## Hosted cards on crowded boards · December 2, 2026
 
 All 21 [hosted-card walkthroughs](tests/audit/hostedSequences.mjs) passed in Chromium. With two Botulus copies on Whitespace, the Runner spent the second one, picked a subroutine, saw its zero counter and used the first copy for the other break. The Corp could inspect both copies. In a separate position with a Tranquilizer, two Botulus copies on Palisade and another Botulus on the adjacent ice, only the chosen copy paid.

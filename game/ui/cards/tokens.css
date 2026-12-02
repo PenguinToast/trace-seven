@@ -127,7 +127,7 @@
 }
 /* A socket occupies the top edge even on facedown ice without a
    strength shield. Keep both controls on the opposite edge. */
-.icebank .cardWrap:has(.tokens, .hostTab) .face .cardChip {
+.icebank .cardWrap:has(.tokens, .hostTab, .choiceBadge) .face .cardChip {
   width: max-content;
   left: 100%;
   top: 0;
@@ -135,7 +135,7 @@
   transform-origin: top left;
   transform: translate(-100%, -100%);
 }
-.icebank .cardWrap:has(.tokens, .hostTab):has(.peek) .face .cardChip {
+.icebank .cardWrap:has(.tokens, .hostTab, .choiceBadge):has(.peek) .face .cardChip {
   max-width: calc(var(--h) - var(--peek-size));
   white-space: normal;
 }

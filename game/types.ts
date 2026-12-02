@@ -27,6 +27,8 @@ export type MissionSetup = {
 // Potential outcomes a player can anticipate. Conditions, replacement
 // effects and prevention are still evaluated only when the subroutine fires.
 export type SubEffect = Readonly<{
+  // Exact public replacement in this window, before any prevention.
+  replacement?: string
   end?: 'run' | 'unless' | 'conditional'
   noSteal?: true
   damage?: number
@@ -306,6 +308,8 @@ export type ResourceChange = {
   // Only published for a single, public identity. Do not infer a source
   // from a translated label or a combined payment.
   identity?: string
+  // Public installed copy responsible for a payout or withdrawal.
+  sourceUid?: string
   bank?: string
   reason?: 'paid' | 'expired'
   bankUid?: string
@@ -335,7 +339,18 @@ export type Cascade = {
   complete: boolean
   standalone?: true
 }
+// A declaration visible to this viewer. Card targets refer to board
+// slots so an unrezzed target can be highlighted without naming its print.
+export type PersistentChoice = {
+  source: string
+  id: string
+  card?: string
+  server?: string
+  value?: string
+  effect: string
+}
 export type View = {
+  choices?: PersistentChoice[]
   // Signed changes from this decision, with seat-visible causes only.
   resources?: ResourceChange[]
   advancements?: Advancement[]

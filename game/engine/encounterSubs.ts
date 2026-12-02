@@ -1,4 +1,23 @@
 import { registry, type Game, type Run, type Subroutine } from './api.ts'
+import { def } from './pieces.ts'
+
+// Preview and resolution consult the same live sources. Never replace the
+// actual subroutine objects. A source may be blanked or leave play before
+// a row fires, and a nested encounter can still have a live replacement.
+export function replacementSub(g: Game) {
+  for (const p of g.activeCards()) {
+    const rule = def(p).replacementSub
+    if (rule?.applies(g, p)) return rule
+  }
+}
+
+export function describeSub(instruction: Subroutine, noEnd?: number) {
+  const { label, effect: { subEffect } } = instruction
+  if (!noEnd || !subEffect?.end) return { label, subEffect }
+  const { end, ...rest } = subEffect
+  const simple = end === 'run' && !Object.keys(rest).length
+  return { label: (simple ? '' : label + ' · ') + 'Can’t end the run this encounter.', subEffect: rest }
+}
 
 // CR 9.8.3–4. An ice's variable subroutines disappear last-in first-out.
 // Keep the actual objects for the survivors: their status, break source and

@@ -1,3 +1,4 @@
+import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
@@ -24,7 +25,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     ? 'Run ' + targets.map(s => s.label).join(' or ')
     : targets.length === v.servers.length ? 'Run any server' : 'Choose a server'
   return <>
-    <small className="runphase relay" data-run-source={source.uid} data-tentative={!v.runSource || undefined}>
+    <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource || undefined}>
       <span className="relayHeading">
         <button className="relaySource" data-preview={card.art} onClick={() => inspect(true)}
           aria-label={'Inspect ' + card.title} aria-haspopup="dialog">
@@ -67,5 +68,6 @@ export function TurnRibbon({ controls, stage, handOnly }: Props & { handOnly: bo
           : <span className="turnTitle">{turn}</span>}
       </small>}
     <span className="turnRail" aria-hidden />
+    <ChoiceBadge group={controls.links.groups.get('rail')} controls={controls} />
   </div>
 }

@@ -2,7 +2,7 @@ import { choiceValue, type Flow, type Game, type Piece, type Run, type Subroutin
 import type { Match } from './match.ts'
 import { def, encounterAbility, sub, title } from './pieces.ts'
 import { bag, offRun } from './state.ts'
-import { refreshSubs } from './encounterSubs.ts'
+import { describeSub, refreshSubs, replacementSub } from './encounterSubs.ts'
 import { isVisible } from './projection.ts'
 import type { Resolution } from './cascades.ts'
 
@@ -50,6 +50,7 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
   n = Math.min(n, remaining.length, g.breakLimit(ice, p))
   if (!n || (p.owner === 'runner' && g.mod('preventBreak', ice))) return
   const indices: number[] = []
+  const replacement = replacementSub(g)
   while (indices.length < n) {
     if (!g.printedLeft(ice, p)) {
       for (let j = remaining.length - 1; j >= 0; j--) if (remaining[j].native) remaining.splice(j, 1)
@@ -58,13 +59,15 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
     if (!auto && (remaining.length > 1 || indices.length > 0)) {
       const options: Option[] = remaining.map((s) => {
         const subIndex = r.subs.indexOf(s)
-        return { kind: 'choice', label: '↳ ' + s.label, subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
+        const { label } = describeSub(replacement ?? s, r.flags.noEtr)
+        return { kind: 'choice', label: '↳ ' + label, subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
       })
       if (indices.length) options.push({ kind: 'choice', label: 'Done', mode: 'done', [choiceValue]: 'done' })
       i = yield { side: 'runner', phase: 'choice', prompt: 'Break a subroutine · ' + title(ice), focus: p, options }
       if (i === remaining.length) break
     }
     const s = remaining.splice(i, 1)[0]
+    s.settled = describeSub(replacement ?? s, r.flags.noEtr)
     s.by = p
     s.broken = true
     indices.push(r.subs.indexOf(s))
@@ -98,23 +101,16 @@ export function* breakSubs(g: Match, p: Piece, n: number, auto?: true | Run['sub
     })
   } else yield* g.emit('break', p)
 }
-export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: readonly Piece[], encounter?: Resolution): Flow {
+export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Resolution, instruction: Subroutine = replacementSub(g) ?? s): Flow {
   const r = g.run
-  let instruction = s
-  for (const source of g.activeCards()) {
-    const replacement = def(source).replacementSub
-    if (replacement?.applies(g, source, firstEncounters)) {
-      instruction = replacement
-      break
-    }
-  }
-  g.report({ kind: 'run', side: 'corp' }, title(ice) + ' · ' + instruction.label)
+  const { label } = describeSub(instruction, r?.ice === ice ? r.flags.noEtr : undefined)
+  g.report({ kind: 'run', side: 'corp' }, title(ice) + ' · ' + label)
   const added = r?.boosts.addedSub
   if (r) r.boosts.addedSub = +(s.native === false || (!s.native && r.subs.some((q) => q === s)))
   const prior = g.flags.noSpend
   if (ice.rezzed && def(ice).blocksSubSpending?.(g)) g.flags.noSpend = 1
   const resolution = encounter ?? g.cascades.begin(ice, true)
-  const row = resolution?.resolve(s, instruction.label)
+  const row = resolution?.resolve(s, label)
   try {
     try {
       yield* g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, { row })
@@ -131,7 +127,7 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, firstEncounters: r
   if (r) r.flags.resolved = (r.flags.resolved || 0) + 1
   yield* g.emit('fire', ice)
 }
-export function* encounterIce(g: Match, ice: Piece, firstEncounters: Piece[]): Flow {
+export function* encounterIce(g: Match, ice: Piece): Flow {
   const r = g.run
   if (!r) {
     g.run = offRun(ice.server!)
@@ -157,7 +153,7 @@ export function* encounterIce(g: Match, ice: Piece, firstEncounters: Piece[]): F
   r.subs = g.subs(ice).map((s) => ({ ...s, native: s.native ?? true, fired: false, broken: false }))
   const first = !g.flags['encountered:' + ice.server]
   g.flags['encountered:' + ice.server] = 1
-  if (first) firstEncounters.push(ice)
+  if (first) g.firstEncounters.push(ice)
   g.report({ kind: 'run', side: 'runner' }, 'Encounter ' + title(ice))
   r.flags.preventEncounter = 0
   yield* g.triggers({ event: 'encounter', target: ice, extra: encounterAbility(g, ice) })
@@ -171,16 +167,18 @@ export function* encounterIce(g: Match, ice: Piece, firstEncounters: Piece[]): F
         const s = r.subs.find((t) => !t.broken && !t.fired)
         if (!s) break
         cascade ??= g.cascades.begin(ice)
-        cascade?.sync(r.subs)
+        const replacement = replacementSub(g)
+        cascade?.sync(r.subs, replacement, r.flags.noEtr)
+        s.settled = describeSub(replacement ?? s, r.flags.noEtr)
         s.fired = true
-        yield* fireSub(g, ice, s, firstEncounters, cascade)
+        yield* fireSub(g, ice, s, cascade, replacement ?? s)
       }
     } finally {
       g.cascades.finish(cascade)
     }
   }
   if (!nested) r.flags.lastFullyBroken = r.boosts.fullyBroken || 0
-  if (first) firstEncounters.pop()
+  if (first) g.firstEncounters.pop()
   yield* g.emit('encounterEnd', ice)
   r.flags.noEtr = 0
   r.boosts = bag()

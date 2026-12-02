@@ -1,4 +1,5 @@
 import { selectCards } from '../shared/selection.ts'
+import { runChoice } from '../../persistentChoices.ts'
 import { creditText, def, prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
@@ -139,6 +140,7 @@ export const hardwareCards: Record<string, Definition> = {
           const key = 'strength:' + t.uid,
             r = g.run!
           r.flags[key] = (r.flags[key] ?? 0) - 6
+          runChoice(g, p, { card: t, effect: 'This ice gets −6 strength for the rest of the run.' })
         }
       },
     },
@@ -193,6 +195,15 @@ export const hardwareCards: Record<string, Definition> = {
     on: { install: keiko, spendInstalled: keiko },
   },
   boomerang: {
+    choice: (g, p) => {
+      const card = ice(g).find(t => p.marks[t.uid])
+      if (!card) return
+      if (g.mod('preventBreak', card))
+        return { card, effect: 'Still linked. Boomerang can’t break this ice while it’s protected from Runner cards.' }
+      if (g.run?.flags['noBreak' + p.uid] || g.mod('nonBreaker', p))
+        return { card, effect: 'Still linked. Boomerang can’t break subroutines right now.' }
+      return { card, effect: 'Trash to break up to 2 subroutines on this ice.' }
+    },
     playWarning: g => ice(g).length ? undefined : 'No ice to choose',
     install: orderAs(g => ice(g).length ? 'assignment' : 'fixed', function* (g, p) {
       const q = yield* g.pick('runner', 'Mark ice for Boomerang', ice(g), false, p, { purpose: 'markIce' })

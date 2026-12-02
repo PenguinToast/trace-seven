@@ -86,8 +86,9 @@ test('Prāna Condenser interrupts Tithe without reporting prevented damage or it
 test('Bankhar replaces the printed instruction and lethal damage closes the cascade without exposing the grip', () => {
   const g = fixture()
   live(g, 'pharos', 'rd')
-  const bankhar = install(g, 'tsakhia_bankhar_gantulga')
-  g.flags[bankhar.uid + 'rd'] = 1
+  install(g, 'tsakhia_bankhar_gantulga')
+  g.active = 'runner'
+  exercise(g.emit('turnStart'), d => pick(d, 'R&D'))
   g.runner.hand.length = 0
   run(g)
   const ice = g.servers.find(s => s.id === 'rd')!.ice[0]

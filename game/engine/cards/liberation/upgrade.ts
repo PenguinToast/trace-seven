@@ -1,3 +1,4 @@
+import { runChoice } from '../../persistentChoices.ts'
 import { orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { psi } from '../shared/events.ts'
 import { accessOrigin } from '../../pieces.ts'
@@ -125,6 +126,7 @@ export const upgradeCards: Record<string, Definition> = {
           yield* g.emit('derez', q)
           const key = 'strength:' + t.uid
           g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
+          runChoice(g, p, { card: t, effect: 'This ice gets +3 strength for the rest of the run.' })
         }
       }),
     },

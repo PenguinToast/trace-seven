@@ -2,6 +2,7 @@ import type { Card } from '../catalog.ts'
 import type { Side, Action, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
+import type { ChoiceTarget, RunChoice, TurnChoice } from './persistentChoices.ts'
 export type Piece = {
   uid: string
   id: string
@@ -33,10 +34,18 @@ export type PlayerState = {
 }
 export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
+export type EncounterSub = Subroutine & {
+  broken: boolean
+  fired: boolean
+  by?: Piece
+  // Once broken or resolved, a row retains the instruction seen then.
+  settled?: { label: string; subEffect?: SubEffect }
+}
 export type RunPhase =
   | 'initiation' | 'approach-ice' | 'encounter-ice' | 'movement'
   | 'approach-server' | 'success' | 'breach' | 'access' | 'run-end'
 export type Run = {
+  choices?: RunChoice[]
   gainedSubs?: Record<string, Subroutine[]>
   beforeSubs?: Subroutine[]
   deferred?: Piece[]
@@ -59,7 +68,7 @@ export type Run = {
   replacementIce?: Piece
   // Zone changes replace marks. Only the same installation counts on a retry.
   lastEncountered?: Piece['marks']
-  subs: (Subroutine & { broken: boolean; fired: boolean; by?: Piece })[]
+  subs: EncounterSub[]
   successful: boolean
   ended: boolean
   wouldEnd?: { source?: Piece; row?: CascadeRow }
@@ -204,6 +213,9 @@ export function optionalWhen(ready: (g: Game, p: Piece, target?: Piece) => boole
 }
 export type Value = (g: Game, p: Piece, target?: Piece) => number
 export type Definition = {
+  // The current declaration of an active card. Effects that survive losing
+  // the source use runChoice or turnChoice at resolution instead.
+  choice?: (g: Game, p: Piece) => ChoiceTarget | undefined
   // Optional concise consequences for the deciding seat's order menu.
   orderText?: Record<string, string | ((g: Game, p: Piece) => string)>
   // Only consulted for legal plays. A false result never removes the play.
@@ -230,7 +242,7 @@ export type Definition = {
   revealFromRD?: boolean
   rezAsNonIce?: (g: Game, p: Piece) => boolean
   replacementSub?: Subroutine & {
-    applies: (g: Game, source: Piece, firstEncounters: readonly Piece[]) => boolean
+    applies: (g: Game, source: Piece) => boolean
   }
   paidPrevention?: boolean
   recurring?: number
@@ -258,6 +270,9 @@ export type Definition = {
   playWarning?: (g: Game, p: Piece) => string | undefined
   install?: Effect
   rez?: Effect
+  // Marks with this prefix last for one continuous rez, even if the
+  // source is blank when it derezzes.
+  rezMarkPrefix?: string
   stolenActive?: boolean
   // Public score-area relevance between windows. By default an agenda
   // with active text remains relevant while it has agenda counters.
@@ -319,6 +334,8 @@ export interface Game {
   turn: number
   serial: number
   flags: Record<string, number>
+  turnChoices?: TurnChoice[]
+  readonly firstEncounters: readonly Piece[]
   // Turn-limited restrictions persist even when their source leaves play.
   blockedIceSubtypes?: Set<string>
   distinctAction?: { fallbackCredits: number; source?: Piece }

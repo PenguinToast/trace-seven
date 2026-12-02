@@ -1,3 +1,4 @@
+import { preventScore } from '../shared/extras.ts'
 import { printed } from '../../pieces.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
@@ -127,7 +128,7 @@ export const assetCards: Record<string, Definition> = {
   warm_reception: atStart(optionalWhen((g, p) =>
     !!g.corp.hand.length || (bare(g, p) && g.installed(C).some(t => t.rezzed && t !== p)), function* (g, p) {
     const t = yield* install(g, p)
-    if (t) t.marks.noScore = g.serial
+    if (t) preventScore(g, p, t)
     if (bare(g, p)) {
       const q = yield* g.pick(
         C,

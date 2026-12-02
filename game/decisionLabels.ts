@@ -80,6 +80,8 @@ export function priorityStep(v: View): PriorityStep | undefined {
       if (!live) return { phase, label: 'Continue encounter' }
       if (!runner) return { phase, label: 'Continue to subroutines' }
       const effect = unbroken?.[0].subEffect
+      if (effect?.replacement && unbroken?.every(s => s.subEffect?.replacement === effect.replacement))
+        return { phase, label: 'Resolve ' + (live > 1 ? live + ' × ' : '') + effect.replacement, fires: true }
       if (!forced && live === 1 && effect?.end === 'run' && Object.keys(effect).length === 1)
         return { phase, label: 'Let ' + (cards[ice.id ?? '']?.title ?? 'the ice') + ' end the run', fires: true }
       return { phase, label: 'Let ' + live + (live === 1 ? ' subroutine fire' : ' subroutines fire'), fires: true }

@@ -176,6 +176,10 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   hyoubu_precog_manifold: {
+    choice: (g, p) => {
+      const site = g.servers.find(s => p.marks[s.id])
+      if (site) return { server: site.id, effect: 'On success here, play a psi game. Different bids end the run.' }
+    },
     canPlay: lockdown,
     play: function* (g, p) {
       const s =
@@ -184,6 +188,8 @@ export const operationCards: Record<string, Definition> = {
             C,
             'Choose a server',
             g.servers.map((s) => ({ value: s.id, label: s.label })),
+            undefined,
+            'targetServer',
           )
         ]
       p.marks[s.id] = 1
