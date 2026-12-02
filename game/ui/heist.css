@@ -261,3 +261,37 @@
 .openingLabel { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; }
 .openingLabel span { font: .93rem cond; color: var(--dim); }
 .heistOpening .heistLinks { margin-block: 6px; }
+
+/* Inline help stays recognizable in both the result overlay and the briefing. */
+button.heistTipLink, .gainNames button.heistLink {
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in srgb, currentColor 56%, transparent);
+  text-underline-offset: .18em;
+  cursor: help;
+}
+button.heistTipLink:is(:hover, :focus-visible, :has(+ :popover-open)), .gainNames button.heistLink:is(:hover, :focus-visible) {
+  color: white;
+  text-decoration-style: solid;
+}
+.finaleIntel {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: #d6e6ee;
+  font: .96rem/1.23 bar;
+}
+.finaleIntel > small, .overlay .finaleIntel > small { color: var(--dim); font: .86rem cond; letter-spacing: .04em; }
+.finaleIntel .heistTipLink { font: 1.04rem/1.24 cond; color: #ffdc87; }
+.finaleIntel .heistTipLink svg { margin-right: 5px; }
+.finaleIntel > div > span:last-child { display: block; }
+.finaleIntel .intelUnknown { color: var(--dim); }

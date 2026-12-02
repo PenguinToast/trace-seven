@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Heist tooltips and finale intel · December 1, 2026
+
+Checked result and route screens with a first Warehouse win, a nonterminal loss and a veteran heist in Chromium. The result separates the Corp’s plan from its main ice class. Scouting prompts appear for missing reports only while there is a raid left. Tested mouse previews, keyboard focus and Escape, touch taps, card inspection, and the sideboard and opening picker. Source labels did not change the pin or open the editor. Layout checks covered 14 viewport sizes, including 320 × 568 and 568 × 320.
+
+Rendered 162 report fixtures covering all three Runners, nine Corp plans, three ice classes and Security I and IV. Checked native and alternate breaker advice and missing reports. These fixtures test what players see, not win rates. The game suite passed all 1,545 tests. TypeScript, the 473-clip audit and the production build passed.
+
 ## Opening choices after a raid · December 1, 2026
 
 Walked three guest profiles through the first raid in Chromium. On the first Warehouse win the result and picker agreed on 3 → 8 choices. Swift contributed Bravado and Trick Shot. The three spare breakers came from finishing the raid. A Corp win by agenda points produced 3 → 6 and no loot. A veteran heist showed alternate breakers separately. The rules checks also cover all three Runners, the second raid, and Bankhar adding only one new choice when AirbladeX is already in stock.

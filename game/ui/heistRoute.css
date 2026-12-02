@@ -264,10 +264,10 @@ button.raidNextRunner {
   .raidMenu:has(.raidInvite) > p { font-size: .95rem; }
 }
 
-.skippedSystem span, .planTip { color: #bfd1dc; font: .97rem/1.22 bar; }
+.skippedSystem span { color: #bfd1dc; font: .97rem/1.22 bar; }
 .raidGuard .heistLink { margin-top: 6px; }
 .raidSteps > .guardCost { margin: 7px 0; display: block; font: .98rem/1.18 cond; color: #ffdc87; }
-.raidIntelLine { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 1.04rem cond; margin-top: 10px; color: #ffdc87; }
+.raidPrior .finaleIntel { margin-top: 8px; }
 .skippedSystem { display: grid; gap: 3px; border-left: 2px solid #ffa499; padding-left: 10px; margin-top: 13px; }
 .skippedSystem small { color: #ffa499; }
 .raidPrior > small { display: block; margin-bottom: 6px; }
@@ -286,5 +286,5 @@ button.raidNextRunner {
   .raidSteps { padding-block: 10px; }
   .raidSteps .heistCaption { min-height: 60px; padding-block: 7px; }
 }
-.raidMenu button.raidIntel { margin-top: 8px; color: var(--mint); }
+.raidMenu button.raidIntel { justify-self: start; min-height: 25px; padding: 0; color: var(--mint); }
 .raidSteps p.raidCarry { color: var(--dim); margin: 6px 0 10px; font-size: .9rem; text-wrap: pretty; }

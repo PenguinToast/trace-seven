@@ -18,11 +18,16 @@ function place(tip: HTMLElement, anchor: HTMLElement) {
   // Keep a lesson definition over the reading column. On a landscape
   // phone a right-aligned tip could cover the very ice it describes.
   const desk = anchor.closest('.desk')?.getBoundingClientRect()
-  const above = (desk && top - desk.top >= height + 8) || (below < height + 8 && below < top)
+  // Reserve the action row below a raid receipt. A wide screen can show
+  // the explanation beside the result while leaving the rewards readable.
+  const receipt = anchor.closest('.raidReceipt')?.getBoundingClientRect()
+  const above = (desk && top - desk.top >= height + 8) ||
+    (receipt && bottom + height > receipt.bottom && top >= height + 8) ||
+    (below < height + 8 && below < top)
   // On a short screen a longer definition can cover its own button.
   // If it fits alongside, keep the button clear and tappable to close.
-  const beside = Math.max(top, below) < height + 8 && Math.max(left, innerWidth - right) >= width + 8
-  let y = beside ? (top + bottom - height) / 2 : above ? top - height : bottom
+  const beside = (receipt || Math.max(top, below) < height + 8) && Math.max(left, innerWidth - right) >= width + 8
+  let y = beside ? (receipt ? bottom - height : (top + bottom - height) / 2) : above ? top - height : bottom
   // Touch needs no pointer path to the tip. Use spare space above the
   // lesson so the player can tap a second name without closing this one.
   if (desk && above && matchMedia('(hover: none)').matches) {

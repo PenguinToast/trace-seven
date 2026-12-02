@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from 'react'
+import { iceAdvice } from './heistIntel.tsx'
 import { cards } from '../catalog.ts'
 import { boardCommand } from './client.ts'
 import {
@@ -210,8 +211,9 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
     {usesEquipment(h) && <div className="heistSignals">
       <span><small>Corp plan</small><strong>{plan?.title ?? status('hq')}</strong>
         {plan?.counterplay}</span>
-      <span><small>Main ice 11/15</small><strong>{ice ?? status('rd')}</strong>
-        Finale · {moved || 'Server 1'}</span>
+      <span><small>Main ice</small><strong>{ice ?? status('rd')}</strong>
+        {ice ? <>11 of 15 · Equip {iceAdvice(h, ice).options}<br />Starts on {moved || 'Server 1'}</>
+          : 'Learn which breaker to equip.'}</span>
     </div>}
     {h.edition && (h.security > 1 || reinforced(h, 'hq') || reinforced(h, 'rd')) && <div className="heistLinks heistGuards" aria-label="Starting ice">
       {(['hq', 'rd'] as const).map(server => {

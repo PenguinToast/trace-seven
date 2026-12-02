@@ -35,21 +35,21 @@
   flex-wrap: wrap;
   gap: 3px 7px;
 }
-.pinGain {
+.boardEntry .pinGain {
   color: var(--mint);
   font: .94rem/1.2 cond;
   text-transform: none;
   letter-spacing: normal;
   white-space: nowrap;
 }
-.pinGain[data-source=loot] { color: #ffdc87; }
-.boardEntry > button .pinLabel { justify-content: center; }
+.boardEntry .pinGain[data-source=loot] { color: #ffdc87; }
+.manageBoard .pinLabel { justify-content: center; }
 @media (prefers-reduced-motion: no-preference) {
   :root:not(.still) .boardEntry[data-gains] {
     animation: pinArrive .55s ease-out;
   }
   :root:not(.still) .pinGain { animation: pinReveal .28s ease-out backwards; }
-  :root:not(.still) .pinGain + .pinGain { animation-delay: .1s; }
+  :root:not(.still) .pinGain ~ .pinGain { animation-delay: .1s; }
 }
 @keyframes pinArrive {
   from { box-shadow: inset 0 2px var(--mint); }
@@ -58,7 +58,7 @@
 @keyframes pinReveal {
   from { opacity: .4; transform: translateY(3px); }
 }
-.boardEntry > label { flex: 1; min-width: 0; margin: 0; }
+.boardEntry > :is(label, .pinControl) { flex: 1; min-width: 0; margin: 0; }
 .boardEntry select {
   width: 100%; min-width: 0; min-height: 26px; padding: 0; margin: 0;
   color: white; background: #1e3946; font: 1.08rem cond; border: none;
@@ -74,7 +74,14 @@
   border: 0; border-left: 1px solid var(--line); padding-inline: 10px 0;
   font: 1.08rem cond; white-space: nowrap; background: none; min-height: 44px;
 }
-.boardEntry > button:hover { color: white; }
+.boardEntry > button:hover, .manageBoard > button:hover { color: white; }
+.manageBoard { border-left: 1px solid var(--line); padding-left: 9px; }
+.manageBoard > button {
+  width: 100%; font: 1.08rem cond; color: var(--mint);
+  margin: 0; padding: 0; background: none; border: 0; min-height: 44px;
+}
+.boardEntry[data-gains] .manageBoard > button { min-height: 25px; }
+.manageBoard .pinGain { min-height: 22px; }
 dialog.wide[open]:has(> div > .boardEditor) {
   --padding: clamp(12px, 2vw, 22px);
   padding: var(--padding);
@@ -158,8 +165,8 @@ dialog.wide[open]:has(> div > .boardEditor) {
 @media (min-width: 675px) and (max-width: 959px) {
   .heistActions .boardEntry .loadoutArt { display: none; }
   .heistActions .boardEntry { padding-left: 10px; }
-  .boardEntry > button .boardEditWord, .boardEntry[data-gains] > button > svg { display: none; }
-  .boardEntry > button .pinLabel { font-size: .85rem; }
+  .manageBoard .boardEditWord, .boardEntry[data-gains] .manageBoard > button > svg { display: none; }
+  .manageBoard .pinGain { font-size: .85rem; }
 }
 @media (max-height: 500px) {
   .boardPool > p, .boardPool > small { display: none; }
@@ -181,9 +188,9 @@ dialog.wide[open]:has(> div > .boardEditor) {
 }
 @media (max-width: 360px) {
   .heistSide .loadoutArt { width: 25px; }
-  .boardEntry .loadoutArt, .boardEntry > button .boardEditWord { display: none; }
+  .boardEntry .loadoutArt, .manageBoard .boardEditWord { display: none; }
   .boardEntry > button { gap: 5px; }
-  .boardEntry[data-gains] > button > svg { display: none; }
+  .boardEntry[data-gains] .manageBoard > button > svg { display: none; }
   .boardPool > p { margin: 6px 0; font-size: .91rem; }
   .boardPool section { margin-block: 8px; }
   .boardPresets button { font-size: .88rem; }
