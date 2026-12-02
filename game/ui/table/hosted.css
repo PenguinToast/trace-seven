@@ -146,6 +146,6 @@
 .hostTab[data-preparing] { opacity: 0; }
 /* The current ice is raised even on touch. Give it a full slot when
    it would otherwise cover a subsequent attachment. */
-.table .iceStack > div:is([data-run-ice=current], :has(.encounter)):has(~ div .hostTab) {
+.table .iceStack > div:is([data-run-ice=current], :has(.encounter)):has(~ div :is(.hostTab, .choiceBadge)) {
   --ice-overlap: -5px;
 }

@@ -38,6 +38,9 @@ test('Mitosis remembers the first install privately and advances it even if the 
   assert.equal(trap.counters.advancement, 2)
   assert.equal(trap.marks.noScoreRez, g.serial)
   assert.ok(!g.project('corp').actions.some(a => a.card === trap.uid && a.kind === 'rez'))
+  const choices = g.project('spectator').choices
+  assert.equal(choices?.find(c => c.source === op.uid)?.card, trap.uid)
+  assert.ok(!JSON.stringify(choices).includes(trap.id))
 })
 
 test('Moon Pool trashes both HQ cards together and can reveal both to advance one target twice', () => {
@@ -213,9 +216,14 @@ test('Perfect Recall gains a counter on score and prevents Whistleblower stealin
   use(g, recall, (d) => pick(d, named))
   exercise(g.emit('success'), (d) => pick(d, 'Yes', 'Bellona'))
   assert.ok(r.freeStealTitles?.has('bellona'))
+  const namedCopies = (view: ReturnType<typeof g.project>) => view.choices?.filter(c => c.value === 'Bellona')
+  const before = namedCopies(g.project('runner'))
+  assert.deepEqual(before?.map(c => c.id), ['perfect_recall', 'whistleblower'])
+  assert.ok(!JSON.stringify(before).includes(named.uid))
   exercise(g.access(copy), pass)
   assert.equal(copy.zone, 'installed')
   assert.ok(!r.freeStealTitles?.has('bellona'))
+  assert.deepEqual(namedCopies(g.project('runner'))?.map(c => c.id), ['perfect_recall'])
 })
 
 test('Light the Fire! blanks even the on-rez and self-trash abilities of cards in the attacked root', () => {

@@ -1,4 +1,5 @@
 import { gainRunClick } from '../../turnHistory.ts'
+import { runChoice } from '../../persistentChoices.ts'
 import { abilityMode, optionalWhen, orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import {
   alternatives,
@@ -79,6 +80,9 @@ export const programCards: Record<string, Definition> = {
               exec: function* () {
                 yield* g.fund(s, 2, 'ability', p)
                 g.run!.flags.noEtr = 1
+                const encounter = g.run!.boosts
+                runChoice(g, p, { card: g.run!.ice!, effect: 'This ice’s subroutines can’t end the run this encounter.' },
+                  r => r.boosts === encounter && !!r.flags.noEtr)
               },
             },
           ]

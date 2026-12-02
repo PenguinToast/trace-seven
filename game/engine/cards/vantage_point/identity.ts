@@ -24,13 +24,22 @@ export const identityCards: Record<string, Definition> = {
     on: { install: inspectTop, trash: inspectTop },
   },
   melies_u_only_the_brightest: {
+    choice: (_g, p) => {
+      if (p.marks.secret && !p.marks.face) return {
+        server: central[p.marks.secret - 1], secret: true,
+        effect: 'Secret campus. If the first successful central run is here, you may trash the top of R&D to recover a card.',
+      }
+    },
     when: {
       success: (g, p) => !p.marks.face && central.includes(g.run!.server),
       actionEnd: (g, p) => g.active === R && !p.marks.face,
     },
     on: {
       turnEnd: orderAs(g => g.active === C ? 'assignment' : 'fixed', function* (g, p) {
-        if (g.active === R) p.marks.face = 0
+        if (g.active === R) {
+          p.marks.face = 0
+          delete p.marks.secret
+        }
         else
           p.marks.secret =
             1 +

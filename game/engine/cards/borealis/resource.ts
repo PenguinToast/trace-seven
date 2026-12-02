@@ -1,4 +1,5 @@
 import type { Definition, Game, Piece } from '../../api.ts'
+import { risk } from '../../encounterData.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import {
@@ -22,6 +23,7 @@ import {
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const installTarget = (g: Game, p: Piece, t?: Piece) => !!t && t.owner === R && equipment(t)
+const bankharSite = (g: Game, p: Piece, site?: string) => p.marks['bankhar:' + site] === g.serial
 
 export const resourceCards: Record<string, Definition> = {
   avgustina_ivanovskaya: firstVirus(function* (g) {
@@ -171,13 +173,18 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   tsakhia_bankhar_gantulga: {
+    choice: (g, p) => {
+      const site = g.servers.find(s => bankharSite(g, p, s.id))
+      if (!site || g.flags['encountered:' + site.id] && !g.firstEncounters.some(t => t.server === site.id)) return
+      return { server: site.id, effect: 'First encounter here this turn. Each subroutine resolves as 1 net damage.' }
+    },
     when: { turnStart: own },
     replacementSub: {
-      applies: (g, p, encounters) => encounters.some(
-        ice => ice.rezzed && ice.zone === 'installed' && !!g.flags[p.uid + ice.server],
+      applies: (g, p) => g.firstEncounters.some(
+        ice => ice.rezzed && ice.zone === 'installed' && bankharSite(g, p, ice.server),
       ),
-      label: 'Bankhar replaces this subroutine with 1 net damage.',
-      effect: function* (g, ice) { yield* g.damage(1, 'net', ice) },
+      label: 'Bankhar · 1 net damage instead.',
+      effect: risk({ damage: 1, replacement: '1 net damage' }, function* (g, ice) { yield* g.damage(1, 'net', ice) }),
     },
     on: {
       turnStart: orderAs('assignment', function* (g, p) {
@@ -185,7 +192,7 @@ export const resourceCards: Record<string, Definition> = {
           g.servers[
             yield* g.choose(
               R,
-              'Protect against ice on which server?',
+              'Choose a server. On the first ice you encounter there this turn, each unbroken subroutine does 1 net damage instead.',
               [
                 ...g.servers.map((t) => ({ value: t.id, label: t.label })),
                 { value: 'decline', label: 'Decline' },
@@ -195,7 +202,7 @@ export const resourceCards: Record<string, Definition> = {
             )
           ]
         if (s) {
-          g.flags[p.uid + s.id] = 1
+          p.marks['bankhar:' + s.id] = g.serial
           g.log('Bankhar · ' + s.label)
         }
       }),

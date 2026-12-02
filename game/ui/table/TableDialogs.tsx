@@ -1,3 +1,4 @@
+import { ChoiceInspector } from './ChoiceBadge.tsx'
 import { Select } from '../Select.tsx'
 import { ReportButton } from '../BugReport.tsx'
 import { QueuedOrder } from './Reaction.tsx'
@@ -253,7 +254,10 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
           <h2>{zone.title}</h2>
           <InstallPreference view={v} editInstall={editInstall} setEditInstall={setEditInstall}
             actions={actions.filter((a) => a.fixedServer && zone.faces.some((f) => f.uid === a.card))} />
-          {zone.host ? (
+          {zone.links ? (
+            <ChoiceInspector group={controls.board.links.groups.get(zone.links)}
+              read={detail => inspect({ ...zone, detail })} />
+          ) : zone.host ? (
             <HostInspector host={zone.host} controls={controls.board} />
           ) : eligible?.size ? (
             <>

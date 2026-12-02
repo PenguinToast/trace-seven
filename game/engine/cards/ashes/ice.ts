@@ -40,6 +40,11 @@ const chooseType: Effect = function* (g, p) {
 const chosen = (g: Game, p: Piece) =>
   ['event', 'program', 'hardware', 'resource'][g.run?.boosts['choice:' + p.uid] ?? -1] ?? 'none'
 
+const chosenType = (effect: string): Definition['choice'] => (g, p) => {
+  const value = chosen(g, p)
+  if (value !== 'none') return { value, effect }
+}
+
 const reveal: Effect = function* (g, p) {
   g.revealCards('runner', g.runner.hand)
   const options = g.runner.hand.filter((t) => is(t, chosen(g, p)))
@@ -69,6 +74,7 @@ const winchesterPrinted = winchester.slice(0, 2)
 export const iceCards: Record<string, Definition> = {
   hagen: { strength: (g) => -eligible(g, 'icebreaker').length, subs: [trashNonSpecialist, end] },
   saisentan: {
+    choice: chosenType('Net damage from these subroutines does 1 more net damage if it trashes this type.'),
     encounter: chooseType,
     subs: [chosenDamage, chosenDamage, chosenDamage],
     when: {
@@ -160,7 +166,10 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [core(2), chain(trash(), gain(3)), end],
   },
-  engram_flush: { encounter: chooseType, subs: [reveal, reveal] },
+  engram_flush: {
+    choice: chosenType('Each grip reveal on this ice lets the Corp trash 1 card of this type.'),
+    encounter: chooseType, subs: [reveal, reveal],
+  },
   konjin: {
     encounter: function* (g, p) {
       if (yield* psi(g, p, { match: 'Continue this encounter', differ: 'Corp may force an encounter with another rezzed ice' })) {

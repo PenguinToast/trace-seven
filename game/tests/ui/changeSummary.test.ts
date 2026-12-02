@@ -1,7 +1,56 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { changeHistory, paymentReceipt, seatSummary, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { cardPayouts, changeHistory, paymentReceipt, seatSummary, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+test('The full-break reward names the exact breaker and stays separate from every activation cost', () => {
+  for (const [ice, id, cost, reward] of [
+    ['palisade', 'makler', 2, 1],
+    ['karuna', 'bukhgalter', 4, 2],
+    ['tithe', 'bukhgalter', 2, 2], // The pool ends exactly where it started.
+  ] as const) {
+    const g = fixture(true)
+    g.active = 'runner'
+    live(g, ice, 'hq')
+    install(g, id)
+    const chosen = install(g, id)
+    start(g)
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+    const before = g.frame()
+    const full = before.runner.actions.find(a => a.card === chosen.uid && a.dynamic === 'auto-pump-and-break')!
+    g.apply('runner', full.key)
+    for (const seat of ['runner', 'corp', 'spectator'] as const) {
+      const view = g.project(seat)
+      const { rows } = summarizeChanges(before[seat], view)
+      assert.equal(view.runner.credits, before.runner.runner.credits - cost + reward)
+      assert.deepEqual(rows[0].deltas.map(r => r.amount), [-cost, reward])
+      assert.deepEqual(cardPayouts(rows), [{ side: 'runner', source: chosen.card.title, uid: chosen.uid, amount: reward }])
+      assert.deepEqual(view.log.filter(line => line.includes(' gains ')), [
+        'runner gains ' + reward + (reward === 1 ? ' credit' : ' credits') + ' · ' + chosen.card.title,
+      ])
+    }
+  }
+})
+
+test('Two copies earning start-of-turn income retain separate anchors, and withdrawals keep their counter motion', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const copies = [install(g, 'rezeki'), install(g, 'rezeki')]
+  install(g, 'daily_casts')
+  start(g)
+  const view = g.project('corp')
+  const { rows } = summarizeChanges(undefined, view)
+  assert.deepEqual(cardPayouts(rows).map(p => p.uid), copies.map(p => p.uid))
+  assert.equal(rows.filter(r => r.label === 'Daily Casts').length, 1)
+
+  const corp = fixture()
+  const campaigns = [live(corp, 'nico_campaign'), live(corp, 'nico_campaign')]
+  start(corp)
+  const payouts = summarizeChanges(undefined, corp.project('runner')).rows
+  assert.deepEqual(payouts.flatMap(row => row.deltas).filter(d => d.kind === 'credits').map(d => d.sourceUid),
+    campaigns.map(p => p.uid))
+  assert.deepEqual(cardPayouts(payouts), [])
+})
 
 test('Both seats can account for a split Funhouse payment, including two Cezves', () => {
   const g = fixture()

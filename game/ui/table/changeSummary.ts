@@ -69,13 +69,14 @@ function resourceRows(previous: View | undefined, current: View) {
   for (const r of [...missing, ...receipts]) {
     let row = rows.at(-1)
     if (!row || row.side !== r.side || row.label !== r.source || row.deltas[0]?.identity !== r.identity ||
-        (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid')) {
+        (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid') ||
+        (r.sourceUid && row.deltas.some(d => d.sourceUid && d.sourceUid !== r.sourceUid))) {
       row = { side: r.side, label: r.source, deltas: [] }
       if (r.identity) row.compactLabel = identityName(r.source)
       rows.push(row)
     }
     const last = row.deltas.at(-1)
-    if (last?.kind === r.kind && last.reason === r.reason && last.bankUid === r.bankUid &&
+    if (last?.kind === r.kind && last.reason === r.reason && last.bankUid === r.bankUid && last.sourceUid === r.sourceUid &&
         last.bank === r.bank && Math.sign(last.amount) === Math.sign(r.amount))
       last.amount += r.amount
     else row.deltas.push({ ...r })
@@ -88,6 +89,24 @@ function resourceRows(previous: View | undefined, current: View) {
     }
   }
   return rows
+}
+
+// Use actual pool receipts. Paying first can leave the balance unchanged,
+// and several copies with the same title can each have earned credits.
+// Withdrawals and fired ice already narrate their transfer or subroutine.
+export function cardPayouts(rows: ChangeRow[], cascades?: View['cascades']) {
+  const payouts = new Map<string, { side: Side; source: string; uid: string; amount: number }>()
+  for (const { deltas } of rows) {
+    if (deltas.some(d => d.kind === 'storedCredits' && d.amount < 0 && !d.reason)) continue
+    for (const { side, kind, amount, source, sourceUid: uid } of deltas) {
+      if (!uid || kind !== 'credits' || amount <= 0 || cascades?.some(c => c.ice.uid === uid)) continue
+      const key = side + '/' + uid
+      const payout = payouts.get(key)
+      if (payout) payout.amount += amount
+      else payouts.set(key, { side, source, uid, amount })
+    }
+  }
+  return [...payouts.values()]
 }
 
 export function summarizeChanges(previous: View | undefined, current: View) {

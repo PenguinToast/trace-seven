@@ -1,4 +1,5 @@
 import { risk } from '../../encounterData.ts'
+import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { orderAs, type Definition, type Game } from '../../api.ts'
 import {
   adv,
@@ -54,6 +55,7 @@ export const iceCards: Record<string, Definition> = {
         q.rezzed = false
         const blocked = g.blockedIceSubtypes ??= new Set()
         blocked.add('bioroid')
+        turnChoice(g, p, { value: 'Bioroid', effect: 'The Runner can’t use abilities printed on bioroid ice this turn.' })
         yield* g.emit('derez', q)
       }
     }),
@@ -183,7 +185,10 @@ export const iceCards: Record<string, Definition> = {
           false,
           p,
         )
-        if (q) g.run!.flags['noBreak' + q.uid] = 1
+        if (q) {
+          g.run!.flags['noBreak' + q.uid] = 1
+          runChoice(g, p, { card: q, effect: 'This card can’t break subroutines this run.' })
+        }
       }),
     ),
     subs: [end],
@@ -220,6 +225,7 @@ export const iceCards: Record<string, Definition> = {
       if (t) {
         g.gain('runner', 2)
         t.marks.muted = g.serial + (g.active === 'runner' ? 1 : 2)
+        turnChoice(g, p, { card: t, effect: 'This resource has no abilities through the end of the next Corp turn.' }, t.marks.muted)
         g.log(t.card.title + ' loses its abilities until the end of the next Corp turn')
       }
     }),

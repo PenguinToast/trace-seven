@@ -1,3 +1,4 @@
+import { turnChoice } from '../../persistentChoices.ts'
 import { selectCards, shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
 import { printed } from '../../pieces.ts'
 import type { Definition, Piece } from '../../api.ts'
@@ -49,6 +50,7 @@ export const operationCards: Record<string, Definition> = {
         if (q.zone !== 'installed') continue
         g.placeAdvancement(q, 2, p)
         q.marks.noScoreRez = g.serial
+        turnChoice(g, p, { card: q, effect: 'The Corp can’t score or rez this card this turn.' })
       }
     },
   },

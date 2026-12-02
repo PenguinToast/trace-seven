@@ -38,13 +38,18 @@ export function poolAfter(g: Game, side: Side, cost: number, available: number, 
     return available - cost
 }
 
+function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string) {
+  const name = g.resources.poolChange(side, amount, source)
+  if (name) g.log(side + (amount > 0 ? ' gains ' : ' loses ') + creditText(Math.abs(amount)) + ' · ' + name)
+}
+
 // These modifiers grant credits of their own, even while a different
 // card is causing a payment, loss or reveal.
 export function modifierCredits(g: Match, key: 'corpDemand' | 'revealCredit') {
   let total = 0
   for (const p of modifierSources(g, key)) {
     const n = def(p).mod?.[key]?.(g, p) ?? 0
-    if (n) g.resources.record('corp', 'credits', n, g.resources.card(p))
+    if (n) reportPoolChange(g, 'corp', n, p)
     total += n
   }
   g.corp.credits += total
@@ -62,7 +67,7 @@ export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: 
   const previous = g[side].credits
   g[side].credits = Math.max(0, previous + n)
   g.cascades.balance('credits', side, previous, g[side].credits)
-  g.resources.record(side, 'credits', g[side].credits - previous, typeof source === 'object' ? g.resources.card(source) : source)
+  reportPoolChange(g, side, g[side].credits - previous, source)
 }
 
 export function* gainFrom(g: Match, source: Piece, n: number): Flow {

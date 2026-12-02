@@ -24,7 +24,6 @@ export function campaignOrder(installment: number, finalDraw = false): OrderHint
 
 export const gain = (n: number): Effect =>
   orderAs(gainOrder, risk({ credit: true }, function* (g, p) {
-    g.log(p.card.title + ' · gain ' + creditText(n))
     if (p.owner === 'corp') yield* g.gainFrom(p, n)
     else g.gain(p.owner, n)
   }))

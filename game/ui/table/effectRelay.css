@@ -1,10 +1,10 @@
-.identityRelay {
+.effectRelay {
   position: fixed;
   inset: 0;
   z-index: 9;
   pointer-events: none;
 }
-.identityRelay > svg {
+.effectRelay > svg {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -14,16 +14,16 @@
   stroke-linecap: round;
   stroke-dasharray: 40 170;
 }
-.identityRelay path { opacity: 0; }
-.identityRelay path[stroke-width="2"] { stroke: #ecfffa; }
-.identityRelay .relayRing {
+.effectRelay path { opacity: 0; }
+.effectRelay path[stroke-width="2"] { stroke: #ecfffa; }
+.effectRelay .relayRing {
   position: absolute;
   border: 1.5px solid var(--c);
   border-radius: 2px;
   box-shadow: 0 0 8px var(--c), inset 0 0 8px var(--c);
   opacity: 0;
 }
-.identityRelay .relayBadge {
+.effectRelay .relayBadge {
   position: absolute;
   display: flex;
   gap: 6px;
@@ -36,13 +36,13 @@
   box-shadow: 0 2px 9px #02081185;
   white-space: nowrap;
 }
-.identityRelay .relayBadge > span {
+.effectRelay .relayBadge > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.identityRelay .relayBadge b { color: var(--c); font-weight: 400; }
-.identityRelay .relayBadge.inReminder {
+.effectRelay .relayBadge b { color: var(--c); font-weight: 400; }
+.effectRelay .relayBadge.inReminder {
   max-width: none;
   overflow: hidden;
   font: 14px/15px cond;
@@ -50,4 +50,7 @@
   box-shadow: none;
 }
 .identityRelay .inReminder > span { display: none; }
-.still .identityRelay { display: none; }
+.still .effectRelay { display: none; }
+.cardPayout { --c: #79ffd4; }
+.cardPayout .relayBadge { background: #08282c; }
+.cardPayout .relayBadge.inReminder { justify-content: space-between; }

@@ -18,7 +18,6 @@ export const adv = (p: Piece) => p.counters.advancement || 0
 export const gain = (n: number): Effect =>
   orderAs({ income: n }, function* (g, p) {
     g.gain(C, n)
-    g.log(p.card.title + ' · gain ' + creditText(n))
   })
 
 export const power: Effect = orderAs('fixed', function* (g, p) {

@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { orderAs, registry } from '../../api.ts'
+import { turnChoice } from '../../persistentChoices.ts'
 
 // Agenda and operation income can open a nested window (e.g. Zwicky).
 export function agendaGainOrder(g: Game) {
@@ -24,6 +25,14 @@ export function* forfeit(g: Game, p: Piece) {
 }
 
 export const all = (g: Game) => [...g.installed('corp'), ...g.rig]
+
+export function preventScore(g: Game, source: Piece, card: Piece) {
+  card.marks.noScore = g.serial
+  // A hidden root card gets the same reminder whether or not it's an
+  // agenda. Omitting it for facedown assets would identify the agendas.
+  if (card.owner === 'corp' && card.card.type !== 'ice' && (!card.rezzed && !card.faceup || card.card.type === 'agenda'))
+    turnChoice(g, source, { card, effect: 'The Corp can’t score this card this turn.' })
+}
 
 export const advance = (n: number, restrict = false): Effect =>
   function* (g, p) {

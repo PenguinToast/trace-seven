@@ -1,3 +1,4 @@
+import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useRef, type CSSProperties } from 'react'
 import { cardIntent } from './cardIntent.ts'
 import { hostDrop, installFollowup, isCardPick, playDrop } from './board.ts'
@@ -74,7 +75,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const actionHint = staged ? 'Deselect' : blocked ? 'Deselect another card first' : picked ? 'Back to board' : dest?.runHint ?? intent?.note
   const name = title(f)
   const copy = copyNumber ? 'Copy #' + copyNumber : undefined
-  const note = [copy, actionHint, dragHint].filter(Boolean).join(' · ')
+  const group = controls.links.groups.get(f.uid)
+  const note = [copy, actionHint, dragHint, group?.note].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
     if (picked) return open('detail')
@@ -85,7 +87,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   return (
     <span
       className={'cardWrap' + (picked ? ' picked' : '')}
-      data-preview={art ?? (stats.length ? '' : undefined)}
+      data-choice-end={group && !inZone ? group.key : undefined}
+      data-preview={art ?? (stats.length || group ? '' : undefined)}
       data-action-note={note || undefined}
       data-rig-stack={stack}
       data-rig-host={quote?.uid}
@@ -104,7 +107,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
-        aria-description={[hostCaption, ...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
+        aria-description={[hostCaption, group?.note, ...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
@@ -176,6 +179,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> Chosen</span>}
         <CardTokens stats={stats} />
       </button>
+      {!inZone && !scoreRow && <ChoiceBadge group={group} controls={controls} />}
       {!!f.hosted?.length && !zone?.host && <HostButton face={f} controls={controls} />}
       {(intent || picked) && (art || stats.length > 0) && (
         <button

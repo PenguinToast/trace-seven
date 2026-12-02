@@ -1,4 +1,6 @@
 import { risk } from '../../encounterData.ts'
+import { turnChoice } from '../../persistentChoices.ts'
+import { preventScore } from '../shared/extras.ts'
 import type { Definition, Effect } from '../../api.ts'
 import {
   C,
@@ -67,6 +69,8 @@ export const identityCards: Record<string, Definition> = {
         yield* g.install(q)
         if (q.zone === 'installed' && q.marks === marks && !type(q, 'trojan')) {
           marks.arissana = 1
+          // Another run can begin before this delayed trash resolves.
+          turnChoice(g, p, { card: q, effect: 'Trash this program when the run ends.' })
           ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
         }
       },
@@ -98,7 +102,7 @@ export const identityCards: Record<string, Definition> = {
           )
           if (!q) return
           yield* g.install(q, server, Infinity)
-          q.marks.noScore = g.serial
+          preventScore(g, p, q)
         },
         (g, p, t) => t?.owner === C && !central.includes(t.server ?? ''),
       ),

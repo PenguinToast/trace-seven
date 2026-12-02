@@ -1,4 +1,5 @@
 import { def } from './pieces.ts'
+import { describeSub, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
 import type { Action, Face, Player, Side, View } from '../types.ts'
 import { choiceValue, duringRun, sourcePiece, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
@@ -55,6 +56,7 @@ export function hqVisible(g: Game, p: Piece): boolean {
 // card is only visible to the Runner for the breach that exposed it.
 export function boardView(g: Board, viewer: Viewer) {
   const r = g.run
+  const replacement = r?.phase === 'encounter-ice' && r.subs.length ? replacementSub(g) : undefined
   const face = (p: Piece, force = false): Face => {
     const f: Face = { uid: p.uid }
     if (p.zone === 'other' || p.zone === 'aside')
@@ -81,7 +83,9 @@ export function boardView(g: Board, viewer: Viewer) {
       if (p.card.type === 'ice' && p.zone === 'installed') {
         if (r?.ice === p) f.iceTypes = ['barrier', 'code gate', 'sentry'].filter((type) => g.subtype(p, type))
         if (r?.ice === p && (r.subs.length || r.phase === 'encounter-ice'))
-          f.subs = r.subs.map(({ label, broken, fired, effect }) => ({ label, broken, fired, subEffect: effect.subEffect }))
+          f.subs = r.subs.map(s => ({
+            ...(s.settled ?? describeSub(replacement ?? s, r.flags.noEtr)), broken: s.broken, fired: s.fired,
+          }))
         else f.subs = g.subs(p).map(({ label, effect }) => ({ label, broken: false, fired: false, subEffect: effect.subEffect }))
       }
     }

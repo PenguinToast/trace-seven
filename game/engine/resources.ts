@@ -5,7 +5,7 @@ import { title } from './pieces.ts'
 
 type HiddenCost = 'Access' | 'Install' | 'Score' | 'Rez' | 'Expend'
 type Seat = Side | 'omni'
-type Name = string | { card: Piece; title: string; audience?: Seat; fallback: string }
+type Name = string | { card: Piece; title: string; audience?: Seat; fallback: string; slot?: string }
 type Cause = Name | Name[]
 type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: Name }
 
@@ -67,7 +67,9 @@ export class Resources {
   }
 
   card(p: Piece, fallback = 'Card ability'): Name {
-    return { card: p, title: title(p), audience: this.audience(p), fallback }
+    const audience = this.audience(p)
+    const slot = !audience && p.zone === 'installed' && publicCard(p) ? p.uid : undefined
+    return { card: p, title: title(p), audience, fallback, slot }
   }
 
   // A nested operation temporarily becomes the source of its own draws
@@ -115,10 +117,21 @@ export class Resources {
     const account = bank && this.card(bank, 'Facedown card')
     // Capture the public payer before it can empty or move to a hidden zone.
     const bankUid = reason === 'paid' && publicCard(bank) ? bank.uid : undefined
+    const sourceUid = !reason && amount < 0 && typeof account === 'object' ? account.slot : undefined
     this.entries.push({
       side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability',
-      bank: account, bankUid, reason,
+      bank: account, bankUid, sourceUid, reason,
     })
+  }
+
+  // Use the same snapshot for the public log and the receipt. An ability
+  // can trash its source, expose it or move it into a private zone mid-flow.
+  poolChange(side: Side, amount: number, from?: Piece | string) {
+    if (!amount) return
+    const source = typeof from === 'object' ? this.cause(from) : from ?? this.current ?? 'Card ability'
+    const visible = typeof source === 'object' && !source.audience ? source : undefined
+    this.entries.push({ side, kind: 'credits', amount, source, sourceUid: amount > 0 ? visible?.slot : undefined })
+    return visible?.title
   }
 
   spent(side: Side, used: number, cause: Cause | undefined, payer: 'run' | 'pool' | Piece) {
@@ -151,12 +164,13 @@ export class Resources {
 
   project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return
-    return this.entries.map(({ side, kind, amount, source, bank, reason, bankUid }) => {
+    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid }) => {
       const identity = publicIdentity(source)
       return {
         side, kind, amount,
         source: causeLabel(source, viewer),
         ...(identity && { identity }),
+        ...(sourceUid && { sourceUid }),
         ...(bank ? { bank: label(bank, viewer) } : {}),
         ...(reason && { reason }),
         ...(bankUid && { bankUid }),

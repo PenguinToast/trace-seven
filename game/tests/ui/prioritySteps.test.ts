@@ -65,6 +65,41 @@ test('Only a live encounter warns about firing. Passing during movement still al
   assert.ok(!view().run)
 })
 
+test('The encounter, pass action and resolution agree when Bankhar or Banner changes Palisade', () => {
+  for (const program of ['tsakhia_bankhar_gantulga', 'banner']) {
+    const { m, choose, view } = game()
+    const bankhar = program !== 'banner'
+    rez(m, 'palisade', 'hq')
+    const source = put(m, program)
+    m.apply('runner', 'stop/encounter-ice/always')
+    m.apply('runner', 'stop/movement/always')
+    choose('keep')
+    choose('keep')
+    for (let i = 0; i < 3; i++) choose('credit')
+    choose('end-turn')
+    choose(view().actions[0].kind)
+    if (bankhar) m.apply('runner', view().actions.find(a => a.mode === 'hq')!.key)
+    choose('run', 'hq')
+    if (!bankhar) m.apply('runner', view().actions.find(a => a.card === source.uid)!.key)
+    const row = view().servers[0].ice[0].subs![0]
+    assert.equal(row.subEffect?.end, undefined)
+    assert.deepEqual(m.project('corp').servers[0].ice[0].subs![0], row)
+    const hand = m.runner.hand.length
+    if (bankhar) {
+      assert.match(row.label, /Bankhar.*1 net damage/)
+      assert.equal(row.subEffect?.damage, 1)
+      assert.equal(choose('continue'), 'Resolve 1 net damage')
+    } else {
+      assert.match(row.label, /Can’t end the run/)
+      assert.doesNotMatch(choose('continue'), /end the run/)
+    }
+    assert.equal(view().cascades![0].rows[0].label, row.label)
+    assert.equal(m.runner.hand.length, hand - Number(bankhar))
+    assert.equal(view().window, 'movement')
+    assert.equal(view().choices, undefined)
+  }
+})
+
 test('Smart identifies the tag-removal play across a reordered menu without exposing it to the Corp', () => {
   for (const id of ['flip_switch', 'no_free_lunch']) {
     const { m, choose, view } = game()

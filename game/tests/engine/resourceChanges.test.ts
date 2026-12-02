@@ -15,6 +15,7 @@ test('Hedge Fund reports both the cost and payout to both seats, once', () => {
     { side: 'corp', kind: 'credits', amount: 9, source: 'Hedge Fund' },
   ])
   assert.deepEqual(g.project('corp').resources, payout.resources)
+  assert.deepEqual(payout.log.filter(line => line.includes('gains 9 credits')), ['corp gains 9 credits · Hedge Fund'])
   step(g, 'credit')
   assert.deepEqual(g.project('runner').resources, [
     { side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit' },
@@ -51,6 +52,7 @@ test('Paying Funhouse from three accounts identifies the ice, the bank and GameN
   assert.deepEqual(changes.filter(e => e.side === 'corp'), [
     { side: 'corp', kind: 'credits', amount: 1, source: id.card.title, identity: id.id },
   ])
+  assert.ok(g.project('runner').log.includes('corp gains 1 credit · ' + id.card.title))
   assert.equal(g.runner.tags, 1)
 })
 
@@ -65,6 +67,7 @@ test('Whitespace only reports credits actually lost, separately from unused run 
     { side: 'runner', kind: 'credits', amount: -1, source: 'Whitespace' },
     { side: 'runner', kind: 'runCredits', amount: -2, source: 'Run ends', reason: 'expired' },
   ])
+  assert.ok(g.project('runner').log.includes('runner loses 1 credit · Whitespace'))
 })
 
 test('The cost to run HQ names both cards imposing it and excludes taxes on other servers', () => {
@@ -92,8 +95,9 @@ test('Removing a tag separates the basic action from Valentina’s triggered ref
   assert.deepEqual(g.project('corp').resources, [
     { side: 'runner', kind: 'credits', reason: 'paid', amount: -2, source: 'Remove tag' },
     { side: 'runner', kind: 'tags', amount: -1, source: 'Remove tag' },
-    { side: 'runner', kind: 'credits', amount: 1, source: valentina.card.title },
+    { side: 'runner', kind: 'credits', amount: 1, source: valentina.card.title, sourceUid: valentina.uid },
   ])
+  assert.ok(g.project('runner').log.includes('runner gains 1 credit · ' + valentina.card.title))
 })
 
 test('A tag prevention payment keeps its source and only surviving tags count', t => {
@@ -118,15 +122,35 @@ test('A tag prevention payment keeps its source and only surviving tags count', 
 test('The last Telework Contract withdrawal survives the card leaving the rig', () => {
   const g = fixture()
   const p = install(g, 'telework_contract')
+  const sourceUid = p.uid
   p.counters.credit = 3
   g.active = 'runner'
   start(g)
   step(g, 'ability', p)
   assert.equal(p.zone, 'discard')
   assert.deepEqual(g.project('corp').resources, [
-    { side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, bank: p.card.title },
-    { side: 'runner', kind: 'credits', amount: 3, source: p.card.title },
+    { side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, bank: p.card.title, sourceUid },
+    { side: 'runner', kind: 'credits', amount: 3, source: p.card.title, sourceUid },
   ])
+})
+
+test('A private source cannot gain a public payout link by becoming visible during its effect', () => {
+  const g = fixture(true)
+  const hidden = install(g, 'regolith_mining_license', 'new')
+  const before = g.project('spectator')
+  exercise(g.controlled('corp', function* () {
+    g.gain('corp', 2)
+    hidden.faceup = true
+    g.gain('corp', 1, hidden)
+  }, hidden))
+  for (const seat of ['spectator', 'runner'] as const) {
+    const v = g.project(seat)
+    assert.equal(v.corp.credits, before.corp.credits + 3)
+    assert.deepEqual(v.resources?.map(r => [r.amount, r.source, r.sourceUid]), [
+      [2, 'Card ability', undefined], [1, 'Card ability', undefined],
+    ])
+    assert.ok(!v.log.some(line => line.includes(hidden.card.title)))
+  }
 })
 
 test('The install fee for a second ice does not identify it, even when it came from faceup Archives', () => {

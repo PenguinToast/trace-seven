@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hosted-cards'
+const notesId = 'active-choices'
 const notes: ReleaseNotes = {
-  title: 'See what’s hosted',
+  title: 'Follow the links',
   changes: [
-    'Hosted cards peek out above the rig. Tap a portrait on ice to see everything attached to it.',
-    'Each copy has its own counters and actions. Use either Botulus and see which one is still ready.',
-    'Drag a connection onto Hackerspace to install it at the price shown. Dropping on the rig still lets you choose.',
+    'Hover a gold label to see which cards and servers are connected. Tap it to read every effect, even on ice with several attachments.',
+    'Bankhar now shows what each subroutine will do. When a card like Makler pays you back, watch for the credit and its source in the match log.',
+    'On a phone or tablet, open Trace Seven from your home screen for more room to play.',
   ],
 }
 

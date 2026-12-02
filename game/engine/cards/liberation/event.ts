@@ -225,6 +225,10 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   window_of_opportunity: {
+    choice: (g, p) => {
+      const card = g.installed(C).find(t => p.marks[t.uid] && !t.rezzed)
+      if (card) return { card, effect: 'The Corp may rez this ice for free when the run ends.' }
+    },
     play: function* (g, p) {
       yield* install(g, R, g.runner.hand.filter(hwProg), 0, true, undefined, undefined, {
         prompt: 'Install a program or hardware before the run?',

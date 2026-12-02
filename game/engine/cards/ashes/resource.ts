@@ -1,3 +1,4 @@
+import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { cards } from '../../../catalog.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { hostedInstallLabel } from '../../installPlan.ts'
@@ -64,12 +65,16 @@ export const resourceCards: Record<string, Definition> = {
             'targetServer',
           )
         ]
-      const q = yield* g.pick(C, 'Trash ice to deny two extra central accesses?', s.ice, true, p, { purpose: 'trash' })
+      const q = yield* g.pick(C, 'Trash 1 ice protecting ' + s.label + '?', s.ice, true, p, {
+        purpose: 'trash', hint: 'Otherwise, the Runner accesses 2 extra cards on their next breach of HQ or R&D this turn.',
+      })
       if (q) {
         yield* g.trash(q)
         return
       }
       g.flags.nextMainAccess = (g.flags.nextMainAccess || 0) + 2
+      turnChoice(g, p, { value: 'HQ or R&D', effect: 'Access 2 extra cards on the next breach of either server this turn.' },
+        g.serial, g => !!g.flags.nextMainAccess)
     }),
   },
   fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, paidTurn(1)),
@@ -219,6 +224,8 @@ export const resourceCards: Record<string, Definition> = {
         yield* g.trash(p)
         const titles = g.run!.freeStealTitles ??= new Set()
         titles.add(q.id)
+        runChoice(g, p, { value: q.title, effect: 'Steal the next copy accessed this run, ignoring all costs.' },
+          r => r.phase !== 'run-end' && titles.has(q.id))
         g.log('Runner names ' + q.title)
       },
     },

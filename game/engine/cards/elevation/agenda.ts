@@ -1,6 +1,6 @@
 import { optionalWhen, orderAs, type Definition, type Effect, type Game } from '../../api.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
-import { all, both, count, gain, iceAt, paid } from '../shared/extras.ts'
+import { all, both, count, gain, iceAt, paid, preventScore } from '../shared/extras.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 
 const dividends = (n: number, benefit: string, fn: Effect, hasTarget?: (g: Game) => boolean): Definition => ({
@@ -79,7 +79,7 @@ export const agendaCards: Record<string, Definition> = {
     })
     if (t) {
       g.placeAdvancement(t, 2, p)
-      t.marks.noScore = g.serial
+      preventScore(g, p, t)
     }
   }, g => all(g).length > 0),
   embedded_reporting: dividends(2, 'find an operation and put it on top of R&D', function* (g, p) {

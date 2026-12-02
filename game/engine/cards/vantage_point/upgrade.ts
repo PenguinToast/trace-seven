@@ -1,4 +1,5 @@
 import type { Definition } from '../../api.ts'
+import { runChoice } from '../../persistentChoices.ts'
 import { firstAgenda } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
@@ -36,6 +37,7 @@ export const upgradeCards: Record<string, Definition> = {
           g.revealCards(C, [q])
           const titles = g.run!.protectedTitles ??= new Map()
           titles.set(q.id, p.card.title)
+          runChoice(g, p, { value: q.card.title, effect: 'Copies of this card can’t be stolen or trashed this run.' })
         }
       },
       0,

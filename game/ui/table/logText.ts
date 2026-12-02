@@ -107,7 +107,7 @@ function classify(line: string, parts: LogPart[]): LogEvent['kind'] {
   if (/^(Access |Successful run |Run |Runner (runs |jacks out|redirects the run))/.test(line)) return 'run'
   if (/^Encounter | breaks \d+ subroutine|^Corp installs ice /.test(line)) return 'ice'
   if (parts.some((p) => p.id && cards[p.id].type === 'ice')) return 'ice'
-  if (/^Spent |\bgains? \d+ credits?\b/.test(line)) return 'economy'
+  if (/^Spent |\b(?:gains?|loses) \d+ credits?\b/.test(line)) return 'economy'
   return 'other'
 }
 

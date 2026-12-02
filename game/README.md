@@ -48,6 +48,8 @@ Edit `game/index.html` to change the page shell. The build writes `public/index.
 
 The [tab icon](public/favicon.svg) matches the header mark. When updating it, export the ICO at 16, 32 and 48 pixels and the Apple touch icon at 180 pixels with a solid background. All three files ship with the game.
 
+On a phone or tablet, the home screen offers a one-time guide to launching without browser bars. [Safari on iPhone](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27) uses **Share → Add to Home Screen → Open as Web App → Add**. If the item is missing, use **Edit Actions** at the bottom of the share sheet. [Chrome on Android](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en) uses **More → Install and create shortcut → Install**. Some versions call this **Add to Home screen**. Dismissing the guide saves that preference in the browser. On iOS, create an account before switching if you have guest games to keep. Play still needs the server.
+
 Before a Kubernetes replica starts, its init container saves the shipped JavaScript and CSS in PostgreSQL. During a rollout, either replica can serve the exact bundle requested by either version of the page. The last eight distinct versions of each bundle are retained. A request for an expired fingerprint returns a non-cacheable 404.
 
 The lockfile pins npm versions and integrity checksums. Keep the sibling `library` and `reference` directories. The initial handoff and workshop fixtures are separate from this implementation. Gameplay needs no external services or model credentials.
@@ -234,6 +236,12 @@ The review shows the incoming card separately. A conflicting asset, agenda or re
 Scored cards appear under each points bar when space allows. The tray and full score area put ongoing effects first, then ordinary and spent cards. Each group shows the newest arrivals first. On a crowded board a selected card or available play can take a visible slot. Hover to read an agenda and its counters. With one-click actions enabled, a solid badge such as **Draw 4** spends an agenda counter. **Forfeit ↗** and **Recover ↗** always open the panel first. Click the points bar to open the complete score area. **Ready** means a card you can use or select is out of view.
 
 Hosted cards tuck behind cards in the rig. On ice, a round portrait sits on the exposed edge. A single attachment can show its counters. Overlapping portraits with a stack symbol show the total number of hosted cards, including nested ones. Tap the strip or portrait to inspect the contents without activating the host. A green rim means a hosted card can act. When two copies can act, each has its own number and controls. See the [hosting walkthroughs](HOSTING_AUDIT.md).
+
+Gold labels track ongoing choices. Hover or focus Boomerang or its chosen ice to see both ends light up. Tap a label to read the effect and inspect each card. If three cards choose the same ice, **+2** opens the other two links along with the first. The round portrait still opens the hosted cards. The position on a label follows the ice when it moves. Count numbered layers from the outside, in encounter order.
+
+Look for the same labels on a chosen server, a named card or a selected subtype. The turn divider carries choices from sources without a permanent spot on the board. Bankhar’s chosen server gets a label, and the first encounter there shows the net damage that replaces each subroutine. The link clears after the first encounter there. The pink **MARK** pennant still identifies the Runner’s mark.
+
+[Automatic credit effects](TRIGGER_FEEDBACK.md) show the card that paid you and leave a match log entry. For example, after Makler pays 2 credits to fully break Palisade, the first such break of the turn gives 1 credit back. Recent changes keeps the cost and refund separate.
 
 The blue shield shows current strength, including zero. Colored symbols count power, viruses, hosted credits, advancement, agenda and bad publicity counters. Hover to read the current values beneath the enlarged card, or use ⓘ to inspect it on touchscreens. A card back shows only public information. Open the **field guide** for the symbol key.
 

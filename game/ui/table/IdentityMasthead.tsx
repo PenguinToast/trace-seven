@@ -51,6 +51,7 @@ function FittedLabel({ wide, short }: { wide: string; short?: string }) {
 type Props = {
   side: Side
   identity: Face
+  choice?: string
   match: SeatMatch
   active: boolean
   ready: boolean
@@ -60,7 +61,7 @@ type Props = {
   select: (identity: Face) => void
 }
 
-export function IdentityMasthead({ side, identity, match, active, ready, hasActionRow, expanded, toggle, select }: Props) {
+export function IdentityMasthead({ side, identity, choice, match, active, ready, hasActionRow, expanded, toggle, select }: Props) {
   const { name, role, self, presence } = playerSeat(match, side)
   const { chapter } = match
   const printed = title(identity)
@@ -79,12 +80,13 @@ export function IdentityMasthead({ side, identity, match, active, ready, hasActi
         className="bare ident"
         aria-current={active || undefined}
         data-ready={ready || undefined}
-        data-action-note={note}
+        data-action-note={choice ? note + ' · ' + choice : note}
+        data-choice-end={choice && identity.uid}
         data-preview={art}
         data-uid={identity.uid}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[cue?.wide, ...stats.map(s => s.description)].filter(Boolean).join('. ') || undefined}
+        aria-description={[choice, cue?.wide, ...stats.map(s => s.description)].filter(Boolean).join('. ') || undefined}
         title={label}
       >
         <span className={'avatar ' + side}

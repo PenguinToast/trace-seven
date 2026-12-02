@@ -103,6 +103,10 @@ Draws, private observations, reveals and random outcomes close the instant rewin
 
 Use the engine's existing operations for changes such as draws, damage and trashing. Pass the source to `g.damage` so the hit and any flatline have the same attribution. The [transcript](../transcript.ts) captures the source's visibility and the original cards lost. A later reaction may move those cards again.
 
+For an ongoing choice, use `Definition.choice` to read the same marks and flags as the rule. Return the card, server or named value and a short description of its effect. Set `secret` for private declarations such as Méliès U’s campus. Use [runChoice or turnChoice](../persistentChoices.ts) for effects that can outlive their source. A card link belongs to that installation and ends if it leaves play. [Choice links](../../ui/table/choiceLinks.ts) resolve location and art from the viewer’s current board. Check both seats, the public spectator and the full-information replay.
+
+Credit effects should use the engine’s gain helpers. The [credit ledger](../../TRIGGER_FEEDBACK.md) supplies the log and payout cue, including gains that exactly offset a payment.
+
 For a new effect that needs a board cue, use `g.report(event, text, audience)`. The [event](../../types.ts) and its log entry share a position in each viewer's history. Specify the audience for a private entry. Use `g.log` for prose alone. Keep feedback separate from rule triggers and saved inputs.
 
 Use [priced](../pieces.ts) when offering a credit price, including `null` for X. Keep the actual payment in the effect. Supply a pick purpose, access intent or ability mode when the UI or AI needs to distinguish otherwise similar options. Static ability modes are visible in the deciding player's menu. Keep secret rule values in `[choiceValue]`. The [lesson selectors](../../story/lessonSteps.ts) use these menu fields to find the intended play.

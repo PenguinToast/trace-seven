@@ -1,4 +1,4 @@
-import type { Flow, Piece } from './api.ts'
+import { registry, type Flow, type Piece } from './api.ts'
 import type { Match } from './match.ts'
 import { creditText, title } from './pieces.ts'
 import type { Occurrence } from './state.ts'
@@ -51,6 +51,10 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
     if (p.zone !== 'installed' || p.rezzed) return
   }
   if (p.card.type === 'ice') g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
+  // Clear a previous rez's declarations before the card becomes active.
+  // Other triggers may resolve before this card makes its new choice.
+  const prefix = registry[p.id].rezMarkPrefix
+  if (prefix) for (const key of Object.keys(p.marks)) if (key.startsWith(prefix)) delete p.marks[key]
   p.rezzed = true
   g.resources.publish(p, 'Rez')
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)))

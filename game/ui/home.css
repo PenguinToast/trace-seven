@@ -92,6 +92,55 @@
 .homeTools svg { width: 1.15em; height: 1.15em; }
 .guestProgress { margin: 0 0 0 auto; text-align: right; color: var(--dim); font-size: .85rem; text-wrap: balance; }
 
+dialog[open]:has(.homeScreenTip) {
+  width: min(92%, 440px);
+  border-top: 2px solid var(--mint);
+}
+.homeScreenTip header { display: flex; align-items: center; gap: 12px; padding-right: 28px; }
+.homeScreenTip img { border-radius: 22%; box-shadow: 0 0 0 1px var(--line); }
+.homeScreenTip h2 { margin: 0; font-size: clamp(1.4rem, 7vw, 1.8rem); }
+.homeScreenTip h2:focus { outline: none !important; }
+.homeScreenTip p { line-height: 1.35; margin: 12px 0; text-wrap: pretty; }
+.homeScreenTip ol {
+  margin: 16px 0 20px;
+  padding: 0;
+  list-style: none;
+  border-block: 1px solid var(--line);
+  background: #04111c52;
+}
+.homeScreenTip li { position: relative; padding: 12px 10px 12px 44px; line-height: 1.35; }
+.homeScreenTip li + li { border-top: 1px solid var(--line); }
+.homeScreenTip li::before {
+  content: counter(list-item);
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  font: 1rem/22px cond;
+  width: 22px;
+  text-align: center;
+  background: #73f5d714;
+  color: var(--mint);
+}
+.homeScreenTip li .glyph { vertical-align: -.15em; }
+.homeScreenTip .android .glyph { rotate: 90deg; }
+.homeScreenTip .primary { width: 100%; }
+@media (min-width: 560px) and (max-height: 515px) {
+  dialog[open]:has(.homeScreenTip) { width: min(94%, 740px); }
+  .homeScreenTip {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    column-gap: 18px;
+    align-items: center;
+    padding-right: 28px;
+    font-size: .93rem;
+  }
+  .homeScreenTip header { padding: 0; }
+  .homeScreenTip h2 { font-size: 1.4rem; }
+  .homeScreenTip ol { grid-area: 1 / 2 / span 4; margin: 0; }
+  .homeScreenTip .primary { padding: 10px 4px; font-size: 1.05rem; }
+}
+
 @media (orientation: portrait) {
   .homePage {
     background:

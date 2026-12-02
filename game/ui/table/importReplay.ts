@@ -47,6 +47,7 @@ function shape(fields: Record<string, Rule>): Rule {
 }
 
 const subEffect = shape({
+  replacement: opt(text),
   end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool),
   damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), selfTrash: opt(bool), credit: opt(bool),
 })
@@ -159,6 +160,7 @@ const view = shape({
   })),
   accessing: cardAccess,
   priorAccess: opt(shape({ id: card, index: count, summary: text })),
+  choices: opt(list(shape({ source: token, id: card, card: opt(token), server: opt(token), value: opt(text), effect: text }))),
   reaction: opt(shape({ ordering: opt(bool), source: opt(card), parent: opt(card), pending: opt(list(card)),
     order: opt(shape({ cards: list(token), previous: bool, added: list(token), changed: list(token), missing: count })),
     queued: opt(list(shape({ id: card, uid: token }))),
@@ -191,7 +193,7 @@ const view = shape({
     centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   } satisfies Fields<HeistView>)),
   resources: opt(list(shape({
-    side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, bank: opt(text),
+    side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags'), amount: integer, source: text, sourceUid: opt(token), bank: opt(text),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
   }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),

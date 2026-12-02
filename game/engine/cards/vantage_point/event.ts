@@ -88,6 +88,10 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   beta_build: {
+    choice: (g, p) => {
+      const card = g.rig.find(q => q.marks['beta:' + p.uid])
+      if (card) return { card, effect: 'This program returns to the top of the stack when the run ends.' }
+    },
     play: function* (g, p) {
       const q = yield* searchAndInstall(
         g,
