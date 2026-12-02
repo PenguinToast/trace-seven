@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import './art/cel.css'
+import { CelFrame } from './art/CelFrame.tsx'
+import { CharacterLayers } from './art/CharacterLayers.tsx'
+import { homeFigures } from './art/homeFigures.ts'
 import { PuzzleHand } from './art/PuzzleHand.tsx'
-import { HomeAtmosphere, painting, tile, type HomeScene } from './homeScenes.tsx'
+import { HomeAtmosphere, homeAccessory, painting, tile, type HomeScene } from './homeScenes.tsx'
 
 // Keep the outgoing picture and one interrupted cut underneath the new one.
 // The painting stays locked to the crop. Only overlays move within it.
@@ -10,12 +12,6 @@ export function HomeBackdrop({ mode, backward }: { mode: HomeScene; backward: bo
   const top = layers.at(-1)!
   if (top.mode !== mode) setLayers([...layers.slice(-2), { mode, backward, id: top.id + 1, settled: false }])
   const scene = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const freeze = () => scene.current?.classList.toggle('paused', document.hidden)
-    freeze()
-    document.addEventListener('visibilitychange', freeze)
-    return () => document.removeEventListener('visibilitychange', freeze)
-  }, [])
   useLayoutEffect(() => {
     if (top.settled) return
     let active = true
@@ -29,16 +25,16 @@ export function HomeBackdrop({ mode, backward }: { mode: HomeScene; backward: bo
     return () => { active = false }
   }, [top])
   return <div className="homeBackdrop" aria-hidden="true" ref={scene}>
-    {layers.map(({ mode, id, backward }) =>
+    {layers.map(({ mode, id, backward, settled }) =>
       <div className="homeLayer" key={id} data-switch={!!id} data-backward={backward}>
         <div className="homeScene" data-scene={mode}>
-          <div className="celFrame">
-            {mode !== 'welcome' && <img className="homeUnderlay" alt="" src={tile(mode)} />}
-            <img className="homePainting" alt="" src={painting(mode)} fetchPriority="high"
-              onLoad={e => { e.currentTarget.dataset.ready = '' }} />
+          <CelFrame home src={painting(mode)} preview={mode !== 'welcome' ? tile(mode) : undefined}>
+            {settled && <CharacterLayers src={painting(mode)} figures={homeFigures[mode]}>
+              {homeAccessory(mode)}
+            </CharacterLayers>}
             {mode === 'puzzles' && <PuzzleHand />}
             <HomeAtmosphere mode={mode} />
-          </div>
+          </CelFrame>
         </div>
       </div>
     )}

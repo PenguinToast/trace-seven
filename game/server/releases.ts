@@ -5,13 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'workshop-netrunnerdb'
+const notesId = 'second-shift-character-layers'
 const notes: ReleaseNotes = {
-  title: 'Bring your decks from NetrunnerDB',
+  title: 'A quieter home screen and campaign',
   changes: [
-    'In Deck workshop, choose Import and paste a published or shared NetrunnerDB link. For a private deck, paste the list or open a file.',
-    'Export your draft to the clipboard for NetrunnerDB, or download a text or OCTGN file.',
-    'On the home screen, lights, blinks and the puzzle hand move independently while the scenery stays still.',
+    'Characters breathe independently of the scenery. In Second Shift, watch for a small movement when someone speaks.',
+    'Home screen portraits no longer blink. Turn on Reduce motion in Settings for still illustrations.',
   ],
 }
 
