@@ -48,7 +48,7 @@ export function deal(m: Match) {
 const feedback = ['reversible', 'identityAbility', 'pause', 'accessing', 'priorAccess', 'preventedStop', 'reaction', 'trigger', 'triggerText', 'triggerIncome', 'effectChoices', 'pickHint', 'pickSteps', 'pickVerb', 'pickGain', 'pickGroup', 'subEffect', 'events', 'resources', 'advancements', 'cascades', 'facedown', 'hostedState', 'installedThisTurn', 'playedRunEvent', 'traversal', 'runSource', 'otherZone', 'traceBid', 'funding', 'incomingDamage', 'psiBid', 'playWarning']
 const display = new Set([...feedback, 'actions', 'prompt', 'log', 'logCount', 'label', 'title', 'reason'])
 const hints = new Set([
-  ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'breakQuote', 'subIndex', 'emptyPurge',
+  ...feedback, 'iceInstall', 'serverInstall', 'fixedServer', 'runTargets', 'iceHosts', 'rigHosts', 'breakQuote', 'subIndex', 'emptyPurge',
   'discardCount', 'pickPurpose', 'pickByTitle', 'deckPosition', 'mode', 'access', 'accessSource', 'accessUid', 'answer', 'creditCost', 'poolAfter', 'breakCount', 'abilityMode',
 ])
 function positionalFrame(frame: Frame) {

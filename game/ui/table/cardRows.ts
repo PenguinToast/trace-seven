@@ -4,6 +4,7 @@ type Slot = {
   piece: HTMLElement
   row: HTMLElement
   x: number
+  y: number
   viewport: number
   glide?: Glide
 }
@@ -42,7 +43,7 @@ export class CardRows {
       // Discard targets stay put when switching to or from the picker.
       if (old?.row === row || row.matches('.discardHand') || old?.row.matches('.discardHand'))
         handled.add(id)
-      next.set(id, { piece, row, x: piece.offsetLeft, viewport: row.clientWidth })
+      next.set(id, { piece, row, x: piece.offsetLeft, y: row.matches('.rig') ? piece.offsetTop : 0, viewport: row.clientWidth })
       if (!scrolls.has(row)) scrolls.set(row, row.scrollLeft)
     }
 
@@ -56,7 +57,8 @@ export class CardRows {
         continue
       }
       const shift = scrolls.get(slot.row)! - this.scrolls.get(slot.row)!
-      slot.glide = glide(slot.piece, old.glide, old.x - slot.x + shift)
+      // Keep the whole rig moving together as the first tuck arrives or the last leaves.
+      slot.glide = glide(slot.piece, old.glide, old.x - slot.x + shift, old.y - slot.y)
     }
     this.slots = next
     this.scrolls = scrolls

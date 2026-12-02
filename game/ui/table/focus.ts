@@ -50,7 +50,8 @@ export function reveal(button: HTMLElement, localOnly = false) {
   const r = row.matches('.serverrow')
     ? bounds.height <= floor - ceiling ? bounds : button.getBoundingClientRect()
     : tile.getBoundingClientRect()
-  const top = Math.max(bounds.top, r.top - 12)
+  // A hosted install lands on the exposed strip above its host.
+  const top = Math.max(bounds.top, button.matches('.rig .hostTab') ? button.getBoundingClientRect().top - 5 : r.top - 12)
   const bottom = Math.min(bounds.bottom, r.bottom + 8)
   if (top < ceiling || bottom > floor) {
     const delta = Math.min(top - ceiling, bottom > floor ? bottom - floor : 0)

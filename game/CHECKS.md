@@ -1,5 +1,15 @@
 # Trace Seven · Beta test results
 
+## Hosted cards on crowded boards · December 2, 2026
+
+All 21 [hosted-card walkthroughs](tests/audit/hostedSequences.mjs) passed in Chromium. With two Botulus copies on Whitespace, the Runner spent the second one, picked a subroutine, saw its zero counter and used the first copy for the other break. The Corp could inspect both copies. In a separate position with a Tranquilizer, two Botulus copies on Palisade and another Botulus on the adjacent ice, only the chosen copy paid.
+
+Checked both seats at 1440×900, 768×1024, 390×844, 320×568 and 568×320, using emulated touch on phones. All 50 ordinary inspections and 20 checks of adjacent sockets at rest or during an encounter opened the intended list without a game command. Twenty hover previews cleared their sources. All 24 long presses opened a preview without sending a move. A facedown card under Read-Write Share stayed hidden from the Corp.
+
+Dragged onto stacked ice and onto Hackerspace, including a host offscreen in a twelve-card rig. Holding at a scroll edge kept the chosen ice under the pointer. Pressing a socket and releasing on another part of the server no longer started a run. Checked taps during both kinds of arrival animation, plus **Host here** and inspection on occupied faceup and facedown ice. The [server regression](tests/server/runDrops.test.ts) checks the discount, rejects invalid hosts and rewinds to the original choice.
+
+TypeScript, 473 campaign voice clips, the production build and all 1,620 tests passed.
+
 ## Card preview placement · December 2, 2026
 
 In a Bellona access from R&D at 3440×1440, the horizontal gap from the access card to its 375×525 preview fell from 2,670 to 36 pixels. The preview sat 12 pixels outside the decision panel. Both choices and the rules stayed visible.

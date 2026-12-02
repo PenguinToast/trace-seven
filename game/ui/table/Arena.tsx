@@ -2,12 +2,13 @@ import { useMemo, type CSSProperties } from 'react'
 import { bonusTargets } from './raidGoals.ts'
 import { Glyph } from '../icons.tsx'
 import { Icon, richText, text } from '../shared.tsx'
-import { board, iceDropHosts, installFollowup, playDrop } from './board.ts'
+import { board, hostDrop, installFollowup, playDrop } from './board.ts'
 import { useCardDrag } from './useCardDrag.ts'
 import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
 import { TurnRibbon } from './TurnRibbon.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
+import type { Action } from '../../types.ts'
 import { installIntent } from './installIntent.ts'
 import { DiscardHand } from './DiscardHand.tsx'
 import { RunTracer } from './RunTracer.tsx'
@@ -21,15 +22,14 @@ import { rigCopies } from './choiceLabels.ts'
 import './duplicateStack.css'
 import './remoteStack.css'
 
-function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
+function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & { play?: Action }) {
   useServerMotion(controls)
   const {
     v, menu, siteRow, preview, drag, guide, guidedPile, zone,
     control, pressed, inspect, playAt,
   } = controls
   const side = v.side
-  const play = playDrop(v, controls.actions, drag)
-  const hosts = iceDropHosts(play, controls.taught)
+  const hosts = hostDrop(play, controls.taught)?.iceHosts
   const goals = v.heist?.systems && v.actions.some(a => a.mode === 'push')
     ? bonusTargets(v.heist) : v.heist?.targets
   const sites = useMemo(() => remoteGroups(
@@ -45,7 +45,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
   } as CSSProperties
   return (
     <div className="serverrow" ref={siteRow}>
-      {side === 'corp' && drag && <PlayTarget controls={controls} />}
+      {side === 'corp' && play && <PlayTarget action={play} />}
       <div className="sites" style={layout}>
         {sites.map(({ item: s, index, size }) => {
           const missionTarget = v.mission?.targets.includes(s.id) || goals?.includes(s.id)
@@ -184,9 +184,7 @@ function Servers({ controls, intro }: Pick<Props, 'controls' | 'intro'>) {
 
 type Props = { intro?: readonly string[]; controls: BoardControls; covered: boolean; stage: string }
 
-function PlayTarget({ controls: { v, actions, drag } }: Pick<Props, 'controls'>) {
-  const a = playDrop(v, actions, drag)
-  if (!a) return null
+function PlayTarget({ action: a }: { action: Action }) {
   return <span className="playDrop" data-drop={a.key}>
     <span>{richText(a.label)}{a.iceHosts?.length ? ' · Choose ice' : ''}</span>
   </span>
@@ -205,15 +203,17 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   const dragControls = useCardDrag(controls)
   const side = v.side
   const our = v[side]
+  const play = playDrop(v, actions, drag)
+  const hostPlay = hostDrop(play, taught)
   const copies = rigCopies(v.rig)
-  const corp = <Servers controls={controls} intro={intro} />
+  const corp = <Servers controls={controls} intro={intro} play={play} />
   const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (
     <div className="rig">
-      {side === 'runner' && drag && <PlayTarget controls={controls} />}
+      {side === 'runner' && play && <PlayTarget action={play} />}
       {v.rig.length ? (
         <div>
           {groupByFirst(v.rig, f => controls.stackCopies ? copyKey(f) : undefined).map(({ item, index, size }) => (
-            <BoardCard key={item.uid} face={item} controls={controls} owner="runner"
+            <BoardCard key={item.uid} face={item} controls={controls} owner="runner" rigDrop={hostPlay}
               copyNumber={copies.get(item.uid)}
               stack={size > 1 ? index === size - 1 ? 'front' : 'strip' : undefined} />
           ))}

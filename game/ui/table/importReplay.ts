@@ -72,6 +72,7 @@ const action = shape({
   dynamic: opt(text), secondary: opt(bool), playWarning: opt(text), emptyPurge: opt(bool), subIndex: opt(count), subEffect: opt(subEffect),
   discardCount: opt(count), replaces: opt(list(text)), installCost: opt(integer), fixedServer: opt(token),
   runTargets: opt(list(token)), iceHosts: opt(list(token)),
+  rigHosts: opt(list(shape({ uid: token, cost: count }))),
   poolAfter: opt(count), creditCost: opt(v => v === null || integer(v)), breakCount: opt(integer), abilityMode: opt(text),
   clickCost: opt(integer), cardPick: opt(bool), pickGain: opt(count), pickVerb: opt(text), pickPurpose: opt(token), trigger: opt(token), triggerText: opt(text), triggerIncome: opt(count), mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),

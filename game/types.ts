@@ -133,6 +133,7 @@ export type Action = {
   runTargets?: string[]
   // Public board addresses only, including the backs of unrezzed ice.
   iceHosts?: string[]
+  rigHosts?: { uid: string; cost: number }[]
   // Trashing during a Corp install. Minimum is for ice affordability.
   // Required identifies conflicting root cards. Cost assumes keeping every
   // optional card, and is omitted when splitting an install/rez discount.

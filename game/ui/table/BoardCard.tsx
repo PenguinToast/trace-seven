@@ -1,13 +1,13 @@
 import { useRef, type CSSProperties } from 'react'
 import { cardIntent } from './cardIntent.ts'
-import { iceDropHosts, installFollowup, isCardPick, playDrop } from './board.ts'
+import { hostDrop, installFollowup, isCardPick, playDrop } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Side } from '../../types.ts'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { Glyph } from '../icons.tsx'
-import { title } from '../shared.tsx'
+import { richText, title } from '../shared.tsx'
 import { faceArt, here } from './presentation.ts'
 import { AgendaValue } from './OpenHand.tsx'
 import { HostButton } from './HostedCards.tsx'
@@ -21,14 +21,16 @@ type Props = {
   handIndex?: number
   destination?: { action: Action; site: string; runHint?: string }
   inZone?: boolean
+  hostCaption?: string
   scoreRow?: boolean
   copyNumber?: number
+  rigDrop?: Action
   stack?: 'strip' | 'front'
 }
 
 const noPlays: readonly Action[] = []
 
-export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, scoreRow, stack, copyNumber }: Props) {
+export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, hostCaption, scoreRow, stack, copyNumber, rigDrop }: Props) {
   const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
   const {
     v, menu, chosen, quick, guide, taught, control,
@@ -58,8 +60,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const drop = i !== undefined ? playDrop(v, plays, f.uid) : undefined
   const canDrag = !controls.disabled && !inZone && !scoreRow && (runDrag ||
     (i !== undefined && (plays.some(a => a.kind === 'play' && a.server) || !!drop)))
+  const host = hostDrop(drop, taught)
+  const quote = rigDrop?.rigHosts?.find(h => h.uid === f.uid)
   const dragHint = canDrag && (runDrag ? 'Drag to a server to run'
-    : iceDropHosts(drop, taught)?.length ? 'Drag onto ice to install' : undefined)
+    : host?.iceHosts ? 'Drag onto ice to install' : host?.rigHosts ? 'Drag onto a host to install' : undefined)
   const angle = i === undefined ? 0 : (i - (our.hand.length - 1) / 2) * Math.min(3, 22 / our.hand.length)
   const stats = cardStats(f, {
     strength: i === undefined && (f.rezzed || cards[f.id ?? '']?.side === 'runner'),
@@ -84,6 +88,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       data-preview={art ?? (stats.length ? '' : undefined)}
       data-action-note={note || undefined}
       data-rig-stack={stack}
+      data-rig-host={quote?.uid}
+      data-drop={quote && rigDrop?.key}
       data-alternatives={intent?.alternatives || undefined}
       style={
         i !== undefined
@@ -91,13 +97,14 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           : undefined
       }
     >
+      {quote && <span aria-hidden="true" className="rigDropLabel">{richText('Host · ' + quote.cost + '₡')}</span>}
       <button
         data-uid={f.uid}
         {...control(dest ? undefined : direct)}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
-        aria-description={[...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
+        aria-description={[hostCaption, ...stats.map(s => s.description), kept && 'Stays on redraw', intent && 'Shift-click to inspect'].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
@@ -153,9 +160,13 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         )}
         {fromPile && <span className="pileTitle">{title(f)}</span>}
         {kept && <span className="cardChip keptCard" aria-hidden="true">Stays</span>}
-        {copyNumber && <span className="rigCopy" aria-hidden="true">#{copyNumber}</span>}
+        {copyNumber && hostCaption === undefined && <span className="rigCopy" aria-hidden="true">#{copyNumber}</span>}
         {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{title(f)}</strong>}
+        {hostCaption !== undefined && <span className="hostCaption">
+          <strong>{name}{copyNumber && ' #' + copyNumber}</strong>
+          <small data-host-state={f.hostedState}>{hostCaption}</small>
+        </span>}
         {intent?.badge && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
             {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}

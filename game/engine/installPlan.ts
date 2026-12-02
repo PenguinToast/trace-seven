@@ -38,9 +38,14 @@ export function destinations(g: Game, p: Piece) {
   ].filter((t) => def(p).location?.(t.id) ?? true)
 }
 
-export function installHosts(g: Game, p: Piece) {
+function installHosts(g: Game, p: Piece) {
   if (p.host && p.zone !== 'hosted') return []
   return g.rig.filter((h) => h.faceup && h !== p && (def(h).hostDiscount?.(g, h, p) ?? 0) > 0)
+}
+
+// The drag quote and the actual choice use the same affordable hosts.
+export function affordableHosts(g: Match, p: Piece, discount = 0) {
+  return installHosts(g, p).filter(h => affordableInstall(g, p, discount + def(h).hostDiscount!(g, h, p)))
 }
 
 export function affordableInstall(g: Match, p: Piece, discount: number, removed?: Piece[]) {
@@ -216,10 +221,10 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
   return affordableInstall(g, p, discount + hosted) && (def(p).canPlay?.(g, p) ?? true)
 }
 
-export function offerInstalls(g: Game, side: Side, p: Piece, add: (a: Option) => void) {
+export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) => void) {
   if (side === 'runner') {
     const a = action('play', 'Install ' + title(p), p, () => g.install(p))
-    const hosts = installHosts(g, p)
+    const hosts = affordableHosts(g, p)
     const fee = installFee(g, p)
     if (hosts.length && fee) {
       a.creditCost = fee
@@ -228,7 +233,9 @@ export function offerInstalls(g: Game, side: Side, p: Piece, add: (a: Option) =>
     } else priced(a, fee)
     const replacing = conflicts(g, p)
     if (replacing.length) a.replaces = replacing.map(title)
-    if (def(p).hostIce && !replacing.length && !hosts.length)
+    else if (hosts.length)
+      a.rigHosts = hosts.map(h => ({ uid: h.uid, cost: installFee(g, p, def(h).hostDiscount!(g, h, p)) }))
+    else if (def(p).hostIce)
       a.iceHosts = g.servers.flatMap(s => s.ice.filter(canHostOnIce).map(ice => ice.uid))
     add(a)
     return

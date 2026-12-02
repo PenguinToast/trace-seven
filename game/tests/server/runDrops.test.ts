@@ -147,3 +147,41 @@ test('Dropping Tranquilizer on unrezzed ice selects the exact host without revea
   assert.deepEqual(choice.map(a => a.card), install.iceHosts)
   assert(choice.every(a => !a.id))
 })
+
+test('A rig drop quotes the discount and records a reversible choice of host', async t => {
+  const { peer, db } = await localServer(t)
+  const player = await peer('a')
+  const store = matchStore(db)
+  const id = await player.send('solo', { puzzle: 'third-from-the-top' })
+  const { runner } = (await store.get('matches', id)).seats
+  const match = await store.create({
+    corp: { name: 'Corp', owner: 'AI', ready: true, deck: decks['starter-corp'] },
+    runner: { ...runner, deck: { ...decks['starter-runner'], cards: { hackerspace: 4, dr_nuka_vrolyck: 4 } } },
+  }, 'Host', { seed: 'rig-host' })
+  for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select', 'play']) {
+    const v = (await store.head(match)).frame.omni!
+    const a = v.actions.find(a => a.kind === kind && (kind !== 'play' || a.id === 'hackerspace'))!
+    await store.move(match, v.decision, a.key)
+  }
+  const game = session(match.id)
+  const opening = await game.watch(player)
+  const play = opening.view.actions.find(a => a.kind === 'play' && a.id === 'dr_nuka_vrolyck')!
+  const host = opening.view.rig.find(f => f.id === 'hackerspace')!
+  assert.deepEqual(play.rigHosts, [{ uid: host.uid, cost: 0 }])
+  const gesture = { ...game.stamp(opening), key: movePrefix.host + play.key, rigHost: host.uid }
+  await assert.rejects(player.send('move', { ...gesture, rigHost: play.card }))
+  await assert.rejects(player.send('move', { ...gesture, iceHost: host.uid }))
+  assert.deepEqual((await game.watch(player)).view, opening.view)
+  assert.equal(await player.send('move', gesture), opening.brief.revision + 2)
+  const after = (await game.watch(player)).view
+  assert.equal(after.rig.find(f => f.uid === host.uid)?.hosted?.[0].uid, play.card)
+  assert.equal(after.runner.credits, opening.view.runner.credits)
+  assert.equal(after.runner.clicks, opening.view.runner.clicks - 1)
+  await game.move(player, 'undo')
+  const choose = (await game.watch(player)).view
+  assert(choose.actions.some(a => a.pickPurpose === 'host' && a.card === host.uid))
+  await game.move(player, choose.actions.find(a => a.mode === 'decline')!.key)
+  const separate = (await game.watch(player)).view
+  assert(separate.rig.some(f => f.uid === play.card))
+  assert.equal(separate.runner.credits, opening.view.runner.credits - 1)
+})

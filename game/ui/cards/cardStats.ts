@@ -32,7 +32,11 @@ export function cardStats(
   if (counters) {
     for (const [kind, name] of orderedCounters) {
       const count = (counters[kind] ?? 0) + (kind === 'badPub' ? counters.hostedBadPub ?? 0 : 0)
-      add(kind, count, name)
+      // A spent attachment is still installed. Keep its zero visible
+      // beside another copy that can still break a subroutine.
+      if (kind === 'virus' && counters.virus === 0 && face.hostedState === 'installed' && opts.hosted)
+        stats.push({ kind, count, description: '0 virus counters' })
+      else add(kind, count, name)
     }
     for (const kind of Object.keys(counters).sort()) {
       if (Object.hasOwn(counterNames, kind) || kind === 'hostedBadPub') continue
