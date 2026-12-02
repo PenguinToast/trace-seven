@@ -138,6 +138,10 @@ Each attempt pairs one of the chosen Corp’s plans with a deck heavy on barrier
 | HQ | The Corp’s plan for the finale |
 | R&D | Which ice class makes up 11 of the 15 pieces in the Corp’s deck |
 
+The raid result shows **What to expect at Headquarters**. The plan tells you how the Corp is likely to win and what to do about it. For example, Blackout punishes tags with meat damage, so clear tags before passing the turn. Main ice tells you which breaker will get the most use. If Zahya scouts barriers, the report suggests Makler and, once unlocked, Curupira. Other ice classes can still appear.
+
+Hover, focus or tap an underlined clue for more detail. **View finale intel** on the route screen collects the reports and any known starting guards. If a clue is missing after the first raid, the result tells you which server to breach on the last raid. The reports last until this heist ends.
+
 For an early look, breach R&D at the Warehouse before finishing the job. Each report appears on the board as soon as the breach finishes. The R&D report predicts the finale and Relay centrals. The ordinary Server 1 guard in the Warehouse, Lab and Relay is independent of that report. You can’t undo a newly revealed report. From Security II on, a report also tells you which ice starts on the central you breached or that it starts open. At Security III and IV, Retaliation and Accelerated trials protect Archives and leave HQ open at the start. Both reports together identify the Archives guard, which is outside the dominant ice class. Consider an early HQ run or a second breaker for Archives. The Corp can install more ice on its first turn.
 
 **Server 1** normally starts protected by the dominant ice class at headquarters. At Security III and IV the watched central can draw that guard away. At Security III and IV, Weyland’s Fortress and Haas-Bioroid’s Memory wipe guard HQ and R&D with identical ice from a different class. A second breaker covering that class can open both routes. Open **Counterplay** in the briefing for advice on a plan you’ve scouted.
@@ -158,7 +162,7 @@ For an early look, breach R&D at the Warehouse before finishing the job. Each re
 
 Your first heist starts with three opening choices. Finishing the Warehouse unlocks your Runner’s three spare breakers for the next job, even on a loss. Winning also puts Swift in your deck and lets you pin either of its supports, Bravado or Trick Shot. That takes you from three choices to eight on a win, or six if the Corp wins and the heist continues. Pin one card for your hand. A pinned breaker still costs credits to install.
 
-The raid result lists each new choice under its source. The same labels appear next to the opening picker and inside its menu. Choosing a new opener only changes the opening slot. Pick a starter again to restore the original deck. Loot and its supports last for this heist. Keeping a signature at debrief unlocks that kit for future heists.
+The raid result lists each new choice under its source. Hover, focus or tap the count or source for an explanation. Hover a card name to preview its face, or select the name on the result to inspect the full rules. Source labels also work beside the opening picker. Choosing a new opener only changes the opening slot. Pick a starter again to restore the original deck. Loot and its supports last for this heist. Keeping a signature at debrief unlocks that kit for future heists.
 
 From the second heist, you can edit all six slots. Your permanent choices grow with the number of **different signatures** in your Collection. Docklands Pass counts as the first. Keep one new signature at debrief to advance, even on a loss. Abandoning skips debrief. The Safehouse and the editor show your next unlock.
 

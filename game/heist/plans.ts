@@ -96,36 +96,36 @@ export function bossFor(h: Pick<Heist, 'corp' | 'security' | 'edition'>) {
 
 export const corpPlans: Record<CorpPlan, { title: string; counterplay: string; summary: string; identity: string }> = {
   assets: { ...legacyPlans.assets,
-    counterplay: '18 assets · Steal tax',
+    counterplay: 'Trash income assets. Save credits for steals.',
     summary: 'Empty protected remotes to weaken Flood the Market. A rezzed Magistrate Revontulet adds 3 credits to each steal. Trash it before raiding Archives for agendas sent there by Cacophony.' },
   damage: { ...legacyPlans.damage,
-    counterplay: '6 damage agendas',
+    counterplay: 'Keep a full grip. Six agendas deal net damage.',
     summary: 'Keep a full grip. Six of nine agendas deal net damage when scored or stolen. Trash the executive in Server 1 and watch for Spin Doctor rescuing agendas from Archives.' },
   rush: { ...legacyPlans.rush,
-    counterplay: 'Fast scores · No assets',
+    counterplay: 'Check new installs before the Corp scores.',
     summary: 'Jinteki funds fast scores with operations. La Costa Grid is its only trashable card. Challenge Server 1 early and check new installs before Seamless Launch adds two counters.' },
   blackout: {
-    identity: corps.nbn.identity, title: 'Blackout', counterplay: 'Clear tags · Meat damage',
+    identity: corps.nbn.identity, title: 'Blackout', counterplay: 'Clear tags before turn end to avoid meat damage.',
     summary: 'Clear tags before ending your turn. End of the Line and Orbital Superiority can each deal 4 meat damage if you’re tagged. Trash Drago Ivanov in Server 1 before he can tag you on NBN’s turn.',
   },
   paywall: {
-    identity: corps.nbn.identity, title: 'Paywall', counterplay: 'Save credits for steals',
+    identity: corps.nbn.identity, title: 'Paywall', counterplay: 'Save credits to steal agendas.',
     summary: 'Trash Magistrate Revontulet in Server 1 to lift the 3-credit cost on every steal. Bellona still costs 5. Backroom Machinations can turn a tag into a point for NBN.',
   },
   demolition: {
-    identity: corps.weyland.identity, title: 'Demolition', counterplay: 'Trash Clearinghouse early',
+    identity: corps.weyland.identity, title: 'Demolition', counterplay: 'Trash Clearinghouse before its damage builds.',
     summary: 'Clearinghouse in Server 1 can deal 1 meat damage per counter at the start of Weyland’s turn. Keep cards in your grip when trashing it. Hostile Architecture can hit you for 2.',
   },
   fortress: {
-    identity: corps.weyland.identity, title: 'Fortress', counterplay: 'Get through before ice grows',
+    identity: corps.weyland.identity, title: 'Fortress', counterplay: 'Run early, before the ice gets stronger.',
     summary: 'Trash Cayambe Grid in Server 1 early. It adds a counter to a piece of ice each turn and charges 2 credits per advanced piece of ice when you approach the server.',
   },
   skunkworks: {
-    identity: corps.hb.identity, title: 'Skunkworks', counterplay: 'Run early · Keep clicks',
+    identity: corps.hb.identity, title: 'Skunkworks', counterplay: 'Save 2 clicks or 5₡ for Server 1.',
     summary: 'Save 2 clicks or 5 credits after passing the ice to get past Manegarm Skunkworks in Server 1. Steal Project Vacheron from Archives to get its 3 points without waiting four turns.',
   },
   overwrite: {
-    identity: corps.hb.identity, title: 'Memory wipe', counterplay: 'Core damage · Raid centrals',
+    identity: corps.hb.identity, title: 'Memory wipe', counterplay: 'Run centrals to avoid core damage traps.',
     summary: 'Djupstad Grid in Server 1 deals core damage on scores there. An advanced card could be Cerebral Overwriter. Raid centrals to avoid that trap. Core damage makes Ontological Dependence easier to score.',
   },
 }
@@ -145,7 +145,7 @@ export function planFor(h: Heist) {
     const threat = id === 'overwrite'
       ? 'Even in Archives, Nightmare Archive costs you 1 core damage or 1 agenda point. Core damage makes Ontological Dependence easier to score. Beware an advanced Cerebral Overwriter.'
       : plan.summary
-    return { ...plan, identity, counterplay: id === 'overwrite' ? 'Paired guards · Core damage' : 'Same guard on HQ & R&D',
+    return { ...plan, identity, counterplay: id === 'overwrite' ? 'Cover both centrals with a second breaker. Watch for core damage.' : 'Bring a second breaker for HQ and R&D.',
       summary: 'HQ and R&D start behind matching ice outside the main class. A second breaker can cover both. ' + threat }
   }
   return { ...plan, identity }

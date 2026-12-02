@@ -9,10 +9,14 @@ import type { Heist } from './model.ts'
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
 const plural = { barrier: 'barriers', 'code gate': 'code gates', sentry: 'sentries' }
 
+export function breakerAdvice(h: Heist, ice: IceClass) {
+  return { id: runnerFor(h).breakers[classes.indexOf(ice)], against: plural[ice] }
+}
+
 export function missingBreaker(h: Heist, ice = h.dossier?.ice) {
   if (h.job !== 'hq' || !ice || h.gear?.length !== 2) return
-  const id = runnerFor(h).breakers[classes.indexOf(ice)]
-  if (![...h.gear, ...sideboardFor(h)].some(card => breakerSlot(h, card) === id)) return { id, against: plural[ice] }
+  const advice = breakerAdvice(h, ice)
+  if (![...h.gear, ...sideboardFor(h)].some(card => breakerSlot(h, card) === advice.id)) return advice
 }
 
 // Use only the reports, loadout, outcome and public systems recorded on the

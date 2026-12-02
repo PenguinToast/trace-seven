@@ -7,7 +7,9 @@ import { availablePresets, breakerSlot, kitFor, nextUnlock, openerFor, pinOnly, 
 import { jobNames, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { prepKit } from '../heist/rules.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
-import { breakerTips, title } from './heistCards.tsx'
+import { breakerTips, gainHelp, title } from './heistCards.tsx'
+import { Readout } from './table/Readout.tsx'
+import { iceAdvice } from './heistIntel.tsx'
 import { factions } from './deckPicker.tsx'
 import { levels } from './heistSymbols.ts'
 import { missionName } from './heistContracts.tsx'
@@ -193,7 +195,7 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
         <div className="boardBrief">
           <strong>{site ? missionName(site) : jobNames[h.job]}</strong> · {goal}
           {h.job === 'evidence' && !site?.audit && <div>Bring a way past both central guards.</div>}
-          {(plan || h.dossier?.ice) && <div>Finale · {[plan?.counterplay, h.dossier?.ice && 'Main ice · ' + h.dossier.ice].filter(Boolean).join(' · ')}</div>}
+          {(plan || h.dossier?.ice) && <div>Finale · {[plan?.counterplay, h.dossier?.ice && 'Equip ' + iceAdvice(h, h.dossier.ice).options + ' for ' + h.dossier.ice + ' ice'].filter(Boolean).join(' · ')}</div>}
           {archives && <div>{watch?.triggered && watch.target === 'hq' ? 'HQ gets the Server 1 guard' : 'HQ starts open'} · Archives {archives.ice ? '· ' + cards[archives.ice].title : 'guarded'}</div>}
           {!!rig.length && <div>Installed · {rig.map(id => cards[id].title).join(' · ')}</div>}
         </div>
@@ -281,18 +283,18 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
 }
 
 function GainLabels({ gains }: { gains: ChoiceGain[] }) {
-  return gains.map(g => <span className="pinGain" data-source={g.from} key={g.from === 'loot' ? g.kit : g.from}>
-    {g.from === 'loot' ? title(g.kit) : g.from === 'alternates' ? 'Alternates' : 'Breakers'} +{g.cards.length}
-  </span>)
+  return gains.map(g => {
+    const label = (g.from === 'loot' ? title(g.kit) : g.from === 'alternates' ? 'Alternates' : 'Breakers') + ' +' + g.cards.length
+    return <Readout className="heistTipLink pinGain" data-source={g.from} key={g.from === 'loot' ? g.kit : g.from}
+      label={label} help={gainHelp(g)}>{label}</Readout>
+  })
 }
 
 export function Sideboard({ h, goal, gains, reset, save }: { h: Heist; goal: string; gains: ChoiceGain[]; reset: boolean; save: (list: string[]) => void }) {
   const [open, show] = useState(false)
   const additions = gains.flatMap(g => g.cards)
   const hasGains = gains.length > 0
-  const sourceHint = gains.map(g => g.from === 'loot'
-    ? title(g.kit) + ' added ' + g.cards.map(title).join(' and ')
-    : 'After raid 1 you can pin ' + g.cards.map(title).join(', ') + '. Pay to install.').join('. ')
+  const sourceHint = gains.map(gainHelp).join(' ')
   const list = sideboardFor(h)
   const pick = list[0]
   const spares = spareBreakers(h)
@@ -303,23 +305,23 @@ export function Sideboard({ h, goal, gains, reset, save }: { h: Heist; goal: str
     const newBreakers = gains.some(g => g.from === 'breakers')
     return <div className="boardEntry guidedPin" data-gains={hasGains || undefined}>
       <Art id={pick} />
-      <label>
+      <div className="pinControl">
         <small className="pinLabel" aria-live="polite">{installed.includes(pick) ? 'Already installed · Change opener' :
           <>Opening card<GainLabels gains={gains} /></>}</small>
         <Select aria-label="Starting card" aria-description={sourceHint || undefined} value={pick} title={cards[pick].title}
           onChange={e => save(openerFor(h, e.target.value))}>
           <optgroup label={'Starter kit · ' + title(h.signature)}>
-            {starter.map(id => <option key={id} value={id}>{cards[id].title} · {hints[id]}</option>)}
+            {starter.map(id => <option key={id} data-preview={cards[id].art} value={id}>{cards[id].title} · {hints[id]}</option>)}
           </optgroup>
           {h.loot.map(id => <optgroup key={id} data-source="loot" label={(gains.some(g => g.from === 'loot' && g.kit === id) ? 'New · ' : '') + 'From ' + title(id)}>
-            {kitFor(h, id).support.map(s => <option key={s} value={s}>{cards[s].title} · {hints[s]}</option>)}
+            {kitFor(h, id).support.map(s => <option key={s} data-preview={cards[s].art} value={s}>{cards[s].title} · {hints[s]}</option>)}
           </optgroup>)}
           {!!spares.length && <optgroup data-source="breakers" label={(newBreakers ? 'New · ' : '') + 'Raid 1 breakers · Pay to install'}>
-            {spares.map(id => <option key={id} value={id} disabled={installed.includes(id)}>{cards[id].title} · {installed.includes(id) ? 'Already installed' : breakerLabel(h, id) + ' · ' + cards[id].cost + '₡'}</option>)}
+            {spares.map(id => <option key={id} data-preview={cards[id].art} value={id} disabled={installed.includes(id)}>{cards[id].title} · {installed.includes(id) ? 'Already installed' : breakerLabel(h, id) + ' · ' + cards[id].cost + '₡'}</option>)}
           </optgroup>}
         </Select>
-      </label>
-      <button aria-label={'Inspect ' + cards[pick].title} aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="info" /></button>
+      </div>
+      <button data-preview={cards[pick].art} aria-label={'Inspect ' + cards[pick].title} aria-haspopup="dialog" onClick={() => show(true)}><Glyph name="info" /></button>
       {open && <Modal wide label={cards[pick].title} close={() => show(false)}><Details card={cards[pick]} /></Modal>}
     </div>
   }
@@ -335,19 +337,20 @@ export function Sideboard({ h, goal, gains, reset, save }: { h: Heist; goal: str
             const id = e.target.value
             save(available.includes(id) ? pinSpare(h, id) : startWith(list, id))
           }}>
-          {[...new Set(list)].map(id => <option key={id} value={id}>{cards[id].title}</option>)}
+          {[...new Set(list)].map(id => <option key={id} data-preview={cards[id].art} value={id}>{cards[id].title}</option>)}
           {!!available.length && <optgroup label={'Replace ' + cards[outgoing].title + ' · pay to install'}>
-            {available.map(id => <option key={id} value={id}>{cards[id].title} · {breakerLabel(h, id)} · {cards[id].cost}₡</option>)}
+            {available.map(id => <option key={id} data-preview={cards[id].art} value={id}>{cards[id].title} · {breakerLabel(h, id)} · {cards[id].cost}₡</option>)}
           </optgroup>}
         </Select>
       </label>
-      <button aria-haspopup="dialog" onClick={() => show(true)}
-        aria-label={'Edit sideboard' + (additions.length ? ' · ' + additions.length + ' new choices' : '')}
-        aria-description={sourceHint || undefined}>
-        <Glyph name="edit" /> <span>Edit<span className="boardEditWord"> sideboard</span>
-          {hasGains && <span className="pinLabel"><GainLabels gains={gains} /></span>}
-        </span>
-      </button>
+      <div className="manageBoard">
+        <button aria-haspopup="dialog" onClick={() => show(true)}
+          aria-label={'Edit sideboard' + (additions.length ? ' · ' + additions.length + ' new choices' : '')}
+          aria-description={sourceHint || undefined}>
+          <Glyph name="edit" /> <span>Edit<span className="boardEditWord"> sideboard</span></span>
+        </button>
+        {hasGains && <span className="pinLabel"><GainLabels gains={gains} /></span>}
+      </div>
     </div>
     {open && <Editor h={h} goal={goal} additions={additions} save={save} close={() => show(false)} />}
   </>

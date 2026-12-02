@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
-import { kitFor, kits } from '../heist/kits.ts'
+import { kitFor, kits, type ChoiceGain } from '../heist/kits.ts'
 import type { Heist, Job } from '../heist/model.ts'
 import { Glyph } from './icons.tsx'
 import { Details, Modal, identityName } from './shared.tsx'
@@ -48,6 +48,15 @@ const tips: Record<string, string> = {
 }
 export const title = (id: string) => id === 'tsakhia_bankhar_gantulga' ? 'Bankhar'
   : id === 'wake_implant_v2a_jrj' ? 'WAKE Implant' : cards[id].title
+
+export function gainHelp(g: ChoiceGain) {
+  const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(g.cards.map(title))
+  if (g.from === 'loot') return title(g.kit) + ' joined your deck. For the rest of this heist, you can pin ' + names + ' as your opening card.'
+  const source = g.from === 'alternates'
+    ? 'Keeping four signatures unlocked alternate breakers. They become available after raid 1 of each heist.'
+    : 'Finishing your first raid unlocks spare breakers, even on a loss.'
+  return source + ' Pin ' + names + ' to start with it in hand. Pay to install it.'
+}
 
 const sabotageTip = <section className="futureKit">
   <small>Sabotage 3</small>

@@ -1,9 +1,10 @@
+import { Fragment } from 'react'
 import type { View } from '../../types.ts'
 import { jobNames, raid, type Heist, type Site } from '../../heist/model.ts'
 import { pinnedOpening, safeExitCredits, type HeistView } from '../../heist/rules.ts'
 import { choiceGains, pinOnly, poolFor } from '../../heist/kits.ts'
 import { deadline, raceRaid, raidCorpGoal } from '../../heist/timing.ts'
-import { corpPlans, corps } from '../../heist/plans.ts'
+import { corps, planFor } from '../../heist/plans.ts'
 import { systems } from '../../heist/systems.ts'
 import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
@@ -15,7 +16,9 @@ import { responseFor } from '../../heist/response.ts'
 import { prizeId, prizeLane } from '../../heist/physical.ts'
 import { serverName } from '../../heist/contacts.ts'
 import { missionName, bonusText, payloadText, Response } from '../heistContracts.tsx'
-import { CardLink, HeistCard, title } from '../heistCards.tsx'
+import { CardLink, HeistCard, gainHelp, title } from '../heistCards.tsx'
+import { FinaleIntel, iceAdvice } from '../heistIntel.tsx'
+import { Readout } from './Readout.tsx'
 import './raidBoard.css'
 
 type Props = { h: Heist; view: View; jeitinho: boolean }
@@ -59,15 +62,18 @@ function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
   })
 }
 
-export function ScoutClues({ report: { plan, ice } }: { report: Pick<HeistView, 'plan' | 'ice'> }) {
+function ScoutClues({ h, report: { plan, ice } }: { h: Heist; report: Pick<HeistView, 'plan' | 'ice'> }) {
+  const known = plan && planFor({ ...h, dossier: { plan, ice } })
   return <>
-    {plan && <span className="raidClue" title="Scouted at HQ · Corp plan"><Glyph name="hq" />{corpPlans[plan].title}</span>}
-    {ice && <span className="raidClue" title="Scouted at R&D · Main ice"><Glyph name="rd" />{ice}</span>}
+    {known && <Readout passive className="raidClue" label={'Finale plan · ' + known.title}
+      help={'Scouted at HQ. ' + known.summary}><Glyph name="hq" />Plan · {known.title}</Readout>}
+    {ice && <Readout passive className="raidClue" label={'Finale ice · ' + ice}
+      help={iceAdvice(h, ice).help}><Glyph name="rd" />Ice · {ice}</Readout>}
   </>
 }
 
 export function RaidResult({ site, heist, after, reason }: { site: Site; heist: Heist; after: Heist; reason?: string }) {
-  const { dossier: intel, payload } = heist
+  const { payload } = heist
   const { result, loot, system } = site
   const { name, boon, threat } = systems[system]
   const gains = pinnedOpening(heist) ? choiceGains(heist, after) : []
@@ -87,18 +93,27 @@ export function RaidResult({ site, heist, after, reason }: { site: Site; heist: 
       {!!gains.length && <section className="raidGains">
         <div className="gainHeading">
           <small>{pinOnly(heist) ? 'Opening cards' : 'Sideboard'} · This heist</small>
-          <strong>{poolFor(heist).length} → {poolFor(after).length}</strong>
+          <Readout className="heistTipLink gainTotal" label={pinOnly(heist) ? 'Opening choices' : 'Sideboard choices'}
+            help={pinOnly(heist)
+              ? 'This counts your choices. Pin one to start in hand alongside your signature. The other three cards are drawn normally.'
+              : 'This counts distinct cards available in Edit sideboard. Your deck still has six sideboard slots. Pin one of those cards to start in hand.'}>
+            {poolFor(heist).length} → {poolFor(after).length}
+          </Readout>
         </div>
-        {gains.map(g => <div className="gainRow" data-source={g.from} key={g.from === 'loot' ? g.kit : g.from}>
-          <b>+{g.cards.length}</b>
-          <div>
-            <strong>{g.from === 'loot' ? 'From ' + title(g.kit) : g.from === 'alternates'
-              ? 'After raid 1 · Alternate breakers' : 'After raid 1 · Spare breakers'}</strong>
-            <span>{g.cards.map(title).join(' · ')}</span>
+        {gains.map(g => {
+          const label = g.from === 'loot' ? 'From ' + title(g.kit) : g.from === 'alternates'
+            ? 'After raid 1 · Alternate breakers' : 'After raid 1 · Spare breakers'
+          return <div className="gainRow" data-source={g.from} key={g.from === 'loot' ? g.kit : g.from}>
+            <Readout className="heistTipLink gainSource" label={label + ' · +' + g.cards.length} help={gainHelp(g)}>
+              <b>+{g.cards.length}</b>{label}
+            </Readout>
+            <div className="gainNames">{g.cards.map((id, i) => <Fragment key={id}>
+              {i > 0 && ' · '}<CardLink id={id} />
+            </Fragment>)}</div>
           </div>
-        </div>)}
+        })}
       </section>}
-      {(intel?.plan || intel?.ice) && <div className="raidSignals">Intel kept <ScoutClues report={intel} /></div>}
+      <FinaleIntel h={after} />
     </div>
   </>
 }
@@ -149,7 +164,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
         {grip && <span className="raidClue gripWarning" title={grip.tip}>{grip.label} · Draw</span>}
         {warning && <span className="raidClue">{warning}</span>}
         {site?.audit && <span className="raidClue">Project · {projectLocation(view.heist!)}</span>}
-        {site && <ScoutClues report={view.heist!} />}
+        {site && <ScoutClues h={h} report={view.heist!} />}
         <LiveSystems view={view} compact />
       </span>}
   </button>

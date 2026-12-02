@@ -4,7 +4,7 @@ import { Modal } from './shared.tsx'
 import { cards } from '../catalog.ts'
 import { pinOnly, runnerFor, sideboardFor } from '../heist/kits.ts'
 import { challenge, maxSecurity, raid, signatures, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
-import { corps, planFor, relayGuards } from '../heist/plans.ts'
+import { corps, relayGuards } from '../heist/plans.ts'
 import { auditCredits, pinnedOpening, prepKit, probeHost, raidBreaker, safeExitCredits } from '../heist/rules.ts'
 import { deadline, raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
@@ -13,6 +13,7 @@ import { network, serverName } from '../heist/contacts.ts'
 import { prizeId, prizeLane, systemId, corpLanes } from '../heist/physical.ts'
 import { CardLink, HeistCard, title } from './heistCards.tsx'
 import { RunnerPicker } from './heistLoadout.tsx'
+import { FinaleIntel } from './heistIntel.tsx'
 import { levels, shortPower, shortThreat, systemIcons } from './heistSymbols.ts'
 import { raidGuard, theftWarning } from '../heist/reinforcement.ts'
 import { Glyph } from './icons.tsx'
@@ -146,11 +147,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         {previous && <div className="raidPrior">
           <small>From {missionName(previous)}</small>
           <Outcome site={previous} payload={h.payload} />
-          <div className="raidIntelLine">
-            <b>{planFor(h)?.title ?? 'Plan unknown'}</b>
-            <span>{h.dossier?.ice ? 'Main ice · ' + h.dossier.ice : 'Breach R&D for main ice'}</span>
-          </div>
-          {planFor(h) && <span className="planTip">{planFor(h)!.counterplay}</span>}
+          <FinaleIntel h={h} open={() => read(true)} />
         </div>}
         {perfect && <p>Steal one more system and win for a <b>Perfect heist</b>.</p>}
         {!previous && <p>Choose two of three sites. The skipped system helps the Corp in the finale.</p>}
@@ -176,8 +173,6 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
           <small>Skip {missionName(other)} · Corp gets {systems[other.system].name}</small>
           <span>{systems[other.system].threat}</span>
         </div>}
-        {previous && <button className="bare raidIntel" onClick={() => read(true)} aria-haspopup="dialog">
-          View finale intel <Glyph name="arrow" /></button>}
         {previous && reading && <Modal label="Finale intel" close={() => read(false)}>{intel}</Modal>}
         {!previous && <small>Scout HQ for the plan · R&amp;D for ice</small>}
       </>}
