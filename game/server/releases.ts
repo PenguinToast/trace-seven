@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'search-by-title'
+const notesId = 'instant-rewind'
 const notes: ReleaseNotes = {
-  title: 'Find a card faster',
+  title: 'Take back a sequence of moves',
   changes: [
-    'Searches show identical cards together. Cleaver ×3 means three copies are available. Pick it to take one.',
-    'Positions, different costs and cards you can select together still get separate choices.',
-    'On short landscape screens, the card list and its controls now sit side by side.',
+    'Rewind your recent moves instantly, even in Heist. A reveal, random outcome or opponent decision locks earlier moves.',
+    'In multiplayer, both players see who rewound and how far. You can still ask to go back further.',
+    'Check Chat or Rewind to see the most recent rewind after reconnecting.',
   ],
 }
 

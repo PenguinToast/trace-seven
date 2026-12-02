@@ -228,6 +228,7 @@ export const assetCards: Record<string, Definition> = {
       yield* g.draw(C, 1)
     } else if (t) {
       t.faceup = true
+      g.disclose()
       const q = yield* g.pick(
         C,
         'Place 1 advancement',

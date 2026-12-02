@@ -14,6 +14,52 @@ dialog:has(.talk) {
   margin: 0;
   line-height: 1.32;
 }
+.rewindNotice {
+  position: fixed;
+  z-index: 100;
+  inset: max(9px, env(safe-area-inset-top)) 0 auto;
+  margin: 0 auto;
+  padding: 0;
+  width: max-content;
+  max-width: calc(100vw - 20px);
+  border: 0;
+  background: transparent;
+  box-shadow: 0 6px 22px #020810b3;
+  pointer-events: none;
+}
+/* Chat and history carry the same receipt inside the open dialog. */
+body:has(dialog[open] .lastRewind) .rewindNotice { visibility: hidden; }
+.rewindReceipt {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #f3fbff;
+  border: 1px solid color-mix(in srgb, var(--c) 60%, #0b1a24);
+  border-left: 3px solid var(--c);
+  background: linear-gradient(110deg, color-mix(in srgb, var(--c) 15%, #0d2131), #081623 65%);
+  font: 1.14rem/1.1 cond;
+  padding: 9px 14px;
+}
+.rewindReceipt svg { color: var(--c); }
+.rewindReceipt > span {
+  margin-left: auto;
+  color: var(--c);
+  font: .88rem bar;
+  white-space: nowrap;
+}
+.lastRewind .rewindReceipt {
+  margin-bottom: 10px;
+  padding: 6px 9px;
+  font-size: 1rem;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not(.still) .rewindNotice:popover-open {
+    animation: rewindIn .2s ease-out;
+  }
+}
+@keyframes rewindIn {
+  from { opacity: 0; transform: translateY(-8px); }
+}
 .historyNav,
 .rewindButtons,
 .talk form {
@@ -96,6 +142,10 @@ label.rewindStep {
   color: var(--dim);
   letter-spacing: 0.04em;
 }
+.rewindList li[data-instant] .decisionHead b {
+  color: var(--mint);
+}
+.rewindNote .glyph { vertical-align: -.13em; }
 [data-status='undo'] .decisionHead b {
   color: var(--undo);
 }
@@ -244,7 +294,10 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
 }
 @media (max-height: 540px) {
   .chatLines, .talk .chatEmpty { height: max(80px, calc(90dvh - 204px)); margin-bottom: 6px; }
+  .talk:has(.lastRewind) :is(.chatLines, .chatEmpty) { height: max(48px, calc(90dvh - 238px)); }
   .chatSeat { padding: 0 0 6px; }
+  .rewindNotice { top: max(2px, var(--safe-top)); }
+  .rewindNotice .rewindReceipt { font-size: 1rem; padding-block: 4px; }
 }
 .talk form input {
   flex: 1;
@@ -290,7 +343,7 @@ dialog:has(.chatSeat):not(:has(.proposal)) { width: min(94%, 480px); }
   .reviewPoint {
     padding: 6px 8px;
   }
-  .proposal .rewindSummary {
+  .talk .rewindSummary {
     margin-top: 6px;
   }
 }

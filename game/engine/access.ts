@@ -68,7 +68,7 @@ export function* breachCards(g: Match, server: string): Flow {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
     for (const p of g.corp.discard) p.faceup = true
     if (g.flags.archivesFlipped) {
-      g.disclosure++
+      g.disclose()
       yield* g.emit('archivesFlipped')
     }
   }

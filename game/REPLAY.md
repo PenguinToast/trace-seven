@@ -17,6 +17,8 @@ The optional `cardBacks` object contains the public design names for `corp` and 
 
 [The reader](server/history.ts) follows parent revisions back from the head. An accepted rewind leaves abandoned steps in storage but excludes them from playback. Replay indexes are contiguous. Database revisions can have gaps. In multiplayer, each seat gets its own view until both agree to share. The server masks private choices and central access handles. A downloaded perspective includes its visible actions, but excludes the seed, private menu identities, AI memory and semantic recovery inputs.
 
+The live match stores the seat and earliest eligible parent for an instant rewind. Each decision either extends that seat’s window, starts a new one for the other seat or closes it when information is revealed. The server checks the selected parent against the active branch. Reversing an opponent’s response by agreement or seeing them undo it cannot reopen your earlier window. The multiplayer notice contains only the initiating side, number of decisions, restored turn and branch. Neither the window nor the notice is part of an exported replay.
+
 [Recovery](server/recording.ts) reconstructs the coroutine from the deal and recorded choices or a verified live checkpoint. A changed [rules fingerprint](version.ts) requires checking every board along the active path and the pending menu. Divergence blocks continuation. The displayed board is insufficient to reconstruct queued effects, private variables and random state. Matching projected states also cannot prove all future rules behavior is identical.
 
 ## Retention

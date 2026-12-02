@@ -9,7 +9,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Frame, MovePlan, Side, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  id, guidedLesson, isSolo, lessonStep,
+  canRewindFree, id, guidedLesson, isSolo, lessonStep,
   type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, encode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
@@ -123,6 +123,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
   }
   async function append(m: Match, f: Frame, menu: string[], side?: Side, move?: Move) {
     const parent = m.head
+    // Extend the window while the same seat acts without learning anything
+    // new. Even a voluntary opposing pass is a response.
+    if (!side || !f.reversible || m.winner) delete m.freeRewind
+    else if (m.freeRewind?.by !== side) m.freeRewind = { by: side, to: parent }
     m.head = m.revision
     await db.query('INSERT INTO steps VALUES ($1,$2,$3,$4,$5,$6)', [
       m.id,
@@ -301,7 +305,10 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     observations?.push(metrics => metrics.started(m, frame.corp))
     return m
   }
-  async function rewind(m: Match, to: number) {
+  async function rewind(m: Match, to: number, by: Side, count = 1) {
+    // An approval or an opponent's takeback cannot restore the right to
+    // undo an earlier decision after seeing their response.
+    if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
     m.head = to
     if (m.lesson) m.lessonPos = (await timeline(m)).length - 1
     m.revision++
@@ -328,6 +335,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       m.shares = []
     }
     summarize(m, game)
+    if (m.room) m.lastRewind = { by, count, branch: m.branch, turn: game.turn }
     botErrors.delete(m.id)
     await save(m)
     observations?.push(metrics => metrics.rewound(m))
@@ -338,11 +346,11 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       if (m.puzzle) {
         const last = (await timeline(m)).findLast((step) => step.side === s)
         check(last, 'No puzzle decision to take back')
-        return rewind(m, last.parent)
+        return rewind(m, last.parent, s)
       }
       const prev = await head(m)
-      check(prev.side === s && prev.frame.reversible, 'Undo locked')
-      await rewind(m, prev.parent)
+      check(canRewindFree(m, s, prev.parent), 'Undo locked')
+      await rewind(m, prev.parent, s)
     } else {
       const v = (await head(m)).frame[s]
       check(
@@ -395,15 +403,17 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
 
   async function requestRewind(m: Match, s: Side, to: number) {
     check(!m.rewind, 'Resolve the pending rewind first')
-    check(!m.heist, 'Heist decisions are final.')
+    check(!m.heist || (!m.winner && !m.heistAbandoned), 'Completed Heist raids are final.')
     check(Number.isSafeInteger(to) && to >= 0)
     const path = await timeline(m)
     const target = path.find((d) => d.parent === to)
     check(target, 'Choose an earlier decision on this timeline')
+    const back = path.length - path.indexOf(target)
+    if (canRewindFree(m, s, to)) return rewind(m, to, s, back)
+    check(!m.heist, 'You can only rewind your own moves since the last reveal or Corp decision.')
     if (m.room) {
       const frame = decode((await frames(m, [to])).get(to)!).frame
       const before = frame.corp
-      const back = path.length - path.indexOf(target)
       const server = before.servers.find((site) => site.id === before.run?.server)
       const context =
         back +
@@ -414,17 +424,18 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         '₡ · Runner ' +
         before.runner.credits +
         '₡'
-      m.rewind = { by: s, to, proposal: id(), point: historyPoint(target, frame), context }
+      m.rewind = { by: s, to, count: back, proposal: id(), point: historyPoint(target, frame), context }
       m.revision++
       await save(m)
-    } else await rewind(m, to)
+    } else await rewind(m, to, s, back)
   }
   async function answerRewind(m: Match, s: Side, proposal: string, agree: boolean) {
     check(m.rewind && m.rewind.proposal === proposal, 'That request is no longer pending')
     check(typeof agree === 'boolean')
     if (agree) {
       check(m.rewind.by !== s, 'Only the other player can approve a rewind')
-      await rewind(m, m.rewind.to)
+      const { by, to, count } = m.rewind
+      await rewind(m, to, by, count ?? (await timeline(m)).filter(d => d.rev > to).length)
     } else {
       delete m.rewind
       m.revision++

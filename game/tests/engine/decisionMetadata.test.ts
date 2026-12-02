@@ -47,9 +47,11 @@ test('Different secret Corp bids produce identical Runner and public views until
     const spend = (side: 'corp' | 'runner', n: number) =>
       g.apply(side, g.project(side).actions.find(a => a.pickPurpose === 'psiBid' && a.mode === n)!.key)
     spend('corp', amount)
+    assert.equal(g.frame().reversible, true)
     const sealed = [g.project('runner'), g.project('spectator')]
     assert.equal(sealed[0].psiBid?.id, adrian.id)
     spend('runner', 0)
+    assert.equal(g.frame().reversible, false)
     for (const side of ['runner', 'corp', 'spectator'] as const) {
       const result = g.project(side).events!.findLast(e => e.kind === 'psi')!
       assert.equal(result.corp, amount)

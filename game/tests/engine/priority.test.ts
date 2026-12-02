@@ -57,7 +57,7 @@ test('CR 9.2.7 · Smart remembers passing on Self-modifying Code, but Hold resto
   assert.equal(decision(m).phase, 'response')
   assert.equal(decision(m).side, 'runner')
   assert.equal(m.corp.clicks, 2)
-  assert.equal(m.frame().reversible, false)
+  assert.equal(m.frame().reversible, true)
   act(m, 'ability', smc.id)
   assert.equal(smc.zone, 'discard')
   assert.equal(m.runner.credits, 3)
@@ -466,7 +466,7 @@ test('Only the acting Corp sees which asset an agenda install will trash', () =>
   m.apply('corp', action.key)
   assert.equal(asset.zone, 'discard')
   assert.equal(agenda.zone, 'installed')
-  assert.equal(m.frame().reversible, false)
+  assert.equal(m.frame().reversible, true)
 })
 
 test('If able allows cross-server rezzing on an opposing turn and auto-passes after the last legal play', () => {

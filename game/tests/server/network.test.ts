@@ -518,7 +518,7 @@ test('An existing guided campaign resumes its script, but a practice rematch get
 })
 
 test(
-  'table chat and rewind survive reconnect, mask private decisions, and require both seats',
+  'rewinding past a response survives reconnect, masks private decisions, and requires both seats',
   { timeout: 20000 },
   async (t) => {
     const { peer, restart } = await localServer(t)
@@ -559,6 +559,9 @@ test(
       await assert.rejects(c.send(op, { match }), /Table unavailable/)
     await assert.rejects(a.send('chat', { match, text: '  ' }))
     await assert.rejects(a.send('chat', { match, text: 'x'.repeat(501) }))
+    // The Runner has responded to the discard, so the Corp now needs
+    // permission to change it even though the discard itself was private.
+    await move(b, 'credit')
     const table = await watch(b)
     for (let i = 0; i < 64; i++) await b.send('chat', { match, text: 'Note ' + i, side: 'corp' })
     const message = { match, text: '  Can we redo the discard?  ' },
@@ -573,7 +576,7 @@ test(
     await a.send('rewind', { ...stamp(table), to: discard.brief.revision })
     const pending = await watch(b)
     assert.deepEqual(pending.rewind!.point, masked)
-    assert.deepEqual((await watch(a)).rewind!.point, mine.at(-1))
+    assert.deepEqual((await watch(a)).rewind!.point, (await history(a)).at(-2))
     const approval = { ...stamp(pending), proposal: pending.rewind!.proposal, agree: true }
     await assert.rejects(a.send('answer', approval))
     await assert.rejects(b.send('answer', { ...approval, proposal: 'wrong' }))
@@ -590,6 +593,8 @@ test(
     assert.ok(!(await history(b)).some(p => p.event === event))
     assert.deepEqual(restored.view, discard.view)
     assert.equal(restored.rewind, undefined)
+    assert.deepEqual(restored.lastRewind, { by: 'corp', count: 2, branch: 1, turn: discard.view.turn })
+    assert.equal(restored.undo, false)
     assert.equal(restored.chat!.at(-1)!.n, 66)
     assert.equal(restored.brief.branch, table.brief.branch + 1)
 

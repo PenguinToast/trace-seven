@@ -8,7 +8,7 @@ import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/
 import { matchStore } from '../../server/matchStore.ts'
 import { openStorage } from '../../server/storage.ts'
 import { deal, decode, encode, restoreGame, type Step } from '../../server/recording.ts'
-import { localServer, session, testDB, type Peer } from './testServer.ts'
+import { localServer, nextRevision, session, testDB, type Peer } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: 'starter-runner', level: 1 }
 
@@ -122,6 +122,77 @@ test('recorded seats keep their own decisions private until each side shares', (
   assert.equal(brief(m, 'corp').shared, false)
   m.shares = ['corp', 'runner']
   assert.equal(brief(m, 'runner').shared, true)
+})
+
+test('only the acting seat can freely rewind its safe sequence, including after a restart or a fork', { timeout: 20000 }, async t => {
+  const { peer, restart } = await localServer(t)
+  let corp = await peer('a'), runner = await peer('b')
+  const match = await starterTable(corp, runner)
+  const { watch, stamp, move, history } = session(match)
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  const start = await watch(corp)
+  await move(corp, 'credit')
+  const one = await watch(corp)
+  await move(corp, 'credit')
+  const old = await watch(corp)
+  assert.deepEqual((await history(corp)).filter(p => p.free).map(p => p.rev), [start.step, one.step])
+  assert.ok(!(await history(runner)).some(p => p.free))
+  await assert.rejects(move(runner, 'undo'), /locked/)
+  const delivered = nextRevision(runner.ws, match, old.brief.revision + 1)
+  await move(corp, 'undo')
+  const undo = await delivered
+  assert.deepEqual(undo.lastRewind, { by: 'corp', count: 1, branch: 1, turn: one.view.turn })
+  assert.equal(undo.step, one.step)
+  assert.equal((await watch(corp)).undo, true)
+  await move(corp, 'credit')
+  await restart()
+  corp = await peer('a')
+  runner = await peer('b')
+  const current = await watch(corp)
+  assert.deepEqual((await watch(runner)).lastRewind, undo.lastRewind)
+  await assert.rejects(corp.send('rewind', { ...stamp(current), to: old.step }), /timeline/)
+  const notice = nextRevision(runner.ws, match, current.brief.revision + 1)
+  await corp.send('rewind', { ...stamp(current), to: start.step })
+  const sent = await notice
+  assert.equal(sent.rewind, undefined)
+  assert.deepEqual(sent.lastRewind, { by: 'corp', count: 2, branch: 2, turn: start.view.turn })
+  const back = await watch(corp)
+  assert.deepEqual(back.view, start.view)
+  assert.equal(back.undo, false)
+  await assert.rejects(corp.send('rewind', { ...stamp(current), to: start.step }), /board changed/)
+  await move(corp, 'draw')
+  const drawn = await watch(corp)
+  await move(corp, 'credit')
+  assert.deepEqual((await history(corp)).filter(p => p.free).map(p => p.rev), [drawn.step])
+  await corp.send('rewind', { ...stamp(await watch(corp)), to: start.step, free: true })
+  const vote = await watch(runner)
+  assert.equal(vote.rewind?.by, 'corp')
+  assert.equal(vote.rewind?.point.label, 'Corp decision')
+  assert.deepEqual(vote.lastRewind, sent.lastRewind)
+  assert.equal(vote.view.corp.hand.length, drawn.view.corp.hand.length)
+  assert.ok(vote.view.corp.hand.every(f => !f.id))
+})
+
+test('undoing a response cannot reopen the other seat’s earlier free rewind window', async t => {
+  const { peer } = await localServer(t)
+  const corp = await peer('a'), runner = await peer('b')
+  const match = await starterTable(corp, runner)
+  const { watch, stamp, move, history } = session(match)
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  for (const kind of ['credit', 'credit', 'credit', 'end-turn', 'select']) await move(corp, kind)
+  const handoff = await watch(corp)
+  assert.equal(handoff.undo, true)
+  await move(runner, 'credit')
+  await move(runner, 'undo')
+  const returned = await watch(corp)
+  assert.deepEqual(returned.view, handoff.view)
+  assert.equal(returned.undo, false)
+  assert.equal(returned.lastRewind?.by, 'runner')
+  await assert.rejects(move(corp, 'undo'), /locked/)
+  await corp.send('rewind', { ...stamp(returned), to: (await history(corp)).at(-1)!.rev })
+  assert.equal((await watch(runner)).rewind?.by, 'corp')
 })
 
 test('both seats must approve reopening a result and consent to sharing the new ending separately', async t => {

@@ -103,7 +103,7 @@ export function guestExpired(b: Pick<Brief, 'guestExpiresAt'>, now = Date.now())
 // closes permanently once both seats reveal their cards or leave for a rematch.
 export function rewindBlock(b: Brief) {
   if (replayExpired(b)) return 'The recording expired. The result is still in Match history.'
-  if (b.heist) return 'Heist decisions are final. You can still undo eligible moves during play.'
+  if (b.heist && (b.winner || b.heistAbandoned)) return 'Completed Heist raids are final.'
   if (!b.winner || !b.room) return
   if (b.rematched) return 'Rewind is closed because both players agreed to a rematch.'
   if (b.shared) return 'Rewind is closed because both players shared the full replay.'
@@ -119,11 +119,14 @@ export type HistoryPoint = {
   side: Side
   phase: string
   label: string
+  // This seat can take back this decision and every later one immediately.
+  free?: boolean
   // A consequence from the requesting seat's log, never stored with a shared proposal.
   event?: string
 }
 export type ChatLine = { side: Side; text: string; n: number }
 export type Rewind = { by: Side; to: number; proposal: string; point: HistoryPoint; context?: string }
+export type RewindNotice = { by: Side; count: number; branch: number; turn: number }
 export type Perspective = 'public' | Side | 'omni'
 export type Snapshot = {
   cardBacks?: TableBacks
@@ -147,6 +150,7 @@ export type Snapshot = {
   botError?: string
   chat?: ChatLine[]
   rewind?: Rewind
+  lastRewind?: RewindNotice
 }
 export type Lobby = { rooms: RoomInfo[]; games: Brief[]; publicOrigins?: readonly string[] }
 

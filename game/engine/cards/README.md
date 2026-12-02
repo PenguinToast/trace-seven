@@ -99,6 +99,8 @@ See the [card choice tests](../../tests/engine/choices.test.ts) and [restart tes
 
 ## Board feedback and AI choices
 
+Draws, private observations, reveals and random outcomes close the instant rewind window. Call `g.disclose()` before the next prompt when an effect exposes a secret another way, such as flipping a hidden identity or resolving secret bids. Reserve `g.logSelection` for repeating a known answer to its owner. [Test the decision that reveals the information and the first ordinary play after it](../../tests/engine/rewind.test.ts).
+
 Use the engine's existing operations for changes such as draws, damage and trashing. Pass the source to `g.damage` so the hit and any flatline have the same attribution. The [transcript](../transcript.ts) captures the source's visibility and the original cards lost. A later reaction may move those cards again.
 
 For a new effect that needs a board cue, use `g.report(event, text, audience)`. The [event](../../types.ts) and its log entry share a position in each viewer's history. Specify the audience for a private entry. Use `g.log` for prose alone. Keep feedback separate from rule triggers and saved inputs.

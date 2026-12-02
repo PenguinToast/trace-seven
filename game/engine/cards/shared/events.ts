@@ -116,6 +116,8 @@ export function* psi(g: Game, p: Piece, stakes: Pick<PsiBid, 'match' | 'differ'>
   }
   const corp = yield* spend(C)
   const runner = yield* spend(R)
+  // Payment can pause for a credit source before the result is logged.
+  g.disclose()
   yield* g.fund(C, corp)
   yield* g.fund(R, runner)
   const outcome = corp === runner ? 'match' : 'differ'
@@ -221,7 +223,7 @@ export function* modes(
     // preserving optional targets, manual stops and recorded order choices.
     const forced = step > 1 && !optional && options.length === 1
     const next = forced ? g.effectOrder(p.owner, () => 0, () => menu) : undefined
-    if (next !== undefined) g.log(p.card.title + ' · ' + options[next].label, p.owner)
+    if (next !== undefined) g.logSelection(p.owner, p.card.title + ' · ' + options[next].label)
     const selected = next ?? (yield menu)
     if (selected === available.length) break
     const row = available[selected]

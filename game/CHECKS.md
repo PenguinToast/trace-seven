@@ -1,5 +1,11 @@
 # Trace Seven · Beta test results
 
+## Instant rewinds · December 2, 2026
+
+All 1,608 tests passed against PostgreSQL. Across 1,000 sampled games (175,742 decisions, 50 replayed with reordered menus), the visibility audit found no instant rewind across a draw, reveal, damage, newly visible opposing card or newly exposed deck position.
+
+Chromium covered 24 scenarios at 320×568, 390×844, 568×320 and 1440×900. Two seats saw single and multi-step rewinds, accepted a request across a draw and declined one involving a private R&D choice. The latest notice survived reload and an open chat kept its draft. In Heist, rewinding an install and a credit restored the grip, rig, clicks and credits while keeping the draw locked.
+
 ## Scouting the last fork · December 2, 2026
 
 The [paired route study](bench/heist-grid.md) covers 4,800 matched starts each at Security I and IV. The same pilot routing on earned R&D reports beat a preplanned route by 3.42 and 8.10 percentage points respectively. Shuffling reports only for navigation eliminated the gain. All three Runners benefited. A separate fallback based on known central guards showed an uncertain gain.

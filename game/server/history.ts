@@ -8,7 +8,7 @@ import { parseStop } from '../engine/timing.ts'
 import { newEvents } from '../logEvents.ts'
 import { maxReplayBytes, replayFormatVersion, sides, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
-import { matchBacks, scopedPoint, seatView, sharedReplay, type Match } from './model.ts'
+import { canRewindFree, matchBacks, scopedPoint, seatView, sharedReplay, type Match } from './model.ts'
 import { decode, moveFrom, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
 
@@ -174,6 +174,7 @@ export function matchHistory(db: Client) {
         const point = scopedPoint(historyPoint(d, prev && decode(prev).frame), s)
         // Mask the opponent's decision first, then attach only what *this* seat saw.
         if (d.side !== s) point.event = firstEvent.get(d.rev)
+        else if (canRewindFree(m, s, point.rev)) point.free = true
         history.push(point)
       }
     }
