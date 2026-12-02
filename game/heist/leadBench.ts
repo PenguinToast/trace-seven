@@ -38,7 +38,7 @@ for (let i = start; i < start + count; i++) {
   for (const cohort of ['fresh', 'I', 'IV']) {
     const fresh = cohort === 'fresh'
     const map: Heist = fresh
-      ? { ...planHeist('docklands_pass', 1, 1), ...supplyFor(emptyCollection), runner: mix.runner, corp: mix.corp }
+      ? { ...planHeist('docklands_pass', 1, 1), ...supplyFor(emptyCollection), runner: 'criminal', corp: mix.corp }
       : { ...mix, security: cohort === 'IV' ? 4 : 1 }
     const jobs = route(map, true)
     const cache = new Map<string, ReturnType<typeof play>>()

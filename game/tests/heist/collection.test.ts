@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { toHeadquarters } from './finish.ts'
+import type { CorpKey } from '../../heist/plans.ts'
+import { availableRunners, factions, finalGoal, mastery, runnerIds, signaturesFor, teams, type RunnerKey } from '../../heist/roster.ts'
 import { districtFor } from '../../heist/routes.ts'
-import { bank, challenge, dealSites, emptyCollection, firstHeist, isPerfect, maxSecurity, nextHeist, offers, planHeist, signatures, upgradeCollection, validCollection } from '../../heist/model.ts'
+import { bank, challenge, dealSites, emptyCollection, firstHeist, isPerfect, maxSecurity, nextHeist, offers, planHeist, signatures, souvenirs, type Collection, upgradeCollection, validCollection } from '../../heist/model.ts'
 
 test('Changing signature cannot reroll the site systems or strand an unowned card', () => {
   for (const locked of signatures) {
@@ -94,10 +97,62 @@ test('Old records carry over once and an unfinished old heist can still bank its
 })
 
 test('Runner suggestions target uncleared matchups at the selected security', () => {
-  const c = { ...emptyCollection, records: {
+  const c = { ...emptyCollection, attempts: 5, records: {
     'criminal/jinteki': 4, 'criminal/hb': 3, 'anarch/nbn': 3, 'shaper/hb': 1,
   } as const }
   assert.deepEqual(challenge(c, { runner: 'criminal', security: 3 }), { runner: 'shaper', cleared: 0 })
   assert.equal(challenge(c, { runner: 'shaper', security: 3 }), undefined)
   assert.equal(challenge(c, { runner: 'anarch', security: 1 }), undefined)
+})
+
+test('Losses recruit the first crew and bank raid wins once, even on a flatline. Abandoning pays nothing', () => {
+  assert.deepEqual(availableRunners(emptyCollection), ['criminal'])
+  const start = planHeist('docklands_pass', 1, 1)
+  const reward = offers(start)[0]
+  const loss = { heist: nextHeist(start, reward), winner: 'corp' as const, reason: 'Flatline' }
+  assert.equal(bank(emptyCollection, { ...loss, heistAbandoned: true }, reward), emptyCollection)
+  assert.equal(bank(emptyCollection, loss), emptyCollection)
+  const first = bank(emptyCollection, loss, reward)
+  assert.equal(bank(first, loss, reward), first)
+  assert.deepEqual(first.raids, { criminal: 1 })
+  assert.deepEqual(availableRunners(first), ['criminal', 'anarch'])
+  let h = planHeist('docklands_pass', 1, 2)
+  while (h.job !== 'hq') h = nextHeist(h, offers(h)[0])
+  const next = bank(first, { heist: h, winner: 'corp' }, souvenirs(first, h)[0])
+  assert.deepEqual(next.raids, { criminal: 4 })
+  assert.deepEqual(availableRunners(next), ['criminal', 'sable', 'anarch', 'shaper'])
+  assert.ok(validCollection(next))
+  for (const raids of [{ shaper: -1 }, { sable: 1 }, { criminal: 3.5 }, { criminal: 4, anarch: 3 }])
+    assert.ok(!validCollection({ ...next, raids }))
+})
+
+test('Each faction earns its own recruits. Mastery counts different Corps and shares a kit only within that faction', () => {
+  for (const faction of factions) {
+    const [first, second, third, last] = teams[faction]
+    let c: Collection = { ...emptyCollection, attempts: 5, raids: { [faction]: 4 } }
+    assert.ok(availableRunners(c).includes(second))
+    assert.ok(!availableRunners(c).includes(third))
+    const win = (runner: RunnerKey, corp: CorpKey, signature = 'docklands_pass') => {
+      const heist = toHeadquarters({ ...planHeist(signature, 1, c.attempts + 1), runner, corp })
+      c = bank(c, { winner: 'runner', heist })
+      assert.ok(validCollection(c))
+    }
+    win(second, 'hb')
+    assert.ok(availableRunners(c).includes(third))
+    win(second, 'hb')
+    assert.deepEqual(signaturesFor(c, first), ['docklands_pass'])
+    win(second, 'nbn')
+    const kit = mastery[second]
+    for (const id of runnerIds)
+      assert.equal(signaturesFor(c, id).includes(kit), teams[faction].some(r => r === id))
+    win(first, 'weyland', kit)
+    assert.equal(c.clears[kit], 1)
+    assert.deepEqual(c.unlocked, ['docklands_pass'])
+    c = { ...c, raids: { [faction]: finalGoal } }
+    assert.ok(!availableRunners(c).includes(last))
+    win(third, 'jinteki')
+    assert.ok(!availableRunners({ ...c, raids: { [faction]: finalGoal - 1 } }).includes(last))
+    assert.ok(availableRunners(c).includes(last))
+    assert.ok(!validCollection({ ...c, raids: { [faction]: finalGoal + 1 } }))
+  }
 })

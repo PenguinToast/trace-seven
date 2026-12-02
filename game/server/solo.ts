@@ -1,7 +1,8 @@
-import { equipmentFor, runnerFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
+import { availableRunners, signaturesFor } from '../heist/roster.ts'
+import { equipmentFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { chooseLender, isContact } from '../heist/contacts.ts'
 import { nextChoices } from '../heist/routes.ts'
-import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobNames, leadsFor, nextHeist, offers, raidCount, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
+import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobNames, leadsFor, nextHeist, offers, raidCount, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
 import { drawCorp } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
@@ -79,7 +80,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     check(p.edition === heistEdition, 'Reload Trace Seven to use the updated heist decks.')
     check(p.lead === undefined, 'Your starting signature leads the first raid.')
     const { signature, security, job, attempt } = p
-    check(typeof signature === 'string' && signatures.includes(signature), 'Choose a heist signature.')
+    check(typeof signature === 'string', 'Choose a heist signature.')
     check(validSecurity(security))
     check(typeof attempt === 'number' && Number.isSafeInteger(attempt) && attempt > 0)
     // Abandoning discards only the unbanked attempt. Repeating its
@@ -102,14 +103,15 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     } else {
       heist = { ...planHeist(signature, security, attempt, job as Prep), ...supplyFor(emptyCollection) }
     }
-    check((validCollection(collection) ? collection : emptyCollection).unlocked.includes(signature),
-      'Choose a signature from your collection.')
+    const saved = validCollection(collection) ? collection : emptyCollection
     check(job === heist.job, 'Choose a site on the current route.')
     if (p.runner !== undefined) {
-      const runner = runnerIds.find(id => id === p.runner)
-      check(runner, 'Choose a heist Runner.')
+      const runner = availableRunners(saved).find(id => id === p.runner)
+      check(runner, attempt === 1 ? 'Zahya leads your first heist.' : 'Recruit this Runner at the Safehouse first.')
       heist.runner = runner
     }
+    check(signaturesFor(saved, heist.runner!).includes(signature),
+      'Choose a signature from your collection for this faction.')
     check(p.corp === undefined, 'The Corp is drawn when you enter your first raid. Reload to start.')
     heistSeed = id()
     heist.corp = drawCorp(heistSeed, latest?.heist?.corp)

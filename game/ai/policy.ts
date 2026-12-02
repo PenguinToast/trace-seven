@@ -85,7 +85,7 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
 }
 
 export function rank(x: Context, scores?: Map<string, number>) {
-  if (x.v.side === 'runner' && x.v.focus?.id === 'tao_salonga_telepresence_magician') {
+  if (x.v.side === 'runner' && (x.v.focus?.id === 'tao_salonga_telepresence_magician' || x.v.focus?.id === 'sipa')) {
     const swap = taoSwap(x)
     if (swap) return swap
   }

@@ -36,7 +36,7 @@
   padding: 6px 10px; box-shadow: 0 0 0 3px #4f192577;
   font: 1rem/1.2 cond; letter-spacing: .06em;
 }
-.raidMarker { --signal: #f3f9ff; --base: #071927f0; width: max-content; }
+.raidMarker { top: var(--map-y); --signal: #f3f9ff; --base: #071927f0; width: max-content; }
 .raidMarker[data-bank=left] { transform: translate(calc(-100% + var(--beacon)/2),-50%); }
 .raidMarker[data-bank=right] { transform: translate(calc(-1 * var(--beacon)/2),-50%); }
 .raidMarker[data-state=live] { --signal: var(--mint); --base: #073337fa; }

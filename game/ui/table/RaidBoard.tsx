@@ -88,7 +88,7 @@ export function RaidResult({ site, heist, after, reason }: { site: Site; heist: 
           ? <><b>+{safeExitCredits}₡ at Headquarters.</b> {name} is offline.</>
           : <><b>{result === 'scored' ? '+' + safeExitCredits + ' finale credits. The Corp scored ' : 'The Corp keeps '}{name}.</b> {threat}</>}</span>
       </div>
-      {result !== 'lost' && <HeistCard preview id={loot} unlock={loot}
+      {result !== 'lost' && <HeistCard h={heist} preview id={loot} unlock={loot}
         note={leadsFor(after).includes(loot) ? 'Loot · New lead option' : pinnedOpening(heist) ? 'Loot · In deck' : 'Starts in hand · Inspect kit'} />}
       {result !== 'lost' && pinnedOpening(heist) && <span className="raidLootSwap">{lootSwap(heist, loot)}
         {leadsFor(after).length === 2 && <><br />Your lead and pin start in hand, even after a redraw.</>}

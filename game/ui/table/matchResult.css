@@ -134,6 +134,8 @@
 .table .matchEnd[data-result-style=crosscut] > .panel {
   grid-column: 2;
   width: min(100%, 720px);
+  max-height: calc(100% - var(--safe-bottom));
+  margin-bottom: var(--safe-bottom);
   justify-self: start;
   padding: clamp(20px, 4.2vw, 66px);
   padding-right: max(var(--safe-right, 0px), clamp(20px, 4.2vw, 66px));
@@ -300,6 +302,32 @@
     padding-inline: 5px;
   }
 }
+/* The final board or illustration occupies the first pane. Keep the entire
+   result, including its scrollable receipt and sticky buttons, in the other. */
+@media (horizontal-viewport-segments: 2) {
+  .table .overlay.matchEnd[data-result-style] {
+    grid-template-columns: minmax(0, 1fr) env(viewport-segment-width 1 0);
+    column-gap: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));
+    padding: 0;
+  }
+  .table .overlay.matchEnd[data-result-style] > .panel { grid-area: 1 / 2; }
+}
+@media (vertical-viewport-segments: 2) {
+  .table .overlay.matchEnd[data-result-style] {
+    grid-template-rows: minmax(0, 1fr) env(viewport-segment-height 0 1);
+    row-gap: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0));
+    padding: 0;
+  }
+  .table .overlay.matchEnd[data-result-style] > .panel { grid-area: 2 / 1; }
+}
+@media (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .table .overlay.matchEnd[data-result-style=handshake] > .panel {
+    width: min(96%, 610px);
+    max-height: calc(100% - 18px - var(--safe-bottom));
+    place-self: center;
+  }
+}
+
 /* Sticky controls must meet the bottom of the scrollport. Keep the
    trailing space on the bug-report link, where it can scroll away. */
 .table .overlay.matchEnd[data-result-style] > .panel {

@@ -87,7 +87,8 @@ export function centralBonus(x: Context, s: Server, via: string) {
       'power',
     ),
   )
-  let bonus = access * 1.5 + (s.marked ? 0.45 : 0)
+  const refund = s.marked && v.runner.identity.id === 'nyusha_sable_sintashta_symphonic_prodigy' && !m.reached?.[s.id]
+  let bonus = access * 1.5 + (refund ? 2.7 : s.marked ? 0.45 : 0)
   if (redirect) bonus += via === 'baker' ? 3.9 : 2.8
   if (s.id === 'rd' && x.runnerStyle().rd) bonus += 0.45
   if (!m.success && !x.easy && v.runner.identity.id === 'hoshiko_shiro_untold_protagonist')

@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
-import { kitFor, kits, type ChoiceGain } from '../heist/kits.ts'
-import type { Heist, Job } from '../heist/model.ts'
+import { factions, factionOf } from '../heist/roster.ts'
+import { factions as names } from './deckPicker.tsx'
+import { factionSupport, kitFor, kits, type ChoiceGain } from '../heist/kits.ts'
+import { heistEdition, type Heist, type Job } from '../heist/model.ts'
 import { raidGoal } from '../heist/timing.ts'
 import { Glyph } from './icons.tsx'
 import { Details, Modal, identityName } from './shared.tsx'
@@ -60,14 +62,14 @@ export const title = (id: string) => id === 'tsakhia_bankhar_gantulga' ? 'Bankha
 export function lootSwap(h: Heist, loot: string) {
   const extra = loot === 'jeitinho'
   const outgoing = h.loot.length === 0 ? '2 Side Hustle' : h.loot.length === 1 ? '2 Verbal Plasticity' : '1 Sure Gamble, 1 Clean Getaway'
-  return 'In · ' + (extra ? 3 : 2) + ' ' + title(loot) + '   /   Out · ' + outgoing + (extra ? ', 1 Daily Casts' : '')
+  return (extra ? '3 ' : '2 ') + title(loot) + ' replace ' + outgoing + (extra ? ' and 1 Daily Casts' : '') + '.'
 }
 
 export function gainHelp(g: ChoiceGain) {
   const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(g.cards.map(title))
   if (g.from === 'loot') return title(g.kit) + ' joined your deck. For the rest of this heist, you can pin ' + names + ' as your opening card.'
   const source = g.from === 'alternates'
-    ? 'Keeping four signatures unlocked alternate breakers. They become available after raid 1 of each heist.'
+    ? 'Keeping four loot kits unlocked alternate breakers. They become available after raid 1 of each heist.'
     : 'Finishing your first raid unlocks spare breakers, even on a loss.'
   return source + ' Pin ' + names + ' to start with it in hand. Pay to install it.'
 }
@@ -92,16 +94,24 @@ export function CardLink({ id, note }: { id: string; note?: string }) {
 }
 
 export function Kit({ id, h }: { id: string; h?: Heist }) {
-  const kit = h ? kitFor(h, id) : kits[id]
+  const kit = kitFor(h ?? { edition: heistEdition }, id)
+  const local = factionSupport(id, factionOf(h?.runner ?? 'criminal'))
   return <>
     <p>{kit.plan}</p>
-    <div className="heistLinks">{kit.support.map(s => <CardLink key={s} id={s} note="2×" />)}</div>
+    {!h && local ? <>
+      <p>One shared support card and one from your faction.</p>
+      <div className="heistLinks">
+        <CardLink id={kit.support[0]} note="All Runners" />
+        {factions.map(f => <CardLink key={f} id={factionSupport(id, f)} note={names[f]} />)}
+      </div>
+    </> : <div className="heistLinks">{kit.support.map(s => <CardLink key={s} id={s}
+      note={s === local ? names[factionOf(h?.runner ?? 'criminal')] : 'Support'} />)}</div>}
   </>
 }
 
-export function HeistCard({ id, note, tip = tips[id], select, selected, unlock, preview, pending }: {
+export function HeistCard({ id, note, tip = tips[id] ?? kits[id]?.plan, select, selected, unlock, preview, pending, h }: {
   id: string; note?: string; tip?: string; select?: () => void; selected?: boolean
-  unlock?: string; preview?: boolean; pending?: boolean
+  unlock?: string; preview?: boolean; pending?: boolean; h?: Heist
 }) {
   const [inspect, show] = useState(false)
   const c = cards[id]
@@ -127,7 +137,7 @@ export function HeistCard({ id, note, tip = tips[id], select, selected, unlock, 
         {id === 'cacophony' && sabotageTip}
         {unlock && <section className="futureKit">
           <small>{unlock === id ? 'As your signature' : 'Future signature · ' + title(unlock)}</small>
-          <Kit id={unlock} />
+          <Kit id={unlock} h={h} />
         </section>}
       </Details>
     </Modal>}

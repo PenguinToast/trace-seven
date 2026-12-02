@@ -31,7 +31,7 @@ function finale(h: Heist, seed: string, arm: Arm, id: System, refit?: 'standard'
     const pool = poolFor(ready)
     const order = ['jailbreak', 'bravado', 'trick_shot', 'tread_lightly', 's_dobrado', 'carpe_diem',
       'into_the_depths', 'overclock', 'creative_commission']
-    ready.sideboard = order.filter(id => pool.includes(id)).flatMap(id => Array(sideboardLimit(id)).fill(id)).slice(0, 6)
+    ready.sideboard = order.filter(id => pool.includes(id)).flatMap(id => Array(sideboardLimit(id, ready)).fill(id)).slice(0, 6)
     if (!validSideboard(ready.sideboard, ready)) throw Error('Illegal refit on ' + seed)
     if (ready.loot.includes('swift')) ready.lead = 'swift'
   }

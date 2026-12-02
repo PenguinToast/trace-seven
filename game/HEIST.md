@@ -10,7 +10,7 @@ The Safehouse is the home of Heist. **Plan a heist** starts planning. During a h
 
 The **New Angeles** map belongs to your whole crew. The city alternates between dawn and dusk each heist. The light is cosmetic. Pick a district to see its contact, the next thing they need, and which job can supply it. On smaller screens, tapping a pin opens that district in a separate panel. Next opportunity gives the next heist where that site offers the signature. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. The **Plan via** button selects an entrance that can reach your lead. Look for the gold marker. You can change course at any open fork. Your kit and the loot stay the same. During an active heist, the map shows your banked progress and the main button resumes your heist.
 
-**Collection** groups signatures by contact. Inspect a card to see the kit and select an unlocked signature to plan with it. **Records** shows completed matchups, your last result, security progress and the next heist. Once every signature is unlocked, look for uncleared kits, matchups, loans and Perfect heists.
+**Runners** shows who has joined, who is next and what each Runner brings. **Kits** has three tabs. Loot groups shared signatures by contact. Mastery shows the signatures you can earn for each faction. Guide explains the objectives, intel and opening hand. Select an available kit to plan with it, or inspect a locked kit to read its cards. **Records** shows your matchups, last result, security progress and next heist.
 
 Your kit unlocks, records and contacts stay in the Safehouse. Loot in your deck, scout reports, credits and system control last for this heist. Finish the debrief to keep one new signature permanently.
 
@@ -18,21 +18,47 @@ Your kit unlocks, records and contacts stay in the Safehouse. Loot in your deck,
 
 Choose **Abandon heist** at the Safehouse or on the planning screen, including between raids or while choosing equipment. During a job, open **Match** on desktop or **Menu** on a phone. Confirm to return to the opening plan. Cancel or press Escape to keep playing.
 
-Abandoning discards the current loot, intel and loadout. Your Safehouse and attempt number stay the same. You can change your Runner and start again on the same route with a fresh deal and a different Corp. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
+Abandoning discards the current loot, intel and loadout. Your Safehouse and attempt number stay the same. After your first heist you can change your Runner. Start again on the same route with a fresh deal and a different Corp. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
 
 To take a loss and keep an earned signature instead, use **Concede heist** during a job and finish the debrief.
 
 ## Choose your Runner
 
-Your first heist starts with Docklands Pass at the Warehouse. Zahya is selected by default. Tap the portrait to inspect or switch Runners. All three Runners share the eight signature kits.
+Your first heist always starts as **Zahya** with Docklands Pass at the Warehouse. Use **Guide** on the map to look up rules. Finish the debrief, win or lose, to recruit **Esâ**. The second debrief recruits **Padma**. From heist two, open the Runner portrait to switch before entering the first raid. Your Runner stays with you for all three raids and the finale.
 
 Entering your first raid draws Jinteki, NBN, Weyland or Haas-Bioroid. The Corp stays with you through Headquarters. A new heist draws from the other three, including after an abandonment. Resuming a job keeps the original draw.
 
-| Runner | Faction | Identity |
-|---|---|---|
-| Zahya Sadeghi | Criminal | Once per turn, gain credits for cards accessed on an HQ or R&D run. |
-| Esâ Afontov | Anarch | The first time you take core damage each turn, you may draw a card and make the Corp trash two cards. |
-| Captain Padma Isbister | Shaper | Your first R&D run each turn lets you recharge a card. |
+### Build a crew
+
+Each faction has its own recruitment track. A raid win counts for the faction you played, even if you lose the finale. You can finish these goals at any security level. The totals carry across heists.
+
+| Goal | Criminal | Anarch | Shaper |
+|---|---|---|---|
+| Starting recruit | Zahya | Esâ after heist 1 | Padma after heist 2 |
+| Win 4 raids with the faction | Sable | Loup | Tāo |
+| Win a finale as the second recruit | Mercury | Hoshiko | Arissana |
+| Win a finale as the third recruit and reach 18 faction raid wins | MuslihaT | Topan | Lat |
+
+### Personal cards and mastery
+
+Each Runner keeps two copies of their personal card throughout a heist. From heist two, pin a third copy by using one of the six sideboard slots. **Beat two different Corps in the finale with the same Runner** to unlock a mastery kit. Rematches improve your security record. Every Runner in that faction can start with the new kit. For example, Hoshiko can start with Topan’s Bling once Topan has earned it.
+
+| Runner | What changes on the board | Personal card | Mastery signature | Kit supports |
+|---|---|---|---|---|
+| Zahya | Earn credits for accesses on an HQ or R&D run | Penumbral Toolkit | PAN-Weave | Transfer of Wealth, No Free Lunch |
+| Sable | The first successful run on your mark each turn refunds a click | Carpe Diem | Masterwork (v37) | Lucky Charm, Maglectric Rapid (748 Mod) |
+| Mercury | Breach HQ or R&D without breaking subroutines for an extra access | Backstitching | Malandragem | Capybara, Lucky Charm |
+| MuslihaT | Look at your top card each turn and take a run event or icebreaker | Pinhole Threading | Prognostic Q-Loop | Blueberry!™ Diesel, Cezve |
+| Esâ | Core damage can draw a card and force the Corp to trash two | Running Hot | Stargate | Chastushka, Nurse Hạnh |
+| Loup | The first trash on access each turn pays 1 credit and draws a card | Audrey v2 | Carnivore | Moshing, Steelskin Scarring |
+| Hoshiko | Access cards to flip between cash and extra draws | Fencer Fueno | The Twinning | Mystic Maemi, Trickster Taka |
+| Topan | Take meat damage to discount an install by 2 | Strike Fund | Bling | Gachapon, The Wizard’s Chest |
+| Padma | Recharge equipment on the first R&D run of the turn | Devadatta Drone | Endurance | Stoneship Chart Room, Rigging Up |
+| Tāo | Swap ice when either side takes an agenda | Pantograph | Sipa | Pelangi, Into the Depths |
+| Arissana | Install during a run. Only trojans stay afterward | Slap Vandal | Muse | Simulchip, Spree |
+| Lat | Match the size of HQ at the end of discard to draw a card | Self-modifying Code | World Tree | Stowaway, Stoneship Chart Room |
+
+Mastery kits stay out of the eight-card loot pool. You can still find and keep all eight shared kits when starting with a mastery signature. Every starting signature tracks its own best clear and Perfect heist.
 
 ## First attempt
 
@@ -184,21 +210,21 @@ The reports appear as soon as the breach finishes. Hover, focus or tap an underl
 
 ## Growing your sideboard
 
-Your first heist starts with three pin choices. Finishing the Warehouse unlocks your Runner’s three spare breakers for the next job, even on a loss. Winning also puts Swift in your deck and lets you pin either of its supports, Bravado or Trick Shot. That gives you eight pin choices on a win, or six if the Corp wins and the heist continues. Swift itself is a lead choice. A pinned breaker still costs credits to install.
+Your first heist starts with three pin choices. Finishing the Warehouse unlocks your Runner’s three spare breakers for the next job, even on a loss. Winning also puts Swift in your deck and lets you pin either of its supports, Bravado or Concerto. That gives you eight pin choices on a win, or six if the Corp wins and the heist continues. Swift itself is a lead choice. A pinned breaker still costs credits to install.
 
 The raid result lists each new choice under its source. Hover, focus or tap the count or source for an explanation. Hover a card name to preview its face, or select the name on the result to inspect the full rules. Source labels also work beside the opening picker. Choosing a new opener only changes the opening slot. Pick a starter again to restore the original deck. Loot and its supports last for this heist. Keeping a signature at debrief unlocks that kit for future heists.
 
-From the second heist, you can edit all six slots. Your permanent choices grow with the number of **different signatures** in your Collection. Docklands Pass counts as the first. Keep one new signature at debrief to advance, even on a loss. Abandoning skips debrief. The Safehouse and the editor show your next unlock.
+From the second heist, you can edit all six slots. Your permanent choices grow with the number of **different loot kits** in your Collection. Mastery uses a separate track. Docklands Pass counts as the first. Keep one new signature at debrief to advance, even on a loss. Abandoning skips debrief. The Safehouse and the editor show your next unlock.
 
-| Signatures kept | What opens up |
+| Loot kits kept | What opens up |
 |---|---|
 | 1 | Your starting signature’s two supports, VRcation and DreamNet. Your three native breakers can be pinned after your first Warehouse. |
 | 2 | Overclock and Gourmand, the Deny preset for fighting expensive assets, and Cacophony at Headquarters. |
 | 3 | AirbladeX, Steelskin Scarring and Ashen Epilogue, the Protect preset and K2CP Turbine at Headquarters. |
 | 4 | Lie Low and Azimat. After the first raid of each heist, compare alternate breakers against scouted ice. |
-| 5 | Each Runner’s personal tactics and preset, plus Creative Commission and the Pressure preset. |
+| 5 | The rest of your Runner’s tactics, their preset, Creative Commission and the Pressure preset. |
 
-The sixth through eighth signatures add their own starting kits. Contacts still bring their own cards. A signature or pickup can also introduce one of the later tactics early as part of its own kit.
+The sixth through eighth loot kits add their own starting kits. Contacts still bring their own cards. A signature or pickup can also introduce one of the later tactics early as part of its own kit.
 
 ## Edit your sideboard
 
@@ -217,9 +243,9 @@ From your second heist, use **Sideboard · Pin** to change which support card is
 2. Tap one of the selected cards at the bottom to start with it in hand. Look for the check mark.
 3. Select **Apply** to use the six cards. Select **Inspect 30 cards** to see the complete deck once all choices are ready.
 
-**Your options grow, and the six slots stay fixed.** Once you have four signatures, finishing the first raid brings your Runner’s alternate breakers into the pool, even on a loss. Each piece of loot adds its support choices for the rest of the attempt. The number beside **Edit sideboard** counts the new choices for this job. Look for **New** on the cards. Opening the editor leaves the current six alone.
+**Your options grow, and the six slots stay fixed.** Once you have four loot kits, finishing the first raid brings your Runner’s alternate breakers into the pool, even on a loss. Each piece of loot adds its support choices for the rest of the attempt. The number beside **Edit sideboard** counts the new choices for this job. Look for **New** on the cards. Opening the editor leaves the current six alone.
 
-You can mix any of the available tactics, your Runner’s personal cards, permanent contact cards and support cards from your signature or loot. Most cards allow three copies. Coalescence, DreamNet and VRcation allow two, leaving room for another copy at headquarters. Your sideboard and opening pick carry over when you enter a job. You can change them again before the next job.
+You can mix any of the available tactics, your Runner’s personal cards, permanent contact cards and support cards from your signature or loot. Most cards allow three copies. You may add just one extra copy of your personal card because two are already in your deck. Coalescence, DreamNet and VRcation allow two, leaving room for another copy at headquarters. Your sideboard and opening pick carry over when you enter a job. You can change them again before the next job.
 
 **Pack one spare breaker.** After your first Warehouse you can spend one of your six slots on a native breaker. In later heists this option is available immediately. The quick swap in **Sideboard · Pin** names the outgoing card. It replaces that card and pins the new breaker. In **Edit sideboard** you can instead choose which card leaves and keep your old opening pick. You pay the spare’s normal install cost, including any discounts, and it uses memory. It travels to the finale, where you can still replace it. Changing your free installs can leave a redundant spare. On the first heist, **Already installed** means you can switch your opening card and still start with that breaker in your rig.
 
@@ -230,10 +256,17 @@ You start the finale with **7 credits plus 3 for each raid you won without takin
 | Runner | Barriers | Code gates | Sentries |
 |---|---|---|---|
 | Zahya | Makler or Curupira | Sang Kancil or Cat’s Cradle | Carmen |
-| Esâ | Cleaver | Buzzsaw | Boi-tatá or Num |
+| Sable | Marjanah or Curupira | Sang Kancil or Cat’s Cradle | Carmen |
+| Mercury | Makler or Curupira | Shibboleth or Cat’s Cradle | Bukhgalter |
+| MuslihaT | Marjanah or Curupira | Shibboleth or Cat’s Cradle | Bukhgalter |
+| Esâ, Loup, Topan | Cleaver | Buzzsaw | Boi-tatá or Num |
+| Hoshiko | Cleaver | Buzzsaw | Odore or Num |
 | Padma | Pressure Spike | Unity | Orca or Echelon |
+| Tāo | Pressure Spike | Unity | Echelon or Orca |
+| Arissana | Gauss or Pressure Spike | Euler | Echelon or Orca |
+| Lat | Gauss or Pressure Spike | Unity | Orca or Echelon |
 
-Choose a second ice class or one of your unlocked tools. You start with DreamNet. Cacophony and K2CP Turbine open at two and three signatures. The second breaker in each column opens at four signatures. Selecting another breaker in the same column swaps just that breaker, even when both slots are full. The class header names any scouted central it covers. Known ice shows its base strength and printed subroutine count. Cards that advance or gain subroutines can get harder to break.
+Choose a second ice class or one of your unlocked tools. You start with DreamNet. Cacophony and K2CP Turbine open at two and three loot kits. The second breaker in each column opens at four loot kits. Selecting another breaker in the same column swaps just that breaker, even when both slots are full. The class header names any scouted central it covers. Known ice shows its base strength and printed subroutine count. Cards that advance or gain subroutines can get harder to break.
 
 | Tool | What it gives you |
 |---|---|
@@ -241,7 +274,7 @@ Choose a second ice class or one of your unlocked tools. You start with DreamNet
 | K2CP Turbine | Give each of your non-AI breakers +2 strength. |
 | DreamNet | Draw a card on your first successful run each turn. |
 
-Your equipped breakers start installed. Other permanent breakers stay behind unless you pack one in the sideboard. Mutual Favor stays behind after prep. Zahya and Esâ get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Each counter is worth 2 credits during your turn.
+Your equipped breakers start installed. Other permanent breakers stay behind unless you pack one in the sideboard. Mutual Favor stays behind after prep. All Runners except Padma get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Each counter is worth 2 credits during your turn.
 
 All Runners get five temporary answers to other ice.
 
@@ -254,18 +287,20 @@ Each pickup adds its copies to the deck for every remaining job. Your lead and p
 
 Each signature unlocks two support choices for the sideboard. A successful prep job earns you one loot card and adds its two support choices for the rest of the heist. During your first heist, select one support from **Opening card**. In later heists, open **Edit sideboard** and choose **Use kit** beside a pickup to load both supports, or mix them with your existing sideboard.
 
-| Kit | First support | Second support | Signature effect |
-|---|---|---|---|
-| Docklands Pass | Tailgate | Tread Lightly | Access an extra card on your first HQ breach each turn. |
-| WAKE Implant v2A-JRJ | Alarm Clock | Joy Ride | Build counters on HQ and spend them for extra R&D accesses. |
-| Swift | Bravado | Trick Shot | Get a click back on your first run event each turn. |
-| Pichação | Into the Depths | Spree | Get your click back when you pass the chosen ice. Move Pichação when you change targets. |
-| Chisel | Devil Charm | Scrounge | Each encounter weakens the host ice. If it is already at zero strength or less when encountered, trash it. |
-| Tsakhia “Bankhar” Gantulga | AirbladeX (JSRF Ed.) | Raindrops Cut Stone | On the first ice you encounter at your chosen server, each unbroken subroutine instead deals net damage. |
-| Conduit | Rigging Up | Jailbreak | Run from Conduit to dig deeper into R&D with each virus counter. |
-| Jeitinho | Deep Dive | S-Dobrado | Run all three centrals successfully in one turn to enable Deep Dive and score an installed Jeitinho at turn end. Three scored copies win. |
+Each loot kit has one shared support and one support from your current faction. This applies when it starts in your deck and when you find it on the map.
 
-Jeitinho’s default kit puts S-Dobrado in hand during prep and Deep Dive at Headquarters. An edited sideboard keeps the card you chose. The objective tracks which centrals you still need.
+| Kit | Shared | Criminal | Anarch | Shaper |
+|---|---|---|---|---|
+| Docklands Pass | Tailgate | Tread Lightly | Fermenter | Stoneship Chart Room |
+| WAKE Implant | Alarm Clock | Cezve | Wildcat Strike | Joy Ride |
+| Swift | Bravado | Concerto | Katorga Breakout | Trick Shot |
+| Pichação | Into the Depths | Tranquilizer | Monkeywrench | Spree |
+| Chisel | Devil Charm | Poison Vial | Scrounge | Pelangi |
+| Bankhar | AirbladeX | No Free Lunch | Raindrops Cut Stone | Hippocampic Mechanocytes |
+| Conduit | Jailbreak | Blueberry!™ Diesel | Leech | Rigging Up |
+| Jeitinho | Deep Dive | S-Dobrado | The Wizard’s Chest | Stowaway |
+
+Jeitinho’s default kit puts the faction support in hand during prep and Deep Dive at Headquarters. An edited sideboard keeps the card you chose. The objective tracks which centrals you still need.
 
 Your deck stays at **30 cards**, including free equipment. Each successful raid adds two copies of its loot. A loss leaves that pickup slot unused until the next win.
 
@@ -289,7 +324,7 @@ Recruiting a contact adds a permanent card to **City contacts** in the sideboard
 | Fence | Spec Work | Trash a program for credits and two cards. |
 | Journalist | Take a Dive | Give the Corp bad publicity after a successful HQ or R&D run in which a subroutine fired. |
 
-At the debrief, choose one new signature from the loot you took. Each keep shows which contact it recruits or the companion kit still needed. That signature and its supports become available as a starting kit. After a loss, the debrief records an observation from your run, such as a missing report or an active Corp upgrade. Open **Safehouse** to see the eight kits, their contacts and the loan cards you can work toward. Unlocks leave card availability in other modes unchanged. After Headquarters ends, open the Corp plan under **Heist record** to review its tactics, your equipment and any intel you missed.
+At the debrief, choose one new signature from the loot you took. Each keep shows which contact it recruits or the companion kit still needed. That signature and its supports become available as a starting kit. After a loss, the debrief records an observation from your run, such as a missing report or an active Corp upgrade. Open **Safehouse** to see the eight loot kits, twelve mastery kits, your contacts and the loan cards you can work toward. Unlocks leave card availability in other modes unchanged. After Headquarters ends, open the Corp plan under **Heist record** to review its tactics, your equipment and any intel you missed.
 
 Loot comes from a shuffled set of the eight signatures. Every still-locked card appears on at least one map in each block of three attempts starting with attempts 2–4. Changing your starter replaces any duplicate on the map and leaves the sites and systems in place. The Corp’s plan, ice and draws use a separate, private seed.
 
@@ -347,7 +382,7 @@ At IV, inspect the commander in the first raid’s objective once the Corp is re
 
 Weyland rezzes its initial R&D guard. The other three commanders rez the Server 1 guard, even when it moves to a watched central.
 
-Track your highest security for each of the 12 matchups and eight starting signatures. Earn the bonus in all three raids and win at III or IV to record a **Perfect heist** on that signature. Either Audit payout counts. When you have all eight kits, the planning screen suggests switching to a Runner with fewer matchup clears at your selected security, if one exists. The Runner picker shows your progress against the four Corps. The Safehouse shows the full matchup record.
+Track your highest security for each of the 48 Runner and Corp matchups and 20 starting signatures. Earn the bonus in all three raids and win at III or IV to record a **Perfect heist** on that signature. Either Audit payout counts. When you have all eight loot kits, the planning screen suggests switching to a Runner with fewer matchup clears at your selected security, if one exists. The Runner picker shows how many different Corps you have beaten for mastery. The Safehouse shows the full matchup record.
 
 ## Saving and replay
 

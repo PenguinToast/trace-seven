@@ -4,6 +4,7 @@ import { atRaid, toHeadquarters } from './finish.ts'
 import { choose } from '../../ai.ts'
 import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { factions } from '../../heist/roster.ts'
 import { drawCorp } from '../../heist/corp.ts'
 import { pinSpare, runnerFor, sideboardFor, validGear } from '../../heist/kits.ts'
 import { firstHeist, heistLevel, nextHeist, planHeist, runnerIds } from '../../heist/model.ts'
@@ -272,7 +273,7 @@ test('An earlier heist retains the scouted Corp deck and original equipment thro
 })
 
 test('Fresh Warehouse requires a paid install and a paid rez before its secret guard is public', () => {
-  for (const runner of runnerIds) {
+  for (const runner of factions) {
     const h = { ...planHeist('docklands_pass', 1, 1), runner, corp: 'jinteki' as const }
     const seed = 'rainy-platform'
     h.sideboard = pinSpare(h, runnerFor(h).breakers[2])

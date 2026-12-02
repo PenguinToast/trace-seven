@@ -1,12 +1,13 @@
 import { usesRoster, usesEquipment, type Heist, type RunnerKey } from './model.ts'
 
+import { factionOf, type Faction } from './roster.ts'
 import { network } from './contacts.ts'
 
 export { runnerIds } from './model.ts'
 export type Loadout = Pick<Heist, 'edition' | 'signature' | 'loot' | 'focus' | 'gear' | 'runner' | 'sideboard' | 'lender' | 'suppliers' | 'kitCount'> & Partial<Pick<Heist, 'job' | 'stage' | 'attempt'>>
 
 const runnerKit = {
-  title: 'Zahya', summary: 'Earn credits on central accesses.', personal: [] as string[],
+  title: 'Zahya', summary: 'Earn credits on central accesses.', personal: [] as string[], engine: undefined as string | undefined,
   name: 'Smuggler’s kit',
   identity: 'zahya_sadeghi_versatile_smuggler',
   core: {
@@ -29,31 +30,65 @@ function faction(title: string, name: string, identity: string, summary: string,
     core[engine] = 2
   }
   for (const id of breakers) core[id] = 2
-  return { ...runnerKit, core, title, name, identity, summary, breakers, personal, defaultGear: breakers.slice(0, 2) }
+  return { ...runnerKit, core, title, name, identity, summary, breakers, personal, engine, defaultGear: breakers.slice(0, 2) }
 }
 
+// The same 30 slots support very different engines. The two copies of the
+// personal card stay in the deck through all three pickups and the finale.
 const runners = {
   criminal: faction('Zahya', 'Smuggler’s kit', runnerKit.identity,
-    'Once per turn, Zahya gains 1₡ per card accessed on a run on HQ or R&D.',
-    ['makler', 'sang_kancil', 'carmen'], ['pinhole_threading', 'kompromat', 'carpe_diem']),
+    'Once a turn, after a run on HQ or R&D, gain 1₡ for each card you accessed.',
+    ['makler', 'sang_kancil', 'carmen'], ['pinhole_threading', 'kompromat', 'carpe_diem'], 'penumbral_toolkit'),
+  sable: faction('Sable', 'Marked for delivery', 'nyusha_sable_sintashta_symphonic_prodigy',
+    'A random central server is your mark each turn. Your first successful run there refunds a click.',
+    ['marjanah', 'sang_kancil', 'carmen'], ['backstitching', 'red_team', 'no_free_lunch'], 'carpe_diem'),
+  mercury: faction('Mercury', 'Slipstream', 'mercury_chrome_libertador',
+    'Once a turn, access an extra card on HQ or R&D if you broke no subroutines during the run.',
+    ['makler', 'shibboleth', 'bukhgalter'], ['capybara', 'lucky_charm', 'baklan_bochkin'], 'backstitching'),
+  muslihat: faction('MuslihaT', 'Top of the stack', 'muslihat_multifarious_marketeer',
+    'Look at your top card each turn. Take it for free if it’s a run event or icebreaker.',
+    ['marjanah', 'shibboleth', 'bukhgalter'], ['kompromat', 'carpe_diem', 'blueberry_diesel'], 'pinhole_threading'),
   anarch: faction('Esâ', 'Saboteur’s kit', 'esa_afontov_eco_insurrectionist',
-    'The first core damage each turn lets Esâ draw a card and sabotage 2. Running Hot trades core damage for clicks.',
+    'The first core damage each turn lets you draw a card and makes the Corp trash two cards from HQ or R&D.',
     ['cleaver', 'buzzsaw', 'boi_tata'], ['marrow', 'finality', 'chastushka', 'ghosttongue'], 'running_hot'),
+  loup: faction('Loup', 'Scrap dealer', 'rene_loup_arcemont_party_animal',
+    'The first time each turn you trash a card you’re accessing, gain 1₡ and draw a card.',
+    ['cleaver', 'buzzsaw', 'boi_tata'], ['demolisher', 'cookbook', 'fermenter'], 'audrey_v2'),
+  hoshiko: faction('Hoshiko', 'Night shift', 'hoshiko_shiro_untold_protagonist',
+    'End a turn with an access to gain 2₡ and flip. Then draw a card and lose 1₡ each turn until you skip an access.',
+    ['cleaver', 'buzzsaw', 'odore'], ['mystic_maemi', 'keiko', 'trickster_taka'], 'fencer_fueno'),
+  topan: faction('Topan', 'Crash rig', 'topan_ormas_leader',
+    'Once a turn, install a card for 2₡ less and take 1 meat damage. Damage trashes random cards from your hand.',
+    ['cleaver', 'buzzsaw', 'boi_tata'], ['moshing', 'gachapon', 'paladin_poemu'], 'strike_fund'),
   shaper: faction('Padma', 'Explorer’s kit', 'captain_padma_isbister_intrepid_explorer',
-    'The first R&D run each turn can charge a card that already has a power counter.',
+    'The first run on R&D each turn can add a power counter to a card that already has one.',
     ['pressure_spike', 'unity', 'orca'], ['flux_capacitor', 'dr_nuka_vrolyck', 'daeg_first_net_cat', 'coalescence'], 'devadatta_drone'),
+  tao: faction('Tāo', 'Misdirection', 'tao_salonga_telepresence_magician',
+    'Whenever either side scores or steals an agenda, you can swap two pieces of installed ice.',
+    ['pressure_spike', 'unity', 'echelon'], ['pelangi', 'daeg_first_net_cat', 'the_artist'], 'pantograph'),
+  arissana: faction('Arissana', 'Street art', 'arissana_rocha_nahu_street_artist',
+    'Once a turn, install a program during a run. Pay its cost. Only trojans stay installed after the run.',
+    ['gauss', 'euler', 'echelon'], ['simulchip', 'living_mural', 'stowaway'], 'slap_vandal'),
+  lat: faction('Lat', 'Freelance lab', 'lat_ethical_freelancer',
+    'At the end of your discard phase, draw a card if your hand and HQ contain the same number of cards.',
+    ['gauss', 'unity', 'orca'], ['environmental_testing', 'simulchip', 'telework_contract'], 'self_modifying_code'),
 } satisfies Record<RunnerKey, ReturnType<typeof faction>>
 
 // Edition 6 adds one exclusive tactic per Runner, including a Shaper
 // splash for Esâ. Keep the previous pool and presets for active heists.
-const tacticsByRunner = {
+const tacticsByRunner: Partial<Record<RunnerKey, string[]>> = {
   criminal: ['transfer_of_wealth', 'transfer_of_wealth', 'pinhole_threading', 'gourmand', 'gourmand', 'overclock'],
   anarch: ['marrow', 'marrow', 'basilar_synthgland_2kvj', 'gourmand', 'finality', 'steelskin_scarring'],
   shaper: ['illumination', 'illumination', 'gourmand', 'dr_nuka_vrolyck', 'daeg_first_net_cat', 'overclock'],
 }
 
+const previousZahya = { ...runners.criminal, engine: undefined, core: {
+  sure_gamble: 3, clean_getaway: 3, mutual_favor: 2, daily_casts: 3, dzmz_optimizer: 1, makler: 2, sang_kancil: 2, carmen: 2,
+} }
+export const runnerKitFor = (id: RunnerKey) => runners[id]
 export const runnerFor = (h: Pick<Heist, 'edition' | 'runner'>) =>
-  usesRoster(h) ? runners[h.runner ?? 'criminal'] : runnerKit
+  !usesRoster(h) ? runnerKit : (h.edition ?? 0) < 20 && (!h.runner || h.runner === 'criminal') ? previousZahya :
+    runnerKitFor(h.runner ?? 'criminal')
 
 // Count distinct signatures kept at debrief. Losing a heist can still
 // advance the pool. A raid pickup only contributes its two support cards.
@@ -71,6 +106,7 @@ export const pinOnly = (h: Loadout) => h.kitCount !== undefined && h.attempt ===
 // introduces just the three starters. Later jobs use the same pool for paid
 // spares and free installs, so a card never changes class between screens.
 const alternates: Record<string, string> = {
+  marjanah: 'curupira', shibboleth: 'cats_cradle', odore: 'num', gauss: 'pressure_spike', echelon: 'orca',
   makler: 'curupira', sang_kancil: 'cats_cradle', boi_tata: 'num', orca: 'echelon',
 }
 export function alternateFor(h: Loadout, starter: string): string | undefined {
@@ -150,24 +186,91 @@ export const kits: Record<string, { plan: string; support: [string, string] }> =
     plan: 'Successful runs on all three centrals in a turn let you score an installed Jeitinho at turn end. Three copies win.',
     support: ['deep_dive', 's_dobrado'],
   },
+  pan_weave: {
+    plan: 'Take 1 meat damage on install. Your first successful HQ run each turn drains 1₡ from the Corp and pays it to you.',
+    support: ['transfer_of_wealth', 'no_free_lunch'],
+  },
+  masterwork_v37: {
+    plan: 'Draw on your first hardware install each turn. Install hardware as a run begins for 1₡ extra.',
+    support: ['lucky_charm', 'maglectric_rapid_748_mod'],
+  },
+  malandragem: {
+    plan: 'Bypass low-strength ice twice, once per turn. At 4 points on either side, remove it to bypass any ice.',
+    support: ['capybara', 'lucky_charm'],
+  },
+  prognostic_q_loop: {
+    plan: 'Preview the top two cards on your first run each turn. Once a turn, pay 1₡ to reveal the top card and possibly install it.',
+    support: ['blueberry_diesel', 'cezve'],
+  },
+  stargate: {
+    plan: 'Once a turn, run R&D. Instead of breaching, reveal the top three cards and trash one.',
+    support: ['chastushka', 'nurse_hanh'],
+  },
+  carnivore: {
+    plan: 'Once a turn, trash two cards from your hand to trash a card you’re accessing.',
+    support: ['moshing', 'steelskin_scarring'],
+  },
+  the_twinning: {
+    plan: 'Spending credits from installed cards builds counters. Spend up to two per breach for extra HQ or R&D accesses.',
+    support: ['mystic_maemi', 'trickster_taka'],
+  },
+  bling: {
+    plan: 'Each install that costs you no credits opens another card from your stack to use before discard ends.',
+    support: ['gachapon', 'the_wizards_chest'],
+  },
+  endurance: {
+    plan: 'Your first successful run each turn recharges the ship. Spend two counters to break up to two subroutines.',
+    support: ['stoneship_chart_room', 'rigging_up'],
+  },
+  sipa: {
+    plan: 'Once a turn, fully break and pass the outermost ice to swap it with another piece of installed ice.',
+    support: ['pelangi', 'into_the_depths'],
+  },
+  muse: {
+    plan: 'Find and install a program from your hand, deck or discard pile. Trojans go on ice. Other programs stay on Muse.',
+    support: ['simulchip', 'spree'],
+  },
+  world_tree: {
+    plan: 'On your first successful run each turn, trade an installed card for one of its type from your stack and save 3₡.',
+    support: ['stowaway', 'stoneship_chart_room'],
+  },
 }
 
 const previousJeitinho: typeof kits[string] = {
   plan: 'Successful runs on all three centrals in a turn let you score a Jeitinho. Three copies win.',
   support: ['s_dobrado', 'dreamnet'],
 }
-export const kitFor = (h: Pick<Heist, 'edition'>, id: string) =>
-  id === 'jeitinho' && (h.edition ?? 0) < 6 ? previousJeitinho : kits[id]
+// One common support keeps a pickup recognizable. The other slot belongs
+// to the Runner’s faction, both as loot and when starting a later heist.
+const supportByKit: Record<string, Record<Faction, string>> = {
+  docklands_pass: { criminal: 'tread_lightly', anarch: 'fermenter', shaper: 'stoneship_chart_room' },
+  wake_implant_v2a_jrj: { criminal: 'cezve', anarch: 'wildcat_strike', shaper: 'joy_ride' },
+  swift: { criminal: 'concerto', anarch: 'katorga_breakout', shaper: 'trick_shot' },
+  pichacao: { criminal: 'tranquilizer', anarch: 'monkeywrench', shaper: 'spree' },
+  chisel: { criminal: 'poison_vial', anarch: 'scrounge', shaper: 'pelangi' },
+  tsakhia_bankhar_gantulga: { criminal: 'no_free_lunch', anarch: 'raindrops_cut_stone', shaper: 'hippocampic_mechanocytes' },
+  conduit: { criminal: 'blueberry_diesel', anarch: 'leech', shaper: 'rigging_up' },
+  jeitinho: { criminal: 's_dobrado', anarch: 'the_wizards_chest', shaper: 'stowaway' },
+}
+export const factionSupport = (id: string, f: Faction) => supportByKit[id]?.[f]
+export function kitFor(h: Pick<Heist, 'edition' | 'runner'>, id: string): typeof kits[string] {
+  if (id === 'jeitinho' && (h.edition ?? 0) < 6) return previousJeitinho
+  const kit = kits[id]
+  const local = factionSupport(id, factionOf(h.runner ?? 'criminal'))
+  if ((h.edition ?? 0) < 20 || !local) return kit
+  return { ...kit, support: [id === 'conduit' ? 'jailbreak' : kit.support[0], local] }
+}
 
 const tactics = ['airbladex_jsrf_ed', 'steelskin_scarring', 'ashen_epilogue', 'azimat', 'gourmand',
   'overclock', 'creative_commission', 'lie_low', 'vrcation']
 
 export function personalFor(h: Loadout) {
-  if (owned(h) < 5) return []
-  const cards = runnerFor(h).personal
-  if ((h.edition ?? 0) < 6) return cards
-  const special = tacticsByRunner[h.runner ?? 'criminal'].filter(id => !tactics.includes(id))
-  return [...new Set([...special, ...cards])]
+  const { engine, personal } = runnerFor(h)
+  const extra = (h.edition ?? 0) >= 20 && !pinOnly(h) && engine ? [engine] : []
+  if (owned(h) < 5) return extra.length ? [...extra, personal[0]] : []
+  if ((h.edition ?? 0) < 6) return personal
+  const special = (tacticsByRunner[h.runner ?? 'criminal'] ?? []).filter(id => !tactics.includes(id))
+  return [...new Set([...extra, ...special, ...personal])]
 }
 
 // A single paid breaker can ride in the six after the introductory Warehouse.
@@ -212,7 +315,10 @@ export function choiceGains(before: Loadout, after: Loadout): ChoiceGain[] {
 // Leave room for the copies supplied at headquarters.
 const sideboardBreakers = new Set([...Object.values(runners).flatMap(kit => kit.breakers), ...Object.values(alternates)])
 const contactStock = new Set<string>(Object.values(network).map(n => n.stock))
-export const sideboardLimit = (id: string) => sideboardBreakers.has(id) || contactStock.has(id) ? 1 :
+// The personal card already has two copies in the fixed deck. The third
+// can take a sideboard slot so it can also be pinned for the opening hand.
+export const sideboardLimit = (id: string, h: Loadout) =>
+  sideboardBreakers.has(id) || contactStock.has(id) || id === runnerFor(h).engine ? 1 :
   ['dreamnet', 'coalescence', 'vrcation'].includes(id) ? 2 : 3
 
 export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
@@ -224,7 +330,7 @@ export function validSideboard(ids: unknown, h: Loadout): ids is string[] {
     return ids.every((id, i) => id === allowed[i])
   }
   if (ids.filter(id => sideboardBreakers.has(id)).length > 1) return false
-  return ids.every(id => pool.includes(id) && ids.filter(other => other === id).length <= sideboardLimit(id))
+  return ids.every(id => pool.includes(id) && ids.filter(other => other === id).length <= sideboardLimit(id, h))
 }
 
 const pairs = (ids: string[]) => ids.flatMap(id => [id, id])
@@ -302,7 +408,7 @@ export function presets(h: Loadout) {
   if (h.job !== 'hq' && support[0] === 'deep_dive') support.reverse()
   return {
     signature: pairs([...support, 'vrcation']),
-    faction: (h.edition ?? 0) >= 6 ? [...tacticsByRunner[h.runner ?? 'criminal']]
+    faction: (h.edition ?? 0) >= 6 ? [...(tacticsByRunner[h.runner ?? 'criminal'] ?? pairs(runnerFor(h).personal))]
       : h.runner === 'anarch' ? ['marrow', 'finality', 'finality', 'chastushka', 'chastushka', 'ghosttongue']
       : pairs(runnerFor(h).personal.slice(0, 3)),
     protection: ['airbladex_jsrf_ed', 'airbladex_jsrf_ed', 'airbladex_jsrf_ed',

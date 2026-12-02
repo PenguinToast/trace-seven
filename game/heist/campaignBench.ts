@@ -111,25 +111,25 @@ function openings(prefix: string, count: number, start: number) {
     nextHeist(end.heist, won(end) ? raid(end.heist)!.loot : undefined, undefined, job)
   for (let i = start; i < start + count; i++) {
     const { h, seed } = plan(prefix, i, 1)
-    const intro = { ...planHeist('docklands_pass', 1, 1), ...supplyFor(emptyCollection), runner: h.runner, corp: h.corp }
+    const intro: Heist = { ...planHeist('docklands_pass', 1, 1), ...supplyFor(emptyCollection), runner: 'criminal', corp: h.corp }
     for (const [route, map] of [['intro', intro], ['later', h]] as const) {
       const [a, b, c] = paths(map)[0]
       const first = play(prepare({ ...map, first: a.job, job: a.job }), seed)
       const second = first.reason !== 'Flatline' ? play(prepare(next(first, b.job)), seed) : undefined
       const third = second && second.reason !== 'Flatline' ? play(prepare(next(second, c.job)), seed) : undefined
       const finale = third && third.reason !== 'Flatline' ? play(equip(next(third), true, false), seed) : undefined
-      console.log([i, route, h.runner, h.corp, a.job, won(first), bonus(first), Number(first.reason === 'Flatline'),
+      console.log([i, route, map.runner, h.corp, a.job, won(first), bonus(first), Number(first.reason === 'Flatline'),
         first.turns, first.firstRun, won(second), bonus(second), second?.turns, won(third), bonus(third), third?.turns, Number(!!finale), won(finale)].join(','))
     }
   }
 }
 
 // Sample legal paths without offer preferences. Always taking the local
-// line would exclude all three landmarks. Each 24 starts covers every pairing at I and IV.
+// line would exclude all three landmarks. Each 96 starts covers every pairing at I and IV.
 function jobs(prefix: string, count: number, start: number) {
   console.log('i,level,runner,corp,starter,stage,job,system,firstRun,actions,turns,win,flat,pickup,bonus,scored,payout,hardware,upgrades')
   for (let i = start; i < start + count; i++) {
-    const { h: map, seed, roll } = plan(prefix, i, Math.floor(i / 12) % 2 ? 4 : 1)
+    const { h: map, seed, roll } = plan(prefix, i, Math.floor(i / (runnerIds.length * 4)) % 2 ? 4 : 1)
     const routes = paths(map)
     const path = routes[roll[10] % routes.length]
     let h: Heist = { ...map, first: path[0].job, job: path[0].job }
@@ -294,7 +294,7 @@ function lengths(prefix: string, count: number, start: number) {
       const attempt = fresh ? 1 : mix.attempt
       const map = (count: 2 | 3): Heist => ({
         ...planHeist(signature, tier, attempt, undefined, undefined, false, count),
-        ...(fresh && supplyFor(emptyCollection)), runner: mix.runner, corp: mix.corp,
+        ...(fresh && supplyFor(emptyCollection)), runner: fresh ? 'criminal' : mix.runner, corp: mix.corp,
       })
       const long = map(3)
       const options = paths(long)

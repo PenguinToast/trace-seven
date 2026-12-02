@@ -4,6 +4,7 @@ import type { Face, View } from '../../types.ts'
 import { sparringPool } from '../../lists.ts'
 import { heistEdition, planHeist, runnerIds, signatures } from '../../heist/model.ts'
 import { equipmentFor, kitCards, presets, runnerFor, validGear, type Loadout } from '../../heist/kits.ts'
+import { factionOf, mastery, teams } from '../../heist/roster.ts'
 import { heistCardIds } from '../../heist/physical.ts'
 
 export function sparLists(v: View, side: 'runner' | 'corp') {
@@ -35,7 +36,8 @@ export function runnerLists(v: View, gear?: string[]) {
   const saved = cache.get(key)
   if (saved) return saved
   const lists: Record<string, number>[] = []
-  for (const signature of signatures) {
+  const starts = edition === 15 ? signatures : [...signatures, ...teams[factionOf(runner)].map(r => mastery[r])]
+  for (const signature of starts) {
     const other = signatures.filter(s => s !== signature)
     const loot: string[][] = [[]]
     // Order does not change the final list. Enumerate each loot set once.

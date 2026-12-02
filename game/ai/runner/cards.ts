@@ -5,7 +5,7 @@ import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
 import { bestRun } from './runs.ts'
 import { canRecharge, delayCore, esa, lethalCore } from './core.ts'
-import { bank, counters, has, plan, type Plan, skip, spec, subtypes } from '../shared.ts'
+import { bank, counters, has, plan, type Plan, skip, spec, strength, subtypes, threat } from '../shared.ts'
 
 export const moneyGoal = (x: Context) => x.hard ? 14 : 7
 export const moneyReason = 'Keep enough credits to install a breaker and use it on the same turn.'
@@ -20,6 +20,12 @@ export function installValue(x: Context, id: string): number {
   if (!q) return 1
   if (q.unique && has(rig, id)) return -8
   if (q.subtypes.includes('console') && subtypes(v, 'console')) return -3
+  if (id === 'muse' && v.runner.deck && v.runner.credits >= 4) return 6.9
+  if (id === 'malandragem' && v.servers.some(s => s.ice.some(t =>
+    t.rezzed && (strength(t) <= 3 || threat(v) >= 4) && price(x, t, s) >= 3))) return 7.8
+  if (id === 'prognostic_q_loop' && v.runner.deck >= 4) return 6.1
+  if (id === 'sipa' && x.breakers.length && v.servers.filter(s => s.ice.some(t => t.rezzed)).length > 1) return 6.2
+  if (id === 'pan_weave' && v.runner.hand.length >= 4 && v.corp.hand.length) return 6.9
   if (id === 'audrey_v2') return style.trash ? 7.8 : 3
   if (id === 'boomerang' || id === 'botulus' || id === 'chisel') {
     return v.servers.some((s) => s.ice.some((t) => t.rezzed && !Number.isFinite(price(x, t, s)))) ? 7.5 : 3.2
@@ -117,6 +123,8 @@ export function playValue(x: Context, a: Action, id: string): Plan {
     return needed ? plan(7.5, 'Replace Boomerang to cover ice blocking a live route.') : skip
   }
   if (a.replaces?.length) return skip
+  if (id === 'pan_weave' && hand < 3) return skip
+  if (id === 'world_tree' && ((r.maxMemory ?? 4) - (r.memory ?? 0) < 2 || money < 9 || r.deck < 5)) return skip
   if (v.heist && id === 'wake_implant_v2a_jrj' && hand < 2) return skip
   if (v.heist && id === 'lie_low') {
     if ((r.tags ?? 0) >= 2) return plan(12, 'Clear two tags and save three credits over basic removal.')
@@ -248,6 +256,13 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
   const money = r.credits
   const id = f.id ?? ''
   switch (id) {
+    case 'topan_ormas_leader':
+      if (r.hand.length < 4 || r.credits >= 6 || r.tags || v.heist?.plan === 'damage') return skip
+      return r.hand.some(t => t.id && (spec(t).cost ?? 0) >= 2 && (spec(t).cost ?? 0) <= money + 2 &&
+        spec(t).type !== 'event' && !has(v.rig, t.id) && (classes[t.id] || installValue(x, t.id) >= 6))
+        ? plan(8.6, 'Trade a card for a two-credit install discount while your grip is full.') : skip
+    case 'prognostic_q_loop':
+      return money >= 6 && r.deck && r.clicks > 1 ? plan(6.4, 'Try to install from the top of the stack without spending a click.') : skip
     case 'telework_contract':
       return plan(
         money < moneyGoal(x) ? 7.6 : 2.2,

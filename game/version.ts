@@ -11,6 +11,7 @@ for (const name of [
   'heist/kits.ts',
   'heist/timing.ts',
   'heist/model.ts',
+  'heist/roster.ts',
   'heist/routes.ts',
   'heist/physical.ts',
   'heist/contacts.ts',

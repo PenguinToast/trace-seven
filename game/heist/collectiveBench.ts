@@ -1,11 +1,12 @@
 /** A contact-seeking career. Policy sees only public offers, current
  * collection, and whatever the Runner scouted in actual games. */
-import { equip, route } from './campaignBench.ts'
+import { equip, prepare, route } from './campaignBench.ts'
 import { drawCorp } from './corp.ts'
-import { chooseLender, contactIds, network, outpost } from './contacts.ts'
+import { beacon, chooseLender, contactIds, network, outpost } from './contacts.ts'
 import { bank, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid,
-  recruited, runnerIds, souvenirs, validCollection, type Collection, type Heist } from './model.ts'
-import { fit, plan, play } from './raidBench.ts'
+  recruited, supplyFor, souvenirs, validCollection, type Collection, type Heist } from './model.ts'
+import { availableRunners } from './roster.ts'
+import { plan, play } from './raidBench.ts'
 
 const [prefix, n, cap = '32', offset = '0'] = process.argv.slice(2)
 const count = Number(n), limit = Number(cap), start = Number(offset)
@@ -27,10 +28,12 @@ for (let i = start; i < start + count; i++) {
     // another Runner. Prefer the starting identity when already eligible.
     const invited = audit ? undefined : contactIds.find(id => recruited(c, id) && c.favors?.[id] === undefined)
       ?? contactIds.find(id => recruited(c, id) && !outpost(c, id))
-      ?? contactIds.find(id => outpost(c, id) && c.crews?.[id]?.length !== runnerIds.length)
+      ?? contactIds.find(id => outpost(c, id) && !beacon(c, id))
     const crew = invited && c.crews?.[invited]
-    const runner = [pair.runner!, ...runnerIds].find(id => !crew?.includes(id)) ?? pair.runner
-    const h = { ...planHeist(sig, security, attempt, undefined, invited), runner, corp: drawCorp(seed, lastCorp),
+    const roster = availableRunners(c)
+    const eligible = roster.includes(pair.runner!) ? [pair.runner!, ...roster] : roster
+    const runner = eligible.find(id => !crew?.includes(id)) ?? eligible[0]
+    const h = { ...planHeist(sig, security, attempt, undefined, invited), ...supplyFor(c), runner, corp: drawCorp(seed, lastCorp),
       lender: chooseLender(c, invited) }
     lastCorp = h.corp
     const objective = audit ? 'evidence' : invited ? network[invited].job : undefined
@@ -39,7 +42,7 @@ for (let i = start; i < start + count; i++) {
     let current: Heist = { ...h, job: a.job, first: a.job }
     let reason = '', win = false
     while (current.job !== 'hq') {
-      const end = play(fit(current), seed, undefined, 2, undefined, audit)
+      const end = play(prepare(current), seed, undefined, 2, undefined, audit)
       if (end.reason === 'Flatline') { reason = end.reason; break }
       current = nextHeist(end.heist, end.winner === 'runner' ? raid(current)!.loot : undefined, undefined, jobs[current.stage]?.job)
     }
@@ -57,6 +60,6 @@ for (let i = start; i < start + count; i++) {
     c = next
     console.log([i, attempt, +win, c.unlocked.length, contactIds.filter(id => recruited(c, id)).length,
       countLoans(c), maxSecurity(c), Object.values(c.favors ?? {}).filter(Boolean).length, +(!win && gained),
-      contactIds.filter(id => outpost(c, id)).length, links(c), contactIds.filter(id => c.crews?.[id]?.length === runnerIds.length).length].join(','))
+      contactIds.filter(id => outpost(c, id)).length, links(c), contactIds.filter(id => beacon(c, id)).length].join(','))
   }
 }

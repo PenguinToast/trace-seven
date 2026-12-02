@@ -32,12 +32,13 @@ export function taoSwap(x: Context) {
     }))
   })
   const pinned = pieces.filter((p) => !p.action)
-  if (!decline && pinned.length !== 1) return
   let best = decline && { action: decline, ...plan(0, 'Keep the current routes open.') }
+  const fixed = !decline || v.focus?.id === 'sipa'
+  if (fixed && pinned.length !== 1) return
   for (const a of pieces) {
     if (!a.action) continue
-    for (const b of decline ? pieces : pinned) {
-      if (a.server === b.server || (decline && !b.action)) continue
+    for (const b of fixed ? pinned : pieces) {
+      if (a.server === b.server || (!fixed && !b.action)) continue
       const score = (a.cost - b.cost) * (a.priority - b.priority)
       const target = a.priority > b.priority ? a.server : b.server
       if (!best || score > best.score)

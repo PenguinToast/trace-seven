@@ -4,7 +4,7 @@ import { FinaleIntel } from './heistIntel.tsx'
 import { boardCommand } from './client.ts'
 import {
   bank, recruited, supplyFor, contacts, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, isPerfect, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
-  usesRoster, rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
+  usesRoster, rules, signatures, souvenirs, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
 import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, pinOnly, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { bossFor, archiveGuard, corpPlans, corps, planFor } from '../heist/plans.ts'
@@ -13,7 +13,7 @@ import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { SessionFrame } from './Frame.tsx'
-import { InspectDeck } from './deckPicker.tsx'
+import { InspectDeck, factions as factionNames } from './deckPicker.tsx'
 import { LeadPicker, MatchupRecords, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { CardLink, Kit, HeistCard, goals, title } from './heistCards.tsx'
@@ -21,8 +21,9 @@ import { chooseLender, contactIds, network, serverName, type Contact } from '../
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { nextLesson } from '../heist/lesson.ts'
-import { district, districtFor, districts, freightCredits, localLift, nextChoices } from '../heist/routes.ts'
-import { ContactStatus, Invite, NewFavors, Response, missionName, missionGoal } from './heistContracts.tsx'
+import { district, districtFor, districts, freightCredits, hasRoutes, localLift, nextChoices, routePosition } from '../heist/routes.ts'
+import { CollectionBook, kitCount, totalKits } from './heistCollection.tsx'
+import { Invite, NewFavors, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
 import { identityName, Modal, two } from './shared.tsx'
@@ -30,9 +31,12 @@ import { LessonText } from './table/LessonText.tsx'
 import { RaidTrack, RaidBriefing, RaidResult } from './table/RaidBoard.tsx'
 import { PrepTimer } from './table/PrepTimer.tsx'
 import { Readout } from './table/Readout.tsx'
+import { availableRunners, factionOf, runnerIds, signaturesFor } from '../heist/roster.ts'
+import { RunnerRoster, Recruitment } from './heistRunners.tsx'
 import { City } from './heistCity.tsx'
 import './heist.css'
 import './safehouse.css'
+import './heistResponsive.css'
 
 const icons = { warehouse: 'archives', lab: 'rd', relay: 'sound', evidence: 'folder', exchange: 'credits', vault: 'heist', switchyard: 'swap', skyhook: 'runner', sluice: 'archives', hq: 'hq' } as const
 const hasJeitinho = (h: Heist) => h.signature === 'jeitinho' || h.loot.includes('jeitinho')
@@ -73,40 +77,12 @@ export function AbandonHeist({ match, close, complete }: {
   </Modal>
 }
 
-function CollectionBook({ collection, signature, choose, migrated, close }: {
-  collection: Collection; signature: string; choose?: (id: string) => void; migrated: boolean; close: () => void
-}) {
-  const { unlocked, clears } = collection
-  return <Modal wide close={close} label="Collection">
-    <small>{unlocked.length}/{signatures.length} signatures · {Object.keys(collection.favors ?? {}).length}/{contactIds.length} loans
-      {maxSecurity(collection) === 4 && <> · {unlocked.filter(id => clears[id] === 4).length}/{signatures.length} cleared IV</>}
-    </small>
-    <h2>Collection</h2>
-    <p>Keep one new loot card at debrief to unlock its kit. {choose ? 'Choose an unlocked signature to plan with it. Use the info button to inspect its kit.' : 'Inspect a signature to see its kit.'}</p>
-    {migrated && <p>Your unlocks and records carry over to these kits.</p>}
-    <p>Invite one contact before your first raid. Earn the bonus to borrow their card. Do it with a second Runner to open an outpost and borrow on any route.</p>
-    {contactIds.map(contact => {
-      const name = network[contact].name
-      const ids = signatures.filter(id => contacts[id] === name)
-      return <section className="contactCards" key={name}>
-        <h3><Glyph name={recruited(collection, contact) ? 'account' : 'lock'} /> {name}</h3>
-        <ContactStatus id={contact} c={collection} />
-        {ids.map(id => {
-          const owned = unlocked.includes(id), clear = clears[id]
-          return <HeistCard key={id} id={id} unlock={id} selected={id === signature}
-            note={clear ? 'Cleared ' + levels[clear - 1] + (collection.perfect.includes(id) ? ' · Perfect heist' : '') :
-              owned ? 'Available' : 'Locked'}
-            select={choose && owned ? () => { choose(id); close() } : undefined} />
-        })}
-      </section>
-    })}
-  </Modal>
-}
-
 export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame }) {
   const { nav, profile, conn } = frame
   const c = profile.heist
   const [book, showBook] = useState(false)
+  const [roster, showRoster] = useState(false)
+  const runners = availableRunners(c)
   const [records, showRecords] = useState(false)
   const [abandon, askAbandon] = useState(false)
   const active = match?.heist
@@ -121,14 +97,16 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const caption = live ? 'Resume ' + (raid(active!) ? missionName(raid(active!)!) : jobNames[active!.job])
     : match ? heistNext(match, c) : 'Plan a heist'
   const last = nav.games.find(m => m.heist?.attempt === c.attempts && !m.heistAbandoned && ended(m))
+  const featured = active?.runner ?? (c.attempts === 1 ? 'anarch' : c.attempts === 2 ? 'shaper' : last?.heist?.runner ?? 'criminal')
   return <main className="safehouse">
     <header className="hideout">
       <div>
         <small><Glyph name="heist" /> Heist {two(attempted)} · {completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted)].name}</small>
         <h1>Safehouse</h1>
         <p>{active ? runnerFor(active).title + ' · ' + title(active.signature) +
-          (active.corp ? ' vs ' + corps[active.corp].name : '') : !c.attempts ? 'Raid three sites. Race the Corp to 7 points in the finale.'
-          : upcoming ? 'At ' + upcoming.count + ' signatures · ' + upcoming.reward
+          (active.corp ? ' vs ' + corps[active.corp].name : '') : !c.attempts ? 'You’re Zahya. Raid three sites, then race the Corp to 7 agenda points.'
+          : c.attempts <= 2 ? runnerFor({ edition: heistEdition, runner: featured }).title + ' joined your crew. Choose your Runner when you plan.'
+          : upcoming ? 'At ' + upcoming.count + ' loot kits · ' + upcoming.reward
           : 'Raid three sites, then race the Corp to 7 points.'}</p>
       </div>
       <div className="homeHeistActions">
@@ -142,9 +120,12 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
     <City c={c} attempt={attempted} plan={active ? undefined : nav.planWith} />
     <footer className="safeTools">
       <span className="safeProgress">{crew.length}/{contactIds.length} contacts · Security {levels[tier - 1]}</span>
-      <button onClick={() => showBook(true)} aria-haspopup="dialog">Collection · {unlocked}/{signatures.length} <Glyph name="arrow" /></button>
+      <button onClick={() => showRoster(true)} aria-haspopup="dialog">Runners · {runners.length}/{runnerIds.length} <Glyph name="arrow" /></button>
+      <button onClick={() => showBook(true)} aria-haspopup="dialog">Kits · {kitCount(c)}/{totalKits} <Glyph name="arrow" /></button>
       <button onClick={() => showRecords(true)} aria-haspopup="dialog">Records <Glyph name="arrow" /></button>
     </footer>
+    {roster && <RunnerRoster c={c} current={featured} close={() => showRoster(false)} planning={!active}
+      choose={active ? undefined : nav.planAs} />}
     {records && <Modal label="Heist records" close={() => showRecords(false)}>
       <small>Security {levels[tier - 1]} · {crew.length}/{contactIds.length} contacts</small>
       <h2>Heist records</h2>
@@ -153,28 +134,33 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
       <MatchupRecords records={c.records} />
       {active ? <section className="nextLead">
         <h3>{completed ? debrief(match!) : 'Heist ' + two(attempted) + ' · Security ' + levels[active.security - 1]}</h3>
-        <HeistPath h={next ?? active} done={completed} />
+        <HeistPath h={next ?? active} winner={completed ? match?.winner : undefined} />
         {next && live && raid(next) && <p>{missionGoal(raid(next)!)}</p>}
         {next?.sites && (next.job === 'hq' || next.sites.some(s => s.result)) && <Network h={next} summary />}
         {!completed && next && next.job !== 'hq' && <p>{next.dossier?.plan ? corpPlans[next.dossier.plan].title : 'Breach HQ to scout the plan.'} {next.dossier?.ice ? 'Main ice · ' + next.dossier.ice : 'Breach R&D to identify the main ice.'}</p>}
       </section> : <NextLead c={c} />}
     </Modal>}
-    {book && <CollectionBook collection={c} signature={featuredSignature(c)} choose={active ? undefined : nav.planWith}
+    {book && <CollectionBook collection={c} signature={active?.signature ?? featuredSignature(c)}
+      choose={active ? undefined : (id, as) => as ? nav.planAs(as, id) : nav.planWith(id)}
       migrated={!!profile.data.heist && !profile.data.heist.edition} close={() => showBook(false)} />}
     {abandon && match && !completed && <AbandonHeist match={match} close={() => askAbandon(false)}
       complete={() => { askAbandon(false); nav.go('heist') }} />}
   </main>
 }
 
-function HeistPath({ h, done }: { h: Heist; done?: boolean }) {
+function HeistPath({ h, winner }: { h: Heist; winner?: Brief['winner'] }) {
   const raids = raidCount(h)
   const steps = [...Array.from({ length: raids }, (_, i) => 'Raid ' + (i + 1)), 'Finale']
   return <ol className="heistPath" aria-label="Heist route">
     {steps.map((label, i) => {
-      const past = h.stage > i + 1 || (done && h.stage === i + 1)
-      return <li key={label} aria-current={!done && h.stage === i + 1 ? 'step' : undefined}
-        data-past={past || undefined}>
-        <span><Glyph name={past ? 'check' : i === raids ? 'diamond' : 'outlineDiamond'} /></span>{label}
+      const current = h.stage === i + 1
+      const past = h.stage > i + 1 || (winner && current)
+      const lost = current ? winner === 'corp' :
+        hasRoutes(h) && h.sites?.some(s => s.result === 'lost' && routePosition(h, s).stage === i + 1)
+      return <li key={label} aria-current={!winner && current ? 'step' : undefined}
+        aria-label={past ? label + (lost ? ' lost' : ' complete') : undefined}
+        data-past={past || undefined} data-loss={lost || undefined}>
+        <span><Glyph name={lost ? 'close' : past ? 'check' : i === raids ? 'diamond' : 'outlineDiamond'} /></span>{label}
       </li>
     })}
   </ol>
@@ -413,7 +399,7 @@ function Signature({ h, change }: { h: Heist; change?: () => void }) {
     <div className="heistTitle"><small>{leadFor(h) === h.signature ? 'Signature · Starts in hand' : 'Starting signature'}</small>
       {change && <button className="bare" onClick={change}>Change <Glyph name="swap" /></button>}
     </div>
-    <HeistCard id={h.signature} unlock={h.edition && h.signature} />
+    <HeistCard h={h} id={h.signature} unlock={h.edition && h.signature} />
     {!!h.loot.length && <div className="heistLinks">
       {h.loot.map(id => <CardLink key={id} id={id} note={id === leadFor(h) ? 'Lead · Starts in hand' : 'Loot'} />)}
     </div>}
@@ -496,12 +482,12 @@ function NextLead({ c }: { c: Collection }) {
     {missingLoan && <p>Invite the {network[missingLoan].name}. Earn their bonus to borrow {title(network[missingLoan].card)}.</p>}
     {full && <>
       <div className="masterMarks">
-        <span><b>{Object.values(c.records ?? {}).filter(n => n === 4).length}/12</b> Matchups · IV</span>
-        <span><b>{c.unlocked.filter(id => c.clears[id] === 4).length}/8</b> Signatures · IV</span>
-        <span><b>{c.perfect.length}/8</b> Perfect</span>
+        <span><b>{Object.values(c.records ?? {}).filter(n => n === 4).length}/{runnerIds.length * Object.keys(corps).length}</b> Matchups · IV</span>
+        <span><b>{Object.values(c.clears).filter(level => level === 4).length}/{totalKits}</b> Signatures · IV</span>
+        <span><b>{c.perfect.length}/{totalKits}</b> Perfect</span>
         <span><b>{Object.values(c.favors ?? {}).filter(n => n === 4).length}/5</b> Contacts · IV</span>
       </div>
-      {c.perfect.length < signatures.length && <p>Earn every raid bonus and win on III or IV for a Perfect heist.</p>}
+      {c.perfect.length < totalKits && <p>Earn every raid bonus and win on III or IV for a Perfect heist.</p>}
     </>}
   </div>
 }
@@ -511,12 +497,14 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const c = profile.heist
   const [signature, select] = useState(() => {
     const requested = 'signature' in nav.route && nav.route.signature
-    return requested && c.unlocked.includes(requested) ? requested : featuredSignature(c)
+    return requested || featuredSignature(c)
   })
   const last = nav.games.find(m => m.heist?.attempt === c.attempts)?.heist
-  const [runnerPick, setRunner] = useState<RunnerKey>()
+  const [runnerPick, setRunner] = useState<RunnerKey | undefined>('runner' in nav.route ? nav.route.runner : undefined)
   // On reload the collection can arrive before the lobby's match list.
-  const runner = runnerPick ?? last?.runner ?? 'criminal'
+  const requestedRunner = runnerPick ?? last?.runner ?? 'criminal'
+  const runner = availableRunners(c).includes(requestedRunner) ? requestedRunner : 'criminal'
+  const starters = signaturesFor(c, runner)
   const [sideboard, edit] = useState<string[]>()
   const [security, level] = useState(maxSecurity(c))
   const [destination, choose] = useState<Prep | undefined>(() => 'destination' in nav.route ? nav.route.destination : undefined)
@@ -546,7 +534,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const picked = reward && options.includes(reward) ? reward : previous?.bonus && !done ? options.at(-1) :
     options.find(id => !c.unlocked.includes(unlockFor(id))) ?? options[0]
 
-  const next = !previous ? { ...planHeist(c.unlocked.includes(signature) ? signature : starterSignature,
+  const next = !previous ? { ...planHeist(starters.includes(signature) ? signature : featuredSignature(c),
     Math.min(security, maxSecurity(c)) as Security, c.attempts + 1, destination, contact), ...supplyFor(c), ...(lender && { lender }), runner, corp: undefined }
     : done || resume ? previous : nextHeist(previous, picked, focus, destination)
   const finale = !done && !resume && usesEquipment(next) && next.job === 'hq'
@@ -614,7 +602,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       const note = old && old !== id ? 'Replaces ' + title(old) :
         done ? progress || contacts[id] : (id === previous?.bonusCard ? 'Bonus · ' : '') + (c.unlocked.includes(kit) ? 'Owned' : 'New')
       return <HeistCard key={id} id={id} selected={id === picked} select={() => chooseLoot(id)}
-        note={note} unlock={kit} />
+        note={note} h={h} unlock={kit} />
     })}
   </div>
 
@@ -627,19 +615,25 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       <div><small>{h.corp && (h.corp === 'hb' ? 'HB' : corps[h.corp].name) + ' · '}Heist {two(h.attempt)} · Security {levels[h.security - 1]}</small>
         <h1>{heading}</h1>
       </div>
-      <button aria-haspopup="dialog" onClick={() => showBook(true)} aria-label={'Collection · Signatures ' + c.unlocked.length + '/' + signatures.length}>
-        <Glyph name="deck" /> <span>Collection</span> {c.unlocked.length}/{signatures.length}
+      <button aria-haspopup="dialog" onClick={() => showBook(true)}
+        aria-label={!c.attempts ? 'Heist guide' : 'Collection · Signatures ' + kitCount(c) + '/' + totalKits}>
+        {!c.attempts ? <><Glyph name="guide" /> Guide</> :
+          <><Glyph name="deck" /> <span>Collection</span> {kitCount(c)}/{totalKits}</>}
       </button>
       <div className="heistRunInfo">
         {!h.sites ? <Route h={choosing && previous ? previous : h} /> :
-          <HeistPath h={h} done={done} />}
+          <HeistPath h={h} winner={done ? match?.winner : undefined} />}
         {previous && h.sites && <span className="raidByline">{runnerFor(h).title} · {title(h.signature)}</span>}
         {match && !done && <button className="bare heistAbandon" aria-haspopup="dialog"
           disabled={!conn.online} onClick={() => askAbandon(true)}>Abandon heist</button>}
       </div>
     </header>
 
-    {!previous && <Crew h={h} c={c} runner={setRunner} signature={() => pickKit(true)} level={level} />}
+    {!previous && <Crew h={h} c={c} runner={id => {
+      setRunner(id)
+      if (!signaturesFor(c, id).includes(signature)) select(featuredSignature(c))
+      edit(undefined)
+    }} signature={() => pickKit(true)} level={level} />}
     {liveRaid ? <Briefing h={h} collection={c} target={!previous ? destination : undefined} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
       invite={!previous && <Invite c={c} contact={contact} lender={lender} setLender={setSponsor}
         set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
@@ -654,15 +648,15 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
             {partner && <p className="nextRecruit">Keep {title(partner)} in a later heist to recruit the {contacts[picked]}.</p>}
           </> : <><h2>Heist settled</h2><p>No new signature to keep. Your Safehouse has your records and next route.</p></>}
           {!h.edition && <p>Your records carry over to the {title(currentSignature(h, h.signature))} kit.</p>}
+          <Recruitment before={c} after={banked} runner={h.runner ?? 'criminal'} />
           {h.attempt === 1 && <div className="raidNewContact">
-            <b>Sideboard editor unlocked</b><span>Next heist, edit all six slots. Your pin still starts in hand.</span>
+            <b>Sideboard unlocked</b><span>Choose your first raid and edit six deck slots. Pin a card to start with it, including your Runner’s personal card.</span>
           </div>}
           {unlockedNow && <div className="raidNewContact">
-            <b>{unlock.count} signatures · New gear</b><span>{unlock.reward}</span>
+            <b>{unlock.count} loot kits · New gear</b><span>{unlock.reward}</span>
           </div>}
           <NewFavors c={c} next={banked} />
           {maxSecurity(banked) > maxSecurity(c) && <p><b>Security {levels[maxSecurity(banked) - 1]} unlocked.</b></p>}
-          {h.attempt === 1 && <p>Next time you choose the first raid. Loot and systems change each heist.</p>}
           {!picked && h.job === 'hq' && h.sites && <Network h={h} summary />}
         </section>
         <aside>
@@ -742,14 +736,20 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       </>}
     </footer>
     {abandoning && match && !done && <AbandonHeist match={match} close={() => askAbandon(false)} />}
-    {selectingKit && <Modal label="Choose signature" close={() => pickKit(false)}>
-      <h2>Choose signature</h2>
-      <div className="heistRoster">{c.unlocked.map(id =>
-        <HeistCard key={id} id={id} unlock={id} selected={h.signature === id}
-          select={() => { select(id); pickKit(false) }} />)}</div>
+    {selectingKit && <Modal label={starters.length > 1 ? 'Choose signature' : 'Your signature'} close={() => pickKit(false)}>
+      <h2>{starters.length > 1 ? 'Choose signature' : 'Your signature'}</h2>
+      <p>Your signature starts in hand until you choose a different opening card from your loot. Its kit adds two support cards to your sideboard.</p>
+      <div className="heistRoster">{starters.map(id =>
+        <HeistCard key={id} h={h} id={id} unlock={id} selected={h.signature === id}
+          note={signatures.includes(id) ? undefined : factionNames[factionOf(runner)] + ' mastery'}
+          select={starters.length > 1 ? () => { select(id); edit(undefined); pickKit(false) } : undefined} />)}</div>
     </Modal>}
     {book && <CollectionBook collection={c} signature={currentSignature(h, h.signature)}
       migrated={!!profile.data.heist && !profile.data.heist.edition}
-      choose={previous ? undefined : select} close={() => showBook(false)} />}
+      guide={!c.attempts} runner={h.runner} choose={previous ? undefined : (id, as) => {
+        if (as) setRunner(as)
+        select(id)
+        edit(undefined)
+      }} close={() => showBook(false)} />}
   </main>
 }

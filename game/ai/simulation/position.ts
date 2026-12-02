@@ -7,7 +7,7 @@ import type { Puzzle, Slot } from '../../puzzles/types.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { corpDeal } from '../../heist/corp.ts'
 import { bossFor, corps, type CorpKey, type IceClass } from '../../heist/plans.ts'
-import { heistEdition, type Heist, type Site } from '../../heist/model.ts'
+import { heistEdition, runnerIds, type Heist, type Site } from '../../heist/model.ts'
 import { runnerFor } from '../../heist/kits.ts'
 import { heistCardIds } from '../../heist/physical.ts'
 import { registry } from '../../registry.ts'
@@ -47,7 +47,7 @@ function subtract(pool: string[], faces: Face[]) {
 
 function scenario(v: View, corp: CorpKey, commander: boolean, security?: Heist['security']): Heist {
   const h = v.heist!, systems = h.systems!
-  const runner = (['criminal', 'anarch', 'shaper'] as const).find(r => runnerFor({ runner: r, edition: heistEdition }).identity === v.runner.identity.id)
+  const runner = runnerIds.find(r => runnerFor({ runner: r, edition: heistEdition }).identity === v.runner.identity.id)
   const sites: Site[] = [
     ...systems.runner.map(system => ({ job: 'warehouse' as const, system, loot: '', result: 'stolen' as const })),
     ...systems.corp.map(system => ({ job: 'relay' as const, system, loot: '', result: 'lost' as const })),

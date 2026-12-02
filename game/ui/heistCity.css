@@ -7,6 +7,7 @@
   background: #0c1c2c;
 }
 .cityMap {
+  container-type: size;
   position: relative;
   isolation: isolate;
   min-width: 0;
@@ -85,7 +86,7 @@ button.cityPin:is(:hover,:focus-visible) { background: #20485a; outline: 3px sol
   .cityInspector { display: none; }
   button.cityPin[aria-pressed="true"] { outline: 0; }
 }
-@media (max-width: 830px) and (min-height: 690px) {
+@media (max-width: 830px) and (min-height: 550px) {
   .city { grid-template-rows: minmax(0, 1fr) auto; }
   button.cityVisit {
     display: flex; align-items: center; justify-content: space-between; gap: 14px;
@@ -111,4 +112,34 @@ button.cityPin:is(:hover,:focus-visible) { background: #20485a; outline: 3px sol
 }
 @media (prefers-reduced-motion: reduce) {
   .city :is([data-state="Outpost"], [data-state="Full crew"]) .cityWire { animation: none; }
+}
+
+button.cityHub { text-transform: none; min-height: 36px; }
+.welcomeRunner { display: flex; gap: 14px; align-items: center; }
+.welcomeRunner > span { width: 76px; height: 78px; flex: none; background-size: 164% auto; background-position: 50% 16%; border: 1px solid #7ac5e2; }
+.welcomeRunner small { color: #93d6ff; }
+.welcomeRunner h2 { margin: 4px 0 0; }
+.cityFirst ol { padding: 0; margin: 14px 0; list-style: none; counter-reset: steps; }
+.cityFirst li { position: relative; padding: 7px 0 7px 32px; color: #d2e0e9; line-height: 1.36; }
+.cityFirst li::before { counter-increment: steps; content: '0' counter(steps); position: absolute; left: 0; color: var(--mint); font: 1.1rem cond; }
+.cityFirst .cityOffer { margin-bottom: 0; }
+@media (max-height: 730px), (vertical-viewport-segments: 2) {
+  .welcomeRunner > span { width: 56px; height: 56px; }
+  .cityFirst ol { margin-block: 7px; }
+  .cityFirst li { padding-block: 4px; }
+}
+@media (max-width: 830px) and (min-height: 550px) and (max-height: 689px) {
+  button.cityVisit { min-height: 0; padding: 5px var(--pad); }
+  .cityVisit strong { font-size: 1.02rem; }
+  .cityVisit span span { font-size: .86rem; }
+}
+
+/* Compress labels when the toolbar and safe area leave a shallow map. */
+@container (max-height: 216px) {
+  .citySky { justify-content: center; font-size: .82rem; padding: 4px; }
+  .citySky small { display: none; }
+  button.cityPin { min-height: 39px; padding: 2px 7px; gap: 0 5px; }
+  .cityPin b { font-size: .95rem; }
+  .cityPin small { font-size: .76rem; }
+  button.cityHub, .cityHub { min-height: 34px; padding: 4px 7px; }
 }

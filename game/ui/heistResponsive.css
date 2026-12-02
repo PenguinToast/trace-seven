@@ -1,0 +1,169 @@
+/* Landscape phones need the job and the map alongside each other. Leave
+   the reward text and scouting controls in the normal scroll flow. */
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 650px) {
+  .heistSheet[data-raid] { --inset: 10px; margin-top: 4px; }
+  .heistSheet[data-raid] > header {
+    grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; padding-block: 5px;
+  }
+  .heistSheet[data-raid] > header > button { grid-column: 3; grid-row: 1; min-height: 36px; padding: 5px 9px; }
+  .heistSheet[data-raid] .heistRunInfo { grid-column: 2; grid-row: 1; justify-content: center; gap: 4px 10px; }
+  .heistSheet[data-raid] .heistPath { flex-basis: auto; margin: 0; gap: 5px; }
+  .heistSheet[data-raid] .heistPath li { gap: 4px; }
+  .heistSheet[data-raid] .heistPath li + li::before { width: 8px; }
+  .heistSheet[data-raid] > header h1 { font-size: 1.55rem; margin: 1px 0 0; }
+  .heistSheet[data-raid] > header small { font-size: .64rem; }
+  .raidCrew { grid-template-columns: 1.05fr 1.25fr .95fr .85fr; padding-bottom: 5px; gap: 4px; }
+  .raidCrew .heistSide { min-height: 42px; padding-right: 5px; gap: 6px; }
+  .raidCrew .heistSide small, .raidCrew .raidOpponent small, .raidLevel small { font-size: .6rem; }
+  .raidCrew .heistSide strong { font-size: 1rem; }
+  .raidCrew .loadoutArt { width: 34px; }
+  .raidCrew .raidOpponent { padding-inline: 4px; font-size: .93rem; }
+  .raidLayout { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+  .raidMenu .raidMap { min-height: clamp(265px, 54dvh, 336px); }
+  .raidPreview .raidTarget { min-height: 0; padding: 9px var(--inset); }
+  .raidPreview .raidTarget h2 { font-size: 1.4rem; margin-block: 6px; }
+  .raidPreview .raidSteps { padding: 5px var(--inset) 10px; }
+  .raidRewards .heistPick .heistArt { width: 42px; margin: 0 3px; }
+  .raidRewards .heistCaption { padding: 6px; }
+  .raidSteps .heistCaption > span, .raidPreview .raidTarget > span { font-size: .93rem; }
+  .raidMenu > .raidInvite { padding-block: 4px; }
+  .heistActions .primary { min-height: 46px; font-size: 1.08rem; padding: 7px; }
+  .heistActions button.deck-inspect { font: .98rem/1.1 cond; }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 485px) {
+  .heistSheet[data-raid] .raidByline, .heistSheet[data-raid] > header > button span { display: none; }
+  .heistSheet[data-raid] .heistPath li:not([aria-current]) { font-size: 0; gap: 2px; }
+  .heistSheet[data-raid] .heistPath li > span { font-size: 1rem; width: 16px; }
+  .heistSheet[data-raid] .heistAbandon { min-height: 32px; margin: 0; font: .95rem cond; }
+  /* Follow the route down the page so the entrances are visible above the sticky controls. */
+  .raidMenu .raidMap { min-height: clamp(212px, 56dvh, 244px); order: -1; }
+  .raidMap .cityTraces { transform: scaleY(-1); }
+  .raidMap .raidMarker { top: calc(100% - var(--map-y)); }
+  .raidMenu .raidMap .mapTower { top: auto; bottom: 2px; padding-block: 1px; transform: translateX(-50%); }
+  .raidMenu .pinCallout { gap: 1px; padding: 4px 6px; }
+  .raidMenu .gridFeed { padding-top: 1px; }
+  .raidCrew:has(.raidFixedLevel) { grid-template-columns: 1fr 1.15fr 1fr; }
+  .raidCrew .raidFixedLevel { display: none; }
+  .raidCrew .raidFixedLevel + .raidOpponent { grid-column: auto; }
+  .raidCrew .heistSide .loadoutArt { width: 28px; }
+  .raidCrew .heistSide small { letter-spacing: 0; }
+  .raidCrew:has(.raidLevel) { grid-template-columns: 1fr 1.18fr 1.05fr .8fr; }
+  .raidCrew .raidLevel { padding: 1px 5px; }
+  .raidCrew .raidLevel .selectValue { font-size: .93rem; }
+  .raidCrew .raidOpponent svg { display: none; }
+  .heistActions:has(.boardEntry) { grid-template-columns: minmax(0, 1.5fr) minmax(0, .68fr) minmax(0, 1fr); }
+  .heistActions[data-leads]:has(.boardEntry) { grid-template-columns: 23% 32% 16% 29%; }
+  .heistActions .boardEntry { grid-column: 1; align-self: stretch; gap: 4px; padding-inline: 5px; }
+  .heistActions .boardEntry .loadoutArt, .heistActions .boardEditWord,
+  .heistActions .manageBoard svg, .heistActions .optionHint { display: none; }
+  .heistActions .boardEntry .selectValue { font-size: .98rem; white-space: normal; line-height: 1.06; text-wrap: balance; }
+  .heistActions .boardEntry > button { padding-left: 5px; }
+  .heistActions .boardEntry .pinLabel { font-size: .62rem; }
+  .heistActions .boardEntry .pinGain { font-size: .82rem; }
+  .heistActions .deck-inspect { white-space: normal; padding-inline: 3px; }
+}
+
+/* Once the crew is set, give the last branch enough room above the controls. */
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 405px) {
+  .heistSheet[data-raid]:has(.raidLayout):not(:has(.raidCrew)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    > header { grid-area: 1 / 2; grid-template-columns: 1fr auto; gap: 3px; }
+    > header > button { grid-column: 2; padding-inline: 5px; }
+    .heistRunInfo { grid-area: 2 / 1 / 3 / -1; justify-content: space-between; }
+    .heistPath li:not([aria-current]) { display: none; }
+    .raidLayout { display: contents; }
+    .raidMenu { grid-area: 1 / 1 / 3 / 2; align-self: start; }
+    .raidPreview { grid-area: 2 / 2; }
+    .heistActions { grid-column: 1 / -1; }
+  }
+}
+
+/* One map per pane, with a gap wide enough for a physical hinge. */
+@media (horizontal-viewport-segments: 2) {
+  .screen .safehouse, .screen .heistSheet[data-raid] {
+    --gutter: calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 16px);
+    --page: calc(env(viewport-segment-right 0 0) - var(--safe-left) - 17px);
+    --spread: var(--page) minmax(0, 1fr);
+    width: calc(100% - 16px);
+  }
+  .safehouse .city, .heistSheet .raidLayout, .heistSheet .heistGrid {
+    grid-template-columns: var(--spread); column-gap: var(--gutter);
+  }
+  .safehouse .cityInspector { display: grid; padding: 12px; }
+  .safehouse .cityVisit { display: none; }
+  .safehouse .hideout > div:first-child { max-width: calc(var(--page) - var(--pad)); }
+  .safehouse .safeProgress { flex: none; width: calc(var(--page) + var(--gutter) - var(--pad) - 10px); }
+  .safeTools button { padding-inline: 8px; }
+  .heistSheet[data-raid] > header {
+    grid-template-columns: calc(var(--page) - var(--inset)) minmax(0, 1fr) auto; gap: 4px;
+  }
+  .heistSheet[data-raid] > header > button { grid-area: 1 / 3; padding-inline: 7px; }
+  .heistSheet[data-raid] > header > button span { display: none; }
+  .heistSheet[data-raid] .heistRunInfo { grid-area: 1 / 2; padding-left: var(--gutter); justify-content: center; }
+  .heistSheet[data-raid] .heistPath { gap: 5px; }
+  .heistSheet[data-raid] .raidCrew {
+    grid-template-columns: 1fr 1.15fr var(--gutter) 1fr 1.15fr; column-gap: 0; padding-inline: 0;
+  }
+  .heistSheet .raidCrew > :first-child, .heistSheet .raidCrew > :nth-child(4) { margin-inline: 6px; }
+  .heistSheet .raidCrew > :nth-child(3) { grid-column: 4; }
+  .heistSheet .raidCrew .raidNextRunner { grid-column: 4 / 6; }
+  .heistSheet .heistGrid > * { min-width: 0; padding-inline: 12px; }
+  .heistSheet .heistChoices, .heistSheet .heistGear { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .heistSheet .heistActions { grid-template-columns: var(--spread); column-gap: var(--gutter); }
+  .heistSheet .heistActions:has(.boardEntry) { grid-template-columns: var(--page) var(--gutter) 2fr 3fr; column-gap: 0; }
+  .heistSheet .heistActions[data-leads]:has(.boardEntry) {
+    grid-template-columns: calc(.4 * var(--page)) calc(.6 * var(--page)) var(--gutter) 2fr 3fr;
+  }
+  .heistSheet .heistActions > :is(span,button.deck-inspect) { grid-column: -3; }
+  .heistSheet .boardEntry .loadoutArt, .heistSheet .boardEntry .boardEditWord { display: none; }
+  .heistSheet .boardEntry { padding-inline: 8px; }
+  .boardGroup, .runnerDossier, .contactCards { grid-template-columns: minmax(0, 1fr); }
+  .runnerFiles .runnerPortrait { height: 76px; }
+  .runnerTeams button, .runnerFiles button > span:last-child { font-size: 1rem; padding-inline: 4px; }
+}
+
+/* A horizontal fold is a boundary between two independent reading areas.
+   Keep the map and equipment above it and the job details and actions below. */
+@media (vertical-viewport-segments: 2) {
+  .screen .safehouse, .screen .heistSheet[data-raid] {
+    --fold: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0) + 12px);
+    --upper: calc(env(viewport-segment-bottom 0 0) - var(--nav) - 13px);
+    --lower: calc(env(viewport-segment-height 0 1) - var(--safe-bottom) - 13px);
+    display: grid; height: auto; margin-block: 6px;
+    grid-template-rows: var(--upper) var(--fold) var(--lower);
+  }
+  .safehouse .city, .heistSheet .raidLayout, .heistSheet .heistGrid { display: contents; }
+  .safehouse .cityMap { grid-area: 1 / 1; }
+  .safehouse .hideout { grid-area: 3 / 1; align-self: start; flex-direction: row; padding-block: 7px; }
+  .safehouse .hideout p, .safehouse .cityVisit { display: none; }
+  .safehouse .cityInspector {
+    grid-area: 3 / 1; display: grid; margin-block: 74px 62px;
+    padding: 4px 16px; align-items: safe center; overflow: auto;
+  }
+  .safehouse .safeTools { grid-area: 3 / 1; align-self: end; padding-block: 5px; flex-wrap: nowrap; }
+  .safehouse .safeProgress { flex-basis: auto; }
+  .screen .heistSheet[data-raid] {
+    --actions: 66px;
+    grid-template-rows: auto auto minmax(0, 1fr) var(--fold) calc(var(--lower) - var(--actions)) var(--actions);
+    height: calc(100dvh - var(--nav) - 12px - var(--safe-bottom));
+  }
+  .heistSheet[data-raid] > header { grid-row: 1; grid-template-columns: auto 1fr auto; padding-block: 4px; }
+  .heistSheet[data-raid] > header > button { grid-area: 1 / 3; }
+  .heistSheet[data-raid] > header h1 { font-size: 1.55rem; margin: 0; }
+  .heistSheet[data-raid] .heistRunInfo { grid-area: 1 / 2; justify-content: center; }
+  .heistSheet[data-raid] .heistPath { margin: 0; gap: 4px; }
+  .heistSheet[data-raid] .heistPath li + li::before { width: 6px; }
+  .heistSheet[data-raid] .raidCrew { grid-row: 2; grid-template-columns: 1fr 1.1fr .85fr .85fr; padding-bottom: 5px; }
+  .heistSheet[data-raid] .raidCrew .loadoutArt { display: none; }
+  .heistSheet[data-raid] .raidCrew .heistSide { padding-left: 6px; }
+  .heistSheet :is(.raidMenu, .heistGrid > section) { grid-area: 3 / 1; overflow: auto; }
+  .heistSheet :is(.raidPreview, .heistGrid > aside) { grid-area: 5 / 1; overflow: auto; }
+  .heistSheet .heistActions { position: static; grid-row: 6; }
+  .heistSheet .raidMenu .raidMap { min-height: 264px; }
+  .boardSave { max-height: calc(var(--dialog-height) * .4); }
+}
+@media (vertical-viewport-segments: 2) and (max-width: 674px) {
+  .screen .heistSheet[data-raid]:has(.boardEntry) { --actions: 112px; }
+}

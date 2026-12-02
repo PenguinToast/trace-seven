@@ -1,10 +1,11 @@
+import { RunnerRoster } from './heistRunners.tsx'
 import { Select } from './Select.tsx'
 import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
 import { availablePresets, breakerSlot, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard, type ChoiceGain } from '../heist/kits.ts'
-import { jobNames, leadFor, leadsFor, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
+import { jobNames, leadFor, leadsFor, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { prepKit } from '../heist/rules.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
 import { breakerTips, gainHelp, title } from './heistCards.tsx'
@@ -24,43 +25,17 @@ export function RunnerPicker({ h, runner, collection }: {
   h: Heist; runner: (id: RunnerKey) => void; collection: Collection
 }) {
   const [open, show] = useState(false)
-  const [inspected, inspect] = useState<string>()
   const current = runnerFor(h)
-  const faction = (id: string) => factions[cards[id].faction]
+  const fixed = !collection.attempts
   return <>
-    <button className="heistSide" aria-label="Choose Runner" aria-description={cards[current.identity].title}
+    <button className="heistSide" aria-label={fixed ? 'Your Runner · Zahya' : 'Choose Runner'} aria-description={current.summary}
       aria-haspopup="dialog" onClick={() => show(true)}>
       <Art id={current.identity} />
-      <span><small>{faction(current.identity)}</small><strong>{current.title}</strong></span>
-      <Glyph name="swap" />
+      <span><small>{factions[cards[current.identity].faction]} · Runner</small><strong>{current.title}</strong></span>
+      <Glyph name={fixed ? 'info' : 'swap'} />
     </button>
-    {open && <Modal label="Choose Runner" close={() => show(false)}>
-      <h2>Choose Runner</h2>
-      <div className="heistRoster">
-        {runnerIds.map(key => {
-          const { identity: id, summary } = runnerFor({ ...h, runner: key })
-          const selected = id === current.identity
-          const clears = matchupClears(collection, key, h.security)
-          return <div className="heistCard" key={id} data-selected={selected || undefined}>
-            <button className="heistPick" aria-label={cards[id].title} aria-description={summary}
-              aria-pressed={selected} onClick={() => { runner(key); show(false) }}>
-              <Art id={id} />
-              <span className="heistCaption">
-                <small>{faction(id)}{clears > 0 && ' · ' + clears + '/' + Object.keys(corps).length + ' Corps cleared on ' + levels[h.security - 1]}</small>
-                <strong>{identityName(cards[id].title)}</strong>
-                <span>{summary}</span>
-              </span>
-              {selected && <span className="heistChosen"><Glyph name="check" /></span>}
-            </button>
-            <button className="heistRead" aria-haspopup="dialog" aria-label={'Inspect ' + cards[id].title}
-              data-preview={cards[id].art} onClick={() => inspect(id)}><Glyph name="info" /></button>
-          </div>
-        })}
-      </div>
-      {inspected && <Modal wide label={cards[inspected].title} close={() => inspect(undefined)}>
-        <Details card={cards[inspected]} />
-      </Modal>}
-    </Modal>}
+    {open && <RunnerRoster c={collection} current={h.runner ?? 'criminal'} close={() => show(false)}
+      choose={fixed ? undefined : runner} />}
   </>
 }
 
@@ -85,6 +60,51 @@ export function MatchupRecords({ records }: { records: Collection['records'] }) 
 }
 
 const hints: Record<string, string> = {
+  penumbral_toolkit: '4₡ for runs · Free after HQ',
+  cezve: '2 recurring credits for central runs',
+  concerto: 'Draw a card and fund a run with its cost',
+  tranquilizer: 'Derez host ice at 3 virus counters',
+  poison_vial: 'Break up to 2 more subroutines',
+  no_free_lunch: 'Take 3₡ or remove a tag',
+  blueberry_diesel: 'Filter the top 2 cards and draw 2',
+  lucky_charm: 'After HQ, prevent an end-the-run effect',
+  maglectric_rapid_748_mod: 'Derez a Corp card on a successful HQ run',
+  capybara: 'Derez ice you bypass',
+  backstitching: 'Bypass ice on your mark',
+  red_team: 'Earn 3₡ on a fresh central run',
+  baklan_bochkin: 'Spend counters and take a tag to derez ice',
+  fermenter: 'Cash out 2₡ per virus counter',
+  running_hot: 'Take 1 core damage to gain 3 clicks',
+  wildcat_strike: 'Corp chooses · Gain 6₡ or draw 4',
+  katorga_breakout: 'Recover a card on a successful run',
+  monkeywrench: 'Weaken all ice on one server',
+  leech: 'Central runs charge ice weakening',
+  the_wizards_chest: 'Hit all 3 centrals to install for free',
+  nurse_hanh: 'Draw 2 when Archives reveals 2+ cards',
+  moshing: 'Trash 3 to gain 3₡ and draw 3',
+  mystic_maemi: 'Companion · Credits for events',
+  trickster_taka: 'Companion · Fund programs during runs',
+  gachapon: 'Search the top 6 and save 2₡ on an install',
+  audrey_v2: 'Trash on access to fuel this breaker',
+  demolisher: 'Cheaper trashing and a 1₡ refund',
+  cookbook: 'Extra counter on new viruses',
+  fencer_fueno: 'Companion · Credits after a successful run',
+  keiko: 'Earn 1₡ from companions each turn',
+  strike_fund: 'Gain 4₡, or 2₡ if trashed',
+  paladin_poemu: 'Companion · Credits for most installs',
+  stoneship_chart_room: 'Draw 2 or charge an installed card',
+  devadatta_drone: 'Spend a counter for R&D +1 access',
+  pelangi: 'Give ice an extra subtype',
+  hippocampic_mechanocytes: 'Take 1 meat damage for more hand space',
+  stowaway: 'Earn 2₡ on runs past the host ice',
+  simulchip: 'Reinstall a trashed program for 3₡ less',
+  pantograph: 'Agendas pay 1₡ and let you install a card',
+  the_artist: 'Earn credits or discount an install',
+  slap_vandal: 'Break 1 subroutine on the host ice',
+  living_mural: 'Break sentries on this server',
+  self_modifying_code: 'Find and install a program from your deck',
+  environmental_testing: '4 program or hardware installs pay 9₡',
+  telework_contract: 'Take 3₡ once per turn, 3 times',
   tailgate: 'HQ +2 accesses',
   tread_lightly: 'Raise ice rez costs',
   alarm_clock: 'Run HQ at turn start',
@@ -199,7 +219,7 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
           {!!rig.length && <div>Installed · {rig.map(id => cards[id].title).join(' · ')}</div>}
         </div>
         {h.job !== 'hq' && <p>Your six cards carry over to the next job.</p>}
-        {next && <p className="boardNext">At {next.count} signatures · {next.reward}</p>}
+        {next && <p className="boardNext">At {next.count} loot kits · {next.reward}</p>}
         {recipes.length > 1 && <div className="boardPresets" role="group" aria-label="Presets">
           {recipes.map(([key, ids]) => <button key={key}
             aria-pressed={matches(ids)}
@@ -208,7 +228,7 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
         {loan && h.lender && loanId && <div className="boardLoan">
           <div>
             <strong>{network[h.lender].name} · {cards[loanId].title}</strong>
-            <button disabled={copies(list, loanId) >= sideboardLimit(loanId)}
+            <button disabled={copies(list, loanId) >= sideboardLimit(loanId, h)}
               aria-pressed={incoming === loanId}
               onClick={() => list.length < 6 ? update([...list, loanId]) : swap(incoming === loanId ? undefined : loanId)}>
               {list.length < 6 ? 'Add one' : 'Swap one'}
@@ -236,7 +256,7 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
           <div className="boardGroup">{group.ids.filter(id => groups.find(g => g.ids.includes(id)) === group).map(id => {
             const count = copies(list, id), card = cards[id]
             return <div className="boardRow" key={id} data-used={!!count || undefined}
-              role="group" aria-label={card.title + ' · ' + count + ' of ' + sideboardLimit(id)}>
+              role="group" aria-label={card.title + ' · ' + count + ' of ' + sideboardLimit(id, h)}>
               <button aria-label={'Inspect ' + card.title} data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(id)}>
                 <Art id={id} />
                 <span><strong>{card.title}{additions.includes(id) && <em className="boardAdded"> · New</em>}</strong>
@@ -249,7 +269,7 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
               <button aria-label={(incoming ? 'Replace ' : 'Remove ') + card.title} disabled={!count || incoming === id}
                 onClick={() => remove(id)}><Glyph name="minus" /></button>
               <span aria-label={count + ' copies'}>{count}</span>
-              <button aria-label={'Add ' + card.title} disabled={count >= sideboardLimit(id) || (spares.includes(id) && (rig.includes(id) || guaranteed.includes(id)))} aria-pressed={incoming === id}
+              <button aria-label={'Add ' + card.title} disabled={count >= sideboardLimit(id, h) || (spares.includes(id) && (rig.includes(id) || guaranteed.includes(id)))} aria-pressed={incoming === id}
                 onClick={() => spares.includes(id) && carried ? update(list.map(card => card === carried ? id : card))
                   : list.length < 6 ? update([...list, id]) : swap(incoming === id ? undefined : id)}>
                 <Glyph name="plus" /></button>
@@ -350,6 +370,8 @@ export function Sideboard({ h, goal, gains, reset, save }: { h: Heist; goal: str
       {open && <Modal wide label={cards[pick].title} close={() => show(false)}><Details card={cards[pick]} /></Modal>}
     </div>
   }
+  const { engine, title: name } = runnerFor(h)
+  const personal = engine && !list.includes(engine) && poolFor(h).includes(engine) ? engine : undefined
   const outgoing = list.find(id => spares.includes(id)) ?? pick
   const available = spares.filter(id => !list.includes(id) && !installed.includes(id) && !kit?.hand.includes(id))
   return <>
@@ -360,9 +382,12 @@ export function Sideboard({ h, goal, gains, reset, save }: { h: Heist; goal: str
         <Select aria-label="Starting card" value={pick} title={cards[pick].title}
           onChange={e => {
             const id = e.target.value
-            save(available.includes(id) ? pinSpare(h, id) : startWith(list, id))
+            save(id === personal ? [id, ...list.slice(1)] : available.includes(id) ? pinSpare(h, id) : startWith(list, id))
           }}>
           {[...new Set(list)].map(id => <option key={id} data-preview={cards[id].art} value={id}>{cards[id].title}</option>)}
+          {personal && <optgroup label={name + ' · Replace ' + cards[pick].title}>
+            <option data-preview={cards[personal].art} value={personal}>{cards[personal].title} · {cards[personal].cost}₡</option>
+          </optgroup>}
           {!!available.length && <optgroup label={'Replace ' + cards[outgoing].title + ' · pay to install'}>
             {available.map(id => <option key={id} data-preview={cards[id].art} value={id}>{cards[id].title} · {breakerLabel(h, id)} · {cards[id].cost}₡</option>)}
           </optgroup>}

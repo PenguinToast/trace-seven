@@ -49,6 +49,30 @@ Two-replica regression tests cover forged session cookies, separate guest capaci
 
 All 1,619 Node tests passed with PostgreSQL and three workers. Bun passed its 1,320 rules tests and 22 additional server checks. Type checking, voice checks, the browser build, dashboard validation and 21 dashboard and deployment tests passed. After the local upgrade the server served the built JavaScript and CSS byte for byte and its guest handshake matched the manifest. All 1,849 pre-existing local positions remained intact.
 
+## Heist roster, careers and responsive layouts · December 2, 2026
+
+The [roster study](bench/heist-roster.md) covers 72 complete automated careers, 4,608 paired comparisons of shared and mastery kits, and two 12,288-attempt comparisons of faction kits. The pilot typically earned the last recruit on heist 24 and the last mastery kit on heist 36. Human progression speed is unmeasured. Rules tests exercise each of the 144 legal Runner and signature combinations, sideboard presets, raid progression, durable unlocks, replayed debriefs and rejected starts.
+
+### Screen checks for future Heist changes
+
+Exercise a new profile and a fully recruited profile. Use touch emulation in both Chromium and WebKit. Resize the same session between portrait and landscape so previous selections, the map and the sticky action bar have to adjust in place.
+
+| Layout | CSS viewport sizes |
+| --- | --- |
+| [iPhone Duo](https://webkit.org/blog/18486/webkit-features-for-safari-27-1/) | 382×580, 382×618, 594×368, 594×406, 669×867, 669×902, 951×585, 951×620, 385×571, 385×609 |
+| Other phones | 320×568, 568×320, 375×667, 667×375, 390×844, 844×390, 932×430, 812×320 |
+| Tablets and windows | 540×720, 720×540, 768×1024, 1024×768, 820×1180, 1180×820 |
+| Desktop | 1280×600, 1280×720, 1366×768, 1440×900, 1920×1080 |
+| Chromium display features | Side by side at 1114×720 and stacked at 720×1114 with a 34px hinge. Repeat with a zero-width fold at 951×585 and 669×867. |
+| Chromium safe areas | 47px on both sides and 21px at the bottom at 844×390, 667×320 and 933×392. 47px at the top and 34px at the bottom at 390×844. |
+
+1. **Fresh profile.** Check the Safehouse, locked Runner, mastery list, guide, first map, reward details, mulligan, live board, all three raid receipts, both later forks, equipment, finale result, debrief, next plan and sideboard. Complete a real guest heist, reload after banking a kit, choose Esâ and confirm that Running Hot starts in hand when pinned.
+2. **Full roster.** Check the staffed Safehouse, earned kits, Arissana’s dossier, signature picker, Muse route, full sideboard and MuslihaT with Prognostic Q-Loop. Inspect locked cards separately from choosing an unlocked one.
+3. **City and routes.** Check records, shared kits, a contact, and the opening route and deck inspector on each of the four maps. Include late deals with Audit and a lender.
+4. **Acceptance.** The Safehouse fits without scrolling. Pins stay inside the artwork and clear of each other. Selectable sites sit above the sticky actions on short landscape screens. Buttons avoid safe areas. Inspectors can scroll inside a pane. No dialog crosses a hinge, and stacked panes scroll independently.
+
+The final pass covered 36 checkpoints in 29 WebKit and 37 Chromium layouts, 2,376 layout observations. The build, TypeScript, voice checks and 1,633 game tests passed. Guest games used isolated local schemas and the actual game server. The browser pilot played the cards. The other profiles used prepared collections. These are viewport and geometry checks with screenshot review. WebKit 26.5 emulation cannot certify Safari 27.1 on physical hardware. Safari’s segmented layouts depend on optional developer features, so the single-screen fallback was checked at all ten Duo sizes too.
+
 ## Four Heist maps · December 2, 2026
 
 The [district trials](bench/heist-districts.md) compare 9,600 matched deals per tier, split across four maps. At Security IV choosing a route with earned R&D reports improved on preplanning by 6.85 points in the Underway, 7.88 at the Beanstalk and 9.61 on the Floodplain. After the last Switchyard change, 265 Underway navigators changed their second raid. Of those, 96 won only when adapting and 31 won only when preplanned.

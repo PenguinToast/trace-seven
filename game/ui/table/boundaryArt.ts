@@ -1,5 +1,5 @@
 import type { Brief } from '../../protocol.ts'
-import { jobNames, raid } from '../../heist/model.ts'
+import { jobNames, raid, raidCount, type Heist } from '../../heist/model.ts'
 import { missionName } from '../heistContracts.tsx'
 import type { Chapter } from '../../story/index.ts'
 import type { Face } from '../../types.ts'
@@ -21,10 +21,13 @@ export function identityArt(face: Face) {
 
 export const identityLabel = (face: Face) => identityName(title(face))
 
+export const heistStage = (h: Heist) =>
+  h.job === 'hq' ? 'Finale' : 'Raid ' + h.stage + ' / ' + raidCount(h)
+
 export function boundaryHeading(b: Brief, chapter?: Chapter) {
   if (chapter) return 'Chapter ' + b.chapter + ' · ' + chapter.title
   if (!b.heist) return b.room ? 'Multiplayer' : 'Skirmish'
   const h = b.heist
   const site = raid(h)
-  return 'Raid ' + h.stage + ' / 3 · ' + (site ? missionName(site) : jobNames[h.job])
+  return heistStage(h) + ' · ' + (site ? missionName(site) : jobNames[h.job])
 }

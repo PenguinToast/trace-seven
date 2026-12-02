@@ -27,7 +27,7 @@ function point(h: Heist, site: Site) {
 
 function marker(h: Heist, site: Site) {
   const { x, y, bank, triple } = point(h, site)
-  return { 'data-bank': bank, 'data-triple': triple || undefined, style: { left: x + '%', top: y + '%' } }
+  return { 'data-bank': bank, 'data-triple': triple || undefined, style: { left: x + '%', '--map-y': y + '%' } }
 }
 
 export function schedule(h: Heist, job: Prep) {
@@ -116,7 +116,7 @@ export function RouteNotice({ h }: { h: Heist }) {
       'Skyhook opens both exits. A local lift pays +' + freightCredits + '₡ at HQ.',
     floodplain: opening ? 'Raid 2 connects Sluice and the near gate. The far gate goes dark.' :
       'The far gate is offline. The Corp keeps the connected system you skip.',
-    river: trainingRaid(h) ? 'Start at Warehouse. Choose one job per row on the way to HQ.' : opening ?
+    river: trainingRaid(h) ? 'Start at Warehouse. Choose one job per row on the way to the finale.' : opening ?
       'One job per row. Finale ice strength · Raided −' + gridStrength + ' / Skipped +' + gridStrength :
       h.attempt === 1 ? 'Both final jobs are open. The Corp keeps the one you skip.' :
       'Same bank · Both final jobs stay open.',

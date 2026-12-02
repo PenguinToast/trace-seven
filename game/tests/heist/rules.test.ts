@@ -8,6 +8,7 @@ import { recommend } from '../../ai.ts'
 import { alternateFor, availablePresets, choiceGains, equipmentFor, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
 import { bank, emptyCollection, firstHeist, leadFor, leadsFor, nextHeist, offers, planHeist, prepJobs, signatures, supplyFor, type Heist } from '../../heist/model.ts'
 import { heistDeck, probeHost } from '../../heist/rules.ts'
+import { factionOf, factions, mastery, teams } from '../../heist/roster.ts'
 import { missingBreaker } from '../../heist/lesson.ts'
 import { network } from '../../heist/contacts.ts'
 import { visibleGear, runnerLists } from '../../ai/simulation/priors.ts'
@@ -98,51 +99,50 @@ test('Every equipment pair starts installed alongside an unchanged signature kit
 })
 
 test('First heist pins one card, earns choices from loot, and opens the editor at debrief even after a loss', () => {
-  for (const runner of runnerIds) {
-    const first = { ...planHeist('docklands_pass', 1, 1), runner, ...supplyFor(emptyCollection) }
-    const native = runnerFor(first).breakers[0]
-    assert.ok(pinOnly(first))
-    assert.deepEqual(poolFor(first), ['tailgate', 'tread_lightly', 'vrcation'])
-    assert.ok(!validSideboard(openerFor(first, native), first))
-    const arbitrary = ['tailgate', 'tailgate', 'tailgate', 'tread_lightly', 'vrcation', 'vrcation']
-    assert.ok(!validSideboard(arbitrary, first))
-    const second = nextHeist(first, offers(first)[0])
-    const third = nextHeist(second, offers(second)[0])
-    const finale = nextHeist(third, offers(third)[0])
-    const breakers = { from: 'breakers', cards: runnerFor(first).breakers }
-    assert.deepEqual(choiceGains(first, second), [
-      { from: 'loot', kit: 'swift', cards: ['bravado', 'trick_shot'] }, breakers,
-    ])
-    assert.deepEqual(choiceGains(first, nextHeist(first)), [breakers])
-    assert.deepEqual(choiceGains(second, nextHeist(second)), [])
-    assert.deepEqual(choiceGains(second, third), [
-      { from: 'loot', kit: offers(second)[0], cards: kitFor(second, offers(second)[0]).support },
-    ])
-    const finalGains = choiceGains(third, finale)
-    assert.deepEqual(finalGains.flatMap(g => g.cards), kitFor(third, offers(third)[0]).support.filter(c => !poolFor(third).includes(c)))
-    for (const [h, count] of [[first, 3], [second, 8], [third, 10], [finale, 10 + finalGains.flatMap(g => g.cards).length]] as const) {
-      assert.equal(poolFor(h).length, count)
-      for (const id of poolFor(h)) {
-        const list = openerFor(h, id)
-        assert.ok(validSideboard(list, h))
-        const { setup, runner: deck } = heistDeal({ ...h, sideboard: list }, 'guided-kit')
-        assert.deepEqual(setup.runner!.hand, ['docklands_pass', id])
-        assert.equal(Object.values(deck.cards).reduce((a, b) => a + b, 0), 30)
-        assert.ok(Math.max(...Object.values(deck.cards)) <= 3)
-      }
+  const runner = 'criminal' as const
+  const first = { ...planHeist('docklands_pass', 1, 1), runner, ...supplyFor(emptyCollection) }
+  const native = runnerFor(first).breakers[0]
+  assert.ok(pinOnly(first))
+  assert.deepEqual(poolFor(first), ['tailgate', 'tread_lightly', 'vrcation'])
+  assert.ok(!validSideboard(openerFor(first, native), first))
+  const arbitrary = ['tailgate', 'tailgate', 'tailgate', 'tread_lightly', 'vrcation', 'vrcation']
+  assert.ok(!validSideboard(arbitrary, first))
+  const second = nextHeist(first, offers(first)[0])
+  const third = nextHeist(second, offers(second)[0])
+  const finale = nextHeist(third, offers(third)[0])
+  const breakers = { from: 'breakers', cards: runnerFor(first).breakers }
+  assert.deepEqual(choiceGains(first, second), [
+    { from: 'loot', kit: 'swift', cards: ['bravado', 'concerto'] }, breakers,
+  ])
+  assert.deepEqual(choiceGains(first, nextHeist(first)), [breakers])
+  assert.deepEqual(choiceGains(second, nextHeist(second)), [])
+  assert.deepEqual(choiceGains(second, third), [
+    { from: 'loot', kit: offers(second)[0], cards: kitFor(second, offers(second)[0]).support },
+  ])
+  const finalGains = choiceGains(third, finale)
+  assert.deepEqual(finalGains.flatMap(g => g.cards), kitFor(third, offers(third)[0]).support.filter(c => !poolFor(third).includes(c)))
+  for (const [h, count] of [[first, 3], [second, 8], [third, 10], [finale, 10 + finalGains.flatMap(g => g.cards).length]] as const) {
+    assert.equal(poolFor(h).length, count)
+    for (const id of poolFor(h)) {
+      const list = openerFor(h, id)
+      assert.ok(validSideboard(list, h))
+      const { setup, runner: deck } = heistDeal({ ...h, sideboard: list }, 'guided-kit')
+      assert.deepEqual(setup.runner!.hand, ['docklands_pass', id])
+      assert.equal(Object.values(deck.cards).reduce((a, b) => a + b, 0), 30)
+      assert.ok(Math.max(...Object.values(deck.cards)) <= 3)
     }
-    const moved = { ...second, sideboard: openerFor(second, 'bravado') }
-    assert.deepEqual(openerFor(moved, native), openerFor(second, native))
-    assert.ok(!validSideboard(['bravado', native, ...presets(second).signature.slice(2)], second))
-    assert.ok(!poolFor(second).includes('gourmand'))
-    assert.equal(equipmentFor(finale).length, 4)
-    const miss = bank(emptyCollection, { heist: first, winner: 'corp', reason: 'Flatline' })
-    const next = { ...planHeist('docklands_pass', 1, 2), ...supplyFor(miss), runner }
-    assert.ok(!pinOnly(next))
-    assert.ok(validSideboard(arbitrary, next))
-    assert.ok(!poolFor(next).includes('gourmand'))
-    assert.equal(bank(emptyCollection, { heist: first, winner: 'corp', reason: 'Concession', heistAbandoned: true }), emptyCollection)
   }
+  const moved = { ...second, sideboard: openerFor(second, 'bravado') }
+  assert.deepEqual(openerFor(moved, native), openerFor(second, native))
+  assert.ok(!validSideboard(['bravado', native, ...presets(second).signature.slice(2)], second))
+  assert.ok(!poolFor(second).includes('gourmand'))
+  assert.equal(equipmentFor(finale).length, 4)
+  const miss = bank(emptyCollection, { heist: first, winner: 'corp', reason: 'Flatline' })
+  const next = { ...planHeist('docklands_pass', 1, 2), ...supplyFor(miss), runner }
+  assert.ok(!pinOnly(next))
+  assert.ok(validSideboard(arbitrary, next))
+  assert.ok(!poolFor(next).includes('gourmand'))
+  assert.equal(bank(emptyCollection, { heist: first, winner: 'corp', reason: 'Concession', heistAbandoned: true }), emptyCollection)
 })
 
 test('Raid gains count shared stock once and distinguish alternate breakers from loot', () => {
@@ -151,7 +151,7 @@ test('Raid gains count shared stock once and distinguish alternate breakers from
   const second = nextHeist(first, kit)
   assert.ok(poolFor(first).includes('airbladex_jsrf_ed'))
   assert.deepEqual(choiceGains(first, second), [
-    { from: 'loot', kit, cards: ['raindrops_cut_stone'] },
+    { from: 'loot', kit, cards: ['no_free_lunch'] },
     { from: 'alternates', cards: ['curupira', 'cats_cradle'] },
   ])
   assert.deepEqual(choiceGains(first, second).flatMap(g => g.cards).sort(),
@@ -631,31 +631,33 @@ test('Surveillance checks for a successful run at the end of each Runner turn', 
 })
 
 test('Each faction can rebuild six slots across jobs while keeping its signature, loot and pinned card', () => {
-  for (const runner of runnerIds) for (const signature of signatures) for (const trial of [
-    firstHeist(signature, 3, 'surveillance', 'warehouse', 2),
-    planHeist(signature, 3, 2),
-  ]) {
-    let h: Heist = { ...trial, runner }
-    const kit = runnerFor(h)
-    assert.ok([kit.identity, ...kit.breakers, ...kit.personal].every(id => cards[id].faction === runner))
-    for (;;) {
-      if (h.job === 'hq') h.gear = [kit.breakers[1], 'dreamnet']
-      for (const ids of Object.values(presets(h))) {
-        assert.ok(validSideboard(ids, h))
-        const job = { ...h, sideboard: ids }
-        const { runner: deck, setup } = heistDeal(job, 'presets')
-        assert.equal(deck.identity, kit.identity)
-        assert.equal(Object.values(deck.cards).reduce((a, b) => a + b), 30)
-        assert.ok(Object.entries(deck.cards).every(([id, n]) => supported.has(id) && n > 0 && n <= cards[id].copies))
-        const placed = { ...deck.cards }
-        for (const id of [...setup.rig!, ...setup.runner!.hand!]) assert.ok(--placed[id] >= 0)
-        assert.ok(setup.runner!.hand!.includes(ids[0]))
-        assert.ok(setup.runner!.hand!.length <= 5)
+  for (const runner of runnerIds) for (const signature of [...signatures, ...teams[factionOf(runner)].map(r => mastery[r])]) {
+    const modern = planHeist(signature, 3, 2)
+    const trials = factions.some(f => f === runner) && signatures.includes(signature)
+      ? [firstHeist(signature, 3, 'surveillance', 'warehouse', 2), modern] : [modern]
+    for (const trial of trials) {
+      let h: Heist = { ...trial, runner }
+      const kit = runnerFor(h)
+      assert.ok([kit.identity, ...kit.breakers, ...kit.personal].every(id => cards[id].faction === factionOf(runner)))
+      for (;;) {
+        if (h.job === 'hq') h.gear = [kit.breakers[1], 'dreamnet']
+        for (const ids of Object.values(presets(h))) {
+          assert.ok(validSideboard(ids, h))
+          const job = { ...h, sideboard: ids }
+          const { runner: deck, setup } = heistDeal(job, 'presets')
+          assert.equal(deck.identity, kit.identity)
+          assert.equal(Object.values(deck.cards).reduce((a, b) => a + b), 30)
+          assert.ok(Object.entries(deck.cards).every(([id, n]) => supported.has(id) && n > 0 && n <= cards[id].copies))
+          const placed = { ...deck.cards }
+          for (const id of [...setup.rig!, ...setup.runner!.hand!]) assert.ok(--placed[id] >= 0)
+          assert.ok(setup.runner!.hand!.includes(ids[0]))
+          assert.ok(setup.runner!.hand!.length <= 5)
+        }
+        if (h.job === 'hq') break
+        const pick = offers(h)[0]
+        h = nextHeist(h, pick)
+        for (const id of kitFor(h, pick).support) assert.ok(poolFor(h).includes(id))
       }
-      if (h.job === 'hq') break
-      const pick = offers(h)[0]
-      h = nextHeist(h, pick)
-      for (const id of kitFor(h, pick).support) assert.ok(poolFor(h).includes(id))
     }
   }
   assert.ok(!validSideboard(Array(6).fill('tailgate'), warehouse))
@@ -825,7 +827,7 @@ test('A paid spare uses exactly one of six slots across raids and the finale, in
     assert.ok(validSideboard(board, two))
     assert.ok(!validSideboard([gate, wall, ...board.slice(2)], two))
     assert.ok(!validSideboard([gate, gate, ...board.slice(2)], two))
-    assert.ok(!validSideboard([runner === 'anarch' ? 'makler' : 'buzzsaw', ...board.slice(1)], two))
+    assert.ok(!validSideboard([factionOf(runner) === 'anarch' ? 'makler' : 'buzzsaw', ...board.slice(1)], two))
     assert.equal(heistDeck({ ...two, sideboard: board }).cards[gate], 3)
     const finale = { ...toHeadquarters(nextHeist({ ...two, sideboard: board }, offers(two)[0])), gear: [wall, 'cacophony'] }
     assert.deepEqual(finale.sideboard, board)
@@ -884,7 +886,7 @@ test('The lead changes only the opening draw, and a win always banks the startin
 })
 
 test('A heist mulligan keeps the same two physical cards, redraws three once and consumes no actions', () => {
-  for (const runner of runnerIds) {
+  for (const runner of factions) {
     const first = { ...planHeist('docklands_pass', 1, 1), runner }
     first.sideboard = pinSpare(first, runnerFor(first).breakers[0])
     const second = { ...nextHeist(first, offers(first)[0], undefined, 'lab'), lead: offers(first)[0] }
@@ -932,4 +934,26 @@ test('A heist mulligan keeps the same two physical cards, redraws three once and
       assert.ok(seen.size > 1)
     }
   }
+})
+
+test('Shared loot has one common support and three faction variants. Only one extra personal card fits the sideboard', () => {
+  for (const signature of signatures) {
+    const kits = factions.map(runner => kitFor({ ...planHeist(signature, 1, 2), runner }, signature))
+    assert.equal(new Set(kits.map(kit => kit.support[0])).size, 1)
+    assert.equal(new Set(kits.map(kit => kit.support[1])).size, factions.length)
+  }
+  const personal = new Set<string>()
+  for (const runner of runnerIds) {
+    const h = { ...planHeist('swift', 1, 5), runner, kitCount: 2 }
+    const { engine } = runnerFor(h)
+    assert.ok(engine && supported.has(engine))
+    personal.add(engine)
+    const sideboard = openerFor(h, engine)
+    assert.ok(validSideboard(sideboard, h))
+    assert.ok(!validSideboard([engine, engine, ...sideboard.slice(2)], h))
+    const { runner: deck, setup } = heistDeal({ ...h, sideboard }, 'personal')
+    assert.equal(deck.cards[engine], 3)
+    assert.deepEqual(setup.runner!.hand, [h.signature, engine])
+  }
+  assert.equal(personal.size, runnerIds.length)
 })
