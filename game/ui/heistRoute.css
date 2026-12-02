@@ -280,6 +280,8 @@ button.raidNextRunner {
   .heistSheet[data-raid] > header { padding-block: 10px; }
   .heistSheet .heistPath { margin-block: 6px; }
   .raidIntro { margin-top: 0; }
+  .raidMenu { padding-block: 10px; }
+  .raidPrior { margin-bottom: 10px; padding-bottom: 10px; }
   .raidTarget { min-height: 94px; }
   .raidSteps { padding-block: 10px; }
   .raidSteps .heistCaption { min-height: 60px; padding-block: 7px; }

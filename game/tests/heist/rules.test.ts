@@ -4,7 +4,7 @@ import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
-import { alternateFor, availablePresets, equipmentFor, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
+import { alternateFor, availablePresets, choiceGains, equipmentFor, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
 import { bank, emptyCollection, firstHeist, nextHeist, offers, planHeist, signatures, supplyFor, type Heist } from '../../heist/model.ts'
 import { heistDeck, probeHost } from '../../heist/rules.ts'
 import { missingBreaker } from '../../heist/lesson.ts'
@@ -105,6 +105,15 @@ test('First heist pins one card, earns choices from loot, and opens the editor a
     assert.ok(!validSideboard(arbitrary, first))
     const second = nextHeist(first, offers(first)[0])
     const finale = nextHeist(second, offers(second)[0])
+    const breakers = { from: 'breakers', cards: runnerFor(first).breakers }
+    assert.deepEqual(choiceGains(first, second), [
+      { from: 'loot', kit: 'swift', cards: ['bravado', 'trick_shot'] }, breakers,
+    ])
+    assert.deepEqual(choiceGains(first, nextHeist(first)), [breakers])
+    assert.deepEqual(choiceGains(second, nextHeist(second)), [])
+    assert.deepEqual(choiceGains(second, finale), [
+      { from: 'loot', kit: offers(second)[0], cards: kitFor(second, offers(second)[0]).support },
+    ])
     for (const [h, count] of [[first, 3], [second, 8], [finale, 10]] as const) {
       assert.equal(poolFor(h).length, count)
       for (const id of poolFor(h)) {
@@ -128,6 +137,19 @@ test('First heist pins one card, earns choices from loot, and opens the editor a
     assert.ok(!poolFor(next).includes('gourmand'))
     assert.equal(bank(emptyCollection, { heist: first, winner: 'corp', reason: 'Concession', heistAbandoned: true }), emptyCollection)
   }
+})
+
+test('Raid gains count shared stock once and distinguish alternate breakers from loot', () => {
+  const first = { ...planHeist('docklands_pass', 1, 6), runner: 'criminal' as const, kitCount: 5 }
+  const kit = 'tsakhia_bankhar_gantulga'
+  const second = nextHeist(first, kit)
+  assert.ok(poolFor(first).includes('airbladex_jsrf_ed'))
+  assert.deepEqual(choiceGains(first, second), [
+    { from: 'loot', kit, cards: ['raindrops_cut_stone'] },
+    { from: 'alternates', cards: ['curupira', 'cats_cradle'] },
+  ])
+  assert.deepEqual(choiceGains(first, second).flatMap(g => g.cards).sort(),
+    poolFor(second).filter(id => !poolFor(first).includes(id)).sort())
 })
 
 test('Only banked signatures open stock, tools and presets. An early contact loan cannot supply locked tactics', () => {

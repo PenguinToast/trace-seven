@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { responseFor } from '../heist/response.ts'
 import { network } from '../heist/contacts.ts'
-import { availablePresets, breakerSlot, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard } from '../heist/kits.ts'
+import { availablePresets, breakerSlot, kitFor, nextUnlock, openerFor, pinOnly, loanPreset, personalFor, pinSpare, poolFor, presets, rigFor, runnerFor, sideboardFor, sideboardLimit, spareBreakers, startWith, validSideboard, type ChoiceGain } from '../heist/kits.ts'
 import { jobNames, matchupClears, raid, runnerIds, type Collection, type Heist, type RunnerKey } from '../heist/model.ts'
 import { prepKit } from '../heist/rules.ts'
 import { archiveGuard, corps, planFor, type CorpKey } from '../heist/plans.ts'
-import { breakerTips } from './heistCards.tsx'
+import { breakerTips, title } from './heistCards.tsx'
 import { factions } from './deckPicker.tsx'
 import { levels } from './heistSymbols.ts'
 import { missionName } from './heistContracts.tsx'
@@ -280,8 +280,19 @@ function Editor({ h, goal, additions, save, close }: { h: Heist; goal: string; a
   </Modal>
 }
 
-export function Sideboard({ h, goal, additions, reset, save }: { h: Heist; goal: string; additions: string[]; reset: boolean; save: (list: string[]) => void }) {
+function GainLabels({ gains }: { gains: ChoiceGain[] }) {
+  return gains.map(g => <span className="pinGain" data-source={g.from} key={g.from === 'loot' ? g.kit : g.from}>
+    {g.from === 'loot' ? title(g.kit) : g.from === 'alternates' ? 'Alternates' : 'Breakers'} +{g.cards.length}
+  </span>)
+}
+
+export function Sideboard({ h, goal, gains, reset, save }: { h: Heist; goal: string; gains: ChoiceGain[]; reset: boolean; save: (list: string[]) => void }) {
   const [open, show] = useState(false)
+  const additions = gains.flatMap(g => g.cards)
+  const hasGains = gains.length > 0
+  const sourceHint = gains.map(g => g.from === 'loot'
+    ? title(g.kit) + ' added ' + g.cards.map(title).join(' and ')
+    : 'After raid 1 you can pin ' + g.cards.map(title).join(', ') + '. Pay to install.').join('. ')
   const list = sideboardFor(h)
   const pick = list[0]
   const spares = spareBreakers(h)
@@ -289,18 +300,21 @@ export function Sideboard({ h, goal, additions, reset, save }: { h: Heist; goal:
   const installed = kit?.rig ?? rigFor(h)
   if (pinOnly(h)) {
     const starter = [...new Set(presets(h).signature)]
-    return <div className="boardEntry guidedPin">
+    const newBreakers = gains.some(g => g.from === 'breakers')
+    return <div className="boardEntry guidedPin" data-gains={hasGains || undefined}>
       <Art id={pick} />
       <label>
-        <small aria-live="polite">{installed.includes(pick) ? 'Already installed · Change opener' :
-          <>Opening card{additions.length > 0 && ' · +' + additions.length + ' new'}</>}</small>
-        <Select aria-label="Starting card" value={pick} title={cards[pick].title}
+        <small className="pinLabel" aria-live="polite">{installed.includes(pick) ? 'Already installed · Change opener' :
+          <>Opening card<GainLabels gains={gains} /></>}</small>
+        <Select aria-label="Starting card" aria-description={sourceHint || undefined} value={pick} title={cards[pick].title}
           onChange={e => save(openerFor(h, e.target.value))}>
-          {starter.map(id => <option key={id} value={id}>{cards[id].title} · {hints[id]}</option>)}
-          {h.loot.map(id => <optgroup key={id} label={'From ' + cards[id].title}>
+          <optgroup label={'Starter kit · ' + title(h.signature)}>
+            {starter.map(id => <option key={id} value={id}>{cards[id].title} · {hints[id]}</option>)}
+          </optgroup>
+          {h.loot.map(id => <optgroup key={id} data-source="loot" label={(gains.some(g => g.from === 'loot' && g.kit === id) ? 'New · ' : '') + 'From ' + title(id)}>
             {kitFor(h, id).support.map(s => <option key={s} value={s}>{cards[s].title} · {hints[s]}</option>)}
           </optgroup>)}
-          {!!spares.length && <optgroup label="Spare breaker · Pay to install">
+          {!!spares.length && <optgroup data-source="breakers" label={(newBreakers ? 'New · ' : '') + 'Raid 1 breakers · Pay to install'}>
             {spares.map(id => <option key={id} value={id} disabled={installed.includes(id)}>{cards[id].title} · {installed.includes(id) ? 'Already installed' : breakerLabel(h, id) + ' · ' + cards[id].cost + '₡'}</option>)}
           </optgroup>}
         </Select>
@@ -312,7 +326,7 @@ export function Sideboard({ h, goal, additions, reset, save }: { h: Heist; goal:
   const outgoing = list.find(id => spares.includes(id)) ?? pick
   const available = spares.filter(id => !list.includes(id) && !installed.includes(id) && !kit?.hand.includes(id))
   return <>
-    <div className="boardEntry">
+    <div className="boardEntry" data-gains={hasGains || undefined}>
       <Art id={pick} />
       <label>
         <small>{reset ? 'Deck reset · Pin' : 'Sideboard · Pin'}</small>
@@ -328,9 +342,11 @@ export function Sideboard({ h, goal, additions, reset, save }: { h: Heist; goal:
         </Select>
       </label>
       <button aria-haspopup="dialog" onClick={() => show(true)}
-        aria-label={'Edit sideboard' + (additions.length ? ' · ' + additions.length + ' new choices' : '')}>
-        <Glyph name="edit" /> <span>Edit<span className="boardEditWord"> sideboard</span></span>
-        {additions.length > 0 && <span className="boardAdded">+{additions.length}</span>}
+        aria-label={'Edit sideboard' + (additions.length ? ' · ' + additions.length + ' new choices' : '')}
+        aria-description={sourceHint || undefined}>
+        <Glyph name="edit" /> <span>Edit<span className="boardEditWord"> sideboard</span>
+          {hasGains && <span className="pinLabel"><GainLabels gains={gains} /></span>}
+        </span>
       </button>
     </div>
     {open && <Editor h={h} goal={goal} additions={additions} save={save} close={() => show(false)} />}

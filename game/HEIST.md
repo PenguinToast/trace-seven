@@ -156,7 +156,9 @@ For an early look, breach R&D at the Warehouse before finishing the job. Each re
 
 ## Growing your sideboard
 
-Your first heist asks you to pick one card. After the Warehouse, your three native breakers join the opening choices, even if the raid went badly. Each successful raid also adds the two support cards from its loot for the rest of this heist. If you bring back Swift, for instance, you can take Bravado for credits or Trick Shot for a run on R&D and a remote. Trying one of these cards only changes the opening slot. Pick a starter again to restore the original deck.
+Your first heist starts with three opening choices. Finishing the Warehouse unlocks your Runner’s three spare breakers for the next job, even on a loss. Winning also puts Swift in your deck and lets you pin either of its supports, Bravado or Trick Shot. That takes you from three choices to eight on a win, or six if the Corp wins and the heist continues. Pin one card for your hand. A pinned breaker still costs credits to install.
+
+The raid result lists each new choice under its source. The same labels appear next to the opening picker and inside its menu. Choosing a new opener only changes the opening slot. Pick a starter again to restore the original deck. Loot and its supports last for this heist. Keeping a signature at debrief unlocks that kit for future heists.
 
 From the second heist, you can edit all six slots. Your permanent choices grow with the number of **different signatures** in your Collection. Docklands Pass counts as the first. Keep one new signature at debrief to advance, even on a loss. Abandoning skips debrief. The Safehouse and the editor show your next unlock.
 
@@ -172,7 +174,7 @@ The sixth through eighth signatures add their own starting kits. Contacts still 
 
 ## Edit your sideboard
 
-From your second heist, use **Sideboard · Pin** to change which support card is guaranteed in your opening grip. Choose **Edit sideboard** to change the six flexible slots of your 30-card deck. The default **Kit** preset has two copies of each signature support card and two VRcations. Its first support card starts in your hand. The other presets give you a starting point.
+From your second heist, use **Sideboard · Pin** to change which support card is guaranteed in your opening grip. Choose **Edit sideboard** to change the six flexible slots of your 30-card deck. The button lists the sources of new choices after a raid. In the editor, **New** marks only cards you couldn’t already choose before that raid. The default **Kit** preset has two copies of each signature support card and two VRcations. Its first support card starts in your hand. The other presets give you a starting point.
 
 | Preset | When to use it |
 |---|---|

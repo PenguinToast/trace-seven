@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Opening choices after a raid · December 1, 2026
+
+Walked three guest profiles through the first raid in Chromium. On the first Warehouse win the result and picker agreed on 3 → 8 choices. Swift contributed Bravado and Trick Shot. The three spare breakers came from finishing the raid. A Corp win by agenda points produced 3 → 6 and no loot. A veteran heist showed alternate breakers separately. The rules checks also cover all three Runners, the second raid, and Bankhar adding only one new choice when AirbladeX is already in stock.
+
+Checked the result and picker with motion on, the system reduced-motion preference, and the in-game Reduce motion setting. The reveal stayed still when changing routes or pinning a different card. Checked the keyboard path to the last breaker, the skipped site’s consequence after switching routes, and that the next-raid action stayed on screen at all 14 viewport sizes from 320 × 568 to 1440 × 900, including 568 × 320 landscape. On small screens, a long loss explanation scrolls while the action row stays in reach.
+
+All 1,545 tests, TypeScript, the 473-clip audit and the production build passed. The local server on port 4310 served the checked HTML, JavaScript, stylesheet and manifest. The browser fingerprint matched on a fresh connection.
+
 ## One-line identity reminders · December 1, 2026
 
 Checked all 57 public identity faces from both seats across 13 viewport sizes in Chromium, including 320 × 568, 568 × 320 and 1440 × 900. All reminders fit on one line with the game fonts loaded. Both sides saw all 57 longer variants at 1366 × 768 and 1440 × 900. Checked inspection, activation, reduced motion, player details, hidden campuses, and changing viewport sizes and identity faces without losing the correct label. On the smallest phone, Ryō uses “Phoenix” when the full title would overlap the player details control. At 568 × 320 the replay rail now fits without scrolling.
