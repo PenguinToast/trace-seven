@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Icon, type IconName } from '../icons.tsx'
 
-type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-label' | 'aria-describedby'> & {
+type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'disabled' | 'aria-label' | 'aria-describedby'> & {
   icon?: IconName
   label: string
   help: ReactNode
@@ -68,7 +68,7 @@ export function Readout({ icon, label, help, open, passive, children, ...button 
   const Anchor = passive ? 'span' : 'button'
   return <>
     <Anchor type={passive ? undefined : 'button'} aria-label={label} {...button} aria-describedby={[button['aria-describedby'], id + '-help'].filter(Boolean).join(' ')}
-      popoverTarget={passive ? undefined : id} aria-haspopup={open ? 'dialog' : undefined}
+      popoverTarget={passive ? undefined : id} aria-haspopup={open && button['aria-pressed'] === undefined ? 'dialog' : undefined}
       onPointerLeave={e => {
         if (e.pointerType === 'mouse' && !(e.relatedTarget instanceof Node && tip.current?.contains(e.relatedTarget))) hide()
       }}

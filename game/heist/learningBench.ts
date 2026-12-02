@@ -87,7 +87,7 @@ function bait(prefix: string, i: number) {
   const { h: map, seed } = plan(prefix, i, tier, 2)
   const sites = map.sites!
   if (!sites.some(s => s.job === 'lab') || !sites.some(s => s.job === 'warehouse')) return
-  const first = sites.find(s => s.job === 'relay' || s.job === 'evidence')!
+  const first = sites.find(s => s.job !== 'lab' && s.job !== 'warehouse')!
   const start = { ...map, job: first.job, first: first.job }
   const one = play(prepare(start), seed)
   if (one.reason === 'Flatline' || !one.heist.dossier?.plan || !one.heist.dossier.ice) return

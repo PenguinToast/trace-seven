@@ -1,10 +1,10 @@
-// Historical two-raid study. Use campaignBench --lengths for paired current heists.
+// Rewards uses the three-raid map. The original studies use two raids.
 /** Matched system finales and whole heists using the two players' projected views.
  * See bench/heist-systems.md for controls, sample sizes and interpretation.
  */
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
-import { equipmentFor } from './kits.ts'
+import { equipmentFor, poolFor, sideboardLimit, validSideboard } from './kits.ts'
 import { heistLevel, nextHeist, planHeist, raid, type Heist, type Site, type Security } from './model.ts'
 import { fit, plan, play } from './raidBench.ts'
 import { heistDeal, report } from './setup.ts'
@@ -13,18 +13,28 @@ import { systemId } from './physical.ts'
 
 type Arm = 'cash' | 'hardware' | 'upgrade'
 
-function finale(h: Heist, seed: string, arm: Arm, id: System) {
+function finale(h: Heist, seed: string, arm: Arm, id: System, refit?: 'standard' | 'events') {
   // Preserve the map's jobs and loot. Normalize away contracts and audits
   // so the first site always tests an ordinary stolen / scored / off system.
   const sites: Site[] = h.sites!.map(({ job, loot }, i) => ({
     job, loot, system: systemIds[(systemIds.indexOf(id) + i) % systemIds.length],
   }))
-  const first = nextHeist({
+  let end = nextHeist({
     ...h, sites, job: sites[0].job, first: sites[0].job,
     bonus: arm === 'hardware', systemScored: arm === 'upgrade',
   }, sites[0].loot)
-  const end = nextHeist(first, sites[1].loot)
+  while (end.job !== 'hq') end = nextHeist(end, raid(end)!.loot)
   const ready = fit({ ...end, ...report(end, seed, ['hq', 'rd']) })
+  if (refit === 'events') {
+    // Hold the scouted equipment fixed. Pin the first available event,
+    // with Creative Commission as filler in kits short on run events.
+    const pool = poolFor(ready)
+    const order = ['jailbreak', 'bravado', 'trick_shot', 'tread_lightly', 's_dobrado', 'carpe_diem',
+      'into_the_depths', 'overclock', 'creative_commission']
+    ready.sideboard = order.filter(id => pool.includes(id)).flatMap(id => Array(sideboardLimit(id)).fill(id)).slice(0, 6)
+    if (!validSideboard(ready.sideboard, ready)) throw Error('Illegal refit on ' + seed)
+    if (ready.loot.includes('swift')) ready.lead = 'swift'
+  }
   const gear = ready.gear!
   ready.gear = equipmentFor(ready).filter(k => gear.includes(k))
   const { corp, runner, setup } = heistDeal(ready, seed)
@@ -50,7 +60,7 @@ function finale(h: Heist, seed: string, arm: Arm, id: System) {
   }
   console.log([seed, ready.security, ready.runner, ready.corp, ready.dossier!.plan, ready.dossier!.ice,
     arm, arm === 'cash' ? '-' : id, Number(g.winner === 'runner'), Number(g.reason === 'Flatline'), g.turn,
-    g.runner.points, g.corp.points, procs.size, Number(offered), Number(trashed)].join(','))
+    g.runner.points, g.corp.points, procs.size, Number(offered), Number(trashed), ...(refit ? [refit] : [])].join(','))
 }
 
 type Played = ReturnType<typeof play>
@@ -82,20 +92,26 @@ function route(h: Heist, seed: string, i: number, fresh: boolean, medium: boolea
 
 const [mode, prefix, n, offset] = process.argv.slice(2)
 const count = Number(n), start = Number(offset ?? 0)
-if (!['finales', 'routes', 'fresh', 'medium'].includes(mode) || !prefix || prefix.includes(',') ||
+const rewards = mode === 'rewards'
+if (!['rewards', 'finales', 'routes', 'fresh', 'medium'].includes(mode) || !prefix || prefix.includes(',') ||
     !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(start) || start < 0)
-  throw Error('Usage: node heist/systemBench.ts finales|routes|fresh|medium prefix count [start]')
-console.log(mode === 'finales'
-  ? 'seed,security,runner,corp,plan,ice,arm,id,win,flat,turns,rp,cp,triggerTurns,offered,trashed'
+  throw Error('Usage: node heist/systemBench.ts rewards|finales|routes|fresh|medium prefix count [start]')
+console.log(rewards || mode === 'finales'
+  ? 'seed,security,runner,corp,plan,ice,arm,id,win,flat,turns,rp,cp,triggerTurns,offered,trashed' + (rewards ? ',refit' : '')
   : 'seed,level,runner,corp,job1,sys1,result1,open1,job2,sys2,result2,open2,flat,win,turn1,turn2,turn3,contact')
 for (let i = start; i < start + count; i++) {
   const level: Security = Math.floor(i / 12) % 2 === 0 ? 1 : 3
-  const { h, seed } = plan(prefix, i, level, 2)
-  if (mode === 'finales') {
-    finale(h, seed, 'cash', 'switchboard')
-    for (const id of systemIds) {
-      finale(h, seed, 'hardware', id)
-      finale(h, seed, 'upgrade', id)
+  const { h, seed } = plan(prefix, i, level, rewards ? 3 : 2)
+  if (rewards || mode === 'finales') {
+    const refit = rewards ? 'standard' : undefined
+    finale(h, seed, 'cash', 'switchboard', refit)
+    for (const id of rewards ? ['index', 'slipstream', 'workbench'] as const : systemIds) {
+      finale(h, seed, 'hardware', id, refit)
+      finale(h, seed, 'upgrade', id, refit)
+    }
+    if (rewards) {
+      finale(h, seed, 'cash', 'switchboard', 'events')
+      finale(h, seed, 'hardware', 'slipstream', 'events')
     }
   } else route(h, seed, i, mode !== 'routes', mode === 'medium')
 }

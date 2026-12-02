@@ -23,13 +23,15 @@ export function upgradeValue(v: View, source: string) {
     case 'salvage': return v.servers.filter(s => s.id.startsWith('remote') && s.root.length).length >= 2 ? 8 : 4
     case 'index':
     case 'switchboard':
+    case 'slipstream':
+    case 'workbench':
     case 'probe': return race || v.corp.credits >= 9 ? 2 : 5
   }
 }
 
 export function systemReady(v: View, key: System) {
-  const h = v.heist
-  return h?.job === 'hq' && h.systems?.runner.includes(key) && !h.systems.used.includes(key)
+  const systems = v.heist?.systems
+  return !!systems?.runner.includes(key) && !systems.used.includes(key)
 }
 
 // Backup draws after collection but before steal and trash triggers. It

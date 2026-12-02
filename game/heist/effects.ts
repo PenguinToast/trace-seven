@@ -3,7 +3,10 @@ import { systemId } from './physical.ts'
 import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
 import { raidCorpGoal, raceRaid } from './timing.ts'
-import { backupCards, centralCredits, control, expressCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount, systems, type Control, type System } from './systems.ts'
+import {
+  backupCards, centralCredits, control, expressCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount,
+  slipstreamCredits, slipstreamPayout, systems, workbenchCredits, type Control, type System,
+} from './systems.ts'
 
 export type SystemView = Control & {
   used: System[]
@@ -15,6 +18,7 @@ export type SystemView = Control & {
 function payout(g: Game, key: System) {
   if (key === 'switchboard') return Number(!g.flags['breach:hq'])
   if (key === 'index') return Number(!g.flags['breach:rd'])
+  if (key === 'slipstream') return g.flags.success ? 0 : slipstreamPayout
   if (key === 'salvage') return g.servers.filter(s => s.id.startsWith('remote') && s.root.length).length
 }
 
@@ -70,12 +74,29 @@ export class Effects {
     g.log(systems[key].name + ' · ' + message)
     return true
   }
-  remote(g: Match) {
-    if (!g.run) return
-    const credits = perimeterCredits(g.run.position)
+  runStart(g: Match) {
+    const r = g.run!
+    if (r.source?.card.type === 'event' && r.source.card.subtypes.includes('run') &&
+        this.trigger(g, 'slipstream', `Runner gains ${slipstreamCredits} credits`))
+      g.gain('runner', slipstreamCredits, systems.slipstream.name)
+    if (!r.server.startsWith('remote')) return
+    const credits = perimeterCredits(r.position)
     if (!credits || !this.trigger(g, 'perimeter', credits + (credits === 1 ? ' credit' : ' credits') + ' for this run')) return
-    g.run.credits += credits
+    r.credits += credits
     g.resources.record('runner', 'runCredits', credits, systems.perimeter.name)
+  }
+  *runnerInstall(g: Match, p: Piece): Flow {
+    const f = g.flags
+    if (p.card.type === 'program' && f['install:program'] === 1 &&
+        this.trigger(g, 'workbench', `Runner gains ${workbenchCredits} credits and draws 1 card`)) {
+      g.gain('runner', workbenchCredits, systems.workbench.name)
+      yield* g.draw('runner', 1)
+    } else if ((f['install:hardware'] || 0) + (f['install:program'] || 0) + (f['install:resource'] || 0) === 1 &&
+        this.active.corp.includes('workbench')) {
+      f['system:workbench'] = 1
+      g.gain('corp', workbenchCredits, systems.workbench.name)
+      g.log(`Workbench · Corp gains ${workbenchCredits} credits`)
+    }
   }
   private patched(g: Match) {
     return g.rig.some(p => p.id === this.host && p.faceup)
@@ -131,7 +152,7 @@ export class Effects {
   view(g: Match): SystemView {
     const used = this.active.runner.filter(k => g.flags['system:' + k])
     if (this.active.corp.includes('backup') && g.flags.steal) used.push('backup')
-    if (this.active.corp.includes('probe') && g.flags['system:probe']) used.push('probe')
+    for (const key of this.active.corp) if (g.flags['system:' + key]) used.push(key)
     // Express counts breaches, including empty Archives and redirected runs.
     const breach = this.active.runner.includes('express') && !used.includes('express') &&
       Object.keys(g.flags).find(key => key.startsWith('breach:') && g.flags[key])

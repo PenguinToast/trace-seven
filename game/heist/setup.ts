@@ -73,9 +73,9 @@ function originalDeal(h: Heist, draw: Buffer) {
   return { corp, remote, guards: { barrier, 'code gate': gate, sentry } }
 }
 
-// Each Evidence Room has one known prize. It stays in the shared Corp
-// deck, so the Corp can advance, score or overwrite it normally.
-const evidenceAgenda: Record<CorpPlan, string> = {
+// These installed agendas come from the shared Corp deck. The Corp can
+// advance, score or overwrite them normally.
+const raidAgenda: Record<CorpPlan, string> = {
   assets: 'let_them_dream', damage: 'offworld_office', rush: 'longevity_serum',
   blackout: 'offworld_office', paywall: 'artificial_cryptocrash',
   demolition: 'azef_protocol', fortress: 'kimberlite_field',
@@ -122,7 +122,10 @@ export function heistDeal(h: Heist, seed: string) {
     // Deal independently from the public route and the finale's specialist.
     // The Corp must pay the printed rez cost at the normal window.
     const pool = Object.values(commonIce[h.corp ?? 'jinteki'])
-    remote.ice = [pool[draw[12 + h.stage] % pool.length]]
+    const outer = pool[draw[12 + h.stage] % pool.length]
+    // In the Vault the prize also counts as a required breach. Keep the
+    // specialist inside so taking it asks more than the other two routes.
+    remote.ice = h.job === 'vault' ? [...remote.ice, outer] : [outer]
   } else if (guard) {
     remote.ice = [guard.id ?? commonIce.jinteki[guard.type]]
     // Reserve three of the nine starting credits for the guard. Keep
@@ -146,9 +149,22 @@ export function heistDeal(h: Heist, seed: string) {
     setup.servers!.push({
       id: 'remote2', root: remote.root, ice: [h.corp === 'hb' ? guards.barrier : guards.sentry],
     })
-    remote.root = [evidenceAgenda[setup.heistIntel.profile.plan]]
+    remote.root = [raidAgenda[setup.heistIntel.profile.plan]]
     // Earlier urgent projects prepaid a visible guard.
     if ((h.edition ?? 0) < 13 && urgentAudit(h, raid(h))) setup.corp = { credits: 5, readyIce: 'remote1' }
+  }
+  if (h.job === 'vault' && setup.heistIntel) {
+    // Put the plan's asset or upgrade opposite a real scoring target.
+    // Shuffle roots independently of the guards so the ice gives no tell.
+    const roots = [remote.root, [raidAgenda[setup.heistIntel.profile.plan]]]
+    if (draw[16 + h.stage] % 2) roots.reverse()
+    // One of each guard is already on a central. Leave the prize's
+    // second copy alone and take two different guards from the rest.
+    const pool = Object.values(guards).filter(id => !remote.ice.includes(id))
+    for (const [i, root] of roots.entries()) {
+      const ice = pool.splice(draw[20 + 2 * h.stage + i] % pool.length, 1)
+      setup.servers!.push({ id: 'remote' + (i + 2), root, ice })
+    }
   }
   if (!guard && !hidden && h.job === 'relay' && h.corp === 'nbn') remote.ice.unshift('n_pot')
   const boss = bossFor(h)

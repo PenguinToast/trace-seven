@@ -28,12 +28,12 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
   const h = b.heist
   const site = h && raid(h)
   const url = chapter ? chapterArt(chapter)
-    : '/heist-art/' + (site?.system ?? 'safehouse') + '.webp'
+    : site ? '/heist-art/site-' + site.job + '.webp' : '/heist-art/site-headquarters.webp'
   const location = chapter?.location ?? (h && (site ? missionName(site) : jobNames[h.job]))
   const detail = chapter?.time ?? (h && 'Security ' + levels[h.security - 1])
   return <div className="resultScene">
     <div className="resultFrame">
-      <img src={url} alt="" />
+      <img src={url} data-location={h?.job} alt="" />
       <div className="resultStamp">
         <small>{detail}</small>
         <strong>{location}</strong>

@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import { goal } from '../../story/setup.ts'
-import type { Server } from '../../types.ts'
-import { expressCredits, salvageDiscount } from '../../heist/systems.ts'
+import type { Server, View } from '../../types.ts'
+import { expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
 import { classes, iceEffects, openIce, price } from '../encounters.ts'
@@ -14,6 +14,10 @@ import {
 import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 const incomeAssets = new Set(['nico_campaign', 'regolith_mining_license', 'public_health_portal', 'bladderwort'])
+
+// These credits stay in the pool after the run, including a failed one.
+const slipstreamIncome = (v: View, via: string) =>
+  systemReady(v, 'slipstream') && cards[via]?.type === 'event' && cards[via].subtypes.includes('run') ? slipstreamCredits : 0
 
 function extraAccesses(x: Context, via: string) {
   if (via === 'conduit') return counters(x.v.rig.find((f) => f.id === 'conduit'), 'virus')
@@ -36,7 +40,7 @@ function sweep(x: Context, s: Server, via: string) {
   const full = done.length === 2 ? 17 : (s.id === 'archives' ? 7 : 9) + Number(dive)
   // Before spending a whole turn on this, price the remaining centrals.
   // Hosted run credits can cover only this server. Leave cash for Deep Dive.
-  let budget = r.credits + (systemReady(v, 'express') ? expressCredits : 0) -
+  let budget = r.credits + slipstreamIncome(v, via) + (systemReady(v, 'express') ? expressCredits : 0) -
     (dive ? 2 : Number(!has(v.rig, 'jeitinho')))
   if (via === 'clean_getaway') budget += 6
   if (v.phase === 'action' && cards[via]?.type === 'event') budget -= cards[via].cost ?? 0
@@ -258,8 +262,9 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   const grip = target.grip + target.shield
   let { reward, risk } = target
   const funding = runFunding(v, s, via)
-  const entry =
+  const priceToPlay =
     event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (via === 'tailgate' ? s.ice.length : 0)) : 0
+  const entry = priceToPlay - slipstreamIncome(v, via)
   const budget = r.credits + funding - entry + (target.charge && r.credits < 6 ? 2 : 0)
   let cost = 0,
     clicks = runClicks(v, via),

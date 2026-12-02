@@ -13,10 +13,10 @@ function select(h: Heist) {
   const has = (id: string) => available.includes(id)
   const event = cards[sideboardFor(h)[0]].subtypes.includes('run')
   if (h.job === 'lab' && has('conduit')) return 'conduit'
-  if (h.job === 'hq') {
-    // At HQ the central with known lighter ice gets the multiaccess card.
-    // With no clear difference Padma prefers R&D, the other Runners HQ.
-    const hq = knownDefense(h, 'hq'), rd = knownDefense(h, 'rd')
+  if (h.job === 'hq' || h.job === 'exchange') {
+    // The report describes Headquarters only. At Exchange or with
+    // no clear difference, Padma prefers R&D and the other Runners HQ.
+    const [hq, rd] = h.job === 'hq' ? [knownDefense(h, 'hq'), knownDefense(h, 'rd')] : []
     const preferRD = rd === null && !!hq || h.runner === 'shaper' && !(hq === null && !!rd)
     if (preferRD && has('conduit')) return 'conduit'
     if (has('docklands_pass')) return 'docklands_pass'

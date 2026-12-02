@@ -271,6 +271,7 @@ function* finishInstall(g: Match, p: Piece, conflicts?: Piece[]): Flow {
   if (sub(p, 'companion')) g.flags.companion = (g.flags.companion || 0) + 1
   p.installed = g.serial
   g.flags['install:' + p.card.type] = (g.flags['install:' + p.card.type] || 0) + 1
+  if (p.owner === 'runner' && g.heistEffects) yield* g.heistEffects.runnerInstall(g, p)
   // CR 7.4.6a: decide before install reactions. This exclusion lasts
   // only for this breach, and the choice must not expose the new card.
   if (p.owner === 'corp' && p.card.type !== 'ice' && g.run?.flags['breaching:' + p.server]) {

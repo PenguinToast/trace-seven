@@ -10,6 +10,7 @@ import { Glyph } from './icons.tsx'
 export const missionName = (site: Site) => site.audit ? 'Audit trail' : jobNames[site.job]
 export const missionGoal = (site: Site) => site.audit ? 'Breach HQ and R&D.' : goals[site.job]
 export const bonusText = (site: Site) => site.audit ? 'Steal the project before finishing the central breaches.'
+  : site.job === 'vault' ? 'Steal the agenda in Server 1. That breach counts toward the job.'
   : theftTarget(site.contract) === 'remote1' ? 'Steal the agenda in Server 1 before finishing the job.'
   : 'Trash the upgrade in ' + serverName(theftTarget(site.contract)) + ' before finishing the job.'
 

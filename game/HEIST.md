@@ -54,7 +54,9 @@ Win or lose, the first debrief unlocks editing all six sideboard slots for your 
 
 ## Plan a route
 
-From the second heist on, you choose the first site too. All four jobs appear on each map, but their kits and systems rotate. Each site can be visited once. Winning or losing a raid spends that visit. A flatline or concession ends the heist immediately.
+Choose a site on the city map to see its objective, loot and system. Gold labels show loot. A diamond marks a signature you haven’t collected. On a wide map, the optional system sits beside the loot. Hover, focus or hold a site to compare its rewards with the Corp’s upgrade. Finished sites show what you took or left behind. On the last raid, the unselected site gives its system to the Corp at Headquarters.
+
+From the second heist on, you choose the first site too. **Exchange** joins the map on heist two and **Vault** on heist three. After that, four of the six jobs appear on each map. Their kits and systems rotate. Each raid spends a visit, win or lose. A flatline or concession ends the heist immediately.
 
 | Site | What wins the raid | What can beat you | Optional system |
 |---|---|---|---|
@@ -62,6 +64,10 @@ From the second heist on, you choose the first site too. All four jobs appear on
 | Test lab | Breach R&D on two different turns | Corp scores 4 | Steal the agenda in Server 1 |
 | Relay | Breach HQ and R&D in a single turn | End of Runner turn 3 | Steal the agenda in Server 1 |
 | Evidence room | Steal or trash two Corp cards | Corp scores 4 | Steal the agenda in Server 1 as one of your two cards |
+| Exchange | Access six cards across any number of HQ or R&D breaches | Corp scores 4 | Steal the agenda in Server 1 |
+| Vault | Breach two different remote servers | Corp scores 4 | Steal the agenda in Server 1 on one of those breaches |
+
+At **Exchange**, extra accesses and repeat visits to the same card count. Accessing two cards from HQ and four from R&D finishes the job. All six can also come from one central. At **Vault**, Server 1 holds the public system behind two pieces of ice. Servers 2 and 3 each have one guard. One holds an agenda and the other a facedown asset or upgrade. Only the first breach of each remote counts, even if you leave its contents in place.
 
 Finish your last required action and the raid closes. If you want its optional card, include that run in your route before finishing. The Corp can still win through ordinary Netrunner conditions.
 
@@ -74,13 +80,13 @@ Every job starts with two guaranteed cards and three cards drawn from your shuff
 
 **Keep hand** starts with all five. **Redraw 3** shuffles the three unmarked cards back, then deals three replacements. You might see the same cards again. The two cards marked **Stays** never leave your grip. This decision happens once per job and costs no clicks or credits. Changing your pin before entering changes what survives the redraw.
 
-You start the Warehouse with 5 credits, the Lab and Evidence room with 7, and Relay with 9. All four start with four clicks and no installed breakers. Earned system hardware can already be installed. At Headquarters your equipment and credit rewards still apply. The Corp has its regular opening decision at Headquarters only.
+You start the Warehouse with 5 credits, Relay with 9 and other raids with 7. Every raid starts with four clicks and no installed breakers. Earned system hardware can already be installed. At Headquarters your equipment and credit rewards still apply. The Corp has its regular opening decision at Headquarters only.
 
 At Relay, HQ starts with the Corp’s main ice class. R&D uses the next class in the cycle **barrier → code gate → sentry → barrier**. Archives uses the third class, unless the Dockworker is on the job.
 
 ### Audit trail
 
-Starting on heist five, the Audit trail replaces the Evidence room objective on odd-numbered heists. Inviting the Journalist also brings it to the map. The project is the **specific agenda that starts in Server 1**. The contract never tells you its title in advance. If the Corp overwrites it, the project moves to Archives. A second copy with the same title won't count.
+Heist five introduces the Audit trail. On later odd-numbered heists it replaces the Evidence room objective whenever that site appears. Inviting the Journalist also brings it to the map. The project is the **specific agenda that starts in Server 1**. The contract never tells you its title in advance. If the Corp overwrites it, the project moves to Archives. A second copy with the same title won't count.
 
 The first Audit is quiet. On later maps, **Urgent** means the project starts with two advancement counters. The Corp may score it on its first turn. The guard starts facedown and the Corp has its normal 9 credits to rez ice. Seeing that guard doesn’t earn an R&D report. The job tracker follows the original project and its public advancements.
 
@@ -93,7 +99,7 @@ If you get both breaches and the project, the site’s system goes offline. You 
 
 ## How systems change hands
 
-A site’s optional target is a real Corp card. Most sites start with a faceup **4/1 agenda** in Server 1. The Corp can advance it, score it for one point or overwrite it. Steal it on access, even if you have to recover it from Archives. Breaching an empty server earns nothing. At the Warehouse, Relay and Lab, the guard is one of the Corp’s common barriers, code gates or sentries, dealt separately from the finale’s main class. It starts facedown. The Corp can decline to pay. Evidence uses a specialist from the finale class.
+A site’s optional target is a real Corp card. Most sites start with a faceup **4/1 agenda** in Server 1. The Corp can advance it, score it for one point or overwrite it. Steal it on access, even if you have to recover it from Archives. Breaching an empty server earns nothing. Outside the Evidence room, the outer guard is a common barrier, code gate or sentry dealt independently of the finale’s main class. The Vault also has an inner guard from that class. Evidence uses a single specialist from the finale class. The ice starts facedown and the Corp can decline to pay.
 
 On most contact jobs, the target is a **rezzed upgrade** in a central server. Pay its 3-credit trash cost on access or use a Runner trash effect. An upgrade the Corp trashes itself earns you nothing. The Journalist uses the Audit project above.
 
@@ -101,7 +107,7 @@ On most contact jobs, the target is a **rezzed upgrade** in a central server. Pa
 - **Finish without it.** Keep the loot and start Headquarters with 3 extra credits. An unclaimed system stays offline. If the Corp scored the agenda first, its upgrade is active in the finale even though you earned the cash.
 - **Lose or skip a raid.** No loot or cash from that site. The Corp gets its upgrade at Headquarters. Reports from a lost raid still count. A flatline or concession ends the heist and earlier pickups still count at the debrief.
 
-At Headquarters, the Corp’s systems start as rezzed upgrades. In map order they occupy HQ, R&D, Archives and then Server 1. If you lose all three raids, all four are in play. Run the server and pay the printed trash cost on access. **Express** and **Salvage** cost 2 credits to trash. The other six cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
+At Headquarters, the Corp’s systems start as rezzed upgrades. In map order they occupy HQ, R&D, Archives and then Server 1. If you lose all three raids, all four are in play. Run the server and pay the printed trash cost on access. **Express** and **Salvage** cost 2 credits to trash. The other upgrades cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
 
 At Security I stealing a system adds no ice to the finale. At Security II a theft on raid one adds a barrier if HQ would start open. A theft on raid two or three adds a code gate if R&D would start open. Two later thefts can add at most one guard to R&D. Audit projects never add a guard. At higher security the Corp watches a central instead.
 
@@ -120,16 +126,18 @@ A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands.
 | Backup | Draw two cards on the first steal or trash of a Corp card each turn | Deals 1 net damage on your first agenda steal each turn unless the steal wins the game |
 | Perimeter | On your first run on a protected remote each turn, get 1 run credit per ice, up to 2 | Ice on remotes gets +2 strength |
 | Voltage | All your icebreakers get +2 strength | All ice gets +1 strength |
+| Slipstream | Gain 4 credits when you make your first run with a run event each turn | Gains 2 credits at the end of your turn if you made no successful runs |
+| Workbench | Gain 2 credits and draw a card the first time you install a program each turn | Gains 2 credits the first time you install any card each turn |
 | Ghost Probe | Once a turn, gain 5 credits and draw 1 card after a failed run in which the Corp rezzed ice, with the patched breaker installed. | Gains 2 credits on the first ice it rezzes during a run each turn. |
 
-Ghost Probe first appears at the Warehouse on heist six. Once stolen it marks a breaker for the next raid. Pin any available breaker to choose it. Otherwise the patch defaults to the Warehouse killer, Lab decoder or Relay/Evidence fracter. The briefing names the marked program. Install it to activate the patch. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing.
+Ghost Probe can appear from heist five onward. The Warehouse always has it on heist six. Once stolen it marks a breaker for the next raid. Pin any available breaker to choose it. Otherwise the patch defaults to the killer at the Warehouse, the decoder at the Lab and the fracter at other sites. The briefing names the marked program. Install it to activate the patch. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing.
 
 ## Scout the Corp
 
 ### Two example routes after your first unlock
 
-- **Attempt 2, starting with Swift.** Evidence room → Lab → Warehouse collects WAKE Implant, Pichação and Chisel if all three raids succeed. Relay goes unvisited, so Switchboard starts on the Corp side at Headquarters. Taking Relay last instead gives a shot at Bankhar and leaves the Corp with Perimeter.
-- **Attempt 3, starting with WAKE Implant.** Evidence room → Lab → Relay offers Jeitinho, Conduit and Swift. Warehouse is the skipped site this time, so the Corp gets Salvage. If you switch the last raid to Warehouse, Relay gives the Corp Perimeter instead.
+- **Heist 2, starting with Swift.** Evidence room → Warehouse → Exchange offers WAKE Implant, Chisel and Pichação. Skipping Relay gives the Corp Backup at Headquarters. Taking Relay last instead offers Bankhar and leaves the Corp with Workbench.
+- **Heist 3, starting with WAKE Implant.** Vault → Exchange → Test lab offers Bankhar, Conduit and Jeitinho. The Corp gets Index from the Evidence room. If you switch the last raid to the Evidence room, Swift replaces Jeitinho and the Corp gets Slipstream.
 
 ### What a breach reveals
 
@@ -142,7 +150,7 @@ Each heist pairs the Corp’s plan with a deck heavy on barriers, code gates or 
 
 The reports appear as soon as the breach finishes. Hover, focus or tap an underlined clue for the details. At Security II and above, each report also identifies the central’s starting guard or shows it as open. Taking a new report prevents undoing that action. The Corp can install more ice once the finale starts.
 
-**Server 1** normally starts behind the main ice class in the finale. The ordinary raid guards at Warehouse, Lab and Relay are dealt independently. At Security III and IV, certain plans change the opening defense.
+**Server 1** normally starts behind the main ice class in the finale. The Vault’s inner guard and the Evidence room’s guard come from that same class. At Security III and IV, certain plans change the opening defense.
 
 - Retaliation and Accelerated trials guard Archives in place of HQ. Both reports together identify the Archives guard.
 - Fortress and Memory wipe protect HQ and R&D with identical ice outside the main class.
@@ -268,7 +276,7 @@ Loot comes from a shuffled set of the eight signatures. Every still-locked card 
 
 ### Invite a contact
 
-Collect both signatures from the same supplier to recruit them. Publishing the Audit recruits the fifth contact, the Journalist. On the next planning screen you can invite one contact, or keep the open route. An invite changes the optional target at the contact’s site. All four loot cards and systems stay in their original slots. Switching contacts cannot reroll the map. You can still choose which three sites to visit.
+Collect both signatures from the same supplier to recruit them. Publishing the Audit recruits the fifth contact, the Journalist. On the next planning screen you can invite one contact, or keep the open route. An invite changes the optional target at the contact’s site. If their job is missing, it replaces the fourth job. All four loot cards and systems stay in their original slots. Switching contacts cannot reroll the map. You can still choose which three sites to visit.
 
 | Contact | Contract bonus | Card unlocked |
 |---|---|---|

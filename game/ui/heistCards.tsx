@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { cards } from '../catalog.ts'
 import { kitFor, kits, type ChoiceGain } from '../heist/kits.ts'
 import type { Heist, Job } from '../heist/model.ts'
+import { raidGoal } from '../heist/timing.ts'
 import { Glyph } from './icons.tsx'
 import { Details, Modal, identityName } from './shared.tsx'
 
@@ -9,6 +10,8 @@ export const goals: Record<Job, string> = {
   warehouse: 'Breach Archives, then HQ.',
   relay: 'Breach HQ and R&D in the same turn.',
   evidence: 'Steal or trash 2 Corp cards.',
+  exchange: `Access ${raidGoal('exchange')} cards total from HQ or R&D.`,
+  vault: 'Breach 2 different remote servers.',
   lab: 'Breach R&D on two different turns.',
   hq: 'Steal 7 agenda points. Any server counts.',
 }

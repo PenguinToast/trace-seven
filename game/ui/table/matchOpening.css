@@ -118,6 +118,7 @@
 }
 .cutWindow[data-crop=radio] img { object-position: 45% 40%; }
 .cutWindow[data-crop=desk] img { object-position: 56% 40%; }
+.cutWindow[data-crop=landscape] img { object-position: 74% center; }
 /* The art is part of the printed identity. Size a square illustration
    window to cover the panel and keep both the title strip and rules below
    the crop, even on a very narrow phone. */
