@@ -152,8 +152,8 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
           </div>
           {planFor(h) && <span className="planTip">{planFor(h)!.counterplay}</span>}
         </div>}
-        <p>{perfect ? <>Steal one more system and win for a <b>Perfect heist</b>.</>
-          : previous ? 'The Corp keeps the system you skip.' : 'Choose two of three sites. The skipped system helps the Corp in the finale.'}</p>
+        {perfect && <p>Steal one more system and win for a <b>Perfect heist</b>.</p>}
+        {!previous && <p>Choose two of three sites. The skipped system helps the Corp in the finale.</p>}
         <div className="raidChoices" role="group" aria-label={previous ? 'Last raid' : 'First raid'}>
           {open.map(s => <button key={s.job} disabled={!choose} onClick={() => choose?.(s.job)}
             aria-label={missionName(s)} aria-pressed={s.job === job}
@@ -172,6 +172,10 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
             </span>
           </button>)}
         </div>
+        {other && <div className="skippedSystem" aria-live="polite">
+          <small>Skip {missionName(other)} · Corp gets {systems[other.system].name}</small>
+          <span>{systems[other.system].threat}</span>
+        </div>}
         {previous && <button className="bare raidIntel" onClick={() => read(true)} aria-haspopup="dialog">
           View finale intel <Glyph name="arrow" /></button>}
         {previous && reading && <Modal label="Finale intel" close={() => read(false)}>{intel}</Modal>}
@@ -206,12 +210,10 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
         {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={'Rezzed ' + wall.type} /> : 'Guard · Rezzed ' + wall.type}</span>}
         <p className="raidPayout">Finish without {site.audit ? 'the project' : name} for <b>+{safeExitCredits}₡ at Headquarters</b>.</p>
         {guard && <span className="guardCost">On theft · {guard}</span>}
-        {other && <div className="skippedSystem">
-          <small>Skipped · Corp gets {systems[other.system].name}</small>
-          <span>{systems[other.system].threat}</span>
-        </div>}
-        <p className="raidCarry">{random ? 'Loot joins your deck.' : 'Loot starts in hand next job.'}
-          {fresh(site) && ' Keep one new kit, even on a loss.'}</p>
+        <p className="raidCarry">{first && pinOnly(h)
+          ? <>Raid 1 unlocks breakers. Win {title(site.loot)} for two more picks.</>
+          : <>{random ? 'Loot joins your deck.' : 'Loot starts in hand next job.'}
+            {fresh(site) && ' Keep one new kit, even on a loss.'}</>}</p>
         {!first && opening}
       </div>
     </section>

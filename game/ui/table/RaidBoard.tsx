@@ -1,6 +1,7 @@
 import type { View } from '../../types.ts'
 import { jobNames, raid, type Heist, type Site } from '../../heist/model.ts'
-import { safeExitCredits, type HeistView } from '../../heist/rules.ts'
+import { pinnedOpening, safeExitCredits, type HeistView } from '../../heist/rules.ts'
+import { choiceGains, pinOnly, poolFor } from '../../heist/kits.ts'
 import { deadline, raceRaid, raidCorpGoal } from '../../heist/timing.ts'
 import { corpPlans, corps } from '../../heist/plans.ts'
 import { systems } from '../../heist/systems.ts'
@@ -65,12 +66,13 @@ export function ScoutClues({ report: { plan, ice } }: { report: Pick<HeistView, 
   </>
 }
 
-export function RaidResult({ site, heist, reason }: { site: Site; heist: Heist; reason?: string }) {
+export function RaidResult({ site, heist, after, reason }: { site: Site; heist: Heist; after: Heist; reason?: string }) {
   const { dossier: intel, payload } = heist
   const { result, loot, system } = site
   const { name, boon, threat } = systems[system]
+  const gains = pinnedOpening(heist) ? choiceGains(heist, after) : []
   return <>
-    <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'off' ? 'Job complete' : result === 'scored' ? 'Job complete · Corp scored the system' : 'Job lost'}</h1>
+    <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'lost' ? 'Job lost' : 'Job complete'}</h1>
     <div className="raidReceipt" data-result={result}>
       {result === 'lost' && heist.job === 'relay' && reason === 'Lockdown' && <span>Lockdown. Breach HQ and R&D in one turn before turn {deadline(heist)} ends.</span>}
       {result === 'lost' && raceRaid(heist) && reason === 'Agenda points' && <span>The Corp reached {raidCorpGoal} points. Check advanced remotes to buy time.</span>}
@@ -78,9 +80,24 @@ export function RaidResult({ site, heist, reason }: { site: Site; heist: Heist; 
         <Glyph name={systemIcons[system]} />
         <span>{result === 'stolen' ? (site.audit ? payloadText(payload) : boon) : result === 'off'
           ? <><b>+{safeExitCredits}₡ at Headquarters.</b> {name} is offline.</>
-          : <><b>{result === 'scored' && '+' + safeExitCredits + ' finale credits. '}The Corp keeps {name}.</b> {threat}</>}</span>
+          : <><b>{result === 'scored' ? '+' + safeExitCredits + ' finale credits. The Corp scored ' : 'The Corp keeps '}{name}.</b> {threat}</>}</span>
       </div>
-      {result !== 'lost' && <HeistCard preview id={loot} unlock={loot} note="Starts in hand · Inspect kit" />}
+      {result !== 'lost' && <HeistCard preview id={loot} unlock={loot}
+        note={pinnedOpening(heist) ? 'Loot · In deck' : 'Starts in hand · Inspect kit'} />}
+      {!!gains.length && <section className="raidGains">
+        <div className="gainHeading">
+          <small>{pinOnly(heist) ? 'Opening cards' : 'Sideboard'} · This heist</small>
+          <strong>{poolFor(heist).length} → {poolFor(after).length}</strong>
+        </div>
+        {gains.map(g => <div className="gainRow" data-source={g.from} key={g.from === 'loot' ? g.kit : g.from}>
+          <b>+{g.cards.length}</b>
+          <div>
+            <strong>{g.from === 'loot' ? 'From ' + title(g.kit) : g.from === 'alternates'
+              ? 'After raid 1 · Alternate breakers' : 'After raid 1 · Spare breakers'}</strong>
+            <span>{g.cards.map(title).join(' · ')}</span>
+          </div>
+        </div>)}
+      </section>}
       {(intel?.plan || intel?.ice) && <div className="raidSignals">Intel kept <ScoutClues report={intel} /></div>}
     </div>
   </>

@@ -186,6 +186,29 @@ export function poolFor(h: Loadout) {
     ...personalFor(h), ...stock, ...spareBreakers(h)])]
 }
 
+export type ChoiceGain =
+  | { from: 'loot'; kit: string; cards: string[] }
+  | { from: 'breakers' | 'alternates'; cards: string[] }
+
+// Attribute each new choice once. A support (e.g. AirbladeX) may already
+// be available as a tactic, and breaker access is independent of winning.
+export function choiceGains(before: Loadout, after: Loadout): ChoiceGain[] {
+  const known = new Set(poolFor(before))
+  const gains: ChoiceGain[] = []
+  for (const kit of after.loot) {
+    const cards = kitFor(after, kit).support.filter(id => !known.has(id))
+    if (cards.length) gains.push({ from: 'loot', kit, cards })
+    for (const id of cards) known.add(id)
+  }
+  const native = runnerFor(after).breakers
+  const newSpares = spareBreakers(after).filter(id => !known.has(id))
+  for (const from of ['breakers', 'alternates'] as const) {
+    const cards = newSpares.filter(id => native.includes(id) === (from === 'breakers'))
+    if (cards.length) gains.push({ from, cards })
+  }
+  return gains
+}
+
 // Leave room for the copies supplied at headquarters.
 const sideboardBreakers = new Set([...Object.values(runners).flatMap(kit => kit.breakers), ...Object.values(alternates)])
 const contactStock = new Set<string>(Object.values(network).map(n => n.stock))

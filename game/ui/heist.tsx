@@ -5,7 +5,7 @@ import {
   bank, recruited, supplyFor, contacts, currentSignature, ended, featuredSignature, planHeist, raid, trainingRaid, urgentAudit, heistEdition, isPerfect, jobNames, maxSecurity, nextHeist, offers,
   usesRoster, rules, signatures, souvenirs, starterSignature, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
-import { alternateFor, breakerSlot, equipmentFor, nextUnlock, pinOnly, poolFor, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
+import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, pinOnly, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
 import { bossFor, archiveGuard, corpPlans, corps, planFor } from '../heist/plans.ts'
 import { headquartersCredits, heistDeck, openingGrip, opensWithBoomerang, pinnedOpening, probeHost, prepCreditBonus, prepKit } from '../heist/rules.ts'
 import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
@@ -395,7 +395,7 @@ export function HeistResult({ m }: { m: Brief }) {
   if (!ended(m) && site) {
     const won = m.winner === 'runner'
     const after = nextHeist(h, won ? site.loot : undefined)
-    return <RaidResult site={after.sites!.find(s => s.job === h.job)!} heist={h} reason={m.reason} />
+    return <RaidResult site={after.sites!.find(s => s.job === h.job)!} heist={h} after={after} reason={m.reason} />
   }
   return <>
     <h1 className="milestone">{debrief(m)}</h1>
@@ -567,8 +567,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     ...(!pinnedOpening(next) && editable && next.job === 'relay' && loan && runnerFor(next).breakers.includes(loan) && { gear: [loan] }),
   }
   const isTool = (id: string) => !breakerSlot(h, id)
-  const before = editable && previous ? new Set(poolFor(previous)) : undefined
-  const additions = before ? poolFor(h).filter(id => !before.has(id)) : []
+  const gains = editable && previous ? choiceGains(previous, h) : []
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
   const banked = done ? bank(c, match, picked) : c
   const lesson = done ? nextLesson(match) : undefined
@@ -719,7 +718,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     </div>}
 
     <footer className="heistActions">
-      {editable && !pending && <Sideboard h={h} additions={additions} goal={raid(h) ? missionGoal(raid(h)!) : goals[h.job]} reset={!!sideboard && !usable} save={edit} />}
+      {editable && !pending && <Sideboard h={h} gains={gains} goal={raid(h) ? missionGoal(raid(h)!) : goals[h.job]} reset={!!sideboard && !usable} save={edit} />}
       {conn.heistProblem && <p role="status" className="heistProblem">{conn.heistProblem}</p>}
       {pending ? <div className="heistReplace" role="group" aria-label="Replace equipment">
         <span aria-live="polite">Equip {title(pending)}</span>

@@ -1,7 +1,7 @@
 import { rival, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
-import type { Collection } from '../../heist/model.ts'
+import { ended, type Collection } from '../../heist/model.ts'
 import { HeistResult, heistNext } from '../heist.tsx'
 import { Voice } from '../campaign/dialogue.tsx'
 import { Replays } from '../campaign/speech.tsx'
@@ -33,6 +33,7 @@ export function MatchResult({
 }) {
   const { brief: b } = snap
   const win = b.winner === b.side
+  const raidResult = !!b.heist?.sites && !ended(b)
   const lesson = exercise(b)
   const complete = lesson && completedLesson(b)
   const next = complete && nextLesson(b, nav.games)
@@ -46,7 +47,7 @@ export function MatchResult({
         <small>
           {lesson ? lesson.name + ' · ' : snap.view.turn > 0 && `Turn ${snap.view.turn} · `}
           {b.heistAbandoned && b.reason === 'Concession' ? b.title :
-            <>{b.winner} wins{!lesson && snap.view.reason && ' · ' + snap.view.reason.split(' · ')[0]}</>}
+            <>{b.winner} wins{!lesson && !raidResult && snap.view.reason && ' · ' + snap.view.reason.split(' · ')[0]}</>}
         </small>
         {b.heist ? <HeistResult m={b} /> : win && chapter && b.mission && b.runId !== 'lessons' ? (
           <h1 className="milestone">{milestone(b.mission, snap.view.reason)}</h1>
@@ -72,7 +73,7 @@ export function MatchResult({
             <p>You’ve played both sides. Standard games go to 7 points. Try Second Shift or choose a deck in Skirmish.</p>
           </>}
         </section>}
-        {!complete && <CurrentResources view={snap.view} />}
+        {!complete && !raidResult && <CurrentResources view={snap.view} />}
         {outcome && (
           <div className="resolution" data-voice={outcome.speaker}>
             {reviewed ? (
