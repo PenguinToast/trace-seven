@@ -21,6 +21,7 @@ import { chooseLender, contactIds, network, serverName, type Contact } from '../
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { nextLesson } from '../heist/lesson.ts'
+import { nextChoices } from '../heist/routes.ts'
 import { ContactStatus, Invite, NewFavors, Response, missionName, missionGoal } from './heistContracts.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
@@ -138,7 +139,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
           aria-haspopup="dialog" onClick={() => askAbandon(true)}>Abandon heist</button>}
       </div>
     </header>
-    <City c={c} plan={active ? undefined : nav.planWith} />
+    <City c={c} attempt={attempted} plan={active ? undefined : nav.planWith} />
     <footer className="safeTools">
       <span className="safeProgress">{crew.length}/{contactIds.length} contacts · Security {levels[tier - 1]}</span>
       <button onClick={() => showBook(true)} aria-haspopup="dialog">Collection · {unlocked}/{signatures.length} <Glyph name="arrow" /></button>
@@ -378,7 +379,11 @@ function HeistRecord({ m, games }: { m: Brief; games: Brief[] }) {
 export function heistNext(m: Brief, collection?: Collection) {
   if (!collection || !m.heist || m.heistAbandoned) return 'Heist'
   if (ended(m)) return souvenirs(collection, m.heist).length ? 'Keep a signature' : 'Finish heist'
-  if (m.heist.sites) return m.heist.stage < raidCount(m.heist) ? 'Choose next raid' : 'Choose equipment'
+  if (m.heist.sites) {
+    if (m.heist.stage === raidCount(m.heist)) return 'Choose equipment'
+    const choices = nextChoices(m.heist)
+    return choices.length === 1 ? 'Continue to ' + missionName(choices[0]) : 'Choose next raid'
+  }
   return m.winner === 'runner' ? 'Choose loot' :
     m.heist.stage === 2 && usesEquipment(m.heist) ? 'Choose equipment' : 'Next job'
 }
@@ -633,7 +638,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     </header>
 
     {!previous && <Crew h={h} c={c} runner={setRunner} signature={() => pickKit(true)} level={level} />}
-    {liveRaid ? <Briefing h={h} collection={c} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
+    {liveRaid ? <Briefing h={h} collection={c} target={!previous ? destination : undefined} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
       invite={!previous && <Invite c={c} contact={contact} lender={lender} setLender={setSponsor}
         set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
       intel={<Intel h={h} />} opening={<Opening h={h} />} /> : <div className="heistGrid" data-fitting={fitting || undefined} data-debrief={done || undefined}>

@@ -40,7 +40,7 @@ function districtInfo(c: Collection, id: Contact) {
 }
 
 type Plan = (signature: string, invite?: Contact, job?: Prep, sponsor?: Contact) => void
-export function City({ c, plan }: { c: Collection; plan?: Plan }) {
+export function City({ c, attempt, plan }: { c: Collection; attempt: number; plan?: Plan }) {
   const signature = featuredSignature(c)
   const sites = dealSites(c.attempts + 1, signature)
   const offer = (id: Contact) => sites.find(site => id === 'journalist' ? site.audit : districtInfo(c, id).missing.includes(site.loot))
@@ -53,7 +53,7 @@ export function City({ c, plan }: { c: Collection; plan?: Plan }) {
   const { pair, missing, joined, loan, live, full, status } = districtInfo(c, pick)
   const crew = c.crews?.[pick] ?? []
   const site = offer(pick)
-  const next = c.attempts === 0 ? 'warehouse' : site?.job
+  const next = site?.job
   // The open route is public and stable. Show when the next lead is due,
   // even when the current deal cannot unlock this district.
   const later = !joined && !site && Array.from({ length: 12 }, (_, i) => c.attempts + 2 + i)
@@ -110,7 +110,7 @@ export function City({ c, plan }: { c: Collection; plan?: Plan }) {
     </div>
   )
   return <section className="city" aria-label="City network">
-    <div className="cityMap" role="group" aria-label="New Angeles districts">
+    <div className="cityMap" data-light={attempt % 2 ? 'dawn' : 'dusk'} role="group" aria-label="New Angeles districts">
       <div className="cityLit" aria-hidden="true" style={{ maskImage: light.join(', ') }} />
       <div className="citySky"><small>New Angeles</small><span>{count} / {contactIds.length} outposts{count === contactIds.length && ' · ' + linked + '/15 crew'}</span></div>
       <svg className="cityLines" aria-hidden="true" viewBox="0 0 900 600" preserveAspectRatio="none">

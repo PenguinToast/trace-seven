@@ -1,6 +1,6 @@
 /** Matched contact trials. The same sites, loot, threats and Corp seed stay
  * in every branch. Compare a regular job, a contract and a pinned loan.
- * Each trial starts with the chosen contact's job. */
+ * All three arms follow the same legal route through the chosen contact. */
 import { equip, route } from './campaignBench.ts'
 import { contactIds, network } from './contacts.ts'
 import { presets } from './kits.ts'
@@ -12,10 +12,11 @@ function trials(prefix: string, i: number) {
   const level = Math.floor(i / (12 * contactIds.length)) % 2 ? 4 : 3
   const { h: base, seed } = plan(prefix, i, level)
   const { job, card } = network[id]
-  const contract = { ...planHeist(base.signature, level, base.attempt, job, id), runner: base.runner, corp: base.corp }
-  const remaining = route(contract, true).filter(s => s.job !== job)
+  const contract = { ...planHeist(base.signature, level, base.attempt, undefined, id), runner: base.runner, corp: base.corp }
+  const jobs = route(contract, true, s => s.job === job ? 10 : 0)
+  const first = jobs[0].job
   for (const arm of ['standard', 'contact', 'loan']) {
-    let h: Heist = { ...contract, ...(arm === 'loan' && { lender: id }) }
+    let h: Heist = { ...contract, job: first, first, ...(arm === 'loan' && { lender: id }) }
     if (arm === 'standard') h.sites = h.sites!.map(site => site.job === job
       ? { job, loot: site.loot, system: site.system } : site)
     let bonus = false, primary = false, flat = false
@@ -23,12 +24,12 @@ function trials(prefix: string, i: number) {
       const ready = fit(h)
       if (h.job === 'warehouse') ready.sideboard = presets(h).pressure
       const result = play(ready, seed)
-      if (h.stage === 1) {
+      if (h.job === job) {
         primary = result.winner === 'runner'
         bonus = primary && !!result.heist.bonus
       }
       if (result.reason === 'Flatline') { flat = true; break }
-      h = nextHeist(result.heist, result.winner === 'runner' ? raid(h)!.loot : undefined, undefined, remaining[h.stage - 1]?.job)
+      h = nextHeist(result.heist, result.winner === 'runner' ? raid(h)!.loot : undefined, undefined, jobs[h.stage]?.job)
     }
     let win = false
     if (!flat) {

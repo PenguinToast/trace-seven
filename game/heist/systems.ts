@@ -1,3 +1,5 @@
+import { headquartersSites } from './routes.ts'
+
 export const centralCredits = 2
 export const expressCredits = 2
 export const perimeterCredits = (ice: number) => Math.min(2, ice)
@@ -67,7 +69,7 @@ export const systemIds = Object.keys(systems) as System[]
 export type Control = { runner: System[]; corp: System[] }
 export function control(h: import('./model.ts').Heist): Control {
   const active: Control = { runner: [], corp: [] }
-  for (const site of h.sites ?? []) {
+  for (const site of headquartersSites(h)) {
     if (site.result === 'stolen') {
       if (!site.audit) active.runner.push(site.system)
     }

@@ -1,12 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Match } from '../../engine.ts'
-import { dealSites, planHeist, prepJobs } from '../../heist/model.ts'
+import { atRaid } from './finish.ts'
+import { dealSites, nextHeist, offers, planHeist, prepJobs } from '../../heist/model.ts'
+import { bridgeUsed, nextChoices, routeChoices } from '../../heist/routes.ts'
+import { control } from '../../heist/systems.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { add, exercise, pass, step } from '../rulings/corpRulingsHelpers.ts'
 
 function start(job: 'vault' | 'exchange') {
-  const h = planHeist('docklands_pass', 1, job === 'exchange' ? 2 : 3, job)
+  const h = atRaid('docklands_pass', 1, 2, job)
   const { corp, runner, setup } = heistDeal(h, 'after-hours')
   const g = new Match('after-hours/' + job, corp, runner, { heist: h, setup })
   step(g, 'keep')
@@ -30,15 +33,47 @@ function breach(g: Match, server: string) {
   }
 }
 
-test('The first route stays familiar, then introduces Exchange and Vault on successive deals', () => {
-  const jobs = (attempt: number) => dealSites(attempt, 'docklands_pass').map(s => s.job)
-  assert.deepEqual(jobs(1), ['warehouse', 'lab', 'evidence', 'relay'])
-  assert.ok(jobs(2).includes('exchange') && !jobs(2).includes('vault'))
-  assert.ok(jobs(3).includes('vault'))
-  const later = Array.from({ length: 60 }, (_, i) => jobs(i + 7))
-  for (const job of prepJobs) {
-    assert.ok(later.some(route => route.includes(job)))
-    assert.ok(later.some(route => !route.includes(job)))
+test('The Warehouse opens both banks without using the crossing', () => {
+  const h = planHeist('docklands_pass', 1, 1)
+  assert.deepEqual(routeChoices(h).map(s => s.job), ['warehouse'])
+  assert.deepEqual(nextChoices(h).map(s => s.job), ['lab', 'evidence'])
+  for (const site of nextChoices(h)) {
+    const second = nextHeist(h, offers(h)[0], undefined, site.job)
+    assert.equal(second.job, site.job)
+    assert.deepEqual(nextChoices(second).map(s => s.job).sort(), ['exchange', 'relay'])
+  }
+})
+
+test('Between heists, each job can appear on either bank and in any raid', () => {
+  const later = Array.from({ length: 60 }, (_, i) => dealSites(i + 7, 'docklands_pass'))
+  for (let slot = 0; slot < 6; slot++)
+    assert.deepEqual(new Set(later.map(sites => sites[slot].job)), new Set(prepJobs))
+})
+
+test('Crossing early locks the final bank even after a lost raid. Only the last fork feeds the Corp', () => {
+  const sites = dealSites(2, 'docklands_pass')
+  for (const bank of [0, 1]) {
+    const first = planHeist('docklands_pass', 1, 2, sites[bank].job)
+    assert.equal(first.job, sites[bank].job)
+    assert.deepEqual(routeChoices(first), sites.slice(0, 2))
+    assert.deepEqual(nextChoices(first), [sites[2 + bank], sites[3 - bank]])
+    for (const side of [0, 1]) {
+      const second = nextHeist(first, offers(first)[0], undefined, sites[2 + side].job)
+      const ends = [sites[4 + side]]
+      if (side === bank) ends.push(sites[5 - side])
+      assert.deepEqual(nextChoices(second), ends)
+      for (const end of ends) {
+        const third = nextHeist(second, undefined, undefined, end.job)
+        assert.equal(bridgeUsed(third), side !== bank)
+        assert.deepEqual(routeChoices(third), ends)
+        assert.equal(third.job, end.job)
+        const finale = nextHeist(third, offers(third)[0])
+        const kept = sites.slice(4).find(s => s !== end)!
+        assert.deepEqual(control(finale).corp, [sites[2 + side].system, kept.system])
+        assert.deepEqual(finale.loot, [sites[bank].loot, end.loot])
+        assert.equal(heistDeal(finale, 'river').setup.runner!.credits, 13)
+      }
+    }
   }
 })
 

@@ -34,10 +34,7 @@ for (let i = start; i < start + count; i++) {
       lender: chooseLender(c, invited) }
     lastCorp = h.corp
     const objective = audit ? 'evidence' : invited ? network[invited].job : undefined
-    const order = route(h, true)
-    const rank = (s: typeof order[number]) => (s.job === objective ? 10 : 0)
-      + (c.unlocked.includes(s.loot) ? 0 : 3) + (order.includes(s) ? 1 : 0)
-    const jobs = attempt === 1 ? h.sites! : [...h.sites!].sort((x, y) => rank(y) - rank(x))
+    const jobs = route(h, true, s => (s.job === objective ? 20 : 0) + (c.unlocked.includes(s.loot) ? 0 : 5))
     const [a] = jobs
     let current: Heist = { ...h, job: a.job, first: a.job }
     let reason = '', win = false

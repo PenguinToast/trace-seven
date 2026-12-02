@@ -6,7 +6,8 @@ import { pinOnly, runnerFor } from '../heist/kits.ts'
 import { challenge, maxSecurity, raid, raidCount, signatures, trainingRaid, urgentAudit, type Collection, type Heist, type Prep, type RunnerKey, type Security, type Site } from '../heist/model.ts'
 import { corps, relayGuards } from '../heist/plans.ts'
 import { pinnedOpening, prepKit, probeHost, raidBreaker, safeExitCredits } from '../heist/rules.ts'
-import { RaidMap, schedule } from './raidMap.tsx'
+import { RaidMap, RouteNotice, schedule } from './raidMap.tsx'
+import { headquartersSites } from '../heist/routes.ts'
 import { systems } from '../heist/systems.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
 import { network, serverName } from '../heist/contacts.ts'
@@ -68,7 +69,7 @@ function Outcome({ site, payload }: { site: Site; payload?: Heist['payload'] }) 
 }
 
 export function Network({ h, summary, compact }: { h: Heist; summary?: boolean; compact?: boolean }) {
-  const active = h.sites?.filter(s => summary ? h.job === 'hq' || s.result : s.result !== 'off') ?? []
+  const active = headquartersSites(h).filter(s => summary ? h.job === 'hq' || s.result : s.result !== 'off')
   if (summary) return <div className="raidNetwork">{active.map(s => <Outcome key={s.job} site={s} payload={h.payload} />)}</div>
   return <div className="raidNetwork">
     {active.map(({ system, result, audit }) => {
@@ -100,8 +101,8 @@ function Relay({ h, borrow }: { h: Heist; borrow?: (id: string) => void }) {
   </section>
 }
 
-export function Briefing({ h, collection, choose, borrow, intel, opening, invite }: {
-  h: Heist; collection: Collection; choose?: (p: Prep) => void; borrow?: (id: string) => void
+export function Briefing({ h, collection, target, choose, borrow, intel, opening, invite }: {
+  h: Heist; collection: Collection; target?: Prep; choose?: (p: Prep) => void; borrow?: (id: string) => void
   intel: ReactNode; opening: ReactNode; invite?: ReactNode
 }) {
   const [reading, read] = useState(false)
@@ -111,10 +112,7 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   const random = pinnedOpening(h)
   const patch = random && probeHost(h)
   const previous = h.sites!.filter(s => s.result)
-  const open = h.sites!.filter(s => !s.result)
   const count = raidCount(h)
-  const last = h.stage === count
-  const other = last && open.find(s => s !== site)
   const { system, job } = site
   const perfect = h.security >= 3 && previous.length > 0 && previous.every(s => s.result === 'stolen') && !collection.perfect.includes(h.signature)
   const { name, boon } = systems[system]
@@ -126,15 +124,9 @@ export function Briefing({ h, collection, choose, borrow, intel, opening, invite
   return <div className="raidLayout">
     <section className="raidMenu" aria-label="New Angeles">
       {invite}
-      <RaidMap h={h} collection={collection} choose={choose} />
+      <RaidMap h={h} collection={collection} target={target} choose={choose} />
       <div className="mapEdge">
-        {other ? <div className="skippedSystem" aria-live="polite">
-          <small>Skip {missionName(other)} · Corp gets {systems[other.system].name}</small>
-          <span>{systems[other.system].threat}</span>
-        </div> : <div className="raidInstruction">
-          <small>New Angeles</small>
-          <span>{first ? 'Other sites open after Warehouse.' : (count - previous.length) + ' raids left · The Corp keeps the skipped system.'}</span>
-        </div>}
+        <RouteNotice h={h} />
         <Response h={h} />
         {perfect && <span className="raidWatch">Perfect heist · {previous.length}/{count} raid bonuses secured.</span>}
         {previous.length ? <FinaleIntel h={h} open={() => read(true)} /> :

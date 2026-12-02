@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { toHeadquarters } from './finish.ts'
+import { atRaid, toHeadquarters } from './finish.ts'
 import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
@@ -267,9 +267,9 @@ test('Banking a contact after a loss adds one permanent sideboard choice on open
 
 test('A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck', () => {
   for (const runner of runnerIds) {
-    const first = { ...planHeist('docklands_pass', 1, 3), runner }
+    const first = { ...planHeist('docklands_pass', 1, 2), runner }
     const second = nextHeist(first, offers(first)[0])
-    const third = nextHeist(second, offers(second)[0])
+    const third = nextHeist(second, offers(second)[0], undefined, 'exchange')
     assert.equal(offers(third)[0], 'jeitinho')
     const base = nextHeist(third)
     const two = heistDeck(base).cards
@@ -468,7 +468,7 @@ test('Lab requires different turns, records only revealed ice, and gives first-t
 })
 
 test('Relay keeps the scouting report but resets a partial pair of breaches between turns', () => {
-  const g = game(planHeist('swift', 2, 2, 'relay'))
+  const g = game(atRaid('swift', 2, 2, 'relay'))
   assert.deepEqual(status(g).targets, ['hq', 'rd'])
   run(g, 'hq')
   run(g, 'hq')
@@ -728,7 +728,7 @@ test('Only edition 9 Headquarters locks down. A final-click steal counts before 
 
 test('Take time to set up, then push from the last click. Only that commitment starts the clock', () => {
   for (const outcome of ['finish', 'expire', 'corp scores', 'leave']) {
-    const g = game(planHeist('swift', 2, 4, 'lab'))
+    const g = game(atRaid('swift', 2, 4, 'lab'))
     while (g.turn < 4) {
       endTurn(g)
       endTurn(g)
@@ -773,7 +773,7 @@ test('Ordinary raid objectives race the Corp to four while Relay and old saves k
   for (const job of prepJobs) {
     const legacy = job !== 'exchange' && job !== 'vault'
     for (const old of legacy ? [true, false] : [false]) {
-      const h = planHeist('swift', 2, job === 'lab' || job === 'vault' ? 3 : 2, job)
+      const h = atRaid('swift', 2, 2, job)
       assert.equal(h.job, job)
       if (old) h.edition = 9
       const g = game(h)
@@ -814,7 +814,7 @@ test('The first Warehouse offers a real choice. Earlier deals award the bonus au
 
 test('A paid spare uses exactly one of six slots across raids and the finale, independently of the two free installs', () => {
   for (const runner of runnerIds) {
-    const h = { ...planHeist('swift', 2, 7, 'warehouse'), runner }
+    const h = { ...planHeist('swift', 2, 15, 'warehouse'), runner }
     const [wall, gate, killer] = runnerFor(h).breakers
     const baseline = presets(h).denial
     const board = [gate, ...baseline.slice(1)]
@@ -849,9 +849,9 @@ test('A paid spare uses exactly one of six slots across raids and the finale, in
 })
 
 test('A contract and previous loot cannot add a third guaranteed card to a pinned opener', () => {
-  const m = planHeist('swift', 2, 4, 'lab', 'courier')
-  const first = m.sites!.find(s => s.job !== 'warehouse')!
-  const next = nextHeist({ ...m, first: first.job, job: first.job }, first.loot, undefined, 'warehouse')
+  const m = planHeist('swift', 2, 4, 'vault', 'courier')
+  const next = nextHeist(m, offers(m)[0], undefined, 'warehouse')
+  assert.equal(next.job, 'warehouse')
   const gate = runnerFor(next).breakers[1]
   const sideboard = pinSpare(next, gate)
   const hand = heistDeal({ ...next, sideboard }, 'two-same').setup.runner!.hand!

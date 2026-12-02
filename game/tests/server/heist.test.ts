@@ -56,8 +56,8 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     const request = { previous: id, job: 'lab', reward: offers(warehouse.heist!)[0] }
     await assert.rejects(start(request, 'other'), /latest job/)
     await assert.rejects(start({ ...request, reward: 'conduit' }), /Choose a reward/)
-    for (const job of ['warehouse', 'hq', undefined])
-      await assert.rejects(start({ ...request, job }), /unvisited site/)
+    for (const job of ['warehouse', 'relay', 'exchange', 'hq', undefined])
+      await assert.rejects(start({ ...request, job }), /reachable site/)
     await assert.rejects(start({ ...request, focus: 'conduit' }), /Refit/)
     await assert.rejects(start({ ...request, signature: request.reward }), /signature stays fixed/)
     for (const lead of ['conduit', 'bravado', 'missing', ['swift'], null])
@@ -114,8 +114,8 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(restored, true)
     assert.equal(lab.reason, 'Job complete')
     const intoRelay = { previous: second, reward: offers(lab.heist!)[0], job: 'relay' }
-    for (const job of [undefined, 'warehouse', 'lab', 'hq'])
-      await assert.rejects(start({ ...intoRelay, job }), /unvisited site/)
+    for (const job of [undefined, 'warehouse', 'lab', 'evidence', 'hq'])
+      await assert.rejects(start({ ...intoRelay, job }), /reachable site/)
     await assert.rejects(start({ ...intoRelay, gear: ['dreamnet', 'unity'] }), /before headquarters/)
     const { value: third } = await start(intoRelay)
     store = matchStore(db)
@@ -143,7 +143,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(finale.heist!.job, 'hq')
     assert.deepEqual(finale.heist!.loot, [request.reward, intoRelay.reward, toHQ.reward])
     for (const card of finale.heist!.loot) assert.ok(heistDeck(finale.heist!).cards[card] >= 2)
-    assert.deepEqual(finale.heist!.sites!.filter(s => !s.result).map(s => s.job), ['evidence'])
+    assert.deepEqual(finale.heist!.sites!.filter(s => !s.result).map(s => s.job), ['evidence', 'exchange'])
     assert.equal(finale.heist!.runner, 'shaper')
     assert.equal(finale.heist!.corp, faction)
     assert.deepEqual(finale.heist!.sideboard, sideboard)
@@ -169,7 +169,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(maxSecurity(c), 1)
     assert.equal(bank(c, finale, request.reward), c)
     assert.deepEqual(JSON.parse(serializeProfile({}, serializeProfile({ heist: c }))).heist, c)
-    const invitation = { ...plan, signature: request.reward, security: 1, attempt: 2, contact: 'dockworker', collection: c }
+    const invitation = { ...plan, job: 'lab', signature: request.reward, security: 1, attempt: 2, contact: 'dockworker', collection: c }
     await assert.rejects(start(invitation), /unlocked contact/)
     const available = { ...c, unlocked: [...c.unlocked, 'wake_implant_v2a_jrj'] }
     const support = ['bravado', 'trick_shot', 'trick_shot', 'vrcation', 'vrcation']
@@ -198,7 +198,7 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(opening.lender, 'courier')
     assert.equal(opening.sideboard?.[0], 'virtuoso')
     assert.equal(opening.sites!.find(s => s.job === 'relay')?.contract, 'dockworker')
-    assert.equal(opening.sites!.length, 4)
+    assert.equal(opening.sites!.length, 6)
     assert.ok(opening.sites!.every(site => !site.result))
     assert.deepEqual(opening.loot, [])
     assert.deepEqual(opening.intel, [])
@@ -207,6 +207,32 @@ test('Prep rewards survive a restart and a later loss, but cannot be taken twice
     assert.equal(won.records?.['shaper/' + opening.corp], 1)
     assert.equal(won.clears[request.reward], 1)
     assert.equal(maxSecurity(won), 2)
+  } finally { await db.end() }
+})
+
+test('A saved crossing blocks the other bank even when its last site is unvisited', async t => {
+  const { url } = await testDB(t)
+  const db = await openStorage(url)
+  try {
+    let store = matchStore(db)
+    const start = (heist: object) => store.write(() =>
+      startSolo(store, limits(db), { owner: 'runner', name: 'Runner', ready: true }, { heist }))
+    // Warehouse is on the left. Relay and Exchange are on the right.
+    const plan = { edition: heistEdition, signature: 'docklands_pass', security: 1, attempt: 15 }
+    await assert.rejects(start({ ...plan, job: 'relay' }), /current route/)
+    const { value: first } = await start({ ...plan, job: 'warehouse' })
+    const warehouse = await store.get('matches', first)
+    await clearCentralRaid(store, warehouse)
+    const second = { previous: first, reward: offers(warehouse.heist!)[0] }
+    await assert.rejects(start({ ...second, job: 'lab' }), /reachable site/)
+    const { value: id } = await start({ ...second, job: 'relay' })
+    const relay = await store.get('matches', id)
+    await clearCentralRaid(store, relay)
+    store = matchStore(db)
+    const last = { previous: id, reward: offers(relay.heist!)[0] }
+    await assert.rejects(start({ ...last, job: 'vault' }), /reachable site/)
+    const { value: third } = await start({ ...last, job: 'exchange' })
+    assert.equal((await store.get('matches', third)).heist!.job, 'exchange')
   } finally { await db.end() }
 })
 
@@ -253,7 +279,7 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   assert.equal(tape.views.at(-1).reason, 'Concession')
   await assert.rejects(owner.send('replay', { match, perspective: 'omni' }), /share/)
   assert(bank(emptyCollection, finished.brief, reward).unlocked.includes(reward))
-  const retry = await owner.send('solo', { heist: { ...plan, attempt: 2 } })
+  const retry = await owner.send('solo', { heist: { ...plan, attempt: 2, job: 'lab' } })
   const compatible = await store.get('matches', retry)
   await store.save({ ...compatible, version: old.version })
   await session(retry).move(owner, 'concede')

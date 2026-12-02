@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## One crossing in New Angeles · December 2, 2026
+
+The [river route trials](bench/heist-river.md) compare all six paths, three ways to reroute after raid 1 and a planner trained on public job, loot and system values. On 1,200 unseen Security IV deals, the planner won 562 versus 520 with the earlier reward priorities. Most of the extra wins came from Zahya. None of the three simple reactions to first-raid results gave a reliable gain.
+
+All 1,561 tests passed on a snapshot with the heist changes alone. The shared checkout passed 1,589 tests, TypeScript, the 473-clip audit and the production build. The route tests cover both banks, a lost crossing, skipped upgrades, Safehouse leads and a server reload that refuses a second crossing.
+
+Chromium exercised opening maps on heists 2, 3 and 7 at 12 sizes between 320×568 and 1920×1080, including keyboard, pointer and touch controls. A fresh guest played Warehouse → Test lab → Relay → Headquarters, banked a signature and reloaded. A second guest previewed both routes from the Vault, crossed to Relay, lost that job and had to take Exchange. The final equipment screen showed Switchboard from the blocked Evidence room and no systems from the first two bypassed sites. The local server on port 4310 reported edition 17 and served the rebuilt browser bundle, all four city paintings and the eight location scenes.
+
 ## New Angeles map, Exchange and Vault · December 1, 2026
 
 [Two hand-played jobs and 720 full-route simulations](bench/heist-results.md#new-angeles-sites-and-systems-edition-16) cover both new objectives, the extra Vault guard and all ten systems changing hands. [Matched reward comparisons](bench/heist-systems.md#three-raids--december-1-2026) isolate the value of refitting the deck for Slipstream.

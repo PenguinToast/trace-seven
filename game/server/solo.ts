@@ -1,5 +1,6 @@
 import { equipmentFor, runnerFor, runnerIds, validGear, validSideboard } from '../heist/kits.ts'
 import { chooseLender, isContact } from '../heist/contacts.ts'
+import { nextChoices } from '../heist/routes.ts'
 import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobNames, leadsFor, nextHeist, offers, raidCount, signatures, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
 import { drawCorp } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
@@ -59,8 +60,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       (focus === prev.heist.signature || prev.heist.loot.includes(focus) || focus === p.reward)),
     'Refit around your signature or a card you took on this heist.')
     if (prev.heist.sites && prev.heist.stage < raidCount(prev.heist))
-      check(prev.heist.sites.some(site => site.job === p.job && !site.result && site.job !== prev.heist!.job),
-        'Choose an unvisited site.')
+      check(nextChoices(prev.heist).some(site => site.job === p.job), 'Choose a reachable site.')
     else check(p.job === undefined, 'This job has a fixed destination.')
     heist = nextHeist(prev.heist, p.reward, focus, p.job as Prep | undefined)
     if (p.lead !== undefined) {
@@ -104,7 +104,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
     }
     check((validCollection(collection) ? collection : emptyCollection).unlocked.includes(signature),
       'Choose a signature from your collection.')
-    check(job === heist.job && (attempt !== 1 || job === 'warehouse'), 'Choose a site on the current route.')
+    check(job === heist.job, 'Choose a site on the current route.')
     if (p.runner !== undefined) {
       const runner = runnerIds.find(id => id === p.runner)
       check(runner, 'Choose a heist Runner.')
