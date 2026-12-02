@@ -78,7 +78,7 @@ export async function listen(port: number, handlers: Handlers) {
   const api = budget(60, 5)
   const upgrades = budget(20, 1)
   const messages = budget(publicOrigin ? 150 : 600, publicOrigin ? 30 : 200)
-  const addresses = new Map<string, number>()
+  const awaitingHello = new Set<WebSocket>()
   const accountRequests = new Set<Promise<void>>()
   let accepting = false
   let streams = 0
@@ -134,7 +134,6 @@ export async function listen(port: number, handlers: Handlers) {
       }
     },
   )
-  server.maxConnections = 256
   server.maxRequestsPerSocket = 500
   server.timeout = 45000
 
@@ -154,21 +153,19 @@ export async function listen(port: number, handlers: Handlers) {
       return
     }
     const address = clientAddress(req)
-    const count = addresses.get(address) ?? 0
-    const connecting = [...sockets.clients].filter((ws) => !handlers.authenticated(ws)).length
-    if (sockets.clients.size >= 96 || connecting >= 16 || count >= 16 || !upgrades(address)) {
+    // Limit the cost of new handshakes without counting established players
+    // against other players on this pod or sharing the same network.
+    if (awaitingHello.size >= 16 || !upgrades(address)) {
       socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return
     }
-    sockets.handleUpgrade(req, socket, head, (ws) => {
-      addresses.set(address, count + 1)
-      accept(ws, req, address)
-    })
+    sockets.handleUpgrade(req, socket, head, ws => accept(ws, req, address))
   })
 
   let queued = 0
   function accept(ws: WebSocket, req: IncomingMessage, address: string) {
     handlers.telemetry.socketOpened()
+    awaitingHello.add(ws)
     let pending = 0
     let alive = true
     const hello = setTimeout(() => {
@@ -180,7 +177,9 @@ export async function listen(port: number, handlers: Handlers) {
       ws.ping()
     }, 30000)
     ws.on('pong', () => {
-      if (!messages(address)) ws.terminate()
+      // One reply to our own heartbeat is expected from each live socket.
+      // Only unsolicited control frames consume the shared message budget.
+      if (alive && !messages(address)) return ws.terminate()
       alive = true
     })
     ws.on('ping', () => {
@@ -191,9 +190,7 @@ export async function listen(port: number, handlers: Handlers) {
       handlers.telemetry.socketClosed()
       clearTimeout(hello)
       clearInterval(heartbeat)
-      const remaining = addresses.get(address)! - 1
-      if (remaining) addresses.set(address, remaining)
-      else addresses.delete(address)
+      awaitingHello.delete(ws)
       handlers.close(ws)
     })
     ws.on('message', (raw, binary) => {
@@ -210,6 +207,10 @@ export async function listen(port: number, handlers: Handlers) {
           handlers.telemetry.queueWait(performance.now() - arrived)
           if (ws.readyState === WebSocket.OPEN) await handlers.message(ws, req, raw.toString())
         } finally {
+          if (awaitingHello.has(ws) && handlers.authenticated(ws)) {
+            awaitingHello.delete(ws)
+            clearTimeout(hello)
+          }
           pending--
           queued--
         }

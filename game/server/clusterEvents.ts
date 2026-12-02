@@ -32,47 +32,52 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
   })
   await listener.query('LISTEN ' + channel)
 
-  const leases = new Map<object, { key: string; shared: boolean }>()
-  const reserved = new Set<string>()
+  const leases = new Map<object, Promise<string | undefined>>()
+  const legacySlots = 8
   function slotKey(owner: string, slot: number) {
     return createHash('sha256').update(channel + '\0presence\0' + owner + '\0' + slot)
       .digest().readBigInt64BE().toString()
   }
   const notify = (db: pg.Client, event: Change) => db.query('SELECT pg_notify($1, $2)', [channel, JSON.stringify(event)])
+  async function acquire(owner: string) {
+    // New pods can all share slot zero. During an upgrade, an old pod may
+    // hold it exclusively. Use another key its presence reader recognizes.
+    for (let slot = 0; slot < legacySlots; slot++) {
+      const key = slotKey(owner, slot)
+      if ((await listener.query('SELECT pg_try_advisory_lock_shared($1::bigint) AS ok', [key])).rows[0].ok)
+        return key
+    }
+  }
   return {
-    // Public sockets each take one of the owner's eight exclusive slots.
-    // Unlimited local guest sockets can share the first slot instead.
-    async join(connection: object, owner: string, limited: boolean) {
-      for (let i = 0; i < (limited ? 8 : 1); i++) {
-        const key = slotKey(owner, i)
-        if (limited && reserved.has(key)) continue
-        // An advisory lock is reentrant for its own PostgreSQL session.
-        // Reserve before awaiting PostgreSQL when local tabs open together.
-        if (limited) reserved.add(key)
-        const fn = limited ? 'pg_try_advisory_lock' : 'pg_try_advisory_lock_shared'
-        if (!(await listener.query('SELECT ' + fn + '($1::bigint) AS ok', [key])).rows[0].ok) {
-          reserved.delete(key)
-          continue
-        }
-        leases.set(connection, { key, shared: !limited })
-        await notify(listener, { rooms: true })
-        return true
+    async join(connection: object, owner: string) {
+      if (leases.has(connection)) throw Error('Connection already has a presence lease')
+      // PostgreSQL counts repeated acquisitions by the same session. Balance
+      // exactly one acquisition/release per socket, including concurrent tabs.
+      const lease = acquire(owner)
+      leases.set(connection, lease)
+      let key
+      try {
+        key = await lease
+      } finally {
+        if (!key && leases.get(connection) === lease) leases.delete(connection)
       }
-      return false
+      if (!key) return false
+      await notify(listener, { rooms: true })
+      return true
     },
     async leave(connection: object) {
       const lease = leases.get(connection)
       if (!lease) return
       leases.delete(connection)
-      const fn = lease.shared ? 'pg_advisory_unlock_shared' : 'pg_advisory_unlock'
-      await listener.query('SELECT ' + fn + '($1::bigint)', [lease.key])
-      reserved.delete(lease.key)
+      const key = await lease
+      if (!key) return
+      await listener.query('SELECT pg_advisory_unlock_shared($1::bigint)', [key])
       await notify(listener, { rooms: true })
     },
-    async present(owners: Iterable<string>, limited: boolean) {
+    async present(owners: Iterable<string>) {
       const slots = new Map<string, string>()
       for (const owner of new Set(owners)) {
-        for (let i = 0; i < (limited ? 8 : 1); i++) slots.set(slotKey(owner, i), owner)
+        for (let i = 0; i < legacySlots; i++) slots.set(slotKey(owner, i), owner)
       }
       const online = new Set(['AI'])
       if (!slots.size) return online

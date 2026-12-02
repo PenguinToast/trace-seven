@@ -120,7 +120,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string) {
     const games = owner ? await store.archive.lobbyGames(owner) : undefined
     const all = await store.listRooms([...connected], starting)
     trackedRoomOwners = [...new Set(seatOwners(all))]
-    trackedOnline = await cluster.present(trackedRoomOwners, !!publicOrigin)
+    trackedOnline = await cluster.present(trackedRoomOwners)
     const present = (owner: string) => trackedOnline.has(owner)
     for (const ws of recipients) {
       const o = connections.get(ws)?.owner
@@ -190,7 +190,7 @@ const requests = budget(120, 10)
 const refreshes = budget(12, 1)
 const commands = {
   store, quota, schedule, reportBug: submitBugReport.bind(null, db),
-  present: (owners: string[]) => cluster.present(owners, !!publicOrigin),
+  present: (owners: string[]) => cluster.present(owners),
 }
 
 async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
@@ -211,11 +211,16 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         return
       }
       if (ws.readyState !== WebSocket.OPEN) return
-      // A guest still has a connection budget but can't be present in an old room.
-      const presence = player.user ? player.owner : 'guest:' + player.owner
-      if ((publicOrigin && !refreshes(player.owner)) || !await cluster.join(ws, presence, !!publicOrigin)) {
+      if (publicOrigin && !refreshes(player.owner)) {
         outcome = 'rejected'
-        ws.close(1013, 'Too many connections')
+        ws.close(1013, 'Reconnecting too quickly')
+        return
+      }
+      // A guest must not be marked present in an old account's room.
+      const presence = player.user ? player.owner : 'guest:' + player.owner
+      if (!await cluster.join(ws, presence)) {
+        outcome = 'rejected'
+        ws.close(1013, 'Server updating. Please reconnect.')
         return
       }
       if (ws.readyState !== WebSocket.OPEN) {
@@ -337,7 +342,7 @@ const cluster = await clusterEvents(db, change => {
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
 const presenceCheck = setInterval(() => {
   if (connections.size && trackedRoomOwners.length) enqueue(async () => {
-    const current = await cluster.present(trackedRoomOwners, !!publicOrigin)
+    const current = await cluster.present(trackedRoomOwners)
     if (trackedRoomOwners.some(owner => current.has(owner) !== trackedOnline.has(owner))) await roomsChanged()
   })
 }, 10000).unref()

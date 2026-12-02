@@ -4,7 +4,7 @@ import { request } from 'node:http'
 import test from 'node:test'
 import { WebSocket } from 'ws'
 import { localServer, session, verifiedSignup } from './testServer.ts'
-import { accountNodes } from './publicServer.ts'
+import { accountNodes, proxy as accountClient } from './publicServer.ts'
 
 const origin = 'https://table.example.org'
 const proxy = {
@@ -56,6 +56,66 @@ test('both transports require the configured public origin and TLS proxy', async
     const ws = new WebSocket(url().replace('http:', 'ws:'), { headers: proxy, origin: source })
     await assert.rejects(once(ws, 'open'), /403/)
     ws.terminate()
+  }
+})
+
+test('established players can share a network and a game pod without filling handshake slots', { timeout: 30000 }, async t => {
+  const { url } = await localServer(t, { PUBLIC_ORIGIN: origin })
+  const account = accountClient(url, undefined, origin)
+  const players: WebSocket[] = []
+  try {
+    // Six groups of seventeen represent players behind shared addresses.
+    // Wait for each real guest hello so these measure established players.
+    for (let i = 0; i < 102; i++) {
+      const address = '192.0.2.' + (1 + i % 6)
+      const { guestCookie } = await account('account', undefined, '', address)
+      const ws = new WebSocket(url().replace('http:', 'ws:'), {
+        origin, headers: { ...proxy, 'x-real-ip': address, cookie: guestCookie },
+      })
+      players.push(ws)
+      await once(ws, 'open')
+      const reply = once(ws, 'message')
+      ws.send(JSON.stringify({ op: 'hello', protocol: 1 }))
+      assert.ok(JSON.parse(String((await reply)[0])).connectionId)
+    }
+    assert.ok(players.every(ws => ws.readyState === WebSocket.OPEN))
+  } finally {
+    for (const ws of players) ws.terminate()
+  }
+})
+
+test('unfinished handshakes release their slots when a browser leaves', async t => {
+  const { url } = await localServer(t, { PUBLIC_ORIGIN: origin })
+  const open = () => new WebSocket(url().replace('http:', 'ws:'), { origin, headers: proxy })
+  const waiting: WebSocket[] = []
+  try {
+    for (let i = 0; i < 16; i++) {
+      const ws = open()
+      waiting.push(ws)
+      await once(ws, 'open')
+    }
+    await assert.rejects(once(open(), 'open'), /429/)
+    const left = waiting.pop()!
+    const closed = once(left, 'close')
+    left.close()
+    await closed
+    // The browser can observe close before the server processes its side.
+    // Allow that event to arrive well before the 10s unauthenticated timeout.
+    const deadline = performance.now() + 2000
+    for (;;) {
+      const next = open()
+      try {
+        await once(next, 'open')
+        waiting.push(next)
+        break
+      } catch (error) {
+        if (!(error instanceof Error) || error.message !== 'Unexpected server response: 429' || performance.now() >= deadline) throw error
+        await new Promise(resolve => setTimeout(resolve, 25))
+      }
+    }
+    assert.ok(waiting.every(ws => ws.readyState === WebSocket.OPEN))
+  } finally {
+    for (const ws of waiting) ws.terminate()
   }
 })
 
