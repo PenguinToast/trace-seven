@@ -53,10 +53,14 @@ COPY --link game/deploy/rules-media.mjs ./deploy/
 COPY --link library/rules/offline.html ../library/rules/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/
-RUN TRACE7_STAGED_MEDIA=/tmp/trace7-media-manifest.json npm run build
+# The catalog test checks each printed face against the source archive. Both
+# test runners need to see it, but no build or release layer needs to own it.
+RUN --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
+    TRACE7_STAGED_MEDIA=/tmp/trace7-media-manifest.json npm run build
 # The build records ruling coverage via node:test. Exercise the same game
 # logic with the serving runtime, isolating temporary card definitions.
 RUN --mount=type=bind,from=bun,source=/usr/local/bin/bun,target=/usr/local/bin/bun \
+    --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     bun test --no-env-file --no-install --isolate tests/ai tests/engine tests/heist tests/rulings
 
 FROM bun AS release
