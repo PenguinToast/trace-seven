@@ -2,6 +2,35 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## New Angeles sites and systems (edition 16)
+
+The city offers four of six jobs. Heist two introduces Exchange, heist three introduces Vault, and the first Warehouse remains fixed. The [system trials](heist-systems.md) compare changing the sideboard for Slipstream against taking cash.
+
+### Two hand-played starts
+
+Both games used Zahya at Security I with Docklands Pass and Tread Lightly. The Runner made decisions from the public board and grip against the regular Corp pilot.
+
+- **Exchange**, `urban-manual-02`, heist 2 against NBN. Two HQ breaches supplied four accesses. The Runner also stole an advanced Workbench on turn two while NBN had four credits. Accessing the same R&D card on two visits completed the six accesses on turn four.
+- **Vault**, `urban-manual-03`, heist 3 against Weyland. Tread Lightly let the Runner get past Flywheel and an unrezzed inner guard to take Switchboard on turn one. After scouting both centrals, the Runner bounced off Maskirovka on Server 2, bought Sang Kancil and broke Afshar on Server 3 on turn four.
+
+Each of these starts yielded both reports and the bonus. Two hands illustrate the choices and cannot estimate human win rates.
+
+### How the new jobs were tuned
+
+- Four accesses gave little reason to switch a lead to Conduit or Docklands Pass. Across 480 matched starts with one of those pickups, switching won 444 games against 452 with the existing lead. At six accesses the switch won 420 against 398 and recovered fewer bonuses (210 against 254). The new target rewards multiaccess while keeping the detour to Server 1 a decision.
+- When Server 1 had one guard, taking the Vault prize also completed half of the job and cost little extra. Adding a second guard cut thefts from 88 to 45 in 120 matched first raids. Job wins changed from 118 to 119. The other two remotes still have one ice each.
+
+### Full heists
+
+Run `./with-bun node --experimental-strip-types heist/campaignBench.ts --jobs neon-freight 720` from `game/`. This uses later routes in deal order with unrestricted loadouts and all twelve Runner/Corp matchups at Security I and IV. On the six-access build the pilot played 2,144 raids and reached 705 finales without stalls. Fifteen heists ended in a prep flatline. All eight kits appeared and all ten systems reached Headquarters as both Runner hardware and Corp upgrades.
+
+| Site | Starts | Wins | Bonuses | Mean Runner turns |
+|---|---:|---:|---:|---:|
+| Exchange | 363 | 319 | 210 | 4.37 |
+| Vault | 353 | 340 | 128 | 1.75 |
+
+On these same routes, four accesses averaged 3.40 turns at Exchange. Moving to six changed full clears from 301 to 297 of 360 at Security I and 142 to 139 of 360 at IV. These are pilot results with fixed route ordering. They do not measure how often a player can win by choosing a different route.
+
 ## Three raids and opening leads (edition 16)
 
 [Hand-played heists and matched simulations](heist-three-raids.md) compare two and three raids across all three Runners, replay late route forks and test starting a job with a recovered signature. Three raids added about two turns on average. Switching leads was useful in specific hands and showed little overall advantage with the tested policy. The install discount stayed out of the game.

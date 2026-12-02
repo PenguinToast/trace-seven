@@ -112,7 +112,7 @@ export function* breachCards(g: Match, server: string): Flow {
     }
     visited.add(p.uid + ':' + p.zone)
     if (limited?.uid !== p.uid) r.flags.othersAccessed = 1
-    priorAccess = yield* g.accessNext(p, accessed + 1, total, priorAccess)
+    priorAccess = yield* g.accessNext(p, accessed + 1, server, total, priorAccess)
   }
 }
 export function payGrip(g: Game, n: number) {

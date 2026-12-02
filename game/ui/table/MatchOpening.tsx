@@ -42,7 +42,7 @@ function portrait({ snap, chapter }: Props, side: Side) {
       art = sceneArt(crop)
     }
   } else if (h && side === 'corp') {
-    art = '/heist-art/safehouse.webp'
+    art = '/heist-art/site-headquarters.webp'
     hero = 'Headquarters'
     credit = id + ' · Security ' + levels[h.security - 1]
     crop = 'landscape'

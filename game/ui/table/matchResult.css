@@ -165,6 +165,7 @@
   object-fit: cover;
   object-position: center 42%;
 }
+.matchEnd .resultFrame > img[data-location] { object-position: 73% center; }
 .matchEnd .resultFrame::after {
   content: "";
   position: absolute;

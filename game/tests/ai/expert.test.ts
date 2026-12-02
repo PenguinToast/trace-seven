@@ -8,6 +8,7 @@ import { behavior, features, location, snapshot } from '../../ai/simulation/feat
 import { branch, information, sample } from '../../ai/simulation/position.ts'
 import { prepared, finale, spar } from '../../heist/expertData.ts'
 import { plan } from '../../heist/raidBench.ts'
+import { report } from '../../heist/setup.ts'
 import type { Match } from '../../engine.ts'
 import type { Side, View } from '../../types.ts'
 
@@ -73,7 +74,8 @@ test('Corp search cannot distinguish private grip and draw order swaps, in eithe
 
 test('Scouted guards stay on their original ice, unknown remotes have no persistent identity across replacements', () => {
   const { h, seed } = plan('vis-check', 2, 4)
-  const ready = prepared(h, seed)!, g = finale(ready, seed)
+  const ready = { ...prepared(h, seed)!, ...report(h, seed, ['hq', 'rd']) }
+  const g = finale(ready, seed)
   const guard = g.project('runner').servers.find(s => s.id === 'hq')!.ice[0]
   assert.ok(!guard.id && ready.scouts?.hq)
   const guards = new Map([[guard.uid, ready.scouts.hq]])
@@ -86,13 +88,14 @@ test('Scouted guards stay on their original ice, unknown remotes have no persist
     const b = branch(x, w)!
     assert.equal(b.synthetic.servers.find(s => s.id === 'hq')!.ice[0].id, undefined)
   }
-  const s = v.servers.find(s => s.id.startsWith('remote') && s.root.some(f => !f.id))!
-  assert.ok(s)
-  const prev = snapshot(v)
+  // The Corp may have rezzed every asset. Model one unknown installation
+  // explicitly so the replacement check is independent of that decision.
   const observed = structuredClone(v)
+  const server = observed.servers.find(t => t.id === 'remote1')!
+  const unknown = { uid: 'old-install' }
+  server.root = [unknown]
+  const prev = snapshot(observed)
   observed.turn++
-  const server = observed.servers.find(t => t.id === s.id)!
-  const unknown = server.root.find(f => !f.id)!
   const same = location(observed, server, prev)
   unknown.uid = 'new-install'
   const replacement = location(observed, server, prev)
@@ -134,7 +137,7 @@ test('Missing deck hypotheses use the same action and memory as the shared pilot
 
 test('Security III hypotheses use the upgraded Overwrite deck even without a commander', () => {
   const { h, seed } = plan('overwrite-hypothesis', 3, 3)
-  const ready = prepared(h, seed)!
+  const ready = { ...prepared(h, seed)!, ...report(h, seed, ['hq']) }
   const g = finale(ready, seed)
   const { v, mem } = window(g, 'runner')
   assert.equal(v.heist!.plan, 'overwrite')

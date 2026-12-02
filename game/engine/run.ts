@@ -65,7 +65,7 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   g.report({ kind: 'run', side: 'runner', start }, 'Runner runs ' + site.label + via)
   g.flags.runs = (g.flags.runs || 0) + 1
   g.flags['ran:' + server] = (g.flags['ran:' + server] || 0) + 1
-  if (server.startsWith('remote')) g.heistEffects?.remote(g)
+  g.heistEffects?.runStart(g)
   yield* g.emit('runStart', source)
   r.position = site.ice.length
   yield* g.window('initiation')

@@ -158,8 +158,8 @@ test('Each central reveals only its own briefing. Both reports describe the same
   assert.equal(roots.size, 9)
 })
 
-test('A public agenda gets one private, variable guard from the Corp deck without revealing the finale draw', () => {
-  for (const corp of Object.keys(corps) as CorpKey[]) for (const job of ['warehouse', 'lab', 'relay'] as const) {
+test('A public agenda conceals its random outer guard and the Vault’s inner specialist until rez', () => {
+  for (const corp of Object.keys(corps) as CorpKey[]) for (const job of ['warehouse', 'lab', 'relay', 'exchange', 'vault'] as const) {
     let attempt = 2
     while (!dealSites(attempt, 'swift').some(s => s.job === job)) attempt++
     const h = { ...planHeist('swift', 1, attempt, job), corp }
@@ -170,13 +170,19 @@ test('A public agenda gets one private, variable guard from the Corp deck withou
       const g = new Match(seed, deal.corp, deal.runner, { heist: h, setup: deal.setup })
       const v = g.project('runner')
       const prize = v.servers.find(s => s.id === 'remote1')!
-      assert.equal(prize.ice.length, 1)
-      const [guard] = prize.ice
-      assert.equal(guard.id, undefined)
-      assert.ok(!guard.rezzed)
-      const id = g.project('corp').servers.find(s => s.id === 'remote1')!.ice[0].id!
-      assert.ok(deal.corp.cards[id] > 0)
-      guards.add(id)
+      assert.equal(prize.ice.length, job === 'vault' ? 2 : 1)
+      assert.ok(prize.ice.every(ice => !ice.id && !ice.rezzed))
+      const ice = g.project('corp').servers.find(s => s.id === 'remote1')!.ice
+      const outer = ice.at(-1)!.id!
+      assert.ok(deal.corp.cards[outer] > 0)
+      guards.add(outer)
+      if (job === 'vault') {
+        assert.ok(cards[ice[0].id!].subtypes.includes(report(h, seed, ['rd']).dossier!.ice!))
+        const remaining = { ...deal.corp.cards }
+        for (const server of deal.setup.servers!) {
+          for (const id of [...(server.ice ?? []), ...(server.root ?? [])]) assert.ok(--remaining[id] >= 0)
+        }
+      }
       assert.equal(prize.root[0].id, v.heist?.systemTarget?.id)
       assert.equal(cards[prize.root[0].id!].type, 'agenda')
       assert.equal(v.corp.credits, 9)
@@ -208,7 +214,7 @@ test('The Warehouse adds a code gate on the bonus server in later NBN and Weylan
 test('Relay and Evidence only reserve signature and pin, and use cards from the scouted deck', () => {
   for (const faction of Object.keys(corps) as CorpKey[]) for (let i = 0; i < 50; i++) {
     const seed = 'sites/' + i
-    const h = { ...planHeist('swift', 2, 4, 'relay'), runner: runnerIds[i % runnerIds.length], corp: faction }
+    const h = { ...planHeist('swift', 2, 2, 'relay'), runner: runnerIds[i % runnerIds.length], corp: faction }
     const relay = heistDeal(h, seed)
     const evidence = heistDeal(nextHeist(h, undefined, undefined, 'evidence'), seed)
     const [, , killer] = runnerFor(h).breakers

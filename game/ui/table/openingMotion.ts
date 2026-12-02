@@ -7,8 +7,9 @@ import { midX, midY, visibleBox } from './motionElements.ts'
 function openingTarget(snap: Snapshot) {
   const h = snap.view.heist
   if (h) {
-    if (h.project || h.job === 'relay') return ['hq', 'rd']
+    if (h.project || h.job === 'relay' || h.job === 'exchange') return ['hq', 'rd']
     if (h.job === 'warehouse') return ['archives']
+    if (h.job === 'vault') return ['remote1', 'remote2', 'remote3']
     if (h.job === 'lab') return ['rd']
     return []
   }
@@ -40,7 +41,7 @@ export function startOpeningMotion(table: HTMLElement, root: HTMLElement, snap: 
   const seats = [...table.querySelectorAll<HTMLElement>('.pilot .ident')]
     .map(el => ({ el, rect: visibleBox(el) })).filter(it => it.rect)
   const servers = openingTarget(snap).flatMap(id => {
-    const el = table.querySelector<HTMLElement>('[data-central="' + id + '"]')
+    const el = table.querySelector<HTMLElement>('[data-site="' + id + '"]')
     const rect = visibleBox(el?.querySelector('.node')) ?? visibleBox(el)
     return el && rect ? [{ el, rect }] : []
   })

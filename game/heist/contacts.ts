@@ -15,7 +15,7 @@ export const serverName = (id: string) =>
   id === 'rd' ? 'R&D' : id === 'hq' ? 'HQ' : id === 'archives' ? 'Archives' : 'Server 1'
 
 // An invitation changes a job, never its loot or the stock of systems.
-// The shorter route can omit the invited job. In that case use its last slot.
+// If the job wasn't dealt, use the final slot for the contract.
 export function invite(sites: Site[], id: Contact): Site[] {
   const { job } = network[id]
   const slot = sites.find(s => s.job === job) ?? sites.at(-1)

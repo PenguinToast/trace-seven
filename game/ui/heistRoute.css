@@ -69,69 +69,40 @@ button.raidNextRunner {
 .raidBoss { margin: 8px 0 12px; font-size: .94rem; }
 .heistSheet .raidBoss > h3 { color: #ffdc87; }
 .heistRecords td[data-level="4"] { color: #ffa499; }
+.heistSheet:has(.raidLayout) {
+  width: min(96%, 1240px);
+  background: #071623;
+  border-color: #426174;
+}
 .raidLayout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
   border-top: 1px solid var(--line);
 }
-.raidMenu { padding: 18px var(--inset); min-width: 0; }
-.raidStarter { padding: 0 var(--inset) 16px; min-width: 0; }
-@media (min-width: 641px) {
-  .raidLayout[data-intro] { grid-template-rows: auto 1fr; }
-  .raidLayout[data-intro] .raidMenu { padding-bottom: 0; }
-  .raidLayout[data-intro] .raidPreview { grid-column: 2; grid-row: 1 / 3; }
-}
-.raidMenu > p { color: #cad8e2; margin: 0 0 12px; font: 1.04rem/1.25 bar; }
-.raidMenu > small { display: block; margin-top: 8px; font-size: .67rem; letter-spacing: .045em; }
-.raidChoices { display: grid; gap: 7px; }
-.raidChoices button {
-  min-width: 0;
+.raidMenu { display: flex; min-width: 0; flex-direction: column; }
+.raidMenu > .raidInvite { padding: 8px var(--inset); margin: 0; }
+.mapEdge {
+  background: #071724;
   display: grid;
-  grid-template-columns: 78px 1fr;
-  border: 1px solid var(--line);
-  gap: 12px;
-  padding: 0;
-  background: linear-gradient(115deg,#1c3341,#0e212f);
-  text-align: left;
-  white-space: normal;
-  text-transform: none;
-  letter-spacing: 0;
-  transition: border-color .17s, box-shadow .17s;
+  gap: 9px;
+  padding: 9px var(--inset) 14px;
+  color: #c3d8e2; font: 1.07rem/1.22 cond;
 }
-.raidChoices button[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1px var(--mint);
-  border-color: var(--mint);
-  background: linear-gradient(115deg,#214552,#0f2c38);
-  opacity: 1;
+.raidInstruction, .mapScout, .mapEdge .finaleIntel {
+  display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center;
 }
-.raidTile { position: relative; align-self: stretch; background: center / cover; }
-.raidTile::before {
-  content: ""; position: absolute; inset: 0; background: #0917256e; transition: opacity .2s;
-}
-.raidChoices button:is([aria-pressed="true"],:hover) .raidTile::before { opacity: 0; }
-.raidTile > svg { position: absolute; top: 0; left: 0; background: var(--mint); color: #091725; width: 21px; height: 21px; padding: 3px; }
-.raidTile > span {
-  position: absolute; bottom: 0; left: 0; padding: 3px 6px; background: #091725ec;
-  color: #ffdc87; font: 1rem/1 cond;
-}
-.raidTile > span svg { font-size: .79em; }
-.raidChoices button > span + span { display: grid; gap: 3px; padding: 8px 12px 8px 0; }
-.raidTop { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; font: 1rem/1.1 cond; }
-.raidTop strong { font: 1.24rem/1.05 cond; color: #fff; }
-.raidTop > span { white-space: nowrap; color: #ffdc87; display: inline-flex; gap: 6px; align-items: center; }
-.raidTop i { width: 6px; height: 6px; transform: rotate(45deg); background: currentColor; }
-.raidUpside, .raidDownside { font: .93rem/1.16 bar; display: flex; gap: 6px; align-items: center; }
-.raidUpside, .raidEffect[data-side=runner] { color: var(--mint); }
-.raidDownside, .raidEffect[data-side=corp] { color: #ffa499; }
+.mapScout { color: #c0d4df; font-size: .99rem; }
+.mapScout svg { margin-right: 4px; color: var(--mint); }
+.mapEdge .raidWatch { margin: 0; }
+.mapEdge .intelReports { gap: 4px 12px; }
+.raidEffect[data-side=runner] { color: var(--mint); }
+.raidEffect[data-side=corp] { color: #ffa499; }
 .raidEffect[data-side=off] { color: var(--dim); }
-.raidPrior { padding: 0 0 10px; margin-bottom: 10px; border-bottom: 1px solid var(--line); }
-.raidLog { display: flex; flex-wrap: wrap; gap: 5px 14px; }
-.raidLog .heistTipLink { color: #ccdce4; font: 1.01rem/1.2 cond; }
-.raidLog .heistTipLink svg { margin-right: 4px; }
-.raidLog .heistTipLink[data-side=runner] { color: var(--mint); }
-.raidLog .heistTipLink[data-side=corp] { color: #ffa499; }
-.raidMenu .raidInstruction { margin: 0 0 8px; font: 1rem/1.2 cond; }
-.raidPreview { background: #132d3b; border-left: 1px solid var(--line); min-width: 0; }
+.raidPreview {
+  min-width: 0;
+  background: linear-gradient(132deg,#153247,#0b1d2c 65%);
+  border-left: 1px solid #486477;
+}
 .raidTarget {
   background: center 38% / cover;
   position: relative;
@@ -139,21 +110,38 @@ button.raidNextRunner {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  min-height: clamp(106px,16vh,192px);
+  min-height: clamp(140px,20vh,218px);
   padding: 16px var(--inset);
   animation: raidFade .24s ease-out;
 }
 .raidTarget::before {
   content: "";
   position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(4deg, #081929f5, #081929aa 53%, #16202d14);
+  background: linear-gradient(0deg,#091c2b,transparent 78%), linear-gradient(90deg,#0410207a,transparent 85%);
 }
 :root.still .raidTarget { animation: none; }
 .raidTarget > span { text-wrap: pretty; }
-.raidTarget small { display: flex; gap: 6px; align-items: center; color: #ffdc87; }
+.raidTarget small {
+  display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center;
+  color: #ffdc87; text-shadow: 0 1px 4px #041421;
+}
+.raidTarget small span { color: #fff; font: 1rem cond; text-transform: none; letter-spacing: 0; }
+.raidTarget h2, .raidTarget > span { text-shadow: 0 1px 5px #07121d; }
 .raidTarget h2 { font-size: clamp(1.5rem, 2.5vw, 2rem); text-wrap: balance; color:#fff; margin-bottom: 0; }
 .raidSteps { padding: 16px var(--inset); }
-.raidRewards { display: grid; gap: 8px; }
+.raidRewards { display: grid; gap: 7px; }
+.raidRewards .heistPick {
+  align-items: center; border: 1px solid transparent;
+  background: linear-gradient(95deg, transparent, #142f4138);
+}
+.raidRewards .heistPick:is(:focus-visible,:hover) { border-color: var(--mint); background-color: #224353; }
+.raidRewards .heistPick .heistArt {
+  width: clamp(49px, 5.15vw, 75px); aspect-ratio: 5 / 7; margin-inline: 4px;
+  border-radius: 5%; background: center / contain no-repeat; transform: rotate(-4deg);
+  box-shadow: 0 3px 8px #04111fd4;
+}
+.raidRewards .raidSystem .heistArt { transform: rotate(3deg); }
+.raidRewards .heistCaption > span { color: #c4d6df; }
 .raidSteps .heistCaption { min-height: 74px; padding: 9px 12px; }
 .raidSteps .heistCaption > span { line-height: 1.18; }
 .raidMenu button, .raidSteps :is(button, select) {
@@ -172,7 +160,7 @@ button.raidNextRunner {
    with a long effect or shares a shrinking row with the card title. */
 .raidSystem { --accent: var(--mint); min-width: 0; }
 .raidSystem[data-side=corp] { --accent: #ffa499; }
-.raidSystem .heistPick { border-inline-start: 2px solid var(--accent); }
+.raidNetwork .raidSystem .heistPick { border-inline-start: 2px solid var(--accent); }
 .raidSystem .heistCaption small { color: var(--accent); }
 .raidSystem .heistArt { background-size: auto 320%; background-position: center 23%; }
 .raidNetwork .raidSystem + .raidSystem { margin-top: 7px; }
@@ -186,23 +174,7 @@ button.raidNextRunner {
 .raidSteps p.raidPayout { margin: 8px 0 0; color: #d5e5ed; font-size: .95rem; }
 .raidPayout b { color: #ffdc87; white-space: nowrap; }
 
-:root:not(.still) :is(.raidRewards, .raidPrior) { animation: raidSignal .28s ease-out; }
-.raidIntroRig, .raidMobileGoal { display: none; }
-.raidIntro { margin-top: 24px; }
-.raidIntro ol { margin: 16px 0 0; list-style: none; padding-left: 0; counter-reset: raid; }
-.raidIntro li { position: relative; padding: 2px 0 17px 44px; color: #bdcedb; line-height: 1.3; text-wrap: pretty; }
-.raidIntro b { display: block; margin-bottom: 3px; font: 1.16rem cond; color: white; }
-.raidOptional { border-left: 2px solid #ffd780; padding: 4px 12px; color: #bdcedb; }
-.raidIntro .raidOptional b { color: #ffd780; }
-.raidIntro .raidIntroScout { margin-block: 12px; color: #bdcedb; font-size: .94rem; }
-.raidIntro li::before {
-  counter-increment: raid;
-  content: "0" counter(raid);
-  position: absolute; left: 0; top: 0;
-  text-align: center; width: 30px; border: 1px solid currentColor; font: 1rem/1.7 cond;
-}
-.raidIntro li:first-child::before { color: var(--mint); }
-.raidIntro li:not(:last-child)::after { content: ""; position: absolute; left: 15px; top: 32px; bottom: 2px; border-left: 1px dashed var(--line); }
+:root:not(.still) .raidRewards { animation: raidSignal .28s ease-out; }
 .relayLoan { margin-bottom: 12px; }
 .relayLoan label { display: flex; align-items: center; gap: 8px; justify-content: space-between; font: 1.1rem cond; }
 .relayLoan select { min-width: 0; font: 1.05rem cond; width: 58%; }
@@ -213,38 +185,28 @@ button.raidNextRunner {
   .heistSheet[data-raid] { --inset: 12px; }
   .raidCrew { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); padding-bottom: 10px; }
   .raidCrew .heistSide { min-height: 44px; }
-  .raidRewards .heistArt { width: clamp(44px, 18%, 64px); }
   .raidRewards .heistCaption { padding: 8px 9px; }
-  .raidChoices button { grid-template-columns: 52px 1fr; gap: 9px; }
-  .raidChoices button > span + span { min-width: 0; gap: 3px; padding: 8px 7px 8px 0; }
-  .raidUpside, .raidDownside { font-size: .88rem; }
-  .raidIntro { margin: 0; }
+}
+@media (max-width: 760px) {
+  .raidLayout { display: block; }
+  .raidPreview { border: 0; border-top: 1px solid var(--line); }
+  .raidMenu .raidMap { min-height: clamp(265px, 67vw, 380px); --beacon: 29px; }
+  .mapEdge { padding: 8px var(--inset); gap: 5px; font-size: .98rem; }
+  .mapEdge .finaleIntel { padding-top: 5px; }
+  .raidTarget { min-height: 116px; padding-block: 12px; }
+  .raidSteps { padding-block: 10px; }
 }
 @media (max-width: 640px) {
-  .raidLayout { display: block; }
-  .raidPreview { border-left: 0; }
-  .raidTarget { min-height: 100px; padding-block: 12px; }
-  .raidMenu, .raidSteps { padding-block: 10px; }
-  .raidLayout[data-intro] .raidSteps { padding-bottom: 0; }
-  .raidStarter { padding-bottom: 5px; }
-  .raidStarter .heistOpening { padding-top: 7px; }
-  .raidStarter .heistLinks { margin-bottom: 0; }
   .raidCrew { row-gap: 3px; padding-bottom: 6px; }
   .raidCrew .raidOpponent { padding-block: 2px; }
   .raidTarget small { font-size: .68rem; }
   .raidFixedLevel { display: none; }
   .raidFixedLevel + .raidOpponent { grid-column: 1 / -1; font-size: .92rem; }
   .raidFixedLevel + .raidOpponent small { display: inline; margin-right: 6px; }
-  .raidMenu > p { margin-bottom: 8px; }
-  .raidMenu > small { margin-top: 9px; }
-  .raidIntroRig { display: inline; }
-  .raidMobileGoal { display: block; font: .92rem/1.12 cond; color: white; }
   button.raidNextRunner { min-height: 32px; padding: 0; font-size: .93rem; }
-  .raidPrior { margin: 0 0 8px; padding-bottom: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root:not(.still) :is(.raidRewards, .raidPrior), .raidTarget { animation: none; }
-  .raidChoices button, .raidTile::before { transition: none; }
+  :root:not(.still) .raidRewards, .raidTarget { animation: none; }
 }
 .nextLead .heistCard { margin-top: 16px; }
 .masterMarks { display: flex; flex-wrap: wrap; gap: 14px; margin: 24px 0 12px; font: 1rem cond; color: #c5d9e4; }
@@ -269,38 +231,27 @@ button.raidNextRunner {
 .raidNewContact b { color: var(--mint); }
 
 @media (max-width: 640px) {
-  .raidInvite { gap: 4px 10px; margin: 0 0 6px; padding-bottom: 6px; }
+  .raidMenu > .raidInvite { gap: 4px 10px; padding-block: 6px; }
+  .raidInvite label { min-width: 0; max-width: 100%; }
+  .raidInvite select { min-width: 0; }
+  .raidCrew label.raidLevel { padding-inline: 5px; }
+  .raidLevel select { font-size: .94rem; }
   .raidInvite select { min-height: 34px; padding-block: 4px; }
-  .raidMenu .raidWatch { font-size: .9rem; margin: 4px 0 6px; }
-  .raidMenu:has(.raidInvite) > p { font-size: .95rem; }
 }
 
 .skippedSystem span { color: #bfd1dc; font: .97rem/1.22 bar; }
 .raidGuard .heistLink { margin-top: 6px; }
 .raidSteps > .guardCost { margin: 7px 0; display: block; font: .98rem/1.18 cond; color: #ffdc87; }
-.raidPrior .finaleIntel { margin-top: 8px; }
-.skippedSystem { display: grid; gap: 3px; border-left: 2px solid #ffa499; padding-left: 10px; margin-top: 13px; }
+.skippedSystem { display: grid; gap: 3px; border-left: 2px solid #ffa499; padding-left: 10px; }
 .skippedSystem small { color: #ffa499; }
-.raidIntro > small { color: var(--mint); }
-@media (max-width:640px) {
-  .raidMenu:has(.raidIntro) { display: none; }
-}
-
 @media (min-width: 821px) and (max-height: 850px) {
   .heistSheet[data-raid] > header { padding-block: 10px; }
   .heistSheet .heistPath { margin-block: 6px; }
-  .raidIntro { margin-top: 0; }
-  .raidMenu { padding-block: 10px; }
-  .raidChoices button > span + span { gap: 2px; padding-block: 6px; }
-  .raidChoices { gap: 5px; }
-  .raidPrior { margin-bottom: 10px; padding-bottom: 10px; }
-  .raidTarget { min-height: 94px; }
+
   .raidSteps { padding-block: 10px; }
   .raidSteps .heistCaption { min-height: 60px; padding-block: 7px; }
 }
 .raidMenu button.raidIntel, .heistGrid button.raidIntel { justify-self: start; min-height: 24px; padding: 0; color: var(--mint); font: 1.03rem cond; }
-.raidPrior .finaleIntel { padding-top: 5px; gap: 3px; }
-.raidPrior .intelReports { gap: 4px 14px; }
 .heistGrid[data-fitting] .gearCommander { font: 1rem/1.2 cond; color: #ffdc87; margin-block: 7px; }
 .heistGrid[data-fitting] .raidNetwork { margin-block: 9px 0; padding-block: 8px 0; border-bottom: 0; }
 .debriefIntel { margin-block: 12px; display: grid; gap: 3px; color: #cbdce7; font: 1.05rem/1.2 cond; }
@@ -311,19 +262,69 @@ button.raidNextRunner {
 @media (min-width: 641px) and (max-height: 850px) {
   .heistSheet[data-raid] > header { padding-block: 7px; }
   .raidCrew { padding-bottom: 8px; }
-  .raidMenu > small { margin-top: 5px; }
-  .raidInvite { margin-bottom: 5px; padding-bottom: 5px; }
   .heistGrid[data-fitting] .raidNetwork .heistCaption { gap: 2px; padding-block: 4px; }
   .heistGrid[data-fitting] .raidNetwork .raidSystem + .raidSystem { margin-top: 5px; }
   .heistGrid[data-fitting] .raidNetwork .heistCaption > span { font: .98rem/1.08 cond; }
   .heistGrid[data-debrief] .raidNetwork .raidEffect + .raidEffect { margin-top: 8px; }
   .raidInvite select { min-height: 33px; padding-block: 5px; }
-  .raidMenu .raidWatch { margin-block: 5px; }
-  .raidMenu .raidInstruction { margin-bottom: 5px; }
-  .raidMenu .raidChoices button > span + span { padding-block: 5px; }
-  .raidMenu .raidChoices { gap: 4px; }
-  .raidMenu .raidUpside, .raidMenu .raidDownside { font: .98rem/1.06 cond; }
-  .raidPreview .raidTarget { min-height: 84px; padding-block: 11px; }
+  .raidPreview .raidTarget { padding-block: 12px; }
   .raidPreview .raidSteps .heistCaption { gap: 3px; padding-block: 6px; }
 }
 .raidSteps p.raidCarry { color: var(--dim); margin: 6px 0 10px; font-size: .9rem; text-wrap: pretty; }
+
+/* Keep the hand summary next to its controls at laptop heights. The two
+   cards remain inspectable, including when the sideboard is locked. */
+@media (min-width: 960px) {
+  .heistSheet:has(.raidLayout) { margin-block: clamp(4px, calc(10vh - 68px), 32px); }
+  .raidSteps .heistOpening {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 4px 8px; padding-top: 7px;
+  }
+  .raidSteps .openingLabel { display: grid; }
+  .raidSteps .heistLinks { margin: 0; }
+  .raidSteps .heistLink { min-height: 34px; padding-inline: 7px; }
+  .raidSteps .heistOpening:has(> small) { display: block; }
+}
+@media (min-width: 960px) and (max-height: 800px) {
+  .heistSheet:has(.raidLayout) { --inset: clamp(14px,1.5vw,20px); }
+  .heistSheet:has(.raidLayout) h1 { font-size: 2rem; margin-top: 0; }
+  .raidCrew .heistSide { min-height: 44px; }
+  .raidMenu .raidMap { --beacon: 30px; }
+  .mapEdge { gap: 6px; padding-block: 6px 9px; }
+  .mapEdge .finaleIntel { padding-top: 5px; }
+  .raidPreview .raidSteps { padding-block: 7px; }
+  .raidPreview .raidTarget { padding-block: 10px; }
+  .raidPreview .raidTarget h2 { font-size: 1.62rem; }
+  .raidSteps .raidRewards { gap: 2px; }
+  .raidRewards .heistPick .heistArt { width: 54px; }
+  .raidSteps .relayLoan { margin-block: 0 5px; }
+  .raidSteps p.raidCarry, .raidSteps p.raidPayout { margin: 4px 0; }
+}
+
+.raidStamp {
+  position: relative; display: block; flex: none;
+  width: clamp(54px, 6vw, 82px); height: 44px;
+  background: 75% center / cover; border-left: 2px solid;
+}
+.raidStamp svg {
+  position: absolute; bottom: 0; left: 0;
+  width: 22px; height: 22px; padding: 3px; background: #061421ec;
+}
+.heistSheet[data-raid]:has(.heistGrid[data-fitting]) { --scene: url(/heist-art/site-headquarters.webp); }
+.heistSheet[data-raid]:has(.heistGrid[data-debrief]) { --scene: url(/heist-art/site-homecoming.webp); }
+.heistSheet[data-raid]:has(.heistGrid:is([data-fitting], [data-debrief])) > header {
+  background: linear-gradient(93deg,#05131ff5,#061725c9 52%,#09142325 76%,#0e162958),
+    var(--scene) 68% 42% / cover;
+  text-shadow: 0 2px 6px #061421;
+}
+@media (min-width: 960px) {
+  .heistSheet[data-raid]:has(.heistGrid) { width: min(96%, 1160px); }
+  .heistSheet[data-raid]:has(.heistGrid[data-fitting]) > header {
+    min-height: clamp(100px, 16vh, 176px);
+  }
+  .heistSheet[data-raid]:has(.heistGrid[data-debrief]) > header {
+    min-height: clamp(84px, calc(38vh - 196px), 176px);
+  }
+  .heistSheet:has(.raidLayout) .raidTarget { min-height: clamp(108px, calc(29vh - 104px), 218px); }
+  .raidSteps .relayLoan span { font: 1.03rem/1.2 cond; }
+}

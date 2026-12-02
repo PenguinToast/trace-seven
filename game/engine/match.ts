@@ -1446,7 +1446,10 @@ export class Match implements Game {
   *access(p: Piece): Flow {
     yield* this.accessNext(p, 1)
   }
-  *accessNext(p: Piece, index: number, total?: number, priorAccess?: View['priorAccess']): Flow<View['priorAccess']> {
+  *accessNext(p: Piece, index: number, server?: string, total?: number, priorAccess?: View['priorAccess']): Flow<View['priorAccess']> {
+    // Only the breach loop supplies a server. A standalone access, even
+    // during the same run, isn't another card from that breach.
+    if (server) this.heist?.accessed(server)
     const access = Object.freeze({ id: p.id, from: accessOrigin(p), index, total })
     const source = this.accessedRoot
     if (this.mission) {

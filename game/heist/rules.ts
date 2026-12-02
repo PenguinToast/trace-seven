@@ -9,7 +9,7 @@ import { breakerSlot, breakersFor, gearFor, kitCards, kitFor, runnerFor, sideboa
 import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
 import { systems } from './systems.ts'
-import { deadline, pushBy, raceRaid } from './timing.ts'
+import { deadline, pushBy, raceRaid, raidGoal } from './timing.ts'
 import { leadFor, offers, raid, automaticTheft, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Loadout): Deck {
@@ -139,7 +139,7 @@ export class HeistRules {
   private readonly rewards?: { cards: string[]; credits: number }
   private progress = 0
   private lastLabTurn = 0
-  private relayFirst?: string
+  private firstBreach?: string
   private pushing = false
   private pushDeadline?: number
   private bonus = false
@@ -249,15 +249,21 @@ export class HeistRules {
       return [...this.missingCentrals(), ...project]
     }
     if (this.pushing) return this.job === 'evidence' ? this.missingCentrals() : [theftTarget(this.site?.contract)]
-    if (this.progress >= 2) return []
+    if (this.progress >= raidGoal(this.job)) return []
+    if (this.job === 'exchange') return ['hq', 'rd']
+    if (this.job === 'vault') return g.servers.map(s => s.id).filter(id => id.startsWith('remote') && id !== this.firstBreach)
     if (this.job === 'lab') return this.lastLabTurn === g.turn ? [] : ['rd']
-    if (this.job === 'relay') return ['hq', 'rd'].filter(id => id !== this.relayFirst)
+    if (this.job === 'relay') return ['hq', 'rd'].filter(id => id !== this.firstBreach)
     if (this.job === 'evidence') {
       // Suggest servers based on public information only.
       return g.servers.filter(s => s.id === 'hq' || s.id === 'rd' || s.root.length ||
         (s.id === 'archives' && g.corp.discard.some(p => !p.faceup || p.card.type === 'agenda'))).map(s => s.id)
     }
     return [this.progress === 0 ? 'archives' : 'hq']
+  }
+  accessed(server: string) {
+    if (this.job === 'exchange' && (server === 'hq' || server === 'rd') && this.progress < raidGoal(this.job))
+      this.progress++
   }
   collected(p?: Piece) {
     if (p && p === this.target && p.card.type === 'upgrade') {
@@ -285,12 +291,21 @@ export class HeistRules {
       this.learn(server, g)
       if (this.project) this.progress = 2 - this.missingCentrals().length
     }
-    if (this.job === 'evidence' || !this.targets(g).includes(server)) return
+    // A steal or trash can remove the remote during access. Credit the
+    // actual breach even if the server no longer exists at this checkpoint.
+    if (this.job === 'vault') {
+      if (server.startsWith('remote') && server !== this.firstBreach && this.progress < 2) {
+        this.firstBreach = server
+        this.progress++
+      }
+      return
+    }
+    if (this.job === 'exchange' || this.job === 'evidence' || !this.targets(g).includes(server)) return
     if (this.pushing) this.bonus = true
     else {
       if (this.job === 'relay') {
         if (g.active !== 'runner') return
-        this.relayFirst = server
+        this.firstBreach = server
       }
       this.progress++
       if (this.job === 'lab') this.lastLabTurn = g.turn
@@ -320,7 +335,7 @@ export class HeistRules {
   }
   // Decide after the action or turn-start effects, including run-end triggers.
   *offerExit(g: Game): Flow {
-    if (this.progress < 2) return
+    if (this.progress < raidGoal(this.job)) return
     // Closing the main objective ends a raid. There is no second mode,
     // extra clock, or payout for merely breaching an empty server.
     if (this.boardCards) {
@@ -404,7 +419,7 @@ export class HeistRules {
     if (this.job === 'evidence') yield* this.offerExit(g)
     if (this.job === 'relay' && this.progress === 1) {
       this.progress = 0
-      this.relayFirst = undefined
+      this.firstBreach = undefined
     }
     if (this.rule === 'surveillance' && !g.flags.success) {
       g.gain('corp', 2)

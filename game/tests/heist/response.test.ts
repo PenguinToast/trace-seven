@@ -87,7 +87,7 @@ test('First security changes its Corp budget and pilot in new finales only', () 
 test('Taking a power leaves Security I centrals open and reinforces only unguarded Security II lanes', () => {
   for (const corp of Object.keys(corps) as CorpKey[]) {
     for (const security of [1, 2] as const) {
-      const first = { ...planHeist('docklands_pass', security, 2, 'lab'), corp }
+      const first = { ...planHeist('docklands_pass', security, 2), corp }
       const seed = 'two-powers/' + corp + security
       const site = first.sites!.find(s => s.job === first.job)!
       const reportBoth = report(first, seed, ['hq', 'rd'])

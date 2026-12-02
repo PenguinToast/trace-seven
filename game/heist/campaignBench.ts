@@ -10,8 +10,8 @@ import { control } from './systems.ts'
 // Human-readable strategies chosen on earlier, separate development deals.
 // Both routes obey the same restrictions as the player.
 export function route(h: Heist, prioritize: boolean) {
-  const order = ['warehouse', 'evidence', 'relay', 'lab']
-  const rank = (a: Site, b: Site) => order.indexOf(a.job) - order.indexOf(b.job)
+  const order: Record<Site['job'], number> = { warehouse: 1, evidence: 2, exchange: 3, relay: 4, vault: 5, lab: 6 }
+  const rank = (a: Site, b: Site) => order[a.job] - order[b.job]
   const interest = (s: Site) => !prioritize ? 0 :
     Number(s.loot === 'docklands_pass') +
     Number(['express', 'switchboard', 'voltage'].includes(s.system))
@@ -105,6 +105,27 @@ function openings(prefix: string, count: number, start: number) {
       const finale = third && third.reason !== 'Flatline' ? play(equip(next(third), true, false), seed) : undefined
       console.log([i, route, h.runner, h.corp, a.job, won(first), bonus(first), Number(first.reason === 'Flatline'),
         first.turns, first.firstRun, won(second), bonus(second), second?.turns, won(third), bonus(third), third?.turns, Number(!!finale), won(finale)].join(','))
+    }
+  }
+}
+
+// Play later maps in deal order so a route preference cannot hide a weak
+// job or a hard-to-earn system. Each 24 starts covers every pairing at I and IV.
+function jobs(prefix: string, count: number, start: number) {
+  console.log('i,level,runner,corp,starter,stage,job,system,firstRun,actions,turns,win,flat,pickup,bonus,scored,payout,hardware,upgrades')
+  for (let i = start; i < start + count; i++) {
+    const { h: map, seed } = plan(prefix, i, Math.floor(i / 12) % 2 ? 4 : 1)
+    let h: Heist = map
+    for (;;) {
+      const site = raid(h), systems = control(h)
+      const end = play(site ? prepare(h) : equip(h, true, false), seed)
+      const win = end.winner === 'runner', flat = end.reason === 'Flatline'
+      const pickup = win ? site?.loot : undefined
+      console.log([i, h.security, h.runner, h.corp, h.signature, h.stage, site?.audit ? 'audit' : h.job, site?.system,
+        end.firstRun, end.actions, end.turns, +win, +flat, pickup, Number(win && !!end.heist.bonus),
+        Number(!!end.heist.systemScored), site?.audit ? end.heist.payload : '', systems.runner.join('|'), systems.corp.join('|')].join(','))
+      if (!site || flat) break
+      h = nextHeist(end.heist, pickup)
     }
   }
 }
@@ -294,11 +315,12 @@ function lengths(prefix: string, count: number, start: number) {
 
 if (process.argv[1]?.endsWith('/campaignBench.ts')) {
   const mode = process.argv[2]
-  const [prefix, n, offset] = process.argv.slice(['--careers', '--openings', '--ladder', '--lengths'].includes(mode) ? 3 : 2)
+  const [prefix, n, offset] = process.argv.slice(['--careers', '--openings', '--ladder', '--lengths', '--jobs'].includes(mode) ? 3 : 2)
   const count = Number(n), start = Number(offset ?? 0)
   if (!prefix || !Number.isSafeInteger(count) || count < 1 || !Number.isSafeInteger(start) || start < 0)
-    throw Error('Usage: node heist/campaignBench.ts [--careers|--openings|--ladder|--lengths] prefix count [offset]')
+    throw Error('Usage: node heist/campaignBench.ts [--careers|--openings|--ladder|--lengths|--jobs] prefix count [offset]')
   if (mode === '--lengths') lengths(prefix, count, start)
+  else if (mode === '--jobs') jobs(prefix, count, start)
   else if (mode === '--openings') openings(prefix, count, start)
   else if (mode === '--careers') careers(prefix, count, start)
   else run(prefix, count, start, mode === '--ladder')

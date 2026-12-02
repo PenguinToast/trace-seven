@@ -5,6 +5,9 @@ export const backupCards = 2
 export const salvageDiscount = 2
 export const probeCredits = 5
 export const probeRefund = 2
+export const slipstreamCredits = 4
+export const slipstreamPayout = 2
+export const workbenchCredits = 2
 
 export const systems = {
   switchboard: {
@@ -46,6 +49,16 @@ export const systems = {
     name: 'Ghost Probe',
     boon: `With your patched breaker installed, gain ${probeCredits} credits and draw 1 card after an unsuccessful run where the Corp rezzed ice. Once per turn.`,
     threat: `The Corp gains ${probeRefund} credits the first time each turn it rezzes ice during a run.`,
+  },
+  slipstream: {
+    name: 'Slipstream',
+    boon: `The first time each turn you make a run with a run event, gain ${slipstreamCredits} credits.`,
+    threat: `If the Runner ends their turn without a successful run, the Corp gains ${slipstreamPayout} credits.`,
+  },
+  workbench: {
+    name: 'Workbench',
+    boon: `The first time you install a program each turn, gain ${workbenchCredits} credits and draw 1 card.`,
+    threat: `The first time the Runner installs a card each turn, the Corp gains ${workbenchCredits} credits.`,
   },
 } as const
 export type System = keyof typeof systems

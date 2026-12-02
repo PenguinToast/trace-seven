@@ -4,7 +4,7 @@ import type { Brief } from '../protocol.ts'
 
 import { contactIds, earnFavors, invite, isContact, network, type Contact, type Favors, type Crews } from './contacts.ts'
 
-export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence'] as const
+export const prepJobs = ['warehouse', 'lab', 'relay', 'evidence', 'exchange', 'vault'] as const
 export type Prep = typeof prepJobs[number]
 export type Site = { job: Prep; system: System; loot: string; audit?: true; contract?: Contact; result?: 'off' | 'stolen' | 'lost' | 'scored' }
 export type Job = Prep | 'hq'
@@ -79,7 +79,10 @@ export const starterSignature = replacements.jailbreak
 export const signatures = Object.values(replacements)
 export const contacts = Object.fromEntries(Object.entries(oldContacts).map(([id, name]) => [replacements[id], name]))
 export const currentSignature = (h: Heist, id: string) => h.edition ? id : replacements[id]
-export const jobNames: Record<Job, string> = { warehouse: 'Warehouse', lab: 'Test lab', relay: 'Relay', evidence: 'Evidence room', hq: 'Headquarters' }
+export const jobNames: Record<Job, string> = {
+  warehouse: 'Warehouse', lab: 'Test lab', relay: 'Relay', evidence: 'Evidence room',
+  exchange: 'Exchange', vault: 'Vault', hq: 'Headquarters',
+}
 export const rules: Record<Rule, { title: string; text: string }> = {
   subsidy: { title: 'Subsidized Defense', text: 'The first piece of ice the Corp rezzes each turn costs 2 credits less.' },
   surveillance: { title: 'Surveillance', text: 'At the end of each Runner turn without a successful run, the Corp gains 2 credits.' },
@@ -132,19 +135,25 @@ export function dealSites(attempt: number, signature: string, raids: RaidCount =
     return a
   }
   const first = attempt === 1
-  const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence', 'relay'] : shuffle(prepJobs)
-  const systems: System[] = first ? ['switchboard', 'index', 'salvage', 'perimeter'] : shuffle(attempt <= 4 ? systemIds.slice(0, 7) : systemIds)
-  // Show different rewards on the second route. Express rewards changing
-  // servers, while the first Warehouse already taught repeat HQ accesses.
-  if (attempt === 2) {
-    const switchboard = systems.indexOf('switchboard')
-    const express = systems.indexOf('express')
-    systems[switchboard] = 'express'
-    systems[express] = 'switchboard'
+  const jobs: Prep[] = first ? ['warehouse', 'lab', 'evidence', 'relay'] :
+    shuffle(attempt === 2 ? prepJobs.filter(job => job !== 'vault') : prepJobs)
+  const systems: System[] = first ? ['switchboard', 'index', 'salvage', 'perimeter'] :
+    shuffle(attempt <= 4 ? systemIds.filter(id => id !== 'probe') : systemIds)
+  // Keep new jobs in the first three slots. A contact may replace the
+  // fourth with a contract, leaving the rewards in their original slots.
+  function feature<T>(pool: T[], item: T) {
+    const i = pool.indexOf(item)
+    if (i < 3) return
+    pool[i] = pool[2]
+    pool[2] = item
   }
-  // The audit arrives on heist five. Show a playable patch on the next
-  // Warehouse, without waiting for it to appear in the random draw.
-  if (attempt === 6) {
+  if (attempt === 2) {
+    feature(jobs, 'exchange')
+    feature(systems, 'express')
+  } else if (attempt === 3) feature(jobs, 'vault')
+  else if (attempt === 5) feature(jobs, 'evidence')
+  else if (attempt === 6) {
+    feature(jobs, 'warehouse')
     const i = jobs.indexOf('warehouse')
     const j = systems.indexOf('probe')
     systems[j] = systems[i]

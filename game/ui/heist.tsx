@@ -33,7 +33,7 @@ import { City } from './heistCity.tsx'
 import './heist.css'
 import './safehouse.css'
 
-const icons = { warehouse: 'archives', lab: 'rd', relay: 'rd', evidence: 'archives', hq: 'hq' } as const
+const icons = { warehouse: 'archives', lab: 'rd', relay: 'sound', evidence: 'folder', exchange: 'credits', vault: 'heist', hq: 'hq' } as const
 const hasJeitinho = (h: Heist) => h.signature === 'jeitinho' || h.loot.includes('jeitinho')
 // Lobby games are newest first, just like the server's latestHeist.
 // A retry can be at stage 1 of the same attempt as an abandoned finale.
@@ -595,9 +595,9 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   }
 
   const choosing = !!picked && !fitting && (done || !h.sites)
-  const heading = done ? debrief(match) : fitting ? 'Choose equipment' :
-    choosing ? 'Choose one loot card' : h.sites && !resume && !trainingRaid(h) ?
-      (h.stage === 1 ? 'Choose first raid' : h.stage === raidCount(h) ? 'Choose last raid' : 'Choose next raid') : jobNames[h.job]
+  const heading = done ? debrief(match) : fitting ? (h.sites ? 'Headquarters' : 'Choose equipment') :
+    choosing ? 'Choose one loot card' : h.sites && !resume && h.job !== 'hq' ?
+      (trainingRaid(h) ? 'First raid' : h.stage === 1 ? 'Plot your route' : h.stage === raidCount(h) ? 'Last target' : 'Next target') : jobNames[h.job]
   const choices = choosing && <div className="heistChoices" role="group" aria-label={done ? 'Signature unlock' : 'Loot'}>
     {options.map(id => {
       const kit = unlockFor(id)

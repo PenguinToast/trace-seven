@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## New Angeles map, Exchange and Vault · December 1, 2026
+
+[Two hand-played jobs and 720 full-route simulations](bench/heist-results.md#new-angeles-sites-and-systems-edition-16) cover both new objectives, the extra Vault guard and all ten systems changing hands. [Matched reward comparisons](bench/heist-systems.md#three-raids--december-1-2026) isolate the value of refitting the deck for Slipstream.
+
+All 1,558 tests passed with PostgreSQL, along with TypeScript, the 473-clip audit and production build. Two simulation fixtures now supply the specific scouting reports they test. The replacement test constructs an unknown installation explicitly because the Corp can rez all the remote cards before the first Runner decision.
+
+In Chromium, selected all four sites on heists 2, 3 and 7 at 12 sizes from 320×568 to 1920×1080. Checked map marker bounds and overlap, loaded art, text overflow, mouse and keyboard previews, Enter and touch selection. A separate 14-size guest walkthrough covered the first Warehouse, both route changes, lead and pin choices, the skipped system, finale equipment, debrief, banking and reloading. The three planning screens fit 1280×720. Phones stack the map above the briefing and scroll with the action bar pinned. Long debriefs can also scroll. After restart, the local game on port 4310 served the tested release, page, manifest, scripts, styles, nine new scene images and eight new card faces with matching embedded artwork.
+
 ## Three raids, opening leads and factual intel · December 1, 2026
 
 [Hand plays and balance trials](bench/heist-three-raids.md) include three paired routes, extra manual branches, 720 paired length comparisons and 1,440 deals played under three lead policies. The suite covers the third destination, unearned leads, deterministic opening hands, the last loot swap, all four lost systems, tracked central breaches, debrief and the original kit’s record. All 1,550 tests, TypeScript, the 473-clip voice audit and the production build passed.

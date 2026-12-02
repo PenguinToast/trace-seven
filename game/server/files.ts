@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { basename, extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { cards } from '../catalog.ts'
+import { prepJobs } from '../heist/model.ts'
 import { systemArt } from './systemArt.ts'
 import { script } from '../story/recordedLines.ts'
 import { fullArt } from '../ui/cards/cardArt.ts'
@@ -41,7 +42,8 @@ add('/rules', '../library/rules/offline.html')
 for (const file of [
   'index.html', 'game.js', 'game.css', 'manifest.json', 'rulings.json', 'rain.svg',
   'favicon.svg', 'favicon.ico', 'apple-touch-icon.png',
-  'back-orbit.webp', 'back-koi.webp', 'heist-art/safehouse.webp',
+  'back-orbit.webp', 'back-koi.webp', 'heist-art/safehouse.webp', 'heist-art/city-routes.webp',
+  ...[...prepJobs, 'headquarters', 'homecoming'].map(job => 'heist-art/site-' + job + '.webp'),
   'credit.ttf', 'barlow-Barlow-Medium.ttf', 'barlowcondensed-BarlowCondensed-SemiBold.ttf',
   'barlowcondensed-BarlowCondensed-BoldItalic.ttf', 'barlow-OFL.txt', 'barlowcondensed-OFL.txt',
   ...['ambulance', 'beads', 'beto', 'blink', 'bus', 'celia', 'clinic', 'cover',

@@ -75,7 +75,7 @@ function openingBreaker(x: Context) {
     }
   }
   if (v.turn !== 1) return
-  if (h.job === 'evidence') return
+  if (h.job === 'evidence' || h.job === 'vault' || h.job === 'exchange') return
   if (h.job === 'relay') {
     const lanes = relayLanes(x)
     if (!lanes) return
@@ -147,6 +147,17 @@ export function prizeRun(x: Context, s: Server, via: string) {
 
 export function prepRun(x: Context, s: Server, via: string) {
   const { v, m } = x, h = v.heist!
+  if (h.job === 'exchange') {
+    if (via === 'pinhole_threading' || via === 'chastushka' ||
+        !s.root.length && !(s.id === 'hq' ? v.corp.hand.length : v.corp.deck)) return
+    const multi = via === 'jailbreak' || via === 'conduit' ||
+      s.id === 'hq' && !m.reached?.hq && has(v.rig, 'docklands_pass')
+    return plan(multi ? 19 : 17, 'Each card accessed on ' + s.label + ' counts toward the Exchange.')
+  }
+  if (h.job === 'vault') {
+    if (via === 'pinhole_threading') return
+    return prizeRun(x, s, via) ?? plan(17, 'Breach a different remote for the Vault.')
+  }
   if (h.job === 'relay' && !h.pushing) {
     if (h.progress) return plan(24, 'Breach ' + s.label + ' before the relay resets at the end of this turn.')
     const lanes = relayLanes(x)
@@ -271,6 +282,9 @@ export function prepAction(x: Context, a: Action, id: string) {
   if (a.kind === 'play') {
     if (v.turn === 1 && id === 'sure_gamble')
       return plan(31, 'Play Sure Gamble before ice or an install takes you below five credits.')
+    if (h.job === 'exchange' && !h.progress && (id === 'docklands_pass' || id === 'conduit') &&
+        !has(v.rig, id) && r.credits >= 4)
+      return plan(20, 'Install before the first central breach to get more accesses.')
     const need = openingBreaker(x)
     if (need) {
       if (classes[id] === need) return plan(28, routeReason(x, need))

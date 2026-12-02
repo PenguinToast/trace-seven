@@ -14,6 +14,8 @@ const captions: Record<System, string> = {
   perimeter: 'Every boundary has a shift change.',
   backup: '“I always keep a second copy.”',
   probe: 'For a moment it looked right at me.',
+  slipstream: '“Stay close. My light’s still green.”',
+  workbench: '“I can fix it. Hold the light.”',
 }
 const palettes = {
   agenda: { metal: '#d7aa54', dark: '#5f4a2d', shine: '#fff4c7', paper: '#f3eee3', trim: '#2d2a2b' },

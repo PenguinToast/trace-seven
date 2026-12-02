@@ -3,7 +3,7 @@ import type { View } from '../../types.ts'
 import { jobNames, leadsFor, raid, raidCount, type Heist, type Site } from '../../heist/model.ts'
 import { pinnedOpening, safeExitCredits, type HeistView } from '../../heist/rules.ts'
 import { choiceGains, pinOnly, poolFor } from '../../heist/kits.ts'
-import { deadline, raceRaid, raidCorpGoal } from '../../heist/timing.ts'
+import { deadline, raceRaid, raidCorpGoal, raidGoal } from '../../heist/timing.ts'
 import { corps, planFor } from '../../heist/plans.ts'
 import { systems } from '../../heist/systems.ts'
 import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
@@ -132,6 +132,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
   const { pushing, progress, ice, plan, systems: active } = view.heist!
   const site = raid(h)
   const goal = liveGoal(view, jeitinho)
+  const required = raidGoal(h.job)
   const target = view.heist!.systemTarget
   const prize = target && site && systems[site.system].name
   const status = target && (target.status === 'stolen' ? 'Taken · finish the job'
@@ -154,14 +155,14 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     <span className="raidStatus" aria-live="polite">
       <strong key={goal}>{site && !view.winner && (pushing
         ? <Glyph name={systemIcons[site.system]} />
-        : <span className="raidPips" aria-label={progress + ' of 2 complete'}>
+        : required === 2 && <span className="raidPips" aria-label={progress + ' of 2 complete'}>
             {[1, 2].map(n => <Glyph key={n} name={progress >= n ? 'diamond' : 'outlineDiamond'} />)}
           </span>)}{goal}</strong>
       <Glyph name="info" />
     </span>
     {target && !view.winner && <span className="raidTargetLine" aria-live="polite"
       data-claimed={target.status === 'stolen' || undefined} data-scored={target.status === 'scored' || undefined}>
-      {prize} · {status}{target.status === 'installed' && progress === 1 ? ' before finishing' : ''}
+      {prize} · {status}{target.status === 'installed' && progress === required - 1 && h.job !== 'vault' ? ' before finishing' : ''}
     </span>}
     {(grip || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
       <span className="raidSignals" aria-live="polite">
@@ -203,7 +204,9 @@ export function RaidBriefing({ h, view, jeitinho, objective }: Props & {
     {site && system && !view.winner && <>
       {raceRaid(h) && <p>The Corp wins this raid at {view.corp.goal} points. Finishing your objective ends the raid.</p>}
       {due !== undefined && <p>Lockdown at the end of Runner turn {due}. {timeLeft(view, due)}.</p>}
-      {!pushing && progress === 1 && <p><b>{liveGoal(view, jeitinho)}.</b></p>}
+      {!pushing && progress > 0 && progress < raidGoal(h.job) && <p><b>{liveGoal(view, jeitinho)}.</b></p>}
+      {h.job === 'vault' && <p>Servers 2 and 3 start with a facedown card each. One is an agenda.</p>}
+      {h.job === 'exchange' && <p>Use either server or both. Extra accesses and repeat accesses to the same card count.</p>}
       {site.audit ? <p>Project · {projectLocation(view.heist!)}. {view.heist!.project === 'scored'
         ? 'Finish the central breaches for loot and credits.'
         : (view.heist!.projectAdvancement ?? 0) >= 2

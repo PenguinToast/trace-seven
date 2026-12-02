@@ -1,4 +1,5 @@
 import { contactIds } from '../../heist/contacts.ts'
+import { prepJobs } from '../../heist/model.ts'
 import type { SystemView } from '../../heist/effects.ts'
 import type { HeistView } from '../../heist/rules.ts'
 import { systemIds } from '../../heist/systems.ts'
@@ -173,12 +174,12 @@ const view = shape({
       status: oneOf('installed', 'stolen', 'scored', 'archives', 'removed', 'unknown') })),
     edition: opt(count), pushDeadline: opt(count), projectAdvancement: opt(count),
     systems: opt(shape({
-      runner: list(oneOf(...systemIds), 2), corp: list(oneOf(...systemIds), 3),
-      used: list(oneOf(...systemIds), 3), expressServer: opt(token),
+      runner: list(oneOf(...systemIds), 3), corp: list(oneOf(...systemIds), 4),
+      used: list(oneOf(...systemIds), 4), expressServer: opt(token),
       probe: opt(shape({ id: card, installed: bool, live: bool })),
       endCredits: opt(dictionary(oneOf(...systemIds), count)),
     } satisfies Fields<SystemView>)),
-    job: oneOf('lab', 'warehouse', 'relay', 'evidence', 'hq'), progress: count, targets: list(token),
+    job: oneOf(...prepJobs, 'hq'), progress: count, targets: list(token),
     contract: opt(oneOf(...contactIds)), payload: opt(oneOf('sell', 'publish')),
     project: opt(oneOf('remote1', 'archives', 'stolen', 'scored', 'unknown')),
     pushing: bool, bonus: bool, intel: list(card),

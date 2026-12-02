@@ -6,7 +6,7 @@ import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { recommend } from '../../ai.ts'
 import { alternateFor, availablePresets, choiceGains, equipmentFor, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
-import { bank, emptyCollection, firstHeist, leadFor, leadsFor, nextHeist, offers, planHeist, signatures, supplyFor, type Heist } from '../../heist/model.ts'
+import { bank, emptyCollection, firstHeist, leadFor, leadsFor, nextHeist, offers, planHeist, prepJobs, signatures, supplyFor, type Heist } from '../../heist/model.ts'
 import { heistDeck, probeHost } from '../../heist/rules.ts'
 import { missingBreaker } from '../../heist/lesson.ts'
 import { network } from '../../heist/contacts.ts'
@@ -267,9 +267,9 @@ test('Banking a contact after a loss adds one permanent sideboard choice on open
 
 test('A third pickup preserves previous loot, all Jeitinho copies and the six support slots in a 30-card deck', () => {
   for (const runner of runnerIds) {
-    const first = { ...planHeist('docklands_pass', 1, 3, 'relay'), runner }
-    const lab = nextHeist(first, offers(first)[0], undefined, 'lab')
-    const third = nextHeist(lab, offers(lab)[0], undefined, 'evidence')
+    const first = { ...planHeist('docklands_pass', 1, 3), runner }
+    const second = nextHeist(first, offers(first)[0])
+    const third = nextHeist(second, offers(second)[0])
     assert.equal(offers(third)[0], 'jeitinho')
     const base = nextHeist(third)
     const two = heistDeck(base).cards
@@ -468,7 +468,7 @@ test('Lab requires different turns, records only revealed ice, and gives first-t
 })
 
 test('Relay keeps the scouting report but resets a partial pair of breaches between turns', () => {
-  const g = game(planHeist('swift', 2, 4, 'relay'))
+  const g = game(planHeist('swift', 2, 2, 'relay'))
   assert.deepEqual(status(g).targets, ['hq', 'rd'])
   run(g, 'hq')
   run(g, 'hq')
@@ -770,9 +770,11 @@ test('Take time to set up, then push from the last click. Only that commitment s
 })
 
 test('Ordinary raid objectives race the Corp to four while Relay and old saves keep their printed limits', () => {
-  for (const job of ['warehouse', 'lab', 'evidence', 'relay'] as const) {
-    for (const old of [true, false]) {
-      const h = planHeist('swift', 2, 4, job)
+  for (const job of prepJobs) {
+    const legacy = job !== 'exchange' && job !== 'vault'
+    for (const old of legacy ? [true, false] : [false]) {
+      const h = planHeist('swift', 2, job === 'lab' || job === 'vault' ? 3 : 2, job)
+      assert.equal(h.job, job)
       if (old) h.edition = 9
       const g = game(h)
       const race = !old && job !== 'relay'
@@ -857,9 +859,9 @@ test('A contract and previous loot cannot add a third guaranteed card to a pinne
 })
 
 test('The lead changes only the opening draw, and a win always banks the starting signature', () => {
-  const first = planHeist('docklands_pass', 3, 3, 'relay')
-  const lab = nextHeist(first, offers(first)[0], undefined, 'lab')
-  const last = nextHeist(lab, offers(lab)[0], undefined, 'evidence')
+  const first = planHeist('docklands_pass', 3, 3)
+  const second = nextHeist(first, offers(first)[0])
+  const last = nextHeist(second, offers(second)[0])
   const finale = nextHeist(last, offers(last)[0])
   const saved = heistDeck(finale)
   const basis = sideboardFor(finale)

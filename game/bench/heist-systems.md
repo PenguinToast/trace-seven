@@ -1,6 +1,28 @@
 # Physical systems · balance pass
 
-November 30, 2026 · Edition 12
+## Three raids · December 1, 2026
+
+**Does changing the deck pay off?** With Slipstream installed, switching to a run-event sideboard won 96 previously lost finales and lost 52 previously won ones. That is a net gain of 44 wins on 480 matched seeds, or 9.2 percentage points. With cash the same change cost 11 wins. Slipstream triggered on an average of 3.4 turns after the refit, up from 1.8.
+
+| Runner wins on the same 480 seeds | Cash | Slipstream | Workbench | Index |
+|---|---:|---:|---:|---:|
+| Standard loadout, stolen hardware | 319 | 326 | 336 | 346 |
+| Run-event refit, stolen hardware | 308 | 370 | — | — |
+| Standard loadout, Corp upgrade | — | 294 | 269 | 288 |
+
+The extra benefit of refitting with Slipstream compared with refitting for cash was 11.5 percentage points. The approximate paired 95% interval was +5.3 to +17.7 points, using the standard error of the per-seed difference in those two changes. Small gaps between the standard hardware and cash remain uncertain.
+
+Two prototypes helped set the payouts. Slipstream originally gave three temporary credits. On separate development deals this often duplicated the money already on Overclock or Trick Shot. Four credits that stay in the pool let a run finance the next play. Workbench originally paid one credit and a card for any install, averaging five payouts per finale. Restricting it to the first program each turn and raising the payment to two credits kept the draw and made the number of programs in the deck matter.
+
+The test uses all 12 Runner/Corp pairs equally at Security I and III. It assumes three successful raids, both reports and the unrestricted sideboard pool. The first job gives cash, stolen hardware, or cash and a scored Corp upgrade. The next two give cash. The skipped upgrade is removed to isolate the first reward. Each seed keeps the same loot and scouted equipment. The standard loadout uses the usual scout-based presets. The refit fills six legal slots from a fixed list prioritizing run events, pins the first card and puts Swift in the lead if earned. These are AI finale results. They exclude the cost of taking a detour to steal the card and the risk of losing a raid.
+
+From `game/`, the following command produces nine rows per seed. Group by `refit`, `arm` and `id` and sum `win`.
+
+```sh
+./with-bun node --experimental-strip-types heist/systemBench.ts rewards city-systems-check 480 > /tmp/heist-rewards.csv
+```
+
+## Two raids · November 30, 2026 · Edition 12
 
 The initial board-card pass tested steals, trashing, scoring, and opening routes. It left two questions open. Is a particular stolen card worth giving up 3 credits and sometimes adding ice? Can a Runner actually earn it before the job ends?
 
@@ -56,7 +78,7 @@ A separate 192 first heists all started Warehouse with Docklands Pass, then spli
 
 ## Reproduce
 
-Run from `game/`. Each seed produces 17 finale games or one complete heist. An optional last argument sets the starting seed index for parallel batches.
+Run from `game/`. Each seed produces one cash finale and two games per system, or one complete heist. The original eight systems produced 17 finale games per seed. An optional last argument sets the starting seed index for parallel batches.
 
 ```sh
 node --experimental-strip-types heist/systemBench.ts finales final-deal-3 384 > /tmp/heist-finales.csv
@@ -65,4 +87,4 @@ node --experimental-strip-types heist/systemBench.ts fresh fresh-final-1 192 > /
 node --experimental-strip-types heist/systemBench.ts medium fresh-final-1 192 > /tmp/heist-medium.csv
 ```
 
-The commands reproduce the shipped columns. Before numbers and discarded prototype rules are recorded here for comparison. The temporary historical policies and raw CSVs are outside the game.
+The commands exercise the historical two-raid format with the current pilots and cards. Exact November figures require the original revision. The temporary historical policies and raw CSVs are outside the game.

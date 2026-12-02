@@ -1,6 +1,6 @@
 import { theftTarget } from '../../heist/contacts.ts'
 import type { HeistView } from '../../heist/rules.ts'
-import { deadline } from '../../heist/timing.ts'
+import { deadline, raidGoal } from '../../heist/timing.ts'
 import { warehouseGuards } from '../../heist/plans.ts'
 import { centralIds } from '../../engine/state.ts'
 import type { View } from '../../types.ts'
@@ -52,7 +52,13 @@ export function liveGoal(view: View, jeitinho: boolean) {
     const missing = ['hq', 'rd'].filter(id => targets.includes(id)).map(id => id === 'hq' ? 'HQ' : 'R&D')
     return 'Breach ' + missing.join(' + ') + (view.heist!.project === 'stolen' ? ' · Project stolen' : view.heist!.project === 'scored' ? ' · Loot + credits' : '')
   }
-  if (progress === 2) return 'Objective met'
+  if (progress === raidGoal(job)) return 'Objective met'
+  if (job === 'exchange') return 'HQ or R&D · ' + progress + '/' + raidGoal(job) + ' accesses'
+  if (job === 'vault') {
+    if (!progress) return 'Breach 2 different remotes'
+    const hit = view.servers.find(s => s.id.startsWith('remote') && !targets.includes(s.id))
+    return hit ? hit.label + ' ✓ · One more remote' : 'Breach another remote'
+  }
   if (job === 'evidence') return 'Steal or trash · ' + progress + '/2'
   if (job === 'warehouse') {
     const goal = progress ? 'Breach HQ' : 'Breach Archives → HQ'
