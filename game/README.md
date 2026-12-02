@@ -237,7 +237,9 @@ The blue shield shows current strength, including zero. Colored symbols count po
 
 When a counter changes, the card’s edges light up and a signed number appears beside the new total. For advancement, a trail leads from the credit pool or the card that supplied the counters. If a played operation has faded, the trail starts at its name in **Recent changes**. **+2** means two counters were added together. **+1 ×3** means three successive increases of one. You can click repeatedly while the card shows **Advance** with a price. Score takes a separate click. **Recent changes** keeps the individual decisions, including with reduced motion.
 
-When an effect offers cards outside the board, choose one directly, use ⓘ to read it, or select **View board** to look around without declining. **Choose a card** returns to the list. Long lists can be filtered by name, location, type or subtype. Hovering over a visible card, including one in a pile or search result, loads its full-size face.
+When an effect offers cards outside the board, choose one directly, use ⓘ to read it, or select **View board** to look around without declining. **Choose a card** returns to the list. Long lists can be filtered by name, location, type or subtype.
+
+Hover over a visible card to read it up close. During access the preview sits beside the decision panel when space allows, keeping the choices in view. In your hand it opens above the cards if it fits, so you can move along the fan. Hold a card on a touchscreen to keep it enlarged after you lift your finger.
 
 **Cleaver ×3** means three interchangeable copies are available. Select the tile to take one. **Shuffle only** finishes a search without taking a card. If you can take another copy, the next choice shows how many remain. Positions in a known deck order, faceup and facedown cards in Archives, and cards you can select together still have separate tiles.
 

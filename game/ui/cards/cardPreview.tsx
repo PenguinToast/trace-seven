@@ -26,57 +26,74 @@ function updateSummary(preview: HTMLElement, source: HTMLElement) {
   if (summary.childElementCount) preview.append(summary)
 }
 
-// Prefer the left rail on the table. In dialogs take the roomier side,
-// or the space above/below a full-width row. Never cover the source.
+// Measure the full card even on an overlapping stack or a hosted-card tab.
+// Workshop rows also need space for the quantity controls beside the title.
+function previewAnchor(source: HTMLElement) {
+  const row = source.closest('.ws-card')
+  if (row) return row.getBoundingClientRect()
+  const face = source.closest('.cardWrap')?.querySelector(':scope > .face')
+  return (face ? cardSurface(face) : source).getBoundingClientRect()
+}
+
+// Start beside the source, then move just far enough to clear a nearby
+// panel. A wide dialog shouldn't send the preview across the screen.
 function place(preview: HTMLElement, source: HTMLElement) {
-  const face = source.querySelector(':scope > .face')
-  const card = face ? cardSurface(face) : source
-  const { left, right, top, bottom } = card.getBoundingClientRect()
+  const { left, right, top, bottom } = previewAnchor(source)
   const w = document.documentElement.clientWidth, h = window.innerHeight
   const gap = 12, ratio = 5 / 7
   const space = (n: number) => Math.max(0, n - gap * 2)
-  const position = (x: number, y: number) => {
-    preview.style.left = x + 'px'
-    preview.style.top = y + 'px'
+  const position = (x: number, y: number, width: number, height: number) => {
+    preview.style.left = Math.max(gap, Math.min(w - gap - width, x)) + 'px'
+    preview.style.top = Math.max(gap, Math.min(h - gap - height, y)) + 'px'
   }
   const art = preview.querySelector('img')
   if (!art) {
     // Keep a counters-only tooltip adjacent to the face-down card.
     preview.style.width = 'max-content'
-    const x = Math.max(gap, Math.min(w - gap - preview.offsetWidth, (left + right - preview.offsetWidth) / 2))
-    if (space(top) >= preview.offsetHeight) return position(x, top - gap - preview.offsetHeight)
-    if (space(h - bottom) >= preview.offsetHeight) return position(x, bottom + gap)
+    const { offsetWidth: width, offsetHeight: height } = preview
+    const x = (left + right - width) / 2
+    if (space(top) >= height) return position(x, top - gap - height, width, height)
+    if (space(h - bottom) >= height) return position(x, bottom + gap, width, height)
     const west = left >= w - right
-    preview.style.width = Math.min(preview.offsetWidth, space(west ? left : w - right)) + 'px'
-    return position(west ? left - gap - preview.offsetWidth : right + gap, (h - preview.offsetHeight) / 2)
+    preview.style.width = Math.min(width, space(west ? left : w - right)) + 'px'
+    return position(west ? left - gap - preview.offsetWidth : right + gap,
+      (top + bottom - preview.offsetHeight) / 2, preview.offsetWidth, preview.offsetHeight)
   }
   const size = Math.min(375, space(w), space(h) * ratio)
-  const available = [space(left), space(w - right), space(top) * ratio, space(h - bottom) * ratio]
-  const dialog = source.closest('dialog')?.getBoundingClientRect()
-  const rail = !dialog && source.closest('.table')
-  const outside = dialog && space(w - dialog.right) >= size * .74
-  let edge = (rail && available[0] >= size) || available[0] >= available[1] ? 0 : 1
-  if (available[edge] < size * 0.82) edge = available.indexOf(Math.max(...available))
-  if (outside) edge = 1
-  const room = outside ? space(w - dialog.right) : edge < 2 ? available[edge] : space(w)
-  const width = Math.min(art.nextElementSibling ? 375 : size, room)
+  const container = source.closest('dialog, .desk, .players')
+  const panel = container?.getBoundingClientRect()
+  // Trade at most a fifth of the image width to leave the rest of a
+  // picker visible. Measure both sides before choosing the closer edge.
+  const nearLeft = panel && left - panel.left <= size / 2 && space(panel.left) >= size * .8
+  const nearRight = panel && panel.right - right <= size / 2 && space(w - panel.right) >= size * .8
+  const west = nearLeft ? panel.left : left
+  const east = nearRight ? panel.right : right
+  const useLeft = nearLeft && nearRight ? left - west <= east - right
+    : nearLeft || (!nearRight && west >= w - east)
+  const beside = space(useLeft ? west : w - east)
+  // A narrow picker can fill the screen. Leave its close control clear
+  // when the preview has to share that space with the list.
+  const close = container?.querySelector('.exit')?.getBoundingClientRect()
+  const inset = close && close.bottom < top && close.bottom < h / 5 &&
+    !nearLeft && !nearRight ? Math.max(0, close.bottom) : 0
+  const above = space(top - inset), below = space(h - bottom)
+  const vertical = !nearLeft && !nearRight && beside < size && Math.max(above, below) * ratio > beside
+  const width = Math.min(art.nextElementSibling ? 375 : size, vertical ? space(w) : beside)
   preview.style.width = width + 'px'
   // Measure the wrapped summary at its final width. Shrink only the art
   // if needed so wrapping cannot repeatedly change the available height.
   const extra = art.nextElementSibling ? preview.offsetHeight - art.offsetHeight : 0
-  const maxHeight = edge < 2 ? space(h) : available[edge] / ratio
+  const maxHeight = vertical ? Math.max(above, below) : space(h - inset)
   const artWidth = Math.max(0, Math.min(width, (maxHeight - extra) * ratio))
   art.style.width = artWidth + 'px'
   const height = artWidth / ratio + extra
-  const scores = source.closest('.scoreTray') && source.closest('.players')
-  if (scores && edge === 1) {
-    const x = Math.min(scores.getBoundingClientRect().right + gap, w - gap - width)
-    return position(x, Math.max(gap, Math.min(h - gap - height, (top + bottom - height) / 2)))
+  // Leave the rest of the hand visible while moving across the fan.
+  if (vertical || (above >= height && source.closest('.hand'))) {
+    const y = above >= below || above >= height ? top - gap - height : bottom + gap
+    return position((left + right - width) / 2, y, width, height)
   }
-  position(
-    outside ? dialog.right + gap : edge === 0 ? gap : edge === 1 ? w - gap - width : (w - width) / 2,
-    edge === 2 ? gap : edge === 3 ? h - gap - height : (h - height) / 2,
-  )
+  const y = Math.max(inset + gap, (top + bottom - height) / 2)
+  return position(useLeft ? west - gap - width : east + gap, y, width, height)
 }
 
 // A modal keeps a held card above a pile dialog and consumes the tap

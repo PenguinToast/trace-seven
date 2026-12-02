@@ -49,6 +49,11 @@ export function CardChooser({
   }, [step])
   const needle = search.trim().toLowerCase()
   const { items, alternatives } = choices
+  const [hostPick, setHostPick] = useState<{
+    slot: number
+    item: typeof items[number]
+    remaining: (string | undefined)[]
+  }>()
   const notes = choiceLabels(view, items.map(({ a }) => a))
   const source = view.focus ?? resolvingCard(view)
   const ordering = draft?.ordering
@@ -59,12 +64,18 @@ export function CardChooser({
     return !needle || [text(a.label), zone, card?.type, ...(card?.subtypes || [])].join(' ').toLowerCase().includes(needle)
   })
   const count = results.reduce((total, item) => total + item.copies.length, 0)
+  // Keep the chosen title in place so the next one doesn't slide under a
+  // second tap. A different menu gets only its own live choices.
+  const held = hostPick && hostPick.remaining.length === items.length &&
+    hostPick.remaining.every((id, i) => items[i].a.id === id) ? hostPick : undefined
+  const rows = held ? results.slice() : results
+  if (held) rows.splice(held.slot, 0, held.item)
   const installing = items.some(({ a }) => a.pickPurpose === 'install')
   const ice = installing && view.run && ['approach-ice', 'encounter-ice'].includes(view.run.phase)
     ? view.servers.flatMap(s => s.ice).find(f => f.uid === view.run?.ice && f.rezzed && f.id) : undefined
   const table = !!(steps || group) && items.length <= 6 && items.every(p => p.face.id)
   const sharedZone = table && items.every(p => p.zone === items[0].zone)
-  const large = table || items.length > 6
+  const large = table || items.length > 6 || rows.length > 6
   return (
     <Modal close={close} wide={large} label={ordering ? 'Arrange R&D' : view.prompt}>
       <div className="pickSheet" ref={sheet} data-group={!!group || !!steps || undefined}>
@@ -109,7 +120,9 @@ export function CardChooser({
         </div>
         {ordering ? <DeckOrder rows={draft.selected} offset={draft.fixed} inspect={inspect} edit={draft.edit} disabled={disabled} />
           : <div key={step} className={'pickList' + (items.length > 10 ? ' searchable' : table ? ' pickFaces' : '')}>
-          {results.map(({ a, face, zone, copies }) => {
+          {rows.map(item => {
+            const { a, face, zone, copies } = item
+            const chosen = held?.item === item
             const install = installIntent(view, a, editInstall)
             const picked = draft?.picked(a)
             const duplicate = draft?.duplicate(a)
@@ -118,7 +131,7 @@ export function CardChooser({
             const groupMove = picked ? (a.pickGain != null ? verb : group?.commit)
               : duplicate ? 'Copy selected' : draft?.full && group?.remainder ? group.remainder
               : a.pickGain != null ? verb : undefined
-            const move = group ? groupMove
+            const move = chosen ? 'Chosen' : group ? groupMove
               : install?.label ?? (a.installCost != null ? 'Install · ' + a.installCost + '₡' : verb)
             const checkOnly = table && picked && !group?.remainder && a.pickGain == null
             const c = cards[face.id || '']
@@ -128,9 +141,9 @@ export function CardChooser({
             const note = notes.get(a) ??
               [location, ...cardStats(face).map((s) => s.description)].filter(Boolean).join(' · ')
             return (
-              <div className="pickTile" key={a.key} data-ice-match={matches || undefined}>
-                <button className="pickCard" data-action={a.key} data-preview={art} disabled={disabled}
-                  aria-pressed={group ? picked : undefined} aria-disabled={blocked || undefined}
+              <div className="pickTile" key={chosen ? 'held/' + a.key : a.key} data-ice-match={matches || undefined}>
+                <button className="pickCard" data-action={chosen ? undefined : a.key} data-preview={art} disabled={disabled || chosen}
+                  aria-pressed={group ? picked : undefined} aria-disabled={chosen || blocked || undefined}
                   data-action-note={install?.hint} aria-description={install?.hint}
                   aria-haspopup={install?.dialog ? 'dialog' : undefined}
                   onContextMenu={e => { e.preventDefault(); inspect(face) }}
@@ -139,6 +152,8 @@ export function CardChooser({
                     if (e.shiftKey || e.ctrlKey) inspect(face)
                     else if (draft) draft.toggle(a)
                     else {
+                      if (!held && a.pickPurpose === 'host' && a.pickByTitle)
+                        setHostPick({ slot: items.indexOf(item), item, remaining: items.filter(i => i !== item).map(i => i.a.id) })
                       const img = e.currentTarget.querySelector('img')
                       if (step != null && img && face.id)
                         lastStep.current = { step, id: face.id, from: img.getBoundingClientRect() }

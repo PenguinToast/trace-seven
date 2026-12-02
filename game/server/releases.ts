@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'live-table-settings'
+const notesId = 'nearby-previews'
 const notes: ReleaseNotes = {
-  title: 'Keep your place at the table',
+  title: 'Read cards where you play them',
   changes: [
-    'Change Pause next and timing settings while your opponent is choosing. Their action stays selected.',
-    'Your new display name appears at waiting tables and in active matches.',
-    'If a reconnect cannot confirm your last action, check the table before trying again.',
+    'Hover over an accessed card to read it beside your choices, even on a wide monitor.',
+    'Card previews stay close to the card in piles and searches. In your hand they open above the fan when there’s room.',
+    'When you choose two cards for Asmund Pudlat in a short list, the first stays in place so you can tap the second right away.',
   ],
 }
 
