@@ -44,7 +44,7 @@ npm test
 npm start
 ```
 
-Edit `game/index.html` to change the page shell. The build writes `public/index.html` with a SHA-256 URL and a matching subresource integrity attribute for each JavaScript and CSS bundle. The browser checks the bytes before executing the script or applying the stylesheet. Browsers can reuse those bundles and content-addressed card art for a year. Changed bundles get new URLs. The page, voice recordings and other unversioned assets revalidate by content hash, so unchanged bytes can be reused across deployments. Account responses use `no-store`.
+Edit `game/index.html` to change the page shell. The build writes `public/index.html` with a SHA-256 URL and a matching subresource integrity attribute for each JavaScript and CSS bundle. The browser checks the bytes before executing the script or applying the stylesheet. Printed cards keep their existing content-addressed URLs. Voice clips, illustrations, fonts and icons also have URLs derived from the actual file contents, so replacing a clip or redrawing a scene updates its URL. These immutable files can be cached for a year. The HTML revalidates and account responses use `no-store`.
 
 The [tab icon](public/favicon.svg) matches the header mark. When updating it, export the ICO at 16, 32 and 48 pixels and the Apple touch icon at 180 pixels with a solid background. All three files ship with the game.
 
@@ -388,6 +388,18 @@ Card text, illustrations, frames and proper names remain the property of their r
 
 ## Public Kubernetes deployment
 
+### Media storage
+
+Cloudflare serves public card art, campaign and Heist illustrations, voice recordings, fonts, icons and rules symbols on both game domains from the private `trace7-browser-bundles` bucket. Printed cards keep their `/art/objects/<first-two>/<sha256>.<ext>` URLs. The canonical URL for any exported file is `/media/<sha256>.<ext>`. Both paths read the same object. An older named URL such as a voice clip can redirect to the version the serving game expects. The game still handles the HTML shell, rules text, release and web manifests, account requests and WebSockets. Local play uses the checkout’s files and needs no R2 access.
+
+The [media export](deploy/stage-media.mjs) includes the served catalog, including generated Heist card faces and font licenses. Drafts and unused recordings stay private. Each production image contains its `media-manifest.json` with logical paths, byte lengths and SHA-256 hashes. CI verifies the publication against that image before changing the Kubernetes release. Only the protected release runner can publish media. No game pod has bucket credentials.
+
+Every media object referenced by the live or designated rollback release stays in `media/`, regardless of age. Once neither release needs it and no deployment has it in flight, CI copies it to `retired/media/`, verifies the copy, and removes its active copy. Cloudflare can still serve the retired copy. R2 expires it after 30 days there. Reusing a file restores an active copy before deployment. If CI cannot establish the protected releases, cleanup stops. To exercise both public domains, run `python -B game/deploy/check_public_media.py <media-manifest.json>` with the manifest from the tested image.
+
+The [media recovery workflow](../.github/workflows/media-recovery.yml) also checks after a failed, cancelled or timed-out production run. Under the same deployment lock it verifies the terminal attempt, the current release intent and the protected images before releasing abandoned uploads. It never deploys an image. If a disaster restore requires a self-contained image older than the protected rollback, first restore the Cloudflare configuration that routes `/art/objects/*` to the game and leaves `/media/*` on R2. Verify the old image’s card art before admitting traffic.
+
+### Release workflow
+
 The production game is served directly at [traceseven.net](https://traceseven.net/) and [netrunner.penguintoast.net](https://netrunner.penguintoast.net/). Both connect to the same game and PostgreSQL database in DigitalOcean. The branded aliases `trace7.net`, `www.trace7.net` and `www.traceseven.net` redirect to the primary address, `traceseven.net`, preserving the path and query string. The home infrastructure Terraform project defines the cluster, network, storage, release controller and workloads. The public connector reaches the game through its in-cluster proxy.
 
 The [production workflow](../.github/workflows/production.yml) runs when game inputs change on `main`. You can also dispatch it on `main` to rebuild. On the home mini PC, the repository-specific `netrunner-build-k3s` runner builds and tests the image and publishes it to GHCR. The protected deployment job runs on `netrunner-k3s`. It [mirrors the complete image](deploy/mirror_release.py) into the private DigitalOcean registry and checks the destination manifest against the tested digest before requesting a Kubernetes rollout. Its log reports the time spent preparing Skopeo, copying the image, and verifying the digest. DOKS has its own read-only registry credential.
@@ -437,7 +449,7 @@ To run cleanup independently, dispatch [Trace Seven registry maintenance](../.gi
 
 ### Building and running the production image
 
-Each build job gets a fresh checkout and Docker daemon. Its named Buildx builder, `trace7-ssd`, reuses BuildKit state on the mini PC’s SSD across jobs. The home infrastructure project configures cache garbage collection and pins the BuildKit image. Successful builds also export to the GitHub Actions cache so an empty SSD cache can recover layers. The lockfile keys the dependency layer. Card art, voice clips and production dependencies have separate image layers. The art packager reads the printed card faces from `data/cards.json` and the full-resolution image mapping from `data/cardArt.json`, so gameplay changes can reuse the art layer.
+Each build job gets a fresh checkout and Docker daemon. Its named Buildx builder, `trace7-ssd`, reuses BuildKit state on the mini PC’s SSD across jobs. The home infrastructure project configures cache garbage collection and pins the BuildKit image. Successful builds also export to the GitHub Actions cache so an empty SSD cache can recover layers. The lockfile keys the dependency layer. The `media-export` Docker target exports the manifest and media files separately. The production runtime copies only the manifest from that export.
 
 The build runs the rules suites on Node and Bun and generates the browser bundle on Node. Runtime-only files such as the privacy notice go directly into the release image. The integration target adds server tests to that same release and exercises them against a disposable database. A public-mode startup check uses the initialized schema and a separate runtime login. Successful builds publish `ghcr.io/penguintoast/netrunner:sha-<full-commit>`.
 

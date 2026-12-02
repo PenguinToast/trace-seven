@@ -1,5 +1,6 @@
 import { useEffect, useState, type CSSProperties } from 'react'
 import { rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
+import { mediaUrl } from '../../mediaUrl.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Navigation } from '../navigation.ts'
 import { ended, jobNames, raid, type Collection } from '../../heist/model.ts'
@@ -28,7 +29,7 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
   const h = b.heist
   const site = h && raid(h)
   const url = chapter ? chapterArt(chapter)
-    : site ? '/heist-art/site-' + site.job + '.webp' : '/heist-art/site-headquarters.webp'
+    : mediaUrl('/heist-art/site-' + (site?.job ?? 'headquarters') + '.webp')
   const location = chapter?.location ?? (h && (site ? missionName(site) : jobNames[h.job]))
   const detail = chapter?.time ?? (h && 'Security ' + levels[h.security - 1])
   return <div className="resultScene">

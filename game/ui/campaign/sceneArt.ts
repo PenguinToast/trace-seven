@@ -1,4 +1,5 @@
 import type { illustrations } from '../../story/index.ts'
+import { mediaUrl } from '../../mediaUrl.ts'
 
 const names = {
   radio: 'ambulance',
@@ -16,4 +17,4 @@ const names = {
   live: 'live',
   handover: 'handover',
 }
-export const sceneArt = (shot: keyof typeof illustrations) => '/cel-' + names[shot] + '.webp'
+export const sceneArt = (shot: keyof typeof illustrations) => mediaUrl('/cel-' + names[shot] + '.webp')

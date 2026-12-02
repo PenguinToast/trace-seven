@@ -8,10 +8,10 @@ import { securityHeaders, serveAsset } from '../../server/files.ts'
 import { script } from '../../story/recordedLines.ts'
 import { fullArt } from '../../ui/cards/cardArt.ts'
 
-async function host(t: TestContext) {
+async function host(t: TestContext, externalMedia?: boolean) {
   const server = createServer((req, res) => {
     securityHeaders(res, true)
-    void serveAsset(req, res, req.url!.split('?')[0], 'https://table.example')
+    void serveAsset(req, res, req.url!.split('?')[0], 'https://table.example', externalMedia)
   })
   await new Promise<void>(done => server.listen(0, '127.0.0.1', done))
   t.after(() => server.close())
@@ -61,6 +61,23 @@ test('Mutable files revalidate, while catalog image hashes cache across games', 
   }
 })
 
+test('The online rules reuse same-origin immutable symbol images', async t => {
+  const get = await host(t)
+  const res = await get('/rules')
+  const html = await res.text()
+  assert.match(res.headers.get('content-security-policy')!, /img-src 'self'/)
+  assert.doesNotMatch(html, /data:image\//i)
+  const refs = [...html.matchAll(/src="(\/media\/([a-f0-9]{64})\.svg)"/g)]
+  const symbols = new Map(refs.map(([, url, digest]) => [url, digest]))
+  assert.ok(symbols.size > 0 && refs.length > symbols.size)
+  for (const [url, digest] of symbols) {
+    const symbol = await get(url)
+    assert.equal(symbol.status, 200)
+    assert.match(symbol.headers.get('content-type')!, /image\/svg\+xml/)
+    assert.equal(createHash('sha256').update(Buffer.from(await symbol.arrayBuffer())).digest('hex'), digest)
+  }
+})
+
 test('Current bundles cache under the exact content hash and unknown versions return a cache miss', async t => {
   const get = await host(t)
   const shell = await (await get('/')).text()
@@ -106,6 +123,12 @@ test('Campaign audio supports byte probes, suffix ranges and full playback', asy
   assert.equal(whole.headers.get('cache-control'), 'no-cache')
   assert.equal(whole.headers.get('content-type'), 'audio/mpeg')
   const bytes = Buffer.from(await whole.arrayBuffer())
+  const sha = createHash('sha256').update(bytes).digest('hex')
+  const immutable = await get('/media/' + sha + '.mp3', { headers: { Range: 'bytes=0-1' } })
+  assert.equal(immutable.status, 206)
+  assert.match(immutable.headers.get('cache-control')!, /immutable/)
+  assert.equal(immutable.headers.get('etag'), `W/"${sha}"`)
+  assert.deepEqual(Buffer.from(await immutable.arrayBuffer()), bytes.subarray(0, 2))
   for (const [range, offset] of [['0-1', 0], ['-2', bytes.length - 2]] as const) {
     const part = await get(clip, { headers: { Range: 'bytes=' + range } })
     assert.equal(part.status, 206)
@@ -115,4 +138,30 @@ test('Campaign audio supports byte probes, suffix ranges and full playback', asy
   const outside = await get(clip, { headers: { Range: `bytes=${bytes.length}-` } })
   assert.equal(outside.status, 416)
   assert.equal(outside.headers.get('cache-control'), 'no-store')
+})
+
+test('Only published media names redirect at the production origin, and storage misses do not loop', async t => {
+  const local = await host(t)
+  const origin = await host(t, true)
+  for (const path of ['/back-koi.webp', '/heist-art/heist_agenda_workbench.svg', Object.values(cards)[0].art]) {
+    const response = await local(path)
+    assert.equal(response.status, 200)
+    const body = Buffer.from(await response.arrayBuffer())
+    const hash = createHash('sha256').update(body).digest('hex')
+    const object = '/media/' + hash + path.slice(path.lastIndexOf('.'))
+    const canonical = await local(object)
+    assert.deepEqual(Buffer.from(await canonical.arrayBuffer()), body)
+    assert.match(canonical.headers.get('cache-control')!, /immutable/)
+    if (path.endsWith('.svg')) assert.match(canonical.headers.get('content-security-policy')!, /img-src data:/)
+    const alias = await origin(path, { method: 'HEAD', redirect: 'manual' })
+    assert.equal(alias.status, 307)
+    assert.equal(alias.headers.get('location'), object)
+    assert.equal(alias.headers.get('cache-control'), 'no-store')
+    const miss = await origin(object, { redirect: 'manual' })
+    assert.equal(miss.status, 404)
+    assert.equal(miss.headers.get('location'), null)
+    assert.equal(miss.headers.get('cache-control'), 'no-store')
+  }
+  assert.equal((await origin('/heist-art/workbench.webp', { redirect: 'manual' })).status, 404)
+  assert.equal((await origin('/back-koi.webp', { method: 'POST', redirect: 'manual' })).status, 405)
 })

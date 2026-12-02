@@ -3,6 +3,7 @@ import { duckForSpeech } from '../audio.ts'
 import { Icon } from '../icons.tsx'
 import type { Line } from '../../story/index.ts'
 import { voiceKey } from '../../story/voiceKey.ts'
+import { mediaUrl } from '../../mediaUrl.ts'
 import './speech.css'
 
 // A journal or settings dialog can be removed without firing a close event.
@@ -96,7 +97,7 @@ export function Speech({
   useLayoutEffect(() => {
     const audio = player.current!
     audio.parentElement?.style.removeProperty('--elapsed')
-    audio.src = '/voice/' + file + '.mp3'
+    audio.src = mediaUrl('/voice/' + file + '.mp3')
     setState('play')
     return () => {
       audio.pause()

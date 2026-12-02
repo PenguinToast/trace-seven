@@ -1,0 +1,73 @@
+name: Trace Seven media recovery
+
+on:
+  workflow_run:
+    workflows: [Trace Seven production]
+    branches: [main]
+    types: [completed]
+
+permissions: {}
+
+# Serialize with production and manual registry maintenance. Recovery never
+# fetches source/artifacts or runs code from the release that triggered it.
+concurrency:
+  group: netrunner-production
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  authority:
+    if: >-
+      github.repository == 'PenguinToast/netrunner' && github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.path == '.github/workflows/production.yml' &&
+      contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event) &&
+      contains(fromJSON('["failure","cancelled","timed_out"]'), github.event.workflow_run.conclusion) &&
+      vars.TRACE7_DEPLOY_ENABLED == 'true'
+    runs-on: netrunner-k3s
+    environment: trace7-registry-retention
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      media_authority: ${{ steps.prove.outputs.media_authority }}
+      media_live_run: ${{ steps.prove.outputs.media_live_run }}
+      media_live_digest: ${{ steps.prove.outputs.media_live_digest }}
+      media_rollback_run: ${{ steps.prove.outputs.media_rollback_run }}
+      media_rollback_digest: ${{ steps.prove.outputs.media_rollback_digest }}
+      media_terminal_run: ${{ steps.prove.outputs.media_terminal_run }}
+      media_terminal_attempt: ${{ steps.prove.outputs.media_terminal_attempt }}
+    steps:
+      - name: Verify the terminal attempt and protected releases
+        id: prove
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_RETENTION_OBSERVER_TOKEN: ${{ secrets.TRACE7_RETENTION_OBSERVER_TOKEN }}
+        run: python3 -B /etc/trace7-retention/media_recovery_authority.py
+
+  reconcile:
+    needs: authority
+    if: needs.authority.outputs.media_authority == 'ready'
+    runs-on: netrunner-k3s
+    environment: trace7-production
+    timeout-minutes: 35
+    permissions: {}
+    steps:
+      - name: Reconcile media from the verified terminal attempt
+        env:
+          MEDIA_LIVE_RUN: ${{ needs.authority.outputs.media_live_run }}
+          MEDIA_LIVE_DIGEST: ${{ needs.authority.outputs.media_live_digest }}
+          MEDIA_ROLLBACK_RUN: ${{ needs.authority.outputs.media_rollback_run }}
+          MEDIA_ROLLBACK_DIGEST: ${{ needs.authority.outputs.media_rollback_digest }}
+          MEDIA_TERMINAL_RUN: ${{ needs.authority.outputs.media_terminal_run }}
+          MEDIA_TERMINAL_ATTEMPT: ${{ needs.authority.outputs.media_terminal_attempt }}
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+          TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
+          TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
+        run: python3 -B /etc/trace7-retention/media_retire.py --recover --apply

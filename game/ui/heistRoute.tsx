@@ -20,6 +20,7 @@ import { FinaleIntel } from './heistIntel.tsx'
 import { levels, shortPower, shortThreat, systemIcons } from './heistSymbols.ts'
 import { raidGuard, theftWarning } from '../heist/reinforcement.ts'
 import { Glyph } from './icons.tsx'
+import { mediaUrl } from '../mediaUrl.ts'
 import './heistRoute.css'
 
 export function Crew({ h, c, runner, signature, level }: {
@@ -62,7 +63,7 @@ function Outcome({ site, payload }: { site: Site; payload?: Heist['payload'] }) 
   const detail = !result ? 'Skipped' : result === 'lost' ? 'Job lost' :
     (result === 'scored' ? 'Corp scored · ' : '') + title(site.loot)
   return <div className="raidEffect" data-side={closed ? 'off' : owned ? 'runner' : 'corp'}>
-    <span className="raidStamp" style={{backgroundImage: 'url(/heist-art/site-' + job + '.webp)'}}>
+    <span className="raidStamp" style={{backgroundImage: `url("${mediaUrl('/heist-art/site-' + job + '.webp')}")`}}>
       <Glyph name={systemIcons[system]} />
     </span>
     <span><strong>{site.audit && owned ? payloadText(payload) : systems[system].name}</strong>
@@ -144,7 +145,7 @@ export function Briefing({ h, collection, target, choose, borrow, intel, opening
       </div>
     </section>
     <section className="raidPreview" aria-live="polite" key={job}>
-      <div className="raidTarget" style={{backgroundImage: 'url(/heist-art/site-' + job + '.webp)'}}>
+      <div className="raidTarget" style={{backgroundImage: `url("${mediaUrl('/heist-art/site-' + job + '.webp')}")`}}>
         <small>{missionName(site)}{urgentAudit(h, site) && ' · Urgent'}{site.contract && ' · ' + network[site.contract].name}
           <span><Glyph name={job === 'relay' ? 'lock' : 'corp'} /> {schedule(h, job)}</span>
         </small>
