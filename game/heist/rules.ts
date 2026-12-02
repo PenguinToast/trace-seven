@@ -10,7 +10,7 @@ import { serverName, theftTarget, type Contact } from './contacts.ts'
 import { Effects, type SystemView } from './effects.ts'
 import { systems } from './systems.ts'
 import { deadline, pushBy, raceRaid } from './timing.ts'
-import { offers, raid, automaticTheft, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
+import { leadFor, offers, raid, automaticTheft, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Loadout): Deck {
   const runnerKit = runnerFor(h)
@@ -37,7 +37,7 @@ export const pinnedOpening = (h: Pick<Heist, 'edition'>) => (h.edition ?? 0) >= 
 export const opensWithBoomerang = (h: Heist) => !pinnedOpening(h) && (h.edition ?? 0) >= 9 && h.job === 'hq' && h.security === 1
 
 export function openingGrip(h: Heist) {
-  if (pinnedOpening(h)) return [h.signature, sideboardFor(h)[0]]
+  if (pinnedOpening(h)) return [leadFor(h), sideboardFor(h)[0]]
   const focus = h.focus ?? h.signature
   const pickup = h.edition === 2 && focus !== h.signature ? focus : h.loot.at(-1)
   const grip = h.sites ? [h.signature, ...h.loot] : pickup ? [h.signature, pickup] : [h.signature]

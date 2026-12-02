@@ -21,7 +21,7 @@ function finale(systems: Partial<Record<System, Site['result']>>) {
   const first = planHeist('swift', 1, 1)
   const sites = Object.entries(systems).map(([system, result], i) =>
     ({ ...first.sites![i], system: system as System, result }))
-  return match({ ...first, job: 'hq', stage: 3, sites })
+  return match({ ...first, job: 'hq', stage: 4, sites })
 }
 
 function endTurn(g: Match) {
@@ -41,7 +41,7 @@ const rez = (d: Decision) => {
 }
 
 test('Ghost Probe patches the Relay loan and follows canonical equipment order into the finale', () => {
-  const first = planHeist('swift', 3, 5)
+  const first = planHeist('swift', 3, 5, undefined, undefined, false, 2)
   const sites: Site[] = [
     { job: 'warehouse', loot: 'chisel', system: 'probe', result: 'stolen' },
     { job: 'relay', loot: 'conduit', system: 'express' },
@@ -128,7 +128,9 @@ test('A stolen system works on the next raid, a safe exit disables its system an
   const prep = match(second)
   assert.equal(accesses(prep, 'hq'), 2)
   assert.deepEqual(prep.project('runner').heist!.systems!.corp, [])
-  const last = match(nextHeist(second, offers(second)[0]))
+  const third = nextHeist(second, offers(second)[0], undefined, 'relay')
+  assert.deepEqual(match(third).project('runner').heist!.systems!.corp, [])
+  const last = match(nextHeist(third, offers(third)[0]))
   const { runner, corp } = last.project('runner').heist!.systems!
   assert.deepEqual(runner, ['switchboard'])
   assert.deepEqual(corp, [first.sites!.find(s => s.job === 'evidence')!.system])

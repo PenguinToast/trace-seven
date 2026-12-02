@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { toHeadquarters } from './finish.ts'
 import { decks } from '../../catalog.ts'
 import { recommend } from '../../ai.ts'
 import { Match } from '../../engine.ts'
@@ -73,7 +74,7 @@ test('Audit pays exactly one finale reward and suppresses the normal stolen syst
     assert.equal(view(g).bonus, true)
     const next = nextHeist({ ...h, bonus: view(g).bonus, payload: view(g).payload }, raid(h)!.loot)
     assert.deepEqual(control(next).runner, [])
-    const finale = nextHeist(next)
+    const finale = toHeadquarters(next)
     const deal = heistDeal(finale, 'audit')
     const start = new Match('audit/hq', deal.corp, deal.runner, { heist: finale, setup: deal.setup })
     assert.equal(start.runner.credits, 7 + (mode === 'sell' ? auditCredits : 0))
@@ -189,7 +190,7 @@ test('Urgent Audit fronts the project race without granting a private scout repo
   const next = nextHeist(urgent)
   // The next ordinary raid leaves all nine credits for rez decisions.
   assert.equal(deal(next).project('runner').corp.credits, 9)
-  const finale = nextHeist(next)
+  const finale = toHeadquarters(next)
   assert.equal(heistLevel(finale), 2)
   assert.equal(heistLevel({ ...finale, edition: 7 }), 2)
   assert.equal(heistLevel({ ...finale, edition: 6 }), 1)

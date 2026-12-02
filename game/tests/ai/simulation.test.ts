@@ -13,7 +13,7 @@ const config = { ...standard, worlds: 3, width: 3 }
 
 function firstAction(corp: CorpKey, security: 1 | 4, signature = 'jeitinho') {
   const seed = 'simulation-test/' + corp + '/' + security
-  const h: Heist = { ...planHeist(signature, security, 5), stage: 3, job: 'hq', corp }
+  const h: Heist = { ...planHeist(signature, security, 5), stage: 4, job: 'hq', corp }
   const d = heistDeal(h, seed)
   const g = new Match(seed + '/hq', d.corp, d.runner, { heist: h, setup: d.setup })
   const memories: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }

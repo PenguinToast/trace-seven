@@ -46,7 +46,7 @@ export function heistRedraw(v: View) {
       return { redraw: false, reason: h.job === 'relay' && !lanes
         ? 'Keep a decoder as another option while the central guards are unknown.'
         : 'Keep the breaker that covers a lane your pin leaves open.' }
-    return { redraw: true, reason: 'Redraw for immediate funding or a breaker you can use on this job. Your signature and pin stay.' }
+    return { redraw: true, reason: 'Redraw for immediate funding or a breaker you can use on this job.' }
   }
   const funded = loose.some(id => cashEvents.has(id) || id === 'daily_casts')
   const draw = loose.some(id => ['vrcation', 'steelskin_scarring', 'diesel'].includes(id))
@@ -57,10 +57,10 @@ export function heistRedraw(v: View) {
   if (funded && (loose.includes('sure_gamble') || loose.filter(id => cashEvents.has(id)).length >= 2))
     return { redraw: false, reason: 'Keep the income. You can afford to draw and install a breaker.' }
   if (want.length && !covered && !draw)
-    return { redraw: true, reason: 'Redraw for a breaker, Mutual Favor or more draw. Your signature and pin stay.' }
+    return { redraw: true, reason: 'Redraw for a breaker, Mutual Favor or more draw.' }
   if (funded || draw || loose.some(id => engineCards.has(id) && !fixed.includes(id)))
     return { redraw: false, reason: 'The other three cards offer early income, draw or setup.' }
-  return { redraw: true, reason: 'Look for income or draw in the other three cards. Your signature and pin stay.' }
+  return { redraw: true, reason: 'Look for income or draw in the other three cards.' }
 }
 
 export function runnerRedraw(v: View) {

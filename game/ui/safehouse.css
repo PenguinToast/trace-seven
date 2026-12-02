@@ -52,10 +52,20 @@
   .safeTools { flex-wrap: nowrap; padding-block: 4px; }
   .safeTools button { flex: none; min-height: 36px; }
 }
-.heistPath { display: flex; gap: clamp(5px, 1.6vw, 12px); list-style: none; margin: 10px 0; padding: 0; }
-.heistPath li { display: flex; align-items: center; white-space: nowrap; gap: clamp(4px, 1vw, 6px); color: #b4c4d1; font: 1rem cond; }
-.heistPath li + li::before { content: ''; width: clamp(8px, 2vw, 19px); height: 1px; background: var(--line); }
-.heistPath li > span { width: 21px; height: 21px; display: grid; place-items: center; border: 1px solid currentColor; }
+.heistPath { display: flex; align-items: center; list-style: none; margin: 10px 0; padding: 0; gap: clamp(5px, 1.2vw, 11px); }
+.heistPath li {
+  display: flex; align-items: center; white-space: nowrap; gap: 5px;
+  color: #b4c4d1; font: 1rem cond;
+}
+.heistPath li + li::before { content: ''; width: clamp(8px, 1.8vw, 19px); height: 1px; background: var(--line); }
+.heistPath li > span { display: grid; place-items: center; width: 19px; height: 19px; }
+.heistPath li > span svg { width: 13px; height: 13px; }
 .heistPath [aria-current] { color: var(--mint); }
-.heistPath [aria-current] > span { background: var(--mint); color: #081922; border-color: var(--mint); }
+.heistPath [aria-current] > span { background: var(--mint); color: #081922; }
 .heistPath li[data-past] > span { color: var(--mint); }
+@media (max-width: 420px) {
+  .heistPath { gap: 5px; }
+  .heistPath li { font-size: .96rem; gap: 4px; }
+  .heistPath li + li::before { width: 7px; }
+  .heistPath li > span { width: 15px; height: 17px; }
+}

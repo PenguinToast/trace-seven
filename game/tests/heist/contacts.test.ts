@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { toHeadquarters } from './finish.ts'
 import { chooseLender, contactIds, lenders, network, outpost, theftTarget } from '../../heist/contacts.ts'
 import { poolFor, presets, validSideboard } from '../../heist/kits.ts'
 import { bank, contacts, emptyCollection, nextHeist, offers, planHeist, raid, recruited, signatures, validCollection, type Collection, type RunnerKey } from '../../heist/model.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { control } from '../../heist/systems.ts'
 
-test('Invites replace only the job, preserve three distinct sites and never reroll loot or threats', () => {
+test('Invites replace only the job, preserve four distinct sites and never reroll loot or threats', () => {
   for (const contact of contactIds) for (let i = 2; i < 32; i++) {
     const job = network[contact].job
     const plain = planHeist('swift', 2, i)
     const invited = planHeist('swift', 2, i, job, contact)
     assert.deepEqual(invited.sites!.map(s => [s.system, s.loot]), plain.sites!.map(s => [s.system, s.loot]))
-    assert.equal(new Set(invited.sites!.map(s => s.job)).size, 3)
+    assert.equal(new Set(invited.sites!.map(s => s.job)).size, 4)
     assert.equal(raid(invited)!.contract, contact)
     assert.equal(!!raid(invited)!.audit, contact === 'journalist')
     assert.equal(invited.sites!.filter(s => s.contract).length, 1)
@@ -40,7 +41,7 @@ test('A contact bonus survives a later flatline. Only a future invitation opens 
     assert.ok(validSideboard(slots, later))
     assert.ok(!validSideboard(slots, planHeist('docklands_pass', 3, 8)))
     assert.equal(Object.values(heistDeck({ ...later, sideboard: slots }).cards).reduce((a, b) => a + b, 0), 30)
-    const ready = nextHeist(nextHeist({ ...later, bonus: true }, offers(later)[0]))
+    const ready = toHeadquarters(nextHeist({ ...later, bonus: true }, offers(later)[0]))
     const loot = ready.loot.find(k => !earned.unlocked.includes(k))
     const upgraded = bank(earned, { heist: ready, winner: 'runner' }, loot)
     assert.equal(upgraded.favors?.[id], 3)
@@ -53,7 +54,7 @@ test('Only publishing the first Audit trail recruits the Journalist. A sale stil
   assert.equal(raid(h)?.audit, true)
   for (const payload of ['sell', 'publish'] as const) {
     const picked = offers(h)[0]
-    const finale = nextHeist(nextHeist({ ...h, bonus: true, payload }, picked))
+    const finale = toHeadquarters(nextHeist({ ...h, bonus: true, payload }, picked))
     const c = bank(emptyCollection, { heist: finale, winner: 'corp' }, picked)
     assert.ok(validCollection(c))
     assert.equal(recruited(c, 'journalist'), payload === 'publish')

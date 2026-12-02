@@ -1,3 +1,4 @@
+// Historical two-raid study. Use campaignBench --lengths for paired current heists.
 /** Play one real first job per map. Every alternative for job two sees the
  * same earned reports, loot and starting rig. The HQ arms share a single
  * raid-two outcome. Only explicit tool arms change the second install. */
@@ -66,7 +67,7 @@ function finaleBoard(h: Heist) {
 
 function run(mode: string, prefix: string, i: number) {
   const level: Security = (1 + Math.floor(i / 12) % 4) as Security
-  const { h, seed } = plan(prefix, i, level)
+  const { h, seed } = plan(prefix, i, level, 2)
   const [a, b] = h.sites!
   const start = fit({ ...h, job: a.job, first: a.job })
   start.sideboard = presets(start).denial

@@ -103,7 +103,8 @@ test('A Corp score gives a real trashable upgrade even if the Runner completes t
   assert.equal(g.winner, 'runner')
   assert.equal(view(g).bonus, false)
   const lab = nextHeist({ ...h, systemScored: true }, raid(h)!.loot)
-  const finale = nextHeist(lab, raid(lab)!.loot)
+  const third = nextHeist(lab, raid(lab)!.loot)
+  const finale = nextHeist(third)
   assert.equal(headquartersCredits(finale), 13)
   assert.ok(control(finale).corp.includes('switchboard'))
   const boss = deal({ ...finale, gear: ['makler', 'sang_kancil'] })
@@ -123,6 +124,22 @@ test('A Corp score gives a real trashable upgrade even if the Runner completes t
   corpUpgrade.rezzed = true
   exercise(boss.trashMany([corpUpgrade], 'runner', true))
   assert.ok(!view(boss).systems!.corp.includes('switchboard'))
+})
+
+test('Three misses leave four distinct upgrades in play, including the one sharing the scoring remote', () => {
+  const h = start()
+  const last = nextHeist(nextHeist(nextHeist(h)))
+  const g = deal(last)
+  const locations = g.servers.flatMap(s => s.root.filter(c => c.id.startsWith('heist_upgrade_')).map(c => [s.id, c.id]))
+  assert.deepEqual(locations, [
+    ['hq', 'heist_upgrade_switchboard'], ['rd', 'heist_upgrade_index'],
+    ['archives', 'heist_upgrade_salvage'], ['remote1', 'heist_upgrade_perimeter'],
+  ])
+  const remote = g.servers.find(s => s.id === 'remote1')!
+  assert.ok(remote.root.some(c => c.card.type !== 'upgrade'))
+  assert.equal(view(g).systems!.corp.length, 4)
+  exercise(g.trashMany([remote.root.find(c => c.id === 'heist_upgrade_perimeter')!], 'runner', true))
+  assert.deepEqual(view(g).systems!.corp, ['switchboard', 'index', 'salvage'])
 })
 
 test('A contract depends on who trashes the exact upgrade. Breaching the central alone earns nothing', () => {

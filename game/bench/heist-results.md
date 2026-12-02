@@ -2,6 +2,10 @@
 
 [Heist guide](../HEIST.md) · [Campaign and career benchmark](../heist/campaignBench.ts) · [Raid and equipment benchmark](../heist/raidBench.ts)
 
+## Three raids and opening leads (edition 16)
+
+[Hand-played heists and matched simulations](heist-three-raids.md) compare two and three raids across all three Runners, replay late route forks and test starting a job with a recovered signature. Three raids added about two turns on average. Switching leads was useful in specific hands and showed little overall advantage with the tested policy. The install discount stayed out of the game.
+
 ## Smaller first heists (edition 15)
 
 The first Warehouse offered 18 distinct sideboard cards to Zahya and 19 to Esâ or Padma. Now each Runner chooses one opener from three. Winning both raids gives up to eight candidates at raid two and ten at Headquarters, with only one slot to decide. Headquarters has six legal pairs of free installs on the first attempt. In the previous pool Zahya had 23 and the others had 17. The [sideboard milestones](../HEIST.md#growing-your-sideboard) introduce presets, tools, alternate breakers and personal tactics one step at a time.

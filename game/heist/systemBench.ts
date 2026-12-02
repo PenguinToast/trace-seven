@@ -1,3 +1,4 @@
+// Historical two-raid study. Use campaignBench --lengths for paired current heists.
 /** Matched system finales and whole heists using the two players' projected views.
  * See bench/heist-systems.md for controls, sample sizes and interpretation.
  */
@@ -61,9 +62,9 @@ function route(h: Heist, seed: string, i: number, fresh: boolean, medium: boolea
   // pair. For the ordinary cohort half the maps start with an invitation.
   const contacts = ['courier', 'technician', 'fence', 'dockworker'] as const
   const invite = !fresh && Math.floor(i / 12) % 4 >= 2 ? contacts[Math.floor(i / 48) % 4] : undefined
-  if (fresh) h = { ...planHeist('docklands_pass', 1, 1, 'warehouse'), runner: h.runner, corp: h.corp }
+  if (fresh) h = { ...planHeist('docklands_pass', 1, 1, 'warehouse', undefined, false, 2), runner: h.runner, corp: h.corp }
   else if (invite) {
-    h = { ...planHeist(h.signature, h.security, h.attempt, undefined, invite), runner: h.runner, corp: h.corp }
+    h = { ...planHeist(h.signature, h.security, h.attempt, undefined, invite, false, 2), runner: h.runner, corp: h.corp }
     h.job = h.first = h.sites!.find(s => s.contract === invite)!.job
   }
   const run = (deal: Heist) => play(fit(deal), seed, undefined, medium ? 1 : 2)
@@ -89,7 +90,7 @@ console.log(mode === 'finales'
   : 'seed,level,runner,corp,job1,sys1,result1,open1,job2,sys2,result2,open2,flat,win,turn1,turn2,turn3,contact')
 for (let i = start; i < start + count; i++) {
   const level: Security = Math.floor(i / 12) % 2 === 0 ? 1 : 3
-  const { h, seed } = plan(prefix, i, level)
+  const { h, seed } = plan(prefix, i, level, 2)
   if (mode === 'finales') {
     finale(h, seed, 'cash', 'switchboard')
     for (const id of systemIds) {

@@ -36,7 +36,7 @@ type Popup = 'learn' | 'help' | 'settings' | 'report'
 type Solo =
   | { puzzle: string }
   | { heist: { edition: typeof heistEdition; contact?: Heist['lender']; lender?: Heist['lender']; collection?: Collection; runner: Heist['runner']; sideboard?: string[]; signature: string; security: Security; gear?: string[]; job: Prep; attempt: number } |
-      { previous: string; job?: Prep; reward?: string; focus?: string; gear?: string[]; sideboard?: string[] } }
+      { previous: string; job?: Prep; reward?: string; focus?: string; lead?: string; gear?: string[]; sideboard?: string[] } }
   | { deck: Deck; enemy: Deck | string; side: Side; level: number }
   | { runId: string; chapter: number; side: Side; level: number; flags?: Flags; deck?: Deck }
   | { runId: 'lessons'; lesson: Exercise['key']; side: Side; level: 0 }

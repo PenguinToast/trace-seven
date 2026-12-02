@@ -12,12 +12,13 @@ import { equipmentFor, presets } from './kits.ts'
 import { nextHeist, raid, type Heist, type Security } from './model.ts'
 
 export function prepared(map: Heist, seed: string, varied = false) {
-  const [a, b] = route(map, !varied)
+  const jobs = route(map, !varied)
+  const [a] = jobs
   let h: Heist = { ...map, job: a.job, first: a.job }
   while (h.job !== 'hq') {
     const end = play(prepare(h), seed)
     if (end.reason === 'Flatline') return
-    h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, b.job)
+    h = nextHeist(end.heist, end.winner === 'runner' ? raid(h)!.loot : undefined, undefined, jobs[h.stage]?.job)
   }
   const ready = equip(h, !varied, false)
   if (varied) ready.sideboard = presets(ready).faction

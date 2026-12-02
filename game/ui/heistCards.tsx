@@ -49,6 +49,14 @@ const tips: Record<string, string> = {
 export const title = (id: string) => id === 'tsakhia_bankhar_gantulga' ? 'Bankhar'
   : id === 'wake_implant_v2a_jrj' ? 'WAKE Implant' : cards[id].title
 
+// Each successful pickup replaces the next slot in the fixed-size deck.
+// Jeitinho also needs its third copy for the alternate victory condition.
+export function lootSwap(h: Heist, loot: string) {
+  const extra = loot === 'jeitinho'
+  const outgoing = h.loot.length === 0 ? '2 Side Hustle' : h.loot.length === 1 ? '2 Verbal Plasticity' : '1 Sure Gamble, 1 Clean Getaway'
+  return 'In · ' + (extra ? 3 : 2) + ' ' + title(loot) + '   /   Out · ' + outgoing + (extra ? ', 1 Daily Casts' : '')
+}
+
 export function gainHelp(g: ChoiceGain) {
   const names = new Intl.ListFormat('en', { type: 'disjunction' }).format(g.cards.map(title))
   if (g.from === 'loot') return title(g.kit) + ' joined your deck. For the rest of this heist, you can pin ' + names + ' as your opening card.'
@@ -60,7 +68,7 @@ export function gainHelp(g: ChoiceGain) {
 
 const sabotageTip = <section className="futureKit">
   <small>Sabotage 3</small>
-  <p>The Corp sends three cards to Archives. It picks from HQ and takes the rest unseen from the top of R&amp;D. Breach Archives to steal any agendas there.</p>
+  <p>The Corp sends three cards to Archives. It picks from HQ and takes the rest unseen from the top of R&amp;D.</p>
 </section>
 
 export function CardLink({ id, note }: { id: string; note?: string }) {

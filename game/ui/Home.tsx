@@ -1,4 +1,4 @@
-import { jobNames } from '../heist/model.ts'
+import { jobNames, raidCount } from '../heist/model.ts'
 import { retiredChapter, type Brief } from '../protocol.ts'
 import type { SessionFrame } from './Frame.tsx'
 import { heistNext } from './heist.tsx'
@@ -15,8 +15,8 @@ export function Home({ frame, heist }: { frame: SessionFrame; heist?: Brief }) {
   const ongoing = games.find(g => !g.winner && g.id !== heist?.id && !retiredChapter(g))
   const guest = session.user === null
   const descriptions = {
-    heist: !heist?.heist ? 'Two raids & a finale' : heist.winner
-      ? heistNext(heist, profile.heist) : jobNames[heist.heist.job] + ' · ' + heist.heist.stage + '/3',
+    heist: !heist?.heist ? 'Three raids & a finale' : heist.winner
+      ? heistNext(heist, profile.heist) : jobNames[heist.heist.job] + ' · ' + heist.heist.stage + '/' + (raidCount(heist.heist) + 1),
     practice: 'Face the AI',
     puzzles: 'Solve in one turn',
     lobby: guest ? 'Sign in to play' : 'Play or watch online',

@@ -1212,7 +1212,7 @@ export class Match implements Game {
       const reset = yield {
         side,
         phase: 'mulligan',
-        prompt: held ? 'Keep all five or redraw three? Your signature and pin stay.' : 'Keep these five cards or redraw once?',
+        prompt: held ? 'Keep all five or redraw three? The two marked cards stay.' : 'Keep these five cards or redraw once?',
         options: [action('keep', 'Keep hand'), action('mulligan', held ? 'Redraw ' + count : 'Mulligan')],
       }
       if (reset) this.report({ kind: 'mulligan', side }, side + ' takes a mulligan')

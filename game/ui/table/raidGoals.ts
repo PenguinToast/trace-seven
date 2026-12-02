@@ -88,7 +88,7 @@ export function thinGrip(view: View) {
   if (!retaliation && !view.servers.some(server => server.ice.some(ice => !ice.id))) return
   return {
     label: n + (n === 1 ? ' card' : ' cards') + ' in grip',
-    tip: retaliation ? 'Retaliation can hit between turns. Draw before passing.'
-      : 'Hidden ice can deal damage. Draw before probing it.',
+    tip: retaliation ? 'Retaliation agendas can deal net damage on either turn.'
+      : 'Damage beyond the cards in your grip ends the heist.',
   }
 }

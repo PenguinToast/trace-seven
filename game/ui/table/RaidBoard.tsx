@@ -1,6 +1,6 @@
 import { Fragment } from 'react'
 import type { View } from '../../types.ts'
-import { jobNames, raid, type Heist, type Site } from '../../heist/model.ts'
+import { jobNames, leadsFor, raid, raidCount, type Heist, type Site } from '../../heist/model.ts'
 import { pinnedOpening, safeExitCredits, type HeistView } from '../../heist/rules.ts'
 import { choiceGains, pinOnly, poolFor } from '../../heist/kits.ts'
 import { deadline, raceRaid, raidCorpGoal } from '../../heist/timing.ts'
@@ -16,8 +16,8 @@ import { responseFor } from '../../heist/response.ts'
 import { prizeId, prizeLane } from '../../heist/physical.ts'
 import { serverName } from '../../heist/contacts.ts'
 import { missionName, bonusText, payloadText, Response } from '../heistContracts.tsx'
-import { CardLink, HeistCard, gainHelp, title } from '../heistCards.tsx'
-import { FinaleIntel, iceAdvice } from '../heistIntel.tsx'
+import { CardLink, HeistCard, gainHelp, lootSwap, title } from '../heistCards.tsx'
+import { FinaleIntel, iceReport } from '../heistIntel.tsx'
 import { Readout } from './Readout.tsx'
 import './raidBoard.css'
 
@@ -68,7 +68,7 @@ function ScoutClues({ h, report: { plan, ice } }: { h: Heist; report: Pick<Heist
     {known && <Readout passive className="raidClue" label={'Finale plan · ' + known.title}
       help={'Scouted at HQ. ' + known.summary}><Glyph name="hq" />Plan · {known.title}</Readout>}
     {ice && <Readout passive className="raidClue" label={'Finale ice · ' + ice}
-      help={iceAdvice(h, ice).help}><Glyph name="rd" />Ice · {ice}</Readout>}
+      help={iceReport(ice)}><Glyph name="rd" />Ice · {ice}</Readout>}
   </>
 }
 
@@ -81,7 +81,7 @@ export function RaidResult({ site, heist, after, reason }: { site: Site; heist: 
     <h1 className="milestone">{result === 'stolen' ? site.audit ? 'Project secured' : name + ' stolen' : result === 'lost' ? 'Job lost' : 'Job complete'}</h1>
     <div className="raidReceipt" data-result={result}>
       {result === 'lost' && heist.job === 'relay' && reason === 'Lockdown' && <span>Lockdown. Breach HQ and R&D in one turn before turn {deadline(heist)} ends.</span>}
-      {result === 'lost' && raceRaid(heist) && reason === 'Agenda points' && <span>The Corp reached {raidCorpGoal} points. Check advanced remotes to buy time.</span>}
+      {result === 'lost' && raceRaid(heist) && reason === 'Agenda points' && <span>The Corp reached {raidCorpGoal} points.</span>}
       <div className="raidEffect">
         <Glyph name={systemIcons[system]} />
         <span>{result === 'stolen' ? (site.audit ? payloadText(payload) : boon) : result === 'off'
@@ -89,13 +89,16 @@ export function RaidResult({ site, heist, after, reason }: { site: Site; heist: 
           : <><b>{result === 'scored' ? '+' + safeExitCredits + ' finale credits. The Corp scored ' : 'The Corp keeps '}{name}.</b> {threat}</>}</span>
       </div>
       {result !== 'lost' && <HeistCard preview id={loot} unlock={loot}
-        note={pinnedOpening(heist) ? 'Loot · In deck' : 'Starts in hand · Inspect kit'} />}
+        note={leadsFor(after).includes(loot) ? 'Loot · New lead option' : pinnedOpening(heist) ? 'Loot · In deck' : 'Starts in hand · Inspect kit'} />}
+      {result !== 'lost' && pinnedOpening(heist) && <span className="raidLootSwap">{lootSwap(heist, loot)}
+        {leadsFor(after).length === 2 && <><br />Your lead and pin start in hand, even after a redraw.</>}
+      </span>}
       {!!gains.length && <section className="raidGains">
         <div className="gainHeading">
-          <small>{pinOnly(heist) ? 'Opening cards' : 'Sideboard'} · This heist</small>
+          <small>{pinOnly(heist) ? 'Pin choices' : 'Sideboard'} · This heist</small>
           <Readout className="heistTipLink gainTotal" label={pinOnly(heist) ? 'Opening choices' : 'Sideboard choices'}
             help={pinOnly(heist)
-              ? 'This counts your choices. Pin one to start in hand alongside your signature. The other three cards are drawn normally.'
+              ? 'This counts your choices. One pin joins your lead in hand. The other three cards are drawn normally.'
               : 'This counts distinct cards available in Edit sideboard. Your deck still has six sideboard slots. Pin one of those cards to start in hand.'}>
             {poolFor(heist).length} → {poolFor(after).length}
           </Readout>
@@ -137,12 +140,13 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
   const grip = thinGrip(view)
   const watch = site && responseFor(h, view.heist!.scouted)
   const warning = watch && (watch.triggered ? 'Guard diverted to ' + serverName(watch.target)
-    : h.stage === 2 && watch.first ? 'Watching ' + serverName(watch.target) : undefined)
+    : watch.first ? 'Watching ' + serverName(watch.target) + ' · 1/2' : undefined)
   return <button className="objectiveTrack raidTrack" aria-haspopup="dialog" onClick={details}
     aria-description="Open heist details for rewards, system effects and scout reports">
     <span className="raidHead">
       <span className="raidLocation">
-        {h.stage === 1 && h.corp && <span className="raidFaction">{h.corp === 'hb' ? 'HB' : corps[h.corp].name}</span>}
+        {h.stage === 1 && h.corp ? <span className="raidFaction">{h.corp === 'hb' ? 'HB' : corps[h.corp].name}</span> :
+          site && <span className="raidFaction">Raid {h.stage}/{raidCount(h)}</span>}
         <span className="raidSite">{site ? missionName(site) : jobNames[h.job]}</span>
       </span>
       <Pressure view={view} />
@@ -161,7 +165,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     </span>}
     {(grip || (site && (plan || ice || view.heist!.project || warning)) || !!active?.runner.length || !!active?.corp.length) &&
       <span className="raidSignals" aria-live="polite">
-        {grip && <span className="raidClue gripWarning" title={grip.tip}>{grip.label} · Draw</span>}
+        {grip && <span className="raidClue gripWarning" title={grip.tip}>{grip.label}</span>}
         {warning && <span className="raidClue">{warning}</span>}
         {site?.audit && <span className="raidClue">Project · {projectLocation(view.heist!)}</span>}
         {site && <ScoutClues h={h} report={view.heist!} />}
@@ -180,8 +184,8 @@ function projectLocation(raid: HeistView) {
     loc === 'scored' ? 'Corp scored' : 'Unknown'
 }
 
-export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
-  objective: string; tip?: string
+export function RaidBriefing({ h, view, jeitinho, objective }: Props & {
+  objective: string
 }) {
   const site = raid(h), system = site && systems[site.system]
   const { pushing, progress } = view.heist!
@@ -189,7 +193,7 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
   const guard = site && theftWarning(h, site, view.heist!.scouts)
   const grip = thinGrip(view)
   return <>
-    <div className="raidHead"><span>{site ? missionName(site) : jobNames[h.job]} · {h.stage}/3</span>
+    <div className="raidHead"><span>{site ? missionName(site) : jobNames[h.job]} · {h.stage}/{raidCount(h) + 1}</span>
       <Pressure view={view} />
     </div>
     {h.stage === 1 && h.corp && <p><b>{corps[h.corp].name}</b> · {corps[h.corp].summary}</p>}
@@ -203,12 +207,11 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
       {site.audit ? <p>Project · {projectLocation(view.heist!)}. {view.heist!.project === 'scored'
         ? 'Finish the central breaches for loot and credits.'
         : (view.heist!.projectAdvancement ?? 0) >= 2
-          ? 'The Corp may score next turn. Steal it now or finish the central breaches for cash.'
+          ? 'The project can be scored next turn.'
           : 'Only the original copy from Server 1 counts.'}</p>
         : site.job === 'evidence' && !progress && <p>Server 1 starts with an agenda.</p>}
       {guard && <p>On theft · {guard}</p>}
       <Response h={h} scouted={view.heist!.scouted} />
-      {!pushing && tip && <p>{tip}</p>}
       <div className="raidPrize">
         <CardLink id={site.loot} note="Loot" />
         {site.audit ? <p>Steal the project before completing both central breaches to sell or publish it. {payloadText(undefined)}. Publishing recruits the Journalist.</p> : <>
@@ -216,7 +219,7 @@ export function RaidBriefing({ h, view, jeitinho, objective, tip }: Props & {
           <p>{view.heist!.systemTarget?.status === 'stolen' ? 'System taken. Finish the job to keep it.'
             : view.heist!.systemTarget?.status === 'scored' ? 'Corp scored the system. Finish the job for loot and credits.'
             : view.heist!.systemTarget?.status === 'removed' ? 'The upgrade left play. Finish the job for loot and credits.'
-            : view.heist!.systemTarget?.status === 'archives' ? 'Recover the agenda from Archives before finishing.'
+            : view.heist!.systemTarget?.status === 'archives' ? 'The agenda is in Archives.'
             : view.heist!.systemTarget?.status === 'unknown' ? 'The system moved to a hidden zone.'
             : bonusText(site)} {system.boon}</p>
         </>}

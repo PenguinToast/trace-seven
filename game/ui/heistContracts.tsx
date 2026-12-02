@@ -1,6 +1,6 @@
 import { Select } from './Select.tsx'
 import { network, contactIds, lenders, outpost, serverName, theftTarget, type Contact } from '../heist/contacts.ts'
-import { jobNames, recruited, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
+import { jobNames, recruited, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
 import { responseFor } from '../heist/response.ts'
 import { CardLink, goals, title } from './heistCards.tsx'
@@ -21,13 +21,13 @@ export function Response({ h, scouted }: { h: Heist; scouted?: Central[] }) {
   const r = responseFor(h, scouted)
   if (!r) return null
   const central = serverName(r.target)
-  const status = r.triggered ? 'Diverted' : h.job === 'hq' || (h.stage === 2 && !r.first) ? 'No response'
-    : r.first ? 'One raid flagged' : 'Watching ' + central
+  const status = r.triggered ? 'Diverted' : h.job === 'hq' || (h.stage === raidCount(h) && !r.first) ? 'No response'
+    : central + ' breaches · ' + (r.first ? '1/2' : '0/2') + ' raids'
   return <div className="raidWatch" data-triggered={r.triggered || undefined}>
     <Glyph name="corp" /><span><b>{status}</b> · {r.triggered
-      ? 'Server 1 starts unguarded. Its ice moves outside ' + central + '.'
+      ? 'Server 1’s guard moves outside ' + central + ' in the finale.'
       : status === 'No response' ? 'Server 1 keeps its guard.'
-      : 'Breach ' + central + ' in both raids to draw the guard off Server 1 at Headquarters.'}</span>
+      : 'At 2, Server 1’s guard moves here.'}</span>
   </div>
 }
 

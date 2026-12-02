@@ -64,7 +64,9 @@
 .raidReceipt .raidEffect { color: #d9e7ed; line-height: 1.24; }
 .raidReceipt .raidEffect :is(svg, b) { color: var(--stamp); }
 .overlay .raidReceipt button, .overlay .raidReceipt small { margin: 0; }
-.raidReceipt .heistCaption { min-height: 62px; padding: 9px 12px; }
+.raidReceipt .heistCaption { min-height: 58px; padding: 8px 12px; }
+.raidReceipt .raidLootSwap { font: .99rem/1.2 cond; text-align: left; color: #c8d9e3; }
+
 .raidGains {
   display: grid;
   gap: 8px;

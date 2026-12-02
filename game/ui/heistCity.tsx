@@ -35,7 +35,7 @@ function districtInfo(c: Collection, id: Contact) {
   const live = outpost(c, id)
   const joined = recruited(c, id)
   const full = c.crews?.[id]?.length === runnerIds.length
-  const status = full ? 'Full crew' : live ? 'Outpost' : loan ? 'Loan' : joined ? 'Contact' : missing.length === 1 ? 'Lead' : 'Unknown'
+  const status = full ? 'Full crew' : live ? 'Outpost' : loan ? 'Loan' : joined ? 'Contact' : missing.length === 1 ? '1/2' : 'Unknown'
   return { pair, missing, live, loan, joined, full, status }
 }
 
@@ -100,7 +100,7 @@ export function City({ c, plan }: { c: Collection; plan?: Plan }) {
       {!joined && <p className="cityOffer">{site ?
         (site.audit && pick === 'journalist' ? 'Audit trail' : title(site.loot) + ' · ' + jobNames[site.job]) +
           (c.attempts === 0 && site.job !== 'warehouse' ? ' after Warehouse' : ' on the next route') :
-        later ? 'Next lead on the open route · Heist ' + later : 'No lead on the next route.'}</p>}
+        later ? 'Next opportunity · Heist ' + later : 'Unavailable on the next route.'}</p>}
       {plan && joined && <button className="cityPlan" onClick={() => plan(signature, pick, spec.job)}>
         Invite {place.person} · {job} <Glyph name="arrow" /></button>}
       {plan && joined && live && <button className="bare" onClick={() => plan(signature, undefined, undefined, pick)}>

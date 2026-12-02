@@ -252,9 +252,24 @@
   .heistSheet h1 { font-size: 2.7rem; }
 }
 
-.mobileGearIntel { display: none; }
+
+button.mobileGearIntel { display: none; }
+.gearFallbacks { margin: 6px 0 0; }
+.gearFallbacks .heistLink { min-height: 30px; }
 @media (max-width: 820px) {
-  .mobileGearIntel { display: block; color: #ffdc87; font-family: cond; }
+  button.mobileGearIntel { display: flex; justify-content: flex-start; padding-inline: 0; color: #ffdc87; font-family: cond; }
+}
+@media (min-width: 821px) and (max-height: 850px) {
+  .heistGrid[data-fitting] > * { padding-block: 11px; }
+  .heistGrid[data-fitting] .heistTitle { min-height: 24px; }
+  .heistGrid[data-fitting] .heistTitle h2 { margin: 0; }
+  .heistGrid[data-fitting] section > p { margin-block: 6px; }
+  .heistGear { gap: 7px 10px; margin-block: 6px 8px; }
+  .heistGear .heistLane .heistArt, .heistGear > .heistCard .heistArt { aspect-ratio: auto; height: 38px; }
+  .heistGear .heistCaption { gap: 3px; padding: 6px 9px; }
+  .heistGear .heistCaption > span { font: .96rem/1.12 cond; }
+  .heistGrid[data-debrief] p { margin-block: .42em; }
+  .heistGrid[data-debrief] .raidNewContact { padding-block: 7px; }
 }
 .raidEffect .guardCost { color: #ffcd89; }
 .heistOpening { padding-top: 10px; border-top: 1px solid var(--line); }
@@ -293,5 +308,10 @@ button.heistTipLink:is(:hover, :focus-visible, :has(+ :popover-open)), .gainName
 .finaleIntel > small, .overlay .finaleIntel > small { color: var(--dim); font: .86rem cond; letter-spacing: .04em; }
 .finaleIntel .heistTipLink { font: 1.04rem/1.24 cond; color: #ffdc87; }
 .finaleIntel .heistTipLink svg { margin-right: 5px; }
-.finaleIntel > div > span:last-child { display: block; }
+.intelReports { display: flex; flex-wrap: wrap; gap: 4px 15px; align-items: baseline; }
+.intelReports .heistTipLink::first-letter { text-transform: uppercase; }
+.intelReports .intelUnknown { font: 1rem/1.24 cond; }
+.intelReports .intelUnknown svg { margin-right: 5px; }
+.overlay .intelReports .heistTipLink { font: 1.02rem/1.24 cond; }
+
 .finaleIntel .intelUnknown { color: var(--dim); }

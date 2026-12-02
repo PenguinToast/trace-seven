@@ -15,10 +15,10 @@ export const serverName = (id: string) =>
   id === 'rd' ? 'R&D' : id === 'hq' ? 'HQ' : id === 'archives' ? 'Archives' : 'Server 1'
 
 // An invitation changes a job, never its loot or the stock of systems.
-// Keep the other two sites even when the invited contact's job was absent.
+// The shorter route can omit the invited job. In that case use its last slot.
 export function invite(sites: Site[], id: Contact): Site[] {
   const { job } = network[id]
-  const slot = sites.find(s => s.job === job) ?? sites[2]
+  const slot = sites.find(s => s.job === job) ?? sites.at(-1)
   return sites.map(s => s !== slot ? s : {
     job, system: s.system, loot: s.loot, contract: id, ...(id === 'journalist' && { audit: true }),
   })

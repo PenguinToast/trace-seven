@@ -37,13 +37,14 @@ for (let i = start; i < start + count; i++) {
     const order = route(h, true)
     const rank = (s: typeof order[number]) => (s.job === objective ? 10 : 0)
       + (c.unlocked.includes(s.loot) ? 0 : 3) + (order.includes(s) ? 1 : 0)
-    const [a, b] = attempt === 1 ? h.sites! : [...h.sites!].sort((x, y) => rank(y) - rank(x))
+    const jobs = attempt === 1 ? h.sites! : [...h.sites!].sort((x, y) => rank(y) - rank(x))
+    const [a] = jobs
     let current: Heist = { ...h, job: a.job, first: a.job }
     let reason = '', win = false
     while (current.job !== 'hq') {
       const end = play(fit(current), seed, undefined, 2, undefined, audit)
       if (end.reason === 'Flatline') { reason = end.reason; break }
-      current = nextHeist(end.heist, end.winner === 'runner' ? raid(current)!.loot : undefined, undefined, b.job)
+      current = nextHeist(end.heist, end.winner === 'runner' ? raid(current)!.loot : undefined, undefined, jobs[current.stage]?.job)
     }
     if (current.job === 'hq') {
       const finale = play(equip(current, true, false), seed)

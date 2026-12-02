@@ -52,7 +52,8 @@ function scenario(v: View, corp: CorpKey, commander: boolean, security?: Heist['
     ...systems.runner.map(system => ({ job: 'warehouse' as const, system, loot: '', result: 'stolen' as const })),
     ...systems.corp.map(system => ({ job: 'relay' as const, system, loot: '', result: 'lost' as const })),
   ]
-  return { job: 'hq', stage: 3, edition: heistEdition, first: 'warehouse', attempt: 2, security: commander ? 4 : (security ?? 1),
+  const edition = h.edition === 15 ? 15 : heistEdition
+  return { job: 'hq', stage: edition === 15 ? 3 : 4, edition, first: 'warehouse', attempt: 2, security: commander ? 4 : (security ?? 1),
     corp, runner, sites, rule: 'surveillance', caches: 0, intel: [], loot: [],
     signature: h.centralRuns ? 'jeitinho' : 'docklands_pass',
     gear: systems.probe ? [systems.probe.id] : undefined,
@@ -74,7 +75,7 @@ export type Evidence = {
 export function information(x: Context, evidence: Evidence = {}) {
   const v = x.v, c = v.corp, r = v.runner, h = v.heist
   if (v.decision !== v.side || v.active !== v.side || v.phase !== 'action' || v.run || !v.decklist ||
-      (h && (h.job !== 'hq' || h.edition !== heistEdition || !h.systems)) || v.mission ||
+      (h && (h.job !== 'hq' || (h.edition !== heistEdition && h.edition !== 15) || !h.systems)) || v.mission ||
       [...c.other, ...r.other].some(f => f.otherZone !== 'removed') || c.deckOrder || r.deckOrder) return
   const boss = (k: CorpKey) => bossFor({ corp: k, security: 4, edition: heistEdition })?.identity === c.identity.id
   const faction = (Object.keys(corps) as CorpKey[]).find(k => corps[k].identity === c.identity.id || boss(k))

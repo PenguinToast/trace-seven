@@ -1,3 +1,4 @@
+// Historical two-raid study. Use campaignBench --lengths for paired current heists.
 /** Held-out pairs across the first two deals, plus higher-tier response studies.
  * Keep the first two maps on Security I and Docklands Pass even after a win,
  * so any improvement must come from choices and execution. No seeded losses.
@@ -21,11 +22,11 @@ function prepare(h: Heist) {
 }
 
 function early(prefix: string, i: number, all: boolean) {
-  const { h: pair } = plan(prefix, i)
+  const { h: pair } = plan(prefix, i, 3, 2)
   let last: Heist['corp']
   for (const attempt of [1, 2]) {
     const seed = `${prefix}/${i}/${attempt}`
-    const base = planHeist('docklands_pass', 1, attempt)
+    const base = planHeist('docklands_pass', 1, attempt, undefined, undefined, false, 2)
     // The all-matchups study deliberately fixes the pair across both
     // deals. Ordinary fresh starts draw the opponent like the live game.
     const map = all ? { ...base, runner: pair.runner, corp: pair.corp } : { ...base, corp: drawCorp(seed, last) }
@@ -57,7 +58,7 @@ function early(prefix: string, i: number, all: boolean) {
 }
 
 function higher(prefix: string, i: number) {
-  const { h: map, seed } = plan(prefix, i)
+  const { h: map, seed } = plan(prefix, i, 3, 2)
   const [a, b] = route(map, true)
   for (const security of [1, 2, 3, 4] as Security[]) {
     let h: Heist = { ...map, job: a.job, first: a.job, security }
@@ -83,7 +84,7 @@ function higher(prefix: string, i: number) {
 // replay without the response isolates what the guard contributes to each.
 function bait(prefix: string, i: number) {
   const tier = Math.floor(i / 12) % 2 ? 4 : 3
-  const { h: map, seed } = plan(prefix, i, tier)
+  const { h: map, seed } = plan(prefix, i, tier, 2)
   const sites = map.sites!
   if (!sites.some(s => s.job === 'lab') || !sites.some(s => s.job === 'warehouse')) return
   const first = sites.find(s => s.job === 'relay' || s.job === 'evidence')!
@@ -111,7 +112,7 @@ function bait(prefix: string, i: number) {
 // Sample the two plans where a move had opposite effects during tuning.
 function fee(prefix: string, i: number) {
   const tier = Math.floor(i / 12) % 2 ? 4 : 3
-  const { h: map, seed, roll } = plan(prefix, i, tier)
+  const { h: map, seed, roll } = plan(prefix, i, tier, 2)
   const enemy = profile(seed, map.corp)
   if (!['assets', 'fortress'].includes(enemy.plan)) return
   let f: Heist = { ...map, sites: map.sites!.map(({ audit, ...site }) => site) }

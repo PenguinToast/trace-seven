@@ -1,44 +1,30 @@
 import type { Heist } from '../heist/model.ts'
-import { planFor, type Profile } from '../heist/plans.ts'
-import { alternateFor } from '../heist/kits.ts'
-import { breakerAdvice } from '../heist/lesson.ts'
-import { title } from './heistCards.tsx'
+import { planFor, type IceClass } from '../heist/plans.ts'
 import { Readout } from './table/Readout.tsx'
 import { Glyph } from './icons.tsx'
 
-// Only the reports in the Runner's public dossier may inform this advice.
-export function iceAdvice(h: Heist, ice: Profile['ice']) {
-  const { id, against } = breakerAdvice(h, ice)
-  const alt = alternateFor(h, id)
-  const options = title(id) + (alt ? ' or ' + title(alt) : '')
-  return {
-    against, options,
-    help: 'Breaching R&D revealed the most common ice at Headquarters. 11 of the Corp’s 15 pieces of ice are ' + against +
-      '. Equip ' + options + ' in the finale to break them. Other servers can use different ice.',
-  }
+const classes = { barrier: 'barriers', 'code gate': 'code gates', sentry: 'sentries' }
+
+export function iceReport(ice: IceClass) {
+  return 'The R&D report covers the entire finale deck. 11 of its 15 pieces of ice are ' + classes[ice] + '.'
 }
 
 export function FinaleIntel({ h, open }: { h: Heist; open?: () => void }) {
   const plan = planFor(h)
   const ice = h.dossier?.ice
-  const advice = ice && iceAdvice(h, ice)
-  const scout = h.stage === 2
-  if (!plan && !advice && !scout) return null
+  const scout = h.job !== 'hq'
+  if (!open && !plan && !ice && !scout) return null
   return <section className="finaleIntel" aria-label="Finale intel">
     {open ? <button className="bare raidIntel" onClick={open} aria-haspopup="dialog">
-      View finale intel <Glyph name="arrow" /></button> : <small>What to expect at Headquarters</small>}
-    {plan ? <div>
-      <Readout className="heistTipLink" label={'Corp plan · ' + plan.title}
-        help={'Your HQ breach revealed the Corp’s strategy at Headquarters. ' + plan.summary}>
-        <Glyph name="hq" />Corp plan · {plan.title}
-      </Readout>
-      <span>{plan.counterplay}</span>
-    </div> : scout && <div className="intelUnknown">Breach HQ to learn the Corp’s plan.</div>}
-    {advice ? <div>
-      <Readout className="heistTipLink" label={'Main ice · ' + advice.against} help={advice.help}>
-        <Glyph name="rd" />Main ice · {advice.against} (11 of 15)
-      </Readout>
-      <span>Equip {advice.options} for the finale.</span>
-    </div> : scout && <div className="intelUnknown">Breach R&amp;D to plan your breakers.</div>}
+      View finale intel <Glyph name="arrow" /></button> : <small>Finale intel</small>}
+    <div className="intelReports">
+      {plan ? <Readout className="heistTipLink" label={'Corp plan · ' + plan.title}
+        help={'HQ report. ' + plan.summary}>
+        <Glyph name="hq" />{plan.title} · {plan.focus}
+      </Readout> : <span className="intelUnknown"><Glyph name="hq" />{scout ? 'HQ breach reveals plan' : 'Plan unknown'}</span>}
+      {ice ? <Readout className="heistTipLink" label={'Main ice · ' + classes[ice]} help={iceReport(ice)}>
+        <Glyph name="rd" />{classes[ice][0].toUpperCase() + classes[ice].slice(1)} · 11 of 15
+      </Readout> : <span className="intelUnknown"><Glyph name="rd" />{scout ? 'R&D breach reveals ice' : 'Ice unknown'}</span>}
+    </div>
   </section>
 }
