@@ -113,6 +113,18 @@ test('rollback accepts a newer compatible schema, and rejects incompatible or ed
   await assert.rejects(initializeDatabase(db, role), /differs from this release/)
 })
 
+test('serving and schema preflight no longer depend on the retired browser archive', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  const { rows } = await db.query('SELECT checksum FROM netrunner_migrations WHERE version=2')
+  assert.equal(rows[0].checksum, '923a6c6f246da310a5872a76e1173dc5a35728e0f725e1010e5d2ed51491ccbd')
+  await db.query('DROP TABLE release_bundles')
+  await initializeDatabase(db, role)
+  await verifyRuntimeSchema(db)
+  assert.equal((await db.query("SELECT to_regclass('release_bundles') AS archive")).rows[0].archive, null)
+})
+
 test('only serving builds enter the changelog and pod restarts preserve their first live time', async t => {
   const { db, url } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role

@@ -2,18 +2,17 @@ import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
 import {
-  accountSchema, attemptSchema, bugReportSchema, emailSchema, originalGameSchema,
+  accountSchema, attemptSchema, bugReportSchema, emailSchema, legacyBundleSchema, originalGameSchema,
   releaseHistorySchema, releaseSchema, storageUpgradeSchema,
 } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
-import { bundleSchema } from './bundles.ts'
 
 // These migrations are append-only. An online change must support any
 // previous runtime that could still be serving during the rollout.
 type Migration = { sql: string; minimumRuntime: number; online?: true }
 const migrations: Migration[] = [
   { sql: originalGameSchema + accountSchema, minimumRuntime: 1 },
-  { sql: authClusterSchema + bundleSchema, minimumRuntime: 1, online: true },
+  { sql: authClusterSchema + legacyBundleSchema, minimumRuntime: 1, online: true },
   { sql: releaseSchema, minimumRuntime: 1, online: true },
   { sql: emailSchema, minimumRuntime: 1, online: true },
   { sql: bugReportSchema, minimumRuntime: 1, online: true },
@@ -48,7 +47,6 @@ async function runtimeGrants(db: pg.Client, role: string) {
     SELECT has_database_privilege($1::name, current_database(), 'CONNECT')
        AND has_schema_privilege($1::name, current_schema(), 'USAGE')
        AND has_table_privilege($1::name, 'netrunner_migrations', 'SELECT')
-       AND has_table_privilege($1::name, 'release_bundles', 'SELECT')
        AND has_table_privilege($1::name, 'game_releases', 'SELECT')
        AND has_table_privilege($1::name, 'game_releases', 'INSERT')
        AND has_table_privilege($1::name, 'bug_reports', 'INSERT')
@@ -110,7 +108,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
       await db.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`)
       await db.query(`GRANT SELECT, INSERT ON game_releases TO ${role}`)
       await db.query(`GRANT INSERT, SELECT(reporter,created_at) ON bug_reports TO ${role}`)
-      await db.query(`GRANT SELECT ON netrunner_migrations, release_bundles TO ${role}`)
+      await db.query(`GRANT SELECT ON netrunner_migrations TO ${role}`)
       await db.query(`GRANT ${permissions.join(', ')} ON ${tables.join(', ')} TO ${role}`)
       if (!await runtimeGrants(db, runtimeRole)) throw Error('Could not prepare Netrunner runtime grants.')
     }

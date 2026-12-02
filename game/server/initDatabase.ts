@@ -1,5 +1,4 @@
 import pg from 'pg'
-import { publishBundles } from './bundles.ts'
 import { initializeDatabase } from './initialize.ts'
 
 const connectionString = process.env.DATABASE_URL
@@ -11,8 +10,7 @@ await db.connect()
 try {
   await db.query('SET search_path = public')
   await initializeDatabase(db, runtimeRole, { dedicatedRole: true })
-  await publishBundles(db)
-  console.log('Netrunner schema, runtime grants and browser assets ready.')
+  console.log('Netrunner schema and runtime grants ready.')
 } finally {
   await db.end()
 }

@@ -2,7 +2,6 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { WebSocket, WebSocketServer } from 'ws'
 import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
 import { isAssetPath, securityHeaders, serveAsset } from './files.ts'
-import type { FindBundle } from './bundles.ts'
 import type { GameTelemetry } from './telemetry.ts'
 
 // Keep the accounting itself bounded. Expired buckets are at the front;
@@ -67,7 +66,6 @@ export function send(ws: WebSocket, value: unknown) {
 type Handlers = {
   telemetry: GameTelemetry
   onBound: () => Promise<void>
-  findBundle?: FindBundle
   http: (req: IncomingMessage, res: ServerResponse) => Promise<void>
   enqueue: (fn: () => Promise<void>) => void
   message: (ws: WebSocket, req: IncomingMessage, raw: string) => Promise<void>
@@ -130,7 +128,7 @@ export async function listen(port: number, handlers: Handlers) {
         res.writeHead(503, { Connection: 'close', 'Retry-After': '1' }).end()
       } else {
         streams++
-        void serveAsset(req, res, url, origin, handlers.findBundle).finally(() => {
+        void serveAsset(req, res, url, origin).finally(() => {
           streams--
         })
       }

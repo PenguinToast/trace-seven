@@ -33,7 +33,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.rooms, public.matches, public.steps, public.decisions,
      public.receipts, public.accounts, public.sessions, public.account_attempts,
      public.email_verifications TO netrunner;
-GRANT SELECT ON public.netrunner_migrations, public.release_bundles TO netrunner;
+GRANT SELECT ON public.netrunner_migrations TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
 ```

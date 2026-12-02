@@ -112,8 +112,9 @@ await build({
 let html = await readFile('index.html', 'utf8')
 for (const extension of ['js', 'css']) {
   const bundle = await readFile(`public/game.${extension}`)
-  const hash = createHash('sha256').update(bundle).digest('hex')
-  html = html.replace(`{{${extension}Hash}}`, hash)
+  const hash = createHash('sha256').update(bundle).digest()
+  html = html.replace(`{{${extension}Hash}}`, hash.toString('hex'))
+             .replace(`{{${extension}Integrity}}`, hash.toString('base64'))
 }
 // Compare the loaded shell and both bundles independently of the server's
 // release number. Backend-only changes don't require a browser refresh.

@@ -123,3 +123,14 @@ export const gameSchema = originalGameSchema + storageUpgradeSchema
 export const attemptSchema = `
   ALTER TABLE account_attempts ADD COLUMN IF NOT EXISTS pool text NOT NULL DEFAULT 'account';
 `
+
+// Part of the installed migration 2 checksum. Current builds keep no browser assets here.
+export const legacyBundleSchema = `
+CREATE TABLE release_bundles (
+  path text NOT NULL CHECK (path IN ('/game.js', '/game.css')),
+  hash text NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
+  body bytea NOT NULL,
+  last_release bigint NOT NULL CHECK (last_release >= 0),
+  PRIMARY KEY (path, hash)
+);
+`
