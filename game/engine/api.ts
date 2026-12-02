@@ -362,8 +362,12 @@ export interface Game {
     split?: boolean,
   ): Flow<string>
   yes(side: Side, question: Question, focus?: Piece, pickPurpose?: Action['pickPurpose']): Flow<boolean>
+  // A rule that exposes a secret without revealing a card or logging a
+  // private observation must still close the free rewind window.
+  disclose(): void
   revealCards(side: Side, pieces: Piece[]): void
   log(text: string, audience?: Side): void
+  logSelection(side: Side, text: string): void
   report(event: PlayEvent, text: string, audience?: Side): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow

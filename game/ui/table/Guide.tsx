@@ -322,9 +322,14 @@ function Topics() {
           move between servers or commands. Escape cancels a selection.
         </p>
         <p>
-          <b>Undo</b> takes back a safe basic action. In <b>Rewind</b>, choose the first decision to
-          undo. Both players must agree in multiplayer. You can discuss the move in Chat.
-          Set Timing before replaying to catch a skipped window.
+          <b>Undo</b> takes back your last eligible decision. In <b>Rewind</b>, choose the first decision to
+          undo. Set Timing before replaying to catch a skipped window.
+        </p>
+        <p>
+          In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal,
+          random result or opponent’s move. In multiplayer, your opponent sees how far you rewound.
+          Choose <b>Request rewind</b> to go back further with their approval. In Heist, earlier decisions
+          and finished raids are final.
         </p>
       </details>
     </>

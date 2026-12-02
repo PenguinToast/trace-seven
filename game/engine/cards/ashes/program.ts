@@ -104,6 +104,7 @@ export const programCards: Record<string, Definition> = {
         const top = g.corp.deck.slice(0, 3)
         if (!top.length) return
         const prints = top.map((t) => t.card)
+        g.disclose()
         g.report({ kind: 'run', side: 'runner' }, 'Stargate reveals ' + prints.map((c) => c.title).join(', '))
         const i = yield* choosePrints('runner', 'Trash one of these cards', top, p, undefined, {
           fromTop: top,

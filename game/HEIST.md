@@ -341,7 +341,9 @@ Track your highest security for each of the 12 matchups and eight starting signa
 
 ## Saving and replay
 
-You can leave in the middle of any job or decision. Select **Heist** and use the Safehouse’s main button to return to an active board, reward choice or debrief. Tap the objective on the board for your briefing. You have one active heist at a time. Rewind is disabled. Ordinary Undo is available on eligible moves. Prep replays show the Runner’s perspective to keep the Corp’s defenses hidden. The finale offers all perspectives.
+You can leave in the middle of any job or decision. Select **Heist** and use the Safehouse’s main button to return to an active board, reward choice or debrief. Tap the objective on the board for your briefing. You have one active heist at a time.
+
+During a raid, **Undo** takes back your last eligible decision. **Rewind** lets you take back several of your moves at once. For example, after drawing a card you can undo an install and try a different program. The draw stays. Reveals, scout reports, random outcomes and Corp decisions lock earlier moves. A finished raid stays final, including its rewards. Prep replays show the Runner’s perspective to keep the Corp’s defenses hidden. The finale offers all perspectives.
 
 Confirm your choice at the debrief to save the unlock and record. Signed-in players sync the collection with their profile. Guests keep it in the same browser and can take it with them when creating an account. Unclaimed guest results and active boards follow the usual 30-day guest expiry. Registered players can still advance a finished job after its recording expires.
 

@@ -17,6 +17,7 @@ import { MatchResult } from './table/MatchResult.tsx'
 import { useMatchBoundary } from './table/matchBoundary.ts'
 import { useReview } from './table/Review.tsx'
 import { Perspectives } from './table/Perspectives.tsx'
+import { RewindNotice } from './table/tableTalk.tsx'
 
 export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapshot }) {
   const { nav, conn } = frame
@@ -157,6 +158,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
           />
         )}
       />
+      {b.room && <RewindNotice key={b.id} snap={snap} />}
     </Frame>
   )
 }

@@ -228,6 +228,7 @@ export const identityCards: Record<string, Definition> = {
       install: function* (g, p, t) {
         if (t && (yield* g.yes(C, 'Install ' + t.card.title + ' faceup?', t))) {
           t.faceup = true
+          g.disclose()
           g.log('Faceup · ' + t.card.title)
         }
       },

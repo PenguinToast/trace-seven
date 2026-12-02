@@ -294,7 +294,6 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
           <h2>Replace installed card?</h2>
           <p>
             Installing {cards[replace.id || '']?.title || (focus && title(focus)) || 'this card'} will trash {replace.replaces!.join(', ')}.
-            {b.room && ' Rewinding this play requires the other player’s consent.'}
           </p>
           <div className="row">
             <button onClick={() => setReplace(undefined)}>Cancel</button>

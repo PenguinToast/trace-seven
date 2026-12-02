@@ -80,7 +80,7 @@ export class Match implements Game {
   private effectSource?: Piece
   private firingIce?: Piece
   private transitions = 0
-  disclosure = 0
+  private disclosure = 0
   readonly spectators: boolean
   readonly transcript: Transcript
   readonly manualFunding = { corp: false, runner: false }
@@ -157,7 +157,10 @@ export class Match implements Game {
       .digest('base64url')
       .slice(0, 14)
   }
-  random(n: number) {
+  disclose() {
+    this.disclosure++
+  }
+  random(n: number, visible = true) {
     if (n < 1 || n > 4294967296) throw Error('Invalid random domain')
     let v
     do {
@@ -166,13 +169,14 @@ export class Match implements Game {
         .digest()
         .readUInt32LE(0)
     } while (v >= 4294967296 - (4294967296 % n))
-    this.disclosure++
+    if (visible) this.disclose()
     return v % n
   }
   shuffle(side: Side) {
     const d = this[side].deck
     for (let n = d.length - 1; n > 0; --n) {
-      const j = this.random(n + 1)
+      // A shuffle doesn't expose the order. The first draw or peek will.
+      const j = this.random(n + 1, false)
       ;[d[n], d[j]] = [d[j], d[n]]
     }
     for (const p of d) p.uid = this.uid()
@@ -216,7 +220,12 @@ export class Match implements Game {
   }
   log(text: string, audience?: Side, event?: PlayEvent) {
     this.transcript.append(text, audience, event)
-    if (audience) this.disclosure++
+    if (audience || event?.kind === 'reveal') this.disclose()
+  }
+  // Smart timing reports a forced selection to its owner. That reminder
+  // of an existing choice is different from a private peek or scout report.
+  logSelection(side: Side, text: string) {
+    this.transcript.append(text, side)
   }
   report(event: PlayEvent, text: string, audience?: Side) {
     this.log(text, audience, event)
@@ -225,7 +234,6 @@ export class Match implements Game {
     if (!pieces.length) return
     this.report({ kind: 'reveal', side }, side + ' reveals ' + pieces.map(title).join(', '))
     for (const p of pieces) this.resources.publish(p, 'Expend')
-    this.disclosure++
     if (side === 'corp' && !this.flags.revealed) {
       this.flags.revealed = 1
       modifierCredits(this, 'revealCredit')
@@ -517,6 +525,10 @@ export class Match implements Game {
     details?: PickDetails,
   ): Flow<Piece | undefined> {
     if (!pieces.length) return
+    // An optional prompt can itself reveal that the opponent holds a
+    // qualifying card, even while the actual menu stays private.
+    const actor = this.current?.side
+    if (actor && actor !== side && pieces.some(p => !isVisible(actor, p))) this.disclose()
     // Search menus show a sorted list without revealing deck order.
     const deck = pieces.every((p) => p.zone === 'deck')
     const list = deck
@@ -621,6 +633,14 @@ export class Match implements Game {
     if (this.run && p.host && def(p).mod?.retainBoost && this.mod('retainBoost', p.host) === 1)
       delete this.run.flags['retained:' + p.host.uid]
     const origin = p.zone
+    // A card picked from an unordered tutor menu was already known to
+    // its owner. Blind moves from the deck (mill, set aside, host) and
+    // draws expose a previously unknown position.
+    if (origin === 'deck' && this.reveal !== p && this.current?.focus !== p &&
+        !this.current?.options.some(a => a.card === p.uid || a.cardPick && a[choiceValue] === p.uid))
+      this.disclose()
+    if (origin === 'installed' && zone === 'scored' && p !== this.reveal && !isVisible('runner', p))
+      this.disclose()
     if (p.counters.credit && (origin !== 'scored' || zone !== 'scored')) {
       const expiry = p.card.type === 'event' && p.marks.resolving ? this.resources.card(p) : undefined
       this.resources.record(p.owner, 'storedCredits', -p.counters.credit, expiry, {
@@ -657,7 +677,6 @@ export class Match implements Game {
     else this[side][zone].push(p)
     if (zone === 'discard' && side === 'corp') this.flags.addedArchives = 1
     addedToScore?.(this, p, side, origin)
-    this.disclosure++
   }
   removeFromGame(p: Piece, text?: string) {
     const { owner: side, id, zone, marks } = p
@@ -768,6 +787,7 @@ export class Match implements Game {
     yield* this.triggers({ event: 'trash', batch: receipts, retained })
   }
   private drawIntoHand(side: Side, count: number) {
+    this.disclose()
     const uids: string[] = []
     for (let i = 0; i < count; i++) {
       const card = this[side].deck[0]
@@ -1167,7 +1187,15 @@ export class Match implements Game {
       if (this.route?.decide(side + '/' + window, pause) ?? pause()) {
         // The recorded route owns the stop. Restore its explanation when
         // today's policy still calls for it, before consuming Pause next.
-        if (r && !stop) stop = reason()
+        if (!stop) stop = reason()
+        // Approaching facedown ice always pauses, independent of what it
+        // is. A stop caused solely by an unseen rez option leaks eligibility.
+        const actor = this.current?.side
+        if (actor && actor !== side && (stop?.reason === 'ability' || stop?.reason === 'able')) {
+          const visible = options.filter(a => !a[sourcePiece] || isVisible(actor, a[sourcePiece]))
+          if (visible.length !== options.length && !priorityStop(this, side, mode, window, visible, !!displaced))
+            this.disclose()
+        }
         this.holds[side] = false
         options.push(
           action(
@@ -1508,7 +1536,7 @@ export class Match implements Game {
     const audience = accessAudience(p)
     this.accessing = { piece: p, access, audience }
     this.report({ kind: 'run', side: 'runner', access }, 'Access ' + title(p), audience)
-    this.disclosure++
+    if (!isVisible('runner', p)) this.disclose()
     if (p.card.type === 'agenda' && r?.freeStealTitles?.delete(p.id)) {
       // The next matching access consumes the waiver even if stealing is prohibited.
       if (!r.flags.noSteal && !this.protectedBy(p)) {
@@ -1541,10 +1569,13 @@ export class Match implements Game {
           !d.options[0].serverInstall &&
           !this.manualTiming(d.side)
         if (!(this.route?.decide('select/' + semanticIds(d)[0], auto) ?? auto())) break
-        this.log((d.prompt ?? 'Select') + ' · ' + d.options[0].label, d.side)
+        this.logSelection(d.side, (d.prompt ?? 'Select') + ' · ' + d.options[0].label)
         n = this.program.next(0)
       }
       if (n.done || !n.value.options.length) throw Error('Invalid rules continuation')
+      // Some abilities show the top card only on the decision itself.
+      const focus = n.value.focus
+      if (focus?.zone === 'deck' && focus !== this.reveal) this.disclose()
       this.current = n.value
       this.check()
     } catch (error) {
@@ -1643,6 +1674,7 @@ export class Match implements Game {
     if (breakPlan !== undefined && (trashInstalled !== undefined || control(key)))
       throw new InvalidBreak('Invalid subroutine selection')
     if (trashInstalled !== undefined && control(key)) throw new InvalidInstall('Invalid install plan')
+    const barrier = this.disclosure
     if (control(key)) {
       this.resources.reset()
       this.cascades.reset(key === 'concede')
@@ -1652,30 +1684,23 @@ export class Match implements Game {
       this.reason = 'Concession'
       this.log(side + ' concedes')
       this.current = { side: this.winner, phase: 'finished', options: [] }
-      this.reversible = false
     } else if (key === 'windows') {
       this.manualWindows[side] = !this.manualWindows[side]
-      this.reversible = false
     } else if (key === 'cancel-order') {
       suspendedOrder(this, side)!.turnOrder!.cancel()
-      this.reversible = false
     } else if (key === 'funding') {
       this.manualFunding[side] = !this.manualFunding[side]
-      this.reversible = false
     } else if (key === 'hold') {
       this.holds[side] = !this.holds[side]
-      this.reversible = false
     } else if (key.startsWith('stop/')) {
       const policy = parseStop(key)
       if (!policy) throw Error('Invalid stop')
       this.policies[side][policy.name] = policy.mode
-      this.reversible = false
     } else {
       const d = this.current
       const wire = this.wireIndex(side, key)
       const i = this.order?.[wire] ?? wire
       const option = d.options[i]
-      const barrier = this.disclosure
       const selected = (k: string) => {
         const pos = this.wireIndex(side, k)
         return d.options[this.order?.[pos] ?? pos]
@@ -1712,11 +1737,6 @@ export class Match implements Game {
           this.installs.plan = undefined
         }
       }
-      this.reversible =
-        (option.kind === 'credit' || option.kind === 'advance') &&
-        barrier === this.disclosure &&
-        this.current.side === side &&
-        this.current.phase === 'action'
     }
     if (
       this.current.phase === 'action' &&
@@ -1724,6 +1744,9 @@ export class Match implements Game {
       (key === 'hold' || key === 'windows' || key.startsWith('stop/response/'))
     )
       this.next(-1)
+    // Include every automatic continuation and every pick in a bundled
+    // move. The server separately protects the other seat's decisions.
+    this.reversible = !this.winner && barrier === this.disclosure
     this.transcript.endStep()
     this.generation++
     this.order = undefined

@@ -188,7 +188,7 @@ dialog .exit + small { display: block; }
   dialog .eventPreview { display: none; }
   dialog:has(.installPicker) { padding: 10px; }
   dialog[open] .installPicker { max-height: calc(min(94dvh, var(--dialog-height)) - 22px); }
-  dialog[open]:has(.talk > .rewindList) { width: min(96%, 740px); padding: 10px 14px; container: rewind / inline-size; }
+  dialog[open]:has(.talk > :is(.rewindList, .proposal)) { width: min(96%, 740px); padding: 10px 14px; container: rewind / inline-size; }
 }
 @container rewind (min-width: 485px) {
   dialog .talk:has(> .rewindList) {
@@ -200,13 +200,29 @@ dialog .exit + small { display: block; }
     grid-template-rows: 40px auto 1fr auto auto;
   }
   .talk h2 { grid-area: title; }
+  .talk > .lastRewind { grid-area: title; justify-self: end; margin-right: 34px; }
   .talk .historyNav { grid-area: navigate; margin: 0 0 6px; }
   .talk .historyNav :is(button, select) { padding: 2px 6px; flex: 1; }
   .talk > .rewindList { grid-area: history; min-height: 0; max-height: none; }
   .talk > p[role='status'] { grid-area: intro; font-size: .94rem; color: var(--dim); }
   .talk > .rewindSummary { grid-area: summary; margin-top: 6px; }
-  .talk > .rewindNote { grid-area: note; margin: 6px 0; }
+  .talk > .rewindNote { grid-area: note; margin: 4px 0; line-height: 1.2; }
   .talk > .rewindButtons { grid-area: confirm; }
+  .talk .proposal {
+    display: grid;
+    grid-template-columns: 54% minmax(0, 1fr);
+    column-gap: 14px;
+    padding-bottom: 8px;
+    align-items: start;
+  }
+  .proposal .proposalReview {
+    grid-area: 1 / 1 / span 3;
+    max-height: calc(min(94dvh, var(--dialog-height)) - 78px);
+    overflow: auto;
+  }
+  .proposal .reviewPoint { padding: 6px 8px; margin-top: 6px; }
+  .proposal .rewindSummary { margin-top: 0; }
+  .proposal .rewindButtons button { padding-inline: 5px; }
 }
 dialog[open]:has(.guidePages),
 dialog[open] > div:has(> .guidePages) {

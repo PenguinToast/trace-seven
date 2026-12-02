@@ -291,7 +291,7 @@ function PrepInfo({ h }: { h: Heist }) {
       {h.bonusCard && <p>Finish early and you can risk this job’s rewards. Breach Server 1 before lockdown to add the bonus card to your choices.</p>}
       <p>Miss the deadline and you move on without this job’s rewards. Flatlining or conceding ends the heist. You can still keep one new signature from earlier loot.</p>
       {usesEquipment(h) && <p>At Headquarters, choose two cards to start installed. Win the finale to unlock higher security.</p>}
-      <p>You can leave and resume. Rewind is off.</p>
+      <p>You can leave and resume. During a raid, you can rewind your decisions until a reveal, a random outcome or the Corp’s next move.</p>
     </section>
   </>
 }

@@ -48,10 +48,20 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   initialSkill?: Skill
   adaptiveFinished?: number
   chat?: ChatLine[]
-  rewind?: Rewind
+  rewind?: Rewind & { count?: number }
+  // Earliest eligible parent on the active branch. Never project the
+  // opponent's private history or the reason their window ended.
+  freeRewind?: { by: Side; to: number }
+  lastRewind?: Snapshot['lastRewind']
   reopened?: true
 }
 export type Head = { rev: number; parent: number; side?: Side; frame: Frame }
+
+// The caller checks ancestry. Revisions along a branch increase, but
+// proposals and previously abandoned moves can leave gaps between them.
+export function canRewindFree(m: Match, side: Side, to: number) {
+  return !m.winner && !m.heistAbandoned && m.freeRewind?.by === side && to >= m.freeRewind.to
+}
 
 export function seatOwners(rooms: Room[]) {
   return rooms.flatMap(room => Object.values(room.seats).map(s => s.owner))
@@ -283,8 +293,9 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string): Snap
     lessonBoard: lesson?.openHands ? lesson.steps.slice(0, (m.lessonPos ?? 0) + 1).flatMap(step => step.reveal ?? []) : undefined,
     lessonWatch: openHands && view.decision === other ? lesson.steps[m.lessonPos ?? 0]?.watch : undefined,
     decklist: m.seats[s].deck?.cards,
-    undo: m.puzzle ? m.head > 0 : !m.winner && !r && prev.side === s && prev.frame.reversible,
+    undo: m.puzzle ? m.head > 0 : !r && canRewindFree(m, s, prev.parent),
     chat: m.chat,
+    lastRewind: m.lastRewind,
     rewind: r && { by: r.by, to: r.to, proposal: r.proposal, context: r.context, point: scopedPoint(r.point, s) },
     botError,
   }

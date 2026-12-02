@@ -1,13 +1,59 @@
 import { useState, useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { boardCommand, rpc } from '../client.ts'
-import { rewindBlock, type Snapshot } from '../../protocol.ts'
+import { rewindBlock, type RewindNotice as Receipt, type Snapshot } from '../../protocol.ts'
+import type { Side } from '../../types.ts'
 import { Modal } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { tab } from '../storage.ts'
 import { Conversation } from './Conversation.tsx'
 import { RewindControls } from './rewind.tsx'
 import './tableTalk.css'
+
+function RewindReceipt({ receipt, side }: { receipt: Receipt; side: Side }) {
+  const { by, count, turn } = receipt
+  const who = by === side ? 'You' : by === 'corp' ? 'Corp' : 'Runner'
+  return (
+    <span className={'rewindReceipt ' + by}>
+      <Glyph name="undo" />
+      <strong>{who} rewound {count} {count === 1 ? 'decision' : 'decisions'}</strong>
+      <span>{turn ? 'Turn ' + turn : 'Setup'}</span>
+    </span>
+  )
+}
+
+// A rewind can replace the whole result screen or arrive over an open
+// dialog. Keep this above both, without taking focus or intercepting taps.
+export function RewindNotice({ snap }: { snap: Snapshot }) {
+  const { brief: b, lastRewind: receipt } = snap
+  const key = 'rewind.' + b.id + '.' + b.side
+  const [seen, mark] = useState(() => Number(tab.get(key) ?? b.branch))
+  const banner = useRef<HTMLDivElement>(null)
+  const show = receipt && receipt.branch === b.branch && b.branch > seen
+  useEffect(() => {
+    tab.set(key, String(seen))
+    if (!show) return
+    const el = banner.current!
+    let timer: number
+    function display() {
+      clearTimeout(timer)
+      if (document.hidden) return
+      if (!el.matches(':popover-open')) el.showPopover()
+      timer = window.setTimeout(() => mark(b.branch), 4500)
+    }
+    display()
+    document.addEventListener('visibilitychange', display)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', display)
+    }
+  }, [key, seen, show, b.branch])
+  return show && (
+    <div key={b.branch} ref={banner} popover="manual" role="status" className="rewindNotice">
+      <RewindReceipt receipt={receipt} side={b.side} />
+    </div>
+  )
+}
 
 // One place to agree on a correction, even while the table is paused.
 // Every label comes from this player's own historical perspective.
@@ -58,13 +104,13 @@ export function TableTalk({ snap, offline, opponentOnline }: {
       open('chat')
       report('')
       setNotice('')
-    } else if (was.brief.branch !== b.branch || was.rewind) {
+    } else if (was.brief.branch !== b.branch) {
+      // Keep a conversation and its draft open during an instant rewind.
+      if (was.rewind || page !== 'chat') close()
+      setNotice(snap.lastRewind ? '' : 'Rewound · Check Timing before replaying')
+    } else if (was.rewind) {
       close()
-      setNotice(
-        was.brief.branch !== b.branch
-          ? 'Rewound · Check Timing before replaying'
-          : 'Rewind declined or cancelled',
-      )
+      setNotice('Rewind declined or cancelled')
     }
   }, [proposal, b.branch])
   useEffect(() => {
@@ -122,6 +168,9 @@ export function TableTalk({ snap, offline, opponentOnline }: {
           <Modal close={close} label={title}>
             <div className={'talk ' + b.side}>
               <h2>{title}</h2>
+              {!r && snap.lastRewind && <div className="lastRewind" role="status">
+                <RewindReceipt receipt={snap.lastRewind} side={b.side} />
+              </div>}
               {(page === 'history' || r) && (blocked ? <p role="status">{blocked}</p> : (
                 <RewindControls
                   key={[b.id, b.branch, b.revision, proposal].join('/')}
