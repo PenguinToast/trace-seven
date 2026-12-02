@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
+import { storageTables, type storageUsage } from './storageUsage.ts'
 import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
 
 const routes = ['health', 'api', 'asset', 'other'] as const
@@ -13,6 +14,7 @@ export type CommandOutcome = (typeof outcomes)[number]
 
 export interface GameTelemetry {
   gameplay?: GameplayTelemetry
+  storage?(sample: Awaited<ReturnType<typeof storageUsage>>, limit: number): void
   http(method: string | undefined, route: HttpRoute, status: number, durationMs: number): void
   socketOpened(): void
   socketClosed(): void
@@ -78,9 +80,25 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
     description: 'Currently open game WebSocket connections on this process.',
   }).addCallback(observer => observer.observe(sockets))
 
+  // The maintenance queue samples the shared database every five minutes.
+  // Never issue queries from an exporter or report a stale size indefinitely.
+  let storage: { bytes: number; sizes: Record<string, number | null>; limit: number; at: number } | undefined
+  meter.createObservableGauge('trace7_postgres_bytes', {
+    unit: 'By', description: 'Database allocation, write threshold and game table sizes including indexes and TOAST.',
+  }).addCallback(observer => {
+    if (!storage || performance.now() - storage.at > 10 * 60 * 1000) return
+    observer.observe(storage.bytes, { component: 'database' })
+    observer.observe(storage.limit, { component: 'write_limit' })
+    for (const component of storageTables) {
+      const bytes = storage.sizes[component]
+      if (typeof bytes === 'number') observer.observe(bytes, { component })
+    }
+  })
+
   let stopping: Promise<void> | undefined
   return {
     gameplay: gameplayMetrics(meter),
+    storage(sample, limit) { storage = { ...sample, limit, at: performance.now() } },
     http(method, route, status, ms) {
       if (!Number.isFinite(ms) || ms < 0) return
       const statusClass = Number.isInteger(status) && status >= 100 && status < 600

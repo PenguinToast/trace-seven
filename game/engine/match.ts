@@ -52,7 +52,7 @@ import { refreshSubs } from './encounterSubs.ts'
 import { InvalidBreak, outsidePumps, plannedBreak } from './breakers.ts'
 import { responseKey, recordRunPass, priorityStop } from './priority.ts'
 import { semanticIds } from './choices.ts'
-import { TimingRoute, wireOrder, type ReplayInput } from './replay.ts'
+import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
 
 const noop = function* () {}
 const control = (key: string) =>
@@ -1598,6 +1598,14 @@ export class Match implements Game {
       throw new InvalidPick('Invalid or stale input')
     return i
   }
+  // The offered menu stays valid. These preferences first affect automatic
+  // decisions reached after the outstanding choice, including on replay.
+  applyTiming({ side, settings }: PendingTiming) {
+    if (settings.holding !== undefined) this.holds[side] = settings.holding
+    if (settings.manualFunding !== undefined) this.manualFunding[side] = settings.manualFunding
+    if (settings.manualWindows !== undefined) this.manualWindows[side] = settings.manualWindows
+    if (settings.stops) this.policies[side] = { ...settings.stops }
+  }
   /** Persist this alongside the resulting frame. Simulations can use apply
    * directly to avoid constructing or retaining a replay transcript. */
   record(side: Side, key: string, plan: MovePlan = {}): ReplayInput {
@@ -1626,6 +1634,7 @@ export class Match implements Game {
    * pending head separately requires a match for every published wire key. */
   resume(side: Side, input: ReplayInput) {
     if (!Array.isArray(input.route)) throw Error('Missing timing history')
+    if (input.timing) this.applyTiming(input.timing)
     let key: string
     if ('control' in input) {
       if ('choice' in input || !control(input.control)) throw Error('Invalid saved control')

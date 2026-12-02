@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'instant-rewind'
+const notesId = 'live-table-settings'
 const notes: ReleaseNotes = {
-  title: 'Take back a sequence of moves',
+  title: 'Keep your place at the table',
   changes: [
-    'Rewind your recent moves instantly, even in Heist. A reveal, random outcome or opponent decision locks earlier moves.',
-    'In multiplayer, both players see who rewound and how far. You can still ask to go back further.',
-    'Check Chat or Rewind to see the most recent rewind after reconnecting.',
+    'Change Pause next and timing settings while your opponent is choosing. Their action stays selected.',
+    'Your new display name appears at waiting tables and in active matches.',
+    'If a reconnect cannot confirm your last action, check the table before trying again.',
   ],
 }
 

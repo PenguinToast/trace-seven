@@ -49,6 +49,9 @@ test('private reports point to the displayed decision across rewinds without cop
   })
   const previous = await db.query('SELECT context FROM bug_reports WHERE id=$1', [earlier])
   assert.equal(previous.rows[0].context.position.revision, old.step)
+  const compact = await db.query(`SELECT octet_length(frame) AS bytes, key, memory, label
+    FROM steps JOIN decisions USING(id,rev) WHERE id=$1 AND rev=$2`, [match, old.step])
+  assert.deepEqual(compact.rows, [{ bytes: 0, key: null, memory: null, label: 'Concede' }])
   assert.deepEqual(await watch(corp), now)
   assert.equal(JSON.stringify(await watch(runner)).includes(description), false)
 })

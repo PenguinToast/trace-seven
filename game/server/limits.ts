@@ -5,17 +5,18 @@ import { check } from './validation.ts'
 
 export type Limits = ReturnType<typeof limits>
 
-// Use in a short transaction. Both limits share the table and allocation
-// lock. Reserve capacity for account operations during a burst of guests.
-export async function takeAttempt(db: Client, key: string, max: number, minutes = 10, capacity = 10000) {
+// Keep the lock and bucket digest compatible with older pods. A guest burst
+// and a full account pool must never consume each other's allocation.
+export async function takeAttempt(db: Client, key: string, max: number, pool: 'account' | 'guest' = 'account') {
+  const [minutes, capacity] = pool === 'guest' ? [60, 5000] : [10, 10000]
   await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':account-attempts',0))")
   await db.query('DELETE FROM account_attempts WHERE expires<=now()')
-  const result = await db.query(`INSERT INTO account_attempts(bucket,expires,attempts)
-    SELECT $1, now()+$3::int * interval '1 minute', 1
+  const result = await db.query(`INSERT INTO account_attempts(bucket,expires,attempts,pool)
+    SELECT $1, now()+$3::int * interval '1 minute', 1, $5
     WHERE EXISTS(SELECT 1 FROM account_attempts WHERE bucket=$1)
-      OR NOT EXISTS(SELECT 1 FROM account_attempts OFFSET $4 LIMIT 1)
-    ON CONFLICT (bucket) DO UPDATE SET attempts=account_attempts.attempts+1
-    WHERE account_attempts.attempts < $2 RETURNING 1`, [digest(key), max, minutes, capacity - 1])
+      OR NOT EXISTS(SELECT 1 FROM account_attempts WHERE pool=$5 OFFSET $4 LIMIT 1)
+    ON CONFLICT (bucket) DO UPDATE SET attempts=account_attempts.attempts+1, pool=excluded.pool
+    WHERE account_attempts.attempts < $2 RETURNING 1`, [digest(key), max, minutes, capacity - 1, pool])
   return !!result.rowCount
 }
 
@@ -74,11 +75,12 @@ export function limits(db: Client) {
     check(!publicOrigin || rev < 4000, 'This match has reached its recording limit. You can still concede.')
   }
   async function guestStart(network: string) {
-    check(await takeAttempt(db, 'guest-start:' + network, 60, 60, 5000),
+    check(await takeAttempt(db, 'guest-start:' + network, 60, 'guest'),
       'Guest game limit reached on this network. Resume an existing game, sign in, or try again in an hour.')
   }
   return {
     write,
+    limitBytes: limit * 1024 * 1024,
     guestStart,
     start: (...owners: string[]) => admit(owners, true),
     reopen: (...owners: string[]) => admit(owners, false),

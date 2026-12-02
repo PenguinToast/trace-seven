@@ -41,6 +41,7 @@ function TimingDialog({ match, controls }: Props) {
       <p>
         Smart waits until a play is likely to matter, such as before an <LessonText>encounter or access</LessonText>.
         To stop once at your next chance to act, select <b>Pause next (H)</b>.
+        When another player is choosing, your changes take effect after their current choice.
       </p>
       <p>
         If able pauses for any legal play. Always pauses even with no plays. Pass skips the window,

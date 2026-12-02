@@ -1,5 +1,5 @@
 import type { IncomingMessage } from 'node:http'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import pg from 'pg'
 import { servingRelease } from './server/releases.ts'
@@ -13,6 +13,7 @@ import { replayExpired, rival, type Brief, type ReleaseInfo } from './protocol.t
 import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
+import { storageUsage } from './server/storageUsage.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
@@ -22,6 +23,7 @@ import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
+import { readReceipt, writeReceipt, sweepTransient } from './server/receipts.ts'
 import { sweepReplays } from './server/replayRetention.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { archivedBundles } from './server/bundles.ts'
@@ -47,7 +49,6 @@ db.on('error', () => {
   process.exit(1)
 })
 const auth = await accounts(db, multiActive)
-await db.query('DELETE FROM sessions WHERE expires <= now()')
 const telemetry = createTelemetry()
 const store = matchStore(db, releaseNumber, telemetry.gameplay)
 const quota = limits(db)
@@ -64,11 +65,13 @@ function online(owner: string) {
   }
   return latest
 }
-async function publish(matchId: string, reopened = false) {
+async function publish(matchId: string, { reopened, renamed, privateTo }: {
+  reopened?: boolean; renamed?: boolean; privateTo?: string
+} = {}) {
   await store.read(async () => {
     const m = await store.get('matches', matchId)
     if (replayExpired(m)) return
-    const interested = [...connections].filter(([, c]) => c.user
+    const interested = [...connections].filter(([, c]) => privateTo ? c.owner === privateTo : c.user
       ? seat(m, c.owner) || c.following?.match === m.id
       : isSolo(m) && seat(m, c.owner))
     const recipients = await auth.authorizedSockets(interested.map(([ws]) => ws), db)
@@ -90,7 +93,7 @@ async function publish(matchId: string, reopened = false) {
         if (!permitsViewing(m, c.following) || !prev.frame.spectator || s) {
           delete c.following
           send(ws, { viewingClosed: m.id })
-        } else if (c.following.revision !== m.revision) {
+        } else if (renamed || c.following.revision !== m.revision) {
           const { perspective } = c.following
           if (!boards.has(perspective)) boards.set(perspective, viewingSnapshot(m, prev, c.following))
           send(ws, { snapshot: boards.get(perspective) })
@@ -221,8 +224,9 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         await cluster.leave(ws)
         return
       }
-      connections.set(ws, { owner: player.owner, user: player.user, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
-      send(ws, { hello: version, release, heistEdition })
+      const connectionId = randomUUID()
+      connections.set(ws, { connectionId, owner: player.owner, user: player.user, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
+      send(ws, { hello: version, release, heistEdition, connectionId })
       if (player.user) await roomsChanged(ws)
       else await store.read(async () => {
         if ((await auth.authorizedSockets([ws], db)).has(ws))
@@ -233,7 +237,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     }
     const o = connection.owner
     check(identifier(p.id))
-    requestId = p.id
+    const id = p.id
+    requestId = id
     const command = commandPolicy(p.op, !connection.user)
     kind = command.access
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
@@ -258,11 +263,10 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     const hash = createHash('sha256').update(raw).digest('hex')
     const result = await store.write(async () => {
       if (!await auth.authorize(ws, db)) return
-      await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':receipt:' || $1), hashtext($2))", [o, p.id])
-      const { rows } = await db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [o, p.id])
-      if (rows[0]) {
-        check(rows[0].hash === hash, 'Request ID already used')
-        const { guestMatch, ...response } = JSON.parse(rows[0].result)
+      const previous = await readReceipt(db, o, id)
+      if (previous) {
+        check(previous.hash === hash, 'Request ID already used')
+        const { guestMatch, ...response } = JSON.parse(previous.result)
         // Old board receipts can still reference multiplayer seats.
         if (guestMatch || (!connection.user && command.op !== 'solo')) {
           const match = guestMatch ?? p.match
@@ -272,6 +276,10 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         }
         return { response }
       }
+      // New clients resend the original connection ID. A missing receipt on
+      // reconnect is ambiguous, so fail closed even after time/volume eviction.
+      check(p.connectionId === undefined || p.connectionId === connection.connectionId,
+        'Could not confirm the previous request. Check the table before trying again.')
       check(ws.readyState === WebSocket.OPEN, 'Seat disconnected')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.')
       await quota.write()
@@ -286,7 +294,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       const board = reply.match ?? (!connection.user && command.op === 'solo' && typeof reply.value === 'string'
         ? await store.get('matches', reply.value) : undefined)
       const receipt = board?.guestExpiresAt ? { ...response, guestMatch: board.id } : response
-      await db.query('INSERT INTO receipts VALUES ($1,$2,$3,$4)', [o, p.id, hash, JSON.stringify(receipt)])
+      await writeReceipt(db, o, id, hash, receipt)
       await cluster.changed(db, reply)
       return { reply, response }
     }, ws)
@@ -296,7 +304,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     }
     const { reply, response } = result
     if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room)
-    if (reply?.match) await publish(reply.match.id, reply.reopened)
+    if (reply?.match) await publish(reply.match.id, reply)
     send(ws, response)
     outcome = 'ok'
   } catch (e) {
@@ -323,7 +331,8 @@ const cluster = await clusterEvents(db, change => {
     if (change.rooms) await roomsChanged(undefined, change.starting)
     // Recheck subscriptions after any in-flight spectate request on this pod.
     if (change.match && [...connections.values()].some(c =>
-      c.following?.match === change.match || change.seats?.includes(c.owner))) await publish(change.match, change.reopened)
+      change.seats?.includes(c.owner) || (!change.privateTo && c.following?.match === change.match)))
+      await publish(change.match, change)
   })
 })
 // PostgreSQL releases the presence locks of a crashed pod, even though the
@@ -362,12 +371,21 @@ function sweep(after?: string) {
     if (next) sweep(next)
   })
 }
+function sweepTemporary() {
+  enqueue(async () => {
+    if (await store.write(() => sweepTransient(db))) sweepTemporary()
+    else if (telemetry.storage) telemetry.storage(await storageUsage(db), quota.limitBytes)
+  })
+}
+sweepTemporary()
+const transientCheck = setInterval(sweepTemporary, 5 * 60 * 1000).unref()
 sweep()
 const replayCheck = setInterval(() => sweep(), 86400000).unref()
 
 stopRuntime = async () => {
   clearInterval(presenceCheck)
   clearInterval(replayCheck)
+  clearInterval(transientCheck)
   await stopListening(tail)
   const flush = telemetry.shutdown().catch(() => {})
   await assetPool?.end()

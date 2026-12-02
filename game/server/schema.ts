@@ -2,7 +2,7 @@
 // in initialize.ts so running deployments can verify their recorded checksums.
 // Keep serialized game data as text. Reordering a deck's keys (e.g., in
 // jsonb) can change a seeded deal and make an existing save unreplayable.
-export const gameSchema = `
+export const originalGameSchema = `
   CREATE TABLE IF NOT EXISTS rooms(id text PRIMARY KEY, data text NOT NULL);
   CREATE TABLE IF NOT EXISTS matches(id text PRIMARY KEY, c text NOT NULL, r text NOT NULL, data text NOT NULL);
   CREATE INDEX IF NOT EXISTS matches_c ON matches(c);
@@ -107,4 +107,19 @@ export const bugReportSchema = `
     context jsonb NOT NULL
   );
   CREATE INDEX IF NOT EXISTS bug_reports_quota ON bug_reports(reporter,created_at);
+`
+
+// Identical AI checkpoints reference the original full value on their branch.
+// Defaults keep older writers working during rollout. Legacy receipts age
+// from migration time, subject to the same per-owner cap as fresh writes.
+export const storageUpgradeSchema = `
+  ALTER TABLE decisions ADD COLUMN IF NOT EXISTS memory_rev integer;
+  ALTER TABLE receipts ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+  CREATE INDEX IF NOT EXISTS receipts_expiry ON receipts(created_at);
+  CREATE INDEX IF NOT EXISTS receipts_recent ON receipts(owner,created_at DESC);
+`
+export const gameSchema = originalGameSchema + storageUpgradeSchema
+
+export const attemptSchema = `
+  ALTER TABLE account_attempts ADD COLUMN IF NOT EXISTS pool text NOT NULL DEFAULT 'account';
 `

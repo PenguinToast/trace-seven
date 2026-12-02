@@ -14,6 +14,7 @@ import {
 } from './model.ts'
 import { deal, decode, encode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
 import { actionLabel, historyPoint, matchHistory } from './history.ts'
+import { refreshSeatNames } from './seatNames.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, Invalid } from './validation.ts'
@@ -42,6 +43,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     check(rows[0], 'Table unavailable')
     const entry = JSON.parse(rows[0].data)
     if (table === 'matches') check(!guestExpired(entry), 'Table unavailable')
+    else await refreshSeatNames(db, entry)
     return entry
   }
   // Two tabs on different replicas may open the same position concurrently.
@@ -76,7 +78,9 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
            OR data::json#>>'{seats,runner,owner}' = ANY($1::text[]))`,
       [owners, starting ?? null],
     )
-    return rows.map((row) => JSON.parse(row.data))
+    const rooms: Room[] = rows.map(row => JSON.parse(row.data))
+    await refreshSeatNames(db, ...rooms)
+    return rooms
   }
   async function deleteRoom(key: string) {
     await db.query('DELETE FROM rooms WHERE id=$1', [key])
@@ -310,25 +314,35 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // undo an earlier decision after seeing their response.
     if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
     m.head = to
+    delete m.pendingTiming
     if (m.lesson) m.lessonPos = (await timeline(m)).length - 1
     m.revision++
     m.branch++
     delete m.rewind
     if (!m.room) {
-      const { rows } = await db.query('SELECT memory FROM decisions WHERE id=$1 AND rev=$2', [m.id, to])
+      const { rows } = await db.query(`SELECT d.memory_rev, coalesce(d.memory, source.memory) AS memory
+        FROM decisions d LEFT JOIN decisions source ON source.id=d.id AND source.rev=d.memory_rev
+        WHERE d.id=$1 AND d.rev=$2`, [m.id, to])
+      check(rows[0]?.memory_rev == null || rows[0].memory != null, 'This AI checkpoint is unavailable.')
       // Initial deals and pre-index saves lack observations. Forget them
       // instead of carrying information from the abandoned line forward.
       restoreCheckpoint(m, rows[0]?.memory)
     }
     // Rebuild and verify the engine state before committing the pointer.
-    // Old steps remain on disk, unreachable via history and replays.
+    // Parent revisions only increase. Once recovery succeeds, no revision
+    // above this head can be reached again. Keep the small parent/label
+    // index for bug reports opened before the rewind.
     release(m.id)
     const game = await restore(m)
+    await db.query("UPDATE steps SET frame=''::bytea,key=NULL WHERE id=$1 AND rev>$2 AND octet_length(frame)>0", [m.id, to])
+    await db.query(`UPDATE decisions SET memory=NULL, memory_rev=NULL
+      WHERE id=$1 AND rev>$2 AND (memory IS NOT NULL OR memory_rev IS NOT NULL)`, [m.id, to])
     // Reopening invalidates votes on the abandoned result. A puzzle's
     // solve record survives, as does chat at a human table.
     if (m.winner) {
       // First finishes remain counted even if another replica later
       // reopens this result and a different side wins on the new branch.
+      if (m.room) await refreshSeatNames(db, m)
       m.reopened = true
       m.votes = []
       delete m.swapSides
@@ -363,6 +377,25 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
           v.actions.some((a) => a.key === key),
         'That action is unavailable',
       )
+      const stop = parseStop(key)
+      if (m.room && v.decision !== s && (stop || key === 'hold' || key === 'funding' || key === 'windows')) {
+        // Coalesce private off-turn settings. They cannot invalidate the
+        // other seat's menu, reset undo, or exhaust the recording limit.
+        const settings = (m.pendingTiming ??= { side: s, settings: {} }).settings
+        if (stop) {
+          const current = settings.stops ?? v.stops
+          check((current?.[stop.name] ?? 'smart') !== stop.mode, 'That timing policy is already selected.')
+          settings.stops = { ...current, [stop.name]: stop.mode }
+        } else {
+          const field = key === 'hold' ? 'holding' : key === 'funding' ? 'manualFunding' : 'manualWindows'
+          settings[field] = !(settings[field] ?? v[field])
+        }
+        // Validate old saves against these rules before marking a pending
+        // input that an older replica would not know how to apply.
+        if (m.version !== version) await restore(m)
+        await save(m)
+        return
+      }
       const refresh = needsProjection(m) || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.discards ||
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       let game: Game
@@ -381,20 +414,33 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
         plan.discards && !missingKeeps(before[s].hand, plan.discards, step.keep).length,
         'Keep at least one of each breaker named in this lesson',
       )
+      if (m.pendingTiming) game.applyTiming(m.pendingTiming)
       const input = game.record(s, key, plan)
+      if (m.pendingTiming) {
+        input.timing = m.pendingTiming
+        delete m.pendingTiming
+      }
       trackAdaptive(m, before, key, plan, game.active, game.reason)
       if (guided) {
         if (key === step?.key) m.lessonPos = pos + 1
         else m.unguided = true
       }
       m.revision++
-      await db.query('INSERT INTO decisions VALUES ($1,$2,$3,$4,$5,$6)', [
+      // Reuse only the actual parent's checkpoint, following at most one
+      // reference. A numerically adjacent revision may be on a discarded fork.
+      await db.query(`INSERT INTO decisions(id,rev,turn,phase,label,memory,memory_rev)
+        SELECT $1,$2,$3,$4,$5, CASE WHEN source.memory=$6 THEN NULL ELSE $6 END,
+          CASE WHEN source.memory=$6 THEN source.rev END
+        FROM (VALUES ($7::int)) AS head(rev)
+        LEFT JOIN decisions parent ON parent.id=$1 AND parent.rev=head.rev AND $6::text IS NOT NULL
+        LEFT JOIN decisions source ON source.id=parent.id AND source.rev=coalesce(parent.memory_rev,parent.rev)`, [
         m.id,
         m.revision,
         v.turn,
         v.phase,
         actionLabel(before, key, plan),
         checkpoint(m),
+        m.head,
       ])
       const frame = await add(m, game, s, { key, input })
       observations?.push(metrics => metrics.moved(m, before, frame[s], 'choice' in input))

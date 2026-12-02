@@ -1,0 +1,54 @@
+import type { Client } from 'pg'
+import { clusterChannel } from './clusterEvents.ts'
+import { seat, type Match, type Room } from './model.ts'
+
+function rename(table: Room | Match, owner: string, name: string) {
+  const side = seat(table, owner)
+  if (!side) return
+  const player = table.seats[side]!
+  if (table.title === player.name + '’s table') table.title = name + '’s table'
+  player.name = name
+}
+
+// Called under the account lock. A concurrent ready can turn a waiting room
+// into a match, so lock waiting rooms first, then active matches and their
+// attached rooms in the same order as a game command. Keep finished history
+// and deck key order intact. Notifications are delivered only on commit.
+export async function renameLiveSeats(db: Client, schema: string, owner: string, name: string) {
+  const channel = clusterChannel(schema, 'game')
+  const waiting = await db.query(`SELECT data FROM rooms WHERE data::json->>'match' IS NULL AND
+    (data::json#>>'{seats,corp,owner}'=$1 OR data::json#>>'{seats,runner,owner}'=$1)
+    ORDER BY id FOR UPDATE`, [owner])
+  async function updateRoom(room: Room) {
+    rename(room, owner, name)
+    await db.query('UPDATE rooms SET data=$2 WHERE id=$1', [room.id, JSON.stringify(room)])
+  }
+  for (const row of waiting.rows) await updateRoom(JSON.parse(row.data))
+  const active = await db.query(`SELECT data FROM matches WHERE (c=$1 OR r=$1)
+    AND data::json->>'winner' IS NULL AND data::json->>'room' IS NOT NULL ORDER BY id FOR UPDATE`, [owner])
+  for (const row of active.rows) {
+    const m: Match = JSON.parse(row.data)
+    rename(m, owner, name)
+    await db.query('UPDATE matches SET data=$2 WHERE id=$1', [m.id, JSON.stringify(m)])
+    const room = await db.query("SELECT data FROM rooms WHERE id=$1 AND data::json->>'match'=$2 FOR UPDATE", [m.room, m.id])
+    if (room.rowCount) await updateRoom(JSON.parse(room.rows[0].data))
+    await db.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({
+      match: m.id, seats: [m.seats.corp.owner, m.seats.runner.owner], renamed: true,
+    })])
+  }
+  if (waiting.rowCount || active.rowCount) await db.query('SELECT pg_notify($1,$2)', [channel, JSON.stringify({ rooms: true })])
+}
+
+// A rematch or a rewind can bring a historical name back into play.
+export async function refreshSeatNames(db: Client, ...tables: (Room | Match)[]) {
+  const owners = new Set(tables.flatMap(t => Object.values(t.seats).filter(s => s.account).map(s => s.owner)))
+  if (!owners.size) return
+  const { rows } = await db.query('SELECT owner, username FROM accounts WHERE owner=ANY($1::text[])', [[...owners]])
+  const names = new Map(rows.map(row => [row.owner, row.username]))
+  for (const table of tables) {
+    for (const player of Object.values(table.seats)) {
+      const name = names.get(player.owner)
+      if (name && player.name !== name) rename(table, player.owner, name)
+    }
+  }
+}

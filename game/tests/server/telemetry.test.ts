@@ -24,6 +24,7 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   telemetry.socketOpened()
   telemetry.socketOpened()
   telemetry.socketClosed()
+  telemetry.storage!({ bytes: 9000, sizes: { steps: 8123, receipts: 0, accounts: null, 'test-secret': 7 } }, 10000)
   telemetry.queueWait(25)
   telemetry.command('write', 'ok', 550)
   telemetry.command('write', 'ok', 150)
@@ -43,6 +44,10 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   assert.ok(baseline?.dataPoints.every(point => point.value === 0))
   assert.ok(!metrics.some(metric => metric.descriptor.name === 'trace7_match_duration_seconds'))
   assert.ok(!JSON.stringify(metrics).includes('test-secret'))
+  const storage = metrics.find(metric => metric.descriptor.name === 'trace7_postgres_bytes')
+  assert.ok(storage?.dataPointType === DataPointType.GAUGE)
+  assert.deepEqual(Object.fromEntries(storage.dataPoints.map(p => [String(p.attributes.component), p.value])),
+    { database: 9000, write_limit: 10000, steps: 8123, receipts: 0 })
   const http = metrics.find(metric => metric.descriptor.name === 'trace7_http_request_duration_seconds')
   assert.ok(http?.dataPointType === DataPointType.HISTOGRAM)
   assert.equal(http.dataPoints.length, 2)

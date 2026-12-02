@@ -11,7 +11,10 @@ Start with [Service health](https://grafana.home.penguintoast.net/d/trace7-overv
 | Unknown status or gaps | Check Monitor collection for scrape and workload read failures. Game telemetry is recent when **at least one** replica reported within 90 seconds. Use Sample age by replica to find partial gaps. |
 | Moves feel slow | Compare queue and command p95. Rising queue wait means work is waiting to start. If write latency rises too, compare bot think time and unsuccessful commands. The two percentiles cannot be added. |
 | Problems after rollout | Compare Public release with the releases serving requests and sockets. Open sockets count connections, including spectators and extra tabs. |
+| Game reports storage full | Compare **Database size and write limit** with **Storage by game table**. The write cutoff includes all objects in the game database. Table sizes include indexes and large values. Expired data may leave reusable pages allocated. |
 | Low disk space or stale backups | Check PostgreSQL disk available and Time since verified backup. Disk samples expire after 15 minutes. |
+
+Every five minutes after cleanup, each instrumented replica reads PostgreSQL file sizes. `trace7_postgres_bytes` uses a fixed set of component labels for the database, the configured write limit and game tables. Take the maximum by component because the pods share a database. Samples older than ten minutes drop out of the exporter. The panels also exclude replica series with no scrape in the last 90 seconds. Database size excludes WAL and backups. Check the disk panel separately.
 
 HTTP errors turn amber at 1% and red at 5%. Disk free turns amber below 20% and red below 10%. These are visual cues only. The final section uses long-term, five-minute service rollups. All other panels, including gameplay, depend on raw Prometheus retention.
 

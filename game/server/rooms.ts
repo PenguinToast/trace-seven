@@ -39,12 +39,15 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
   if (!us.deck && fixedList(room.format)) us.deck = newSeat(us, side, room.format).deck
   check(us.deck, 'Choose a legal deck first')
   check(typeof ready === 'boolean')
+  check(ready || us.ready, 'You are already unready.')
   const consent = room.fullInfo ? 'full' : room.spectators ? 'board' : undefined
   check(!ready || !room.spectators || p.spectators === true, 'This room allows spectators. Refresh and review before you ready up.')
   check(!ready || !room.fullInfo || p.fullInfo === true, 'Both players must agree to the full-information link.')
   // A waiting table (or a rematch) can outlive a ban-list update.
   if (ready) cleanDeck(us.deck, side, room.format)
-  us.cardBack = ready ? selectCardBack(p.cardBack) : undefined
+  const cardBack = ready ? selectCardBack(p.cardBack) : undefined
+  check(!ready || !us.ready || us.cardBack !== cardBack || us.viewingConsent !== consent, 'You are already ready.')
+  us.cardBack = cardBack
   us.ready = ready
   us.viewingConsent = ready ? consent : undefined
   const opponent = room.seats[rival(side)]

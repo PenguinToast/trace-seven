@@ -1,4 +1,11 @@
-import type { MovePlan } from '../types.ts'
+import type { MovePlan, Side, View } from '../types.ts'
+
+// An off-turn player may change preferences while the other player is
+// choosing. Only the final settings accompany that next recorded input.
+export type PendingTiming = {
+  side: Side
+  settings: Pick<View, 'holding' | 'manualFunding' | 'manualWindows' | 'stops'>
+}
 
 // Server-private. A step includes every automatic timing decision between
 // one player input and the next prompt. Never include this in a seat's view.
@@ -6,7 +13,7 @@ type Point = [site: string, taken: boolean] | [site: 'order', identity: string]
 export type ReplayInput = (
   | (Omit<MovePlan, 'pickKeys' | 'orderKeys'> & { choice: string; picks?: string[]; order?: string[]; trashIce?: string[] }) // trashIce is read-only legacy input
   | { control: string; trashInstalled?: never; trashIce?: never; breakPlan?: never; discards?: never }
-) & { route: Point[] }
+) & { route: Point[]; timing?: PendingTiming }
 
 /** While restoring, advance only through the recorded decisions. A different
  * rules path must not consume a saved pass intended for another window. */

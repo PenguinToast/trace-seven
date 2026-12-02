@@ -16,7 +16,7 @@ type Recording = { frame: Frame; menu?: string[] }
 // Keep engine metadata outside the views. The small move, stored
 // in steps.key, lets a restart under the same rules skip inflating older frames.
 export function encode(frame: Frame, menu: string[]) {
-  return deflateSync(JSON.stringify({ frame, menu }), { level: 1 })
+  return deflateSync(JSON.stringify({ frame, menu }), { level: 6 })
 }
 export function decode(s: Step): Recording {
   const value = JSON.parse(inflateSync(s.frame).toString())

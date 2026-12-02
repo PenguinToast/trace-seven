@@ -1,0 +1,35 @@
+import type { Client } from 'pg'
+
+// A reconnect may land on another pod before the original transaction
+// commits. Serialize per owner so simultaneous tabs also share one bound.
+// Keep the request lock until all older replicas have drained.
+export async function readReceipt(db: Client, owner: string, id: string) {
+  await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':receipt:' || $1), hashtext($2))", [owner, id])
+  await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':receipts:' || $1,0))", [owner])
+  const { rows } = await db.query('SELECT hash,result FROM receipts WHERE owner=$1 AND id=$2', [owner, id])
+  return rows[0]
+}
+
+export async function writeReceipt(db: Client, owner: string, id: string, hash: string, result: object) {
+  // The modifying CTE sees the rows preceding this insert. Bound the
+  // cleanup work even for an owner with a large pre-migration backlog.
+  await db.query(`WITH pruned AS (
+    DELETE FROM receipts WHERE ctid IN (
+      SELECT ctid FROM receipts WHERE owner=$1 ORDER BY created_at DESC OFFSET 511 LIMIT 512
+    )
+  ) INSERT INTO receipts(owner,id,hash,result,created_at) VALUES ($1,$2,$3,$4,clock_timestamp())`,
+  [owner, id, hash, JSON.stringify(result)])
+}
+
+// Run one small batch at a time, even when the game storage quota is full.
+// A second pod can assist without waiting on a selected row.
+export async function sweepTransient(db: Client) {
+  let more = false
+  for (const table of ['receipts', 'sessions', 'email_verifications', 'account_attempts']) {
+    const expired = table === 'receipts' ? "created_at <= now() - interval '1 hour'" : 'expires <= now()'
+    const { rowCount } = await db.query(`DELETE FROM ${table} WHERE ctid IN
+      (SELECT ctid FROM ${table} WHERE ${expired} LIMIT 512 FOR UPDATE SKIP LOCKED)`)
+    if (rowCount === 512) more = true
+  }
+  return more
+}
