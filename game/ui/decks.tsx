@@ -6,51 +6,15 @@ import type { RoomInfo } from '../protocol.ts'
 import { DeckCatalog } from './deckCatalog.tsx'
 import { useDeckDraft } from './deckDraft.ts'
 import { InspectDeck, type Library } from './deckPicker.tsx'
-import { parseList, exportList } from './deckText.ts'
-import { defaultFormat, FormatPicker } from './formatRules.tsx'
+import { FormatPicker } from './formatRules.tsx'
 import { Glyph } from './icons.tsx'
 import { Modal, Details, identityName } from './shared.tsx'
 import { Budget } from './workshop/budget.tsx'
 import { byTitle, CardRow, factionName, prettify, Quantity, restriction } from './workshop/cards.tsx'
 import { ChangeDeck, DeckActions, type DeckChange, type ManageDeck } from './workshop/DeckActions.tsx'
+import { ExportDeck, ImportDeck } from './workshop/DeckExchange.tsx'
 import { DeckSetup } from './workshop/DeckSetup.tsx'
 import { LibraryPicker } from './workshop/LibraryPicker.tsx'
-
-function DeckTextModal({ deck, load, close }: { deck: Deck; load: (d: Deck) => void; close: () => void }) {
-  const [listText, editText] = useState(() => exportList(deck))
-  const [parseError, setError] = useState('')
-  return (
-    <Modal close={close}>
-      <h2>Decklist</h2>
-      <p>
-        Copy this list, or paste a plain text list with an identity and quantities. Loading replaces the
-        current draft. Saved decks are preserved.
-      </p>
-      <textarea
-        autoFocus
-        onFocus={(e) => e.target.select()}
-        value={listText}
-        onChange={(e) => editText(e.target.value)}
-        aria-label="Decklist"
-      />
-      <p role="alert">{parseError}</p>
-      <button
-        className="primary"
-        onClick={() => {
-          try {
-            const list = parseList(listText, deck.format)
-            if (fixedList(list.format) && validate(list).length) list.format = defaultFormat
-            load(list)
-          } catch (e) {
-            setError(String(e))
-          }
-        }}
-      >
-        Load draft
-      </button>
-    </Modal>
-  )
-}
 
 export function Editor({ all, put, play, room }: {
   all: Library
@@ -123,7 +87,12 @@ export function Editor({ all, put, play, room }: {
       <div className="ws-links">
         <button aria-label="Decks" onClick={() => open('library')}><Glyph name="deck" /> Decks</button>
         <button aria-label="New deck" onClick={() => open('new')}><Glyph name="plus" /> New</button>
-        <button className="bare" onClick={() => open('text')}>Import / Export</button>
+        <button className="bare" onClick={() => open('import')} title="Import from NetrunnerDB, a file or text">
+          <Glyph name="down" /> Import
+        </button>
+        <button className="bare" onClick={() => open('export')} title="Copy for NetrunnerDB or download a file">
+          <Glyph name="up" /> Export
+        </button>
       </div>
       <div className="ws-hero">
         <button className="ws-id" data-preview={identity.art} aria-label={'Inspect ' + identity.title}
@@ -176,7 +145,8 @@ export function Editor({ all, put, play, room }: {
       manage={manage} feedback={feedback} close={close} />}
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}
       apply={name => applyChange(change, name)} close={() => setChange(undefined)} />}
-    {dialog === 'text' && <DeckTextModal deck={deck} load={load} close={close} />}
+    {dialog === 'import' && <ImportDeck initialFormat={room?.format ?? deck.format} load={load} close={close} />}
+    {dialog === 'export' && <ExportDeck deck={deck} close={close} />}
     {dialog === 'new' && <DeckSetup room={room} apply={load} close={close} />}
     {dialog === 'edit' && <DeckSetup deck={deck} apply={next => { edit(next); close() }} close={close} />}
     {typeof pending === 'string' && !all[pending] ? <Modal close={() => confirm(undefined)} label="Deck unavailable">

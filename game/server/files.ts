@@ -123,7 +123,8 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
       // origin. IPv6 literals are outside the CSP host grammar.
       const ws = origin.includes('[') ? '' : ' ' + origin.replace(/^http/, 'ws')
       res.setHeader('Content-Security-Policy', locked +
-        "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src 'none'; connect-src 'self'" + ws)
+        "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src 'none'; connect-src 'self'" + ws +
+        ' https://netrunnerdb.com/api/2.0/public/decklist/ https://netrunnerdb.com/api/2.0/public/deck/')
     } else if (url === '/rules') {
       res.setHeader('Content-Security-Policy', locked + "; style-src 'unsafe-inline'; img-src 'self'")
     }

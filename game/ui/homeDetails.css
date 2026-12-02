@@ -1,0 +1,68 @@
+.homeDetail {
+  stroke: #fff8bc;
+  stroke-width: 5;
+}
+/* A separate pair of painted lids per face. The lash, face and scenery
+   never pull on one another, even when two silhouettes nearly touch. */
+.homeBlink {
+  stroke: #1b1113;
+  stroke-width: 3.5;
+  opacity: 0;
+  animation: homeBlink 6.1s -3.6s linear infinite;
+}
+.homeBlink.reply { animation-duration: 7.7s; animation-delay: -3.2s; }
+.homeBlink path[fill] { stroke: none; filter: blur(.85px); }
+@keyframes homeBlink {
+  0%, 96%, 100% { opacity: 0; }
+  96.8%, 98.2% { opacity: 1; }
+}
+/* The pulse fades at both ends of a path with a measured length of 100. */
+.homeDetail:is(.homeMonorail, .homeArc, .homeReceiver, .homePuzzle) path {
+  stroke-dasharray: 12 126;
+  animation: homeTraceLight 5.3s linear infinite;
+}
+.homeDetail.homeMonorail path { animation-duration: 9s; animation-delay: -2s; }
+.homeDetail.homeArc path { stroke: #dbffff; stroke-width: 3; animation-duration: 4.9s; }
+.homeDetail.homeReceiver path { stroke: #dcffed; animation-duration: 4.8s; animation-delay: -3.15s; }
+.homeDetail.homePuzzle path { stroke-width: 8; }
+.homeDetail.homePuzzle path + path { stroke-width: 6; animation-delay: -.2s; }
+@keyframes homeTraceLight {
+  0% { stroke-dashoffset: 12; opacity: 0; }
+  10%, 45% { opacity: .75; }
+  58%, 100% { stroke-dashoffset: -101; opacity: 0; }
+}
+
+.homeImplant rect {
+  fill: #e5ffff;
+  stroke: none;
+  filter: drop-shadow(0 0 5px #60fffc);
+  animation: homeLed 4.3s ease-in-out infinite;
+}
+.homeImplant rect:nth-child(2) { animation-delay: .18s; }
+.homeImplant rect:nth-child(3) { animation-delay: .36s; }
+@keyframes homeLed {
+  0%, 34%, 100% { opacity: 0; }
+  12% { opacity: 1; }
+}
+
+.homeChip path {
+  stroke: #effff1;
+  stroke-width: 3;
+  filter: drop-shadow(0 0 4px #b4ffdc);
+  animation: homeScanChip 4.8s ease-in-out infinite;
+}
+@keyframes homeScanChip {
+  0%, 20% { opacity: 0; transform: translate(0, 8px); }
+  30%, 48% { opacity: .92; }
+  57%, 100% { opacity: 0; transform: translate(4px, -64px); }
+}
+.homeWindows path {
+  stroke: #fff599;
+  stroke-width: 7;
+  animation: homeWindows 10s ease infinite;
+}
+.homeWindows path + path { animation-delay: -6s; }
+@keyframes homeWindows {
+  0%, 25%, 84%, 100% { opacity: 0; }
+  33%, 78% { opacity: .57; }
+}

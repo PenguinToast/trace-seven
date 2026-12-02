@@ -16,7 +16,13 @@
 .editor select { text-overflow: ellipsis; }
 .ws-links, .ws-format, .ws-detail, .ws-count, .ws-filters, .ws-chips { display: flex; align-items: center; gap: 6px; }
 .ws-links button { gap: 5px; min-height: 38px; padding: 5px 9px; font-size: .93rem; }
-.ws-links button:last-child { margin-left: auto; padding-inline: 1px; color: var(--dim); }
+.ws-links { container-type: inline-size; }
+.ws-links .bare { padding-inline: 4px; color: var(--dim); }
+.ws-links button:not(.bare) + .bare { margin-left: auto; }
+@container (width < 335px) {
+  .ws-links .bare svg { display: none; }
+  .ws-links button { padding-inline: 6px; }
+}
 .ws-hero { display: grid; grid-template-columns: min(82px, 24%) minmax(0,1fr); gap: 12px; margin-top: 10px; align-items: start; }
 .ws-hero > div { color: var(--dim); font-size: .91rem; }
 .ws-hero > div > span { font: .82rem bar; color: var(--c); text-transform: uppercase; letter-spacing: .07em; }
