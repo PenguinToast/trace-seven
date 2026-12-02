@@ -10,7 +10,6 @@ import './floodplain.css'
 export function Floodplain() {
   const id = useId()
   const ref = (name: string) => 'url(#' + id + name + ')'
-  const art = <use href={'#' + id} />
   return <>
     <svg className="floodRiver" viewBox="0 0 768 512" preserveAspectRatio="none">
       <defs>
@@ -20,7 +19,7 @@ export function Floodplain() {
           <stop offset="1" stopColor="white" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={id + 'shadow'}>
-          <stop stopColor="#07191d" stopOpacity=".84" />
+          <stop stopColor="#07191d" stopOpacity=".6" />
           <stop offset="1" stopColor="#092729" stopOpacity="0" />
         </radialGradient>
         <mask id={id + 'pool'} maskUnits="userSpaceOnUse" x="0" y="0" width="768" height="512">
@@ -32,13 +31,12 @@ export function Floodplain() {
         <clipPath id={id + 'water'}>
           <path d="M124 311L170 308L183 299L192 290L205 283L256 277H560L610 288V417H124Z" />
         </clipPath>
+        {/* Cut around the dry hull and each strut separately. The whitewater
+            between them belongs to the river, never to the moving painting. */}
         <clipPath id={id + 'boat'}>
-          <path d="M286 305L303 290Q325 274 362 276L370 277L397 275L408 275Q434 272 440 279L462 280Q475 281 480 286L502 303Q538 310 551 320L549 324L522 331L504 347L494 345L501 333L443 331L419 344L391 339L346 328Z" />
+          <path d="M288 304L304 290Q326 276 362 277L370 278L397 275L408 275Q434 272 440 279L462 280Q475 281 480 286L502 303Q538 310 551 319L550 322Q538 330 517 332L494 333L437 330L419 328L375 322L337 311L307 307Z" />
+          <path d="M424 324L449 326L435 332L419 342L412 338Z M495 332L517 332L504 345.5L499 344L498 336Z" />
         </clipPath>
-        <mask id={id + 'spray'} maskUnits="userSpaceOnUse" x="275" y="280" width="270" height="84">
-          <ellipse cx="359" cy="327" rx="77" ry="10" transform="rotate(12 359 327)" fill={ref('edge')} />
-          <ellipse cx="504" cy="347" rx="25" ry="5" fill={ref('edge')} />
-        </mask>
       </defs>
       {/* The three streams fan out at different angles. Crop at the fixed
           lip and stop at the trees, even while the water falls past them. */}
@@ -57,10 +55,9 @@ export function Floodplain() {
       </g>
       <g clipPath={ref('channel')}>
         <Wake boat="foil" className="foilCrossing" clip={ref('water')}>
-          <ellipse cx="420" cy="343" rx="147" ry="14" transform="rotate(7 420 343)" fill={ref('shadow')} />
-          <g className="foilLift">
-            <g clipPath={ref('boat')}>{art}</g>
-            <g mask={ref('spray')} opacity=".62">{art}</g>
+          <ellipse cx="420" cy="343" rx="136" ry="12" transform="rotate(6 420 343)" fill={ref('shadow')} />
+          <g className="foilLift" data-waterline="">
+            <use href={'#' + id} clipPath={ref('boat')} />
           </g>
         </Wake>
       </g>
