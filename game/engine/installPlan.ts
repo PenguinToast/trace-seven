@@ -197,7 +197,11 @@ export function* installDestination(
     quoteInstall(g, a, p, discount, site.id, split)
     return a
   })
-  return sites[yield { side: p.owner, phase: 'choice', prompt: msg, focus: p, options }].id
+  const menu = { side: p.owner, phase: 'choice', prompt: msg, focus: p, options }
+  // Even the sole legal destination can offer a choice to trash old cards.
+  const direct = options.length === 1 && !options[0].serverInstall && options[0].installCost === 0
+    ? g.effectOrder(p.owner, () => 0, () => menu) : undefined
+  return sites[direct ?? (yield menu)].id
 }
 
 export function canInstall(g: Match, p: Piece, discount = 0) {

@@ -24,7 +24,7 @@ export const upgradeCards: Record<string, Definition> = {
   cold_site_server: {
     runCost: runTax,
     runClicks: runTax,
-    ...onStart(orderAs('fixed', loaded(0, 'power'))),
+    ...onStart(loaded(0, 'power')),
     abilities: ability('Spend 1 click to add a power counter', earned, 1),
   },
   letheia_nisei: {
@@ -97,9 +97,9 @@ export const upgradeCards: Record<string, Definition> = {
   },
   ganked: {
     revealFromRD: true,
+    when: { access: (_g, p) => p.zone !== 'discard' },
     access: function* (g, p) {
       const id = accessOrigin(p)
-      if (p.zone === 'discard') return
       const q = yield* g.pick(
         C,
         'Trash Ganked! to force an encounter?',

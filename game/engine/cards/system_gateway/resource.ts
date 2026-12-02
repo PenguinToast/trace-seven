@@ -1,4 +1,4 @@
-import type { Definition, Game, Site } from '../../api.ts'
+import { optionalWhen, type Definition, type Game, type Site } from '../../api.ts'
 import { add, central, click, load, once, ownerTurn, source, take } from '../shared/gateway.ts'
 import { runEvent } from '../shared/runs.ts'
 
@@ -8,9 +8,10 @@ export const resourceCards: Record<string, Definition> = {
   cookbook: {
     when: { install: (g, p, t) => t?.card.type === 'program' && t.card.subtypes.includes('virus') },
     on: {
-      install: function* (g, p, t) {
+      // A virus may check its counters during its own install (Tranquilizer).
+      install: optionalWhen((_g, _p, t) => t?.zone === 'installed', function* (g, p, t) {
         if (t && (yield* g.yes('runner', 'Place 1 virus on ' + t.card.title + '?', p))) add(t, 'virus')
-      },
+      }),
     },
   },
   red_team: {

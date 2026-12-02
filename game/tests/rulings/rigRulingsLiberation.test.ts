@@ -40,7 +40,10 @@ test('NRDB 834 · ZATO declares a subroutine before Airblade interrupts the gran
   const order: string[] = []
   play(m.encounterIce(ice), (d) => {
     if (d.options[0]?.pickPurpose === 'fireSub') order.push('target')
-    if (d.prompt?.startsWith('Prevent the encounter')) order.push('prevent')
+    if (d.prompt?.startsWith('Prevent the encounter')) {
+      assert.match(r.encounterInstruction!, /ZATO City Grid.*#1/)
+      order.push('prevent')
+    }
     return next(d)
   })
   assert.deepEqual(order, ['target', 'prevent'])

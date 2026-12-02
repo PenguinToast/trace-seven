@@ -82,7 +82,7 @@ export const opMoney = (n: number): Definition => ({ play: gain(n) })
 
 export function trashRunner(types: string[], optional = false): Effect {
   const matches = (p: Piece) => types.includes(printed(p)?.type ?? '')
-  return orderAs(g => g.rig.some(matches) ? undefined : 'noTargets', risk({ trash: true }, function* (g, p) {
+  return orderAs(g => g.rig.some(matches) ? undefined : optional ? 'unavailable' : 'noTargets', risk({ trash: true }, function* (g, p) {
     const t = yield* g.pick(
       'corp',
       'Trash an installed Runner card',

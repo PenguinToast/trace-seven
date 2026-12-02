@@ -50,7 +50,7 @@ export const hardwareCards: Record<string, Definition> = {
     mod: { mu },
     creditFor: runCredit,
     on: {
-      runStart: orderAs(g => g.runner.hand.length ? undefined : 'noTargets', function* (g, p) {
+      runStart: orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
         const t = yield* g.pick(
           'runner',
           'Trash a hardware from your grip for 2 hosted credits',

@@ -31,16 +31,38 @@ test('Only Hannah’s run ability offers the remote. Its click refund can pay a 
   const [run, trash] = options(g, hannah)
   assert.deepEqual(run.runTargets, [cold.server])
   assert.equal(trash.runTargets, undefined)
+  let offeredToll = false
   play(run.exec!(), decision => {
-    if (decision.options[0].pickPurpose === 'run') {
-      assert.equal(decision.focus, hannah)
-      return decision.options.findIndex(o => o.mode === cold.server)
-    }
+    assert.notEqual(decision.options[0].pickPurpose, 'run')
+    if (decision.focus === hannah && decision.options.some(o => o.answer === true)) offeredToll = true
     return next(decision)
   })
+  assert.ok(offeredToll)
   assert.equal(hannah.zone, 'installed')
   assert.equal(g.runner.clicks, 0)
   assert.equal(g.flags['ran:' + cold.server], 1)
+})
+
+test('A sole destination cannot silently swallow a run when its toll is unaffordable', () => {
+  const g = fixture()
+  const cold = rez(g, 'cold_site_server', 'new')
+  cold.counters.power = 2
+  put(g, 'palisade', cold.server)
+  const event = add(g, 'bravado')
+  g.runner.clicks = 2
+  const action = basics(g, 'runner', []).find(o => o.card === event.uid)!
+  assert.deepEqual(action.runTargets, [])
+  assert.ok(action.secondary && action.playWarning)
+  let stopped = false
+  play(action.exec!(), d => {
+    assert.equal(d.focus, event)
+    assert.match(d.prompt!, /can’t pay 2 credits and 2 clicks to run Server 1/)
+    stopped = true
+    return 0
+  })
+  assert.ok(stopped)
+  assert.equal(g.runner.clicks, 1)
+  assert.ok(!g.flags.runs)
 })
 
 test('Overclock pays its play cost first. Hosted credits cannot pay to start, and affordable tolls still need consent', () => {
@@ -85,4 +107,55 @@ test('Direct Access blanks Earth Station for this run, but still pays other serv
   assert.equal(g.runner.credits, 0)
   assert.equal(g.flags['ran:hq'], 1)
   assert.equal(g.runFee('hq'), 1)
+})
+
+test('On the last click a second run skips a taxed remote and names the only affordable one', () => {
+  for (const id of ['aircheck', 'trick_shot']) for (const free of [false, true]) {
+    const g = fixture()
+    const cold = rez(g, 'cold_site_server', 'new')
+    cold.counters.power = 1
+    const open = free && put(g, 'nico_campaign', 'new')
+    const event = add(g, id)
+    g.runner.clicks = 1
+    const action = basics(g, 'runner', []).find(o => o.card === event.uid)!
+    let offers = 0
+    play(action.exec!(), d => {
+      if (g.run?.phase === 'run-end' && d.focus === event) {
+        offers++
+        assert.equal(d.options.find(o => o.answer)?.label, 'Run Server 2')
+      }
+      return next(d)
+    })
+    assert.equal(offers, free ? 1 : 0)
+    assert.equal(g.flags.runs, free ? 2 : 1)
+    assert.ok(!g.flags['ran:' + cold.server])
+    if (open) assert.equal(g.flags['ran:' + open.server], 1)
+  }
+})
+
+test('Aircheck can fund a second run’s toll between runs. Trick Shot needs an outside payout first', () => {
+  for (const mode of ['aircheck', 'trick_shot', 'bounty']) {
+    const g = fixture()
+    const cold = rez(g, 'cold_site_server', 'new')
+    cold.counters.power = 1
+    if (mode === 'bounty') {
+      put(g, 'info_bounty')
+      g.flags['mark:rd'] = 1
+    }
+    const event = add(g, mode === 'aircheck' ? mode : 'trick_shot')
+    g.runner.clicks = 2
+    g.runner.credits = 1
+    const action = basics(g, 'runner', []).find(o => o.card === event.uid)!
+    let offers = 0
+    play(action.exec!(), d => {
+      assert.ok(!d.options[0].trigger)
+      if (d.focus === event && d.options.some(o => o.answer)) offers++
+      return next(d)
+    })
+    const funded = mode !== 'trick_shot'
+    assert.equal(offers, funded ? 2 : 0, 'Choose to run, then consent to the toll')
+    assert.equal(g.flags.runs, funded ? 2 : 1)
+    assert.equal(g.runner.clicks, funded ? 0 : 1)
+    assert.equal(g.runner.credits, mode === 'bounty' ? 1 : 0)
+  }
 })

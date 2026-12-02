@@ -1,3 +1,4 @@
+import { secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import type { Definition, Site } from '../../api.ts'
@@ -64,9 +65,10 @@ export const eventCards: Record<string, Definition> = {
   tailgate: {
     cost: (g) => -g.servers[0].ice.length,
     play: runAt('hq'),
+    when: { success: g => g.run?.server === 'hq' },
     on: {
-      success: orderAs(g => g.run?.server === 'hq' ? 'fixed' : 'noTargets', function* (g) {
-        if (g.run?.server === 'hq') g.run.extra += 2
+      success: orderAs('fixed', function* (g) {
+        g.run!.extra += 2
       }),
     },
   },
@@ -82,16 +84,7 @@ export const eventCards: Record<string, Definition> = {
     }),
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.run.successful && g.servers.some(remote) },
     on: {
-      runEnd: function* (g, p) {
-        if (yield* g.yes(R, {
-          prompt: `Run a remote server? Aircheck has ${p.counters.credit ?? 0}₡ left. Your credit pool stays locked.`,
-          yes: 'Choose remote',
-          no: 'Skip second run',
-        }, p)) {
-          p.marks.again = 1
-          yield* run(g, p, remote)
-        }
-      },
+      runEnd: secondRemoteRun,
     },
   },
   beta_build: {
@@ -108,10 +101,10 @@ export const eventCards: Record<string, Definition> = {
     },
     when: { runEnd: (g, p) => g.run?.source === p },
     on: {
-      runEnd: function* (g, p) {
+      runEnd: orderAs((g, p) => g.rig.some(q => q.marks['beta:' + p.uid]) ? undefined : 'inert', function* (g, p) {
         const q = g.rig.find((q) => q.marks['beta:' + p.uid])
         if (q) yield* g.uninstall(q, 'deck')
-      },
+      }),
     },
   },
 }

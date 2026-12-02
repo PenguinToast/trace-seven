@@ -1,11 +1,11 @@
 import type { Definition, Effect } from '../../api.ts'
-import { orderAs, choosePrints } from '../../api.ts'
+import { optionalWhen, orderAs, choosePrints } from '../../api.ts'
 import { C, R, ability, adv, atStart, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 
-const vera: Effect = orderAs(g => g.runner.hand.length ? undefined : 'noTargets', function* (g, p) {
-  if (!g.runner.hand.length || !(yield* g.yes(C, 'Reveal the grip and trash 1 card?', p))) return
+const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p) {
+  if (!(yield* g.yes(C, 'Reveal the grip and trash 1 card?', p))) return
   g.revealCards(C, g.runner.hand)
   const i = yield* choosePrints(C, 'Trash 1 card', g.runner.hand, p)
   yield* g.trash(g.runner.hand[i])
@@ -80,8 +80,9 @@ export const assetCards: Record<string, Definition> = {
   },
   chekist_scion: {
     advanceable: true,
+    when: { access: (_g, p) => p.zone === 'installed' },
     access: function* (g, p) {
-      if (p.zone === 'installed') yield* g.tag(1 + adv(p))
+      yield* g.tag(1 + adv(p))
     },
   },
   drago_ivanov: {
@@ -106,7 +107,7 @@ export const assetCards: Record<string, Definition> = {
       g.gain(C, adv(p))
     })),
   },
-  svyatogor_excavator: atStart(function* (g, p) {
+  svyatogor_excavator: atStart(optionalWhen((g, p) => g.installed(C).some(t => t !== p), function* (g, p) {
     const t = yield* g.pick(
       C,
       'Trash another card for 3 credits?',
@@ -119,7 +120,7 @@ export const assetCards: Record<string, Definition> = {
       yield* g.trash(t)
       g.gain(C, 3)
     }
-  }),
+  })),
   nightmare_archive: {
     revealFromRD: true,
     access: function* (g, p) {

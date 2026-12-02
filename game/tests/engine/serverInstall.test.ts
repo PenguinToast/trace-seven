@@ -303,3 +303,27 @@ test('Brân can clear itself and an inner layer during its free inward install w
   assert.equal(g.run?.ice, next)
   assert.equal(g.run?.position, 1)
 })
+
+test('Even a single required sacrifice stays visible unless the install already names that ice', () => {
+  for (const planned of [false, true]) {
+    const g = fixture()
+    const old = install(g, 'palisade', 'rd')
+    const incoming = add(g, 'ping')
+    g.corp.credits = 0
+    start(g)
+    const installHere = destination(g, incoming)
+    assert.equal(installHere.serverInstall?.minimum, 1)
+    g.record('corp', installHere.key, planned ? { trashInstalled: [old.uid] } : {})
+    if (!planned) {
+      assert.equal(old.zone, 'installed')
+      const [sacrifice] = g.project('corp').actions
+      assert.equal(sacrifice.pickPurpose, 'replace')
+      assert.equal(sacrifice.card, old.uid)
+      assert.deepEqual(g.project('runner').actions, [])
+      g.record('corp', sacrifice.key)
+    }
+    assert.equal(old.zone, 'discard')
+    assert.equal(incoming.zone, 'installed')
+    assert.equal(g.corp.credits, 0)
+  }
+})

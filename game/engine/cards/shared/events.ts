@@ -412,7 +412,7 @@ export const placePower: Effect = function* (g, p) {
 }
 
 const chargeCard = (optional: boolean): Effect =>
-  orderAs((g) => g.rig.some(c => c.counters.power > 0) ? undefined : 'dormant', function* (g, p) {
+  orderAs((g) => g.rig.some(c => c.counters.power > 0) ? undefined : optional ? 'unavailable' : 'dormant', function* (g, p) {
     const q = yield* g.pick(
       R,
       'Charge an installed card',

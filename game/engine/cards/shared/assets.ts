@@ -80,7 +80,6 @@ export function* install(
 export const paidTrap = (cost: number, fx: Effect): Effect =>
   function* (g, p) {
     if (
-      p.zone !== 'discard' &&
       g.money(C) >= cost &&
       (yield* g.yes(C, 'Pay ' + creditText(cost) + ' to trigger ' + p.card.title + '?', p))
     ) {

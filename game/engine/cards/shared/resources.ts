@@ -46,10 +46,10 @@ export const earned: Effect = orderAs('fixed', function* (g, p) {
 })
 
 export const loaded = (n: number, key = 'credit'): Effect =>
-  function* (g, p) {
+  orderAs('fixed', function* (g, p) {
     if (key === 'credit') g.store(p, n - credit(p))
     else p.counters[key] = n
-  }
+  })
 
 export const trash: Effect = risk({ selfTrash: true }, function* (g, p) {
   yield* g.trash(p)

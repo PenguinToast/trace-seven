@@ -5,6 +5,46 @@ import { poolAfter } from './payments.ts'
 import { def, modifierSources, title } from './pieces.ts'
 import { isVisible } from './projection.ts'
 
+export type BreachStep = {
+  server: string
+  index: number
+  total?: number
+  priorAccess?: View['priorAccess']
+  automaticHint?: string
+}
+
+// Access text can operate on inactive cards. Match the printed restriction
+// here both when previewing a public candidate and when resolving its access.
+export function accessAbility(g: Match, p: Piece) {
+  const d = g.abilitiesOf(p)
+  return d.access && d.when?.access?.(g, p, p) !== false ? d.access : undefined
+}
+
+function archivesObservers(g: Match) {
+  return g.activeCards().filter(t => {
+    const d = def(t)
+    return d.on?.beforeArchivesAccess || d.on?.access || d.nonTrashAccess
+  })
+}
+
+function observedAccess(g: Match, p: Piece, observers: Piece[]) {
+  return observers.some(t => {
+    const d = def(t)
+    return (d.on?.beforeArchivesAccess && d.when?.beforeArchivesAccess?.(g, t, p) !== false) ||
+      (d.on?.access && d.when?.access?.(g, t, p) !== false) ||
+      (d.nonTrashAccess && d.accessAbilities?.(g, t, p).some(o => o.exec))
+  })
+}
+
+// A card added to Archives mid-breach may still be facedown. Never consult
+// its text or costs before it is chosen. A host or replacement can make even
+// a plain operation a meaningful choice.
+function needsAccessOrder(g: Match, p: Piece, observers: Piece[]) {
+  if (!p.faceup || accessAbility(g, p) || observedAccess(g, p, observers)) return true
+  if (p.card.type !== 'agenda') return false
+  return g.run?.freeStealTitles?.has(p.id) || stealOptions(g, p, []).some(o => o.exec)
+}
+
 export function* breachCards(g: Match, server: string): Flow {
   const r = g.run!,
     site = g.servers.find((s) => s.id === server)
@@ -41,7 +81,16 @@ export function* breachCards(g: Match, server: string): Flow {
       (!r.flags.onlyAccess || !!r.flags['only:' + p.uid]) &&
       (!limited || !r.flags.othersAccessed || limited.uid === p.uid)
     const visible = site.root.filter(newCard)
-    if (server === 'archives') visible.push(...g.corp.discard.filter(newCard))
+    const automatic: Piece[] = []
+    if (server === 'archives') {
+      const smart = !limited && !r.flags.accessLimit && !g.manualTiming('runner')
+      const observers = smart ? archivesObservers(g) : []
+      for (const p of g.corp.discard) {
+        if (!newCard(p)) continue
+        if (smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
+        else visible.push(p)
+      }
+    }
     const hidden =
       n <= 0
         ? []
@@ -50,34 +99,30 @@ export function* breachCards(g: Match, server: string): Flow {
         : server === 'rd'
         ? g.corp.deck.filter(newCard)
         : []
-    if (!hidden.length && !visible.length) break
-    // Every remaining candidate is public. If none can create a decision,
-    // resolve the final batch together, still counting the accesses.
-    if (
-      server === 'archives' &&
-      !limited &&
-      !r.flags.accessLimit &&
-      !g.manualWindows.runner &&
-      visible.every(
-        (t) => t.faceup && t.zone === 'discard' && t.card.type !== 'agenda' && !def(t).access,
-      ) &&
-      !g.activeCards().some(
-        (t) => def(t).on?.beforeArchivesAccess || def(t).on?.access || def(t).nonTrashAccess,
-      )
-    ) {
-      r.accessed += visible.length
-      g.flags.accessed = 1
-      g.report(
+    // Keep the uninteresting cards available until all other accesses
+    // finish. An earlier choice can enable a tool or change a steal cost.
+    if (!hidden.length && !visible.length) {
+      for (const p of automatic) {
+        g.noteAccess(p, server)
+        if (p.card.type === 'agenda') yield* accessDecision(g, p)
+      }
+      if (automatic.length) g.report(
         { kind: 'run', side: 'runner' },
-        'Access ' + visible.length + ' remaining card' + (visible.length === 1 ? '' : 's') + ' in Archives',
+        'Access ' + automatic.length + ' remaining card' + (automatic.length === 1 ? '' : 's') + ' in Archives',
       )
       break
     }
     // Recompute each time. A triggered effect can change the available
     // cards, and restrictions can make a final count unpredictable.
-    const accessed = r.accessed - start
+    const before = r.accessed
+    const accessed = before - start
+    // Progress ticks count the individual accesses. The automatic batch is
+    // described separately, including when there's no order picker.
     const total = limited || r.flags.accessLimit ? undefined
       : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
+    const automaticHint = automatic.length === 0 ? undefined
+      : automatic.length === 1 ? '1 other card resolves automatically.'
+      : automatic.length + ' other cards resolve automatically.'
     let i = 0
     if (visible.length + Number(!!hidden.length) > 1) {
       // Root cards have public board slots even while unrezzed. Central
@@ -102,7 +147,7 @@ export function* breachCards(g: Match, server: string): Flow {
       i = yield {
         side: 'runner', phase: 'choice', options, priorAccess,
         prompt: site.label + ' · Choose access ' + (accessed + 1) + (total ? ' of ' + total : ''),
-        pickHint: limited ? title(limited) + ' limits you to 1 other card.' : undefined,
+        pickHint: limited ? title(limited) + ' limits you to 1 other card.' : automaticHint,
       }
     }
     let p = visible[i]
@@ -111,8 +156,8 @@ export function* breachCards(g: Match, server: string): Flow {
       n--
     }
     visited.add(p.uid + ':' + p.zone)
-    if (limited?.uid !== p.uid) r.flags.othersAccessed = 1
-    priorAccess = yield* g.accessNext(p, accessed + 1, server, total, priorAccess)
+    priorAccess = yield* g.accessNext(p, { server, index: accessed + 1, total, priorAccess, automaticHint })
+    if (r.accessed > before && limited?.uid !== p.uid) r.flags.othersAccessed = 1
   }
 }
 export function payGrip(g: Game, n: number) {
@@ -152,8 +197,7 @@ function basicAccess(access: 'leave' | 'steal' | 'trash') {
 // simple costs before access. Triggers and waivers can change the offer.
 function archivesStealHint(g: Match, p: Piece) {
   const d = g.abilitiesOf(p)
-  if (d.access || g.run?.freeStealTitles?.has(p.id) ||
-      g.activeCards().some(t => def(t).on?.access || def(t).on?.beforeArchivesAccess)) return
+  if (accessAbility(g, p) || g.run?.freeStealTitles?.has(p.id) || observedAccess(g, p, archivesObservers(g))) return
   if (g.protectedBy(p) || g.run?.flags.noSteal) return 'Access · can’t steal'
   const fee = (d.stealFee?.(g, p) ?? 0) + g.mod('stealCost', p)
   if (g.mod('stealGrip', p)) return
@@ -260,11 +304,11 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: stri
   }
 }
 
-export function* accessDecision(g: Match, p: Piece, priorAccess?: View['priorAccess']): Flow<string> {
+export function* accessDecision(g: Match, p: Piece, step?: BreachStep): Flow<string> {
   const notes: string[] = []
   const options = stealOptions(g, p, notes)
   offerAccessAbilities(g, p, options, notes)
-  if (p.zone === 'discard' && options.length === 1 && !options[0].exec && !g.manualWindows.runner) {
+  if (p.zone === 'discard' && p.faceup && options.length === 1 && !options[0].exec && !g.manualTiming('runner')) {
     if (p.card.type === 'agenda') g.report(
       { kind: 'run', side: 'runner', blockedSteal: p.id },
       title(p) + ' · ' + notes.join(' '),
@@ -273,8 +317,8 @@ export function* accessDecision(g: Match, p: Piece, priorAccess?: View['priorAcc
     return notes.join(' ') || 'Left in Archives'
   }
   const i = yield {
-    phase: 'access', side: 'runner', prompt: 'Access · ' + title(p), focus: p, options, priorAccess,
-    pickHint: notes.length ? notes.join(' ') : undefined,
+    phase: 'access', side: 'runner', prompt: 'Access · ' + title(p), focus: p, options, priorAccess: step?.priorAccess,
+    pickHint: [...notes, step?.automaticHint].filter(Boolean).join(' ') || undefined,
   }
   const chosen = options[i]
   if (!chosen.exec) {

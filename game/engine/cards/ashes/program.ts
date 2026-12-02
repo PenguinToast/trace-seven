@@ -1,13 +1,13 @@
 import { runAt, searchAndInstall } from '../shared/events.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { abilityMode, choosePrints, registry } from '../../api.ts'
+import { abilityMode, choosePrints, optionalWhen, registry } from '../../api.ts'
 import {
   alternatives,
   breaker,
   customBreak,
   eligible,
   extraBreak,
-  full,
+  firstFullBreak,
   is,
   stealthPump,
   switchPump,
@@ -30,11 +30,6 @@ import {
   turn,
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
-
-const reward = (n: number): Effect =>
-  function* (g) {
-    g.gain('runner', n)
-  }
 
 const virtual = (g: Game) => eligible(g, 'resource').filter((q) => is(q, 'virtual')).length
 
@@ -137,7 +132,7 @@ export const programCards: Record<string, Definition> = {
       ),
     ),
   },
-  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...full(reward(2), true) },
+  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak(earn(2)) },
   gauss: { ...breaker('barrier', 1, 1, 2, 2), strength: (g, p) => (currentTurn(g, p) ? 3 : 0) },
   pelangi: {
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
@@ -165,23 +160,19 @@ export const programCards: Record<string, Definition> = {
     ...breaker('sentry', 1, 2, 0, 0),
     abilities: stealthPump('sentry', 2),
     when: {
-      encounter: (g, p, t) =>
-        !!t && g.subtype(t, 'sentry') && p.marks.used !== g.serial && extraBreak(g, p, 2, 'stealth'),
+      encounter: (g, p, t) => !!t && g.subtype(t, 'sentry') && alone(g, p),
     },
     on: {
-      encounter: function* (g, p) {
-        if (
-          extraBreak(g, p, 2, 'stealth') &&
-          (yield* g.yes('runner', 'Pay 2 stealth credits to bypass ' + g.run!.ice!.card.title + '?', p))
-        ) {
+      encounter: optionalWhen((g, p) => extraBreak(g, p, 2, 'stealth'), function* (g, p) {
+        if (yield* g.yes('runner', 'Pay 2 stealth credits to bypass ' + g.run!.ice!.card.title + '?', p)) {
           p.marks.used = g.serial
           yield* g.fund('runner', 2, 'stealth', p)
           g.run!.flags.bypass = 1
         }
-      },
+      }),
     },
   },
-  makler: { ...breaker('barrier', 2, 2, 2, 2), ...full(reward(1), true) },
+  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreak(earn(1)) },
   cordyceps: {
     install: place(2, 'virus'),
     when: {

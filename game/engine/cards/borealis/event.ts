@@ -31,12 +31,11 @@ const coreCost: Effect = function* (g, p) {
 export const eventCards: Record<string, Definition> = {
   chastushka: {
     play: runAt('hq'),
+    when: { replaceBreach: g => g.run?.server === 'hq' },
     on: {
       replaceBreach: function* (g) {
-        if (g.run?.server === 'hq') {
-          g.run.flags.noBreach = 1
-          yield* sabotage(g, 4)
-        }
+        g.run!.flags.noBreach = 1
+        yield* sabotage(g, 4)
       },
     },
   },
@@ -87,6 +86,7 @@ export const eventCards: Record<string, Definition> = {
   },
   into_the_depths: {
     play: freeRun,
+    when: { success: g => !!g.run?.flags.passed },
     on: {
       success: function* (g, p) {
         const passed = g.run!.flags.passed || 0
@@ -117,12 +117,13 @@ export const eventCards: Record<string, Definition> = {
   },
   finality: {
     payExtra: coreCost,
+    when: { success: g => g.run?.server === 'rd' },
     play: function* (g, p) {
       yield* g.makeRun('rd', p)
     },
     on: {
-      success: orderAs(g => g.run?.server === 'rd' ? 'fixed' : 'noTargets', function* (g) {
-        if (g.run?.server === 'rd') g.run.extra += 3
+      success: orderAs('fixed', function* (g) {
+        g.run!.extra += 3
       }),
     },
   },

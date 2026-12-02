@@ -1,20 +1,22 @@
-import { orderAs, type Definition, type Effect } from '../../api.ts'
+import { optionalWhen, orderAs, type Definition, type Effect, type Game } from '../../api.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
 import { all, both, count, gain, iceAt, paid } from '../shared/extras.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 
-const dividends = (n: number, benefit: string, fn: Effect): Definition => ({
+const dividends = (n: number, benefit: string, fn: Effect, hasTarget?: (g: Game) => boolean): Definition => ({
   score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
     p.counters.agenda = p.marks.excess * n
   }),
   when: { turnEnd: (g, p) => g.active === 'corp' && p.counters.agenda > 0 },
   on: {
-    turnEnd: function* (g, p) {
+    // Smart timing waits for a possible target. Manual play may still
+    // spend the counter. Searching R&D can matter purely for the shuffle.
+    turnEnd: optionalWhen(g => !hasTarget || g.manualTiming('corp') || hasTarget(g), function* (g, p) {
       if (yield* g.yes('corp', 'Spend 1 agenda counter to ' + benefit + '?', p)) {
         p.counters.agenda--
         yield* fn(g, p)
       }
-    },
+    }),
   },
 })
 
@@ -43,7 +45,7 @@ export const agendaCards: Record<string, Definition> = {
       { installDiscount: Infinity },
     )
     if (t) yield* g.install(t, undefined, Infinity)
-  }),
+  }, g => g.corp.discard.some(t => !t.faceup || g.canInstall(t, Infinity))),
   proprionegation: {
     smartStop: ({ game, window }) =>
       (window === 'initiation' && game.run?.server !== 'archives') ||
@@ -79,7 +81,7 @@ export const agendaCards: Record<string, Definition> = {
       g.placeAdvancement(t, 2, p)
       t.marks.noScore = g.serial
     }
-  }),
+  }, g => all(g).length > 0),
   embedded_reporting: dividends(2, 'find an operation and put it on top of R&D', function* (g, p) {
     const t = yield* g.pick(
       'corp',

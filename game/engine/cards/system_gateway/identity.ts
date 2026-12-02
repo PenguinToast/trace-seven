@@ -8,16 +8,20 @@ const swapPool = (g: Game) => [
   ...g.corp.other.filter((t) => t.zone === 'installed' && t.card.type === 'ice' && t.host),
 ]
 
-const swap: Effect = orderAs(g => swapPool(g).length < 2 ? 'noTargets' : undefined, function* (g, p) {
+function swapChoices(g: Game) {
   const pool = swapPool(g)
   const fits = (t: Piece, dest: Piece) =>
     !dest.host || (t.rezzed && registry[dest.host.id].mod?.canHostIce?.(g, dest.host, t))
-  const choices = (t: Piece) => pool.filter((q) => t !== q && fits(t, q) && fits(q, t))
-  if (pool.length < 2) return
+  const partner = (t: Piece) => (q: Piece) => t !== q && fits(t, q) && fits(q, t)
+  return { choices: (t: Piece) => pool.filter(partner(t)), targets: pool.filter(t => pool.some(partner(t))) }
+}
+
+const swap: Effect = orderAs(g => swapChoices(g).targets.length ? undefined : 'unavailable', function* (g, p) {
+  const { choices, targets } = swapChoices(g)
   const a = yield* g.pick(
     'runner',
     'Swap two pieces of ice?',
-    pool.filter((t) => choices(t).length),
+    targets,
     true,
     p,
   )
@@ -85,7 +89,7 @@ export const identityCards: Record<string, Definition> = {
       ? 'May return 1 card from Archives to HQ.' : 'Archives is empty. Resolving now returns nothing.' },
     mod: { handSize: () => 1 },
     on: {
-      score: orderAs(g => g.corp.discard.length ? 'recover' : 'noTargets', function* (g, p) {
+      score: orderAs(g => g.corp.discard.length ? 'recover' : 'unavailable', function* (g, p) {
         const t = yield* g.pick(
           'corp',
           'Return a card from Archives to HQ?',

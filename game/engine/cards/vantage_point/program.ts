@@ -7,7 +7,7 @@ import { runAt } from '../shared/runs.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const turnHand: Effect = orderAs(
-  (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'noTargets' : undefined,
+  (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'unavailable' : 'soloChoice',
   function* (g, p) {
     if (g.hosted(p).length >= 4) return
     const q = yield* g.pick('runner', 'Host a card facedown to draw 1', g.runner.hand, true, p, {
@@ -108,8 +108,7 @@ export const programCards: Record<string, Definition> = {
       },
     },
     on: {
-      passIce: function* (g, p, t) {
-        p.marks.used = g.serial
+      passIce: orderAs((g, _p, t) => ice(g).some(q => q !== t) ? undefined : 'unavailable', function* (g, p, t) {
         const q = yield* g.pick(
           'runner',
           'Swap the outermost ice with another ice',
@@ -121,7 +120,7 @@ export const programCards: Record<string, Definition> = {
           swap(g, t, q)
           g.run!.flags.keepPosition = 1
         }
-      },
+      }),
     },
   },
   stowaway: {

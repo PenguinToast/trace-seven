@@ -1,4 +1,4 @@
-import { orderAs, type Definition } from '../../api.ts'
+import { optionalWhen, orderAs, type Definition } from '../../api.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
 import { approachingCentral } from '../shared/corpTiming.ts'
 
@@ -43,8 +43,8 @@ export const assetCards: Record<string, Definition> = {
       },
     },
   },
-  luana_campos: atStart(orderAs(g => g.corp.badPub ? undefined : 'noTargets', function* (g, p) {
-    if (g.corp.badPub && (yield* g.yes(C, 'Host 1 bad publicity, gain 3 and draw 1?', p, 'draw'))) {
+  luana_campos: atStart(optionalWhen(g => g.corp.badPub > 0, function* (g, p) {
+    if (yield* g.yes(C, 'Host 1 bad publicity, gain 3 and draw 1?', p, 'draw')) {
       g.corp.badPub--
       plus(p, 'hostedBadPub')
       g.gain(C, 3)

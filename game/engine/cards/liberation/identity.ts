@@ -20,7 +20,7 @@ import { duringRun, orderAs } from '../../api.ts'
 import { grantSub, strengthen } from '../shared/ice.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const nuvem: Effect = orderAs(g => g.corp.deck.length ? undefined : 'noTargets', function* (g, p) {
+const nuvem: Effect = orderAs(g => g.corp.deck.length ? undefined : 'unavailable', function* (g, p) {
   const q = g.corp.deck[0]
   if (q && (yield* g.yes(C, 'Trash ' + q.card.title + ' from R&D?', q))) yield* g.trash(q)
 })
@@ -74,9 +74,9 @@ export const identityCards: Record<string, Definition> = {
     ),
     when: { runEnd: (g, p) => !!p.marks.trashProgram },
     on: {
-      runEnd: function* (g) {
+      runEnd: orderAs(g => g.rig.some(q => !!q.marks.arissana) ? undefined : 'inert', function* (g) {
         for (const q of g.rig.slice()) if (q.marks.arissana) yield* g.trash(q)
-      },
+      }),
     },
   },
   a_teia_ip_recovery: unblank(

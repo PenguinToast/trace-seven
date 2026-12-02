@@ -95,12 +95,10 @@ export const assetCards: Record<string, Definition> = {
   },
   cerebral_overwriter: {
     advanceable: true,
-    access: function* (g, p) {
-      if (p.zone === 'installed')
-        yield* paidTrap(3, function* (g, p) {
-          yield* g.damage(adv(p), 'core', p)
-        })(g, p)
-    },
+    when: { access: (g, p) => p.zone === 'installed' && (adv(p) > 0 || g.manualTiming(C)) },
+    access: paidTrap(3, function* (g, p) {
+      yield* g.damage(adv(p), 'core', p)
+    }),
   },
   vaporframe_fabricator: {
     abilities: ability(

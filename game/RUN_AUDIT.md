@@ -12,6 +12,16 @@ We set up positions in the engine and played through the animated Chromium table
 - Secret bids explain the stakes. Once both bids resolve, Recent changes shows both amounts, even for a pair of zeros.
 - Access shows the actual location, progress when known, alternative tools, additional costs and restrictions. The Runner can tell a second copy from the previous access. In Archives a missed steal leaves a private explanation without another confirmation. Public access effects can identify the card to the waiting player. Unrevealed R&D titles stay private.
 
+## When a pause helps
+
+- Smart pauses before unbroken subroutines, even with an empty rig. Unity’s strength boost cannot break a barrier. The Runner can review Leech or Self-modifying Code without paying and see the break options change after using the ability.
+- A forced zero in a trace or psi game still shows the stakes. An unaffordable Manegarm Skunkworks shows the missing toll before the run ends. ZATO names the subroutine before AirbladeX can interrupt it.
+- Curupira needs a barrier and 3 power counters. Malandragem’s counter ability needs strength 3 or lower and its once-per-turn use. Its Threat 4 ability is a separate option. Check again if Chisel lowers the strength, and stop the encounter if it trashes the ice.
+- Aircheck and Trick Shot can offer another run after a payout makes a remote affordable. When only one remote qualifies, the button names it. Payment remains a separate choice.
+- Archives offers the root, relevant printed access effects, possible steals and cards affected by other abilities. The discard pile stays available while other accesses resolve. An effect can change the price of a steal, return a card to HQ or add a new facedown card. Accessing Mavirus before trashing the root can protect Audrey’s next virus. Charm Offensive can see a matching title before The Basalt Spire recovers it. Hosting instead of accessing with Heliamphora does not count as an access.
+
+See [encounters](tests/engine/encounterOrder.test.ts), [Archives](tests/engine/archivesOrder.test.ts), [trigger conditions](tests/engine/conditionOrder.test.ts) and [follow-up runs](tests/engine/runTargets.test.ts).
+
 ## Animation and interaction follow-up
 
 [Follow-up checks](CHECKS.md) used rules fingerprint `2-db144506770eb7c0`.

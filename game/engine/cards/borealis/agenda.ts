@@ -2,9 +2,9 @@ import { printed } from '../../pieces.ts'
 import { orderAs, type Definition, type Game } from '../../api.ts'
 import { derez } from '../shared/extras.ts'
 
-const needsRez = (g: Game) => g.installed('corp').some(t => t.rezzed) ? undefined : 'noTargets'
+const needsRez = (g: Game) => g.installed('corp').some(t => t.rezzed) ? undefined : 'unavailable'
 // The opponent can count facedown cards, but cannot see which ones are eligible.
-const needsFacedownArchives = (g: Game) => g.corp.discard.some(t => !t.faceup) ? undefined : 'noTargets'
+const needsFacedownArchives = (g: Game) => g.corp.discard.some(t => !t.faceup) ? undefined : 'unavailable'
 
 export const agendaCards: Record<string, Definition> = {
   elivagar_bifurcation: {

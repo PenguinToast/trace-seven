@@ -15,7 +15,7 @@ import { useStored } from '../storage.ts'
 import type { LogReplay } from './matchLog.tsx'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, focusServer, followLesson, followPlay, reveal } from './focus.ts'
+import { discardButton, focusServer, followLesson, followPlay, reveal, runTarget } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
@@ -319,8 +319,12 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (taught || drag || zone || document.querySelector('dialog[open]')) return
     const suggested = advice && document.querySelector<HTMLElement>('.table [data-hint]')
     const pile = pileOf(menu, attention || undefined)
+    // Keep the threat in view until the player selects a setup ability.
+    // Otherwise an optional install in the rig can pan past the ice.
+    const threat = decision.opportunity?.noBreak && !keyboardMove.current && !review && runTarget()
     const next =
       suggested ||
+      threat ||
       (choosingSite && siteRow.current?.querySelector<HTMLElement>('[data-action].sitename, .addSite')) ||
       (pile && discardButton(pile)) ||
       (attention &&

@@ -56,7 +56,7 @@ export const agendaCards: Record<string, Definition> = {
     },
     when: { runStart: (g, p) => once(g, p) },
     on: {
-      runStart: orderAs(g => rezzedElsewhere(g).length ? undefined : 'noTargets', function* (g, p) {
+      runStart: orderAs(g => rezzedElsewhere(g).length ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick('corp', 'Derez to gain 1 credit', rezzedElsewhere(g), true, p)
         if (q) {
           p.marks.used = g.serial
@@ -134,13 +134,14 @@ export const agendaCards: Record<string, Definition> = {
         once(g, p),
     },
     on: {
-      passIce: function* (g, p, t) {
+      passIce: orderAs(g => g.money('corp') || g.corp.hand.length ? undefined : 'unavailable', function* (g, p, t) {
         p.marks.used = g.serial
         const opts = [
           { value: 'decline', label: 'Decline' },
           ...(g.money('corp') ? [{ value: 'pay', label: 'Pay 1 credit' }] : []),
           ...(g.corp.hand.length ? [{ value: 'trash', label: 'Trash from HQ' }] : []),
         ]
+        if (opts.length === 1) return
         const choice = opts[yield* g.choose('corp', 'Encounter ' + t!.card.title + ' again?', opts, p, 'mode')]
         if (choice.value === 'decline') return
         if (choice.value === 'trash') yield* g.trash((yield* g.pick(
@@ -153,7 +154,7 @@ export const agendaCards: Record<string, Definition> = {
         ))!)
         else yield* g.fund('corp', 1)
         if (t?.rezzed) yield* g.encounterIce(t)
-      },
+      }),
     },
   },
   kingmaking: {
@@ -213,7 +214,7 @@ export const agendaCards: Record<string, Definition> = {
     smartStop: (ctx) => ctx.window === 'end-window' || corpTiming.approachingCentral(ctx),
 
     score: count(2),
-    steal: orderAs(g => g.corp.discard.length ? 'recover' : 'noTargets', function* (g, p) {
+    steal: orderAs(g => g.corp.discard.length ? 'recover' : 'unavailable', function* (g, p) {
       if (g.corp.discard.length && (yield* g.yes('corp', 'Recover a card?', p))) yield* take(g, p)
     }),
     abilities: paid(

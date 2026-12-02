@@ -9,7 +9,7 @@ import {
   customBreak,
   eligible,
   expel,
-  full,
+  firstFullBreak,
   is,
   selfTrash,
   switchPump,
@@ -92,13 +92,13 @@ export const programCards: Record<string, Definition> = {
   propeller: { ...breaker('barrier', 1, 1, 0, 0), ...tokenPump('power', 4) },
   abaasy: {
     ...breaker('code gate', 1, 1, 2, 2),
-    ...full(function* (g, p) {
+    ...firstFullBreak(orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
       const q = yield* g.pick('runner', 'Trash a card to draw 1', g.runner.hand, true, p, { purpose: 'trash' })
       if (q) {
         yield* g.trash(q)
         yield* g.draw('runner', 1)
       }
-    }, true),
+    })),
   },
   hush: {
     hostIce: true,
@@ -154,13 +154,13 @@ export const programCards: Record<string, Definition> = {
   nanuq: { ...breaker('all', 2, 2, 1, 1), removeOnUninstall: true, on: { score: expel, steal: expel } },
   orca: {
     ...breaker('sentry', 2, 999, 2, 3),
-    ...full(charge, true),
+    ...firstFullBreak(charge),
   },
   k2cp_turbine: { mod: { strength: (g, p, t) => (rigIs(t, 'icebreaker') && !rigIs(t, 'ai') ? 2 : 0) } },
   world_tree: {
     when: { success: first },
     on: {
-      success: function* (g, p) {
+      success: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {
         const old = yield* g.pick(
           'runner',
           'Trash a card to search your stack?',
@@ -192,7 +192,7 @@ export const programCards: Record<string, Definition> = {
           g, g.runner.deck.filter(t => type === t.card.type), 3, p,
           'Replace ' + old.card.title + ' for 3₡ less',
         )
-      },
+      }),
     },
   },
   matryoshka: {

@@ -243,7 +243,11 @@ When an effect offers cards outside the board, a chooser opens with the eligible
 
 **Timing** sets private preferences for nine paid ability windows, grouped by turn and run. Settings that override Smart are highlighted. Smart skips routine choices until they’re likely to matter. It remembers passes between opposing clicks and skips repeats of a declined effect during a full break. Unresolved subroutines, jack-out decisions and facedown cards on the attacked server still get stops. Selecting a card shows its other available plays.
 
-When abilities trigger together, Smart handles known independent effects and abilities that can do nothing. For example, Project Ingatan gets its counters before Precision Design offers to return a card to HQ. You still choose the card or decline. If an ability could supply a missing target, change a cost or affect what you learn, the game can ask which to resolve first. **Timing → Stop at all windows** gives you every ordering choice. Rewind to before the triggering play to try a different order.
+**No break right now** means you can’t break a subroutine with the plays currently offered. You can still review available tools, such as Self-modifying Code, before letting the ice fire. The panel updates if you install a breaker or weaken the ice. Reviewing a tool spends nothing.
+
+When abilities trigger together, Smart offers the ones you can use now. If Fermenter adds the second virus counter that The Nihilist needs, you can decide whether to spend the counters after Fermenter resolves. If two abilities could affect one another, the game can ask which to use first. **Timing → Stop at all windows** gives you manual ordering. Rewind to before the triggering play to try a different order.
+
+On an Archives breach, choose the order of cards that can affect play. You still access the other cards automatically. For example, Cerebral Overwriter needs to be installed to do damage, so a copy in the discard pile usually needs no input. You can still choose it for an ability like Cupellation. The count above the picker covers the individual accesses, with a separate note for the automatic ones.
 
 When several abilities start a turn, use **Edit order** to drag them into sequence, or pick them one by one. **Repeat last order** uses the sequence you actually played in this match. **Review order** flags new, missing or changed abilities. Choices and payments stay live. During your next prompt, **Stop order** leaves the current ability open and clears any unsubmitted picks.
 

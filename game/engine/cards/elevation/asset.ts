@@ -1,5 +1,5 @@
 import { amounts } from '../shared/events.ts'
-import { orderAs, type Definition, type Effect } from '../../api.ts'
+import { optionalWhen, orderAs, type Definition, type Effect, type Game, type Piece } from '../../api.ts'
 import { forfeit } from '../shared/extras.ts'
 import { campaignOrder } from '../shared/gateway.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -19,14 +19,12 @@ import {
   runnerTrash,
 } from '../shared/assets.ts'
 
+const playableTransaction = (g: Game, t: Piece) => t.card.subtypes.includes('transaction') && g.canPlay(t)
+
 const phat: Effect = function* (g, p) {
-  const n = yield* g.choose(
-    C,
-    'Remove power to increase damage',
-    amounts(Math.min(2, p.counters.power ?? 0)),
-    p,
-  )
-  plus(p, 'power', -n)
+  const max = Math.min(2, p.counters.power ?? 0)
+  const n = max ? yield* g.choose(C, 'Remove power to increase damage', amounts(max), p) : 0
+  if (n) plus(p, 'power', -n)
   yield* g.damage({ base: 1, bonus: n, reason: 'power spent' }, 'net', p)
 }
 
@@ -62,6 +60,7 @@ export const assetCards: Record<string, Definition> = {
   },
   byte: {
     revealFromRD: true,
+    when: { access: (_g, p) => p.zone !== 'discard' },
     access: paidTrap(4, function* (g, p) {
       yield* g.tag(1)
       yield* g.damage(3, 'net', p)
@@ -113,7 +112,7 @@ export const assetCards: Record<string, Definition> = {
           yes: 'Forfeit an agenda', no: 'Reveal and trash 3 from HQ',
         }, p, 'forfeit')))
       ) {
-        const q = (yield* g.pick(C, 'Forfeit an agenda', agendas, false, p))!
+        const q = (yield* g.pick(C, 'Forfeit an agenda', agendas, false, p, { purpose: 'forfeit', verb: 'Forfeit' }))!
         return () => forfeit(g, q)
       }
       const chosen = yield* selectCards(g, C, 'Reveal and trash 3 cards from HQ', g.corp.hand, 3, {
@@ -124,16 +123,17 @@ export const assetCards: Record<string, Definition> = {
         yield* g.trashMany(chosen, C, true)
       }
     },
-    ...atStart(function* (g, p) {
+    // A facedown card may be a transaction. Don't expose it through timing.
+    ...atStart(optionalWhen(g => g.corp.discard.some(t => !t.faceup || playableTransaction(g, t)), function* (g, p) {
       const q = yield* g.pick(
         C,
         'Play a transaction from Archives?',
-        g.corp.discard.filter((c) => c.card.subtypes.includes('transaction') && g.canPlay(c)),
+        g.corp.discard.filter((c) => playableTransaction(g, c)),
         true,
         p,
         { purpose: 'playOperation' },
       )
       if (q) yield* g.play(q, true)
-    }),
+    })),
   },
 }

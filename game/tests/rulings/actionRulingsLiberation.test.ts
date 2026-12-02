@@ -252,6 +252,9 @@ test('NRDB 959 · Adrian psi limits an opponent unable to spend credits to zero 
     return undefined
   })
   assert.ok(bid)
+  const result = g.project('runner').events?.find(e => e.kind === 'psi')
+  assert.ok(result?.kind === 'psi')
+  assert.equal(result.runner, 0)
 })
 test('NRDB 960 1247 · Charm Offensive must pay Daniela with two randomly selected grip cards in sampled order', () => {
   const g = fixture(),

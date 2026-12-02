@@ -14,6 +14,35 @@ async function approach(g, server, width, extra = 0) {
   return runTable(g, width)
 }
 
+// A legal pump is not a legal break. The Runner should see and accept
+// the consequence before the encounter can end, even on a one-button stop.
+async function blockedRun(width, toll) {
+  const g = fixture()
+  const blocker = rez(g, toll ? 'manegarm_skunkworks' : 'palisade', 'new')
+  if (!toll) put(g, 'unity')
+  g.runner.clicks = 1
+  g.runner.credits = 3
+  const t = await approach(g, blocker.server, width)
+  const {runner} = t
+  try {
+    if (toll) {
+      await runner.pick(pass)
+      assert.match(await stopText(runner), /Manegarm Skunkworks requires 2 clicks/i)
+      assert.deepEqual(runner.view().actions.map(a => a.mode), ['end'])
+    } else {
+      assert.equal(runner.view().window, 'encounter-ice')
+      assert.match(await stopText(runner), /No break right now/i)
+      assert.match(await stopText(runner), /Let Palisade end the run/i)
+      assert.ok(!g.run.subs[0].fired)
+    }
+    assert.ok(!g.run.ended)
+    await runner.pick(toll ? a => a.mode === 'end' : pass)
+    assert.equal(g.run, undefined)
+    assert.equal(g.runner.credits, 3)
+    assert.ok(!g.flags.success)
+  } finally { await t.close() }
+}
+
 async function installBeforeRez(width) {
   const g = fixture()
   const agenda = put(g, 'offworld_office', 'new')
@@ -57,6 +86,8 @@ async function searchDuringEncounter(width) {
   const g = fixture()
   const ice = put(g, 'palisade', 'rd')
   const code = put(g, 'self_modifying_code')
+  const leech = put(g, 'leech')
+  leech.counters.virus = 1
   const breaker = add(g, 'cleaver', 'deck')
   add(g, 'unity', 'deck')
   add(g, 'bellona', 'deck')
@@ -66,8 +97,11 @@ async function searchDuringEncounter(width) {
   try {
     await corp.pick(a => a.kind === 'rez' && a.card === ice.uid)
     if (runner.view().window === 'approach-ice') await runner.pick(pass)
-    await runner.press(runner.p.locator('.rig [data-uid="' + code.uid + '"]'))
+    assert.match(await stopText(runner), /No break right now/i)
+    await runner.press(runner.p.locator('.windowTools button').filter({hasText: 'Self-modifying Code'}))
     assert.deepEqual(await runner.sent(), [])
+    assert.equal(leech.counters.virus, 1)
+    assert.equal(code.zone, 'installed')
     await runner.pick(a => a.card === code.uid)
     assert.equal(code.zone, 'discard')
     assert.equal(g.runner.credits, 5)
@@ -78,6 +112,7 @@ async function searchDuringEncounter(width) {
     await runner.pick(a => a.card === breaker.uid)
     assert.equal(breaker.zone, 'installed')
     assert.equal(g.runner.credits, 2)
+    assert.doesNotMatch(await stopText(runner), /No break right now/i)
     await runner.pick(a => a.dynamic === 'auto-pump-and-break')
     assert.equal(g.runner.credits, 1)
     await runner.pick(pass)
@@ -152,6 +187,8 @@ async function payDuringBreach(width) {
 
 try {
   for (const width of [390, 568, 1440]) {
+    await blockedRun(width, false)
+    await blockedRun(width, true)
     await installBeforeRez(width)
     await searchDuringEncounter(width)
     await payDuringBreach(width)

@@ -1,6 +1,6 @@
 import { orderAs } from '../../api.ts'
 import { prevented } from '../../pieces.ts'
-import type { Definition } from '../../api.ts'
+import type { Definition, Game, Piece } from '../../api.ts'
 import {
   C,
   R,
@@ -15,26 +15,26 @@ import {
   site,
 } from '../shared/events.ts'
 
+const charmTargets = (g: Game, event: Piece) => g.installed(C).filter(t =>
+  t.rezzed && event.marks[t.id] && !g.mod('cannotTrash', t) &&
+  g.mod('trashGrip', t) <= g.runner.hand.length)
+
 export const eventCards: Record<string, Definition> = {
   charm_offensive: {
     play: runAt('archives'),
+    // A later steal can recover an unseen copy or rez a new target.
+    // Never test the identity of a facedown installed card here.
+    when: {
+      access: (g, p, q) => q?.zone === 'discard' && !p.marks[q.id] &&
+        ['ice', 'upgrade', 'asset'].includes(q.card.type) &&
+        g.installed(C).some(t => t.rezzed ? t.id === q.id : (t.card.type === 'ice') === (q.card.type === 'ice')),
+    },
     on: {
-      access: function* (g, p, q) {
-        if (q?.zone === 'discard') p.marks[q.id] = 1
-      },
-      runEnd: function* (g, p) {
-        const q = yield* g.pick(
-          R,
-          'Trash a rezzed copy?',
-          g
-            .installed(C)
-            .filter((t) => t.rezzed && p.marks[t.id] && !g.mod('cannotTrash', t) &&
-              g.mod('trashGrip', t) <= g.runner.hand.length),
-          true,
-          p,
-        )
+      access: orderAs('fixed', function* (_g, p, q) { p.marks[q!.id] = 1 }),
+      runEnd: orderAs((g, p) => charmTargets(g, p).length ? undefined : 'unavailable', function* (g, p) {
+        const q = yield* g.pick(R, 'Trash a rezzed copy?', charmTargets(g, p), true, p)
         if (q) yield* g.trashMany([q], R)
-      },
+      }),
     },
   },
   scrounge: {
@@ -130,9 +130,9 @@ export const eventCards: Record<string, Definition> = {
     when: { success: (g) => g.run?.server === 'rd' },
     play: runAt('rd'),
     on: {
-      success: function* (g) {
+      success: orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g) {
         for (let i = 0; i < 3; i++) if (!(yield* install(g, R, g.runner.hand, 1))) break
-      },
+      }),
     },
   },
   ritual: {

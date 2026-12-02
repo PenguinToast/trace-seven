@@ -1,13 +1,13 @@
 import { selectCards } from '../shared/selection.ts'
 import { hostedInstallLabel } from '../../installPlan.ts'
 import type { Definition, Effect, Piece } from '../../api.ts'
-import { abilityMode, orderAs } from '../../api.ts'
+import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const newHost = (p: Piece, t: Piece) => t !== p.host && is(t, 'icebreaker') && !is(t, 'ai')
 const hostBreaker: Effect = orderAs(
-  (g, p) => g.rig.some(t => newHost(p, t)) ? 'assignment' : 'noTargets',
+  (g, p) => g.rig.some(t => newHost(p, t)) ? 'assignment' : 'unavailable',
   function* (g, p) {
     const q = yield* g.pick(
       'runner',
@@ -29,10 +29,10 @@ export const hardwareCards: Record<string, Definition> = {
       turnEnd: own,
     },
     on: {
-      install: function* (g, p) {
+      install: orderAs(g => g.runner.deck.length ? 'soloChoice' : 'unavailable', function* (g, p) {
         if (g.runner.deck.length && (yield* g.yes('runner', 'Host the top stack card on Bling?', p)))
           g.host(p, g.runner.deck[0])
-      },
+      }),
       turnEnd: orderAs((g, p) => g.hosted(p).length ? undefined : 'noTargets', function* (g, p) {
         yield* g.trashMany(g.hosted(p))
       }),
@@ -40,13 +40,13 @@ export const hardwareCards: Record<string, Definition> = {
   },
   detente: {
     mod: { mu },
-    when: { success: (g) => firstHQ(g) && g.corp.hand.length > 0 },
+    when: { success: firstHQ },
     on: {
-      success: function* (g, p) {
+      success: optionalWhen(g => g.corp.hand.length > 0, function* (g, p) {
         const h = g.corp.hand
-        if (h.length && (yield* g.yes('runner', 'Host a random HQ card faceup on Détente?', p)))
+        if (yield* g.yes('runner', 'Host a random HQ card faceup on Détente?', p))
           g.host(p, h[g.random(h.length)])
-      },
+      }),
     },
     abilities: (g, p, s, phase) =>
       phase === 'action' && g[s].clicks && g.hosted(p).length >= 2
@@ -147,7 +147,7 @@ export const hardwareCards: Record<string, Definition> = {
               g.hosted(p).filter((t) => g.canInstall(t)),
               false,
               p,
-              { installDiscount: 0 },
+              { installDiscount: 0, installQuoted: true },
             )
             if (q) yield* g.install(q)
           },

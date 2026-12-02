@@ -57,6 +57,8 @@ export type Run = {
   pastIce?: boolean
   ice?: Piece
   replacementIce?: Piece
+  // Zone changes replace marks. Only the same installation counts on a retry.
+  lastEncountered?: Piece['marks']
   subs: (Subroutine & { broken: boolean; fired: boolean; by?: Piece })[]
   successful: boolean
   ended: boolean
@@ -81,6 +83,7 @@ export type Decision = {
   focus?: Piece
   pickHint?: string
   pickSteps?: View['pickSteps']
+  reviewTarget?: boolean
   priorAccess?: View['priorAccess']
   pause?: { reason: NonNullable<View['pause']>['reason']; option?: Option }
   pickGroup?: View['pickGroup']
@@ -136,6 +139,8 @@ export type PickDetails = {
   declineLabel?: string
   purpose?: Action['pickPurpose']
   installDiscount?: number
+  // The action on the host already named the only card and its price.
+  installQuoted?: boolean
   server?: string
   inwardFrom?: string
   progress?: View['pickProgress']
@@ -165,7 +170,7 @@ export function* choosePrints(
 // See cards/README.md for the guarantees required by each classification.
 export type OrderClass =
   | { income: number }
-  | 'inert' | 'dormant' | 'noTargets' | 'fixed' | 'recover' | 'soloChoice'
+  | 'inert' | 'unavailable' | 'dormant' | 'noTargets' | 'fixed' | 'recover' | 'soloChoice'
   | 'mark' | 'runnerDraw' | 'optionalCorpDraw' | 'finalPayout' | 'assignment' | 'moveGrid'
 export type OrderHint = OrderClass | ((g: Game, p: Piece, target?: Piece) => OrderClass | undefined)
 export type Effect = {
@@ -182,6 +187,16 @@ export function orderAs(order: OrderHint, effect: Effect): Effect {
   annotated.order = order
   if (effect.subEffect) annotated.subEffect = effect.subEffect
   return annotated
+}
+// An optional instruction can become usable during the same reaction window.
+// Leave it pending until then. Its controller can still decline it later.
+export function optionalWhen(ready: (g: Game, p: Piece, target?: Piece) => boolean, effect: Effect): Effect {
+  return orderAs(
+    (g, p, target) => ready(g, p, target) ? undefined : 'unavailable',
+    function* (g, p, target) {
+      if (ready(g, p, target)) yield* effect(g, p, target)
+    },
+  )
 }
 export type Value = (g: Game, p: Piece, target?: Piece) => number
 export type Definition = {
@@ -324,6 +339,7 @@ export interface Game {
   activeCards(side?: Side): Piece[]
   strength(p: Piece): number
   boost(p: Piece, n: number): void
+  manualTiming(side: Side): boolean
   effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision): number | undefined
   choose(side: Side, msg: string, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Flow<number>
   pick(

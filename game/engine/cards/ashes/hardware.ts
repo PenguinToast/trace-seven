@@ -2,7 +2,7 @@ import { selectCards } from '../shared/selection.ts'
 import { creditText, def, prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import type { Definition, Effect, Game } from '../../api.ts'
-import { abilityMode, orderAs, registry } from '../../api.ts'
+import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import {
   alone,
@@ -108,7 +108,7 @@ export const hardwareCards: Record<string, Definition> = {
     when: { install: (g, p, t) => is(t, 'hardware') && g.flags['install:hardware'] === 1 },
     on: {
       install: oneCard,
-      runStart: orderAs(g => g.runner.hand.length ? undefined : 'noTargets', function* (g, p) {
+      runStart: orderAs(g => g.runner.hand.length ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick(
           'runner',
           'Install hardware for 1 credit more?',
@@ -125,8 +125,8 @@ export const hardwareCards: Record<string, Definition> = {
     mod: { mu: () => 2, handSize: () => 1 },
     when: { turnEnd: own },
     on: {
-      turnEnd: orderAs((g) => g.corp.credits === g.runner.credits ? undefined : 'dormant', function* (g, p) {
-        if (g.corp.credits === g.runner.credits && (yield* g.yes('runner', 'Gain 2 credits?', p)))
+      turnEnd: optionalWhen(g => g.corp.credits === g.runner.credits, function* (g, p) {
+        if (yield* g.yes('runner', 'Gain 2 credits?', p))
           g.gain('runner', 2)
       }),
     },
@@ -194,13 +194,13 @@ export const hardwareCards: Record<string, Definition> = {
   },
   boomerang: {
     playWarning: g => ice(g).length ? undefined : 'No ice to choose',
-    install: function* (g, p) {
+    install: orderAs(g => ice(g).length ? 'assignment' : 'fixed', function* (g, p) {
       const q = yield* g.pick('runner', 'Mark ice for Boomerang', ice(g), false, p, { purpose: 'markIce' })
       // Resolving the install ability restricts use even when there was
       // no ice to choose. Turning faceup without installing is different.
       p.marks.chosen = 1
       if (q) p.marks[q.uid] = 1
-    },
+    }),
     abilities: toolBreak(
       'Trash Boomerang to break up to 2 subroutines', 2, 'Trash',
       function* (g, p) {
@@ -211,7 +211,7 @@ export const hardwareCards: Record<string, Definition> = {
     ),
     when: { runEnd: (g, p) => !!g.run?.successful && !!p.marks.returnCopy },
     on: {
-      runEnd: function* (g, p) {
+      runEnd: orderAs((g, p) => g.runner.discard.some(t => t.id === p.id) ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick(
           'runner',
           'Shuffle a copy of Boomerang into the stack',
@@ -223,33 +223,28 @@ export const hardwareCards: Record<string, Definition> = {
           g.move(q, 'deck')
           g.shuffle('runner')
         }
-      },
+      }),
     },
   },
   mu_safecracker: {
-    when: {
-      success: (g, p) => (at('hq')(g) && money(g, p, true) >= 1) || (at('rd')(g) && money(g, p, true) >= 2),
-    },
+    when: { success: g => at('hq')(g) || at('rd')(g) },
     on: {
-      success: function* (g, p) {
+      success: optionalWhen((g, p) => money(g, p, true) >= (at('rd')(g) ? 2 : 1), function* (g, p) {
         const n = at('rd')(g) ? 2 : 1
-        if (
-          money(g, p, true) >= n &&
-          (yield* g.yes('runner', 'Pay ' + creditText(n, 'stealth') + ' for an extra access?', p))
-        ) {
+        if (yield* g.yes('runner', 'Pay ' + creditText(n, 'stealth') + ' for an extra access?', p)) {
           yield* pay(g, p, n, true)
           const key = 'bonus:' + g.run!.server
           g.run!.flags[key] = (g.run!.flags[key] || 0) + 1
         }
-      },
+      }),
     },
   },
   prognostic_q_loop: {
     smartStop: runnerTiming.installWindow,
 
-    when: { runStart: (g) => g.flags.runs === 1 && g.runner.deck.length > 0 },
+    when: { runStart: (g) => g.flags.runs === 1 },
     on: {
-      runStart: function* (g, p) {
+      runStart: optionalWhen(g => g.runner.deck.length > 0, function* (g, p) {
         if (yield* g.yes('runner', 'Privately look at the top 2 cards of your stack?', p))
           g.report(
             { kind: 'reveal', side: 'runner' },
@@ -260,7 +255,7 @@ export const hardwareCards: Record<string, Definition> = {
                 .join(', '),
             'runner',
           )
-      },
+      }),
     },
     abilities: paid(
       'Pay 1₡ · Reveal your top card to the Corp. You may install it if it’s a program or hardware.',

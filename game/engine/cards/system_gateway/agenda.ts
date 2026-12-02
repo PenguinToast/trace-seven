@@ -5,7 +5,7 @@ import { gain, ice, tag, trashRunner } from '../shared/gateway.ts'
 const both = (f: Effect): Definition => ({ score: f, steal: f })
 
 const unrezzed = (g: Game) => ice(g).filter(c => !c.rezzed)
-const rezzing = orderAs(g => unrezzed(g).length ? undefined : 'noTargets', function* (g, p) {
+const rezzing = orderAs(g => unrezzed(g).length ? undefined : 'unavailable', function* (g, p) {
   const t = yield* g.pick(
     'corp',
     'Rez a piece of ice for free?',
