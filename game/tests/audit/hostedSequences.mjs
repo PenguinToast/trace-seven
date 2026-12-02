@@ -94,6 +94,34 @@ async function attach(width) {
   })
 }
 
+// Two legal copies on one ice must keep their own counters and controls.
+// The second break is no longer ambiguous once one copy is spent.
+async function duplicates(width) {
+  const g = fixture(), ice = rez(g, 'whitespace')
+  const one = put(g, 'botulus'), two = put(g, 'botulus')
+  await table(g, width, async ({runner, corp}) => {
+    await runner.pick(a => a.kind === 'run' && a.server === 'hq')
+    for (const seat of [runner, corp]) {
+      await seat.press(tab(ice))
+      assert.match(await tray(seat).innerText(), /Botulus #1/)
+      assert.match(await tray(seat).innerText(), /Botulus #2/)
+      assert.equal(await tray(seat).locator('.hostAction').count(), seat === runner ? 2 : 0)
+    }
+    await close(corp)
+    await runner.click(tray(runner).getByRole('button', {name: /Botulus #2 · Break/i}))
+    assert.equal(two.counters.virus, 0)
+    assert.equal(one.counters.virus, 1)
+    await runner.pick(a => a.kind === 'choice')
+    await runner.press(tab(ice))
+    const remaining = tray(runner).locator('.hostAction')
+    assert.match(await remaining.innerText(), /Botulus #1/)
+    assert.equal(await tray(runner).locator(face(two) + ' [data-stat="virus"]').innerText(), '0')
+    await runner.click(remaining)
+    assert.equal(one.counters.virus, 0)
+    assert.ok(g.run.subs.every(s => s.broken))
+  })
+}
+
 async function returnToHQ(width) {
   const g = fixture(), tool = put(g, 'detente')
   const present = ['hedge_fund', 'palisade', 'seamless_launch'].map(id => add(g, id))
@@ -162,7 +190,7 @@ async function playFromHost(width) {
 
 try {
   for (const width of [1440, 390, 568])
-    for (const scenario of [flipCopy, playFromHost, nest, facedown, attach, returnToHQ]) {
+    for (const scenario of [flipCopy, playFromHost, nest, facedown, attach, duplicates, returnToHQ]) {
       await scenario(width)
       console.log(scenario.name, width)
     }

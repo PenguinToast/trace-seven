@@ -165,6 +165,7 @@ function publicAction(g: Game, option: Option, key: string): Action {
   const { breakQuote, serverInstall } = action
   if (action.runTargets) action.runTargets = action.runTargets.slice()
   if (action.iceHosts) action.iceHosts = action.iceHosts.slice()
+  if (action.rigHosts) action.rigHosts = action.rigHosts.map(h => ({ ...h }))
   const purge = action.kind === 'purge' || (action.pickPurpose === 'purge' && action.answer)
   if (purge && !hasPurgeEffect(g)) action.emptyPurge = true
   if (breakQuote) {

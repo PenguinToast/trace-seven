@@ -68,10 +68,12 @@ function parseMove(side: Side, p: Fields) {
       'Invalid run target')
     plan.runServer = p.runServer
   }
-  if (prefix === movePrefix.host || p.iceHost !== undefined) {
-    check(prefix === movePrefix.host && side === 'runner' && /^\d+\.\d+$/.test(key) && identifier(p.iceHost),
-      'Invalid ice host')
-    plan.iceHost = p.iceHost
+  if (prefix === movePrefix.host || p.iceHost !== undefined || p.rigHost !== undefined) {
+    const field = p.iceHost !== undefined ? 'iceHost' : 'rigHost'
+    const host = p[field]
+    check(prefix === movePrefix.host && side === 'runner' && /^\d+\.\d+$/.test(key) && identifier(host) &&
+      (p.iceHost === undefined || p.rigHost === undefined), 'Invalid install host')
+    plan[field] = host
   }
   for (const [field, token] of [['pickKeys', movePrefix.pick], ['orderKeys', movePrefix.order]] as const) {
     const keys = p[field]
@@ -133,8 +135,9 @@ async function playAtTarget(store: MatchStore, quota: Limits, m: Match, key: str
   const before = (await store.displayHead(m)).frame.runner
   const play = before.actions.find(a => a.key === key)
   check(play?.card, 'Choose a card to play.')
-  const { runServer, iceHost } = plan
+  const { runServer, iceHost, rigHost } = plan
   if (runServer) check(play.runTargets?.includes(runServer), 'That card cannot run this server.')
+  else if (rigHost) check(play.rigHosts?.some(h => h.uid === rigHost), 'That card cannot be hosted here.')
   else check(iceHost && play.iceHosts?.includes(iceHost), 'That card cannot be hosted on this ice.')
   const guided = guidedLesson(m)
   await store.move(m, 'runner', key)
@@ -144,7 +147,7 @@ async function playAtTarget(store: MatchStore, quota: Limits, m: Match, key: str
       boardEvents(before, next).some(e => e.kind === 'run' && e.start))) return
   const choices = next.actions.filter(a => runServer
     ? a.pickPurpose === 'run' && a.mode === runServer
-    : a.pickPurpose === 'hostOnIce' && a.card === iceHost)
+    : a.pickPurpose === (rigHost ? 'host' : 'hostOnIce') && a.card === (rigHost ?? iceHost))
   if (choices.length !== 1) return
   quota.revision(m.revision)
   await store.move(m, 'runner', choices[0].key)
@@ -175,7 +178,7 @@ async function decide(
         check(!m.unguided, 'This lesson is already in free play.')
         m.unguided = true
         await store.save(m)
-      } else if (plan.runServer || plan.iceHost) await playAtTarget(store, quota, m, key, plan)
+      } else if (plan.runServer || plan.iceHost || plan.rigHost) await playAtTarget(store, quota, m, key, plan)
       else await store.move(m, side, key, plan)
       break
     }

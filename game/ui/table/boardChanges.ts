@@ -17,6 +17,7 @@ export type BoardChange = {
   side: Side
   target: Target
   uid?: string
+  hosted?: boolean
   server?: string
   label?: string
   compactLabel?: string
@@ -114,7 +115,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
   function pulse({ side, area, surface, site, face }: Spot, label?: string, moved = false, counters?: CounterDelta[]) {
     const card: BoardChange = { side, target: 'card', uid: surface, label }
     // A hosted card can highlight its host, but its counters aren't the host's.
-    if (counters?.length && surface === face.uid) {
+    if (surface !== face.uid) card.hosted = true
+    else if (counters?.length) {
       card.counters = counters
       const delta = counters.find(c => c.kind === 'advancement' && c.amount > 0)
       // The net change can span several effects or a missed decision.

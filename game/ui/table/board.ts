@@ -102,8 +102,8 @@ export function playDrop(v: View, actions: readonly Action[], uid: string) {
   if (plays.length === 1 && !plays[0].secondary && actions.includes(plays[0])) return plays[0]
 }
 
-export function iceDropHosts(play?: Action, taught?: Action) {
-  if (!taught && !play?.replaces?.length) return play?.iceHosts
+export function hostDrop(play?: Action, taught?: Action) {
+  if (!taught && !play?.replaces?.length && (play?.iceHosts?.length || play?.rigHosts?.length)) return play
 }
 
 function cardTargets(v: View, targets: Map<string, Action>) {

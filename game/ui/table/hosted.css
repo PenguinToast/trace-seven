@@ -1,43 +1,151 @@
-/* Keep the contents control independent of the host's normal play. On
-   ice, anchor it to the exposed edge and make room in the counter row. */
-.cardWrap > .hostTab {
-  position: absolute;
-  top: 0;
-  right: -1px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  z-index: 5;
-  min-height: 25px;
-  min-width: 30px;
-  padding: 2px;
-  border-radius: 4px;
-  font: 600 15px cond;
-  background: #132038;
-  border: 1px solid #adbeef;
-  color: #eff6ff;
-  box-shadow: 0 2px 5px #0008;
-}
-:is(.hostLink, .hostTab) > svg { width: 1em; height: 1em; flex: none; }
-.cardWrap > .hostTab:is([data-ready], :hover, [data-aimed]) { color: #051823; border-color: var(--c); background: var(--c); }
-.cardWrap > .hostTab[data-aimed] { outline: 2px solid white; }
-.icebank .hostTab {
-  right: calc(-.1425 * var(--h));
-  top: 14.25%;
-}
-.icebank .cardWrap:has(.hostTab) .tokens { padding-right: 32px; }
 .task .hostLink { display: flex; align-items: center; gap: 8px; text-align: left; }
 .task .hostLink small { display: block; }
-.hostedTray > div {
-  --h: clamp(135px, 22vh, 180px);
-  width: calc(.715 * var(--h));
-  display: flex;
-  flex-direction: column;
-  align-items: start;
-  gap: 4px;
+.task .hostLink > svg, .hostBadge > svg { width: 1em; height: 1em; flex: none; }
+
+.cardWrap > .hostTab {
+  --rim: #91a8c2;
+  position: absolute;
+  padding: 0;
+  min-height: 0;
+  background: #0b2030;
+  color: #edf4ff;
+  border: 0;
+  overflow: visible;
+  box-shadow: 0 0 0 1px var(--rim), 0 2px 8px #030812cc;
+  transition: filter .15s, box-shadow .15s;
 }
-.hostedTray strong { font: 600 1.05rem/1.12 cond; margin-top: 5px; }
-.hostedTray [data-nested] > span:not(.cardWrap) { font: 1rem cond; color: var(--c); }
-.hostedTray small { font: .92rem cond; text-transform: none; letter-spacing: 0; }
-.hostedTray [data-host-state=held] { color: #b5c2d4; }
+.cardWrap > .hostTab:is([data-ready], :hover, :focus-visible, [data-aimed]) {
+  --rim: var(--mint);
+  color: var(--rim);
+  box-shadow: 0 0 0 1.5px var(--rim), 0 0 12px #4bffbe75;
+}
+.cardWrap > .hostTab[data-aimed] { outline: 2px solid white; outline-offset: 2px; }
+.hostArt { display: block; position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.hostArt img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+.hostArt .cardback { animation: none; }
+.hostArt img[data-facedown] { filter: brightness(.7) saturate(.6); border: 2px dashed #ffc494; }
+.hostBadge {
+  position: absolute;
+  right: -3px;
+  bottom: 2px;
+  display: flex;
+  align-items: center;
+  color: white;
+  gap: 2px;
+  font: clamp(14px, .13 * var(--h), 18px)/1 cond;
+  padding: 2px 3px;
+  background: #091625f5;
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, #102030);
+  box-shadow: 0 2px 4px #01071099;
+  border-radius: 4px;
+}
+.hostBadge > svg { color: var(--accent); }
+.hostBadge.held { color: #ffdc9c; font-size: 13px; right: 0; bottom: 0; }
+
+/* The strip owns the whole exposed area. Raise the illustration inside its
+   stationary button so moving off the bottom edge never flickers. */
+.rig > div:has(.hostTab) {
+  --tuck: clamp(30px, .30 * var(--h), 52px);
+  padding-top: calc(var(--tuck) + 9px);
+}
+@media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
+  .rig { container-type: size; --normal-height: var(--h); }
+  .rig > div:has(.hostTab) {
+    /* Fit a whole row including the copies' counter overhang. */
+    --h: clamp(76px, 100cqh - 48px, var(--normal-height));
+    --tuck: clamp(30px, 100cqh - var(--h) - 18px, min(.30 * var(--h), 52px));
+    padding-bottom: 9px;
+  }
+}
+.rig .cardWrap:has(.hostTab) { isolation: isolate; }
+.rig .cardWrap > .hostTab {
+  bottom: 100%;
+  height: var(--tuck);
+  width: 94%;
+  right: 3%;
+  border-radius: 6px 6px 0 0;
+  z-index: -1;
+}
+.rig .hostTab:has([data-stat=hosted]) { width: 86%; }
+.rig .hostTab:has([data-stat=hosted]):not(:has(.hostRear))::before,
+.rig .hostTab .hostRear {
+  content: '';
+  position: absolute;
+  inset: 6px 13% 0 -11%;
+  border-radius: 5px;
+  background: repeating-linear-gradient(55deg,#183448 0 4px,#25475a 4px 5px);
+  box-shadow: 0 0 0 1px #8ca6b8;
+  transform: rotate(-7deg);
+}
+.rig .hostTab .hostArt:not(.hostRear) { transition: top .16s ease-out; }
+.rig .hostTab:is(:hover,:focus-visible) .hostArt:not(.hostRear) { top: -4px; box-shadow: 0 -1px 0 1px var(--mint); }
+.rig .cardWrap:has(.hostTab):is(:hover,:focus-within) { scale: none; }
+.rig .cardWrap:has(.hostTab) .face:hover { box-shadow: 0 0 0 2px var(--c); }
+
+/* A socket stays upright on the exposed right corner of each rotated
+   piece of ice. The host keeps its own strength and counters on the left. */
+.cardWrap > .hostTab[data-kind=socket] {
+  --disk: clamp(31px, .31 * var(--h), 51px);
+  container: socket / inline-size;
+  z-index: 5;
+  top: -2px;
+  right: 0;
+  width: var(--disk);
+  height: var(--disk);
+  border-radius: 50%;
+}
+.hostTab[data-kind=socket] .hostArt {
+  inset: 2px;
+  background: #0b2030;
+  box-shadow: 0 0 0 2px #0b2030;
+}
+.hostTab[data-kind=socket] .hostRear {
+  transform: translateX(-37%) scale(.88);
+  outline: 1px solid var(--rim);
+  outline-offset: 2px;
+}
+@container socket (width < 37px) {
+  .hostTab[data-kind=socket] .hostRear { transform: translateX(-23%) scale(.86); }
+}
+.hostTab[data-kind=socket] img { width: 164%; height: auto; transform: translate(-19.5%, -15%); }
+.hostTab[data-kind=socket]:is(:hover,:focus-visible) { filter: brightness(1.2); }
+.hostTab[data-kind=socket] .hostBadge { bottom: -4px; }
+.hostName {
+  position: absolute;
+  right: calc(100% - 4px);
+  top: 0;
+  z-index: -1;
+  background: #0b2030;
+  border: 1px solid var(--rim);
+  padding: 2px 8px 2px 5px;
+  font: clamp(13px, .11 * var(--h), 16px)/1 cond;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: calc(var(--h) - var(--disk) - 32px);
+  clip-path: polygon(0 5px,5px 0,100% 0,100% 100%,0 100%);
+}
+.icebank .cardWrap > .hostTab[data-kind=socket] {
+  top: calc(14.25% - 3px);
+  right: calc(-.1425 * var(--h) - 1px);
+}
+.icebank > div:not(:last-child):has(.hostTab):where(:not(:has(.face.available, .token:nth-child(3)))) {
+  --ice-overlap: calc(.715 * var(--h) - clamp(34px, .31 * var(--h) + 5px, 56px));
+}
+.icebank .cardWrap:has(.hostTab) .tokens { padding-right: calc(.31 * var(--h) + 3px); }
+@container socket (width < 37px) { .hostName { display: none; } }
+.icebank .cardWrap:has(.token:nth-child(2)) .hostName,
+.icebank > div:not(:last-child) .cardWrap:has(.peek) .hostName,
+.roots .hostName { display: none; }
+
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait) {
+  .hostName { display: none; }
+  .icebank .cardWrap > .hostTab[data-kind=socket] { --disk: 32px; }
+  .icebank .hostTab[data-kind=socket] .hostBadge { right: -2px; bottom: -2px; font-size: 13px; }
+}
+.hostTab[data-preparing] { opacity: 0; }
+/* The current ice is raised even on touch. Give it a full slot when
+   it would otherwise cover a subsequent attachment. */
+.table .iceStack > div:is([data-run-ice=current], :has(.encounter)):has(~ div .hostTab) {
+  --ice-overlap: -5px;
+}

@@ -14,7 +14,7 @@ import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { stops, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
-import { hostedRows, hostedStatus } from './HostedCards.tsx'
+import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
@@ -249,19 +249,12 @@ export function TableDialogs({ match, controls, changes }: Props & { changes: Fe
         <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} />
       )}
       {zone && (
-        <Modal close={() => inspect(undefined)} wide={zone.faces.length > (eligible?.size ? 6 : 5)}>
+        <Modal label={zone.title} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
           <h2>{zone.title}</h2>
           <InstallPreference view={v} editInstall={editInstall} setEditInstall={setEditInstall}
             actions={actions.filter((a) => a.fixedServer && zone.faces.some((f) => f.uid === a.card))} />
           {zone.host ? (
-            <div className="pile hostedTray">{hostedRows(zone.host).map(({ face, parent }) => (
-              <div key={face.uid} data-nested={parent !== zone.host || undefined}>
-                <BoardCard face={face} controls={controls.board} owner={cards[face.id ?? '']?.side ?? 'runner'} inZone />
-                <strong>{title(face)}</strong>
-                {parent !== zone.host && <span>On {title(parent)}</span>}
-                <small data-host-state={face.hostedState}>{hostedStatus(face)}</small>
-              </div>
-            ))}</div>
+            <HostInspector host={zone.host} controls={controls.board} />
           ) : eligible?.size ? (
             <>
               <p>{v.prompt ? richText(v.prompt) : 'Available cards'}</p>

@@ -5,13 +5,13 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'nearby-previews'
+const notesId = 'hosted-cards'
 const notes: ReleaseNotes = {
-  title: 'Read cards where you play them',
+  title: 'See what’s hosted',
   changes: [
-    'Hover over an accessed card to read it beside your choices, even on a wide monitor.',
-    'Card previews stay close to the card in piles and searches. In your hand they open above the fan when there’s room.',
-    'When you choose two cards for Asmund Pudlat in a short list, the first stays in place so you can tap the second right away.',
+    'Hosted cards peek out above the rig. Tap a portrait on ice to see everything attached to it.',
+    'Each copy has its own counters and actions. Use either Botulus and see which one is still ready.',
+    'Drag a connection onto Hackerspace to install it at the price shown. Dropping on the rig still lets you choose.',
   ],
 }
 

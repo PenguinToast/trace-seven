@@ -32,7 +32,13 @@ function previewAnchor(source: HTMLElement) {
   const row = source.closest('.ws-card')
   if (row) return row.getBoundingClientRect()
   const face = source.closest('.cardWrap')?.querySelector(':scope > .face')
-  return (face ? cardSurface(face) : source).getBoundingClientRect()
+  const rect = (face ? cardSurface(face) : source).getBoundingClientRect()
+  const tab = face?.parentElement?.querySelector(':scope > .hostTab')
+  if (!tab) return rect
+  // Keep the path between the host and its exposed attachment clear.
+  const strip = tab.getBoundingClientRect()
+  const x = Math.min(rect.left, strip.left), y = Math.min(rect.top, strip.top)
+  return new DOMRect(x, y, Math.max(rect.right, strip.right) - x, Math.max(rect.bottom, strip.bottom) - y)
 }
 
 // Start beside the source, then move just far enough to clear a nearby

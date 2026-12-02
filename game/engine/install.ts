@@ -1,6 +1,6 @@
 import type { Flow, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
-import { affordableInstall, conflicts, installFee, installHosts, canHostOnIce } from './installPlan.ts'
+import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce } from './installPlan.ts'
 import { def, printed, sub, title } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { bag } from './state.ts'
@@ -157,9 +157,7 @@ function* installRunner(g: Match, p: Piece, discount: number): Flow {
   p.faceup = true
   g.runner.other.push(p)
 
-  const hosts = installHosts(g, p).filter((h) =>
-    affordableInstall(g, p, discount + def(h).hostDiscount!(g, h, p)),
-  )
+  const hosts = affordableHosts(g, p, discount)
   if (hosts.length) {
     const h = yield* g.pick('runner', 'Where do you want to install ' + title(p) + '?', hosts, affordableInstall(g, p, discount), p, {
       purpose: 'host',

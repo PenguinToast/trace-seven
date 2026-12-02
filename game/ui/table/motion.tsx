@@ -155,7 +155,9 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const installed = installs.findLast(e => playback || e.side === v.side)
     if (installed?.uid && !v.prompt && !v.run && !v.winner &&
         !document.querySelector('dialog[open], .table.guided, .arena [data-hint]')) {
-      const slot = document.querySelector<HTMLElement>('.arena :is(.serverrow, .rig) [data-uid="' + CSS.escape(installed.uid) + '"]')
+      const uid = CSS.escape(installed.uid)
+      const slot = document.querySelector<HTMLElement>(
+        `.arena :is(.serverrow, .rig) :is([data-uid="${uid}"], .hostTab[data-hosting~="${uid}"])`)
       if (slot) {
         if (playback) followReplay(slot, review.speed)
         else followPlay(slot)

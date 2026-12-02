@@ -482,7 +482,7 @@ button[data-aimed] {
 .icebank > div:has(.face.available, .token:nth-child(3)) {
   --ice-overlap: calc(0.12 * var(--h));
 }
-.icebank > div:has(.tokens):has(.cardChip) {
+.icebank > div:has(.tokens, .hostTab):has(.cardChip) {
   --ice-overlap: -4px;
 }
 .icebank .face {

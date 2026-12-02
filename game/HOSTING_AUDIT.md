@@ -1,8 +1,12 @@
 # Hosted cards and credit payments
 
-November 29, 2026 · [Results](CHECKS.md) · [Turn-start triggers](REACTION_AUDIT.md)
+December 2, 2026 · [Results](CHECKS.md) · [Turn-start triggers](REACTION_AUDIT.md)
 
-Tap the stack on a card to see its contents without playing the host or running its server. The count includes nested cards. Each card names its immediate host where needed and shows whether it’s installed. From the tray you can preview a card, inspect it, or take a legal action. A hidden face stays hidden on the other seat. Cards land at the badge, and installations and trashing can start there. A group arriving together gets one flight per host. You can act immediately.
+On the rig, a hosted card slides behind its host with its top edge exposed. On ice, the card folds into a round portrait. This socket stays on the exposed edge when ice overlaps. The active encounter gets extra clearance when raising the ice would cover a later attachment. Hover or hold the strip or portrait to read the visible card. Tap to open the list without activating the host or running its server. Opponents see card backs for hidden cards.
+
+One socket can hold several cards. A stack icon shows their count, including nested cards. The socket favors a card that can act and the inspector lists each card under its immediate host. When several copies can act, each has its own button. When only one can act, the shortcut names its copy. Empty virus counters stay visible next to the spent copy. A group arriving together gets one flight per host. Input can interrupt the animation.
+
+Drag a program onto the highlighted ice, or a connection directly onto Hackerspace to use its displayed discount. Dropping on the rest of the rig preserves the usual choice. The server verifies the target and records the same install and choice as manual play. An intervening decision still stops the shortcut.
 
 In a compact search for two different titles, the first card stays in its slot marked **Chosen** while you choose the second. This keeps another card from sliding under a second tap. Returning from **View board** shows only the remaining options. The first choice stays recorded.
 
@@ -17,6 +21,7 @@ Both seats see a receipt after settlement. The engine captures public paying car
 | Hackerspace, Dr. Nuka Vrolyck and Ásmund Pudlat | Compare install prices. Host two connections, tuck two different cards under Ásmund and use Dr. Nuka without moving the other cards. |
 | Read/Write/Share | Host a card facedown and return it to the stack. The Corp never sees its title. |
 | Botulus and Palisade | Inspect the ice attachment from either seat without starting a run. Use its virus counter during the encounter. |
+| Two Botulus copies on Whitespace | Use the second copy, choose a subroutine, verify the spent counter and use the remaining copy to break the other subroutine. |
 | Détente | The Corp chooses two of three hosted cards to return to HQ. The Runner declines the follow-up. |
 | Bling and Paule’s Café | Play Sure Gamble from the tray. Host Cleaver, inspect the combined activation and installation cost, and install it. |
 | Matryoshka | Host two copies and flip one to break a subroutine. Both seats see one of two faceup. |

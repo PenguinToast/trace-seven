@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { board, cardChoices, clickAbility, corpShortcut, iceDropHosts, playDrop } from '../../ui/table/board.ts'
+import { board, cardChoices, clickAbility, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
 import { fixture, add, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
 import { recommend } from '../../ai.ts'
 
@@ -90,8 +90,8 @@ test('A grip drop uses that copy and its legal destinations, without bypassing l
   step(g, 'select')
   const v = g.project('runner')
   const hosted = playDrop(v, v.actions, botulus.uid)!
-  assert.deepEqual(iceDropHosts(hosted), ice.map(i => i.uid))
-  assert.equal(iceDropHosts(hosted, hosted), undefined)
+  assert.deepEqual(hostDrop(hosted)?.iceHosts, ice.map(i => i.uid))
+  assert.equal(hostDrop(hosted, hosted), undefined)
   const card = v.runner.hand.find(f => f.uid === source.uid)!
   const play = playDrop(v, v.actions, card.uid)!
   const destinations = board(v, v.actions, card).targets

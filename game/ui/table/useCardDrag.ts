@@ -16,11 +16,21 @@ function pan(el: HTMLElement, p: PointerEvent, horizontal: boolean, limit?: DOMR
     ? Math.min(step, Math.max(0, limit.bottom - r.bottom))
     : Math.max(step, Math.min(0, limit.top - r.top))
   if (!step) return false
+  const hit = document.elementFromPoint(p.clientX, p.clientY)
+  // A strip of ice can be smaller than the edge scroll zone. Once a host
+  // is under the pointer, finish sliding it into view horizontally, but
+  // never scroll a different copy under a finger waiting to release.
+  const host = hit?.closest('[data-ice-host], [data-rig-host]')
+  if (host) {
+    if (!horizontal) return false
+    const b = host.getBoundingClientRect()
+    step = step > 0 ? Math.min(step, Math.max(0, b.right - r.right)) : Math.max(step, Math.min(0, b.left - r.left))
+  }
   // A server spans the column. Its row has extra vertical padding for
   // protruding tabs. Don't pan a valid drop into that empty gutter when
   // the player holds a finger near the edge of a short viewport.
   if (!horizontal) {
-    const site = document.elementFromPoint(p.clientX, p.clientY)?.closest('.site[data-drop]')
+    const site = hit?.closest('.site[data-drop]')
     if (site && el.contains(site)) {
       const bounds = site.getBoundingClientRect()
       const nextY = p.clientY + step
@@ -45,6 +55,7 @@ function pan(el: HTMLElement, p: PointerEvent, horizontal: boolean, limit?: DOMR
 // so that ordinary clicks, scrolling and held card previews stay native.
 export function useCardDrag(controls: BoardControls) {
   const active = useRef<(() => void) | undefined>(undefined)
+  const pressedButton = useRef<Element | null>(null)
   const consumed = useRef(false)
   const { v, disabled, setDrag, select, preview, siteRow, playAt, chooseInstall, actions } = controls
   useLayoutEffect(() => () => {
@@ -57,7 +68,9 @@ export function useCardDrag(controls: BoardControls) {
   function onPointerDown(e: Start<HTMLElement>) {
     if (!e.isPrimary || e.button !== 0 || active.current) return
     consumed.current = false
-    const origin = (e.target as HTMLElement).closest<HTMLElement>('.face[data-draggable]')
+    const target = e.target as HTMLElement
+    pressedButton.current = target.closest('button')
+    const origin = target.closest<HTMLElement>('.face[data-draggable]')
     if (!origin || disabled || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return
     const uid = origin.dataset.uid!
     const face = v[v.side].hand.find(f => f.uid === uid) ?? v.rig.find(f => f.uid === uid)
@@ -82,9 +95,9 @@ export function useCardDrag(controls: BoardControls) {
     }
     function track() {
       const row = siteRow.current
-      const across = row?.querySelector('.sites [data-drop]') && pan(row, point, true)
-      const zone = row?.querySelector('[data-drop]') ? row : mat.querySelector('.rig')
-      const vertical = pan(mat, point, false, zone?.getBoundingClientRect()) || (row && pan(row, point, false))
+      const zone = row?.querySelector('[data-drop]') ? row : mat.querySelector<HTMLElement>('.rig')
+      const across = zone?.querySelector('.sites [data-drop], [data-rig-host]') && pan(zone, point, true)
+      const vertical = pan(mat, point, false, zone?.getBoundingClientRect()) || (zone && pan(zone, point, false))
       aim(point)
       frame = across || vertical ? requestAnimationFrame(track) : 0
     }
@@ -133,11 +146,16 @@ export function useCardDrag(controls: BoardControls) {
       aim(p)
       const a = actions.find(a => a.card === uid && a.key === over?.dataset.drop)
       const iceHost = over?.dataset.iceHost
+      const rigHost = over?.dataset.rigHost
       const box = image.getBoundingClientRect()
       abort()
       if (!a) return
       if (iceHost) {
         if (a.iceHosts?.includes(iceHost)) controls.pressed(a.key, false, { iceHost }, box)
+        return
+      }
+      if (rigHost) {
+        if (a.rigHosts?.some(h => h.uid === rigHost)) controls.pressed(a.key, false, { rigHost }, box)
         return
       }
       if (a.server || a.replaces?.length) select(face)
@@ -154,7 +172,12 @@ export function useCardDrag(controls: BoardControls) {
     }, options)
   }
   function onClickCapture(e: MouseEvent) {
-    if (consumed.current && e.detail) { e.preventDefault(); e.stopPropagation() }
+    // Pressing a socket and releasing on neighboring ice clicks their
+    // common ancestor in the browser. That must never start a run.
+    if (e.detail && (consumed.current || (pressedButton.current && !pressedButton.current.contains(e.target as Node)))) {
+      e.preventDefault()
+      e.stopPropagation()
+    }
   }
   return { onPointerDown, onClickCapture }
 }

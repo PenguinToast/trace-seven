@@ -1,0 +1,163 @@
+/* Keep the title and the one explicit ability in place while a long tree
+   scrolls. Descendant dialogs (full card details) keep their normal size. */
+dialog[open]:has(> div > .hostedTray) {
+  --host-pad: clamp(12px, 3vw, 18px);
+  width: min(94%, 356px);
+  padding: var(--host-pad);
+  border-left: 2px solid var(--c);
+  border-radius: 0 9px 9px 0;
+  background: #0d2030;
+  animation: hostOpen calc(122ms * var(--play-duration, 1)) ease-out backwards;
+}
+@keyframes hostOpen {
+  from { opacity: 0; transform: translate(16px, -7px) scale(.97); }
+}
+dialog[open] > div:has(> .hostedTray) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(min(94dvh, var(--dialog-height)) - 2 * var(--host-pad) - 2px);
+}
+dialog[open] > div:has(> .hostedTray) > h2 {
+  margin: 3px 0 12px;
+  font: 20px/1.15 cond;
+}
+.hostedTray {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  gap: 14px;
+}
+.hostRows {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+}
+.hostRows > div {
+  position: relative;
+}
+.hostRows > div:has(> .hostAction) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max(94px, 34%);
+  gap: 8px;
+  align-items: center;
+}
+.hostRows > div:has(> .hostAction) .cardWrap > .face {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.hostRows > div:has(> .hostAction) .tokens { max-width: 45px; }
+.hostRows .hostAction.primary {
+  margin: 4px 0;
+  min-height: 44px;
+  padding: 5px;
+  overflow-wrap: anywhere;
+}
+.hostRows .hostAction small { font-size: 13px; }
+.hostRows > div + div {
+  border-top: 1px solid var(--line);
+}
+.hostRows [data-nested] {
+  margin-left: 22px;
+}
+.hostRows [data-nested]::before {
+  content: '';
+  position: absolute;
+  inset: -3px auto 46% -19px;
+  width: 12px;
+  border: solid #5da2b9;
+  border-width: 0 0 1px 1px;
+  border-radius: 0 0 0 5px;
+}
+.hostRows .cardWrap:is(:hover, :focus-within) { scale: 1; }
+.hostRows .cardWrap > .face {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  padding: 7px 0;
+  border-radius: 4px;
+  box-shadow: none;
+  text-align: left;
+  color: #edf6ff;
+  background: transparent;
+  transition: background .15s;
+}
+.hostRows .cardWrap > .face:is(:hover, :focus-visible) {
+  background: #183349;
+  outline-offset: -2px;
+}
+.hostRows .face > :is(.cardart, .cardback) {
+  grid-area: 1 / 1;
+  height: 48px;
+  object-fit: cover;
+  object-position: center 24%;
+  border-radius: 5px;
+  box-shadow: 0 3px 8px #020d17a8;
+  animation: none;
+}
+.hostCaption { overflow-wrap: anywhere; }
+.hostCaption strong { display: block; font: 17px/1.1 cond; }
+.hostCaption small {
+  display: block;
+  margin-top: 2px;
+  font: 13px/1.1 bar, sans-serif;
+  white-space: pre-line;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #a3bed1;
+}
+.hostRows .available .hostCaption small { color: var(--c); }
+.hostRows .face .tokens {
+  --unit: 24px;
+  position: static;
+  max-width: 86px;
+  flex-wrap: wrap;
+}
+.hostRows .face .cardChip {
+  grid-area: 1 / 1;
+  align-self: end;
+  position: relative;
+  inset: auto;
+  width: 100%;
+  font: 14px/1.08 cond;
+  text-align: center;
+  padding: 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.hostRows .face[data-action]:has(+ .peek) { padding-right: 38px; }
+.hostRows .peek { inset: 50% 1px auto auto; translate: 0 -50%; }
+/* A menu row already inspects on tap. Direct rows keep a separate way
+   to read the card and a visible badge showing the play. */
+.hostRows .face:not([data-action]) + .peek,
+.hostRows [data-source] .face:not([data-action]) .cardChip { display: none; }
+.hostedTray .hostAction {
+  display: block;
+  flex: none;
+  width: 100%;
+  min-height: 50px;
+  font: 17px/1.15 cond;
+  padding: 9px;
+  text-transform: none;
+  letter-spacing: normal;
+}
+.hostAction small {
+  display: block;
+  color: inherit;
+  font: 14px/1.2 bar, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+}
+@media (max-height: 430px) and (min-width: 474px) {
+  dialog[open]:has(> div > .hostedTray) { --host-pad: 10px; width: min(94%, 420px); }
+  dialog[open] > div:has(> .hostedTray) > h2 { margin: 0 0 8px; }
+  .hostedTray { gap: 8px; }
+  .hostRows .cardWrap > .face { padding: 3px 0; grid-template-columns: 50px minmax(0, 1fr) auto; }
+  .hostRows .face > :is(.cardart, .cardback) { height: 40px; }
+  .hostCaption strong { font-size: 15px; }
+  .hostCaption small { font-size: 12px; line-height: 1; margin-top: 1px; }
+  .hostedTray .hostAction { min-height: 44px; padding: 5px; }
+}

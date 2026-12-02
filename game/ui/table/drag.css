@@ -8,12 +8,14 @@
 .arena:has([data-dragging]) .peek { visibility: hidden; }
 .arena .sites:has(.site[data-drop]) .site:not([data-drop]) { opacity: .55; }
 .arena .sites:has([data-ice-host]) .icebank > div:not([data-ice-host]) .face { opacity: .55; }
-.arena [data-ice-host] .face { outline: 2px solid var(--c); }
+.arena :is([data-ice-host], [data-rig-host]) .face { outline: 2px solid var(--c); }
 .arena [data-ice-host].dragOver .cardWrap { z-index: 6; }
-.arena [data-ice-host].dragOver .face {
+.arena :is([data-ice-host], [data-rig-host]).dragOver .face {
   outline: 2px solid white;
   box-shadow: 0 0 22px var(--c);
 }
+/* The socket and the placement label share the same exposed corner. */
+.arena [data-ice-host].dragOver .hostTab { opacity: 0; }
 /* Keep the label on the exposed strip of stacked ice. */
 .arena [data-ice-host].dragOver .cardWrap::after {
   content: 'Host here';
@@ -27,6 +29,25 @@
   color: #071923;
   background: var(--c);
 }
+/* Keep the exact host above the ordinary rig drop. The rest of the rig
+   still opens the full choice, including installing separately. */
+.arena .rig .cardWrap[data-rig-host][data-drop] { z-index: 13; scale: none; }
+.rig:has([data-rig-host]) .playDrop > span { visibility: hidden; }
+.rigDropLabel {
+  position: absolute;
+  z-index: 6;
+  top: 40%;
+  left: 50%;
+  translate: -50% -50%;
+  padding: 2px 3px;
+  border-radius: 3px;
+  white-space: nowrap;
+  font: clamp(13px, .15 * var(--h), 17px)/1.1 cond;
+  background: #071923;
+  color: var(--c);
+  pointer-events: none;
+}
+.dragOver .rigDropLabel { color: #071923; background: var(--c); }
 .arena:has([data-dragging]), .arena:has([data-dragging]) button { cursor: grabbing; }
 .dragFace {
   pointer-events: none;

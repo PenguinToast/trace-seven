@@ -38,13 +38,13 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
   if (shift) {
     for (const el of mat.querySelectorAll('.clicks, .divider > small')) active.get(el)?.cancel()
   }
-  for (const { side, target, server, uid } of targets) {
+  for (const { side, target, server, uid, hosted } of targets) {
     if (target === 'turn' || (shift && target === 'clicks')) continue
     if (target === 'mark') continue // The mark has its own reticle.
     if (award && ((target === 'score' && side === award.side) || (uid && uid === award.uid))) continue
     if (target === 'card' && uid) {
       const face = '[data-uid="' + CSS.escape(uid) + '"]'
-      add(mat, face + ', ' + face + ' ~ .hostTab[data-faceup]')
+      add(mat, hosted ? face + ', ' + face + ' ~ .hostTab' : face)
     } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
     else if (target === 'run') add(mat, '.divider > small')
     else if (target === 'mission') add(mat, '.objectiveTrack')
@@ -73,7 +73,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     if (el.matches(':focus-visible')) continue
     active.get(el)?.cancel()
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .counterCircuit')) continue
-    const frames: Keyframe[] = el.matches('[data-uid], .objectiveTrack')
+    const frames: Keyframe[] = el.matches('[data-uid], .hostTab, .objectiveTrack')
       ? [{ outline: '2px solid ' + color, outlineOffset: '-2px' }, { outline: '2px solid transparent', outlineOffset: '-2px' }]
       : [{ color: 'white', textShadow: '0 0 7px ' + color, backgroundColor: color + '40' }, {}]
     const pulse = el.animate(frames, { duration: duration(840), easing: 'ease-out' })
