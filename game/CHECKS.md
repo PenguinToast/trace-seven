@@ -1,5 +1,13 @@
 # Trace Seven · Beta test results
 
+## Smart choices, Archives and encounter stops
+
+The [run audit](RUN_AUDIT.md#when-a-pause-helps) and [reaction audit](REACTION_AUDIT.md) cover bypass costs, conditional abilities that become usable mid-window, saved orders and consequential forced choices. Chromium walkthroughs used separate Corp and Runner tables at 390×844, 568×320 and 1440×900. The Runner saw Palisade’s unbroken instruction before continuing, could open Self-modifying Code without paying and could install Cleaver to break the ice. With no affordable destination, Bravado warned before play and explained Cold Site Server’s toll afterward.
+
+The 21 additional Archives and bypass walkthroughs included blank and mixed piles, a hidden root, alternate access tools and both one and two available bypasses. The regular run, trigger, order, prevention, hosted-card and payment walkthroughs passed at all three sizes.
+
+All 1,593 tests passed with PostgreSQL. TypeScript, the 473-clip check and the production build passed with rules fingerprint `2-7f8f6551065f737e`. The build reported 859 covered rulings, five existing exceptions and zero missing. Random play (700 games starting at seed 991900), Hard AI (320 starting at 517000) and all windows with manual funding (150 starting at 4001) completed 310,451 decisions with zero errors. All 58 sampled replays restored the same final frame with the menu order reversed. Simulations exercise many combinations without proving every possible order.
+
 ## One crossing in New Angeles · December 2, 2026
 
 The [river route trials](bench/heist-river.md) compare all six paths, three ways to reroute after raid 1 and a planner trained on public job, loot and system values. On 1,200 unseen Security IV deals, the planner won 562 versus 520 with the earlier reward priorities. Most of the extra wins came from Zahya. None of the three simple reactions to first-raid results gave a reliable gain.

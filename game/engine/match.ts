@@ -35,7 +35,7 @@ import { Transcript } from './transcript.ts'
 import { Resources } from './resources.ts'
 import { Cascades } from './cascades.ts'
 import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from './payments.ts'
-import { breachCards, accessDecision, payGrip } from './access.ts'
+import { accessAbility, breachCards, accessDecision, payGrip, type BreachStep } from './access.ts'
 import { bag, offRun, central, centralIds, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
 import { observes, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
@@ -445,7 +445,7 @@ export class Match implements Game {
     context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>,
   ): Flow<number> {
     if (!choices.length) throw Error('No options for ' + msg)
-    return yield {
+    const decision: Decision = {
       side,
       phase: 'choice',
       prompt: msg,
@@ -465,6 +465,14 @@ export class Match implements Game {
         return option
       }),
     }
+    // Only skip a redundant destination after the Runner chose to run.
+    // A lone bid, subroutine or failed toll still explains the stakes.
+    // Run fees are offered separately after choosing the server.
+    if (publicPurpose === 'run' && choices.length === 1) {
+      const forced = this.effectOrder(side, () => 0, () => decision)
+      if (forced !== undefined) return forced
+    }
+    return yield decision
   }
   private usedOptional(side: Side, focus?: Piece) {
     if (side === 'runner' && this.run && focus?.card.type === 'hardware' && focus.zone === 'installed')
@@ -531,7 +539,16 @@ export class Match implements Game {
     if (optional) options.push({ kind: 'choice', label: details?.declineLabel ?? 'Decline', mode: 'decline', [choiceValue]: 'decline' })
     const purpose = details?.purpose ?? (details?.installDiscount !== undefined ? 'install' : undefined)
     if (purpose) for (const a of options) a.pickPurpose = purpose
-    const i = yield { side, phase: 'choice', prompt: msg, focus, options, pickGroup: details?.group, pickHint: details?.hint, pickSteps: details?.steps, pickProgress: details?.progress }
+    // Seeing the loss or the price is part of the decision. The last
+    // target of an order the player already submitted needs no extra stop.
+    const reviewTarget = options.length === 1 && !details?.progress?.picked.length && (
+      purpose === 'replace' || purpose === 'forfeit' || purpose === 'trash' || purpose === 'discard' ||
+      (!!options[0].installCost && !details?.installQuoted)
+    )
+    const i = yield {
+      side, phase: 'choice', prompt: msg, focus, options, reviewTarget,
+      pickGroup: details?.group, pickHint: details?.hint, pickSteps: details?.steps, pickProgress: details?.progress,
+    }
     const selected = list[i]
     if (selected && optional) this.usedOptional(side, focus)
     return selected
@@ -542,8 +559,11 @@ export class Match implements Game {
     if (++this.transitions > 512) throw Error('Excessive simultaneous ability resolutions · ' + window.event)
     yield* resolveReactions(this, window, this.delayed)
   }
+  manualTiming(side: Side) {
+    return this.manualWindows[side] || this.holds[side]
+  }
   effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision) {
-    const choose = () => this.manualWindows[side] || this.holds[side] ? undefined : smart()
+    const choose = () => this.manualTiming(side) ? undefined : smart()
     return this.route ? this.route.order(choose, () => semanticIds(menu())) : choose()
   }
   emit(event: string, target?: Piece): Flow {
@@ -1059,7 +1079,7 @@ export class Match implements Game {
     return paidAbilities(this, side, phase, allowRez, allowScore)
   }
   private policy(side: Side, id: Stop) {
-    return this.manualWindows[side] || this.holds[side] ? 'always' : this.policies[side][id] ?? 'smart'
+    return this.manualTiming(side) ? 'always' : this.policies[side][id] ?? 'smart'
   }
   private splitActionWindow(side: Side) {
     const opponent = other(side)
@@ -1444,34 +1464,41 @@ export class Match implements Game {
     this.mission?.resolve(this)
   }
   *access(p: Piece): Flow {
-    yield* this.accessNext(p, 1)
+    yield* this.accessNext(p)
   }
-  *accessNext(p: Piece, index: number, server?: string, total?: number, priorAccess?: View['priorAccess']): Flow<View['priorAccess']> {
-    // Only the breach loop supplies a server. A standalone access, even
-    // during the same run, isn't another card from that breach.
-    if (server) this.heist?.accessed(server)
-    const access = Object.freeze({ id: p.id, from: accessOrigin(p), index, total })
+  *accessNext(p: Piece, step?: BreachStep): Flow<View['priorAccess']> {
+    const index = step?.index ?? 1
+    const access = Object.freeze({ id: p.id, from: accessOrigin(p), index, total: step?.total })
     const source = this.accessedRoot
     if (this.mission) {
       this.mission.begin()
       this.accessedRoot = this.servers.find((s) => s.root.includes(p))?.id
     }
-    const summary = yield* this.accessCard(p, access, priorAccess)
+    const summary = yield* this.accessCard(p, access, step)
     this.accessedRoot = source
     this.mission?.resolve(this)
     if (summary) return { id: p.id, index, summary }
   }
-  private *accessCard(p: Piece, access: CardAccess, priorAccess?: View['priorAccess']): Flow<string | undefined> {
+  // Keep access history for both individually resolved and batched cards.
+  // An access replaced by hosting the candidate never reaches this point.
+  noteAccess(p: Piece, server?: string) {
+    // A standalone access during a run is not part of that breach.
+    if (server) this.heist?.accessed(server)
+    this.flags.accessed = 1
+    this.heist?.observe(p)
+    const r = this.run
+    if (!r) return
+    r.accessed++
+    if (p.zone === 'hand' && r.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
+  }
+  private *accessCard(p: Piece, access: CardAccess, step?: BreachStep): Flow<string | undefined> {
     const r = this.run,
       zone = p.zone
     if (p.zone === 'discard' && r?.flags['breaching:archives']) {
       yield* this.emit('beforeArchivesAccess', p)
       if (p.zone !== 'discard') return
     }
-    this.flags.accessed = 1
-    this.heist?.observe(p)
-    if (zone === 'hand' && r?.flags['breaching:hq']) r.flags['seenHQ:' + p.uid] = this.flags['breach:hq']
-    if (r) r.accessed++
+    this.noteAccess(p, step?.server)
     const previous = this.accessing
     const audience = accessAudience(p)
     this.accessing = { piece: p, access, audience }
@@ -1485,8 +1512,8 @@ export class Match implements Game {
         return 'Stolen'
       }
     }
-    yield* this.triggers({ event: 'access', target: p, extra: this.abilitiesOf(p).access })
-    const result = p.zone === zone && !r?.ended ? yield* accessDecision(this, p, priorAccess) : undefined
+    yield* this.triggers({ event: 'access', target: p, extra: accessAbility(this, p) })
+    const result = p.zone === zone && !r?.ended ? yield* accessDecision(this, p, step) : undefined
     this.accessing = previous
     return result
   }
@@ -1504,10 +1531,10 @@ export class Match implements Game {
       ) {
         const d = n.value
         const auto = () =>
+          !d.reviewTarget &&
           !d.options[0].replaces?.length &&
           !d.options[0].serverInstall &&
-          !this.manualWindows[d.side] &&
-          !this.holds[d.side]
+          !this.manualTiming(d.side)
         if (!(this.route?.decide('select/' + semanticIds(d)[0], auto) ?? auto())) break
         this.log((d.prompt ?? 'Select') + ' · ' + d.options[0].label, d.side)
         n = this.program.next(0)

@@ -78,7 +78,7 @@ export const agendaCards: Record<string, Definition> = {
   divested_trust: {
     scoreEffect: 'corp',
     on: {
-      steal: orderAs((g, _p, t) => t && g.runner.scored.includes(t) ? undefined : 'noTargets', function* (g, p, t) {
+      steal: orderAs((g, _p, t) => t && g.runner.scored.includes(t) ? undefined : 'unavailable', function* (g, p, t) {
         if (
           t &&
           isCorp(g, p) &&

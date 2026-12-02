@@ -18,6 +18,8 @@ import {
   used,
 } from '../shared/resources.ts'
 
+const offerPurge = (g: Game) => g.manualTiming(C) || hasPurgeEffect(g)
+
 const purge: Effect = function* (g) {
   for (const q of [...g.rig, ...g.installed(C)]) delete q.counters.virus
   yield* g.emit('purge')
@@ -46,11 +48,13 @@ export const upgradeCards: Record<string, Definition> = {
     revealFromRD: true,
     smartStop: ctx => corpTiming.beforeIceOrAccess(ctx) && hasPurgeEffect(ctx.game),
 
+    // Accessing this before a different card creates a virus can avoid a purge.
+    // Suppress the empty purge question, but keep that access order available.
     access: function* (g, p) {
-      if (yield* g.yes(C, {
+      if (offerPurge(g) && (yield* g.yes(C, {
         prompt: p.rezzed ? 'Purge virus counters? Mavirus does 1 net damage either way.' : 'Purge virus counters?',
         yes: 'Purge', no: 'Decline',
-      }, p, 'purge')) yield* purge(g, p)
+      }, p, 'purge'))) yield* purge(g, p)
       if (p.rezzed) yield* g.damage(1, 'net', p)
     },
     abilities: ability('Trash to purge virus counters', function* (g, p) {
@@ -96,9 +100,9 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   mr_hendrik: {
+    when: { access: (_g, p) => p.zone === 'installed' },
     access: function* (g, p) {
       if (
-        p.zone !== 'installed' ||
         g.money(C) < 2 ||
         !(yield* g.yes(C, {
           prompt: 'Pay 2₡ to do 1 core damage? ' + (g.runner.clicks
@@ -122,7 +126,8 @@ export const upgradeCards: Record<string, Definition> = {
   nanisivik_grid: {
     when: { approachServer: attacks },
     on: {
-      approachServer: function* (g, p) {
+      // The order prompt must not disclose what the facedown cards are.
+      approachServer: orderAs(g => g.corp.discard.some(t => !t.faceup) ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick(
           C,
           'Turn ice faceup in Archives?',
@@ -139,7 +144,7 @@ export const upgradeCards: Record<string, Definition> = {
         if (!list.length) return
         const i = yield* g.choose(C, 'Choose a subroutine to resolve now', subChoices(q, list), q, 'fireSub')
         yield* g.fireSub(q, list[i])
-      },
+      }),
     },
   },
   yakov_erikovich_avdakov: { when: { trash: hitTurn }, on: { trash: payout } },

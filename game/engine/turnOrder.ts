@@ -60,7 +60,7 @@ export class TurnOrder {
     if (!this.remaining.length) return
     // A nested effect can derez, remove or reinstall another source.
     // Even if it wasn't next, let the player reconsider the survivors.
-    if (list.length === this.remaining.length) {
+    if (list.length === this.remaining.length && list.every(p => this.remaining.includes(p.card.uid))) {
       const i = list.findIndex(p => p.card.uid === this.remaining[0])
       if (i >= 0) return i
     }
@@ -69,6 +69,9 @@ export class TurnOrder {
 
   take(uid: string) {
     if (this.remaining.length) this.remaining.shift()
-    this.resolved.push(this.initial.get(uid)!)
+    // A previously unavailable option may have joined the window. If it
+    // appears at the start of a later turn, it needs review as a new entry.
+    const initial = this.initial.get(uid)
+    if (initial) this.resolved.push(initial)
   }
 }

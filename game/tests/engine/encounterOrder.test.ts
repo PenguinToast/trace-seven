@@ -1,0 +1,181 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { add, dynamic, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
+
+test('Palisade only offers usable bypasses, including the separate Threat 4 cost', () => {
+  for (const scenario of ['short counters', 'too strong', 'already spent', 'threat']) {
+    const g = fixture()
+    const ice = rez(g, 'palisade', scenario === 'too strong' || scenario === 'threat' ? 'new' : 'hq')
+    const cur = put(g, 'curupira'), mal = put(g, 'malandragem')
+    cur.counters.power = scenario === 'short counters' ? 2 : 3
+    if (scenario === 'already spent' || scenario === 'threat') mal.marks.used = g.serial
+    if (scenario === 'threat') {
+      g.move(add(g, 'offworld_office'), 'scored', 'runner')
+      g.move(add(g, 'offworld_office'), 'scored', 'runner')
+    }
+    const orders: string[][] = []
+    play(g.makeRun(ice.server!), d => {
+      if (d.options[0].trigger) {
+        orders.push(d.options.map(o => o.id!))
+        return d.options.findIndex(o => o.card === mal.uid)
+      }
+      if (d.focus === mal) return 1
+      return next(d)
+    })
+    assert.deepEqual(orders, scenario === 'threat' ? [[cur.id, mal.id]] : [], scenario)
+    assert.equal(cur.counters.power, scenario === 'short counters' ? 2 : scenario === 'threat' ? 3 : 0)
+    if (scenario === 'threat') assert.ok(!g.rig.includes(mal))
+    else assert.equal(mal.counters.power, scenario === 'short counters' ? 1 : 2)
+    assert.ok(g.flags.success)
+  }
+})
+
+test('Chisel brings Malandragem into the encounter order only after reducing Palisade to 3', () => {
+  const g = fixture(), ice = rez(g, 'palisade', 'new')
+  const cur = put(g, 'curupira'), mal = put(g, 'malandragem'), chisel = put(g, 'chisel')
+  cur.counters.power = 3
+  const orders: string[][] = []
+  play(g.makeRun(ice.server!), d => {
+    if (d.options[0].trigger) {
+      orders.push(d.options.map(o => o.id!))
+      return d.options.findIndex(o => o.card === (orders.length === 1 ? chisel : mal).uid)
+    }
+    return d.focus === mal ? 1 : next(d)
+  })
+  assert.deepEqual(orders, [[cur.id, chisel.id], [cur.id, mal.id]])
+  assert.equal(g.strength(ice), 3)
+  assert.equal(mal.counters.power, 1)
+  assert.equal(cur.counters.power, 3)
+  assert.ok(g.flags.success)
+})
+
+test('Trashing the ice with Chisel cancels both the other bypass and the encounter paid window', () => {
+  const g = fixture(), ice = rez(g, 'palisade')
+  const chisel = put(g, 'chisel'), mal = put(g, 'malandragem')
+  chisel.counters.virus = 2
+  g.apply('runner', 'stop/encounter-ice/always')
+  play(g.makeRun('hq'), d => {
+    if (d.options[0].trigger) return d.options.findIndex(o => o.card === chisel.uid)
+    assert.notEqual(d.focus, mal)
+    assert.notEqual(d.phase, 'encounter-ice')
+    return next(d)
+  })
+  assert.equal(ice.zone, 'discard')
+  assert.equal(mal.counters.power, 2)
+  assert.ok(g.flags.success)
+})
+
+test('Physarum Entangler competes for a bypass only on affordable, non-barrier hosts', () => {
+  for (const [id, credits, available] of [['palisade', 3, false], ['whitespace', 1, false], ['whitespace', 2, true]] as const) {
+    const g = fixture()
+    rez(g, id)
+    const mal = put(g, 'malandragem'), physarum = put(g, 'physarum_entangler')
+    g.runner.credits = credits
+    let orders = 0
+    play(g.makeRun('hq'), d => {
+      if (d.options[0].trigger) {
+        orders++
+        return d.options.findIndex(o => o.card === physarum.uid)
+      }
+      return d.focus === mal ? 1 : next(d)
+    })
+    assert.equal(orders, Number(available))
+    assert.equal(g.runner.credits, available ? 0 : credits)
+    assert.equal(mal.counters.power, available ? 2 : 1)
+    assert.ok(g.flags.success)
+  }
+})
+
+test('Stick and Poke adds a subroutine and takes Physarum out of the remaining order', () => {
+  const g = fixture()
+  rez(g, 'whitespace')
+  const physarum = put(g, 'physarum_entangler'), mal = put(g, 'malandragem'), stick = put(g, 'stick_and_poke')
+  g.runner.credits = 2
+  const orders: string[][] = []
+  play(g.makeRun('hq'), d => {
+    if (d.options[0].trigger) {
+      orders.push(d.options.map(o => o.id!))
+      return d.options.findIndex(o => o.card === stick.uid)
+    }
+    return d.focus === mal ? 1 : next(d)
+  })
+  assert.deepEqual(orders, [[physarum.id, mal.id, stick.id]])
+  assert.equal(g.runner.credits, 2)
+  assert.equal(mal.counters.power, 1)
+  assert.ok(g.flags.success)
+})
+
+test('An earlier bypass cannot defer S-Dobrado or Alarm Clock’s first encounter to the next ice', () => {
+  for (const id of ['s_dobrado', 'alarm_clock']) {
+    const g = fixture()
+    rez(g, 'palisade')
+    const outer = rez(g, 'palisade'), mal = put(g, 'malandragem')
+    if (id === 'alarm_clock') put(g, id)
+    let orders = 0
+    play(id === 'alarm_clock' ? g.emit('turnStart') : g.play(add(g, id)), d => {
+      if (d.options[0].trigger) {
+        orders++
+        assert.equal(g.run!.ice, outer)
+        return d.options.findIndex(o => o.card === mal.uid)
+      }
+      return d.focus === mal ? 1 : next(d)
+    })
+    assert.equal(orders, 1)
+    assert.equal(mal.counters.power, 1)
+    assert.equal(g.flags.encounters, 2)
+    assert.ok(!g.flags.success)
+  }
+})
+
+test('Flux Capacitor waits for Curupira’s first counter and unrelated copies of Lethe stay quiet', () => {
+  const g = fixture()
+  rez(g, 'palisade')
+  const cur = put(g, 'curupira')
+  put(g, 'flux_capacitor')
+  rez(g, 'lethe', 'rd')
+  rez(g, 'lethe', 'archives')
+  play(g.makeRun('hq'), d => {
+    assert.ok(!d.options[0].trigger)
+    return dynamic(d)
+  })
+  assert.equal(cur.counters.power, 2)
+  assert.equal(g.runner.tags, 0)
+  assert.ok(g.flags.success)
+})
+
+test('Always Have a Backup Plan only competes with Malandragem when the retry reaches the recorded ice', () => {
+  const g = fixture()
+  rez(g, 'palisade')
+  const mal = put(g, 'malandragem'), event = add(g, 'always_have_a_backup_plan')
+  const orders: number[] = []
+  play(g.play(event), d => {
+    if (d.options[0].trigger) {
+      orders.push(g.flags.runs)
+      return d.options.findIndex(o => o.card === event.uid)
+    }
+    return next(d) // Decline Malandragem on the first run, accept the retry.
+  })
+  assert.deepEqual(orders, [2])
+  assert.equal(mal.counters.power, 2)
+  assert.ok(g.flags.success)
+})
+
+test('The Twinning can spend a counter earned from paying for Cupellation during the same HQ breach', () => {
+  const g = fixture(), twin = put(g, 'the_twinning'), cup = put(g, 'cupellation')
+  g.host(cup, add(g, 'hedge_fund'))
+  const credits = put(g, 'methuselah')
+  credits.counters.credit = 1
+  g.runner.credits = 0
+  for (let i = 0; i < 4; i++) add(g, 'hedge_fund')
+  let accesses = 0
+  play(g.makeRun('hq'), d => {
+    assert.ok(!d.options[0].trigger)
+    if (d.focus === twin) return d.options.findIndex(o => o.mode === 1)
+    if (d.phase === 'access') accesses++
+    return next(d)
+  })
+  assert.equal(cup.zone, 'discard')
+  assert.equal(credits.counters.credit, 0)
+  assert.equal(twin.counters.power, 0)
+  assert.equal(accesses, 4)
+})

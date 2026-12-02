@@ -136,7 +136,7 @@ function windowClosed(g: Match, event: string) {
   if (!r) return false
   if (event === 'replaceBreach') return !!r.flags.noBreach
   if (event === 'wouldEndRun') return !!r.flags.preventEnd
-  if (event === 'encounter' && r.flags.bypass) return true
+  if (event === 'encounter' && (r.flags.bypass || !r.ice?.rezzed)) return true
   return (r.ended || !!r.flags.redirected) &&
     (event === 'encounter' || event === 'approachIce' || event === 'approachServer' || event === 'runStart')
 }
@@ -148,6 +148,12 @@ function orderHint(g: Match, { effect, card, target, rule }: Pending) {
   // An ice's own encounter instruction also opens an interrupt window.
   if (rule === 'encounter') return undefined
   return typeof effect.order === 'function' ? effect.order(g, card, target) : effect.order
+}
+
+// Keep unavailable optional abilities matched. An earlier decision can pay
+// for one, create its target or lower the strength of the encountered ice.
+function readyReactions(g: Match, side: Side, list: Pending[]) {
+  return g.manualTiming(side) ? list : list.filter(p => orderHint(g, p) !== 'unavailable')
 }
 
 function smartOrder(g: Match, list: Pending[]) {
@@ -227,7 +233,7 @@ export function reactionView(g: Match, viewer: Viewer, d: Decision): View['react
       if (view.queued && step === plan) continue
       if (step.owner !== d.side || !step.pending?.length || windowClosed(g, step.event)) continue
       const active = g.activeCards(step.owner)
-      const left = step.pending.filter(p => sourceValid(p, active)).map(p => p.card.id)
+      const left = readyReactions(g, step.owner, step.pending.filter(p => sourceValid(p, active))).map(p => p.card.id)
       if (left.length) {
         view.pending = left
         break
@@ -265,7 +271,8 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
       option.triggerText = 'Gain ' + hint.income + '₡.'
     }
     const note = def(p.card).orderText?.[option.trigger!]
-    if (note) option.triggerText = typeof note === 'function' ? note(g, p.card) : note
+    if (hint === 'unavailable') option.triggerText = 'Can’t use this ability right now.'
+    else if (note) option.triggerText = typeof note === 'function' ? note(g, p.card) : note
     else if (hint === 'dormant' || hint === 'noTargets' || hint === 'inert')
       option.triggerText = 'No effect if resolved now.'
   }
@@ -320,19 +327,28 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
         list = list.filter((e) => sourceValid(e, active))
         if (!list.length) break
       }
-      const scheduled = turnOrder?.next(list)
+      const ready = list.length > 1 ? readyReactions(g, side, list) : list
+      const scheduled = turnOrder?.next(ready)
       let index = 0
-      if (list.length > 1) {
-        const menu = () => reactionMenu(side, list)
-        const automatic = scheduled ?? g.effectOrder(side, () => smartOrder(g, list), menu)
+      if (scheduled !== undefined) index = list.indexOf(ready[scheduled])
+      else if (list.length > 1) {
+        // Always record and restore against the full set of matched effects.
+        // Only the player's order picker uses the shorter list.
+        const automatic = g.effectOrder(side, () => {
+          if (!ready.length) return 0
+          const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
+          return pick === undefined ? undefined : list.indexOf(ready[pick])
+        }, () => reactionMenu(side, list))
         if (automatic === undefined) {
           ordered = true
-          const decision = explainOrder(g, menu(), list, !!batch)
+          const offered = ready.length > 1 ? ready : list
+          const decision = explainOrder(g, reactionMenu(side, offered), offered, !!batch)
           if (event === 'turnStart' && !batch && !window.extra) {
             turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, decision.options)
             decision.turnOrder = turnOrder
           }
-          index = yield decision
+          const selected = yield decision
+          index = list.indexOf(offered[selected])
         } else index = automatic
       }
       const { card, target, effect } = list.splice(index, 1)[0]

@@ -5,15 +5,30 @@ import { breakerPairs } from './breakerPairs.ts'
 
 // The engine names the play that opened a Smart window. Other legal
 // abilities (including ones the player usually skips) remain available.
-export function runWindow(v: View, menu: ReturnType<typeof board>) {
+export function runWindow(v: View, menu: ReturnType<typeof board>, fires: boolean) {
   if (!v.pause || !v.run || !v.window) return
   const { reason, key } = v.pause
   const plays = v.actions.filter(a => a.kind !== 'continue')
   const site = v.servers.find(s => s.id === v.run?.server)
   const rootRez = (a: Action) => a.kind === 'rez' && site?.root.some(f => f.uid === a.card)
   const source = key && plays.find(a => a.key === key)
+  // A pump for the wrong ice, an install or a credit ability can all be
+  // legal while there is no way to break a subroutine with one command.
+  const noBreak = fires && v.side === 'runner' &&
+    !plays.some(a => a.breakCount || a.breakQuote || a.dynamic === 'auto-pump-and-break')
   const heading = reason === 'held' ? 'Pause next' : reason === 'always' ? 'Always pause'
-    : reason === 'able' ? 'If able' : undefined
+    : reason === 'able' ? 'If able' : noBreak ? 'No break right now' : undefined
+  if (noBreak) {
+    // Keep the consequence readable even when the rig is offscreen.
+    // Review the other cards from the panel, once per physical copy.
+    const tools = plays.filter(a => !a.secondary && menu.cards.has(a))
+    return {
+      heading, noBreak,
+      source: tools.length === 1 ? tools[0] : undefined,
+      tools: tools.length > 1 ? [...new Set(tools.map(a => menu.cards.get(a)!))] : undefined,
+      cue: !plays.some(a => !a.secondary) ? 'Unbroken subroutines fire in order.' : undefined,
+    }
+  }
   if (source && menu.cards.has(source)) return { heading, source }
   if (v.side === 'corp') {
     if (v.run.phase === 'approach-ice') {
@@ -33,8 +48,6 @@ export function runWindow(v: View, menu: ReturnType<typeof board>) {
     }
   }
   if (!plays.length && heading) return { heading, cue: 'No abilities available here.' }
-  if (v.run.phase === 'encounter-ice' && v.side === 'runner' && !plays.length)
-    return { cue: 'No break available. Unbroken subroutines fire in order.' }
   return { heading }
 }
 

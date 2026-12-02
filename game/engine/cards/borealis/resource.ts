@@ -1,5 +1,5 @@
 import type { Definition, Game, Piece } from '../../api.ts'
-import { abilityMode, orderAs } from '../../api.ts'
+import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import {
   R,
@@ -60,11 +60,11 @@ export const resourceCards: Record<string, Definition> = {
   the_twinning: {
     when: {
       spendInstalled: (g) => g.flags.spendInstalled === 1,
-      breach: (g, p) => breachMain(g) && power(p) > 0,
+      breach: breachMain,
     },
     on: {
       spendInstalled: addPowerOnce,
-      breach: function* (g, p) {
+      breach: optionalWhen((_g, p) => power(p) > 0, function* (g, p) {
         const n = yield* g.choose(
           R,
           `Spend power counters for extra accesses from ${g.run!.flags['breaching:hq'] ? 'HQ' : 'R&D'}? You have ${power(p)}.`,
@@ -76,7 +76,7 @@ export const resourceCards: Record<string, Definition> = {
         )
         increase(p, 'power', -n)
         g.run!.extra += n
-      },
+      }),
     },
   },
   backstitching: {
@@ -121,7 +121,11 @@ export const resourceCards: Record<string, Definition> = {
   daeg_first_net_cat: { on: { score: charge, steal: charge } },
   environmental_testing: {
     when: { install: installTarget, powerAdded: (g, p, t) => t === p && power(p) >= 4 },
-    on: { install: placePower, powerAdded: gainNine },
+    // Only the fourth counter opens the self-trash and payout window.
+    on: {
+      install: orderAs((_g, p) => power(p) < 3 ? 'fixed' : undefined, placePower),
+      powerAdded: gainNine,
+    },
   },
   stoneship_chart_room: {
     smartStop: ({ game: g, window, option }) => {
@@ -230,7 +234,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { turnStart: own, runEnd: (g, p) => g.flags.endedOnMark === 1 && !!g.flags['mark:' + g.run!.server] },
     on: {
       turnStart: identifyMark,
-      runEnd: orderAs(g => g.run!.flags['breach:' + g.run!.server] ? 'fixed' : 'noTargets', function* (g) {
+      runEnd: orderAs(g => g.run!.flags['breach:' + g.run!.server] ? 'fixed' : 'inert', function* (g) {
         if (g.run!.flags['breach:' + g.run!.server]) g.gain(R, 2)
       }),
     },

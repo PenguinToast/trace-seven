@@ -28,7 +28,6 @@ import {
   tag,
   trash,
   upAll,
-  when,
 } from '../shared/ice.ts'
 
 const shuffleCard: Effect = function* (g, p) {
@@ -195,9 +194,8 @@ export const iceCards: Record<string, Definition> = {
     subs: [payEnd(3), payEnd(3)],
   },
   lethe: {
-    when: { bypass: (g, p, t) => p === t },
-
-    on: { bypass: oncePass(tag()), fullBreak: when((g, p) => g.run?.ice === p, tag()) },
+    when: { bypass: (g, p, t) => p === t, fullBreak: (g, p) => g.run?.ice === p },
+    on: { bypass: tag(), fullBreak: tag() },
     subs: [
       function* (g, p) {
         const q = yield* g.pick('corp', 'Move a card from Archives to R&D', g.corp.discard, true, p)

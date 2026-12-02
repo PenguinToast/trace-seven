@@ -36,6 +36,10 @@ Distinguish a printed subroutine from one added by an effect. Keep the selected 
 
 ## Legal plays and Smart timing
 
+A single answer can explain a consequence. Keep a decision for bids, declaring a subroutine, an unaffordable toll or a newly revealed card. Use the `run` purpose only when the player has already chosen to run and a sole destination is safe to select. The Runner still chooses whether to pay a toll. For a single paid install, set `installQuoted` only when the player already saw the exact card and price on the host. Mandatory replacements, trashing and forfeits still show the card at stake unless the player already submitted the selection.
+
+For text on the accessed card itself, put the matching condition in `when.access` alongside `access`. The [breach loop](../access.ts) uses the same check on known Archives cards. An installed-only ambush in the discard pile cannot fire. A purge that currently has no targets can still matter if another access would place a virus, so check for a worthwhile purge inside the effect. Put abilities watching other accesses in `on.access` or `on.beforeArchivesAccess`. Never read a facedown candidate’s identity to decide whether to offer it.
+
 For public Psi effects use [psi](shared/events.ts) with short `match` and `differ` consequences. The deciding player gets the available bids. The public view gets only the stakes until both players have committed. For damage that scales with a counter, pass `{ base, bonus, reason }` to `damage`. The reported amount includes prevention. Only viewers who can see the source get the calculation.
 
 Use [poolAfter](../payments.ts) with the actual cost and spendable amount for the payment. Leave the balance unquoted when other sources can pay. Keep the previous access and any private pick steps on the deciding seat’s view. Never use an opponent’s unrevealed cards to personalize a waiting message.
@@ -59,6 +63,7 @@ Use `onSmartPass` for temporary reminders such as declining tag removal until a 
 | Hint | Required guarantee |
 | --- | --- |
 | `inert` | No meaningful effect throughout this window, even if an unknown ability resolves first. Safe to take out of any ordering question. |
+| `unavailable` | Optional and unusable now. Keep it pending while other effects resolve. Use `optionalWhen(ready, effect)` to share eligibility between ordering and execution. Use a different hint for a mandatory effect whose controller could deliberately resolve it early to avoid its consequence. |
 | `dormant` | Does nothing now. Even a credit or a counter could enable it. Only pair with other currently inactive effects. |
 | `noTargets` | Inactive now and remains so alongside fixed effects, Archives recovery, identifying the mark, assignments or simple grid moves. Check only public information. |
 | `fixed` | A mandatory, independent change. No choice, nested response, random result, win, change of zone, or dependency on the other payouts, counters, marks or Runner draws. |

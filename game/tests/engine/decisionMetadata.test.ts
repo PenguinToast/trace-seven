@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, add, install, activate, step, start, exercise, pass, run } from '../rulings/corpRulingsHelpers.ts'
+import { fixture, add, identity, install, activate, step, start, exercise, pass, run } from '../rulings/corpRulingsHelpers.ts'
 
 function runnerTurn(g: ReturnType<typeof fixture>) {
   start(g)
@@ -8,6 +8,33 @@ function runnerTurn(g: ReturnType<typeof fixture>) {
   step(g, 'end-turn')
   while (g.project('corp').decision === 'corp') step(g, 'select')
 }
+
+test('Arissana shows the sole paid install before charging. Madani already quoted the exact copy and cost', () => {
+  for (const hosted of [false, true]) {
+    const g = fixture(true)
+    runnerTurn(g)
+    g.runner.hand.length = 0
+    const card = add(g, 'cleaver')
+    const source = hosted ? install(g, 'madani') : identity(g, 'arissana_rocha_nahu_street_artist')
+    if (hosted) g.host(source, card)
+    activate(g, install(g, 'palisade', 'rd'))
+    const view = () => g.project('runner')
+    g.apply('runner', view().actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    const activateTool = view().actions.find(a => a.card === source.uid)!
+    if (hosted) assert.match(activateTool.label, /Cleaver · 3₡/)
+    const before = g.runner.credits
+    g.record('runner', activateTool.key)
+    if (!hosted) {
+      assert.equal(g.runner.credits, before)
+      assert.equal(card.zone, 'hand')
+      assert.equal(view().actions[0].installCost, 3)
+      assert.ok(!g.project('corp').actions.length)
+      step(g, 'select', card)
+    }
+    assert.equal(card.zone, 'installed')
+    assert.equal(g.runner.credits, before - 3)
+  }
+})
 
 test('Different secret Corp bids produce identical Runner and public views until the reveal', () => {
   const bid = (amount: number) => {
@@ -301,12 +328,7 @@ test('Archives reports a missed steal only to the Runner and still batches the r
   g.runner.credits = 4
   for (let i = 0; i < 7; i++) add(g, 'hedge_fund', 'discard')
   const agenda = add(g, 'bellona', 'discard')
-  let choices = 0
-  exercise(g.breach('archives'), d => {
-    choices++
-    return d.options.findIndex(o => o.card === agenda.uid && o.pickPurpose === 'access')
-  })
-  assert.equal(choices, 1)
+  exercise(g.breach('archives'), d => assert.fail(d.prompt))
   assert.equal(r.accessed, 8)
   assert.equal(agenda.zone, 'discard')
   for (const seat of ['runner', 'corp', 'spectator'] as const) {

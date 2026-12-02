@@ -1,4 +1,4 @@
-import { orderAs } from '../../api.ts'
+import { optionalWhen, orderAs } from '../../api.ts'
 import type { Definition, Piece } from '../../api.ts'
 import {
   C,
@@ -27,11 +27,10 @@ export const identityCards: Record<string, Definition> = {
       (g, p, t) => az(t),
     ),
   },
-  lat_ethical_freelancer: trigger('turnEnd', orderAs(
-    (g) => g.runner.hand.length === g.corp.hand.length ? undefined : 'noTargets',
+  lat_ethical_freelancer: trigger('turnEnd', optionalWhen(
+    g => g.runner.hand.length === g.corp.hand.length,
     function* (g, p) {
-      if (g.runner.hand.length === g.corp.hand.length && (yield* g.yes(R, 'Draw a card?', p)))
-        yield* g.draw(R, 1)
+      if (yield* g.yes(R, 'Draw a card?', p)) yield* g.draw(R, 1)
     },
   )),
   mirrormorph_endless_iteration: trigger(

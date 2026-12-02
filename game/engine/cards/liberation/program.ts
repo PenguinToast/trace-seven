@@ -1,18 +1,21 @@
 import { gainRunClick } from '../../turnHistory.ts'
-import { abilityMode, orderAs, type Definition, type Piece } from '../../api.ts'
+import { abilityMode, optionalWhen, orderAs, type Definition, type Game, type Piece } from '../../api.ts'
 import {
   alternatives,
   breaker,
   counter,
   customBreak,
-  full,
   is as iceIs,
   threat,
-  when,
 } from '../shared/ice.ts'
 import { alone, earn, hostedIce, is, money, own, paid, pay, program, remove, place } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 import { poolAfter } from '../../payments.ts'
+
+// Strength is checked when the instruction resolves. Chisel or Devil Charm
+// can put ice in range after the encounter has begun (CR 9.6.5d).
+const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
+  !!ice && alone(g, p) && p.counters.power > 0 && g.strength(ice) <= 3
 
 export const programCards: Record<string, Definition> = {
   audrey_v2: {
@@ -89,17 +92,18 @@ export const programCards: Record<string, Definition> = {
   },
   curupira: {
     ...breaker('barrier', 1, 1, 1, 1),
+    orderText: { encounter: 'Spend 3 power counters to bypass this barrier.' },
     when: {
-      encounter: (g, p, t) => !!t && g.subtype(t, 'barrier') && p.counters.power >= 3,
+      encounter: (g, p, t) => !!t && g.subtype(t, 'barrier'),
       fullBreak: (g, p, t) => t === p,
     },
     on: {
-      encounter: function* (g, p) {
+      encounter: optionalWhen((_g, p) => p.counters.power >= 3, function* (g, p) {
         if (yield* g.yes('runner', 'Spend 3 power counters to bypass this barrier?', p)) {
           counter(p, 'power', -3)
           g.run!.flags.bypass = 1
         }
-      },
+      }),
       fullBreak: orderAs('fixed', function* (g, p) {
         counter(p, 'power', 1)
       }),
@@ -222,34 +226,36 @@ export const programCards: Record<string, Definition> = {
             },
           ]
         : [],
-    when: { breach: (g, p) => !!g.run?.flags['breaching:hq'] && !!g.hosted(p).length && money(g, p) > 0 },
+    when: { breach: g => !!g.run?.flags['breaching:hq'] },
     on: {
-      breach: function* (g, p) {
-        if (
-          money(g, p) > 0 &&
-          (yield* g.yes('runner', 'Pay 1 and trash Cupellation to access 2 more cards?', p))
-        ) {
+      breach: optionalWhen((g, p) => !!g.hosted(p).length && money(g, p) > 0, function* (g, p) {
+        if (yield* g.yes('runner', 'Pay 1 and trash Cupellation to access 2 more cards?', p)) {
           yield* pay(g, p, 1)
           yield* g.trash(p)
           g.run!.extra += 2
         }
-      },
+      }),
     },
   },
   malandragem: {
     install: place(2),
+    orderText: { encounter: (g, p) => {
+      if (!canSpendOnMalandragem(g, p, g.run?.ice)) return 'Remove Malandragem from the game to bypass this ice.'
+      if (p.counters.power === 1) return 'Spend the last power counter to bypass this ice. Remove Malandragem from the game.'
+      return threat(g) >= 4 ? 'Spend 1 power counter or remove Malandragem from the game to bypass this ice.'
+        : 'Spend 1 power counter to bypass this ice.'
+    } },
     on: {
-      encounter: function* (g, p, t) {
+      encounter: optionalWhen((g, p, t) => canSpendOnMalandragem(g, p, t) || threat(g) >= 4, function* (g, p, t) {
         if (!t) return
-        const spend = alone(g, p) && g.strength(t) <= 3
-        const banish = Math.max(g.corp.points, g.runner.points) >= 4
+        const spend = canSpendOnMalandragem(g, p, t)
+        const banish = threat(g) >= 4
         const opts = [
           { value: 'decline', label: 'Don’t bypass' },
           ...(spend ? [{ value: 'spend', label: p.counters.power === 1
             ? 'Spend last counter' : 'Spend 1 power counter' }] : []),
           ...(banish ? [{ value: 'remove', label: 'Remove Malandragem from game' }] : []),
         ]
-        if (opts.length === 1) return
         const warning = spend && p.counters.power === 1 ? ' Spending the last counter removes Malandragem from the game.' : ''
         const i = yield* g.choose('runner', 'Bypass ' + t.card.title + '?' + warning, opts, p)
         if (!i) return
@@ -258,25 +264,21 @@ export const programCards: Record<string, Definition> = {
           if (--p.counters.power === 0) remove(g, p)
         } else remove(g, p)
         g.run!.flags.bypass = 1
-      },
+      }),
     },
   },
   physarum_entangler: {
     hostIce: true,
     when: { encounter: hostedIce },
     on: {
-      encounter: function* (g, p, t) {
+      encounter: optionalWhen((g, p, t) =>
+        !!t && !g.subtype(t, 'barrier') && money(g, p) >= g.run!.subs.length, function* (g, p, t) {
         const n = g.run!.subs.length
-        if (
-          t &&
-          !g.subtype(t, 'barrier') &&
-          money(g, p) >= n &&
-          (yield* g.yes('runner', 'Pay ' + n + '₡ to bypass ' + t.card.title + '?', p))
-        ) {
+        if (yield* g.yes('runner', 'Pay ' + n + '₡ to bypass ' + t!.card.title + '?', p)) {
           yield* pay(g, p, n)
           g.run!.flags.bypass = 1
         }
-      },
+      }),
       purge: function* (g, p) {
         yield* g.trash(p)
       },
@@ -301,17 +303,9 @@ export const programCards: Record<string, Definition> = {
       g.subtype(ice, 'code gate') || (g.subtype(ice, 'barrier') && p.counters.power > 0),
 
     ...breaker('code gate', 1, 1, 1, 2),
-    install: orderAs('fixed', function* (g, p) {
-      counter(p, 'power', 1)
-    }),
-    ...full(
-      when(
-        (g) => !!g.run?.ice && g.subtype(g.run.ice, 'code gate'),
-        function* (g, p) {
-          counter(p, 'power', 1)
-        },
-      ),
-    ),
+    install: place(1),
+    when: { fullBreak: (g, p, t) => t === p && !!g.run?.ice && g.subtype(g.run.ice, 'code gate') },
+    on: { fullBreak: place(1) },
     abilities: customBreak(
       'barrier',
       999,

@@ -61,10 +61,7 @@ test('Longevity Serum can supply a Precision Design target even when Archives st
   assert.equal(g.corp.discard.length, 0)
   let recovered = false
   exercise(g.score(serum), d => {
-    if (!d.focus) {
-      assert.ok(idx(d, design) >= 0)
-      return idx(d, serum)
-    }
+    assert.ok(!d.options[0].trigger)
     if (d.focus === design) {
       assert.equal(operation.zone, 'discard')
       recovered = true

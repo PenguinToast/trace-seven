@@ -1,7 +1,7 @@
 import { cards } from '../../../catalog.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 import { hostedInstallLabel } from '../../installPlan.ts'
-import { abilityMode, choosePrints, duringRun, orderAs } from '../../api.ts'
+import { abilityMode, choosePrints, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import { link } from '../shared/events.ts'
 import { campaignOrder } from '../shared/gateway.ts'
 import {
@@ -44,12 +44,6 @@ const paidTurn = (n: number): Effect =>
 
 const canSpendViruses = (g: Game) => g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) >= 2
 
-// A start-of-turn virus counter (e.g. Fermenter) can make this affordable.
-const nihilistOrder = (g: Game) => {
-  if (canSpendViruses(g)) return
-  return g.rig.some(q => !q.faceup || g.subtype(q, 'virus')) ? 'dormant' : 'noTargets'
-}
-
 const nihilist = firstVirus(orderAs('fixed', function* (g, p) {
   increase(p, 'virus', 2)
 }))
@@ -86,8 +80,8 @@ export const resourceCards: Record<string, Definition> = {
     when: { ...nihilist.when, turnStart: own },
     on: {
       ...nihilist.on,
-      turnStart: orderAs(nihilistOrder, function* (g, p) {
-        if (!canSpendViruses(g) || !(yield* g.yes(R, {
+      turnStart: optionalWhen(canSpendViruses, function* (g, p) {
+        if (!(yield* g.yes(R, {
           prompt: 'Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.',
           yes: 'Spend 2 counters', no: 'Keep counters',
         }, p))) return
@@ -298,7 +292,7 @@ export const resourceCards: Record<string, Definition> = {
               g.hosted(p).filter((t) => g.canInstall(t, discount)),
               false,
               p,
-              { installDiscount: discount },
+              { installDiscount: discount, installQuoted: true },
             )
             if (q) {
               used(g, p)
@@ -347,12 +341,12 @@ export const resourceCards: Record<string, Definition> = {
     mod: { link: () => 1 },
     when: { install: (g, p, t) => !!t && g.subtype(t, 'icebreaker') && !g.subtype(t, 'ai') },
     on: {
-      install: function* (g, p, t) {
+      install: orderAs('fixed', function* (g, p, t) {
         if (t?.zone !== 'installed') return
         const m = t.marks
         m.turnStrength = (m.strengthTurn === g.serial ? m.turnStrength : 0) + 2
         m.strengthTurn = g.serial
-      },
+      }),
     },
   },
 }

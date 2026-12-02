@@ -747,7 +747,8 @@ test('NRDB 1148 1149 · Magdalene can draw with LilyPAD and spend Coalescence be
   step(g, 'end-turn')
   step(g, 'select', p)
   step(g, 'select', p)
-  step(g, 'choice')
+  assert.match(g.project('runner').prompt!, /Draw 1 card/)
+  assert.equal(p.counters.power, 2)
   step(g, 'choice')
   const pool = g.runner.credits
   step(g, 'ability', p)

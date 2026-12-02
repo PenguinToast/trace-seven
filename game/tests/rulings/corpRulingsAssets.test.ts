@@ -424,14 +424,14 @@ test('NRDB 1176 1177 · Phật cannot decline the base damage even if no power i
     const g = fixture(),
       p = live(g, 'phat_gioan_baotixita')
     p.counters.power = n
+    let amounts = 0
     exercise(g.access(add(g, 'greenmail')), (d) => {
       if (d.phase === 'access') return pick(d, /Steal/)
-      assert.deepEqual(
-        d.options.map((o) => o.label),
-        n ? ['0', '1'] : ['0'],
-      )
+      amounts++
+      assert.deepEqual(d.options.map((o) => o.label), ['0', '1'])
       return 0
     })
+    assert.equal(amounts, n)
     assert.equal(g.runner.hand.length, 4)
   }
 })

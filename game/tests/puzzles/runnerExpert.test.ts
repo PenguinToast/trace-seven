@@ -123,6 +123,8 @@ function treeLine() {
   move(g, 'select', 'strike_fund')
   move(g, /^Yes/) // Esâ draws Steelskin Scarring and clears both Hedge Funds.
   move(g, /^Trash 1 grip/, 'audrey_v2')
+  assert.deepEqual(g.runner.hand.map(p => p.id), ['steelskin_scarring'])
+  move(g, 'select', 'steelskin_scarring')
   move(g, /^Yes/)
   return g
 }

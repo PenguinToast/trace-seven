@@ -196,15 +196,17 @@ export function breaker(
   return { breaker: { type, breakCost, breaks, pumpCost, pump } }
 }
 
-export const full = (fx: Effect, once = false): Definition => ({
-  when: { fullBreak: (g, p, t) => t === p && (!once || p.marks.full !== g.serial) },
-  on: {
-    fullBreak: function* (g, p) {
-      p.marks.full = g.serial
-      yield* fx(g, p)
-    },
-  },
-})
+export const firstFullBreak = (fx: Effect): Definition => {
+  const fullBreak: Effect = function* (g, p) {
+    p.marks.full = g.serial
+    yield* fx(g, p)
+  }
+  fullBreak.order = fx.order
+  return {
+    when: { fullBreak: (g, p, t) => t === p && p.marks.full !== g.serial },
+    on: { fullBreak },
+  }
+}
 
 export const tokenPump = (type: 'virus' | 'power', n: number): Definition => ({
   install: orderAs('fixed', function* (g, p) {

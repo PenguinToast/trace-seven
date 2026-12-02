@@ -44,11 +44,17 @@ export function* makeRun(g: Match, server: string, source?: Piece, props?: Parti
   if (!props?.flags?.freeRun) {
     const fees: Piece[] = []
     const { fee: cost, clicks } = runCosts(g, server, undefined, fees)
-    if (g.money('runner') < cost || g.runner.clicks < clicks) return
-    if (source && (cost || clicks)) {
+    if (cost || clicks) {
       const price = [cost && creditText(cost), clicks && (clicks === 1 ? '1 click' : clicks + ' clicks')]
         .filter(Boolean).join(' and ')
-      if (!(yield* g.yes('runner', 'Pay ' + price + ' to run?', source))) return
+      // An event can spend the last click or credits before the run begins.
+      // Explain why the run failed even if the destination was automatic.
+      if (g.money('runner') < cost || g.runner.clicks < clicks) {
+        if (source) yield* g.choose('runner', 'You can’t pay ' + price + ' to run ' + site.label + '.',
+          [{ value: 'skip', label: 'Continue without running' }], source)
+        return
+      }
+      if (source && !(yield* g.yes('runner', 'Pay ' + price + ' to run ' + site.label + '?', source))) return
     }
     if (cost) yield* g.payFee(cost, fees, 'run')
     g.runner.clicks -= clicks

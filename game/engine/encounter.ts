@@ -151,6 +151,7 @@ export function* encounterIce(g: Match, ice: Piece, firstEncounters: Piece[]): F
   r.flags.noEtr = 0
   g.flags.encounters = (g.flags.encounters || 0) + 1
   r.flags.encounters = (r.flags.encounters || 0) + 1
+  r.lastEncountered = ice.marks
   r.beforeSubs = undefined
   r.phase = 'encounter-ice'
   r.subs = g.subs(ice).map((s) => ({ ...s, native: s.native ?? true, fired: false, broken: false }))

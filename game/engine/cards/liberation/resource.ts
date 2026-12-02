@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game } from '../../api.ts'
-import { abilityMode, duringRun, orderAs } from '../../api.ts'
+import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import {
   C,
   R,
@@ -131,7 +131,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   urban_art_vernissage: {
     creditFor: (_g, _p, k) => k === 'install',
-    ...onStart(orderAs(g => muralTargets(g).length ? undefined : 'noTargets', function* (g, p) {
+    ...onStart(orderAs(g => muralTargets(g).length ? undefined : 'unavailable', function* (g, p) {
       const q = yield* g.pick(
         R,
         'Return a non-virus trojan to the grip?',
@@ -266,21 +266,15 @@ export const resourceCards: Record<string, Definition> = {
         g.gain(R, 1)
       }),
     },
-    install: orderAs((g, p) => threat(g) >= 3 && own(g, p) ? undefined : 'noTargets', function* (g, p) {
-      if (threat(g) >= 3 && own(g, p)) {
-        const n = yield* g.choose(
-          R,
-          p.card.title,
-          [
-            { value: 'gain', label: 'Gain 2 credits' },
-            { value: 'remove-tag', label: 'Remove 1 tag' },
-            { value: 'decline', label: 'Decline' },
-          ],
-          p,
-        )
-        if (n === 0) g.gain(R, 2)
-        if (n === 1) yield* g.removeTags(1, p)
-      }
+    install: optionalWhen((g, p) => threat(g) >= 3 && own(g, p), function* (g, p) {
+      const choices = [
+        { value: 'gain', label: 'Gain 2 credits' },
+        ...(g.runner.tags ? [{ value: 'remove-tag', label: 'Remove 1 tag' }] : []),
+        { value: 'decline', label: 'Decline' },
+      ]
+      const mode = choices[yield* g.choose(R, p.card.title, choices, p)].value
+      if (mode === 'gain') g.gain(R, 2)
+      if (mode === 'remove-tag') yield* g.removeTags(1, p)
     }),
   },
 }

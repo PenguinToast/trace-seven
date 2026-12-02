@@ -24,26 +24,25 @@ export const eventCards: Record<string, Definition> = {
   isolation: additionalCost('resource', 7, 0),
   always_have_a_backup_plan: {
     play: freeRun,
-    when: { runEnd: (g, p) => g.run?.source === p && !p.marks.retry && !g.run.successful },
+    when: {
+      runEnd: (g, p) => g.run?.source === p && !p.marks.retry && !g.run.successful,
+      encounter: (g, p, q) => g.run?.source === p && !!p.marks.retry && !!q?.marks['retry:' + p.uid],
+    },
     on: {
-      encounter: function* (g, p, q) {
-        if (!q) return
-        if (p.marks.retry) {
-          if (p.marks[q.uid]) g.run!.flags.bypass = 1
-        } else {
-          for (const t of g.installed(C)) delete p.marks[t.uid]
-          p.marks[q.uid] = 1
-        }
+      encounter: function* (g) {
+        g.run!.flags.bypass = 1
       },
       runEnd: function* (g, p) {
         const retry = g.servers.find((s) => s.id === g.run!.server)
         if (!retry) return
-        const last = g.installed(C).find(t => p.marks[t.uid] && t.rezzed)
+        const last = g.installed(C).find(t => t.marks === g.run!.lastEncountered)
         const prompt = 'Run ' + retry.label + ' again for free?' +
-          (last ? ' Bypass ' + last.card.title + ' if you encounter it again.' : '')
+          (last?.rezzed ? ' Bypass ' + last.card.title + ' if you encounter it again.' : '')
         if (yield* g.yes(R, prompt, p)) {
           p.marks.retry = 1
+          if (last) last.marks['retry:' + p.uid] = 1
           yield* g.makeRun(retry.id, p, { flags: { freeRun: 1 } })
+          if (last) delete last.marks['retry:' + p.uid]
         }
       },
     },
@@ -66,20 +65,20 @@ export const eventCards: Record<string, Definition> = {
     },
     when: { install: (_g, _p, t) => t?.owner === R && (t.card.cost ?? 0) > 0 },
     on: {
-      install: function* (g, p) {
+      install: orderAs('soloChoice', function* (g, p) {
         yield* modes(g, p, 1, {
           'gain-1-credit': { label: 'Gain 1₡', effect: gain(R, 1) },
           'draw-1-card': { label: 'Draw 1 card', effect: draw(R, 1) },
         })
-      },
+      }),
     },
   },
   khusyuk: {
     play: runAt('rd'),
+    when: { replaceBreach: g => g.run?.server === 'rd' },
     on: {
       replaceBreach: function* (g) {
-        if (g.run?.server !== 'rd') return
-        g.run.flags.noBreach = 1
+        g.run!.flags.noBreach = 1
         const counts = new Map<number, number>()
         for (const t of g.rig) {
           const cost = printed(t)?.cost ?? 0
@@ -89,10 +88,13 @@ export const eventCards: Record<string, Definition> = {
           const count = Math.min(6, matches, g.corp.deck.length)
           return { value, count, label: value + '₡ · Set aside ' + count }
         })
-        const prompt = 'Match a printed cost in your rig without paying it. ' +
-          (g.run.flags.onlyAccess ? 'You can set cards aside but not access them.' : 'Access 1 of the cards set aside.')
+        const prompt = !costs.length
+          ? 'Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.'
+          : 'Match a printed cost in your rig without paying it. ' +
+            (g.run!.flags.onlyAccess ? 'You can set cards aside but not access them.' : 'Access 1 of the cards set aside.')
         const selected = yield* g.choose(R, prompt, [...costs, { value: 'unmatched', label: 'No match · No access' }])
-        yield* setAsideAccess(g, costs[selected]?.count ?? 0)
+        if (costs[selected]) yield* setAsideAccess(g, costs[selected].count)
+        else g.log('Khusyuk · No matching cost chosen. No cards accessed.')
       },
     },
   },

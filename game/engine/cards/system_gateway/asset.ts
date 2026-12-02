@@ -18,9 +18,9 @@ export const assetCards: Record<string, Definition> = {
   },
   urtica_cipher: {
     advanceable: true,
+    when: { access: (_g, p) => p.zone === 'installed' },
     access: function* (g, p) {
-      if (p.zone === 'installed')
-        yield* g.damage({ base: 2, bonus: p.counters.advancement || 0, reason: 'advancement' }, 'net', p)
+      yield* g.damage({ base: 2, bonus: p.counters.advancement || 0, reason: 'advancement' }, 'net', p)
     },
   },
   spin_doctor: {

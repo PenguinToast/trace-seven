@@ -71,7 +71,7 @@ export const resourceCards: Record<string, Definition> = {
   knickknack_obrian: {
     when: { runStart: (g) => g.flags.runs === 1 },
     on: {
-      runStart: function* (g, p) {
+      runStart: orderAs(g => g.rig.length > 1 ? undefined : 'unavailable', function* (g, p) {
         const q = yield* g.pick(
           R,
           'Trash a card for its printed cost and draw 1?',
@@ -85,7 +85,7 @@ export const resourceCards: Record<string, Definition> = {
           g.gain(R, q.card.cost || 0)
           yield* g.draw(R, 1)
         }
-      },
+      }),
     },
   },
   side_hustle: { install: loadSide, on: { runStart: loadSide } },

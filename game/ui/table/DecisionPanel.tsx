@@ -135,6 +135,7 @@ export function DecisionPanel({ match, controls, changes }: Props) {
   const labels = commandLabels(v, list, chosen, controls.board.editInstall)
   const windowAction = !guide && !advice && !picker && opportunity?.source
   const source = windowAction && menu.cards.get(windowAction)
+  const windowTools = !guide && !advice && !picker && opportunity?.tools
   const reviewAtIce = chosen && priority && list.length > 0 && encountered?.rezzed && chosen.uid !== encountered.uid
   const nextTool = breaks.picked.length ? (breaks.sources.length === 1 ? breaks.sources[0] : undefined)
     : windowAction || (attention?.pickVerb || attention?.dynamic === 'auto-pump-and-break' ? attention : undefined)
@@ -386,7 +387,17 @@ export function DecisionPanel({ match, controls, changes }: Props) {
             <span>{richText(windowAction.label)}</span>
           </button>
         )}
-        {pointer && !source && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {windowTools && (
+          <div className="windowTools" role="group" aria-label="Review available abilities">
+            {windowTools.map(tool => (
+              <button key={tool.uid} disabled={disabled} data-preview={faceArt(tool)} {...preview.link(undefined, tool.uid)}
+                data-card-name={title(tool)} onClick={() => select(tool)}>
+                {title(tool)} <Glyph name="launch" />
+              </button>
+            ))}
+          </div>
+        )}
+        {pointer && !source && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             {prose(pointer)}
           </p>

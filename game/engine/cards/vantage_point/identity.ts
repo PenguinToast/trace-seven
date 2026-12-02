@@ -1,7 +1,7 @@
 import { orderAs, type Definition, type Effect } from '../../api.ts'
 import { C, R, central, first, identityAbility, look, type } from '../shared/characters.ts'
 
-const inspectTop: Effect = orderAs('soloChoice', function* (g, p) {
+const inspectTop: Effect = orderAs(g => g.corp.deck.length ? 'soloChoice' : 'noTargets', function* (g, p) {
   look(g, p, g.corp.deck.slice(0, 1))
 })
 
@@ -29,7 +29,7 @@ export const identityCards: Record<string, Definition> = {
       actionEnd: (g, p) => g.active === R && !p.marks.face,
     },
     on: {
-      turnEnd: orderAs(g => g.active === C ? 'assignment' : undefined, function* (g, p) {
+      turnEnd: orderAs(g => g.active === C ? 'assignment' : 'fixed', function* (g, p) {
         if (g.active === R) p.marks.face = 0
         else
           p.marks.secret =

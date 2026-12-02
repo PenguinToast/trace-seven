@@ -1,15 +1,24 @@
 import { printed } from '../../pieces.ts'
 import type { Definition, Game, Piece } from '../../api.ts'
-import { orderAs, abilityMode, registry } from '../../api.ts'
+import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import { central } from '../../state.ts'
 import { arrangeRD } from '../shared/events.ts'
+import { advanceable } from '../shared/resources.ts'
 import { C, ability, adv, atStart, install, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
 const bare = (g: Game, p: Piece) => !g.servers.find((s) => s.id === p.server)?.ice.length
 
-const eligible = (g: Game) =>
-  g.installed(C).filter((p) => p.card.type === 'agenda' || registry[p.id].advanceable)
+function advancementSources(g: Game, targets: Piece[]) {
+  return [...g.installed(C), ...g.rig].filter(t => adv(t) && targets.some(q => q !== t))
+}
+
+// A facedown card might be advanceable. Check the actual type only when
+// the Corp picks a card, never when deciding whether to open an order menu.
+function heartsReady(g: Game, p: Piece) {
+  const possible = g.installed(C).filter(t => (!t.rezzed && !t.faceup) || advanceable(t))
+  return possible.length > 0 && (bare(g, p) || !!advancementSources(g, possible).length)
+}
 
 export const assetCards: Record<string, Definition> = {
   wage_workers: {
@@ -31,7 +40,7 @@ export const assetCards: Record<string, Definition> = {
       }),
     },
   },
-  balanced_coverage: atStart(function* (g, p) {
+  balanced_coverage: atStart(orderAs(g => g.corp.deck.length ? 'soloChoice' : 'unavailable', function* (g, p) {
     const t = g.corp.deck[0]
     if (!t) return
     const choices = [
@@ -59,14 +68,15 @@ export const assetCards: Record<string, Definition> = {
       g.revealCards(C, [t])
       g.gain(C, 2)
     }
-  }),
+  })),
   behold: {
     revealFromRD: true,
+    when: { access: (_g, p) => p.zone !== 'discard' },
     access: paidTrap(4, function* (g) {
       yield* g.tag(2)
     }),
   },
-  federal_fundraising: atStart(function* (g, p) {
+  federal_fundraising: atStart(optionalWhen((g, p) => !!g.corp.deck.length || bare(g, p), function* (g, p) {
     let known: string | undefined
     if (g.corp.deck.length && (yield* g.yes(C, 'Look at and arrange the top 3 of R&D?', p))) {
       const list = g.corp.deck.slice(0, 3)
@@ -76,7 +86,7 @@ export const assetCards: Record<string, Definition> = {
     }
     if (bare(g, p) && (yield* g.yes(C, 'Draw ' + (known ?? 'a card') + ' before your mandatory draw?', p, 'draw')))
       yield* g.draw(C, 1)
-  }),
+  })),
   cybersand_harvester: {
     smartStop: (ctx) => !!ctx.source.counters.credit && corpTiming.threatened(ctx),
 
@@ -114,7 +124,8 @@ export const assetCards: Record<string, Definition> = {
       (g, p) => !!g.run && !g.run.ended && p.server !== g.run.server && g.runner.tags > 0,
     ),
   },
-  warm_reception: atStart(function* (g, p) {
+  warm_reception: atStart(optionalWhen((g, p) =>
+    !!g.corp.hand.length || (bare(g, p) && g.installed(C).some(t => t.rezzed && t !== p)), function* (g, p) {
     const t = yield* install(g, p)
     if (t) t.marks.noScore = g.serial
     if (bare(g, p)) {
@@ -133,7 +144,7 @@ export const assetCards: Record<string, Definition> = {
         yield* g.emit('derez', q)
       }
     }
-  }),
+  })),
   working_prototype: {
     on: { rez: power },
     abilities: (...args) => [
@@ -176,8 +187,8 @@ export const assetCards: Record<string, Definition> = {
     smartStop: corpTiming.threatened,
 
     advanceable: true,
-    ...atStart(orderAs((_g, p) => adv(p) ? undefined : 'noTargets', function* (g, p) {
-      if (adv(p) && (yield* g.yes(C, 'Remove an advancement to gain 4 and draw 1?', p, 'draw'))) {
+    ...atStart(optionalWhen((_g, p) => adv(p) > 0, function* (g, p) {
+      if (yield* g.yes(C, 'Remove an advancement to gain 4 and draw 1?', p, 'draw')) {
         plus(p, 'advancement', -1)
         g.gain(C, 4)
         yield* g.draw(C, 1)
@@ -193,7 +204,8 @@ export const assetCards: Record<string, Definition> = {
       (g, p) => adv(p) > 0,
     ),
   },
-  cohort_guidance_program: atStart(function* (g, p) {
+  cohort_guidance_program: atStart(optionalWhen(g =>
+    !!g.corp.hand.length || g.corp.discard.some(t => !t.faceup), function* (g, p) {
     const archived = g.corp.discard.filter(t => !t.faceup)
     const held = g.corp.hand
     const fromHQ = 'Trash from HQ to gain 2₡ and draw 1.'
@@ -226,7 +238,7 @@ export const assetCards: Record<string, Definition> = {
       )
       if (q) g.placeAdvancement(q, 1, p)
     }
-  }),
+  })),
   janaina_jk_dumont_kindelan: {
     ...atStart(orderAs('fixed', function* (g, p) {
       g.store(p, 3)
@@ -237,11 +249,12 @@ export const assetCards: Record<string, Definition> = {
       yield* install(g, p)
     }),
   },
-  hearts_and_minds: atStart(function* (g, p) {
+  hearts_and_minds: atStart(optionalWhen(heartsReady, function* (g, p) {
+    const targets = g.installed(C).filter(advanceable)
     const t = yield* g.pick(
       C,
       'Move 1 advancement from a card?',
-      [...g.installed(C), ...g.rig].filter(adv),
+      advancementSources(g, targets),
       true,
       p,
       { purpose: 'removeAdvancement' },
@@ -250,7 +263,7 @@ export const assetCards: Record<string, Definition> = {
       const q = yield* g.pick(
         C,
         'Move the advancement to',
-        eligible(g).filter((c) => c !== t),
+        targets.filter((c) => c !== t),
         false,
         p,
         { purpose: 'advance' },
@@ -261,15 +274,15 @@ export const assetCards: Record<string, Definition> = {
       }
     }
     if (bare(g, p)) {
-      const q = yield* g.pick(C, 'Place 1 advancement?', eligible(g), true, p, { purpose: 'advance' })
+      const q = yield* g.pick(C, 'Place 1 advancement?', targets, true, p, { purpose: 'advance' })
       if (q) g.placeAdvancement(q, 1, p)
     }
-  }),
+  })),
   the_powers_that_be: {
     on: {
-      score: function* (g, p) {
+      score: optionalWhen(g => !!g.corp.hand.length || !!g.corp.discard.length, function* (g, p) {
         yield* install(g, p, Infinity, true)
-      },
+      }),
     },
   },
 }

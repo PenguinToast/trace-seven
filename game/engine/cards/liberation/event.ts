@@ -1,6 +1,7 @@
+import { secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import type { Definition } from '../../api.ts'
-import { choosePrints, duringRun, orderAs } from '../../api.ts'
+import { choosePrints, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import {
   C,
   R,
@@ -77,20 +78,20 @@ export const eventCards: Record<string, Definition> = {
   },
   s_dobrado: {
     play: runOn(centralSite),
+    when: {
+      encounter: (g, p) => g.run?.source === p && (g.run.flags.encounters === 1 ||
+        (g.run.flags.encounters === 2 && threat(g) >= 4)),
+    },
+    orderText: { encounter: g => g.run?.flags.encounters === 1
+      ? 'Bypass this ice for free.' : 'Spend 1 click to bypass this ice.' },
     on: {
-      encounter: function* (g, p) {
-        p.marks.encounters = (p.marks.encounters || 0) + 1
-        if (p.marks.encounters === 1) g.run!.flags.bypass = 1
-        if (
-          p.marks.encounters === 2 &&
-          threat(g) >= 4 &&
-          g.runner.clicks &&
-          (yield* g.yes(R, 'Spend 1 click to bypass ' + g.run!.ice!.card.title + '?', p))
-        ) {
+      encounter: optionalWhen(g => g.run!.flags.encounters === 1 || g.runner.clicks > 0, function* (g, p) {
+        if (g.run!.flags.encounters === 1) g.run!.flags.bypass = 1
+        else if (yield* g.yes(R, 'Spend 1 click to bypass ' + g.run!.ice!.card.title + '?', p)) {
           g.runner.clicks--
           g.run!.flags.bypass = 1
         }
-      },
+      }),
     },
   },
   joy_ride: {
@@ -161,11 +162,10 @@ export const eventCards: Record<string, Definition> = {
   privileged_access: {
     canPlay: (g) => !hasTag(g),
     play: runAt('archives'),
-    when: { tag: (_g, p, source) => p === source },
+    when: { tag: (_g, p, source) => p === source, replaceBreach: g => g.run?.server === 'archives' },
     on: {
       replaceBreach: function* (g, p) {
-        if (g.run?.server !== 'archives') return
-        g.run.flags.noBreach = 1
+        g.run!.flags.noBreach = 1
         yield* g.tag(1, false, p)
       },
       tag: function* (g, p) {
@@ -233,7 +233,7 @@ export const eventCards: Record<string, Definition> = {
       yield* run(g, p, undefined, { prompt: 'Where will you run and derez ice?' })
     },
     on: {
-      runStart: function* (g, p) {
+      runStart: orderAs(g => site(g)?.ice.some(t => t.rezzed) ? undefined : 'noTargets', function* (g, p) {
         const q = yield* g.pick(R, 'Derez 1 ice on ' + site(g)!.label, site(g)!.ice.filter(t => t.rezzed), false, undefined, {
           purpose: 'derez', hint: 'The Corp may pay to rez it again on approach, or rez it for free when the run ends.',
         })
@@ -242,19 +242,19 @@ export const eventCards: Record<string, Definition> = {
           q.rezzed = false
           yield* g.emit('derez', q)
         }
-      },
-      runEnd: function* (g, p) {
+      }),
+      runEnd: orderAs((g, p) => g.installed(C).some(t => p.marks[t.uid] && !t.rezzed) ? undefined : 'unavailable', function* (g, p) {
         const q = g.installed(C).find((t) => p.marks[t.uid] && !t.rezzed)
         if (q && (yield* g.yes(C, 'Rez ' + q.card.title + ' for free?', p))) yield* g.rez(q, Infinity)
-      },
+      }),
     },
   },
   burner: {
     play: runAt('hq'),
+    when: { replaceBreach: g => g.run?.server === 'hq' },
     on: {
       replaceBreach: function* (g) {
-        if (g.run?.server !== 'hq') return
-        g.run.flags.noBreach = 1
+        g.run!.flags.noBreach = 1
         const list = sample(g, g.corp.hand, 3)
         reveal(g, list)
         const total = Math.min(2, list.length)
@@ -321,23 +321,15 @@ export const eventCards: Record<string, Definition> = {
   trick_shot: {
     creditFor: duringRun,
     play: runAt('rd', function* (g, p) { g.store(p, 4) }),
-    when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.servers.some(remote) },
+    when: {
+      runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.servers.some(remote),
+      success: (g, p) => !p.marks.again && g.run?.server === 'rd',
+    },
     on: {
-      runEnd: function* (g, p) {
-        if (yield* g.yes(R, {
-          prompt: `Run a remote server? Trick Shot has ${p.counters.credit ?? 0}₡ left.`,
-          yes: 'Choose remote',
-          no: 'Skip second run',
-        }, p)) {
-          p.marks.again = 1
-          yield* run(g, p, remote)
-        }
-      },
-      success: orderAs((g, p) => !p.marks.again && g.run!.server === 'rd' ? 'fixed' : 'noTargets', function* (g, p) {
-        if (!p.marks.again && g.run!.server === 'rd') {
-          g.store(p, 2)
-          g.run!.extra++
-        }
+      runEnd: secondRemoteRun,
+      success: orderAs('fixed', function* (g, p) {
+        g.store(p, 2)
+        g.run!.extra++
       }),
     },
   },

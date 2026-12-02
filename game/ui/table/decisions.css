@@ -310,7 +310,22 @@
   text-transform: none;
 }
 .windowPlay > span:first-child { color: var(--c); }
-.windowPlay svg { width: .9em; }
+.windowPlay svg, .windowTools svg { width: .9em; }
+.windowTools {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 5px 0;
+}
+.task .windowTools button {
+  flex: 1 0 auto;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 5px 7px;
+  color: var(--c);
+  font: 1rem/1.15 cond;
+  text-transform: none;
+}
 .pickIce {
   color: #e1ebef;
   font: 1rem/1.25 cond;

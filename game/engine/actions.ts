@@ -80,8 +80,8 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     const d = def(p)
     options.push(...(d.handAbilities?.(g, p, side, 'action') ?? []))
     const { playWarning } = d
-    const addPlay = playWarning ? (o: Option, cost = 1) => {
-      const warning = playWarning(g, p)
+    const addPlay = playWarning || d.play?.runTargets ? (o: Option, cost = 1) => {
+      const warning = playWarning?.(g, p) ?? (o.runTargets?.length === 0 ? 'No affordable server for this run' : undefined)
       if (warning) {
         o.secondary = true
         o.playWarning = warning

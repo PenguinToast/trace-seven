@@ -127,7 +127,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const focus = chosen || autoFocus || (v.pickGroup ? resolvingCard(v) : undefined)
   // A decision before passing can be easy to miss when the card is offscreen.
   const ready = Array.from(menu.cards.keys()).filter((a) => !a.secondary)
-  const opportunity = !chosen && priority ? runWindow(v, menu) : undefined
+  const opportunity = !chosen && priority ? runWindow(v, menu, !!priority.fires) : undefined
   const attention = opportunity?.source || opportunity?.attention ||
     ready.find((a) => a.kind === 'score') ||
     ready.find((a) => a.kind === 'rez' && a.card === v.run?.ice) ||

@@ -91,8 +91,9 @@ export const upgradeCards: Record<string, Definition> = {
             },
           ]
         : [],
+    when: { access: (_g, p) => p.rezzed },
     access: function* (g, p) {
-      if (p.rezzed && g.money(C) >= 2 && (yield* g.yes(C, {
+      if (g.money(C) >= 2 && (yield* g.yes(C, {
         prompt: 'Pay 2₡ to do 2 meat damage?', yes: 'Pay 2₡', no: 'Skip damage',
       }, p))) {
         yield* g.fund(C, 2)
@@ -109,7 +110,7 @@ export const upgradeCards: Record<string, Definition> = {
   brasilia_government_grid: {
     when: { rez: (g, p, t) => !!t && ice(t) && attacks(g, p) && once(g, p) },
     on: {
-      rez: orderAs((g, _p, t) => otherRezzedIce(g, t).length ? undefined : 'noTargets', function* (g, p, t) {
+      rez: orderAs((g, _p, t) => otherRezzedIce(g, t).length ? undefined : 'unavailable', function* (g, p, t) {
         const q = yield* g.pick(
           C,
           'Derez another ice to give ' + t!.card.title + ' +3 strength for this run?',

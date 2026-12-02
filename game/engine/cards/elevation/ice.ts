@@ -165,6 +165,7 @@ export const iceCards: Record<string, Definition> = {
         g.corp.scored.filter((t) => !t.marks.noForfeit),
         g.money('corp', 'rez', p) >= cost,
         p,
+        { purpose: 'forfeit', verb: 'Forfeit' },
       )
       if (!q) return cost
       yield* forfeit(g, q)

@@ -1,23 +1,27 @@
-import type { Effect, Flow, Game, Piece, Site } from '../../api.ts'
+import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
 import { runCosts } from '../../run.ts'
+import { central } from '../../state.ts'
 
 type Filter = (site: Site, g: Game) => boolean
 const any = () => true
 
-// Quote only the first run, without evaluating a generator or looking at
-// hidden cards. No fees are paid here. makeRun still offers each run cost.
+// Only account for public costs. makeRun still offers each payment.
+function affordableSites(
+  g: Game, filter: Filter, clicks = 0, credits = 0, available?: number, blanksIdentities = false,
+) {
+  const corp = g.activeCards('corp')
+  const sources = blanksIdentities ? corp.filter(p => p !== g.corp.identity) : corp
+  return g.servers.filter(site => {
+    if (!filter(site, g)) return false
+    const cost = runCosts(g, site.id, sources)
+    if (cost.clicks > g.runner.clicks - clicks) return false
+    return !cost.fee || cost.fee <= (available ??= g.money('runner') - credits)
+  })
+}
+
 function routes(filter: Filter, refund = 0, budget?: number): Effect['runTargets'] {
-  return (g, clicks, credits = 0, blanksIdentities) => {
-    const corp = g.activeCards('corp')
-    const sources = blanksIdentities ? corp.filter(p => p !== g.corp.identity) : corp
-    let available = budget
-    return g.servers.filter(site => {
-      if (!filter(site, g)) return false
-      const cost = runCosts(g, site.id, sources)
-      if (cost.clicks > g.runner.clicks - clicks + refund) return false
-      return !cost.fee || cost.fee <= (available ??= g.money('runner') - credits)
-    }).map(site => site.id)
-  }
+  return (g, clicks, credits, blanksIdentities) =>
+    affordableSites(g, filter, clicks - refund, credits, budget, blanksIdentities).map(site => site.id)
 }
 
 type RunChoice = {
@@ -34,6 +38,10 @@ type RunChoice = {
 
 export function* run(g: Game, p: Piece, filter: Filter = any, choice: RunChoice = {}): Flow {
   const sites = g.servers.filter(s => filter(s, g))
+  yield* runFromSites(g, p, sites, choice)
+}
+
+function* runFromSites(g: Game, p: Piece, sites: Site[], choice: RunChoice = {}): Flow {
   if (!sites.length) return
   const i = yield* g.choose(
     'runner', choice.prompt ?? 'Choose a server',
@@ -43,6 +51,25 @@ export function* run(g: Game, p: Piece, filter: Filter = any, choice: RunChoice 
   const flags = choice.eligible ? Object.fromEntries(sites.map(s => ['eligible:' + s.id, 1])) : undefined
   yield* g.makeRun(sites[i].id, p, flags ? { flags } : undefined)
 }
+
+// At run end bad publicity credits have expired. Aircheck can still pay
+// the next run's toll, but Trick Shot's credits are only live during runs.
+const remoteTargets = (g: Game) => affordableSites(g, site => !central(site.id))
+export const secondRemoteRun = orderAs(
+  g => remoteTargets(g).length ? undefined : 'unavailable',
+  function* (g, p) {
+    const sites = remoteTargets(g)
+    if (!sites.length) return
+    const lock = g.flags.freezePool ? ' Your credit pool stays locked.' : ''
+    if (!(yield* g.yes('runner', {
+      prompt: `Run a remote server? ${p.card.title} has ${p.counters.credit ?? 0}₡ left.${lock}`,
+      yes: sites.length === 1 ? 'Run ' + sites[0].label : 'Choose remote',
+      no: 'Skip second run',
+    }, p))) return
+    p.marks.again = 1
+    yield* runFromSites(g, p, sites)
+  },
+)
 
 // Opt in when the first server can be chosen from public information.
 // If playing a card reveals information first, use run() in its effect.

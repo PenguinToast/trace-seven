@@ -1,5 +1,5 @@
 import { trashFromHand } from '../shared/selection.ts'
-import { orderAs, type Definition } from '../../api.ts'
+import { optionalWhen, orderAs, type Definition } from '../../api.ts'
 import { attacked } from '../shared/gateway.ts'
 
 export const upgradeCards: Record<string, Definition> = {
@@ -13,7 +13,10 @@ export const upgradeCards: Record<string, Definition> = {
           ...(g.runner.clicks >= 2 ? [{ value: 'click', label: 'Spend 2 clicks', clickCost: 2 }] : []),
           ...(g.money('runner') >= toll ? [{ value: 'pay', label: 'Pay ' + toll + ' credits', creditCost: toll }] : []),
         ]
-        const chosen = labels[yield* g.choose('runner', 'Pay to pass Manegarm Skunkworks?', labels, p, 'mode')]
+        const prompt = labels.length === 1
+          ? 'Manegarm Skunkworks requires 2 clicks or 5₡ to pass. You can’t pay either cost.'
+          : 'Pay to pass Manegarm Skunkworks?'
+        const chosen = labels[yield* g.choose('runner', prompt, labels, p, 'mode')]
         if (chosen.value === 'pay') yield* g.fund('runner', toll)
         else if (chosen.value === 'click') g.runner.clicks -= 2
         else g.endRun()
@@ -21,23 +24,18 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   anoetic_void: {
-    when: { approachServer: (g, p) => attacked(g, p) && g.corp.credits >= 2 && g.corp.hand.length >= 2 },
+    when: { approachServer: attacked },
     on: {
-      approachServer: function* (g, p) {
-        if (
-          !g.run!.ended &&
-          g.corp.hand.length >= 2 &&
-          g.corp.credits >= 2 &&
-          (yield* g.yes('corp', {
-            prompt: 'Pay 2₡ and trash 2 cards from HQ to end the run?',
-            yes: 'Pay 2₡ and choose cards', no: 'Decline',
-          }, p))
-        ) {
+      approachServer: optionalWhen(g => !g.run!.ended && g.corp.hand.length >= 2 && g.money('corp') >= 2, function* (g, p) {
+        if (yield* g.yes('corp', {
+          prompt: 'Pay 2₡ and trash 2 cards from HQ to end the run?',
+          yes: 'Pay 2₡ and choose cards', no: 'Decline',
+        }, p)) {
           yield* g.fund('corp', 2)
           yield* trashFromHand(g, p, 2, { hint: 'You paid 2₡. Trash these cards to end the run.' })
           g.endRun()
         }
-      },
+      }),
     },
   },
   amaze_amusements: {

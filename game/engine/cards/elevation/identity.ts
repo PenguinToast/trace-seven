@@ -1,4 +1,4 @@
-import { orderAs, type Definition, type Game } from '../../api.ts'
+import { optionalWhen, orderAs, type Definition, type Game } from '../../api.ts'
 import {
   C,
   R,
@@ -24,9 +24,7 @@ const gainPower = orderAs('fixed', function* (g, p) {
 })
 
 function untaianOrder(g: Game) {
-  if (g.corp.hand.length > 3 || !g.installed(C).some(t => !t.rezzed)) return 'noTargets'
-  // Income from another turn-end ability might pay for advancement.
-  if (!g.corp.credits) return 'dormant'
+  if (g.corp.hand.length > 3 || !g.corp.credits || !g.installed(C).some(t => !t.rezzed)) return 'unavailable'
   return 'assignment'
 }
 
@@ -71,7 +69,7 @@ export const identityCards: Record<string, Definition> = {
   },
   barry_baz_wong_tri_maf_veteran: trigger(
     'rez',
-    install((g, c) => type(c, 'resource') || type(c, 'hardware')),
+    optionalWhen(g => !!g.runner.hand.length, install((g, c) => type(c, 'resource') || type(c, 'hardware'))),
     (g, p, t) => type(t, 'ice'),
   ),
   muslihat_multifarious_marketeer: {
@@ -129,8 +127,8 @@ export const identityCards: Record<string, Definition> = {
   },
   poetri_luxury_brands_all_the_rage: {
     on: {
-      score: orderAs(g => g.corp.deck.length ? undefined : 'noTargets', topInstall(false)),
-      steal: orderAs(g => g.corp.hand.length ? undefined : 'dormant', install((g, t) => !type(t, 'agenda'))),
+      score: optionalWhen(g => !!g.corp.deck.length, topInstall(false)),
+      steal: optionalWhen(g => !!g.corp.hand.length, install((g, t) => !type(t, 'agenda'))),
     },
   },
   au_co_the_gold_standard_in_clones: {
@@ -143,11 +141,8 @@ export const identityCards: Record<string, Definition> = {
     on: {
       damage: gainPower,
       trash: gainPower,
-      turnStart: orderAs((_g, p) => p.counters.power >= 2 ? undefined : 'noTargets', function* (g, p) {
-        if (
-          p.counters.power >= 2 &&
-          (yield* g.yes(C, 'Spend 2 power to look at the top 3 cards of R&D?', p, 'draw'))
-        ) {
+      turnStart: optionalWhen((_g, p) => p.counters.power >= 2, function* (g, p) {
+        if (yield* g.yes(C, 'Spend 2 power to look at the top 3 cards of R&D?', p, 'draw')) {
           increase(p, 'power', -2)
           const top = g.corp.deck.slice(0, 3)
           look(g, p, top)
@@ -198,7 +193,7 @@ export const identityCards: Record<string, Definition> = {
   synapse_global_faster_than_thought: {
     ...trigger(
       'removeTag',
-      orderAs(g => g.corp.hand.length ? undefined : 'dormant', function* (g, p) {
+      optionalWhen(g => !!g.corp.hand.length, function* (g, p) {
         const c = yield* g.pick(
           C,
           'Reveal and install from HQ for free?',

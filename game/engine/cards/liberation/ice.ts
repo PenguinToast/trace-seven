@@ -149,14 +149,11 @@ export const iceCards: Record<string, Definition> = {
     subs: [tag(), tag()],
   },
   virtual_service_agent: {
-    when: { passIce: (g, p, t) => p === t },
-
-    on: {
-      passIce: oncePass(function* (g, p) {
-        if (g.run?.ice === p && g.run.subs.length && !is(g.run.subs.find((s) => s.native)?.by, 'decoder'))
-          yield* g.tag(1)
-      }),
+    when: {
+      passIce: (g, p, t) => p === t && g.run?.ice === p && !!g.run.subs.length &&
+        !is(g.run.subs.find(s => s.native)?.by, 'decoder'),
     },
+    on: { passIce: tag() },
     subs: [loss(1)],
   },
   tree_line: {

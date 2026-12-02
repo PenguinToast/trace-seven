@@ -156,7 +156,7 @@ test('The Nihilist is quiet without viruses, but Fermenter can make its cost pay
     }
     return d.side === 'corp' ? d.options.findIndex(o => o.answer === false) : next(d)
   })
-  assert.equal(orders, 1)
+  assert.equal(orders, 0)
   assert.equal(virus.counters.virus, 0)
   assert.equal(g.runner.hand.length, 2)
 })
@@ -175,7 +175,7 @@ test('Hoshiko flips automatically with an empty Bling but can enable Supercorrid
       return label(d, /Hoshiko/)
     })
     assert.equal(g.runner.identity.marks.face, 1)
-    assert.equal(orders, hardware === 'bling' ? 0 : 1)
+    assert.equal(orders, 0)
     assert.equal(g.runner.credits, hardware === 'bling' ? 5 : 7)
   }
 })

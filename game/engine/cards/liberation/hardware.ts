@@ -1,5 +1,5 @@
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
-import { orderAs } from '../../api.ts'
+import { optionalWhen, orderAs } from '../../api.ts'
 import { prevented } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import { arrangeRD } from '../shared/events.ts'
@@ -21,9 +21,9 @@ import {
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const mayDraw: Effect = function* (g, p) {
+const mayDraw: Effect = orderAs('soloChoice', function* (g, p) {
   if (yield* g.yes('runner', 'Draw 1 card?', p)) yield* g.draw('runner', 1)
-}
+})
 
 const facedownCorpCard = (t: Piece) => !t.rezzed && !t.faceup
 
@@ -67,13 +67,13 @@ export const hardwareCards: Record<string, Definition> = {
   },
   capybara: {
     on: {
-      bypass: function* (g, p, t) {
-        if (t?.rezzed && (yield* g.yes('runner', 'Remove Capybara from the game to derez ' + t.card.title + '?', p))) {
-          g.run!.flags['bypassedRezzed:' + t.uid] = 1
+      bypass: optionalWhen((_g, _p, t) => !!t?.rezzed, function* (g, p, t) {
+        if (yield* g.yes('runner', 'Remove Capybara from the game to derez ' + t!.card.title + '?', p)) {
+          g.run!.flags['bypassedRezzed:' + t!.uid] = 1
           remove(g, p)
-          yield* derez(g, t)
+          yield* derez(g, t!)
         }
-      },
+      }),
     },
   },
   hermes: { mod: { mu }, on: { score: hermes, steal: hermes } },
@@ -132,12 +132,12 @@ export const hardwareCards: Record<string, Definition> = {
     },
     on: {
       turnEnd: increment,
-      removeTag: function* (g, p) {
+      removeTag: orderAs('soloChoice', function* (g, p) {
         if (yield* g.yes('runner', 'Remove 1 power counter to draw 2?', p)) {
           p.counters.power--
           yield* g.draw('runner', 2)
         }
-      },
+      }),
     },
   },
   the_wizards_chest: {
@@ -174,30 +174,24 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   alarm_clock: {
-    when: { turnStart: own, encounter: (g, p) => g.run?.source === p && !g.run.flags[p.uid] },
+    when: { turnStart: own, encounter: (g, p) => g.run?.source === p && g.run.flags.encounters === 1 },
     on: {
-      turnStart: function* (g, p) {
-        if (g.money('runner') >= g.runFee('hq') && (yield* g.yes('runner', 'Run HQ?', p)))
-          yield* g.makeRun('hq', p)
-      },
-      encounter: function* (g, p) {
-        g.run!.flags[p.uid] = 1
-        if (g.runner.clicks >= 2 && (yield* g.yes('runner', 'Spend 2 clicks to bypass ' + g.run!.ice!.card.title + '?', p))) {
+      turnStart: optionalWhen(g => g.money('runner') >= g.runFee('hq'), function* (g, p) {
+        if (yield* g.yes('runner', 'Run HQ?', p)) yield* g.makeRun('hq', p)
+      }),
+      encounter: optionalWhen(g => g.runner.clicks >= 2, function* (g, p) {
+        if (yield* g.yes('runner', 'Spend 2 clicks to bypass ' + g.run!.ice!.card.title + '?', p)) {
           g.runner.clicks -= 2
           g.run!.flags.bypass = 1
         }
-      },
+      }),
     },
   },
   jeitinho: {
     discardTriggers: ['bypass'],
     when: {
       turnEnd: (g) => own(g) && all(g),
-      bypass: (g, p) =>
-        p.zone === 'discard' &&
-        Math.max(g.runner.points, g.corp.points) >= 3 &&
-        g.runner.clicks > 0 &&
-        g.canInstall(p),
+      bypass: (g, p) => p.zone === 'discard' && Math.max(g.runner.points, g.corp.points) >= 3,
     },
     on: {
       turnEnd: function* (g, p) {
@@ -208,20 +202,16 @@ export const hardwareCards: Record<string, Definition> = {
             g.finish('runner', 'Three assassination agendas')
         }
       },
-      bypass: function* (g, p) {
-        if (
-          g.runner.clicks &&
-          g.canInstall(p) &&
-          (yield* g.yes('runner', {
-            prompt: 'Install Jeitinho from the heap?',
-            yes: `Install · 1 click + ${installFee(g, p)}₡`,
-            no: 'Leave in heap',
-          }, p))
-        ) {
+      bypass: optionalWhen((g, p) => p.zone === 'discard' && g.runner.clicks > 0 && g.canInstall(p), function* (g, p) {
+        if (yield* g.yes('runner', {
+          prompt: 'Install Jeitinho from the heap?',
+          yes: `Install · 1 click + ${installFee(g, p)}₡`,
+          no: 'Leave in heap',
+        }, p)) {
           g.runner.clicks--
           yield* g.install(p)
         }
-      },
+      }),
     },
   },
   cataloguer: {
