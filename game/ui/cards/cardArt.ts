@@ -1,10 +1,10 @@
-import { cards } from '../../catalog.ts'
+import cards from '../../data/cards.json' with { type: 'json' }
 import data from '../../data/cardArt.json' with { type: 'json' }
 
 // Keep presentation assets separate from the card definitions hashed into replay versions.
 const hashes: Record<string, string[]> = data
 const originals = new Map<string, string>()
-for (const card of Object.values(cards)) {
+for (const card of cards) {
   const faces = [card, ...card.faces]
   for (const [i, face] of faces.entries()) {
     const hash = hashes[card.code]?.[i]

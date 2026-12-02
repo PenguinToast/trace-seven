@@ -423,7 +423,7 @@ To run cleanup independently, dispatch [Trace Seven registry maintenance](../.gi
 
 ### Building and running the production image
 
-Each build job gets a fresh checkout and Docker daemon. Its named Buildx builder, `trace7-ssd`, reuses BuildKit state on the mini PC’s SSD across jobs. The home infrastructure project configures cache garbage collection and pins the BuildKit image. Successful builds also export to the GitHub Actions cache so an empty SSD cache can recover layers. The lockfile keys the dependency layer. Card art, voice clips and production dependencies have separate image layers.
+Each build job gets a fresh checkout and Docker daemon. Its named Buildx builder, `trace7-ssd`, reuses BuildKit state on the mini PC’s SSD across jobs. The home infrastructure project configures cache garbage collection and pins the BuildKit image. Successful builds also export to the GitHub Actions cache so an empty SSD cache can recover layers. The lockfile keys the dependency layer. Card art, voice clips and production dependencies have separate image layers. The art packager reads the printed card faces from `data/cards.json` and the full-resolution image mapping from `data/cardArt.json`, so gameplay changes can reuse the art layer.
 
 The build runs the rules suites on Node and Bun and generates the browser bundle on Node. Runtime-only files such as the privacy notice go directly into the release image. The integration target adds server tests to that same release and exercises them against a disposable database. A public-mode startup check uses the initialized schema and a separate runtime login. Successful builds publish `ghcr.io/penguintoast/netrunner:sha-<full-commit>`.
 

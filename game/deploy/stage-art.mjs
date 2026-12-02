@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, extname, join } from 'node:path'
-import { cards } from '../catalog.ts'
+import cards from '../data/cards.json' with { type: 'json' }
 import { fullArt } from '../ui/cards/cardArt.ts'
 
 const [source, destination] = process.argv.slice(2)
 const paths = new Set()
-for (const card of Object.values(cards)) {
+for (const card of cards) {
   for (const face of [card, ...card.faces]) {
     paths.add(face.art)
     paths.add(fullArt(face.art))
