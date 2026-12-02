@@ -29,9 +29,6 @@
 .homeScene[data-scene="puzzles"] { --x: 62%; --y: 37%; }
 .homeUnderlay { filter: blur(4px); scale: 1.02; }
 .homePainting:not([data-ready]), .homePainting:not([data-ready]) ~ * { opacity: 0; }
-.homeBackdrop.paused .celFrame *, body:has(dialog[open]) .homeBackdrop .celFrame * {
-  animation-play-state: paused !important;
-}
 .homeScene::after {
   content: '';
   background:

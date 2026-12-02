@@ -2,20 +2,6 @@
   stroke: #fff8bc;
   stroke-width: 5;
 }
-/* A separate pair of painted lids per face. The lash, face and scenery
-   never pull on one another, even when two silhouettes nearly touch. */
-.homeBlink {
-  stroke: #1b1113;
-  stroke-width: 3.5;
-  opacity: 0;
-  animation: homeBlink 6.1s -3.6s linear infinite;
-}
-.homeBlink.reply { animation-duration: 7.7s; animation-delay: -3.2s; }
-.homeBlink path[fill] { stroke: none; filter: blur(.85px); }
-@keyframes homeBlink {
-  0%, 96%, 100% { opacity: 0; }
-  96.8%, 98.2% { opacity: 1; }
-}
 /* The pulse fades at both ends of a path with a measured length of 100. */
 .homeDetail:is(.homeMonorail, .homeArc, .homeReceiver, .homePuzzle) path {
   stroke-dasharray: 12 126;
