@@ -1,0 +1,23 @@
+.harborAir { inset: 0; width: 100%; height: 100%; }
+.cityMap .harborAir { filter: saturate(.88) brightness(.92); }
+.farDrift { animation: harborDrift 12s ease-in-out -4s infinite alternate; }
+.nearDrift { animation: harborDrift 8.8s ease-in-out -10s infinite alternate-reverse; }
+@keyframes harborDrift {
+  from { transform: translate(-8px, 2px); }
+  to { transform: translate(8px, -2px); }
+}
+.harborFrond { animation: harborBreeze 7.8s ease-in-out -.7s infinite; }
+.harborCurl { animation: harborBreeze 5.2s ease-in-out -1.1s infinite reverse; }
+@keyframes harborBreeze {
+  0%, 100% { transform: rotate(0); }
+  28% { transform: rotate(4.5deg); }
+  51% { transform: rotate(-1.6deg); }
+  72% { transform: rotate(2deg); }
+}
+.harborLight { animation: harborLight 5.2s ease-in-out infinite; }
+@keyframes harborLight {
+  0%, 26%, 83%, 100% { opacity: 0; }
+  42% { opacity: .12; }
+  54% { opacity: .04; }
+  68% { opacity: .09; }
+}

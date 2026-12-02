@@ -69,10 +69,10 @@ export function RunnerRoster({ c, current, choose, close, planning }: {
           </div>
         </section>
         <section>
-          <small>{names[f]} mastery · {earned ? 'Unlocked' : wins + '/' + masteryGoal + ' Corps'}</small>
+          <small>{names[f]} mastery · {earned ? 'Unlocked' : wins + '/' + masteryGoal + ' factions'}</small>
           <HeistCard id={reward} unlock={reward} />
           <p>{earned ? 'Any ' + names[f] + ' Runner can start with this signature.' :
-            'Beat two different Corps as ' + kit.title + ' to unlock this signature for all ' + names[f] + ' Runners.'}</p>
+            'Beat two different Corp factions as ' + kit.title + ' to unlock this signature for all ' + names[f] + ' Runners.'}</p>
         </section>
       </div>
       <footer>
@@ -100,7 +100,7 @@ export function Recruitment({ before, after, runner }: { before: Collection; aft
     </div>)}
     {gained && wins === masteryGoal && <HeistCard id={mastery[runner]} unlock={mastery[runner]}
       note={name + ' mastery · New signature'} />}
-    {gained && wins < masteryGoal && <span>{runnerName(runner)} beat {wins}/{masteryGoal} Corps for {title(mastery[runner])}.</span>}
+    {gained && wins < masteryGoal && <span>{runnerName(runner)} beat {wins}/{masteryGoal} Corp factions for {title(mastery[runner])}.</span>}
     {next && <span>Recruit {runnerName(next)} · {recruitment(after, next).join(' · ')}</span>}
   </div>
 }

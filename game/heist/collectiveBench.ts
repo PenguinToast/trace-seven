@@ -1,7 +1,7 @@
 /** A contact-seeking career. Policy sees only public offers, current
  * collection, and whatever the Runner scouted in actual games. */
 import { equip, prepare, route } from './campaignBench.ts'
-import { drawCorp } from './corp.ts'
+import { drawOpponent } from './corp.ts'
 import { beacon, chooseLender, contactIds, network, outpost } from './contacts.ts'
 import { bank, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid,
   recruited, supplyFor, souvenirs, validCollection, type Collection, type Heist } from './model.ts'
@@ -33,7 +33,7 @@ for (let i = start; i < start + count; i++) {
     const roster = availableRunners(c)
     const eligible = roster.includes(pair.runner!) ? [pair.runner!, ...roster] : roster
     const runner = eligible.find(id => !crew?.includes(id)) ?? eligible[0]
-    const h = { ...planHeist(sig, security, attempt, undefined, invited), ...supplyFor(c), runner, corp: drawCorp(seed, lastCorp),
+    const h = { ...planHeist(sig, security, attempt, undefined, invited), ...supplyFor(c), runner, ...drawOpponent(seed, c, lastCorp),
       lender: chooseLender(c, invited) }
     lastCorp = h.corp
     const objective = audit ? 'evidence' : invited ? network[invited].job : undefined

@@ -6,24 +6,55 @@ import { branch, information, sample } from '../../ai/simulation/position.ts'
 import { expert, counters, standard } from '../../ai/simulation/expert.ts'
 import { Match } from '../../engine.ts'
 import { planHeist, type Heist } from '../../heist/model.ts'
-import { heistDeal } from '../../heist/setup.ts'
-import type { CorpKey } from '../../heist/plans.ts'
+import { heistCardIds } from '../../heist/physical.ts'
+import { heistDeal, report } from '../../heist/setup.ts'
+import { divisions, factionKeys, lineups, type CorpKey, type Division } from '../../heist/plans.ts'
 
 const config = { ...standard, worlds: 3, width: 3 }
 
-function firstAction(corp: CorpKey, security: 1 | 4, signature = 'jeitinho') {
+function firstAction(corp: CorpKey, security: 1 | 4, signature = 'jeitinho', division?: Division) {
   const seed = 'simulation-test/' + corp + '/' + security
-  const h: Heist = { ...planHeist(signature, security, 5), stage: 4, job: 'hq', corp }
+  const h: Heist = { ...planHeist(signature, security, 5), stage: 4, job: 'hq', corp, division }
+  if (division) h.dossier = report(h, seed, ['hq', 'rd']).dossier
   const d = heistDeal(h, seed)
   const g = new Match(seed + '/hq', d.corp, d.runner, { heist: h, setup: d.setup })
   const memories: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   for (let i = 0; i < 120; i++) {
     const side = g.actingSeat, v = g.project(side)
-    if (side === 'runner' && v.phase === 'action') return { g, m: memories.runner }
+    if (side === 'runner' && v.phase === 'action') return { g, m: memories.runner, h, deck: d.corp.cards }
     g.apply(side, choose(v, 2, memories[side]))
   }
   throw Error('Did not reach an action window')
 }
+
+test('Public identity and both reports narrow a simulation to the scouted deck, including division cards', () => {
+  for (const corp of factionKeys) for (const division of lineups[corp]) {
+    const { g, m, h, deck } = firstAction(corp, 1, 'jeitinho', division)
+    const x = observeDecision(g.project('runner'), 2, m)
+    assert.equal(x.v.corp.identity.id, divisions[division].identity)
+    assert.equal(x.v.heist!.plan, h.dossier!.plan)
+    const info = information(x, { ice: h.dossier!.ice })!
+    assert.equal(info.hypotheses.length, 1)
+    const world = sample(x, info, 0)!
+    assert.deepEqual(Object.fromEntries(Object.entries(world.corp.cards).filter(([id]) => !heistCardIds.has(id))), deck)
+    assert.equal(branch(x, world)!.synthetic.corp.identity.id, divisions[division].identity)
+  }
+})
+
+test('A commander can lead either division sharing the scouted plan until a public card distinguishes them', () => {
+  const { g, m, h } = firstAction('nbn', 4, 'jeitinho', 'epiphany')
+  const x = observeDecision(g.project('runner'), 2, m)
+  assert.equal(x.v.heist!.plan, 'broadcast')
+  const info = information(x, { ice: h.dossier!.ice })!
+  assert.equal(info.hypotheses.length, 2)
+  assert.ok(info.hypotheses.some(list => list.includes('federal_fundraising')))
+  assert.ok(info.hypotheses.some(list => list.includes('daily_quest')))
+  // The simulated projection learns the identity of a single card in HQ.
+  x.v.corp.hand[0].id = 'daily_quest'
+  const narrowed = information(x, { ice: h.dossier!.ice })!
+  assert.equal(narrowed.hypotheses.length, 1)
+  assert.ok(!narrowed.hypotheses[0].includes('federal_fundraising'))
+})
 
 test('Swapping private cards and renaming a hidden piece leaves the same simulated worlds and action', () => {
   const { g, m } = firstAction('nbn', 1)

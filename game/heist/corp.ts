@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
-import type { Heist } from './model.ts'
+import type { Collection, Heist } from './model.ts'
 import { commonIce } from './reinforcement.ts'
-import { corps, pairedCentrals, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
+import { corps, divisionFor, divisions, lineups, pairedCentrals, type Division, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
 
@@ -44,6 +44,38 @@ const defenses = {
   },
 }
 const lists: Record<CorpPlan, { prep: string; finale: string; cards: Deck['cards']; original?: Deck['cards'] }> = {
+  recall: {
+    prep: 'spin_doctor', finale: 'anoetic_void',
+    cards: {
+      regenesis: 3, fujii_asset_retrieval: 3, longevity_serum: 1, see_how_they_run: 2,
+      anoetic_void: 3, spin_doctor: 3, bladderwort: 2, hedge_fund: 3,
+      hansei_review: 3, petty_cash: 3, seamless_launch: 3,
+    },
+  },
+  broadcast: {
+    prep: 'balanced_coverage', finale: 'the_holo_man',
+    cards: {
+      stoke_the_embers: 3, artificial_cryptocrash: 2, tomorrows_headline: 1, freedom_of_information: 3,
+      the_holo_man: 2, balanced_coverage: 2, working_prototype: 3, b_1001: 2,
+      spin_doctor: 2, oppo_research: 3, hedge_fund: 3, nonequivalent_exchange: 3,
+    },
+  },
+  seizure: {
+    prep: 'anthill_excavation_contract', finale: 'amaze_amusements',
+    cards: {
+      sds_drone_deployment: 2, offworld_office: 3, azef_protocol: 3,
+      amaze_amusements: 2, drago_ivanov: 1, retribution: 3, public_trail: 3, anthill_excavation_contract: 3,
+      hedge_fund: 3, government_subsidy: 3, nonequivalent_exchange: 3,
+    },
+  },
+  assembly: {
+    prep: 'warm_reception', finale: 'vovo_ozetti',
+    cards: {
+      lightning_laboratory: 3, project_ingatan: 3, architect_deployment_test: 3,
+      warm_reception: 2, mercia_b4ll4rd: 3, vovo_ozetti: 3,
+      nico_campaign: 3, hedge_fund: 3, red_level_clearance: 3, sprint: 3,
+    },
+  },
   assets: {
     cards: {
       longevity_serum: 1, project_yagi_uda: 3, hybrid_release: 1, let_them_dream: 3, send_a_message: 1,
@@ -133,6 +165,19 @@ const lists: Record<CorpPlan, { prep: string; finale: string; cards: Deck['cards
   },
 }
 
+// Both possible plans for a division reserve the same three slots. That
+// leaves every agenda, starting root and scouted ice count intact.
+const specialties: Partial<Record<Division, [string, string]>> = {
+  au: ['petty_cash', 'cohort_guidance_program'],
+  untaian: ['hedge_fund', 'greasing_the_palm'],
+  epiphany: ['nonequivalent_exchange', 'federal_fundraising'],
+  synapse: ['nonequivalent_exchange', 'daily_quest'],
+  bangun: ['government_subsidy', 'hostile_architecture'],
+  zwicky: ['government_subsidy', 'red_level_clearance'],
+  leo: ['sprint', 'calvin_b4l3y'],
+  thule: ['sprint', 'refuge_campaign'],
+}
+
 // Draw the faction independently of the plan and ice. A new heist
 // always faces a different faction, including after an abandonment.
 export function drawCorp(seed: string, last?: CorpKey): CorpKey {
@@ -141,13 +186,25 @@ export function drawCorp(seed: string, last?: CorpKey): CorpKey {
   return pool[draw % pool.length]
 }
 
-export function fromDraw(draw: Buffer, faction: CorpKey): Profile {
-  const { plans } = corps[faction]
+// First contact teaches the original identity. On return visits, sample
+// unseen divisions first. This draw is independent of the hidden plan and ice.
+export function drawOpponent(seed: string, c: Collection, last?: CorpKey) {
+  const corp = drawCorp(seed, last)
+  const team = lineups[corp]
+  const fresh = team.filter(id => c.opposition?.[id] === undefined)
+  const pool = fresh.length ? fresh : team
+  const draw = createHash('sha256').update('heist-division/' + seed).digest().readUInt32BE()
+  const division = fresh.includes(corp) ? corp : pool[draw % pool.length]
+  return { corp, division }
+}
+
+export function fromDraw(draw: Buffer, division: Division): Profile {
+  const { plans } = divisions[division]
   return { plan: plans[draw[6] % plans.length], ice: classes[draw[0] % classes.length] }
 }
 
-export function profile(seed: string, faction: CorpKey = 'jinteki') {
-  return fromDraw(createHash('sha256').update(seed).digest(), faction)
+export function profile(seed: string, division: Division = 'jinteki') {
+  return fromDraw(createHash('sha256').update(seed).digest(), division)
 }
 
 // These plans spend both copies of a secondary class on the centrals.
@@ -165,7 +222,8 @@ export function corpIce(draw: Buffer, faction: CorpKey) {
 
 export function corpDeal(h: Heist, draw: Buffer) {
   const faction = h.corp ?? 'jinteki'
-  const { plan, ice } = fromDraw(draw, faction)
+  const division = divisionFor(h)
+  const { plan, ice } = fromDraw(draw, division)
   const { common, specialist } = defenses[faction]
   const list = lists[plan]
   // All jobs in an existing heist must keep the deck that was scouted.
@@ -174,11 +232,17 @@ export function corpDeal(h: Heist, draw: Buffer) {
     delete cards.nico_campaign
     cards.nightmare_archive = 3
   }
+  const swap = specialties[division]
+  if (swap) {
+    const [out, incoming] = swap
+    cards[incoming] = cards[out]
+    delete cards[out]
+  }
   for (const id of Object.values(common)) cards[id] = 2
   for (const id of specialist[ice]) cards[id] = 3
   const corp: Deck = {
     name: corps[faction].name, side: 'corp', format: 'open',
-    identity: corps[faction].identity, cards,
+    identity: divisions[division].identity, cards,
   }
   const remote = {
     id: 'remote1',

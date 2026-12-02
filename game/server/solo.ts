@@ -3,7 +3,7 @@ import { equipmentFor, runnerFor, validGear, validSideboard } from '../heist/kit
 import { chooseLender, isContact } from '../heist/contacts.ts'
 import { nextChoices } from '../heist/routes.ts'
 import { ended, planHeist, validCollection, recruited, supplyFor, emptyCollection, heistEdition, heistLevel, jobNames, leadsFor, nextHeist, offers, raidCount, usesEquipment, validSecurity, type Heist, type Prep } from '../heist/model.ts'
-import { drawCorp } from '../heist/corp.ts'
+import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, rival, sides } from '../protocol.ts'
@@ -43,6 +43,7 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: u
 // chooses the package and carries earned loot from one board to the next.
 async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unknown) {
   check(isRecord(p))
+  check(p.division === undefined, 'The Corp identity is drawn at entry.')
   check(p.suppliers === undefined && p.kitCount === undefined, 'Sideboard contacts and kits come from your collection.')
   const latest = await store.latestHeist(player.owner)
   let heist: Heist, heistSeed: string
@@ -114,7 +115,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
       'Choose a signature from your collection for this faction.')
     check(p.corp === undefined, 'The Corp is drawn when you enter your first raid. Reload to start.')
     heistSeed = id()
-    heist.corp = drawCorp(heistSeed, latest?.heist?.corp)
+    Object.assign(heist, drawOpponent(heistSeed, saved, latest?.heist?.corp))
   }
   if ((heist.edition ?? 0) < 14 && heist.job === 'relay' && p.gear !== undefined) {
     const loan = p.gear

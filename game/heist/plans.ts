@@ -2,7 +2,7 @@ import type { Central, Heist } from './model.ts'
 
 // Public briefing text. Deck composition and the draw live on the server.
 export type CorpKey = 'jinteki' | 'nbn' | 'weyland' | 'hb'
-export type CorpPlan = 'assets' | 'damage' | 'rush' | 'blackout' | 'paywall' | 'demolition' | 'fortress' | 'skunkworks' | 'overwrite'
+export type CorpPlan = 'assets' | 'damage' | 'rush' | 'blackout' | 'paywall' | 'demolition' | 'fortress' | 'skunkworks' | 'overwrite' | 'recall' | 'broadcast' | 'seizure' | 'assembly'
 export type IceClass = 'barrier' | 'code gate' | 'sentry'
 export type Profile = { plan: CorpPlan; ice: IceClass }
 
@@ -43,10 +43,62 @@ export const corps: Record<CorpKey, { name: string; identity: string; summary: s
   },
 }
 
+// The faction is the unit for mastery and matchmaking. A division is the
+// public identity and its possible plans. Only a breach reveals the actual draw.
+export const divisions = {
+  ...corps,
+  au: {
+    identity: 'au_co_the_gold_standard_in_clones', plans: ['damage', 'recall'],
+    summary: 'Damage and cards trashed from HQ charge AU Co. It can spend 2 counters to keep two of the top three cards of R&D and trash the other.',
+  },
+  untaian: {
+    identity: 'pt_untaian_lifes_building_blocks', plans: ['rush', 'recall'],
+    summary: 'After discard, with at most 3 cards in HQ, PT Untaian can pay 1₡ to advance an unrezzed card.',
+  },
+  epiphany: {
+    identity: 'epiphany_analytica_nations_undivided', plans: ['paywall', 'broadcast'],
+    summary: 'Your first steal or trash of a Corp card each turn charges Epiphany. It can spend a click and a counter to install from the top three cards of R&D.',
+  },
+  synapse: {
+    identity: 'synapse_global_faster_than_thought', plans: ['blackout', 'broadcast'],
+    summary: 'The first tag removed each turn lets Synapse install a card from HQ for free. Synapse can spend a click to remove a tag and gain 2₡.',
+  },
+  bangun: {
+    identity: 'bangun_when_disaster_strikes', plans: ['fortress', 'seizure'],
+    summary: 'Bangun can install agendas faceup. Accessing one while it’s installed deals 2 meat damage and gives you a tag.',
+  },
+  zwicky: {
+    identity: 'the_zwicky_group_invisible_hands', plans: ['demolition', 'seizure'],
+    summary: 'The first time each turn an agenda or operation pays the Zwicky Group, it can draw a card.',
+  },
+  leo: {
+    identity: 'leo_construction_labor_solutions', plans: ['skunkworks', 'assembly'],
+    summary: 'Once per turn, LEO can trash a rezzed bioroid in or protecting the server you’re running to end the run.',
+  },
+  thule: {
+    identity: 'thule_subsea_safety_below', plans: ['overwrite', 'assembly'],
+    summary: 'When you steal an agenda, take 1 core damage unless you spend a click and 2₡.',
+  },
+} satisfies Record<string, { identity: string; summary: string; plans: CorpPlan[] }>
+export type Division = keyof typeof divisions
+export const lineups: Record<CorpKey, Division[]> = {
+  jinteki: ['jinteki', 'au', 'untaian'],
+  nbn: ['nbn', 'epiphany', 'synapse'],
+  weyland: ['weyland', 'bangun', 'zwicky'],
+  hb: ['hb', 'leo', 'thule'],
+}
+export const divisionFor = (h: Pick<Heist, 'corp' | 'division'>) => h.division ?? h.corp ?? 'jinteki'
+export const opponent = (h: Pick<Heist, 'corp' | 'division'>) => divisions[divisionFor(h)]
+export const factionKeys = Object.keys(corps) as CorpKey[]
+export function factionFor(identity?: string) {
+  return factionKeys.find(f => lineups[f].some(d => divisions[d].identity === identity))
+}
+
 // The Runner learns the opponent only after committing a pin. Warehouse
 // announces the two classes at the table without naming either piece of ice.
 export function warehouseGuards(edition: number | undefined, identity?: string) {
-  const swap = (edition ?? 0) >= 15 && (identity === corps.nbn.identity || identity === corps.hb.identity)
+  const faction = factionFor(identity)
+  const swap = (edition ?? 0) >= 15 && (faction === 'nbn' || faction === 'hb')
   return swap ? { hq: 'code gate', rd: 'barrier' } as const : { hq: 'barrier', rd: 'code gate' } as const
 }
 
@@ -101,6 +153,22 @@ export const corpPlans: Record<CorpPlan, { title: string; focus: string; summary
     summary: 'Six of nine agendas deal net damage when scored or stolen. Server 1 starts with Phật Gioan Baotixita.' },
   rush: { ...legacyPlans.rush,
     summary: 'Seamless Launch adds two advancements to a card installed on a previous turn. Server 1 starts with La Costa Grid.' },
+  recall: {
+    identity: corps.jinteki.identity, title: 'Cold storage', focus: 'Scoring from Archives',
+    summary: 'Regenesis can score a facedown agenda from Archives if nothing went there that turn. Anoetic Void can end a run by trashing two cards from HQ and paying 2₡.',
+  },
+  broadcast: {
+    identity: corps.nbn.identity, title: 'Prime time', focus: 'Assets and tags',
+    summary: 'Every agenda is worth 2 points. Oppo Research can give you 2 tags after a steal or trash. B-1001 spends a tag to stop a run on another server.',
+  },
+  seizure: {
+    identity: corps.weyland.identity, title: 'Repossession', focus: 'Trashing your rig',
+    summary: 'Stealing SDS Drone Deployment costs an installed program. Retribution can trash a program or hardware while you’re tagged.',
+  },
+  assembly: {
+    identity: corps.hb.identity, title: 'Assembly line', focus: 'Bioroids and fast installs',
+    summary: 'Warm Reception can install a card before the Corp takes its first action. Vovô Ozetti lowers the rez cost of ice protecting its server by 2₡.',
+  },
   blackout: {
     identity: corps.nbn.identity, title: 'Blackout', focus: 'Tags and meat damage',
     summary: 'End of the Line and Orbital Superiority can each deal 4 meat damage to a tagged Runner. Server 1 starts with Drago Ivanov.',
@@ -137,7 +205,7 @@ export function planFor(h: Heist) {
   const boss = bossFor(h)
   if (h.edition === 3 && (id === 'assets' || id === 'damage' || id === 'rush')) return legacyPlans[id]
   const plan = corpPlans[id]
-  const identity = boss?.identity ?? plan.identity
+  const identity = boss?.identity ?? (h.division ? opponent(h).identity : plan.identity)
   if (pairedCentrals(h)) {
     const threat = id === 'overwrite'
       ? 'Nightmare Archive costs 1 core damage or 1 agenda point, even in Archives. Core damage lowers the cost to score Ontological Dependence.'

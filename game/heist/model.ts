@@ -1,5 +1,5 @@
 import { availableRunners, creditRaids, mastery, runnerIds, validRaidWins, type RunnerKey, type RaidWins } from './roster.ts'
-import { corps, type CorpKey, type IceClass, type Profile } from './plans.ts'
+import { corps, divisions, divisionFor, type Division, type CorpKey, type IceClass, type Profile } from './plans.ts'
 import { systemIds, type System } from './systems.ts'
 import { districtFor, districts, nextChoices, routeChoices, routePosition } from './routes.ts'
 import type { Brief } from '../protocol.ts'
@@ -16,12 +16,12 @@ export type Security = 1 | 2 | 3 | 4
 export const validSecurity = (n: unknown): n is Security => n === 1 || n === 2 || n === 3 || n === 4
 export type Rule = 'subsidy' | 'surveillance'
 export type Central = 'hq' | 'rd'
-export const heistEdition = 20
+export const heistEdition = 21
 export type RaidCount = 2 | 3
 export { runnerIds, type RunnerKey } from './roster.ts'
 const collectionEdition = 2
 export type Heist = {
-  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | typeof heistEdition
+  edition?: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | typeof heistEdition
   // 1 = first hit in raid one, late = first hit in raid two, 2 = diverted.
   response?: 1 | 'late' | 2
   payload?: 'sell' | 'publish'
@@ -33,6 +33,7 @@ export type Heist = {
   sites?: Site[]
   runner?: RunnerKey
   corp?: CorpKey
+  division?: Division
   sideboard?: string[]
   dossier?: Partial<Profile>
   gear?: string[]
@@ -245,6 +246,8 @@ export type Collection = {
   perfect: string[]
   records?: Record<string, Security>
   raids?: RaidWins
+  // Zero is a completed encounter. Wins retain the highest security cleared.
+  opposition?: Partial<Record<Division, 0 | Security>>
   favors?: Favors
   crews?: Crews
 }
@@ -296,18 +299,25 @@ export function bank(c: Collection, m: Pick<Brief, 'heist' | 'winner' | 'reason'
   const pair = (h.runner ?? 'criminal') + '/' + (h.corp ?? 'jinteki')
   if (h.job === 'hq' && m.winner === 'runner' && h.security > (records[pair] ?? 0))
     records[pair] = h.security
+  const rival = divisionFor(h)
+  const opposition = { ...c.opposition }
+  const best = opposition[rival] ?? 0
+  opposition[rival] = h.job === 'hq' && m.winner === 'runner' && h.security > best ? h.security : best
   const raids = creditRaids(c, h.runner ?? 'criminal', h.loot.length)
-  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect, records, ...(raids && { raids }),
+  return { edition: collectionEdition, attempts: h.attempt, unlocked, clears, perfect, records, opposition, ...(raids && { raids }),
     ...earnFavors(c, h, h.job === 'hq' && m.winner === 'runner') }
 }
 
 export function validCollection(value: unknown): value is Collection {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  const { edition, unlocked, attempts, clears, perfect, records, favors, crews, raids } = value as Collection
+  const { edition, unlocked, attempts, clears, perfect, records, favors, crews, raids, opposition } = value as Collection
   const earned = (id: string) => unlocked.includes(id) || (!!edition && Object.values(mastery).includes(id))
   const legal = edition ? signatures : Object.keys(oldContacts)
   return (edition === undefined || edition === collectionEdition) &&
-    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) + Number(crews !== undefined) + Number(raids !== undefined) &&
+    Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) + Number(crews !== undefined) + Number(raids !== undefined) + Number(opposition !== undefined) &&
+    (opposition === undefined || (!!edition && !!opposition && typeof opposition === 'object' && !Array.isArray(opposition) &&
+      Object.keys(opposition).length <= attempts && Object.entries(opposition).every(([id, n]) =>
+        Object.hasOwn(divisions, id) && (n === 0 || validSecurity(n))))) &&
     (raids === undefined || (!!edition && validRaidWins(raids, attempts))) &&
     (favors === undefined || (!!edition && !!favors && typeof favors === 'object' && !Array.isArray(favors) &&
       Object.entries(favors).every(([id, n]) => isContact(id) && (n === 0 || validSecurity(n))))) &&

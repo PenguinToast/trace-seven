@@ -14,6 +14,7 @@ function Guide() {
   return <div className="heistGuide">
     <section>
       <h3><Glyph name="target" /> Three raids, one finale</h3>
+      <p>You meet your opponent when you enter the first raid. Each Corp faction has three identities.</p>
       <p>Pick one job per row. Finish the objective to win its loot. If the Corp wins the raid, move on without it.</p>
       <p>In the finale, steal 7 agenda points before the Corp scores 7. Taking more damage than cards in hand ends the whole heist.</p>
     </section>
@@ -57,14 +58,14 @@ export function CollectionBook({ collection, signature, choose, migrated, close,
       <button aria-pressed={tab === 'guide'} onClick={() => show('guide')}>Guide</button>
     </div>
     {tab === 'guide' ? <Guide /> : tab === 'mastery' ? <>
-      <p>Win finales against two different Corps with the same Runner. Their signature becomes a starting option for the whole faction.</p>
+      <p>Win finales against two different Corp factions with the same Runner. Their signature becomes a starting option for the whole faction.</p>
       {factions.map(f => <section className="contactCards" key={f} data-team={f}>
         <h3>{factionNames[f]}</h3>
         {teams[f].map(r => {
           const id = mastery[r], owned = earned.includes(r)
           const as = runner && factionOf(runner) === f ? runner : r
           return <HeistCard key={id} id={id} unlock={id} selected={id === signature}
-            note={!owned ? runnerName(r) + ' · ' + defeated(collection, r) + '/' + masteryGoal + ' Corps' :
+            note={!owned ? runnerName(r) + ' · ' + defeated(collection, r) + '/' + masteryGoal + ' factions' :
               choose ? 'Plan as ' + runnerName(as) : 'Unlocked by ' + runnerName(r)}
             select={choose && owned ? () => { choose(id, as); close() } : undefined} />
         })}

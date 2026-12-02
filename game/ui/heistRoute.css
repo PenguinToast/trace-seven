@@ -104,7 +104,6 @@ button.raidNextRunner {
   border-left: 1px solid #486477;
 }
 .raidTarget {
-  background: center 38% / cover;
   position: relative;
   isolation: isolate;
   display: flex;
@@ -114,7 +113,6 @@ button.raidNextRunner {
   padding: 16px var(--inset);
   animation: raidFade .24s ease-out;
 }
-.heistSheet:is([data-raid=switchyard], [data-raid=sluice]) .raidTarget { background-position-y: 49%; }
 .raidTarget::before {
   content: "";
   position: absolute; inset: 0; z-index: -1;
@@ -311,12 +309,14 @@ button.raidNextRunner {
   position: absolute; bottom: 0; left: 0;
   width: 22px; height: 22px; padding: 3px; background: #061421ec;
 }
-.heistSheet[data-raid]:has(.heistGrid[data-fitting]) { --scene: url(/heist-art/site-headquarters.webp); }
-.heistSheet[data-raid]:has(.heistGrid[data-debrief]) { --scene: url(/heist-art/site-homecoming.webp); }
-.heistSheet[data-raid]:has(.heistGrid:is([data-fitting], [data-debrief])) > header {
-  background: linear-gradient(93deg,#05131ff5,#061725c9 52%,#09142325 76%,#0e162958),
-    var(--scene) 68% 42% / cover;
+.heistSheet[data-raid] > header:has(.siteScene) {
+  isolation: isolate;
   text-shadow: 0 2px 6px #061421;
+}
+.heistSheet[data-raid] > header:has(.siteScene)::before {
+  content: "";
+  position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(93deg,#05131ff5,#061725c9 52%,#09142325 76%,#0e162958);
 }
 @media (min-width: 960px) {
   .heistSheet[data-raid]:has(.heistGrid) { width: min(96%, 1160px); }

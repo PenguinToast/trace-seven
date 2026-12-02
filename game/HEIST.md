@@ -10,7 +10,9 @@ The Safehouse is the home of Heist. **Plan a heist** starts planning. During a h
 
 The **New Angeles** map belongs to your whole crew. The city alternates between dawn and dusk each heist. The light is cosmetic. Pick a district to see its contact, the next thing they need, and which job can supply it. On smaller screens, tapping a pin opens that district in a separate panel. Next opportunity gives the next heist where that site offers the signature. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. The **Plan via** button selects an entrance that can reach your lead. Look for the gold marker. You can change course at any open fork. Your kit and the loot stay the same. During an active heist, the map shows your banked progress and the main button resumes your heist.
 
-**Runners** shows who has joined, who is next and what each Runner brings. **Kits** has three tabs. Loot groups shared signatures by contact. Mastery shows the signatures you can earn for each faction. Guide explains the objectives, intel and opening hand. Select an available kit to plan with it, or inspect a locked kit to read its cards. **Records** shows your matchups, last result, security progress and next heist.
+**Runners** shows who has joined, who is next and what each Runner brings. **Kits** has three tabs. Loot groups shared signatures by contact. Mastery shows the signatures you can earn for each faction. Guide explains the objectives, intel and opening hand. Select an available kit to plan with it, or inspect a locked kit to read its cards. **Records** shows your matchups, last result, security progress and next heist. Open **Corp files** there to inspect identities you’ve met, their possible plans and your best clear against each one.
+
+The Safehouse, route maps and job previews animate in separate layers. The routes and buttons stay in place. Turn on reduced motion in the game or your device settings for the still paintings.
 
 Your kit unlocks, records and contacts stay in the Safehouse. Loot in your deck, scout reports, credits and system control last for this heist. Finish the debrief to keep one new signature permanently.
 
@@ -26,7 +28,18 @@ To take a loss and keep an earned signature instead, use **Concede heist** durin
 
 Your first heist always starts as **Zahya** with Docklands Pass at the Warehouse. Use **Guide** on the map to look up rules. Finish the debrief, win or lose, to recruit **Esâ**. The second debrief recruits **Padma**. From heist two, open the Runner portrait to switch before entering the first raid. Your Runner stays with you for all three raids and the finale.
 
-Entering your first raid draws Jinteki, NBN, Weyland or Haas-Bioroid. The Corp stays with you through Headquarters. A new heist draws from the other three, including after an abandonment. Resuming a job keeps the original draw.
+Entering the first raid draws Jinteki, NBN, Weyland or Haas-Bioroid. The next heist draws from the other three factions, including after an abandonment. Resuming a job keeps the original draw.
+
+Each faction has three identities. You meet the first one in its row below on first contact. Once you finish that debrief, the next encounter with that faction brings a different identity. Unseen identities come first until you’ve met all three. After that any of the three can turn up. A loss counts as a meeting. Abandoning leaves the file locked.
+
+| Faction | First meeting | Later arrivals |
+|---|---|---|
+| Jinteki | Restoring Humanity | AU Co. and PT Untaian |
+| NBN | Reality Plus | Epiphany Analytica and Synapse Global |
+| Weyland | Built to Last | Bangun and The Zwicky Group |
+| Haas-Bioroid | Precision Design | LEO Construction and Thule Subsea |
+
+The identity’s ability applies throughout the raids. At Security IV a commander takes over at Headquarters, keeping the deck and plan you scouted. A win adds the clear to the original identity’s file.
 
 ### Build a crew
 
@@ -41,7 +54,7 @@ Each faction has its own recruitment track. A raid win counts for the faction yo
 
 ### Personal cards and mastery
 
-Each Runner keeps two copies of their personal card throughout a heist. From heist two, pin a third copy by using one of the six sideboard slots. **Beat two different Corps in the finale with the same Runner** to unlock a mastery kit. Rematches improve your security record. Every Runner in that faction can start with the new kit. For example, Hoshiko can start with Topan’s Bling once Topan has earned it.
+Each Runner keeps two copies of their personal card throughout a heist. From heist two, pin a third copy by using one of the six sideboard slots. **Beat two different Corp factions in the finale with the same Runner** to unlock a mastery kit. Beating two NBN identities fills two files and counts as one faction. Rematches improve your security record. Every Runner in that faction can start with the new kit. For example, Hoshiko can start with Topan’s Bling once Topan has earned it.
 
 | Runner | What changes on the board | Personal card | Mastery signature | Kit supports |
 |---|---|---|---|---|
@@ -186,7 +199,7 @@ Ghost Probe can appear from heist five onward. The Warehouse always has it on he
 
 ### What a breach reveals
 
-Each heist pairs the Corp’s plan with a deck heavy on barriers, code gates or sentries. The Corp keeps that deck through all three raids and the finale. Hands, credits and boards reset for each job. Reports last through Headquarters, even if you lose the raid that earned them.
+Each identity has at least two possible plans. For example, AU Co. can bring Retaliation or Cold storage. PT Untaian can also bring Cold storage, using different cards and a different ability. Each heist pairs the plan with a deck heavy on barriers, code gates or sentries. The Corp keeps that deck through all three raids and the finale. Hands, credits and boards reset for each job. Reports last through Headquarters, even if you lose the raid that earned them.
 
 | Breach in any raid | Report |
 |---|---|
@@ -203,10 +216,10 @@ The reports appear as soon as the breach finishes. Hover, focus or tap an underl
 
 | Corp | Plans |
 |---|---|
-| Jinteki | Clinic network uses income assets. Retaliation deals net damage on agendas. Accelerated trials scores with few advancements. |
-| Haas-Bioroid | Skunkworks charges clicks or credits. Memory wipe uses core damage. |
-| NBN | Blackout combines tags and meat damage. Paywall adds steal costs. |
-| Weyland | Demolition deals meat damage. Fortress uses advanced ice. |
+| Jinteki | Clinic network uses income assets. Retaliation deals net damage on agendas. Accelerated trials scores with few advancements. Cold storage can score an agenda from Archives with Regenesis. |
+| Haas-Bioroid | Skunkworks charges clicks or credits. Memory wipe uses core damage. Assembly line installs cards outside the action phase and discounts ice. |
+| NBN | Blackout combines tags and meat damage. Paywall adds steal costs. Prime time turns tags into ways to stop runs or install cards. |
+| Weyland | Demolition deals meat damage. Fortress uses advanced ice. Repossession trashes installed programs and hardware. |
 
 ## Growing your sideboard
 
@@ -382,7 +395,7 @@ At IV, inspect the commander in the first raid’s objective once the Corp is re
 
 Weyland rezzes its initial R&D guard. The other three commanders rez the Server 1 guard, even when it moves to a watched central.
 
-Track your highest security for each of the 48 Runner and Corp matchups and 20 starting signatures. Earn the bonus in all three raids and win at III or IV to record a **Perfect heist** on that signature. Either Audit payout counts. When you have all eight loot kits, the planning screen suggests switching to a Runner with fewer matchup clears at your selected security, if one exists. The Runner picker shows how many different Corps you have beaten for mastery. The Safehouse shows the full matchup record.
+Track your highest security for each of the 48 Runner and Corp faction matchups and 20 starting signatures. Earn the bonus in all three raids and win at III or IV to record a **Perfect heist** on that signature. Either Audit payout counts. When you have all eight loot kits, the planning screen suggests switching to a Runner with fewer matchup clears at your selected security, if one exists. The Runner picker shows how many different Corps you have beaten for mastery. The Safehouse shows the full matchup record.
 
 ## Saving and replay
 

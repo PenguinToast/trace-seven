@@ -14,11 +14,15 @@
   min-height: 0;
   background: #081929;
 }
-.cityMap[data-light=dawn] { --skyline: url(/heist-art/safehouse-dawn.webp); }
-.cityMap[data-light=dusk] { --skyline: url(/heist-art/safehouse-dusk.webp); }
+.cityMap[data-light=dawn] { --city-art: url(/heist-art/safehouse-dawn.webp); }
+.cityMap[data-light=dusk] { --city-art: url(/heist-art/safehouse-dusk.webp); }
 .cityMap::before, .cityLit {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(#0616289e,transparent 14%,transparent 88%,#07152342), var(--skyline) 38% 50% / cover;
+  background: var(--city-art) 38% 50% / cover;
+}
+.cityMap::after {
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(#0616289e, transparent 14%, transparent 88%, #07152342);
 }
 .cityMap::before { filter: saturate(.88) brightness(.92); }
 .cityBeacon { fill: none; stroke: #ffe3a5; stroke-width: 1.6; stroke-dasharray: 4 8; opacity: .9; }

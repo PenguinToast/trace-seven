@@ -3,7 +3,7 @@ import { fit, plan, play } from './raidBench.ts'
 import { equipmentFor, openerFor, pinOnly, poolFor, presets, runnerFor, startWith, validSideboard } from './kits.ts'
 import { bank, challenge, emptyCollection, featuredSignature, maxSecurity, nextHeist, planHeist, raid, raidCount, runnerIds, supplyFor,
   signatures, souvenirs, validCollection, type Collection, type Heist, type Site } from './model.ts'
-import { drawCorp, profile } from './corp.ts'
+import { drawOpponent, profile } from './corp.ts'
 import { corps, pairedCentrals } from './plans.ts'
 import { finalSites, nextChoices, routeChoices } from './routes.ts'
 import { control } from './systems.ts'
@@ -237,7 +237,7 @@ function careers(prefix: string, count: number, start: number) {
         if (suggestion) map.runner = suggestion.runner
         const jobs = attempt === 1 ? paths(map)[0] : route(map, true)
         const [a] = jobs
-        map.corp = drawCorp(prefix + '/' + i + '/' + attempt, last?.corp)
+        Object.assign(map, drawOpponent(prefix + '/' + i + '/' + attempt, c, last?.corp))
         let h: Heist = { ...map, first: a.job, job: a.job }, turns = 0
         let end: ReturnType<typeof play>
         while (true) {

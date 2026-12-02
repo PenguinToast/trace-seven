@@ -1,3 +1,4 @@
+import { SiteScene } from './art/SiteScene.tsx'
 import { Readout } from './table/Readout.tsx'
 import { Select } from './Select.tsx'
 import { useState, type ReactNode } from 'react'
@@ -52,7 +53,7 @@ export function Crew({ h, c, runner, signature, level }: {
       <Glyph name="corp" /><span><small>Corp</small>Drawn on entry</span>
     </div>
     {next && <button className="raidNextRunner" onClick={() => runner(next.runner)}>
-      Try {runnerFor({ ...h, runner: next.runner }).title} · {next.cleared}/{Object.keys(corps).length} Corps cleared on {levels[h.security - 1]} <Glyph name="swap" />
+      Try {runnerFor({ ...h, runner: next.runner }).title} · {next.cleared}/{Object.keys(corps).length} Corp factions cleared on {levels[h.security - 1]} <Glyph name="swap" />
     </button>}
   </div>
 }
@@ -145,7 +146,8 @@ export function Briefing({ h, collection, target, choose, borrow, intel, opening
       </div>
     </section>
     <section className="raidPreview" aria-live="polite" key={job}>
-      <div className="raidTarget" style={{backgroundImage: `url("${mediaUrl('/heist-art/site-' + job + '.webp')}")`}}>
+      <div className="raidTarget">
+        <SiteScene job={job} />
         <small>{missionName(site)}{urgentAudit(h, site) && ' · Urgent'}{site.contract && ' · ' + network[site.contract].name}
           <span><Glyph name={job === 'relay' ? 'lock' : 'corp'} /> {schedule(h, job)}</span>
         </small>

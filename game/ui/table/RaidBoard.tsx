@@ -4,7 +4,8 @@ import { jobNames, leadsFor, raid, raidCount, type Heist, type Site } from '../.
 import { pinnedOpening, safeExitCredits, type HeistView } from '../../heist/rules.ts'
 import { choiceGains, pinOnly, poolFor } from '../../heist/kits.ts'
 import { deadline, raceRaid, raidCorpGoal, raidGoal } from '../../heist/timing.ts'
-import { corps, planFor } from '../../heist/plans.ts'
+import { CorpBrief } from '../heistOpposition.tsx'
+import { corps, divisionFor, planFor } from '../../heist/plans.ts'
 import { systems } from '../../heist/systems.ts'
 import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
@@ -197,7 +198,7 @@ export function RaidBriefing({ h, view, jeitinho, objective }: Props & {
     <div className="raidHead"><span>{site ? missionName(site) : jobNames[h.job]} · {h.stage}/{raidCount(h) + 1}</span>
       <Pressure view={view} />
     </div>
-    {h.stage === 1 && h.corp && <p><b>{corps[h.corp].name}</b> · {corps[h.corp].summary}</p>}
+    {h.job !== 'hq' && h.corp && <CorpBrief id={divisionFor(h)} faction={h.corp} />}
     {grip && <p className="gripWarning">{grip.tip}</p>}
     <h2 className="heistGoal"><LessonText>{view.winner ? view.reason ?? 'Job over'
       : pushing ? bonusGoal(view) : objective}</LessonText></h2>
