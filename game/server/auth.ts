@@ -273,12 +273,6 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   async function clearAttempts(...keys: string[]) {
     await db.query('DELETE FROM account_attempts WHERE bucket = ANY($1::text[])', [keys.map(digest)])
   }
-  async function registrationRoom() {
-    if (!publicOrigin) return
-    await quota.write()
-    if ((await db.query('SELECT 1 FROM accounts LIMIT 1 OFFSET 499')).rowCount)
-      throw new Invalid(403, 'Account creation is closed. This server is full.')
-  }
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = req.url!.split('?')[0]
     const host = accountOrigin(req)
@@ -487,7 +481,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       }
       if (await active(session, false)) throw new Invalid(409, 'Sign out before switching accounts.')
       if (register) {
-        await registrationRoom()
+        await quota.write()
         return (await db.query<Account>('SELECT * FROM accounts WHERE lower(username)=lower($1)', [displayName])).rows[0]
       }
       if (emailSignIn && google) return googleAccount()
@@ -548,8 +542,6 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       const owner = register ? guestOwner ?? digest(secret()) : old.owner
       const token = secret()
       const result = await transaction(async () => {
-        if (publicOrigin && register)
-          await db.query("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':registrations',0))")
         await lockOwner(db, owner)
         let account = await lookup()
         if (!register && (!account || account.owner !== owner || account.password !== old.password ||

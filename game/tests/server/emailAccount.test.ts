@@ -134,6 +134,24 @@ test('mailbox verification, Google and renaming preserve account ownership', { t
   assert.equal((await call('email', { password: newPassword }, former)).value.accountId, signup.value.accountId)
 })
 
+test('public email and Google signups remain open after the first 500 accounts', async t => {
+  const config = googleTestConfig(publicOrigin)
+  const { db, url } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1',
+    GOOGLE_CLIENT_ID: config.clientId, GOOGLE_CLIENT_SECRET: config.clientSecret, GOOGLE_COOKIE_SECRET: config.cookieSecret })
+  const call = proxy(url)
+  await db.query(`INSERT INTO accounts(owner, username, recovery, profile)
+    SELECT 'owner-' || n, 'player-' || n, '', '{}' FROM generate_series(1, 500) AS n`)
+
+  const email = await call('register', { ...await verifiedSignup(db, 'MailPlayer'), password: 'Night in the station' })
+  assert.equal(email.status, 200)
+  assert.equal(email.value.user, 'MailPlayer')
+  const proof = await googleTestProof(publicOrigin, 'test-player', 'googleplayer@gmail.com')
+  const google = await call('email', { username: 'GooglePlayer' }, proof)
+  assert.equal(google.status, 200)
+  assert.equal(google.value.user, 'GooglePlayer')
+  assert.equal((await db.query('SELECT count(*)::int AS players FROM accounts')).rows[0].players, 502)
+})
+
 test('replicas accept a mailbox once and enforce one case-insensitive display name', async t => {
   const { db, a, b } = await accountNodes(t)
   const email = 'shared@example.org'
