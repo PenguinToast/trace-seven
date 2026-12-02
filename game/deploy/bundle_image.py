@@ -50,7 +50,7 @@ def verify_files(files):
     return result
 
 
-def read_bundles(digest):
+def read_image_files(digest, directory, limits):
     # Let Docker resolve the pinned runtime image and interpret all its layers.
     # During an upgrade, the outgoing and candidate pulls reuse common layers.
     if not DIGEST.fullmatch(digest):
@@ -66,12 +66,16 @@ def read_bundles(digest):
     try:
         with tempfile.TemporaryDirectory() as tmp:
             files = {}
-            for name, limit in FILES.items():
+            for name, limit in limits.items():
                 path = Path(tmp) / name
-                docker("cp", f"{container}:{PUBLIC}/{name}", str(path))
+                docker("cp", f"{container}:{directory}/{name}", str(path))
                 if path.is_symlink() or not path.is_file() or not 0 < path.stat().st_size <= limit:
                     raise BundleError(f"Invalid image file {name}.")
                 files[name] = path.read_bytes()
-            return verify_files(files)
+            return files
     finally:
         docker("rm", "-v", container)
+
+
+def read_bundles(digest):
+    return verify_files(read_image_files(digest, PUBLIC, FILES))

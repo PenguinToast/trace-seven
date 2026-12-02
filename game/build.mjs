@@ -1,7 +1,9 @@
 import { rulingChecks } from './rulingChecks.mjs'
 import { build } from 'esbuild-wasm'
 import { createHash } from 'node:crypto'
-import { readFile, writeFile, readdir, access } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mediaEntries, mediaPath } from './server/mediaManifest.ts'
+import { rulesMedia } from './deploy/rules-media.mjs'
 import { advanceable, assetTriggers, breakerRates, icePreview, supported } from './registry.ts'
 import { cards, formats, validate } from './catalog.ts'
 import { printedEmphasis } from './ui/cards/printedEmphasis.ts'
@@ -10,14 +12,25 @@ import { library } from './lists.ts'
 import { storyVersion, chapterCount } from './story/index.ts'
 import { version, replaySchema } from './version.ts'
 
+const media = process.env.TRACE7_STAGED_MEDIA
+  ? await readFile(process.env.TRACE7_STAGED_MEDIA, 'utf8')
+  : await (await import('./deploy/stage-media.mjs')).stageMedia()
+const entries = mediaEntries(media)
+const mediaPaths = new Set(entries.map(entry => entry.path))
+const { html: rulesHtml, symbols } = await rulesMedia()
+if (!process.env.TRACE7_STAGED_MEDIA) await mkdir('public/rules-symbols', { recursive: true })
+for (const [path, bytes] of symbols) {
+  if (!mediaPaths.has(path)) throw Error('Unpublished rules symbol: ' + path)
+  if (!process.env.TRACE7_STAGED_MEDIA) await writeFile('public' + path, bytes)
+}
+await writeFile('public/rules.html', rulesHtml)
 for (const id of supported) if (!cards[id]) throw Error('Unknown card ' + id)
 for (const c of Object.values(cards)) {
   if (!supported.has(c.id)) throw Error('No rules module for ' + c.id)
   for (const face of [c, ...c.faces]) {
     const large = fullArt(face.art)
     if (large === face.art) throw Error('Missing full-size art for ' + face.title)
-    await access('../library' + face.art)
-    await access('../library' + large)
+    if (!mediaPaths.has(face.art) || !mediaPaths.has(large)) throw Error('Unpublished art for ' + face.title)
   }
 }
 for (const d of Object.values(library)) {
@@ -77,6 +90,16 @@ console.log(
     ' missing',
 )
 const printings = JSON.parse(await readFile('../library/raw/netrunnerdb-cards.json', 'utf8')).data
+await writeFile('media-manifest.json', media)
+// Printed cards already encode their full digest in their existing URL. Keep
+// those paths intact and avoid duplicating the card catalog in the browser.
+const named = Object.fromEntries(entries
+  .filter(entry => !entry.path.startsWith('/art/objects/') && !entry.path.startsWith('/rules-symbols/'))
+  .map(entry => [entry.path, mediaPath(entry)]))
+function namedMedia(path) {
+  if (!Object.hasOwn(named, path)) throw Error('Media URL outside the published manifest: ' + path)
+  return named[path]
+}
 await build({
   entryPoints: ['main.tsx'],
   bundle: true,
@@ -90,6 +113,7 @@ await build({
   define: {
     'process.env.NODE_ENV': '"production"',
     CARD_EMPHASIS: JSON.stringify(printedEmphasis(cards, printings)),
+    MEDIA_URLS: JSON.stringify(named),
   },
   plugins: [
     {
@@ -109,7 +133,15 @@ await build({
   ],
 })
 
-let html = await readFile('index.html', 'utf8')
+const css = (await readFile('public/game.css', 'utf8')).replace(
+  /url\(\s*(['"]?)(\/[\w./-]+)\1\s*\)/g, (_, _quote, path) => 'url(' + namedMedia(path) + ')',
+)
+await writeFile('public/game.css', css)
+let html = (await readFile('index.html', 'utf8')).replace(/href="(\/[\w./-]+\.(?:ico|svg|png))"/g,
+  (_, path) => 'href="' + namedMedia(path) + '"')
+const webmanifest = JSON.parse(await readFile('public/trace-seven.webmanifest', 'utf8'))
+for (const icon of webmanifest.icons) icon.src = namedMedia(icon.src)
+await writeFile('public/site.webmanifest', JSON.stringify(webmanifest) + '\n')
 for (const extension of ['js', 'css']) {
   const bundle = await readFile(`public/game.${extension}`)
   const hash = createHash('sha256').update(bundle).digest()

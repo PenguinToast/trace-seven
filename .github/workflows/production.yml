@@ -38,6 +38,7 @@ jobs:
       IMAGE: ghcr.io/penguintoast/netrunner
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
+      media_artifact: ${{ steps.media-handoff.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
@@ -117,9 +118,12 @@ jobs:
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
           trap 'docker rm -fv game-smoke-a game-smoke-b game-db >/dev/null; docker network rm game-tests >/dev/null' EXIT
           for name in game-smoke-a game-smoke-b; do
+            mode=packed
+            if [ "$name" = game-smoke-b ]; then mode=r2; fi
             docker run -d --name "$name" --network game-tests --read-only --cap-drop=ALL \
               -e DATABASE_URL=postgresql://player@game-db/game \
               -e PUBLIC_ORIGIN=https://traceseven.net \
+              -e TRACE7_MEDIA_MODE="$mode" \
               -e GAME_MULTI_ACTIVE=1 \
               netrunner-integration:ci >/dev/null
           done
@@ -141,12 +145,42 @@ jobs:
               throw Error("Public-mode game did not become healthy");
             })()'
           done
+          docker exec game-smoke-b bun --no-env-file --no-install -e '
+            const asset = require("./media-manifest.json").assets.find(x => x.path.startsWith("/voice/") && x.path.endsWith(".mp3"));
+            if (!asset) throw Error("Voice clip missing from the release media manifest");
+            const headers = {host: "traceseven.net", "x-real-ip": "127.0.0.1", "x-forwarded-proto": "https"};
+            const get = path => new Promise((resolve, reject) =>
+              require("node:http").get("http://127.0.0.1:4310"+path, {headers}, res => { res.resume(); resolve(res); }).on("error", reject));
+            const canonical = "/media/"+asset.sha256+".mp3";
+            const alias = await get(asset.path), origin = await get(canonical);
+            if (alias.statusCode !== 307 || alias.headers.location !== canonical || alias.headers["cache-control"] !== "no-store" ||
+                origin.statusCode !== 404 || origin.headers["cache-control"] !== "no-store")
+              throw Error("R2 origin must redirect named media and leave the fingerprint to the Worker");'
           test "$(docker exec game-db psql -U postgres -d game -Atc \
             "SELECT count(DISTINCT pid) FROM pg_locks WHERE locktype='advisory' AND granted AND mode='ShareLock' AND classid=hashtext('netrunner')::oid AND objid=hashtext('public')::oid AND objsubid=2")" = 2
           # The next pod runs this as the schema owner while the game still serves.
           docker run --rm --network game-tests --read-only --cap-drop=ALL \
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
+
+      - name: Prepare static media from the tested build
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        shell: bash
+        run: |
+          set -eu
+          docker buildx build --builder trace7-ssd -f game/deploy/Dockerfile --target media-export \
+            --output "type=local,dest=$RUNNER_TEMP/media-export" .
+          python3 -B game/deploy/media_handoff.py "$RUNNER_TEMP/media-export" "$RUNNER_TEMP/media-handoff"
+
+      - name: Pass media checksums and generated files to the deployment runner
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        id: media-handoff
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trace7-media-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/media-handoff/
+          if-no-files-found: error
+          retention-days: 7
 
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9
         with:
@@ -216,6 +250,37 @@ jobs:
           TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
           TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
         run: python3 -B game/deploy/publish_bundles.py
+      - name: Read the tested media handoff
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.release.outputs.media_artifact }}
+          path: ${{ runner.temp }}/media-handoff
+          merge-multiple: true
+      - name: Check R2 media against the tested release
+        if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        id: media-plan
+        env:
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+          TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
+          TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
+        run: python3 -B game/deploy/publish_media.py plan
+      - name: Fetch missing media files from the release commit
+        if: steps.media-plan.outputs.checkout == 'true'
+        env:
+          GH_MEDIA_SOURCE_TOKEN: ${{ github.token }}
+        run: python3 -B game/deploy/publish_media.py checkout
+      - name: Publish and verify new media before rollout
+        if: steps.media-plan.outputs.active == 'true'
+        env:
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+          TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
+          TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
+        run: python3 -B game/deploy/publish_media.py publish
       - name: Deploy tested image to Trace Seven
         id: deploy
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
@@ -234,12 +299,19 @@ jobs:
     runs-on: netrunner-k3s
     environment: trace7-registry-retention
     timeout-minutes: 35
+    outputs:
+      media_authority: ${{ steps.policy.outputs.media_authority }}
+      media_live_run: ${{ steps.policy.outputs.media_live_run }}
+      media_live_digest: ${{ steps.policy.outputs.media_live_digest }}
+      media_rollback_run: ${{ steps.policy.outputs.media_rollback_run }}
+      media_rollback_digest: ${{ steps.policy.outputs.media_rollback_digest }}
     permissions:
       actions: read
       contents: read
       packages: read
     steps:
       - name: Retain production and rollback images
+        id: policy
         env:
           GITHUB_TOKEN: ${{ github.token }}
           TRACE7_BOOTSTRAP_DIGEST: ${{ vars.TRACE7_BOOTSTRAP_DIGEST }}
@@ -249,3 +321,29 @@ jobs:
           TRACE7_REGISTRY_RETENTION_TOKEN: ${{ secrets.TRACE7_REGISTRY_RETENTION_TOKEN }}
           RELEASE_DIGEST: ${{ needs.release.outputs.digest }}
         run: python3 -B /etc/trace7-retention/ci.py --phase postdeploy --apply
+      - name: Check media retention authority
+        env:
+          MEDIA_AUTHORITY: ${{ steps.policy.outputs.media_authority }}
+        run: test "$MEDIA_AUTHORITY" = ready || test "$MEDIA_AUTHORITY" = superseded
+
+  media-retention:
+    needs: [release, registry-retention]
+    if: needs.registry-retention.outputs.media_authority == 'ready'
+    runs-on: netrunner-k3s
+    environment: trace7-production
+    timeout-minutes: 35
+    permissions: {}
+    steps:
+      - name: Retire media outside the verified live and rollback releases
+        env:
+          RELEASE_DIGEST: ${{ needs.release.outputs.digest }}
+          MEDIA_LIVE_RUN: ${{ needs.registry-retention.outputs.media_live_run }}
+          MEDIA_LIVE_DIGEST: ${{ needs.registry-retention.outputs.media_live_digest }}
+          MEDIA_ROLLBACK_RUN: ${{ needs.registry-retention.outputs.media_rollback_run }}
+          MEDIA_ROLLBACK_DIGEST: ${{ needs.registry-retention.outputs.media_rollback_digest }}
+          TRACE7_API_SERVER: ${{ vars.TRACE7_API_SERVER }}
+          TRACE7_CA_PEM: ${{ vars.TRACE7_CA_PEM }}
+          TRACE7_ISSUER_TOKEN: ${{ secrets.TRACE7_ISSUER_TOKEN }}
+          TRACE7_BUNDLES_ACCESS_KEY_ID: ${{ secrets.TRACE7_BUNDLES_ACCESS_KEY_ID }}
+          TRACE7_BUNDLES_SECRET_ACCESS_KEY: ${{ secrets.TRACE7_BUNDLES_SECRET_ACCESS_KEY }}
+        run: python3 -B /etc/trace7-retention/media_retire.py --apply

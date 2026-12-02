@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Glyph } from './icons.tsx'
+import { mediaUrl } from '../mediaUrl.ts'
 import { Modal } from './shared.tsx'
 import { local } from './storage.ts'
 
@@ -37,7 +38,7 @@ export function HomeScreenTip({ guestGames, canRegister }: { guestGames: boolean
   return <Modal close={dismiss} label="Add Trace Seven to your home screen">
     <section className="homeScreenTip">
       <header>
-        <img src="/apple-touch-icon.png" width="48" height="48" alt="" />
+        <img src={mediaUrl('/apple-touch-icon.png')} width="48" height="48" alt="" />
         <div><small>Trace Seven</small><h2 ref={title} tabIndex={-1}>More room to play</h2></div>
       </header>
       <p>Add Trace Seven to your home screen to play without browser bars.</p>

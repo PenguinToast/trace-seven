@@ -12,15 +12,24 @@ RUN --mount=type=cache,id=netrunner-npm,target=/root/.npm \
 FROM dependencies AS production-dependencies
 RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 
-# Select only card images referenced by the shipped catalog. This layer is
-# independent of game logic, so a normal code change reuses it at the registry.
-FROM base AS art
-COPY --link game/package.json ./
-COPY --link game/data/cards.json game/data/cardArt.json ./data/
+# Build only from the catalog, voice script, artwork and generators. A server
+# or ordinary UI change can reuse this complete export on the build runner.
+FROM base AS media
+COPY --link game/package.json game/catalog.ts game/mediaUrl.ts ./
+COPY --link game/data/cards.json game/data/cardArt.json game/data/decks.json game/data/banLists.json ./data/
+COPY --link game/story/ ./story/
+COPY --link game/heist/ ./heist/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
-COPY --link game/deploy/stage-art.mjs ./deploy/
-RUN --mount=type=bind,source=library/art/objects,target=/source \
-    node --experimental-strip-types deploy/stage-art.mjs /source /art/objects
+COPY --link game/server/systemArt.ts game/server/mediaManifest.ts ./server/
+COPY --link game/deploy/stage-media.mjs game/deploy/rules-media.mjs ./deploy/
+COPY --link library/rules/offline.html ../library/rules/
+RUN --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
+    --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
+    node --experimental-strip-types deploy/stage-media.mjs /export
+
+# Publication artifact only. The runtime copies the manifest, not these layers.
+FROM scratch AS media-export
+COPY --from=media /export/ /
 
 FROM dependencies AS source
 COPY --link --exclude=public --exclude=deploy --exclude=server --exclude=server.ts \
@@ -37,10 +46,14 @@ RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public
     npm run check
 
 FROM source AS build
-COPY --link --from=art /art/ ../library/art/
+COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
+COPY --link game/server/mediaManifest.ts ./server/
+COPY --link game/public/trace-seven.webmanifest ./public/
+COPY --link game/deploy/rules-media.mjs ./deploy/
+COPY --link library/rules/offline.html ../library/rules/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
 COPY --link reference/rulings-index.json ../reference/
-RUN mkdir -p public && npm run build
+RUN TRACE7_STAGED_MEDIA=/tmp/trace7-media-manifest.json npm run build
 # The build records ruling coverage via node:test. Exercise the same game
 # logic with the serving runtime, isolating temporary card definitions.
 RUN --mount=type=bind,from=bun,source=/usr/local/bin/bun,target=/usr/local/bin/bun \
@@ -52,27 +65,26 @@ WORKDIR /srv/netrunner/game
 # with Node flags via the upstream image's entrypoint or fallback symlink.
 ENTRYPOINT []
 RUN rm /usr/local/bun-node-fallback-bin/node
-ENV NODE_ENV=production BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+ENV NODE_ENV=production BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 TRACE7_MEDIA_MODE=r2
 COPY --link --from=production-dependencies /srv/netrunner/game/node_modules ./node_modules/
 RUN ! command -v node && test ! -e node_modules/ws
-COPY --link --from=art /art/ ../library/art/
-COPY --link library/rules/offline.html ../library/rules/
-# Keep a static page edit from republishing fonts, artwork and recorded audio.
-COPY --link game/public/voice/ ./public/voice/
-COPY --link --exclude=voice --exclude=*.html game/public/ ./public/
-COPY --link game/public/*.html ./public/
+COPY --link game/public/privacy.html ./public/
+COPY --link --from=media /export/media-manifest.json ./media-manifest.json
 COPY --link game/data/ ./data/
 COPY --link game/ai/ ./ai/
 COPY --link --exclude=bench.ts game/heist/ ./heist/
 COPY --link game/engine/ ./engine/
 COPY --link game/puzzles/ ./puzzles/
 COPY --link game/story/ ./story/
-COPY --link --from=checked /srv/netrunner/game/server/ ./server/
+# The checkout builds Heist faces from source paintings. Neither its
+# renderer nor its inputs are needed by the release or packed tests.
+COPY --link --exclude=systemArt.ts --from=checked /srv/netrunner/game/server/ ./server/
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
-COPY --link game/package.json game/ai.ts game/catalog.ts game/engine.ts game/lists.ts \
+COPY --link game/package.json game/ai.ts game/catalog.ts game/engine.ts game/lists.ts game/mediaUrl.ts \
     game/decisionLabels.ts game/matchSearch.ts game/searchText.ts game/logEvents.ts game/playSpeed.ts game/protocol.ts game/registry.ts game/server.ts game/types.ts game/version.ts ./
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
-    /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json ./public/
+    /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json \
+    /srv/netrunner/game/public/site.webmanifest /srv/netrunner/game/public/rules.html ./public/
 ARG GAME_RELEASE_NUMBER=0
 ARG GAME_COMMIT_SHA
 ENV GAME_RELEASE_NUMBER=${GAME_RELEASE_NUMBER} GAME_COMMIT_SHA=${GAME_COMMIT_SHA}
@@ -82,6 +94,8 @@ CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 
 # Inherit the real launch command for the public-mode smoke test.
 FROM release AS integration
+ENV TRACE7_MEDIA_MODE=packed
+COPY --link --from=media /export/objects/ ./media-objects/
 COPY --link game/importSqlite.ts ./
 COPY --link game/tests/server/ ./tests/server/
 # The network test opens compressed replies with the browser's replay decoder.

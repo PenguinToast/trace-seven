@@ -1,14 +1,10 @@
 import { createHash } from 'node:crypto'
-import { constants, type BigIntStats } from 'node:fs'
+import { constants, readFileSync, type BigIntStats } from 'node:fs'
 import { open, realpath, type FileHandle } from 'node:fs/promises'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { basename, extname, resolve } from 'node:path'
+import { extname, resolve } from 'node:path'
 import { pipeline } from 'node:stream/promises'
-import { cards } from '../catalog.ts'
-import { landmarks, prepJobs } from '../heist/model.ts'
-import { systemArt } from './systemArt.ts'
-import { script } from '../story/recordedLines.ts'
-import { fullArt } from '../ui/cards/cardArt.ts'
+import { mediaEntries, mediaPath, objectName, type MediaEntry } from './mediaManifest.ts'
 
 const mime: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -26,45 +22,28 @@ const mime: Record<string, string> = {
   '.ico': 'image/vnd.microsoft.icon',
 }
 
-// Resolve only shipped resources, never filesystem paths supplied by a request.
-// Other files in public/ may be drafts, old voice recordings or audition pages.
-const assets = new Map<string, string>()
+// The application reads immutable metadata only. In a release container the
+// Worker serves the bytes; a legacy URL can redirect without any network or
+// storage authority in the game. Local and test builds still play offline.
+const root = resolve(import.meta.dirname, '..')
+const mode = process.env.TRACE7_MEDIA_MODE ?? 'local'
+if (!['local', 'packed', 'r2'].includes(mode)) throw Error('Unknown media mode')
+const media = new Map<string, MediaEntry>()
+const objects = new Map<string, MediaEntry>()
+for (const entry of mediaEntries(readFileSync(resolve(root, 'media-manifest.json'), 'utf8'))) {
+  media.set(entry.path, entry)
+  objects.set(mediaPath(entry), entry)
+}
+const assets = new Map(Object.entries({
+  '/': 'public/index.html', '/index.html': 'public/index.html',
+  '/privacy': 'public/privacy.html', '/rules': 'public/rules.html',
+  '/manifest.json': 'public/manifest.json', '/rulings.json': 'public/rulings.json',
+  '/trace-seven.webmanifest': 'public/site.webmanifest',
+  '/game.js': 'public/game.js', '/game.css': 'public/game.css',
+}).map(([url, file]) => [url, resolve(root, file)]))
 export function isAssetPath(path: string) {
-  return assets.has(path) || systemArt.has(path)
+  return assets.has(path) || media.has(path) || objects.has(path)
 }
-
-function add(url: string, file: string) {
-  assets.set(url, resolve(import.meta.dirname, '..', file))
-}
-add('/', 'public/index.html')
-add('/privacy', 'public/privacy.html')
-add('/rules', '../library/rules/offline.html')
-for (const file of [
-  'index.html', 'game.js', 'game.css', 'manifest.json', 'rulings.json', 'rain.svg',
-  'favicon.svg', 'favicon.ico', 'apple-touch-icon.png',
-  'trace-seven.webmanifest', 'trace-192.png', 'trace-512.png', 'trace-maskable.png',
-  'back-orbit.webp', 'back-koi.webp',
-  'heist-art/safehouse-dawn.webp', 'heist-art/safehouse-dusk.webp',
-  'heist-art/underway.webp', 'heist-art/beanstalk.webp', 'heist-art/floodplain.webp',
-  'heist-art/river-dawn.webp', 'heist-art/river-dusk.webp',
-  ...[...prepJobs, ...landmarks, 'headquarters', 'homecoming'].map(job => 'heist-art/site-' + job + '.webp'),
-  'credit.ttf', 'barlow-Barlow-Medium.ttf', 'barlowcondensed-BarlowCondensed-SemiBold.ttf',
-  'barlowcondensed-BarlowCondensed-BoldItalic.ttf', 'barlow-OFL.txt', 'barlowcondensed-OFL.txt',
-  ...['ambulance', 'beads', 'beto', 'blink', 'bus', 'celia', 'clinic', 'cover',
-    'dispatch', 'handover', 'iara', 'ice', 'link', 'live', 'luz-body', 'luz',
-    'poster', 'relay', 'street', 'workbench'].map((shot) => 'cel-' + shot + '.webp'),
-]) add('/' + file, 'public/' + file)
-for (const key of script.keys()) add('/voice/' + key + '.mp3', 'public/voice/' + key + '.mp3')
-for (const card of Object.values(cards)) {
-  for (const face of [card, ...card.faces]) {
-    for (const art of [face.art, fullArt(face.art)]) {
-      if (!/^\/art\/objects\/([0-9a-f]{2})\/\1[0-9a-f]{62}\.(jpg|png|webp)$/.test(art))
-        throw Error('Invalid card art path')
-      add(art, '../library' + art)
-    }
-  }
-}
-
 const locked = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 // Hash mutable files on first use. Metadata only decides when this process
@@ -94,23 +73,33 @@ export function securityHeaders(res: ServerResponse, https: boolean) {
   if (https) res.setHeader('Strict-Transport-Security', 'max-age=31536000')
 }
 
-export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string) {
+export async function serveAsset(req: IncomingMessage, res: ServerResponse, url: string, origin: string, external = mode === 'r2') {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return void res.writeHead(405, { Allow: 'GET, HEAD' }).end()
-  const svg = systemArt.get(url)
+  const canonical = objects.get(url)
+  const entry = canonical ?? media.get(url)
+  if (entry && external) {
+    if (canonical) return void res.writeHead(404).end() // never redirect the Worker back to itself
+    return void res.writeHead(307, { Location: mediaPath(entry), 'Cache-Control': 'no-store' }).end()
+  }
+  const logical = entry?.path ?? url
+  const isFace = logical.startsWith('/heist-art/') && logical.endsWith('.svg')
+  if (isFace) res.setHeader('Content-Security-Policy', locked + '; img-src data:')
+  const svg = isFace && mode === 'local' && (await import('./systemArt.ts')).systemArt.get(logical)
   if (svg) {
     // Scenario faces embed a single approved illustration. No external
     // images, scripts or other document resources are allowed.
     const etag = 'W/"' + createHash('sha256').update(svg).digest('hex') + '"'
-    res.setHeader('Content-Security-Policy', locked + '; img-src data:')
-    res.setHeader('Cache-Control', 'no-cache')
+    if (canonical && etag !== 'W/"' + canonical.sha256 + '"') return void res.writeHead(404).end()
+    res.setHeader('Cache-Control', canonical ? 'public,max-age=31536000,immutable' : 'no-cache')
     res.setHeader('ETag', etag)
-    if (req.headers['if-none-match'] === etag) return void res.writeHead(304).end()
+    if (matchesETag(req, etag)) return void res.writeHead(304).end()
     res.writeHead(200, { 'Content-Type': mime['.svg'], 'Content-Length': Buffer.byteLength(svg) })
     res.end(req.method === 'HEAD' ? undefined : svg)
     return
   }
-  const path = assets.get(url)
+  const path = entry ? mode === 'packed' ? resolve(root, 'media-objects', objectName(entry))
+    : resolve(root, (logical.startsWith('/art/') ? '../library' : 'public') + logical) : assets.get(url)
   if (!path) return void res.writeHead(404).end()
 
   let file: FileHandle | undefined
@@ -129,18 +118,18 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
       res.setHeader('Content-Security-Policy', locked +
         "; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; manifest-src 'self'; worker-src 'none'; connect-src 'self'" + ws)
     } else if (url === '/rules') {
-      res.setHeader('Content-Security-Policy', locked + "; style-src 'unsafe-inline'; img-src data:")
+      res.setHeader('Content-Security-Policy', locked + "; style-src 'unsafe-inline'; img-src 'self'")
     }
 
-    const voice = url.startsWith('/voice/')
-    const art = url.startsWith('/art/')
-    const hash = art ? basename(path, extname(path)) : await contentHash(path, file, stat)
+    const voice = logical.startsWith('/voice/')
+    const art = logical.startsWith('/art/')
+    const hash = await contentHash(path, file, stat)
     const versioned = (url === '/game.js' || url === '/game.css') && req.url?.startsWith(url + '?v=')
-    if (versioned && req.url !== url + '?v=' + hash) return void res.writeHead(404).end()
-    const cache = art || versioned ? 'public,max-age=31536000,immutable' : 'no-cache'
+    if ((versioned && req.url !== url + '?v=' + hash) || ((art || canonical) && hash !== entry?.sha256))
+      return void res.writeHead(404).end()
+    const cache = art || canonical || versioned ? 'public,max-age=31536000,immutable' : 'no-cache'
     const tag = `W/"${hash}"`
-    const validators = req.headers['if-none-match']?.split(',').map(s => s.trim())
-    if (validators?.some(s => s === tag || s === tag.slice(2) || s === '*'))
+    if (matchesETag(req, tag))
       return void res.writeHead(304, { ETag: tag, 'Cache-Control': cache }).end()
 
     // Safari probes media with a two-byte range before requesting the clip.
@@ -171,4 +160,8 @@ export async function serveAsset(req: IncomingMessage, res: ServerResponse, url:
   } finally {
     await file?.close().catch(() => res.destroy())
   }
+}
+
+function matchesETag(req: IncomingMessage, tag: string) {
+  return req.headers['if-none-match']?.split(',').some(v => [tag, tag.slice(2), '*'].includes(v.trim()))
 }

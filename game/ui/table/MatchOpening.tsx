@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { raid } from '../../heist/model.ts'
+import { mediaUrl } from '../../mediaUrl.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Chapter } from '../../story/index.ts'
 import type { Side } from '../../types.ts'
@@ -36,13 +37,13 @@ function portrait({ snap, chapter }: Props, side: Side) {
       art = sceneArt(crop)
     } else if (actor) {
       crop = 'portrait'
-      art = '/cel-' + actor.toLowerCase() + '.webp'
+      art = mediaUrl('/cel-' + actor.toLowerCase() + '.webp')
     } else if (snap.brief.chapter === 1) {
       crop = 'desk'
       art = sceneArt(crop)
     }
   } else if (h && side === 'corp') {
-    art = '/heist-art/site-headquarters.webp'
+    art = mediaUrl('/heist-art/site-headquarters.webp')
     hero = 'Headquarters'
     credit = id + ' · Security ' + levels[h.security - 1]
     crop = 'landscape'

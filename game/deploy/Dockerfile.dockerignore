@@ -6,7 +6,8 @@
 !game/*.tsx
 !game/build.mjs
 !game/rulingChecks.mjs
-!game/deploy/stage-art.mjs
+!game/deploy/stage-media.mjs
+!game/deploy/rules-media.mjs
 !game/ai/**/*.ts
 !game/heist/**/*.ts
 !game/engine/**/*.ts
